@@ -7,7 +7,13 @@
  */
 import { Effect, Predicate } from "effect";
 import { z } from "zod";
-import { type ActionDefinition, KbCtx, type KbStore, NodeUpdateInputSchema } from "@kb/contracts";
+import {
+  type ActionDefinition,
+  type CaptureTarget,
+  KbCtx,
+  type KbStore,
+  NodeUpdateInputSchema,
+} from "@kb/contracts";
 import {
   currentIso,
   domainError,
@@ -39,6 +45,7 @@ import {
 } from "./actions.ts";
 import { nodePutBackDef, planPutBack } from "./node-put-back.ts";
 import { persistPlannedEffect, type PlannedWrite } from "./session.ts";
+import { nodeRestoreDef, planRestore } from "./trash.ts";
 
 /**
  * One call of a batch: a part's own input, read by its own schema, less
@@ -59,6 +66,10 @@ const BatchCallSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("node.delete"),
     input: nodeDeleteDef.inputSchema.omit({ force: true }),
+  }),
+  z.object({
+    action: z.literal("node.restore"),
+    input: nodeRestoreDef.inputSchema.omit({ force: true }),
   }),
   z.object({
     action: z.literal("node.putBack"),
@@ -84,8 +95,8 @@ export const nodeBatchDef = {
   id: "node.batch",
   title: "Batch node writes",
   description:
-    "Run node.add, node.update, node.delete, node.putBack, field.define and tag.define calls " +
-    "as one transaction: each call " +
+    "Run node.add, node.update, node.delete, node.restore, node.putBack, field.define and " +
+    "tag.define calls as one transaction: each call " +
     "is {action, input} with that action's own input (less force); each is planned over " +
     "what the calls before it wrote, so a later call sees an earlier one. A node.add names " +
     "its parent (null for the top level). All or nothing; returns each call's node id in order.",
@@ -97,6 +108,7 @@ export const nodeBatchDef = {
     nodeAddDef.id,
     nodeUpdateDef.id,
     nodeDeleteDef.id,
+    nodeRestoreDef.id,
     nodePutBackDef.id,
     fieldDefineDef.id,
     tagDefineDef.id,
@@ -113,7 +125,7 @@ export const nodeBatchDef = {
     force: z.boolean().optional(),
   }),
   outputSchema: z.object({
-    /** Each call's node, in call order: the node added, updated, deleted or put back. */
+    /** Each call's node, in call order: the node added, updated, deleted, restored or put back. */
     ids: z.array(z.string()),
   }),
 } satisfies ActionDefinition;
@@ -154,7 +166,7 @@ const planCall = Effect.fn("node.batch.call")(function* (
   call: BatchCall,
   at: string,
   given: NodeId | undefined,
-): Effect.fn.Return<{ id: NodeId; write: PlannedWrite }, DomainError> {
+): Effect.fn.Return<{ id: NodeId; write: PlannedWrite }, DomainError, CaptureTarget> {
   if (call.action === "node.update") {
     const write = yield* planNodeUpdate(stored, call.input, at, nodeOf);
     return { id: call.input.id, write };
@@ -162,6 +174,9 @@ const planCall = Effect.fn("node.batch.call")(function* (
   if (call.action === "node.delete") {
     const { id } = call.input;
     return { id, write: planRemoval(stored, id, nodeOf(id), at) };
+  }
+  if (call.action === "node.restore") {
+    return { id: call.input.id, write: yield* planRestore(stored, call.input, at) };
   }
   if (call.action === "node.putBack") {
     const [top] = call.input.nodes;
@@ -192,7 +207,7 @@ const planCall = Effect.fn("node.batch.call")(function* (
 const planNodeBatch = Effect.fn("node.batch.plan")(function* (
   input: NodeBatchInput,
   graph: NodeIndex,
-): Effect.fn.Return<PlannedWrite & { readonly ids: NodeId[] }, DomainError> {
+): Effect.fn.Return<PlannedWrite & { readonly ids: NodeId[] }, DomainError, CaptureTarget> {
   const at = yield* currentIso;
   if (input.ids !== undefined && input.ids.length !== input.calls.length) {
     return yield* domainError(
@@ -232,7 +247,11 @@ const planNodeBatch = Effect.fn("node.batch.plan")(function* (
  */
 export const nodeBatchEffect = Effect.fn("node.batch")(function* (
   input: NodeBatchInput,
-): Effect.fn.Return<z.infer<typeof nodeBatchDef.outputSchema>, DomainError, KbCtx | KbStore> {
+): Effect.fn.Return<
+  z.infer<typeof nodeBatchDef.outputSchema>,
+  DomainError,
+  KbCtx | KbStore | CaptureTarget
+> {
   const ctx = yield* KbCtx;
   const planned = yield* persistPlannedEffect(
     ctx,

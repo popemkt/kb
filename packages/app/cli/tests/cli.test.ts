@@ -300,6 +300,178 @@ describe("cli e2e (tmpdir)", () => {
     expect(await outcome()).toEqual({ id: "n.b", outcome: "absent" });
   });
 
+  /** A store with a plan, a draft in it and what refers to the draft, each node named by its id. */
+  async function withADraft(): Promise<void> {
+    expect((await kb(["init", "--bare"])).code).toBe(0);
+    for (const [text, ...args] of [
+      ["Projects", "--id", "n.projects", "--top"],
+      ["Plan for spring", "--id", "n.plan", "--parent", "n.projects"],
+      ["Old draft", "--id", "n.draft", "--parent", "n.plan"],
+      ["Costs", "--id", "n.costs", "--parent", "n.draft"],
+      ["Reading list", "--id", "n.list", "--top"],
+      ["See [[n.draft]]", "--id", "n.see", "--top"],
+      ["And [[n.costs|the costs]]", "--id", "n.and", "--top"],
+    ])
+      expect((await kb(["add", text ?? "", ...args])).code).toBe(0);
+  }
+  /** What `kb <args>` prints, a line each. */
+  const lines = async (...args: string[]) => (await said(args)).stdout.trimEnd().split("\n");
+
+  test("trash lists what is there: its size, its day, where it was and who refers to it", async () => {
+    await withADraft();
+    expect(await said(["trash"])).toEqual({ code: 0, stdout: "Trash is empty\n", stderr: "" });
+    for (const id of ["n.draft", "n.list", "n.plan"])
+      expect((await said(["mv", id, "sys.trash"])).stdout).toBe(`updated ${id}\n`);
+    const { items } = JSON.parse((await kb(["trash"])).stdout).output;
+    const [{ at }] = items;
+    expect(at).toMatch(/^\d{4}-\d\d-\d\d$/);
+    expect(items).toEqual([
+      {
+        id: "n.draft",
+        text: "Old draft",
+        nodes: 2,
+        at,
+        from: { id: "n.plan", text: "Plan for spring" },
+        referrers: {
+          count: 2,
+          first: [
+            { id: "n.and", text: "And the costs" },
+            { id: "n.see", text: "See Old draft" },
+          ],
+        },
+      },
+      {
+        id: "n.list",
+        text: "Reading list",
+        nodes: 1,
+        at,
+        from: null,
+        referrers: { count: 0, first: [] },
+      },
+      {
+        id: "n.plan",
+        text: "Plan for spring",
+        nodes: 1,
+        at,
+        from: { id: "n.projects", text: "Projects" },
+        referrers: { count: 0, first: [] },
+      },
+    ]);
+    expect(await lines("trash")).toEqual([
+      "3 in Trash",
+      `n.draft  Old draft        2 nodes  ${at}  from Plan for spring  referred to by 2 nodes: And the costs, See Old draft`,
+      `n.list   Reading list     1 node   ${at}  from the top level`,
+      `n.plan   Plan for spring  1 node   ${at}  from Projects`,
+    ]);
+
+    // A long text is quoted, as in any line, and only the first three who refer to an item are named.
+    const long = "A note about the garden that goes on for many words";
+    for (const id of ["n.1", "n.2"]) await kb(["add", `[[n.draft]] ${long}`, "--id", id, "--top"]);
+    expect((await lines("trash"))[1]).toEndWith(
+      "referred to by 4 nodes: Old draft A note about the garden that g…, " +
+        "Old draft A note about the garden that g…, And the costs, …",
+    );
+    for (const id of ["n.1", "n.2"]) expect((await kb(["rm", id])).code).toBe(0);
+
+    // What a hand edit left there says no day, and what it was under can be gone for good.
+    expect((await said(["rm", "n.plan"])).stdout).toBe("deleted n.plan\n");
+    expect((await kb(["unset", "n.list", "sys.f.trash.at"])).code).toBe(0);
+    expect(await lines("trash")).toEqual([
+      "2 in Trash",
+      `n.draft  Old draft     2 nodes  ${at}  where it was is deleted  referred to by 2 nodes: And the costs, See Old draft`,
+      "n.list   Reading list  1 node   no date",
+    ]);
+  });
+
+  test("restore says where a node went, and why not where it was", async () => {
+    await withADraft();
+    // With days off, a node that has no place of its own goes to the top level.
+    const off = { id: "extension.switch", input: { name: "days", on: false } };
+    expect((await kb(["action-invoke", JSON.stringify(off)])).code).toBe(0);
+    const gone = async (id: string) => expect((await kb(["mv", id, "sys.trash"])).code).toBe(0);
+    await gone("n.draft");
+    expect(await lines("restore", "n.draft")).toEqual([
+      "restored Old draft, under Plan for spring",
+    ]);
+    await gone("n.list");
+    expect(await lines("restore", "n.list")).toEqual(["restored Reading list, at the top level"]);
+
+    await gone("n.draft");
+    expect(await said(["restore", "n.costs"])).toMatchObject({
+      code: 1,
+      stdout:
+        "error [invalid_move] Costs is in Trash under Old draft. Restore that one (kb restore n.draft) or say where: kb restore n.costs --to <id>\n" +
+        '{\n  "id": "n.costs",\n  "root": "n.draft"\n}\n',
+    });
+    expect(await lines("restore", "n.costs", "--to", "n.list")).toEqual([
+      "restored Costs, under Reading list",
+    ]);
+    await gone("n.plan");
+    expect(await said(["restore", "n.draft"])).toMatchObject({
+      code: 1,
+      stdout:
+        "error [invalid_move] Old draft was under Plan for spring, which is in Trash. Restore that one (kb restore n.plan) or say where: kb restore n.draft --to <id>\n" +
+        '{\n  "id": "n.draft",\n  "root": "n.plan"\n}\n',
+    });
+    // A program reads the refusal as the action made it.
+    expect(JSON.parse((await kb(["restore", "n.draft"])).stdout)).toMatchObject({
+      code: "invalid_move",
+      message: "Old draft was under Plan for spring, which is in Trash",
+      details: { id: "n.draft", root: "n.plan" },
+    });
+    expect(await lines("restore", "n.draft", "--top")).toEqual([
+      "restored Old draft, at the top level",
+    ]);
+    expect((await said(["restore", "n.draft"])).stdout).toStartWith(
+      "error [invalid_move] Old draft is not in Trash\n",
+    );
+    expect(await said(["restore", "n.plan", "--top", "--to", "n.list"])).toEqual({
+      code: 2,
+      stdout: "",
+      stderr: "kb restore: --to and --top name two places\n",
+    });
+
+    expect((await kb(["rm", "n.projects"])).code).toBe(0);
+    expect(await lines("restore", "n.plan")).toEqual([
+      "restored Plan for spring, at the top level: where it was is deleted",
+    ]);
+    await gone("n.plan");
+    expect((await kb(["unset", "n.plan", "sys.f.trash.at"])).code).toBe(0);
+    expect(await lines("restore", "n.plan")).toEqual([
+      "restored Plan for spring, at the top level: nothing says where it was",
+    ]);
+  });
+
+  test("a note with no place brings today out of Trash, and add and restore say so", async () => {
+    await withADraft();
+    const note = JSON.parse((await kb(["add", "A note"])).stdout).output.id;
+    const [above = []] = JSON.parse(
+      (
+        await kb([
+          "query",
+          `[:find ?day ?name ?week ?above :where [?n :node/id "${note}"]
+            [?d :node/child ?n] [?d :node/id ?day] [?d :node/text ?name]
+            [?w :node/child ?d] [?w :node/id ?week] [?w :node/text ?above]]`,
+        ])
+      ).stdout,
+    ).output.rows as string[][];
+    const [day = "", dayName, week = "", weekName] = above;
+    for (const id of [day, week]) expect((await kb(["mv", id, "sys.trash"])).code).toBe(0);
+    expect(await lines("add", "Another", "--id", "n.another")).toEqual([
+      "added n.another  Another",
+      `restored ${weekName} from Trash`,
+      `restored ${dayName} from Trash`,
+    ]);
+
+    // A node whose place is gone goes to today, which comes out for it.
+    for (const id of ["n.draft", day]) expect((await kb(["mv", id, "sys.trash"])).code).toBe(0);
+    expect((await kb(["rm", "n.plan"])).code).toBe(0);
+    expect(await lines("restore", "n.draft")).toEqual([
+      `restored Old draft, under ${dayName}: where it was is deleted`,
+      `restored ${dayName} from Trash`,
+    ]);
+  });
+
   test("set parses its value as the field's declared type", async () => {
     expect((await kb(["init", "--bare"])).code).toBe(0);
     expect((await kb(["field", "define", "label"])).code).toBe(0);

@@ -46,7 +46,7 @@ import {
   type OutlineItem,
 } from "@kb/outline-paste";
 import { forcedBy, nodeAddDef, planMissingFields } from "./actions.ts";
-import { placedGraph, placeOf } from "./place.ts";
+import { type Place, placedGraph, placeOf, RestoredSchema, sayingRestored } from "./place.ts";
 import { persistPlannedEffect } from "./session.ts";
 
 export const nodeAddTreeDef = {
@@ -109,6 +109,7 @@ export const nodeAddTreeDef = {
         z.object({ kind: z.enum(["tag", "field", "ref"]), line: z.number(), text: z.string() }),
       )
       .optional(),
+    restored: RestoredSchema,
   }),
 } satisfies ActionDefinition;
 
@@ -549,21 +550,21 @@ export const nodeAddTreeEffect = Effect.fn("node.addTree")(function* (
 > {
   const ctx = yield* KbCtx;
   // The last plan made, so a refused commit can name the line it refused.
-  let last: { readonly parent: NodeId | null; readonly lines: Record<string, NodeId> } | null =
-    null;
+  let last: { readonly place: Place; readonly lines: Record<string, NodeId> } | null = null;
   const plan = Effect.fn("node.addTree.placed")(function* (stored: StoredGraph) {
     const place = yield* placeOf(input.parent, stored);
     const { graph, upserts } = placedGraph(stored, place.upserts);
     const tree = yield* planNodeAddTreeEffect({ ...input, parent: place.parent }, graph);
-    last = { parent: place.parent, lines: tree.lines };
-    return { ...tree, upserts: upserts(tree.upserts.map(({ id }) => id)), deletes: [] };
+    last = { place, lines: tree.lines };
+    return { ...tree, upserts: upserts(tree.upserts.map(({ id }) => id)), deletes: [], place };
   });
   const planned = yield* persistPlannedEffect(ctx, plan, forcedBy(input)).pipe(
     Effect.mapError((err) => {
-      const line = last === null ? null : refusedLine(err, last.parent ?? undefined, last.lines);
+      const line =
+        last === null ? null : refusedLine(err, last.place.parent ?? undefined, last.lines);
       return line === null ? err : atLine(line)(err);
     }),
   );
-  const { ids, lines, text } = present(planned, "an outline add always writes");
-  return { ids, lines, ...(text === undefined ? {} : { text }) };
+  const { ids, lines, text, place } = present(planned, "an outline add always writes");
+  return { ids, lines, ...(text === undefined ? {} : { text }), ...sayingRestored(place) };
 });

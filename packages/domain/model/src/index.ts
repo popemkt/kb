@@ -187,6 +187,8 @@ export { own } from "./own.ts";
 export { selectionRoots } from "./selection.ts";
 export {
   judgedWrite,
+  outOfTrash,
+  planReturn,
   removedBy,
   TRASH_FIELDS,
   trashProvenanceOf,

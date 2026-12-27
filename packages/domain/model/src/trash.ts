@@ -3,15 +3,19 @@
  * means. A node is in Trash when `sys.trash` is above it, which is read off
  * the outline and never stored; the child of `sys.trash` it is, or is under,
  * is its root, and the root says where it came from. This module is the one
- * owner of both readings, of what a write takes there, and of what the commit
- * says of a node that goes there or leaves.
+ * owner of both readings, of what a write takes there, of what the commit says
+ * of a node that goes there or leaves, and of where a root goes back to.
  */
 import { Effect } from "effect";
 import { walkUp } from "./forest.ts";
 import { formatDay, parseDay } from "./local-date.ts";
 import { currentLocalDate, SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
 import { refValuesOf, strValueOf, type NodeLike } from "./node-like.ts";
+import type { NodeGraph } from "./node-graph.ts";
+import { planNodeMove } from "./node-write.ts";
+import { positionOf } from "./order.ts";
 import { own } from "./own.ts";
+import { present } from "./present.ts";
 import type { StoredGraph } from "./store-state.ts";
 import type { StoreTx } from "./tx.ts";
 import { TxOver } from "./tx-over.ts";
@@ -225,3 +229,47 @@ export const withProvenance = Effect.fnUntraced(function* (tx: StoreTx, before: 
   const write: StoreTx = { upserts: [...written.values()], deletes: tx.deletes };
   return write;
 });
+
+/**
+ * Put `id`, a root, back where it was: under the parent it left, wherever that
+ * is now, at the rank it had there. Written into `nodes`, it returns the ids it
+ * wrote; null, with nothing written, when nothing says where it was, or its
+ * parent is gone or in Trash.
+ */
+export function planReturn(nodes: NodeGraph, id: NodeId, at: string): NodeId[] | null {
+  const root = nodes.get(id);
+  const said = trashProvenanceOf(root);
+  if (root === undefined || said === undefined) return null;
+  const { from: parent, rank } = said;
+  if (parent !== null && !isElsewhere(nodes, parent)) return null;
+  const { order: _inTrash, ...unranked } = root;
+  if (rank === null) return planNodeMove(nodes, unranked, { parent }, at);
+  const position = positionOf(nodes.slots(parent, id), { id, order: rank });
+  return planNodeMove(nodes, { ...unranked, order: rank }, { parent, position }, at);
+}
+
+/**
+ * Bring `id` out of Trash, for a place kb chose: the root it is there by goes
+ * back where it was ({@link planReturn}), and before it the root its parent is
+ * there by, until none is left. A root with no place to go back to goes to the
+ * top level. Written into `nodes`, it answers the roots it brought out, the
+ * outermost first, and the ids it wrote; none for a node that is not in Trash.
+ */
+export function outOfTrash(
+  nodes: NodeGraph,
+  id: NodeId,
+  at: string,
+): { restored: NodeId[]; written: NodeId[] } {
+  /** The root that what `root` was under is in Trash by. Two roots can each have been moved into the other. */
+  const outer = (root: NodeId): NodeId | undefined => {
+    const from = trashProvenanceOf(nodes.get(root))?.from ?? undefined;
+    return from === undefined ? undefined : trashRootOf(nodes, from);
+  };
+  const restored = Array.from(walkUp(trashRootOf(nodes, id), outer)).toReversed();
+  const written = restored.flatMap(
+    (root) =>
+      planReturn(nodes, root, at) ??
+      planNodeMove(nodes, present(nodes.get(root), "a root is a node"), { parent: null }, at),
+  );
+  return { restored, written };
+}

@@ -1496,10 +1496,14 @@ current)` is the one derivation; it keeps a moved node's rank when it still
 A write plan (`node.add`'s `planNodeAdd`, and every plan built from it) reads
 and writes one port, `NodeGraph` in `@kb/model` (`node-graph.ts`). The port
 answers a node by id, a type's nodes by text (name resolution:
-`resolveFieldIn`, `resolveTagIn`), each node's parent, and every sibling group
+`resolveFieldIn`, `resolveTagIn`), each node's parent, the nodes that list it
+(`parentsOf`: more than one only after a hand edit), and every sibling group
 by position (`slots`, a read-only view; the roots in visible order). A plan
 writes a node whole (`put`) or files a new child under a parent
-(`insertChild`), and every answer after that includes the write. The port
+(`insertChild`), and every answer after that includes the write. A move is one
+plan over it, `planNodeMove`: the node leaves every list that names it and
+joins the group at its new place, with the rank that place implies, whoever
+moves it (`node.update`, a batch, `node.restore`). The port
 promises one precondition and one behaviour. The precondition is that the set
 is a forest after every write; a child id may name no node. The behaviour is
 that every answer equals a naive reading of the node set as it now stands,
@@ -1635,6 +1639,34 @@ the five above.
 
 ### Removal
 
+A node is taken away in one of two ways. **A delete is final**: `node.delete`
+takes the node out of the store. **Trash keeps**: a node moved into Trash stays
+a node, and can be put back where it was. A delete does not go through Trash.
+
+#### Deleting a node
+
+Deleting is an action of its own, `node.delete`, because it is the write a
+caller most needs to name on its own: a guard matches an action by its id
+([Action registry](#action-registry) → Interception).
+
+A node is deleted with everything under it, and every list that names it lets
+go of it. What should stay is moved out first. The answer is `{id, outcome}`:
+`deleted`, or `absent` when there was no such node. A delete made twice is
+therefore no failure, and the second one writes nothing. The page's undo takes
+one back ([Putting a node back](#putting-a-node-back--nodeputback)).
+
+A list may still name a node that is gone, after a hand edit or a text merge
+that lost its line. The outline is then no forest, so the store takes no
+write until the list is mended. Deleting the missing node mends it: the
+answer is `absent`, and the list lets go of the id. When several nodes are
+missing, one batch that deletes them all does it.
+
+One planner says what a removal writes (`planRemoval`), for the action, for
+a call of it in a batch, and for the node a `node.merge` takes in, whose
+children have gone to the other by then.
+
+#### What Trash is
+
 **Trash is a node.** Core seeds `sys.trash`, named Trash, at the top level,
 and what was put in Trash is what is under it. A node there keeps its id, its
 text, its fields, its tags and its children, so a reference to it still
@@ -1709,7 +1741,57 @@ values.
   to what the first time someone asks and keeps it right as writes land.
   Nothing of it is stored, and until someone asks a write pays nothing for it.
 
-Deleting a node does not use Trash: `node.delete` removes it from the store.
+#### Taking a node out of Trash — `node.restore`
+
+Any move from under `sys.trash` to somewhere else takes a node out of Trash
+(`kb mv`, a drag, an undo), and the commit then clears what it said of where it
+was. `node.restore` (`kb restore`) is the move that reads it first. It takes
+`{id, to?, force?}` and answers `{id, parent, how}`, where `parent` is the node
+it is under now, null at the top level, and `how` says why there:
+
+- **`back`**: under the node it was under, wherever that is now, at the rank it
+  had among its siblings there (`planReturn`), so a node put in Trash and
+  restored leaves the store as it was.
+- **`placed`**: the node it was under was deleted, or is inside it now, or
+  nothing says what it was. It goes where a new node that names no parent goes,
+  the [capture target](#provider-roles), and what comes out of Trash for that is
+  in the answer's `restored`, as an add's is. When that place is inside the root
+  itself, as today is inside this week, it goes to the top level.
+- **`to`**: where the call said, null being the top level. Only this takes a
+  node inside a root out alone.
+
+It is refused, as `invalid_move`, when what the root was under is itself in
+Trash, and when a node inside a root is asked for with no `to`. The refusal
+names the root to restore first (`details.root`): whether that comes out too is
+the caller's to decide. A node that is not in Trash is not restored, and nothing
+is restored to a place that is there. One planner says what a restore writes
+(`planRestore`), for the action and for a call of it in a batch. The action
+declares no `targets`, so a script cannot call it: where the node was is outside
+what the script may reach ([Grants](#grants-and-the-script-actor)).
+
+#### What is in Trash — `trash.list`
+
+`trash.list` (`kb trash`) reads what is there, in its order: for each root its
+name, how many nodes it is, the day it went in, the node it was under, and which
+nodes refer to it or to one under it, how many and the first three by name. A
+node of the same root is not among them, one of another root is. A day of null
+means nothing says where it was, and a `from` whose text is null was deleted.
+
+#### A place kb chooses is never in Trash
+
+An add that names no parent, an outline or a [capture](#raw-capture) goes where
+the capture target says, and that place may be in Trash: today's node, or the
+week it is under. It is brought out in the add's own transaction (`placeOf` in
+`@kb/operations`, over `outOfTrash`): the root it is there by, and before it the
+root that one's old place is there by, until the place is live. Each goes back
+where it was, or to the top level when there is no such place. The answer names
+them, outermost first (`restored`), and `kb add` says a line for each. A
+capture's receipt does not, since a phone has nowhere to say it. A place the
+caller names is taken as named, in Trash or not.
+
+On the page the capture target makes its place before it answers, and the server
+is told that place by name. It answers the top level while its place is in Trash
+(`pageCapturePlanner`). GAP [[01MAW5WW1X3MZA0XBHC9WVSQGX]] says what that leaves.
 
 ### Kinds, roles and options
 
@@ -6351,7 +6433,9 @@ answers `{canvasId, items, edges, reported}`.
 | `node.export`                                                                | read  | write nodes, and what is under them, as text in an outline format (`kb export`; [Outline formats](#outline-formats--one-tree-one-codec-each)) |
 | `node.batch`                                                                 | write | node writes and field definitions in one transaction ([Batches of writes](#batches-of-writes--nodebatch)) |
 | `node.update`                                                                | write | edit text / set-unset props / move                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `node.delete`                                                                | write | delete a node, with everything under it (`kb rm`)                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `node.delete`                                                                | write | delete a node, with everything under it (`kb rm`; [Removal](#removal))                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `node.restore`                                                               | write | take a node out of Trash, back where it was or to a place the call names (`kb restore`; [Removal](#removal))                                                                                                                                                                                                                                                                                                                                                                                |
+| `trash.list`                                                                 | read  | what is in Trash: where each was, since when, and who refers to it (`kb trash`; [Removal](#removal))                                                                                                                                                                                                                                                                                                                                                                                        |
 | `node.putBack`                                                               | write | put a deleted node back as the store held it, with what was under it ([Putting a node back](#putting-a-node-back--nodeputback))                                                                                                                                                                                                                                                                                                                                                             |
 | `node.get`                                                                   | read  | pull subtree to depth N                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `field.define` / `tag.define`                                                | write | mint field/tag nodes (sugar over node.add)                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -6380,26 +6464,7 @@ answers `{canvasId, items, edges, reported}`.
 | `sandbox.trust` / `sandbox.untrust`                                          | write | trust, or stop trusting, sandboxed code on this machine by its digest; trusting declares approval ([Sandbox](#trust))                                                                                                                                                                                                                                                                                                                                                                                    |
 | `sandbox.trusted`                                                            | read  | which of these code digests a person trusted on this machine ([Sandbox](#trust))                                                                                                                                                                                                                                                                                                                                                                                                            |
 
-**Breaking change (roadmap step 5c), with no alias:** deleting is
-`node.delete`. `node.update` no longer takes `delete`, and its output always
-carries the node. Deleting is its own action because it is
-the write a caller most needs to name on its own: a guard matches an action
-by its id ([Action registry](#action-registry) → Interception).
-
-A node is deleted with everything under it, and every list that names it lets
-go of it. What should stay is moved out first. The answer is `{id, outcome}`:
-`deleted`, or `absent` when there was no such node. A delete made twice is
-therefore no failure, and the second one writes nothing.
-
-A list may still name a node that is gone, after a hand edit or a text merge
-that lost its line. The outline is then no forest, so the store takes no
-write until the list is mended. Deleting the missing node mends it: the
-answer is `absent`, and the list lets go of the id. When several nodes are
-missing, one batch that deletes them all does it.
-
-One planner says what a removal writes (`planRemoval`), for the action, for
-a call of it in a batch, and for the node a `node.merge` takes in, whose
-children have gone to the other by then.
+What a delete takes, and what Trash keeps, is stated in [Removal](#removal).
 
 ### Conditional text edits
 
@@ -6444,15 +6509,15 @@ cannot call it (Sandbox → Grants).
 
 `node.batch` takes `{calls, ids?, force?}`, where each call has an
 `{action, input}` naming `node.add`, `node.update`, `node.delete`,
-`node.putBack`, `field.define` or `tag.define`. It commits the calls in one
+`node.restore`, `node.putBack`, `field.define` or `tag.define`. It commits the calls in one
 transaction. The outline uses it to tag, move or delete a multi-row selection
 (DESIGN-UI.md → Outline editor, "A selection is a range of rows"). An agent
 can use it to retag query results, and a script can call it through
 `kb action-invoke`. Each call's
 input is that action's own input, read by its own schema, less `force`,
 which the batch states once for the whole commit; a `node.add` names its
-`parent` (`null` for the top level), since a batch decides every place
-itself and never asks the capture target. A batched `field.define` or
+`parent` (`null` for the top level), since a batch decides the place of every
+node it adds, and never asks the capture target for one. A batched `field.define` or
 `tag.define` names its id so later calls can reference it, and is planned
 by its action's own definition planner (`fieldDefinitionInput`,
 `tagDefinitionInput`), so a tag made in a picker and the rows it tags are
@@ -8643,7 +8708,8 @@ page's key (`CaptureTargetService`) answers the page's own captures, and
 the registry's (`CapturePlannerService`) answers a write that omits its
 parent. The registry's is its first live server role. Given the store's
 nodes, it answers a place and what that place needs made first, and
-`node.add` and `node.addTree` commit both with the node in one transaction.
+`node.add` and `node.addTree` commit both with the node in one transaction,
+with the place out of Trash first ([Removal](#removal)).
 A handler reaches it through the `CaptureTarget` service, which each
 runtime gives at the invoke tip (the registry's role on the server, the
 page's in a tab), so `kb add`, an MCP tool call and a script land where the

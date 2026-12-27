@@ -7,7 +7,7 @@
  */
 import { Effect } from "effect";
 import { CAPTURE_TARGET_ROLE, type CapturePlanner } from "@kb/contracts";
-import { domainError } from "@kb/model";
+import { domainError, trashRootOf } from "@kb/model";
 import { Role, Service } from "@kb/plugin";
 import { callPageRole, Refused } from "./plugins.ts";
 import { toast, wordsOf } from "./toast.ts";
@@ -64,10 +64,18 @@ export async function capturePlace(): Promise<{ readonly parent: string | null }
  * The page's capture target as an action handler on this page asks it
  * (`CaptureTarget`): a `node.add` with no parent, run in the tab, lands
  * where the page's own captures do, in the page's day. Nothing is left to
- * make, as a page provider makes its place before it answers.
+ * make, as a page provider makes its place before it answers. The server is
+ * given the place as one the call names, and takes it as named, so a place in
+ * Trash is not answered: the node goes to the top level.
+ * GAP [[01MAW5WW1X3MZA0XBHC9WVSQGX]] It should bring the place out of Trash.
  */
-export const pageCapturePlanner: CapturePlanner = () =>
+export const pageCapturePlanner: CapturePlanner = (stored) =>
   Effect.tryPromise({
     try: captureTarget,
     catch: (cause) => domainError("internal", `no capture target answered: ${wordsOf(cause)}`),
-  }).pipe(Effect.map((parent) => ({ parent, upserts: [] })));
+  }).pipe(
+    Effect.map((parent) => {
+      const inTrash = parent !== null && trashRootOf(stored, parent) !== undefined;
+      return { parent: inTrash ? null : parent, upserts: [] };
+    }),
+  );

@@ -224,6 +224,10 @@ const CALLS: readonly ActionRequest[] = [
       ],
     },
   },
+  { id: "trash.list", input: {} },
+  // A restore kb refuses writes nothing: a node that is not in Trash, and one that is not there.
+  { id: "node.restore", input: { id: "sys.tag" } },
+  { id: "node.restore", input: { id: "n.surface-contract-missing", to: null } },
   // A proposal kb refuses writes nothing, so every surface sees the same refusal.
   { id: "view.propose", input: { view: "outline.nope" } },
   { id: "view.propose", input: { view: "outline.board", params: { groupFieldId: 7 } } },

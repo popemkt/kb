@@ -194,6 +194,16 @@ export function compareRootOrder(a: RankSlot, b: RankSlot): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
+/** Where `rank` stands among `siblings`, a group in visible order: past every member ranked below it. */
+export function positionOf(siblings: Slots<RankSlot>, rank: RankSlot): number {
+  let at = 0;
+  for (; at < siblings.length; at++) {
+    const sibling = siblings.at(at);
+    if (sibling !== undefined && compareRootOrder(sibling, rank) > 0) break;
+  }
+  return at;
+}
+
 /** The first usable rank at or after `from` that leaves room above `low`. */
 function upperBound(
   siblings: Slots<RankSlot>,

@@ -53,7 +53,8 @@ One module owns the concept, `packages/domain/model/src/trash.ts`:
 | `trashedIn(graph)` | the same for every node at once (id to root), walked down from `sys.trash`; the page keeps one per graph snapshot |
 | `trashProvenanceOf(root)` | where a root (the node, not its id) came from and when, or that it is not known |
 | `removedBy(tx, before)` | every node a write takes from the person: those it deletes, and whole subtrees it moves into Trash |
-| `outOfTrash(graph, id)` | the writes that bring `id` out of Trash, root by root, for a place kb chose |
+| `planReturn(nodes, id, at)` | puts a root back where it was, into the graph a write is planned in; null when it has no place to go back to |
+| `outOfTrash(nodes, id, at)` | brings `id` out of Trash there, root by root, for a place kb chose, and answers the roots |
 | `trashSettingsOf(graph)` | whether Trash is on, and how many days |
 | `withProvenance(tx, before)` | the commit step of section 4, an Effect: it lays the write over the graph itself, and reads the day only when a node goes in |
 | `keepsNothing(node, graph, made?)` | whether deleting it loses anything; its row half is `isEmptyRow`, which exists |
@@ -126,10 +127,15 @@ node for ever, since each capture leaves a receipt naming what it made
 | Action | Input | Needs a person | Answer |
 |---|---|---|---|
 | `node.delete` | `{id, made?, force?}` | no | `{id, outcome: "trashed" \| "deleted" \| "absent"}` |
-| `node.restore` | `{id, to?, force?}` | no | `{id, parent, how: "back" \| "to" \| "placed"}` |
+| `node.restore` | `{id, to?, force?}` | no | `{id, parent, how: "back" \| "to" \| "placed", restored?}` |
 | `node.purge` | `{ids, force?}`, and the call's `seen` | **yes** | `{deleted, referrers}` |
 | `trash.list` | `{ids?, olderThanDays?}` | no (read) | per item: id, text, node count, from, at, the day it goes or why it stays, who refers to it (count and first names), whether it can be deleted for good; for the items asked for, the `seen` a purge must carry; plus the settings and what was last removed |
 | `node.putBack` | as `node.restore` today | no | as today |
+
+`trash.list` grows with what reads it. In phase 3 it takes nothing and answers
+id, text, node count, from, at and who refers to the item. `ids`,
+`olderThanDays`, the `seen` a purge must carry and whether an item can be deleted
+for good come with phase 4, the day it goes and what was last removed with phase 8.
 
 **Emptying Trash is not an action.** `kb trash empty` and the page's Empty
 Trash list what is there and call `node.purge` with those ids. An action that
@@ -207,21 +213,32 @@ notes under an occurrence, goes to Trash whole.
 **Restore.** The root goes under `from`, at its old place among its siblings.
 
 - `from` moved: it goes under it, wherever that is now.
-- `from` was deleted for good: it goes where a new node would go (the capture
-  target, `placeOf`), and the answer says where. If that place is inside the
-  thing being restored, as today's day is inside this week, it goes to the top
-  level.
-- `from` is itself in Trash: refused, naming it and the two ways out.
-- `to` was given: it goes there. A node *inside* a trashed one can be restored
-  only this way.
+- `from` was deleted for good, or nothing says what it was, or it is inside the
+  thing being restored: it goes where a new node would go (the capture target,
+  `placeOf`), and the answer says where. If that place is inside the thing being
+  restored, as today's day is inside this week, it goes to the top level.
+- `from` is itself in Trash: refused, naming it and, in the details, the root to
+  restore first (`from` may be inside one).
+- `to` was given: it goes there, null being the top level. A node *inside* a
+  trashed one can be restored only this way, and without `to` is refused, naming
+  the root it is in.
+
+The action's message states the fact. The CLI adds the two ways out, since they
+are its commands.
 
 Moving a node out of Trash by hand (`kb mv`, a drag) is also a restore.
 
 **A place kb chooses.** `placeOf` (`operations/src/place.ts`) answers for every
 add and capture that names no place. When the place it is given is in Trash,
 its root is restored in the same write, and first the root its `from` is in,
-until the place is live. The answer names what was restored. `ext.days.today`
-asks the same function.
+until the place is live. The answer names what was restored (`restored`, with
+each node's name), but not a capture's receipt: a phone has nowhere to say it.
+`ext.days.today` asks the same function.
+
+The page decides its place itself and tells the server by name, so the server
+takes it as named. Until phase 7 the page answers the top level for an add made
+in the tab while its place is in Trash, and its own captures still go to the day
+where it is (GAP `01MAW5WW1X3MZA0XBHC9WVSQGX`).
 
 **A place the person names** is taken as named. Adding under a node in Trash is
 allowed, since additive edits always are, and the answer says so: `added
@@ -519,9 +536,18 @@ restored Call the bank, under Sunday 27 December: where it was is deleted
 
 $ kb restore 01KX8…
 error [invalid_move] Budget was under Plan for spring, which is in Trash. Restore that one (kb restore 01KP2…) or say where: kb restore 01KX8… --to <id>
+
+$ kb add "Buy milk"
+added 01KY1…  Buy milk
+restored Sunday 27 December from Trash
 ```
 
-Listing:
+A node with no known place says `nothing says where it was` in place of `where it
+was is deleted`. `--top` names the top level, as it does for `kb add`.
+
+Listing. Until phase 8 there is no day to say, so the first line is `4 in Trash`
+and the last column names who refers to an item: `referred to by 2 nodes: Projects,
+Meeting notes`.
 
 ```
 $ kb trash
@@ -801,9 +827,9 @@ lens and a view filter.
   the three fields left out in `ui/src/actions/restore.ts`.
 - `referrersOf` (`query/src/index/{index,node-table,derived}.ts`) and
   `sys.f.weak` (`model/src/model.ts`, `seed/src/seed.ts`, the capture seed);
-  `node.restore` and `trash.list`, which says who refers to each item;
-  `kb trash`, `kb restore` (`cli/src/{cli,format,map}.ts`,
-  `cli/src/commands/nodes.ts`).
+  `node.restore` and `trash.list` (`operations/src/trash.ts`), which says who
+  refers to each item; `kb trash`, `kb restore` (`cli/src/{cli,format}.ts`,
+  `cli/src/commands/trash.ts`).
 - `DESIGN.md` gets one "Removal" section, the home of these promises.
 
 This repository's `.kb/nodes.jsonl` is committed with the new seed, or
@@ -812,7 +838,9 @@ This repository's `.kb/nodes.jsonl` is committed with the new seed, or
 *Useful alone:* `kb mv <id> sys.trash` puts a node in Trash and `kb restore`
 brings it back where it was. Delete is unchanged. The page cannot drag there
 until phase 6 gives Trash a row in the sidebar.
-*Red without it:* properties 3, 4, 5, 7, 8, 9, 10; `merge.test.ts` cases; a
+*Red without it:* properties 3, 4, 5, 7, 8 and 9, and of 10 that no day a write
+or a hand gave outlasts a new move into Trash (what is due is phase 8's);
+`merge.test.ts` cases; a
 property test that `referrersOf` equals a plain scan; `seed.golden.jsonl`;
 `surface-contract.ts` for the new actions.
 
@@ -822,6 +850,8 @@ property test that `referrersOf` equals a plain scan; `seed.golden.jsonl`;
   (`app/runtime/src/registry.ts`, where core's plugin is); `node.purge` with
   `seen`; `kb rm --purge`, `kb trash empty`; the stale-view rule;
   `locations-fs/src/actions.ts`; MCP descriptions; `skills/kb/SKILL.md`.
+- `trash.list` takes `ids` and `olderThanDays`, and says of the items asked for
+  what a purge must carry (`seen`) and whether they can be deleted for good.
 - `made`: `model/src/node-like.ts`, and its callers
   `ui/src/actions/{restore,mutations,plan}.ts`, `gallery/src/look.ts`,
   `routines/src/calendar-edits.ts`.
@@ -845,6 +875,10 @@ undone paste; and the CLI output tests against section 7.1 word for word.
   `refs.ts`, `palette-index.ts` and the tag and field pickers
   (`outline-ui/src/outline-steps.tsx`, `query-builder/conditions.tsx`);
   `routines-host/src/graph.ts`, `ext-check`, `extension-impact.ts`.
+
+- What a surface says of a node in Trash that it does show: `kb add` under a
+  parent in Trash, `kb get`, `kb query` and `graph_query` (sections 2.5, 7.1 and
+  7.2).
 
 *Useful alone:* what is in Trash stops turning up in results.
 *Red without it:* one test per surface with a trashed node, its child and its
@@ -873,6 +907,14 @@ package.
 - Section 8: `days/src/plan.ts`, `days-ui/src/today.ts`, `pinned.ts`, the Views
   list, `locations`, `capture-submit.ts`, duplicates on restoring an
   occurrence. Last commit: unset means on.
+- Phase 3 brings the capture target's place out of Trash for an add, an outline
+  and a capture that name none, on the server. What is left is
+  `ext.days.today`, which has to do the same for a day that is in Trash; the
+  page's captures, which name the day and so must ask for it first
+  (`ui-sdk/src/lib/capture-target.ts`, GAP `01MAW5WW1X3MZA0XBHC9WVSQGX`), with
+  the notice; that loading the app restores nothing, though landing on today asks
+  for the day; a journal setting that names a journal in Trash; and a capture
+  whose named parent is in Trash, which is refused.
 
 *Red without it:* `days-today.test.ts` and `plan.test.ts` with a day, a week
 and the journal in Trash, `capture-target.test.ts`, the families' own suites;

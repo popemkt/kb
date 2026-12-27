@@ -1,0 +1,6 @@
+{
+  "reason": "The three parts of Trash's place (what a node there says of where it was, who refers to a node, a merge of two clones) each measured the page alone. Joined on main, with a move of a node said once in the model, they are 154 bytes over the sum of what they asked for.",
+  "raise": {
+    "page-eager": { "bytes": 154 }
+  }
+}

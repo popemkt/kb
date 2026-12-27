@@ -1,8 +1,9 @@
 /**
  * What a move into Trash and out of it is, over every store backend
- * (DESIGN.md → Removal). A property here is the commit's, so it holds
- * whoever writes and however: an action, a batch, a merge of two nodes or a
- * raw transaction.
+ * (DESIGN.md → Removal). What a node says of where it was is the commit's, so
+ * it holds whoever writes and however: an action, a batch, a merge of two
+ * nodes or a raw transaction. Where a restore puts a node, what is listed, and
+ * that no place kb chooses is in Trash, is each asked of the actions.
  */
 import { describe, expect, test } from "bun:test";
 import { Clock, Effect, Predicate } from "effect";
@@ -20,6 +21,7 @@ import {
   TRASH_FIELDS,
   extensionNodeId,
   present,
+  siblingSlots,
   trashRootOf,
   trashedIn,
   type DomainError,
@@ -28,7 +30,13 @@ import {
   type PropValue,
   type StoreTx,
 } from "@kb/model";
-import { persistEffect, reloadEffect, storeBackupDef } from "@kb/operations";
+import {
+  nodeRestoreDef,
+  persistEffect,
+  reloadEffect,
+  storeBackupDef,
+  trashListDef,
+} from "@kb/operations";
 import { IN_PROCESS_WIRE, invokeReceiptEffect, kbRuntimeLayer } from "@kb/runtime";
 import { isSeedChoiceId } from "@kb/seed";
 import {
@@ -723,6 +731,331 @@ const trashIsNeverRemoved = Effect.fn("trashContract.itself")(function* (world: 
   expect((yield* world.stored).get(trash)?.children).toEqual(["n-in"]);
 });
 
+/**
+ * The store before a node goes in Trash and after it is back: every node but
+ * the stamp of its last write, its rank where a move by position may give it
+ * another, and the top level in order.
+ */
+const compared = (nodes: ReadonlyMap<NodeId, KbNode>, ranks: boolean) => ({
+  top: siblingSlots(nodes.values(), null).map(({ id }) => id),
+  nodes: Array.from(nodes.values(), ({ updatedAt: _at, order, ...node }) =>
+    ranks ? { ...node, order } : node,
+  ).toSorted((a, b) => (a.id < b.id ? -1 : 1)),
+});
+
+/** What went into Trash comes back as it was, place among its siblings included, by a restore or by the moves that undo it. */
+const aRestoreGivesTheStoreBack = Effect.fn("trashContract.back")(function* (world: World) {
+  const { id } = yield* planted(world, "back");
+  const batch = (calls: readonly { readonly action: string; readonly input: unknown }[]) =>
+    world.call({ id: "node.batch", input: { calls } }).pipe(Effect.map(succeeded));
+  const goes = (name: string) => ({
+    action: "node.update",
+    input: { id: id(name), parent: trash },
+  });
+  const undone = (name: string, parent: string | null, position: number) => ({
+    action: "node.update",
+    input: { id: id(name), parent: parent === null ? null : id(parent), position },
+  });
+  const topAt = compared(yield* world.stored, true).top.indexOf(id("top"));
+  /** Each takes nodes to Trash, then back: one, siblings that are neighbours, one of the top level, and one with its parent. */
+  const ways: Readonly<Record<string, readonly [string[], Effect.Effect<unknown, DomainError>]>> = {
+    "one, restored": [["row"], restored(world, id("row"))],
+    "one, undone": [["row"], batch([undone("row", "list", 1)])],
+    "neighbours, restored in the order they went": [
+      ["first", "row", "last"],
+      batch(
+        ["first", "row", "last"].map((name) => ({
+          action: "node.restore",
+          input: { id: id(name) },
+        })),
+      ),
+    ],
+    "neighbours, undone in one batch": [
+      ["first", "row", "last"],
+      batch([undone("first", "list", 0), undone("row", "list", 1), undone("last", "list", 2)]),
+    ],
+    "one of the top level, restored": [["top"], restored(world, id("top"))],
+    "one of the top level, undone": [["top"], batch([undone("top", null, topAt)])],
+    "a row and then what it was under, restored the other way round": [
+      ["row", "list"],
+      batch(["list", "row"].map((name) => ({ action: "node.restore", input: { id: id(name) } }))),
+    ],
+  };
+  for (const [title, [names, back]] of Object.entries(ways)) {
+    const was = yield* world.stored;
+    yield* batch(names.map(goes));
+    const there = names.map((name) => saidOf(world.nodeOf(id(name)))[0]);
+    expect([title, there]).toEqual([title, names.map(() => TODAY)]);
+    yield* back;
+    const ranks = title.includes("restored");
+    expect([title, compared(yield* world.stored, ranks)]).toEqual([title, compared(was, ranks)]);
+  }
+});
+
+/** `node.restore`, and what it answers. */
+const restored = (world: World, id: NodeId, input: Record<string, unknown> = {}) =>
+  world
+    .call({ id: nodeRestoreDef.id, input: { id, ...input } })
+    .pipe(Effect.map((receipt) => nodeRestoreDef.outputSchema.parse(succeeded(receipt))));
+
+/** A refused restore, by what it says of itself. */
+const refusedWith = (details: unknown) => ({ status: "failed", code: "invalid_move", details });
+
+/** Where a restore puts a node: back, wherever what it was under is now, and what it says when it cannot. */
+const aRestoreGoesWhereItCan = Effect.fn("trashContract.restore")(function* (world: World) {
+  const { id } = yield* planted(world, "restore");
+  const act = (action: string, input: Record<string, unknown>) =>
+    world.call({ id: action, input }).pipe(Effect.map(succeeded));
+  const toTrash = (name: string) => act("node.update", { id: id(name), parent: trash });
+  const restore = (name: string, input: Record<string, unknown> = {}) =>
+    world.call({ id: nodeRestoreDef.id, input: { id: id(name), ...input } });
+  // With no place of its own, a node goes where a new one would: the top level, with days off.
+  yield* act("extension.switch", { name: HOLDER, on: false });
+
+  // What it was under moved: under it, wherever that is.
+  yield* toTrash("row");
+  yield* act("node.update", { id: id("list"), parent: id("top") });
+  expect(yield* restored(world, id("row"))).toEqual({
+    id: id("row"),
+    parent: id("list"),
+    how: "back",
+  });
+
+  // It is in Trash itself, by its own root or another's: refused, naming the one to restore.
+  yield* toTrash("under");
+  yield* toTrash("list");
+  expect(yield* restore("under")).toMatchObject(refusedWith({ id: id("under"), root: id("list") }));
+  expect(yield* restore("under", { to: id("first") })).toMatchObject(
+    refusedWith({ id: id("under") }),
+  );
+  expect(trashRootOf(world.ctx.index.stored, id("under"))).toBe(id("under"));
+
+  // One inside another is refused alone, and goes where the call says.
+  expect(yield* restore("row")).toMatchObject(refusedWith({ id: id("row"), root: id("list") }));
+  expect(yield* restored(world, id("row"), { to: id("held") })).toEqual({
+    id: id("row"),
+    parent: id("held"),
+    how: "to",
+  });
+  expect(yield* restored(world, id("under"), { to: null })).toEqual({
+    id: id("under"),
+    parent: null,
+    how: "to",
+  });
+
+  // What it was under is gone, or nothing says what that was.
+  yield* toTrash("held");
+  yield* act("node.delete", { id: id("top") });
+  expect(yield* restored(world, id("held"))).toEqual({
+    id: id("held"),
+    parent: null,
+    how: "placed",
+  });
+  yield* world.write({
+    upserts: [plainNode(id("unsaid"), "unsaid")],
+    deletes: [],
+  });
+  const place = present(world.nodeOf(trash), "Trash");
+  yield* world.plant({
+    upserts: [{ ...place, children: [...place.children, id("unsaid")] }],
+    deletes: [],
+  });
+  expect(yield* restored(world, id("unsaid"))).toMatchObject({ parent: null, how: "placed" });
+  // Once each is out, nothing it said of its place is left.
+  for (const name of ["row", "under", "held", "unsaid"])
+    expect([name, saidOf(world.nodeOf(id(name)))]).toEqual([name, NOTHING]);
+
+  // Neither a node that is not in Trash nor Trash itself can be restored, and Trash is no place to go.
+  expect(yield* restore("held")).toMatchObject(refusedWith({ id: id("held") }));
+  expect(yield* world.call({ id: nodeRestoreDef.id, input: { id: trash } })).toMatchObject(
+    refusedWith({ id: trash }),
+  );
+  yield* toTrash("held");
+  expect(yield* restore("held", { to: trash })).toMatchObject(refusedWith({ id: id("held") }));
+  for (const input of [{ id: "n-nowhere" }, { id: id("held"), to: "n-nowhere" }])
+    expect(yield* world.call({ id: nodeRestoreDef.id, input })).toMatchObject({
+      status: "failed",
+      code: "not_found",
+    });
+});
+
+/** A place kb chose: today's node and what it is under, the day first. */
+const PERIODS = ["day", "week", "year", "journal"] as const;
+
+/** An add with no place, each way there is, answering the node it made and what it says came out of Trash. */
+const ADDS: Readonly<
+  Record<string, (world: World) => Effect.Effect<{ id: NodeId; restored: unknown }, DomainError>>
+> = {
+  "node.add": (world) =>
+    world
+      .call({ id: "node.add", input: { text: "an add" } })
+      .pipe(Effect.map((receipt) => answerOf(succeeded(receipt), "id"))),
+  "node.addTree": (world) =>
+    world
+      .call({ id: "node.addTree", input: { outline: "- an outline" } })
+      .pipe(Effect.map((receipt) => answerOf(succeeded(receipt), "ids"))),
+  "capture.submit": (world) =>
+    world
+      .call({
+        id: "capture.submit",
+        input: {
+          version: 1,
+          captureId: crypto.randomUUID(),
+          capturedAt: `${TODAY}T12:00:00.000Z`,
+          text: "a capture",
+        },
+      })
+      .pipe(Effect.map((receipt) => answerOf(succeeded(receipt), "nodeId"))),
+};
+const answerOf = (output: unknown, key: string): { id: NodeId; restored: unknown } => {
+  const answer = Predicate.isObject(output) ? output : {};
+  const [id] = [answer[key]].flat();
+  return { id: String(id), restored: answer["restored"] };
+};
+
+/** What names no place lands outside Trash: today's node, and what it is under, come out first, in the add's own transaction. */
+const noChosenPlaceIsInTrash = Effect.fn("trashContract.chosen")(function* (world: World) {
+  const act = (action: string, input: Record<string, unknown>) =>
+    world.call({ id: action, input }).pipe(Effect.map(succeeded));
+  const above = (id: NodeId): readonly NodeId[] => {
+    const parent = world.parentOf(id);
+    return parent === null ? [] : [parent, ...above(parent)];
+  };
+  for (const [how, add] of Object.entries(ADDS)) {
+    const periods = above((yield* add(world)).id);
+    expect(periods).toHaveLength(PERIODS.length);
+    const text = (id: NodeId) => present(world.nodeOf(id), id).text;
+    /** Each alone, then a day in Trash before its week, and its week before the journal. */
+    const cases = [...periods.map((id) => [id]), periods];
+    for (const gone of cases) {
+      for (const id of gone) yield* act("node.update", { id, parent: trash });
+      const { head } = world.ctx.log;
+      const { id, restored: said } = yield* add(world);
+      expect([how, above(id)]).toEqual([how, periods]);
+      expect(world.ctx.log.head).toBe(head + 1);
+      expect(present(world.nodeOf(trash), "Trash").children).toEqual([]);
+      for (const period of periods) expect(saidOf(world.nodeOf(period))).toEqual(NOTHING);
+      // A capture's receipt is read by a phone, which has no words for it.
+      if (how !== "capture.submit")
+        expect(said).toEqual(gone.toReversed().map((each) => ({ id: each, text: text(each) })));
+    }
+  }
+
+  // A day that has no node is made under a week that is in Trash, and brings it out.
+  const [day = "", week = "", ...rest] = above(
+    (yield* present(ADDS["node.add"], "an add")(world)).id,
+  );
+  yield* act("node.delete", { id: day });
+  yield* act("node.update", { id: week, parent: trash });
+  const { id: made } = yield* present(ADDS["node.add"], "an add")(world);
+  expect(above(made).slice(1)).toEqual([week, ...rest]);
+
+  // A place the caller names is taken as named.
+  yield* act("node.update", { id: week, parent: trash });
+  const named = answerOf(yield* act("node.add", { text: "named", parent: week }), "id");
+  expect(named.restored).toBeUndefined();
+  expect(trashRootOf(world.ctx.index.stored, named.id)).toBe(week);
+
+  // What was under a week that is gone, and holds today, cannot go to today: it goes to the top level.
+  const [year = "", journal = ""] = rest;
+  yield* act("node.delete", { id: year });
+  expect(yield* restored(world, week)).toEqual({ id: week, parent: null, how: "placed" });
+  // One that does not hold it goes to today, and what today is under comes out for it.
+  yield* act("node.add", { id: "n-lost", text: "lost", parent: journal });
+  yield* act("node.add", { id: "n-under", text: "under", parent: "n-lost" });
+  yield* act("node.update", { id: "n-under", parent: trash });
+  yield* act("node.delete", { id: "n-lost" });
+  const [today = ""] = above(made);
+  yield* act("node.update", { id: week, parent: trash });
+  expect(yield* restored(world, "n-under")).toEqual({
+    id: "n-under",
+    parent: today,
+    how: "placed",
+    restored: [{ id: week, text: present(world.nodeOf(week), "the week").text }],
+  });
+});
+
+/** The list of what is in Trash is what the store holds there, and who refers to each from outside it. */
+const theListIsWhatIsThere = Effect.fn("trashContract.list")(function* (world: World) {
+  const listed = world
+    .call({ id: trashListDef.id, input: {} })
+    .pipe(Effect.map((receipt) => trashListDef.outputSchema.parse(succeeded(receipt)).items));
+  expect(yield* listed).toEqual([]);
+
+  const { id } = yield* planted(world, "list");
+  const naming = (name: string, ...of: string[]): KbNode => ({
+    ...plainNode(id(name), `${name} ${of.map((each) => `[[${id(each)}|${each}]]`).join(" ")}`),
+  });
+  yield* world.write({
+    // From outside, from another item, from inside, and more of them than are named.
+    upserts: [
+      naming("a", "deep"),
+      naming("b", "old", "deep"),
+      naming("c", "other"),
+      naming("d", "plain"),
+      { ...naming("e"), props: { [SYSTEM_IDS.typeField]: [ref(id("old"))] } },
+      { ...present(world.nodeOf(id("plain")), "plain"), text: `[[${id("old")}]]` },
+      { ...present(world.nodeOf(id("other")), "other"), text: `[[${id("nested")}]]` },
+    ],
+    deletes: [],
+  });
+  succeeded(yield* world.call({ id: "node.update", input: { id: id("row"), parent: trash } }));
+  succeeded(yield* world.call({ id: "node.delete", input: { id: id("list") } }));
+
+  const named = (name: string, text = name) => ({ id: id(name), text });
+  const none = { count: 0, first: [] };
+  expect(yield* listed).toEqual([
+    {
+      ...named("old"),
+      nodes: 4,
+      at: LONG_AGO,
+      from: { id: id("list"), text: null },
+      referrers: {
+        count: 5,
+        first: [named("a", "a deep"), named("b", "b old deep"), named("d", "d plain")],
+      },
+    },
+    {
+      ...named("other", "nested"),
+      nodes: 1,
+      at: LONG_AGO,
+      from: null,
+      referrers: { count: 1, first: [named("c", "c other")] },
+    },
+    {
+      ...named("row"),
+      nodes: 3,
+      at: TODAY,
+      from: { id: id("list"), text: null },
+      referrers: none,
+    },
+  ]);
+
+  // One that says no day is one nothing is known of.
+  const row = present(world.nodeOf(id("row")), "row");
+  yield* world.plant({
+    upserts: [{ ...row, props: saying([null, id("top"), null]) }],
+    deletes: [],
+  });
+  expect((yield* listed).at(-1)).toMatchObject({ id: row.id, at: null, from: null });
+});
+
+/** A day a person writes on a node in Trash stands while it is there, and no longer: back in, it is there since today. */
+const aDayWrittenByHandStaysBehind = Effect.fn("trashContract.byHand")(function* (world: World) {
+  const { id } = yield* planted(world, "hand");
+  const act = (input: Record<string, unknown>) =>
+    world
+      .call({ id: "node.update", input: { id: id("row"), ...input } })
+      .pipe(Effect.map(succeeded));
+  const [, from, rank] = [null, id("list"), present(world.nodeOf(id("row"))?.order, "a rank")];
+  yield* act({ parent: trash });
+  yield* act(setting(saying([LONG_AGO, null, null])));
+  expect(saidOf(world.nodeOf(id("row")))).toEqual([LONG_AGO, from, rank]);
+  yield* restored(world, id("row"));
+  yield* act({ parent: trash });
+  expect(saidOf((yield* world.stored).get(id("row")))).toEqual([TODAY, from, rank]);
+});
+
 const PROPERTIES: readonly (readonly [
   string,
   (world: World) => Effect.Effect<void, DomainError>,
@@ -755,6 +1088,11 @@ const PROPERTIES: readonly (readonly [
     aMoveIntoTrashIsARemoval,
   ],
   ["Trash itself is never removed, forced or not", trashIsNeverRemoved],
+  ["a node put in Trash comes back as it was, by a restore or an undo", aRestoreGivesTheStoreBack],
+  ["a restore goes back, or where it is told, or says why not", aRestoreGoesWhereItCan],
+  ["a place kb chooses is never in Trash", noChosenPlaceIsInTrash],
+  ["the list is what is there, and who refers to it from outside", theListIsWhatIsThere],
+  ["a day written by hand does not come back with a node", aDayWrittenByHandStaysBehind],
 ];
 
 /** Trash over the adapter `makeStore` opens. */
