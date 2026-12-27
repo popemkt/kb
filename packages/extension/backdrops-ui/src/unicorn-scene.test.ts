@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { fakeGl, installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import { createUnicornScene, followPointer } from "./unicorn-scene";
 
 describe("the Unicorn scene's cursor", () => {
@@ -14,6 +14,16 @@ describe("the Unicorn scene's cursor", () => {
     expect(scene.interactivity.mouse.disabled).toBe(false);
   });
 });
+
+/** The runtime hands over `made` from now on. */
+const runtimeMakes = (made: object) =>
+  Object.assign(window, { UnicornStudio: { addScene: () => Promise.resolve(made) } });
+const create = (onContext: (scene: unknown) => void = () => {}, signal?: AbortSignal) =>
+  createUnicornScene(
+    document.createElement("div"),
+    signal ?? new AbortController().signal,
+    onContext,
+  );
 
 describe("a Unicorn scene's start", () => {
   let installed: InstalledDom;
@@ -30,6 +40,7 @@ describe("a Unicorn scene's start", () => {
     paused: false,
     isInView: true,
     interactivity: { mouse: { disabled: true } },
+    curtain: { gl: fakeGl("card") },
     destroy: () => {},
   };
   beforeEach(() => {
@@ -39,7 +50,7 @@ describe("a Unicorn scene's start", () => {
     Object.assign(globalThis, {
       requestAnimationFrame: (callback: FrameRequestCallback) => frames.push(callback),
     });
-    Object.assign(window, { UnicornStudio: { addScene: () => Promise.resolve(scene) } });
+    runtimeMakes(scene);
   });
   afterEach(() => {
     delete (window as { UnicornStudio?: unknown }).UnicornStudio;
@@ -48,13 +59,15 @@ describe("a Unicorn scene's start", () => {
 
   test("is handed over only once the runtime has started it, so it can be destroyed at once", async () => {
     let handed: unknown = null;
-    void createUnicornScene(document.createElement("div"), new AbortController().signal).then(
-      (ready) => {
-        handed = ready;
-      },
-    );
+    let met: unknown = null;
+    void create((made) => {
+      met = made;
+    }).then((ready) => {
+      handed = ready;
+    });
     await nextFrame();
     await nextFrame();
+    expect(met, "with a context, and still starting").toBe(scene);
     expect(handed, "still starting").toBeNull();
     scene.initializing = false;
     await nextFrame();
@@ -64,8 +77,18 @@ describe("a Unicorn scene's start", () => {
   test("is not started when its backdrop goes before the runtime has loaded", async () => {
     const controller = new AbortController();
     controller.abort();
-    await expect(
-      createUnicornScene(document.createElement("div"), controller.signal),
-    ).rejects.toThrow();
+    await expect(create(undefined, controller.signal)).rejects.toThrow();
+  });
+
+  test.each([
+    ["no curtain at all", undefined],
+    ["a curtain with no context", { gl: null }],
+  ])("is let go where the browser gives the runtime %s", async (_what, curtain) => {
+    const destroy = vi.fn();
+    const onContext = vi.fn();
+    runtimeMakes({ ...scene, curtain, destroy });
+    await expect(create(onContext)).rejects.toThrow("no WebGL context");
+    expect(destroy).toHaveBeenCalledTimes(1);
+    expect(onContext).not.toHaveBeenCalled();
   });
 });

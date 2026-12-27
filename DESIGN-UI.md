@@ -6300,7 +6300,9 @@ that keeps a scene in step with its element and disposes one whose mount
 lands after the element has gone; a surface whose scene pauses for more
 than a hidden tab hands it the watch that says so, as a page head's
 backdrop does (`watchPlayback`); each surface wraps it in a thin React host
-of its own, so the kit holds no React), `palette` (the five palette
+of its own, so the kit holds no React), `backend` (which path draws a scene,
+and whether the processor draws it for want of a graphics card,
+`drawnInSoftware`, by the name its own context gives), `palette` (the five palette
 roles, filled from whichever tokens the caller names), `sphere` (seeded
 places on a sphere) and `shade-ops` (the arithmetic a shading formula is
 written over once, run as TSL nodes through `@kb/scene-gpu`'s `NODE_OPS` and
@@ -6379,13 +6381,24 @@ every registered scene — each study in `LAB_STUDIES`, the 3D graph and the
 3D canvas, and `@kb/backdrops-ui` runs it over the GPU backdrops:
 disposing leaves no live renderer, loop or canvas; a hidden scene draws
 nothing and asks for no frames; under reduced motion no animation loop runs,
-and a change draws one still frame (M7); the device pixel ratio never exceeds
+and a change draws one still frame (M7), where the size or the motion it
+already has is no change; drawn by the processor, a backdrop stands still
+just so, and a view somebody opened moves as it does on a graphics card; the
+device pixel ratio never exceeds
 2 (P3); a scene whose build or reveal fails gives its stage back. The loop
-that keeps these is the stage's: it runs while the scene is visible, motion is
-not reduced, and the scene's frame reports that something still moves, so a
+that keeps these is the stage's: it runs while the scene is visible, does not
+stand still, and the scene's frame reports that something still moves, so a
 study (always moving) and the graph (moving while it lays out, flies or fades)
 share one rule. three counts frames on a loop of its own, drawn or not; the
 stage runs that count with its loop and stops it too.
+A scene stands still when reduced motion is asked for, unless its view hands
+the stage a rule of its own (`StageOptions.still`), which is told whether the
+processor draws the view: the stage reads that once, from the device or the
+context three made, before the first frame. Every GPU backdrop hands over the
+rule of all backdrops (Page-head backdrops → **Drawn by the processor**). The
+studies, the 3D graph and the 3D canvas hand over none: a person opened them
+to see them move, and the graph and the canvas come to rest by themselves and
+then ask for no frame.
 Shadows (`StageOptions.shadows`) and ambient occlusion (`ao`) are decided
 once, when the stage is built; the rig casts shadows exactly on a stage that
 has them. Under occlusion the scene pass is single-sampled: three r186's GTAO
@@ -7096,9 +7109,11 @@ edited` (`sys.f.days.touched`: `hidden` or `shown`; empty reads
   (`sys.f.days.openOn`: `today` or `home`; empty reads as `today`) says
   home. The shell asks once per page load, when the graph and the
   families' plugins are first in (`landOnce`), so switching days on later,
-  or reloading a plugin, never moves the page. The shell asks only while
-  the page is at `/` with nothing in its URL, and moves only if the page
-  has not moved by the time the answer comes. Until the answer settles the
+  or reloading a plugin, never moves the page. The shell asks only for a
+  page that has stood at `/` since its load began, with nothing in its URL,
+  and moves only if the page has not moved by the time the answer comes.
+  The sidebar is drawn before the load is done, so Home, pressed there on
+  a page still loading somewhere else, opens Home. Until the answer settles the
   workspace shows its neutral "Opening your workspace…" state, never the
   root, so a load that opens on today paints today first; a navigation
   while it is asked (a sidebar row, Back) ends the wait where the person
@@ -7729,6 +7744,12 @@ A PR for a backdrop reports a score against each criterion.
     (`trackPointerOver`). The slot hands the hook's callback ref to its
     frame (`usePointerOver`'s `attach`), so a frame that mounts late is
     followed from the moment it attaches.
+    A scene may also subscribe to `pointer.onPress` where available. A
+    single unmodified primary click or tap on blank space reaches it in
+    the same coordinates, after a short interval for a double-click.
+    The target must contain the inert frame itself. Presses on content,
+    controls or a Studio panel stay with the page. Studio gates both inputs
+    with Interact. A scene never takes focus or cancels a gesture.
 - **One slot.** `PageBackdrop` (`@kb/ui-sdk`) is the one page-head slot:
   the head's space, at the top of the page, as tall as the chosen
   backdrop's presentation asks (`space`, at most 24vw, at least its
@@ -7910,10 +7931,16 @@ A PR for a backdrop reports a score against each criterion.
     bioluminescent wakes;
   - `backdrops.silk` is silk ribbons in three depths, lit on a stage that
     opens onto a faint cosmos;
-  - `backdrops.floating-geometry` is a web of low-poly glass facets on a
-    deep navy field, gold light gathering where they meet;
-  - `backdrops.gradient-orbs` is two great orbs floating in front of a
-    deep blue field, lit from the upper right in violet, pink and cream;
+  - `backdrops.floating-geometry` suspends a long glass octahedron among
+    shards in midnight blue. Gold gathers at its waist.
+  - `backdrops.gradient-orbs` is two great, internally lit spheres passing
+    diagonally through blue air;
+  - `backdrops.glasshouse` is a blue door standing in shallow water.
+    Its brass latch stirs near the pointer. A press swings the door to
+    reveal a different sky and a second press closes it. Door opening
+    sets the hinge directly, including under reduced motion.
+  - `backdrops.red-string` suspends braided silk above a valley in Twilight Knot
+    and over starlit water in Celestial Loom. See the [motion and layer guide](packages/extension/backdrops-ui/src/red-string/README.md).
   - `backdrops.wolf-medallion` is kb's own steel wolf medallion over smoke
     and rising embers, a faint circle of five glyphs turning behind it; its
     eyes flare when something happens on the page;
@@ -8133,13 +8160,15 @@ sys.backdrop-variant.backdrops.astral.orrery`; `set` appends, so
     composition in `configure` (`SceneConfig.knobs`, the backdrop's values
     but speed and seed, which the stage keeps), so a change lays the scene
     out again as a resize does and a look equal to the one drawn does not.
-- **A page at rest.** A moving backdrop pauses for four reasons: the owner
-  asked for reduced motion, the tab is hidden, the frame is scrolled out of
-  view, or the page rests. One watch states them (`watchPlayback`,
-  `@kb/appearance-kit`) and every backdrop moves by it: the 2D stage, the GPU
-  host, the Unicorn scene and YoRHa's Arena ask it, and a loop a sheet runs
-  plays on `--kb-ambient-play`, which the watch sets on the backdrop's frame
-  and on a theme's planes (`holdAmbient`).
+- **A page at rest.** A moving backdrop pauses while the tab is hidden, the
+  frame is scrolled out of view, or the page rests, and never moves while it
+  stands still: the owner asked for reduced motion, or the processor draws it
+  (`standsStill`; **Drawn by the processor**, below). One file states these
+  reasons (`playback.ts`, `@kb/appearance-kit`) and every backdrop moves by
+  its watch (`watchPlayback`): the 2D stage, the GPU host, the Unicorn scene
+  and YoRHa's Arena ask it, and a loop a sheet runs plays on
+  `--kb-ambient-play`, which the watch sets on the backdrop's frame and on a
+  theme's planes (`holdAmbient`).
   - The page rests 30 seconds after anything last stirred it
     (`REST_AFTER_MS`, `page-rest.ts`). A person stirs it by a move or a press
     of the pointer, a key, the wheel, a finger's drag or a scroll.
@@ -8165,6 +8194,22 @@ sys.backdrop-variant.backdrops.astral.orrery`; `set` appends, so
     drawn.
   - A repository extension's backdrop has the CSS half of this only
     (GAP [[01MATT9XHR6FSBC687V0AZSQ7M]]).
+- **Drawn by the processor.** With no graphics card (a virtual machine, a
+  remote desktop, a CI runner, a driver the browser refuses) the browser draws
+  WebGL and WebGPU on the processor. A shader over a page's head then takes
+  all of it, every frame, and the page answers a key seconds late. So a
+  backdrop drawn that way (a GPU scene, the Unicorn scene, YoRHa's Arena)
+  stands still, as under reduced motion: one good frame, and another when its
+  size, its look or its content changes.
+  - Who draws is read once, before the first loop, from what the scene
+    already draws on, so no context is made to ask: a WebGPU device whose
+    adapter says it is a fallback, or a WebGL context whose renderer goes by
+    a name that is no card's (`drawnInSoftware`, `@kb/scene`). A browser that
+    hides the name is taken to have a card.
+  - The 2D scenes and the loops a sheet runs go on moving. They cost a tenth
+    to two thirds of one processor (Chromium with no card), but a key is
+    answered within about a tenth of a second of how soon it is over a
+    still, and nothing blocks the page's thread for long.
 - **Its actions.** A double-click on the backdrop's own area shows what
   it offers, in a small corner of the head (`BackdropCorner`, top right):
   each action contributed to `BackdropActionPoint` (a label, an icon, and
@@ -8261,7 +8306,11 @@ sys.backdrop-variant.backdrops.astral.orrery`; `set` appends, so
   family is unloaded on the way; reducing motion during a crossfade or a
   hold cuts it, and the next page swaps without a fade. On a page at rest
   each asks for no frame, and goes on from its picture on the same clock at
-  a move and at a write.
+  a move and at a write. One on the scene kit's stage that stands still
+  is drawn once, and not again for typing, a move to another page or a change
+  from elsewhere (but the medallion, whose eyes light for one). Where the
+  processor draws it (each backdrop that has a GPU context) it asks for no
+  frame from the start, and neither typing nor the pointer has it drawn again.
 
 #### Variation
 
@@ -8276,7 +8325,8 @@ picture.
   draws the variant, and the scenes their variation (`scene/seed.ts`,
   `useBackdropSeed`), the 2D stage and the GPU one alike: a backdrop
   mounted again in the same load (Settings' cards, the head) shows the same
-  variant and variation. Reduced motion shows the one curated still.
+  variant and variation. A backdrop that stands still shows the one curated
+  still.
 - **Draws by name** (`variation(seed)`): `range`, `pick`, `sign`, `phase`,
   and a `stream` for a layout that draws many. Each name has a stream of its
   own, so adding a draw never moves another, and a fixed seed draws the same
@@ -8359,10 +8409,13 @@ The canvas retains the reference scene's aspect ratio. Dark pages blend its
 light with screen. Light pages turn the flowing rays into warm sunlight, with a
 soft solar core and halo painted by `--header-sun`; multiply blending keeps the
 canvas ground transparent on the page. It has no pointer targets,
-pauses as every backdrop does (**A page at rest**, above), and is released
-when the header unmounts or the choice changes. A paused scene asks for no
+pauses and stands still as every backdrop does (**A page at rest**, above),
+and is released when the header unmounts or the choice changes. A paused scene asks for no
 frames: the runtime draws every scene from one loop, which ends when none
-plays (`playScene`). A scene is handed over only once
+plays (`playScene`). One that stands still is drawn once when it has started
+and once at each new size, where the runtime would draw it four times over
+(`drawOnce`): on a processor each of those is a second in which the page
+answers nothing. A scene is handed over only once
 the runtime has started it: `addScene` resolves before the scene's planes are
 made, and a scene destroyed sooner leaves the rest of its start reading what
 `destroy` took. So a scene whose header goes while it starts cold is destroyed
@@ -8423,7 +8476,7 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     Every pixel of a field dissolves by the ragged rim (`dissolve`). A scene
     that does so asks the stage for only a thin feather, as a last guard.
   - **A far layer across the region** (`farField`). A frame that spans the
-    scroll region carries its far layers (distant shards, far orbs, plumes of
+    scroll region carries its far layers (distant shards, plumes of
     smoke, sparks, glyph haze) across its whole width, seeded one to a cell
     in heights, so a wider frame adds more of the same. A far shape is never
     cut by a reach: it fades whole by where its centre stands, toward the
@@ -8431,10 +8484,11 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     field), toward its bottom and under the head's text, each a little sooner
     or later by its own draw, so the layer thins out shape by shape and no
     line marks where.
-  - **Objects stand in front of their field.** Where a scene has objects
-    (orbs, glass, a medallion), only the field behind them dissolves; the
+  - **Objects stand in front of their field.** Where a scene has whole objects
+    (glass, a medallion), only the field behind them dissolves; the
     objects are whole and in focus, kept inside the frame by their
-    composition or cut only by its top. What sets them in front is the
+    composition or cut only by its top. In **Gradient orbs** the rising
+    sphere emerges partway through mist. What sets them in front is the
     scene's: a back light on their edges, a shadow they cast on the field,
     parallax against it, and the farther ones hazier. The text scrim quiets
     the field under the head's text, never an object.
@@ -8500,7 +8554,9 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
   canvas is never replaced and no frame is blank; on a phone it is drawn
   in its panel composition. Below a frame about 1000px wide the glass is
   slid in and made smaller to stay whole.
-- **Cost.** It pauses as every backdrop does (**A page at rest**, above).
+- **Cost.** It pauses as every backdrop does (**A page at rest**, above), and
+  where the processor would draw it, it stands still (**Drawn by the
+  processor**).
   Each frame's GPU time is metered against its budget
   (`Backdrop.budget`, 6 ms for every GPU backdrop kb ships); while it
   runs over, the backdrop steps its quality down (the offscreen pass's
@@ -8509,7 +8565,15 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
   WebGL2 it reads the frame interval. The meter is the kit's frame meter
   (`meterFrames`, floor 0.4), so the canvas carries `data-quality` and
   `data-gpu-ms`.
-- **Reduced motion** shows one still frame, of the curated seed (**Variation**).
+- **Standing still**, for reduced motion or because the processor draws it, a
+  scene shows one frame, of the curated seed (**Variation**).
+  A still is drawn once, and again only for what changes its picture: its
+  size, its look (each part of its art as that arrives), its knobs and where
+  the content lies. What passes, a keystroke, a write, a move to another page
+  or something that happens on it, shows only in the frames a moving scene goes
+  on drawing, so it costs a still nothing. A scene whose still does show what
+  happened asks for that frame itself (`BackdropParts.noticed`): the medallion,
+  whose eyes light.
 - **One scene for the life of the head.** The host mounts a scene once for
   its head: an edit, a keystroke, a new colour or theme reaches it as a
   call (`setLook`, `write`, `setEditing`), never as a remount, and its
@@ -8650,187 +8714,99 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
   - The same scrim sits under the head's text, the cosmos keeps clear of
     it, and in a panel the ribbons rise above the title.
   - A light page is the paper itself, with a pastel breath of gas.
-- **Floating geometry.** A crumpled piece of low-poly glass floating in
-  front of deep navy air, gold light gathering where its facets meet (the
-  owner's reference: crumpled, gold-lit glass). Each load lays out its own
-  glass (`web.ts`): three sheets of facets, each a lattice of jittered
-  triangles solved per pixel, so shared corners and seams are one, never
-  pieces apart. Its frame spans the scroll region (**A frame that spans the
-  region**): the piece is placed from the content, and the field behind it
-  reaches the region's sides. Each load also moves the main knot a little, sizes the
-  glass within a tenth, and turns the light's hue a few degrees
-  (**Variation**).
-  - **Two layers.** The near sheet is the piece: the facets whose three
-    corners, strayed as they rest (`restingAt`), lie within reach of three
-    knots, the main one, where the light gathers, and one either side of
-    it, a little above at the right and a little below at the left, so the
-    piece is one mass wider than tall. Each facet is whole, so the piece's
-    edge is its own seams. It never fades and is never cut: the
-    composition places it right of the title and fits the whole cluster
-    inside the frame, clear of its sides, of the strip under the app's bar
-    and a little of its bottom (`fitPiece`, from the reach of its knots,
-    how far a corner sways and how far the sheet slides; a corner judged
-    where it rests needs no room for its stray, so the bound is tight and
-    the piece fills the head's height), sliding it in before it shrinks
-    it. The wide composition leaves room at a desktop head's right, so
-    at 1280 the piece seldom needs to slide and the hero holds whatever the
-    width. In a panel or on a phone, where the
-    title and the rows cross the frame, it is small and sits above the
-    title's row. Between the piece and the web hang a few **great
-    shards** (`shards.ts`), one to a cell of the frame's width in heights
-    (so a wider frame has more): long planes of clear glass crossing the
-    head, hazed inside and brighter toward the lamp, their edges glowing,
-    warm near the lamp and cool far from it, each fading whole by where it
-    stands and thinning where it crosses the text or nears the frame's
-    bottom, its lowest corner kept clear of it, so they fill the head as
-    the reference's sweep of big shards does. Behind them, a middle and a far sheet, larger facets turned against
-    it, are part of the field: every facet, out of focus (each pane's edges
-    soft, the farther the softer), barely warmed by the lamps, a few of its
-    planes catching the light, in broad slow pools of light across the
-    frame with the web dark between them, all half lost in the haze.
-    **Far glints** burn in it: one to a cell of the frame's width in heights
-    (so a wider frame has more), above the title's line and clear of the
-    piece, each heating the vertices of the sheets behind near it as the
-    lamps heat the piece's, so a corner there burns and light runs along
-    its creases, smaller and hazier than the piece's. The frame has two or
-    three lights, never one, and the field round the title has a focus.
-    Each pane, seam and corner of theirs fades whole by where it stands
-    (`farField`), a seam or corner by itself so the facets either side of
-    it agree, thinning out toward the frame's sides, low under the head's
-    rows and under the title (over a little of the frame at either side, so
-    the field and its glints reach the title's side), and a long seam thins
-    along its own length too, so none runs on to the frame's bottom. The
-    field is a dark, contrasty navy air lit by the lamps and the
-    piece, brightest about the piece and falling away from it by its own
-    light within a round glow about it (`glowAbout`), over a haze that is
-    the piece's light in the air, dimmer away from it in heights, lit by
-    the pools, its lower edge softened by its smoke and spread over half
-    the frame's height, gone before its bottom, so no level line marks it.
-    The frame has no side feather: the haze meets the region's own sides.
-  - **In front of the field**: the piece is translucent, hiding a little of
-    the air behind it, so the warm air the lamps light shows through its
-    faces; its outline is lit from behind, cool, warming where light runs along
-    it; it casts a soft shadow on the field below it; and the near sheet
-    slides further than the far one and the field as the eye leans
-    (parallax).
-  - **The light**: three lamps stand behind the knots, the main one
-    brightest, the second nearly as hot, a second warm core, and the third
-    a glint of its own; a corner's heat is
-    the lamps near it, squared, so a few points burn and the rest barely
-    warm. The near sheet has a
-    corner on the main knot and the main lamp rests on it: a warm-white core
-    with a long soft amber bloom. Light runs along a crease from a hot
-    corner and dies out within a quarter of the piece, a fine stroke turning
-    white-hot where it is hottest with a soft spill and a broad bloom into
-    both facets (the caustic where they fold), so the light, not the line,
-    carries the edges that meet at a hot point; each crease is as sharp as
-    its own hash, and most seams fall to a hair of steel. A hot corner pours a fan of light into
-    each facet that meets there, hugging the seams that leave it, as much as
-    the facet passes of the lamp behind (transmission; a sheet behind passes
-    little, so a far glint is a point and its creases, never a muddy pane).
-    Each facet's body is
-    dark slate glass, lighter as it faces the key and toward the lamp's side
-    of the facet, so every plane reads by its turn, and it holds light as
-    glass does, never a wireframe: its edges glow from within, where the
-    glass is thickest, a haze fills it, and the core's light sweeps through
-    it, warm near the core and cooling to a blue-violet across the piece.
-    Where light piles up it rolls off softly, keeping its hue.
-  - Every vertex folds in depth on a clock of its own (9 to 17 s) and
-    sways a little; each sheet slides slowly about its rest, and the
-    piece's knots slide with it, so its facets never change. The glass is
-    drawn offscreen at up to 1.5 texels a CSS pixel, fewer as quality
-    steps down; the field (the sheets behind it, the air and the haze) is a
-    pass of its own at half a texel a CSS pixel, so it is cheap however wide
-    the frame, and as out of focus as a far layer; a pixel spends nothing on
-    the piece where it cannot be.
-  - A band of light sweeps across every 11 seconds (typing rests it), so
-    seam after seam of the piece glints, the sheets behind barely; a still
-    rests with it through the main knot.
-  - The main lamp follows the pointer on a soft spring (about two
-    seconds) and wanders a little about its corner without one; the other
-    two breathe on their own clocks. Typing slows the drift. Writes swell
-    the lamps (`impulse`), and a write outside typing (`stir`) or a new
-    page (`ripple`) folds the glass a little further, which eases back.
-  - A light page is the glass as an engraving on the paper: a periwinkle
-    wash for the air, each facet a frost, deeper as it turns from the key
-    and peach where light passes it, its edges deepening inward to a
-    periwinkle the glass holds, so each plane has body, its seams fine
-    periwinkle ink turning apricot where light runs along them, the hot
-    point an apricot bloom, and the piece's lilac shadow; the shards in
-    periwinkle and apricot ink, and the web behind in fainter ink over the
-    wash, its panes fainter still. The text scrim keeps the field quiet under the head's text in
-    both, never the piece.
-- **Gradient orbs.** Two great orbs floating in front of a deep blue field,
-  after the owner's reference: a great orb right of the title, half again
-  as wide as the frame is tall, cut by the frame's top and lit on its
-  right; a second, two thirds its size, high at the left above the title,
-  only its lower cap showing under the frame's top, lit on its lower right;
-  and a dim one far behind between them, part of the field. In a panel or
-  on a phone, where the title and the first rows cross the whole frame,
-  they stand small and high, off the text, the great orb whole in the top
-  right corner. Each load varies
-  that composition a little and turns the whole hue a few degrees
-  (`orbs.ts`, **Variation**). Its frame spans the scroll region
-  (**A frame that spans the region**): the field is full-bleed to the
-  region's sides at every width, a phone's too, and the orbs are placed
-  from the content, so they hold their place and size whatever the width.
-  - One pass, no offscreen picture: each orb is a circle's distance field
-    shaded as a sphere and laid over the ones behind it. One key, high
-    toward the side its lit limb faces, lights it (where the composition
-    turns it, the lamp leaning it, `litToward`), wrapped, so the light
-    falls off smoothly across the whole face: deep blue in shadow through
-    periwinkle and rose to a cream crescent on the lit side. No gloss, no
-    hot spot, no bands; a limb softened as a lens's depth of field softens a
-    large near shape, a little for the great orb, more the farther. Where
-    the light turns away, the face runs through a richer, darker violet
-    terminator before the shadow, as light scattered just under a soft
-    surface does.
-  - **Two layers.** The field is deep blue air, royal toward the top and
-    the lamp, lit by the orbs' glows, with the far orb far out of focus in
-    it. Behind the great orbs, far orbs are seeded one to a broad cell in
-    heights, few and large and far out of focus (no speckle of small ones),
-    under half the cells showing a soft, dim disc lit toward the lamp, each
-    fading whole by where it stands (`farField`). Every cell's orb lights the
-    field about it with a glow much wider than tall, shrunk until it clears
-    the frame's bottom, and the field is the union of those glows and the
-    great orbs' own (`glowAbout`), each whole out to its orb's limb, so an
-    orb always sits in its own light, and easing smoothly to nothing past
-    it: full-bleed across the frame, its lower edge their round glows, wide
-    and gone well above the frame's bottom, so it falls away as a few long,
-    smooth curves, never a ragged bank, a band, a scallop, an ellipse or a
-    side feather (the frame has none). Where it thins out it is a lit haze
-    thinning, never a dark bank. Its light falls away from the great orbs
-    in heights, so a wider frame adds a dimmer field, graded by broad, slow
-    banks of violet haze so it has depth, never a flat indigo. The two great
-    orbs are never faded, the text scrim included, and stay clear of the
-    frame's bottom wherever they drift; only its top cuts them.
-  - **In front of the field**: Fresnel on the lit side only, the face
-    brightening toward its limb where the light wraps it, the shadowed limb
-    left dark, so no line outlines an orb; its light spilling off the lit
-    limb, a tight glow hugging it and a deep bloom past it, broad and soft
-    out into the field, and a faint cool glow all round, the shadowed limb
-    too, each falling away from the limb, never a ring, dissolving with the
-    field; a soft shadow each casts on the field away from the lamp and a
-    little below, wider than itself and deep, as it hangs over the field,
-    and a darker contact close round each near orb where it crosses what is
-    behind it, deepest on its shadowed side; the second orb a little hazier and bluer
-    than the first, the far one far out of focus; and parallax, the near
-    orb sliding further than the far one as the eye leans with the pointer
-    (idly without one).
-  - Each orb drifts about its rest on paths of its own (twenty to forty
-    seconds round), and breathes; the hue leans from periwinkle, rose and
-    cream toward indigo, magenta and amber and back over 48 seconds. The
-    lamp follows the pointer on a slow spring, so the orbs turn their lit
-    sides toward it, and wanders at the upper right without one. Typing
-    slows the drift; writes (`impulse`) swell the orbs a little and lift
-    their glow, and they ease back.
-  - A light page paints the pastel pair on the paper: lilac and periwinkle
-    shadow, blush and cream toward the lamp, each in a lilac glow of its own
-    over a periwinkle wash that is the field's light version, full-bleed
-    and paling away from the orbs, the far orbs pastel in it, their shadows
-    lilac on it. On paper an orb's limb is softer than on a dark page and
-    its shadowed limb pales toward the wash, as haze would take it, so a
-    pastel orb never sits on the white as a cut-out.
+- **Floating geometry.** One elongated glass octahedron hangs at the
+  centre of the head. Four vertices at its waist meet the two tips in
+  eight triangular faces. A narrow champagne reflection catches the
+  front ridge. The back facets show through the smoky sapphire. On
+  paper the glass casts blue and lavender shadows with copper along
+  the cuts. Single panes of triangular and four-sided glass float
+  among larger folded shards, the nearest pieces soft at the margins.
+  Smaller, softly defocused fragments turn more slowly behind the
+  crystal, in front of the long planes that recede into the smoke.
+  Both tips stay in frame on a
+  phone and a wider head reveals more of the field. The seed sets the
+  pose, cut, positions, shard shapes, light and colour.
+  - All the glass in `web.ts` shares one projection. Each corner moves
+    once, each pair of adjacent faces shares one rim. A pointer passing
+    across the octahedron spins it about the line joining its tips. It
+    can turn through full revolutions. A brush near a loose shard turns
+    it about an axis set by the direction and offset of the stroke.
+    Speed sets the impulse. Each piece coasts under its own drag, keeps
+    its orientation and tumbles slowly at rest. A counterstroke brakes
+    and reverses the spin. Typing slows motion and quiets reflections.
+  - A write sends a brief gold pulse from the front of the waist to
+    adjacent corners, then out through the shards, delayed by 110 ms per
+    step at normal speed. Navigation lifts the amber light.
+  - **Shard count** sets the number of near and in-focus pieces.
+    Each pair adds one distant fragment. Changing the count keeps
+    the position, orientation and momentum of the pieces that remain.
+    **Camera sway** sets the pointer parallax, strongest on near shards.
+    At zero the camera stays still and the brush still spins the glass.
+    **Cut depth** sets the radius at the waist and the depth of the
+    broken glass. **Drift** sets idle motion, **Gold light** the warmth
+    and **Sweep** the strength of travelling reflections. **Speed**
+    controls scene time.
+  - Draw the field and foreground in depth order, each in two instanced
+    draws, faces then seams. The back cuts of the crystal draw first
+    through every turn. Each face refracts the smoky ground along
+    its normal. Bands of reflected sky cross it at different angles and
+    the warm light pools at corners and along selected bevels. The text
+    scrim holds the picture back behind the words. Only the smoke pass
+    runs at reduced resolution as the meter steps down.
+  - Faces and hairlines use the actual drawing buffer's pixel footprint.
+    Padded strips leave room for the filter even beyond a sharp tip.
+    Each face combines the coverage of the sides meeting at a corner.
+    As a face turns edge on, subtract the outside fractions so a thin
+    wedge disappears continuously. Integrate a
+    Gaussian along each finite rim with a smooth falloff at both ends.
+    Its area per unit length is independent of slope and subpixel phase.
+    A broader footprint softens glass outside the focal plane. Moving
+    reflections change the brightness of the cuts at constant width.
+- **Gradient orbs.** A great orb rises from below the right of the head.
+  The other leaves through the top left. Open blue air runs diagonally
+  between them. Both follow the content centre in frame heights. In a
+  panel the same arc fits higher and the pair draws together. On wider
+  heads one distant, deeply defocused orb passes slowly behind them,
+  farther out on the flank as the scroll region opens up.
+  - **Light.** Each sphere carries its own source. Distance along and
+    across the light sets the gradient from indigo through violet and
+    coral to cream. Blue returns below the warm limb. Light grazes the
+    departing orb from underneath. A close glow and a longer diagonal
+    plume scatter into the air. On paper the shadows are periwinkle and
+    the light runs through peach into the page's own white. Hue turns
+    the air and both bodies, with a smaller turn in the coral and none
+    at the cream source.
+  - **Depth.** The air spans the scroll region. Its currents drift at
+    two scales. A broad, gently inclined bank of mist softens the lower
+    arc into the page independently of the moving light. The scene kit draws the
+    soft light into one filtered half-float picture, at a texel per CSS
+    pixel or less as the frame meter lowers quality. The stage composites
+    it over the page with grain and dither at device resolution.
+  - **Surface.** Short, curled tufts catch the light along each limb
+    and thin out across the face and into the mist. The fibres move
+    with the sphere and soften as their spacing approaches a texel.
+    Brushing either face or tapping blank space over it compresses the
+    down under the pointer. A shadow faces the source and the opposite
+    side catches light. Towards the edge the hollow turns into a dent
+    in the silhouette, displacing material to either side. On release
+    the patch springs back, with its neighbours following a little later.
+  - **Motion.** A seed sets separate paths (20–28 seconds), breaths
+    (about 3% over 8–14 seconds) and travelling light on each sphere.
+    A smaller rise on a shorter cycle gives each path a second rhythm.
+    A longer arc draws them together on wider heads. Two slower colour
+    cycles overlap. As the gap closes, light crosses
+    it and the facing surfaces pull gently toward each other, relaxing
+    as they part. Pointer motion bends the light and shifts the nearer
+    layers farther. Typing slows the clocks and eases out the pull and pressure.
+    A write warms the rising source, spreads through the air and reaches
+    the departing orb last. Reduced motion holds the composition still.
+  - **Knobs.** Alongside Speed and Seed, the scene exposes Hue, Orb size
+    and Glow. Motion groups Drift, Breathing, Colour shift, Light flow
+    and Atmosphere. Interaction groups Light bridge, Pointer pull and
+    Write pulse. Surface groups Fluff (depth of the down), Squish
+    (compression) and Rebound (spring overshoot). Each amount in these
+    groups runs from zero to 2× with a default of 1×. Zero Rebound
+    gives a smooth return without overshoot.
 - **Wolf medallion.** kb's own sigil, never another work's emblem: a round
   steel disk with a raised, notched rim, and on it a front-facing wolf mask
   cut in straight planes (pointed ears, a ruff in two steps, a long closed
@@ -9215,8 +9191,7 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     composite (feather, tone, dither, a little grain); no bloom.
 - **Painted scenes keep their colour.** Toon sea, Silk and Disc field were drawn as
   high-key pictures, and the page must show them as drawn (Gradient orbs
-  takes the frame and the fade too; it is drawn for the dark page, so it
-  needs no grade):
+  takes the frame and the fade too, with its own palette for each page):
   - a strength barely veils them (`sceneFrame`: 0.95, 0.98, 1), since a
     veil toward a light page is a wash;
   - they fade into the page in display values (`fadeSpace: "display"`), as

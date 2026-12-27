@@ -71,4 +71,4 @@ const SCENES: readonly (readonly [string, SceneMount])[] = CONTRIBUTED_GRAPH_THE
   ],
 );
 
-sceneContract(SCENES);
+sceneContract(SCENES, "moves");

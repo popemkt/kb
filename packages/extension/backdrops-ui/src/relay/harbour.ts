@@ -1,5 +1,5 @@
 import { CatmullRomCurve3, Vector3, type Group } from "three/webgpu";
-import { assembly, type Parts, type XYZ } from "./fabrication";
+import { assembly, type Parts, type XYZ } from "../gpu/fabrication";
 import type { Finishes } from "./finishes";
 import { seededRng } from "../scene/rng";
 
