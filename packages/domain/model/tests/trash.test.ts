@@ -1,17 +1,25 @@
 /** What being in Trash means, and what a root there says of where it was (DESIGN.md → Removal). */
 import { describe, expect, test } from "bun:test";
+import { Effect } from "effect";
 import {
   IndexedNodes,
   isWeakField,
+  outOfTrash,
+  planNodeMove,
+  planReturn,
+  rankTx,
   resolveFieldIn,
   resolveTagIn,
+  siblingSlots,
   SYSTEM_IDS,
   trashProvenanceOf,
   trashRootOf,
   trashedIn,
   type KbNode,
 } from "@kb/model";
+import { applyTx } from "../src/tx.ts";
 import { StoreState } from "../src/store-state.ts";
+import { withSaid } from "./trash-clone.ts";
 
 const node = (id: string, children: string[] = [], props: KbNode["props"] = {}): KbNode => ({
   id,
@@ -132,6 +140,125 @@ describe("where a root came from", () => {
     const never = [{ t: "str" as const, v: "2026-02-30" }];
     expect(trashProvenanceOf(node("n", [], { [trashAtField]: never }))).toBeUndefined();
   });
+});
+
+/** What is under `id` in a graph it was written to, in order. */
+const under = (nodes: IndexedNodes, id: string) => nodes.get(id)?.children;
+
+describe("the way out of Trash", () => {
+  const AT = "2026-12-28T00:00:00.000Z";
+  /** What a root says that was under `from`, or at the top level for null, at `rank`. */
+  const said = (from: string | null, rank?: string): KbNode["props"] => ({
+    [trashAtField]: [{ t: "str", v: "2026-12-27" }],
+    ...(from === null ? {} : { [trashFromField]: [{ t: "ref", v: from }] }),
+    ...(rank === undefined ? {} : { [trashRankField]: [{ t: "str", v: rank }] }),
+  });
+  const ranked = (id: string, order: string): KbNode => ({ ...node(id), order });
+  test("is back among its siblings at the rank it had, whatever came and went there since", () => {
+    const at = (rank: string) => {
+      const nodes = IndexedNodes.of([
+        node(trash, ["n"]),
+        node("n", [], said("home", rank)),
+        node("home", ["b", "d", "f"]),
+        ...["b", "d", "f"].map((id) => ranked(id, id)),
+      ]);
+      const written = planReturn(nodes, "n", AT);
+      expect(written).toEqual([trash, "home", "n"]);
+      return under(nodes, "home");
+    };
+    expect(at("a")).toEqual(["n", "b", "d", "f"]);
+    expect(at("c")).toEqual(["b", "n", "d", "f"]);
+    // A sibling took the rank: the two stand as any two of one rank do, by id.
+    expect(at("d")).toEqual(["b", "d", "n", "f"]);
+    expect(at("z")).toEqual(["b", "d", "f", "n"]);
+  });
+
+  test("is none for a root that names no place, or one that is gone or in Trash", () => {
+    const nodes = IndexedNodes.of([
+      node(trash, ["unsaid", "gone", "inside", "itself"]),
+      node("unsaid"),
+      node("gone", [], said("never")),
+      node("inside", [], said("unsaid")),
+      node("itself", ["part"], said("part")),
+      node("part"),
+    ]);
+    for (const id of ["unsaid", "gone", "inside", "itself"])
+      expect([id, planReturn(nodes, id, AT)]).toEqual([id, null]);
+    expect(under(nodes, trash)).toHaveLength(4);
+  });
+
+  test("brings what a place is under out before the place itself", () => {
+    const nodes = IndexedNodes.of([
+      node(trash, ["day", "week", "other"]),
+      node("day", ["note"], said("week")),
+      node("note"),
+      node("week", [], said("journal")),
+      node("other"),
+      node("journal"),
+    ]);
+    const { restored, written } = outOfTrash(nodes, "note", AT);
+    expect(restored).toEqual(["week", "day"]);
+    expect(new Set(written)).toEqual(new Set([trash, "journal", "week", "day"]));
+    expect(under(nodes, "journal")).toEqual(["week"]);
+    expect(under(nodes, "week")).toEqual(["day"]);
+    expect(under(nodes, trash)).toEqual(["other"]);
+    expect(outOfTrash(nodes, "note", AT)).toEqual({ restored: [], written: [] });
+  });
+
+  test("ends at the top level for two roots that were each put under the other", () => {
+    const nodes = IndexedNodes.of([
+      node(trash, ["a", "b"]),
+      node("a", [], said("b")),
+      node("b", [], said("a")),
+    ]);
+    expect(outOfTrash(nodes, "a", AT).restored).toEqual(["b", "a"]);
+    expect(under(nodes, "b")).toEqual(["a"]);
+    expect(nodes.parentOf("b")).toBeUndefined();
+    expect(under(nodes, trash)).toEqual([]);
+  });
+});
+
+/** `state` after a write, as a store commits it. */
+function commit(state: StoreState, upserts: KbNode[]): StoreState {
+  const written = Effect.runSync(withSaid({ upserts, deletes: [] }, state));
+  return StoreState.of(applyTx([...state.values()], rankTx(state, written)).values());
+}
+
+describe("a place in a list no commit has ranked, as a hand edit or an older kb leaves one", () => {
+  const AT = "2026-12-28T00:00:00.000Z";
+  const names = ["a", "b", "c", "d", "e"];
+  const moved = (state: StoreState, plan: (nodes: IndexedNodes) => string[] | null): StoreState => {
+    const nodes = IndexedNodes.over(state);
+    const written = plan(nodes) ?? [];
+    return commit(
+      state,
+      written.flatMap((id) => nodes.get(id) ?? []),
+    );
+  };
+  const lists: Readonly<Record<string, (rows: KbNode[]) => KbNode[]>> = {
+    "under a node": (rows) => [node("list", names), ...rows],
+    "at the top level": (rows) => [{ ...node("list"), order: "0b" }, ...rows],
+  };
+  /** Rows with no rank, or some of them with one no commit could have given. */
+  const rowsOf: Readonly<Record<string, (id: string) => KbNode>> = {
+    "with no rank": (id) => node(id),
+    "with ranks of a hand's": (id) => (id < "d" ? { ...node(id), order: `${id}0` } : node(id)),
+  };
+  for (const [where, listed] of Object.entries(lists))
+    for (const [how, row] of Object.entries(rowsOf))
+      test(`${where}, ${how}, is kept: what goes to Trash comes back to it`, () => {
+        for (const gone of [["b"], ["a"], ["e"], ["b", "c"], ["d", "c", "b"], ["a", "e", "c"]]) {
+          let state = StoreState.of([{ ...node(trash), order: "0a" }, ...listed(names.map(row))]);
+          const parent = where === "under a node" ? "list" : null;
+          for (const id of gone)
+            state = moved(state, (nodes) =>
+              planNodeMove(nodes, nodes.get(id) ?? node(id), { parent: trash }, AT),
+            );
+          for (const id of gone) state = moved(state, (nodes) => planReturn(nodes, id, AT));
+          const now = siblingSlots(state.values(), parent).map(({ id }) => id);
+          expect([gone, now.filter((id) => names.includes(id))]).toEqual([gone, names]);
+        }
+      });
 });
 
 test("a field keeps what it names unless its node says otherwise", () => {

@@ -63,6 +63,7 @@ import {
   personEditsToSeededNodesSurviveOpening,
   providerRolesReachEarlierStoreOnce,
   trashReachesEarlierStoreOnce,
+  weakReceiptReachesEarlierStoreOnce,
   unfoldedSeedNodesSurviveOpening,
   viewTypeOrderSurvivesOpening,
 } from "./seed-opening-contract.ts";
@@ -166,7 +167,7 @@ function mergedConcernsSurviveCommit(makeStore: StoreFactory): Promise<void> {
         const edited = base.map((n) =>
           n.id === "b" ? { ...n, text: "edited", updatedAt: "2026-02-01T00:00:00.000Z" } : n,
         );
-        const merged = mergeNodeSets(base, positioned, edited);
+        const merged = mergeNodeSets(base, positioned, edited, { year: 2026, month: 2, day: 1 });
         expect(merged.conflicts).toEqual([]);
         yield* store.commitEffect({ upserts: merged.nodes, deletes: [] }, { at: AT });
         const loaded = yield* store.loadEffect;
@@ -258,6 +259,10 @@ const PROPERTIES: ReadonlyArray<readonly [string, (makeStore: StoreFactory) => P
   [
     "a store seeded before Trash gains it in one write, then opens unwritten",
     trashReachesEarlierStoreOnce,
+  ],
+  [
+    "a store seeded before a capture's receipt was weak gains the mark in one write, then opens unwritten",
+    weakReceiptReachesEarlierStoreOnce,
   ],
   [
     "a store seeded before the default view type gains it on one write, then opens unwritten",

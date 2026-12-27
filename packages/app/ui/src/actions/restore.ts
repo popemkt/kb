@@ -10,7 +10,7 @@
  * through one index (`IndexedNodes`), never scanned per node it places.
  */
 import type { WireNode } from "@kb/contracts";
-import { IndexedNodes, type NodeGraph, type PropEntry } from "@kb/model";
+import { IndexedNodes, TRASH_FIELDS, trashRootOf, type NodeGraph, type PropEntry } from "@kb/model";
 import { isSeedChoiceId } from "@kb/seed";
 import type { PropValue } from "@kb/ui-sdk";
 import { placedAmong, type HistoryAction } from "@/lib/history-action";
@@ -25,17 +25,19 @@ const without = (values: readonly PropValue[], others: readonly PropValue[]): Pr
  * What gives `from`'s node the props of `to`'s: the values that differ, each
  * by itself, so another value the field has gained since stays. A field whose
  * values would come back in another order is written whole. The fields `gone`
- * removes are cleared already.
+ * removes are cleared already, and the fields `left` are not the gesture's.
  */
 function propEdits(
   from: WireNode,
   to: WireNode,
   gone: ReadonlySet<string>,
+  left: readonly string[],
 ): { unsetProps?: Array<{ field: string; value?: PropValue }>; setProps?: PropEntry[] } {
   if (saysSame(from.props, to.props)) return {};
   const unsetProps: Array<{ field: string; value?: PropValue }> = [];
   const setProps: PropEntry[] = [];
   for (const field of new Set([...Object.keys(from.props), ...Object.keys(to.props)])) {
+    if (left.includes(field)) continue;
     const was = from.props[field] ?? [];
     const is = to.props[field] ?? [];
     if (saysSame(was, is)) continue;
@@ -134,8 +136,9 @@ function placeKeys(graph: NodeGraph, other: NodeGraph): (id: string) => string {
  * writer. Each says only what differs, a node's text, its props or its place,
  * so what someone else has changed of it since stays; a node that went is put
  * back whole, with what went from under it (`node.putBack`). What the commit
- * derived for itself, a seed choice, is not the gesture's to take back, so it
- * stays.
+ * wrote for itself is not the gesture's to take back: a seed choice stays, and
+ * where a node was, written as it goes into Trash and cleared as it leaves,
+ * the commit writes again.
  */
 export function restoreInvocations(from: WireNode[], to: WireNode[]): HistoryAction[] {
   const fromById = new Map(from.map((node) => [node.id, node]));
@@ -195,6 +198,8 @@ export function restoreInvocations(from: WireNode[], to: WireNode[]): HistoryAct
     was.order !== undefined &&
     was.order === is.order &&
     parentIn(fromGraph, was.id) === parentIn(toGraph, is.id);
+  const crossed = (id: string): boolean =>
+    (trashRootOf(fromGraph, id) === undefined) !== (trashRootOf(toGraph, id) === undefined);
   for (const target of to) {
     const current = fromById.get(target.id);
     if (!current) continue;
@@ -203,7 +208,7 @@ export function restoreInvocations(from: WireNode[], to: WireNode[]): HistoryAct
     const input = {
       // A text is given back over the text the write left, never over one written since.
       ...(current.text === target.text ? {} : { text: target.text, expectedText: current.text }),
-      ...propEdits(current, target, removedIds),
+      ...propEdits(current, target, removedIds, crossed(target.id) ? TRASH_FIELDS : []),
       ...place,
     };
     if (Object.keys(input).length === 0) continue;

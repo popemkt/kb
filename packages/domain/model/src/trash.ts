@@ -3,12 +3,15 @@
  * means. A node is in Trash when `sys.trash` is above it, which is read off
  * the outline and never stored; the child of `sys.trash` it is, or is under,
  * is its root, and the root says where it came from. This module is the one
- * owner of both readings.
+ * owner of both readings. What a write does there, and how a root goes back,
+ * is `trash-write.ts`'s, which stands on how a node is moved.
  */
 import { walkUp } from "./forest.ts";
 import { parseDay } from "./local-date.ts";
-import { SYSTEM_IDS, type NodeId } from "./model.ts";
+import { SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
 import { refValuesOf, strValueOf, type NodeLike } from "./node-like.ts";
+import type { RankSlot } from "./order.ts";
+import { own } from "./own.ts";
 import type { StoredGraph } from "./store-state.ts";
 
 /**
@@ -93,6 +96,65 @@ export function trashProvenanceOf(
 ): TrashProvenance | undefined {
   const at = strValueOf(root, SYSTEM_IDS.trashAtField);
   if (at === null || parseDay(at) === null) return undefined;
+  return { at, ...placeSaidBy(root) };
+}
+
+/** The place `root` says it held: its parent there, and its rank under it. */
+export function placeSaidBy(
+  root: Pick<NodeLike, "props"> | undefined,
+): Pick<TrashProvenance, "from" | "rank"> {
   const [from = null] = refValuesOf(root, SYSTEM_IDS.trashFromField);
-  return { at, from, rank: strValueOf(root, SYSTEM_IDS.trashRankField) };
+  return { from, rank: strValueOf(root, SYSTEM_IDS.trashRankField) };
+}
+
+/**
+ * The places nodes in Trash hold in the group under `parent` (null: the top
+ * level): each node that says it was there, with the rank it had. One that went
+ * under another root holds its place still, as it may be a root again.
+ */
+export function placesIn(
+  nodes: { get(id: NodeId): Pick<NodeLike, "children" | "props"> | undefined },
+  parent: NodeId | null,
+): RankSlot[] {
+  return [...trashedIn(nodes).keys()].flatMap((id) => {
+    const said = trashProvenanceOf(nodes.get(id));
+    return said?.from === parent ? [{ id, order: said.rank ?? undefined }] : [];
+  });
+}
+
+/** `node`, in Trash, saying it held `rank`: where its place is once the group it left is ranked anew. */
+export const withPlaceRanked = (node: KbNode, rank: string): KbNode => ({
+  ...node,
+  props: { ...node.props, [SYSTEM_IDS.trashRankField]: [{ t: "str", v: rank }] },
+});
+
+/** `provenance` as the values a root holds, which {@link trashProvenanceOf} reads back. */
+export const provenanceProps = ({ at, from, rank }: TrashProvenance): KbNode["props"] => ({
+  [SYSTEM_IDS.trashAtField]: [{ t: "str", v: at }],
+  ...(from === null ? {} : { [SYSTEM_IDS.trashFromField]: [{ t: "ref", v: from }] }),
+  ...(rank === null ? {} : { [SYSTEM_IDS.trashRankField]: [{ t: "str", v: rank }] }),
+});
+
+/** The fields that say where a root was: what core writes as a node goes into Trash and clears as it leaves. */
+export const TRASH_FIELDS: readonly NodeId[] = [
+  SYSTEM_IDS.trashAtField,
+  SYSTEM_IDS.trashFromField,
+  SYSTEM_IDS.trashRankField,
+];
+
+/**
+ * A node's values apart: what core says of where it `was`, which goes with its
+ * place, and what it holds wherever it is.
+ */
+export function splitProvenance(props: KbNode["props"]): {
+  readonly was: KbNode["props"];
+  readonly held: KbNode["props"];
+} {
+  if (!TRASH_FIELDS.some((field) => own(props, field) !== undefined))
+    return { was: {}, held: props };
+  const of = (placed: boolean): KbNode["props"] =>
+    Object.fromEntries(
+      Object.entries(props).filter(([field]) => TRASH_FIELDS.includes(field) === placed),
+    );
+  return { was: of(true), held: of(false) };
 }

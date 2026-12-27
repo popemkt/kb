@@ -19,7 +19,7 @@ import { backlinksQuery } from "@kb/query";
 import { SYSTEM_IDS, type KbNode } from "@kb/model";
 import { GraphSnapshotSchema, type KbContext, type ServerMessage } from "@kb/contracts";
 import { ingestExternalWrite, ingestSavedQueries } from "../src/server.ts";
-import { SavedQuerySet, listSavedQueries, savedQueryNodes } from "../src/saved-queries.ts";
+import { SavedQuerySet } from "../src/saved-queries.ts";
 import { SubscriptionHub } from "../src/session.ts";
 import { PROGRAM } from "../src/guard.ts";
 
@@ -84,19 +84,13 @@ const text = (id: string) => `[:find ?t :where [?n :node/id "${id}"] [?n :node/t
 const query = (id: string) =>
   `[:find ?q :where [?n :node/id "${id}"] [?n :f/${SYSTEM_IDS.queryField} ?q]]`;
 
-async function adopted(dir: string, ctx: KbContext): Promise<SavedQuerySet> {
-  const queries = new SavedQuerySet(ctx);
-  queries.adopt(savedQueryNodes(await listSavedQueries(dir)));
-  return queries;
-}
-
 describe("saved queries are a logged transaction", () => {
   test("adding one appends a tx carrying the virtual nodes", async () => {
     const dir = await root();
     try {
       const ctx = await openKb(dir);
       const hub = new SubscriptionHub(ctx);
-      const queries = await adopted(dir, ctx);
+      const queries = new SavedQuerySet(ctx);
       const client = await watcher(hub, "client-a");
       const before = ctx.log.head;
 
@@ -135,7 +129,7 @@ describe("saved queries are a logged transaction", () => {
     try {
       const file = join(dir, ".kb", "queries", "todos.edn");
       const ctx = await openKb(dir);
-      const queries = await adopted(dir, ctx);
+      const queries = new SavedQuerySet(ctx);
       const referrers = (id: string) =>
         ctx.index
           .runDatalog(backlinksQuery(id))
@@ -160,7 +154,7 @@ describe("saved queries are a logged transaction", () => {
     try {
       await writeFile(join(dir, ".kb", "queries", "todos.edn"), "[:find ?id]\n");
       const ctx = await openKb(dir);
-      const queries = await adopted(dir, ctx);
+      const queries = new SavedQuerySet(ctx);
       const releases = [text("elsewhere"), text("sys.query.todos"), query("sys.query.todos")].map(
         (edn) => ctx.index.retainDatalog(edn),
       );
@@ -192,7 +186,7 @@ describe("saved queries are a logged transaction", () => {
       await writeFile(join(dir, ".kb", "queries", "todos.edn"), "[:find ?id]\n");
       const ctx = await openKb(dir);
       const hub = new SubscriptionHub(ctx);
-      const queries = await adopted(dir, ctx);
+      const queries = new SavedQuerySet(ctx);
       const client = await watcher(hub, "client-a");
       expect(ctx.index.getNode("sys.query.todos")).not.toBeUndefined();
 
@@ -212,7 +206,7 @@ describe("saved queries are a logged transaction", () => {
     try {
       const ctx = await openKb(dir);
       const hub = new SubscriptionHub(ctx);
-      const queries = await adopted(dir, ctx);
+      const queries = new SavedQuerySet(ctx);
       const behind = ctx.log.head;
 
       await writeFile(join(dir, ".kb", "queries", "todos.edn"), "[:find ?id]\n");
@@ -241,7 +235,7 @@ describe("saved queries are a logged transaction", () => {
       await writeFile(file, "[:find ?id]\n");
       const ctx = await openKb(dir);
       const hub = new SubscriptionHub(ctx);
-      const queries = await adopted(dir, ctx);
+      const queries = new SavedQuerySet(ctx);
       const behind = ctx.log.head;
       const live = await watcher(hub, "live");
 

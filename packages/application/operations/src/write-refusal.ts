@@ -21,9 +21,9 @@ import {
   systemTxRefusal,
   writeRefusalMessage,
   type HoldsLock,
+  type JudgedWrite,
   type KbNode,
   type NodeId,
-  type StoreTx,
   type WriteRefusal,
 } from "@kb/model";
 
@@ -198,29 +198,29 @@ function lockTargetRefusal(
 /**
  * Protect lock controls and attachment targets from automated writers
  * (extensions, reactions, and migrations — even under `force`):
- * - Toggling `sys.f.extension.enabled` (or deleting an extension node) releases
+ * - Toggling `sys.f.extension.enabled` (or removing an extension node) releases
  *   that family's locks and must be a direct surface call.
- * - Deleting or altering another holder's lock node (`sys.tag.lock`) is refused.
+ * - Removing or altering another holder's lock node (`sys.tag.lock`) is refused.
  * - Attaching `sys.f.locks.tagged` / `sys.f.locks.values` is allowed only on
  *   nodes owned by the lock's holder; `sys.f.locks` cannot target a system node
  *   owned by another family or a node already locked by another holder.
  */
 export function lockControlTxRefusal(
-  tx: StoreTx,
+  { upserts, removes }: JudgedWrite,
   nodeOf: NodeReader,
   ownerOf: OwnerReader,
   holds: HoldsLock,
 ): ControlRefusal | null {
-  for (const id of tx.deletes) {
+  for (const id of removes) {
     if (extensionNameOf(id) !== undefined) return switchControlRefusal(id, nodeOf);
     const lockRefused = lockNodeControlRefusal(id, nodeOf, holds);
     if (lockRefused !== null) return lockRefused;
   }
 
-  const upsertsById = new Map(tx.upserts.map((node) => [node.id, node] as const));
+  const upsertsById = new Map(upserts.map((node) => [node.id, node] as const));
   const afterNodeOf: NodeReader = (id) => upsertsById.get(id) ?? nodeOf(id);
 
-  for (const next of tx.upserts) {
+  for (const next of upserts) {
     const before = nodeOf(next.id);
     if (extensionNameOf(next.id) !== undefined) {
       const touched =
@@ -244,13 +244,13 @@ export function lockControlTxRefusal(
 
 /** Commit-time wrapper around {@link lockControlTxRefusal} for automated `CurrentCall` callers. */
 export function lockControlRefusal(
-  tx: StoreTx,
+  write: JudgedWrite,
   index: NodeIndex,
   call: RunningCall | null,
   holds: HoldsLock,
 ): ControlRefusal | null {
   if (!isAutomatedLockCaller(call)) return null;
-  return lockControlTxRefusal(tx, (id) => index.getNode(id), ownerOfFrom(index), holds);
+  return lockControlTxRefusal(write, (id) => index.getNode(id), ownerOfFrom(index), holds);
 }
 
 /**
@@ -259,27 +259,46 @@ export function lockControlRefusal(
  * refused: a stored copy would shadow the file, and the two would drift. Its
  * source is where it changes.
  */
-function virtualWriteRefusal(tx: StoreTx, index: NodeIndex): WriteRefusal | null {
-  const id = [...tx.upserts.map((n) => n.id), ...tx.deletes].find((each) => index.isVirtual(each));
+function virtualWriteRefusal(
+  { upserts, removes }: JudgedWrite,
+  index: NodeIndex,
+): WriteRefusal | null {
+  const id = [...upserts.map((n) => n.id), ...removes].find((each) => index.isVirtual(each));
   return id === undefined ? null : { rule: "virtual", id };
 }
 
 /**
- * Why a person may not commit `tx` over `index`, or null when they may:
- * locks first (`lockTxRefusal`, with `holds`), then a virtual node's write
- * (`virtualWriteRefusal`), then a system node's (`systemTxRefusal`). Asked
+ * Why `write` is no one's to commit over the graph `nodeOf` reads, the
+ * owner's force included, or null when force may: a lock `holds` does not
+ * hold keeps what it changes (`lockTxRefusal`), or it removes `sys.trash`,
+ * the place a removed node goes.
+ */
+export function keptTxRefusal(
+  write: JudgedWrite,
+  nodeOf: NodeReader,
+  holds: HoldsLock,
+): WriteRefusal | null {
+  const locked = lockTxRefusal(write, nodeOf, holds);
+  if (locked !== null) return locked;
+  return write.removes.includes(SYSTEM_IDS.trash) ? { rule: "trash", id: SYSTEM_IDS.trash } : null;
+}
+
+/**
+ * Why a person may not commit `write` over `index`, or null when they may: what
+ * no force passes first (`keptTxRefusal`, with `holds`), then a virtual node's
+ * write (`virtualWriteRefusal`), then a system node's (`systemTxRefusal`). Asked
  * ahead of a gesture whose later step would be refused after its earlier
  * ones landed, it is the same rule, not a second one.
  */
 export function personWriteRefusal(
-  tx: StoreTx,
+  write: JudgedWrite,
   index: NodeIndex,
   holds: HoldsLock = () => false,
 ): WriteRefusal | null {
   const nodeOf = (id: string) => index.getNode(id);
   return (
-    lockTxRefusal(tx, nodeOf, holds) ??
-    virtualWriteRefusal(tx, index) ??
-    systemTxRefusal(tx, nodeOf)
+    keptTxRefusal(write, nodeOf, holds) ??
+    virtualWriteRefusal(write, index) ??
+    systemTxRefusal(write, nodeOf)
   );
 }

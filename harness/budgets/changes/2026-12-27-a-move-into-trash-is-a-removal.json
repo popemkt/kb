@@ -1,0 +1,8 @@
+{
+  "reason": "A commit says where a node was as it goes into Trash and clears that as it leaves, and a move there is judged as a removal. @kb/model owns both: withProvenance, the step the commit runs, and TRASH_FIELDS, the three fields it writes, which undo and a copied outline leave out. The command and the page both commit, the page to its own copy, so both carry the step, the wider reading of what a write removes and the refusal to remove Trash itself; the worker carries the new rule's name in the refusal's schema. @kb/test-kit gains trashContract, the suite both stores run.",
+  "raise": {
+    "surface": { "@kb/model": 2, "@kb/test-kit": 1 },
+    "cli-closure": { "bytes": 3609 },
+    "page-eager": { "bytes": 2379, "worker": 5 }
+  }
+}

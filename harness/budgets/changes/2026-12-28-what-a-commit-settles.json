@@ -1,0 +1,6 @@
+{
+  "reason": "What a commit writes for the ranks of the groups it touches is a module of its own (rank-tx.ts), apart from how one group is ranked (order.ts): it reads what Trash keeps of a group, and Trash reads how a group is ranked. The command commits, so it carries both, as it did when they were one.",
+  "raise": {
+    "cli-closure": { "modules": 1 }
+  }
+}

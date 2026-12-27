@@ -1,7 +1,7 @@
 import { NO_SWITCHES, requiresApproval } from "@kb/contracts";
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { present } from "@kb/model";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { addDocsView } from "@kb/test-kit";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -56,6 +56,25 @@ describe("MCP surface", () => {
 
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
+  });
+
+  test("a call answers over the saved query files as they stand, not as the server found them", async () => {
+    const { client, close } = await connect(root);
+    try {
+      const file = join(root, ".kb", "queries", "asks.edn");
+      const found = async () => {
+        const { body } = await callJson(client, "graph_search", { text: "asks" });
+        return JSON.stringify(body).includes("sys.query.asks");
+      };
+      expect(await found()).toBe(false);
+      await mkdir(join(root, ".kb", "queries"), { recursive: true });
+      await writeFile(file, "[:find ?id :where [?n :node/id ?id]]");
+      expect(await found()).toBe(true);
+      await rm(file);
+      expect(await found()).toBe(false);
+    } finally {
+      await close();
+    }
   });
 
   test("offers extension impact as a read tool", async () => {

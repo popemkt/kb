@@ -35,6 +35,10 @@ const COMMANDS: readonly {
     load: () => import("./commands/nodes.ts").then((m) => m.nodeCommands),
   },
   {
+    names: ["trash", "restore"],
+    load: () => import("./commands/trash.ts").then((m) => m.trashCommands),
+  },
+  {
     names: ["field", "tag", "ontology"],
     load: () => import("./commands/schema.ts").then((m) => m.schemaCommands),
   },

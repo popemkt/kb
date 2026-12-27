@@ -1,0 +1,8 @@
+{
+  "reason": "Two actions every surface offers: node.restore, which takes a node out of Trash, and trash.list, which says what is in it and who refers to it, in one module of @kb/operations; and an add that names no parent brings the place kb chose for it out of Trash. The page runs both actions on its own copy of the store, as it runs the other node actions, so their schemas and what they tell an agent are most of its bytes. The model's surface gains the two plans they share (planReturn, outOfTrash), and the operations' the two definitions the command reads their answers by (nodeRestoreDef, trashListDef). kb trash and kb restore load with their own module, so no other command carries them.",
+  "raise": {
+    "surface": { "@kb/model": 2, "@kb/operations": 2 },
+    "page-eager": { "bytes": 5626 },
+    "cli-closure": { "bytes": 7742, "modules": 1 }
+  }
+}

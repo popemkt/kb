@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
-import { present } from "@kb/model";
+import { present, SYSTEM_IDS } from "@kb/model";
 import { restoreInvocations } from "@/actions/restore";
 import { requestsOf, uncounted } from "@/lib/history-action";
 
@@ -173,6 +173,53 @@ describe("restoreInvocations", () => {
     expect(back([y], [x])).toEqual([{ id: "a", unsetProps: [oneY], setProps: [oneX] }]);
     expect(back([x, z], [x, y, z])).toEqual([
       { id: "a", unsetProps: [{ field: "f" }], setProps: [oneX, oneY, oneZ] },
+    ]);
+  });
+
+  it("leaves out where a node was, which the commit says as it goes into Trash and clears as it leaves", () => {
+    const { trash, trashAtField, trashFromField, trashRankField } = SYSTEM_IDS;
+    const was = (day: string, from: string): WireNode["props"] => ({
+      [trashAtField]: [{ t: "str", v: day }],
+      [trashFromField]: [{ t: "ref", v: from }],
+      [trashRankField]: [{ t: "str", v: "a1" }],
+    });
+    const mark = { mark: [{ t: "str" as const, v: "x" }] };
+    const live = [
+      wire(trash, []),
+      wire("p", ["a", "x"]),
+      wire("a"),
+      { ...wire("x", ["y"]), props: mark },
+      wire("y"),
+    ];
+    const trashed = [
+      wire(trash, ["x"]),
+      wire("p", ["a"]),
+      wire("a"),
+      { ...wire("x", ["y"]), props: was("2026-01-01", "p") },
+      // It was a root in Trash itself, before it went under another.
+      { ...wire("y"), props: was("2025-01-01", "a") },
+    ];
+    const markEdit = { field: "mark", value: mark.mark[0] };
+    expect(undoing(trashed, live)).toEqual([
+      { id: "node.update", input: { id: "x", setProps: [markEdit], parent: "p", position: 1 } },
+    ]);
+    expect(undoing(live, trashed)).toEqual([
+      { id: "node.update", input: { id: "x", unsetProps: [markEdit], parent: trash, position: 0 } },
+    ]);
+    // What a person writes there by hand is theirs to take back.
+    const edited = trashed.map((node) =>
+      node.id === "x" ? { ...node, props: was("2026-01-01", "a") } : node,
+    );
+    const ref = { t: "ref" as const, v: "a" };
+    expect(undoing(edited, trashed)).toEqual([
+      {
+        id: "node.update",
+        input: {
+          id: "x",
+          unsetProps: [{ field: trashFromField, value: ref }],
+          setProps: [{ field: trashFromField, value: { ...ref, v: "p" } }],
+        },
+      },
     ]);
   });
 

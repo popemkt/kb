@@ -3,7 +3,6 @@ import { z } from "zod";
 import {
   type ActionDefinition,
   type CaptureTarget,
-  type CapturePlan,
   type KbContext,
   KbCtx,
   type KbStore,
@@ -26,7 +25,8 @@ import {
   freshId,
   rankForInsert,
   type RankSlot,
-  IndexedNodes,
+  type IndexedNodes,
+  isUnder,
   resolveFieldIn,
   resolveTagIn,
   type DomainError,
@@ -35,8 +35,8 @@ import {
   own,
   present,
   syncDomain,
-  placedRank,
   planNodeAdd,
+  planNodeMove,
   isSysPrefixed,
   type NodeGraph,
   type StoredGraph,
@@ -47,7 +47,14 @@ import {
 } from "@kb/model";
 import { persistPlannedEffect, type PersistOptions } from "./session.ts";
 import type { AdmitAdd } from "./node-add-matching.ts";
-import { placedGraph, placeOf } from "./place.ts";
+import {
+  namedPlace,
+  type Place,
+  placedGraph,
+  placeOf,
+  RestoredSchema,
+  sayingRestored,
+} from "./place.ts";
 import { datalogRows, type NodeIndex, type QueryEngineService } from "@kb/query";
 
 type KbWriteEnv = KbCtx | KbStore;
@@ -62,6 +69,7 @@ export const nodeAddDef = {
   mode: { kind: "write" } as const,
   targets: ["parent"],
   mints: "id",
+  places: "parent",
   inputSchema: z.object({
     text: z.string(),
     props: z.array(PropInputSchema).optional(),
@@ -88,6 +96,7 @@ export const nodeAddDef = {
   outputSchema: z.object({
     id: z.string(),
     node: z.record(z.string(), z.unknown()),
+    restored: RestoredSchema,
   }),
 } satisfies ActionDefinition;
 
@@ -302,6 +311,15 @@ function nodeById(ctx: KbContext<NodeIndex>, id: NodeId): KbNode | undefined {
   return ctx.index.getNode(id);
 }
 
+/**
+ * `planned`, a node this session just committed, as the commit left it: with
+ * the rank it settled, and what it says of a node that went into Trash or
+ * out of it.
+ */
+function asLeft(ctx: KbContext<NodeIndex>, planned: KbNode): KbNode {
+  return nodeById(ctx, planned.id) ?? planned;
+}
+
 function cloneNode(n: KbNode): KbNode {
   return {
     ...n,
@@ -310,20 +328,6 @@ function cloneNode(n: KbNode): KbNode {
     ),
     children: [...n.children],
   };
-}
-
-function isInSubtree(stored: StoredGraph, rootId: NodeId, targetId: NodeId): boolean {
-  const stack = [targetId];
-  const seen = new Set<NodeId>();
-  while (stack.length > 0) {
-    const id = stack.pop();
-    if (id === undefined) break;
-    if (id === rootId) return true;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    stack.push(...stored.parentsOf(id).map((parent) => parent.id));
-  }
-  return false;
 }
 
 function detachFromParents(stored: StoredGraph, childId: NodeId, at: string): KbNode[] {
@@ -345,14 +349,6 @@ function subtreeIds(stored: StoredGraph, node: KbNode): NodeId[] {
     open.push(...(stored.get(id)?.children ?? []));
   }
   return [...ids];
-}
-
-function insertChild(parent: KbNode, childId: NodeId, at: string, position?: number): KbNode {
-  const c = cloneNode(parent);
-  const pos = position === undefined || position > c.children.length ? c.children.length : position;
-  c.children = [...c.children.slice(0, pos), childId, ...c.children.slice(pos)];
-  c.updatedAt = at;
-  return c;
 }
 
 /** What `node` holds, its fields in the order fields are listed in (`fieldsInOrder`). */
@@ -419,8 +415,11 @@ const planNodeAddEffect = Effect.fn("node.add.plan")(function* (
   return { id, node, upserts: upserts([...defined, ...written]), graph };
 });
 
+/** What one add answers: its node, and what a place kb chose for it took out of Trash. */
+type Added = { id: string; node: KbNode } & ReturnType<typeof sayingRestored>;
+
 /**
- * One add at the place `place` answers over the graph it is planned from,
+ * One add at the place `placeIn` answers over the graph it is planned from,
  * committed on that state (`persistPlannedEffect`): a place made for it, a
  * day say, is planned again over what another writer made meanwhile, never
  * written over it. The node is asked for as planned (`admit`), before any of
@@ -428,26 +427,27 @@ const planNodeAddEffect = Effect.fn("node.add.plan")(function* (
  */
 const commitAddEffect = Effect.fn("node.add.commit")(function* <R>(
   input: Omit<z.infer<typeof nodeAddDef.inputSchema>, "parent">,
-  place: (stored: StoredGraph) => Effect.Effect<CapturePlan, DomainError, R>,
+  placeIn: (stored: StoredGraph) => Effect.Effect<Place, DomainError, R>,
   admit: AdmitAdd = () => Effect.void,
-): Effect.fn.Return<{ id: string; node: KbNode }, DomainError, KbWriteEnv | R> {
+): Effect.fn.Return<Added, DomainError, KbWriteEnv | R> {
   const ctx = yield* KbCtx;
   const id = input.id ?? (yield* freshId);
   const plan = Effect.fn("node.add.placed")(function* (stored: StoredGraph) {
-    const { parent, upserts: made } = yield* place(stored);
-    const { graph, ...add } = yield* planNodeAddEffect(stored, { ...input, id, parent }, made);
+    const place = yield* placeIn(stored);
+    const placed = { ...input, id, parent: place.parent };
+    const { graph, ...add } = yield* planNodeAddEffect(stored, placed, place.upserts);
     yield* admit(add.node, graph);
-    return { ...add, deletes: [] };
+    return { ...add, deletes: [], place };
   });
   const planned = yield* persistPlannedEffect(ctx, plan, forcedBy(input));
-  const { node } = present(planned, "an add always writes");
-  return { id, node };
+  const { node, place } = present(planned, "an add always writes");
+  return { id, node: asLeft(ctx, node), ...sayingRestored(place) };
 });
 
 /** `node.add`: one node at the place its input names ({@link placeOf}), the capture target's when it names none. */
 export const nodeAddEffect = Effect.fn("node.add")(function* (
   asked: z.infer<typeof nodeAddDef.inputSchema>,
-): Effect.fn.Return<{ id: string; node: KbNode }, DomainError, KbCaptureEnv> {
+): Effect.fn.Return<Added, DomainError, KbCaptureEnv> {
   // The query's reading loads with the first matching add, so a `kb add` that
   // matches nothing parses no EDN (harness/cli-closure-budgets.json).
   const { matching } = asked;
@@ -532,12 +532,9 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
   if (input.expectedText !== undefined && node.text !== input.expectedText) {
     return yield* domainError("conflict", TEXT_CHANGED, { id: input.id });
   }
-  const upserts: KbNode[] = [];
-  const graph = IndexedNodes.over(stored);
-  if (input.createFields === true) {
-    const defined = yield* planMissingFields(graph, true, fieldsNamed(input.setProps), at);
-    upserts.push(...defined.map((id) => present(graph.get(id), "a defined field is in the graph")));
-  }
+  const { graph, upserts } = placedGraph(stored, []);
+  const { createFields } = input;
+  const written = yield* planMissingFields(graph, createFields, fieldsNamed(input.setProps), at);
 
   // Whether each field named holds a value, as the edit was planned on.
   const preconditions = [
@@ -560,44 +557,29 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
       node.props = projectPropEdits(graph, node, input);
   });
 
-  // A placement is a move to `parent` (null: the forest roots), or — with
-  // only `position` — a reorder inside the group the node is already in. Both
-  // are one mechanism: leave the old group, join the new one at `position`,
-  // and take the rank that position implies.
+  // A placement is a move to `parent` (null: the forest roots), or, with only
+  // `position`, a reorder inside the group the node is already in.
   const placement =
     input.parent !== undefined
       ? input.parent
       : input.position !== undefined
-        ? (stored.parentsOf(input.id)[0]?.id ?? null)
+        ? (stored.parentOf(input.id) ?? null)
         : undefined;
-  if (placement !== undefined) {
-    if (placement !== null && isInSubtree(stored, input.id, placement)) {
-      return yield* domainError(
-        "invalid_move",
-        `cannot move ${input.id} under itself or its own descendant ${placement}`,
-        { id: input.id, parent: placement },
-      );
-    }
-    node.order = placedRank(graph, placement, node, input.position);
-    upserts.push(...detachFromParents(stored, input.id, at));
-    if (placement !== null) {
-      const parent = yield* syncDomain(() => {
-        const held = upserts.find((n) => n.id === placement) ?? nodeOf(placement);
-        if (!held) {
-          throw new ResolveError("not_found", `node not found: ${placement}`, { id: placement });
-        }
-        return cloneNode(held);
-      });
-      const updated = insertChild(parent, input.id, at, input.position);
-      const idx = upserts.findIndex((n) => n.id === parent.id);
-      if (idx >= 0) upserts[idx] = updated;
-      else upserts.push(updated);
-    }
+  if (placement === undefined) {
+    // Nothing is placed, so nothing is asked of where the node stands: it is written as it is.
+    const edited = { ...node, updatedAt: at };
+    return { node: edited, upserts: [...upserts(written), edited], deletes: [] };
   }
-
-  node.updatedAt = at;
-  upserts.push(node);
-  return { node, upserts, deletes: [] };
+  // A parent that is not stored is put, so the commit is what refuses it.
+  const parent = placement === null ? undefined : nodeOf(placement);
+  if (parent !== undefined && !graph.has(parent.id)) graph.put(parent);
+  const place = { parent: placement, position: input.position };
+  written.push(...(yield* syncDomain(() => planNodeMove(graph, node, place, at))));
+  return {
+    node: present(graph.get(node.id), "an edited node is in the graph"),
+    upserts: upserts(written),
+    deletes: [],
+  };
 });
 
 export const nodeUpdateEffect = Effect.fn("node.update")(function* (
@@ -611,7 +593,7 @@ export const nodeUpdateEffect = Effect.fn("node.update")(function* (
     forcedBy(input),
   );
   const { node } = present(planned, "an update always writes");
-  return { id: input.id, node };
+  return { id: input.id, node: asLeft(ctx, node) };
 });
 
 export const nodeMergeEffect = Effect.fn("node.merge")(function* (
@@ -623,7 +605,7 @@ export const nodeMergeEffect = Effect.fn("node.merge")(function* (
     ctx,
     (stored) =>
       Effect.gen(function* () {
-        if (isInSubtree(stored, input.id, input.into)) {
+        if (isUnder(stored, input.into, input.id)) {
           return yield* domainError(
             "invalid_move",
             `cannot merge ${input.id} into itself or its own descendant ${input.into}`,
@@ -662,7 +644,7 @@ export const nodeMergeEffect = Effect.fn("node.merge")(function* (
     forcedBy(input),
   );
   const { node } = present(planned, "a merge always writes");
-  return { id: node.id, node };
+  return { id: node.id, node: asLeft(ctx, node) };
 });
 
 export const nodeGetEffect = Effect.fn("node.get")(function* (
@@ -748,7 +730,7 @@ export const fieldDefineEffect = Effect.fn("field.define")(function* (
   const ctx = yield* KbCtx;
   const definition = (stored: StoredGraph) => fieldDefinitionInput(stored, input);
   const result = yield* commitAddEffect(yield* definition(ctx.index.stored), (stored) =>
-    Effect.map(definition(stored), ({ parent }) => ({ parent, upserts: [] })),
+    Effect.map(definition(stored), ({ parent }) => namedPlace(parent)),
   );
   return { id: result.id };
 });
@@ -798,7 +780,7 @@ export const tagDefineEffect = Effect.fn("tag.define")(function* (
   const ctx = yield* KbCtx;
   const definition = (stored: StoredGraph) => tagDefinitionInput(stored, input);
   const result = yield* commitAddEffect(yield* definition(ctx.index.stored), (stored) =>
-    Effect.map(definition(stored), ({ parent }) => ({ parent, upserts: [] })),
+    Effect.map(definition(stored), ({ parent }) => namedPlace(parent)),
   );
   return { id: result.id };
 });

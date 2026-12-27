@@ -77,6 +77,16 @@ export interface NodeIndex {
    */
   referenceFields(node: KbNode, target: NodeId): ReadonlySet<NodeId>;
 
+  /**
+   * The nodes that refer to `id`, virtual ones among them, sorted by id: each
+   * that holds a value of it as a field, or points at it by the reference
+   * relation (`:node/mentions`), whichever carrier reads it. A value of a
+   * field that does not keep what it names (`isWeakField`) is no reference
+   * here, and being a parent is none. `id` need not be a node the index
+   * holds, and one that refers to itself is among its own.
+   */
+  referrersOf(id: NodeId): readonly NodeId[];
+
   /** Every node the index answers over — stored plus virtual. */
   allNodes(): Iterable<KbNode>;
 
@@ -115,8 +125,8 @@ export interface NodeIndex {
   search(text: string, limit?: number): Array<KbNode>;
 
   /**
-   * Index-only nodes: they answer queries and never reach the store. Saved
-   * queries are materialised this way by `kb ui`. Replaces the set wholesale;
+   * Index-only nodes: they answer queries and never reach the store. A
+   * session holds its root's saved query files so. Replaces the set wholesale;
    * a stored node of the same id always wins. What changes is the set's
    * delta, applied as a transaction is: a node that reads the same stays as
    * it is, and an answer that read none of what moved still holds.

@@ -140,7 +140,7 @@ describe("a write to a system node", () => {
     // Deleting a seeded child takes it from its parent too: the write is about the child.
     const parent = { ...before, children: ["sys.a", "sys.b"] };
     const nodes = new Map([[parent.id, parent]]);
-    const tx = { upserts: [{ ...parent, children: ["sys.b"] }], deletes: ["sys.a"] };
+    const tx = { upserts: [{ ...parent, children: ["sys.b"] }], removes: ["sys.a"] };
     expect(systemTxRefusal(tx, (id) => nodes.get(id))).toEqual({ rule: "delete", id: "sys.a" });
   });
 

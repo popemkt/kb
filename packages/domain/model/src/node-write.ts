@@ -17,6 +17,7 @@
  */
 import { cardinalityOf } from "./field-type.ts";
 import { withValue } from "./field-value.ts";
+import { isUnder } from "./forest.ts";
 import { SYSTEM_IDS, type KbNode, type NodeId, type PropValue } from "./model.ts";
 import type { NodeGraph } from "./node-graph.ts";
 import { rankForInsert, type SiblingGroups } from "./order.ts";
@@ -103,6 +104,48 @@ export function placedRank(
 ): string {
   const siblings = groups.slots(parent, node.id);
   return rankForInsert(siblings, position ?? siblings.length, node.order);
+}
+
+/** Where a move puts a node: under `parent`, or at the top level for null, at `position` there (the end without one). */
+interface NodePlace {
+  readonly parent: NodeId | null;
+  readonly position?: number | undefined;
+}
+
+/**
+ * What a move means, stated once: `node`, as it becomes, leaves every list
+ * that names it and joins the group at its new place, with the rank that place
+ * implies (`placedRank`), written into `nodes`. A node placed where it is only
+ * changes its position there. It returns the ids it wrote, the node last. It
+ * throws {@link ResolveError}, and a refused move writes nothing.
+ */
+export function planNodeMove(
+  nodes: NodeGraph,
+  node: KbNode,
+  { parent, position }: NodePlace,
+  at: string,
+): NodeId[] {
+  const { id } = node;
+  if (parent !== null && !nodes.has(parent)) {
+    throw new ResolveError("not_found", `node not found: ${parent}`, { id: parent });
+  }
+  if (parent !== null && isUnder(nodes, parent, id)) {
+    throw new ResolveError(
+      "invalid_move",
+      `cannot move ${id} under itself or its own descendant ${parent}`,
+      { id, parent },
+    );
+  }
+  const order = placedRank(nodes, parent, node, position);
+  const lists = nodes.parentsOf(id);
+  for (const list of lists) {
+    const children = list.children.filter((child) => child !== id);
+    nodes.put({ ...list, children, updatedAt: at });
+  }
+  // Filed before it is put, so the node never passes through the roots.
+  if (parent !== null) nodes.insertChild(parent, id, position, at);
+  nodes.put({ ...node, order, updatedAt: at });
+  return [...lists.map((list) => list.id), ...(parent === null ? [] : [parent]), id];
 }
 
 /**

@@ -72,6 +72,10 @@ implementation modules under `packages/app/server/src/` split by concern:
   When an action declares `mints`, the page takes the final id or ids from
   that key in the local receipt and sends them in the same input key. The
   server therefore commits the identities the page already shows.
+  When it declares `places`, the input that names where a node goes, and a
+  call omits it, the page sends the place its capture target answered there,
+  so the server puts the node where the page shows it
+  ([Days](./DESIGN.md#days)).
 - **Change flow**: server fs-watches `.kb/` (catches CLI/MCP/agent writes
   too) → reloads nodes → applies what moved to its index → broadcasts node-level
   deltas on WS → the client applies deltas → open queries re-run.
@@ -1402,7 +1406,10 @@ empty row that went when it was left) has nothing left to write, so a press
 goes on past it to the one before.
 What the commit derived for itself is no part of a step: undoing the delete
 of a node kb ships brings it back and leaves its seed choice (DESIGN.md →
-Extension families).
+Extension families). Undoing a move into Trash is a move back to the place the
+row had, and a redo one into Trash again: where the row was is left out of both,
+since the commit clears it as the row leaves and says it anew as it goes in
+(DESIGN.md → Removal).
 
 A write the server refuses is no step. It is one from when the page shows it,
 and leaves the history once it is refused, wherever it stands there by then,

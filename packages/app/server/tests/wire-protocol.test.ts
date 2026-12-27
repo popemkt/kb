@@ -171,9 +171,14 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // protocol.
 // `graph.query` takes an optional `shown`, which leaves out what is in Trash.
 // An earlier page never sends it: no new protocol.
+// `node.restore`, an action and a call of `node.batch`, takes a node out of
+// Trash, and `trash.list` lists what is in it: new actions a previous page of
+// protocol 16 never calls. `node.add` and `node.addTree` may answer what came
+// out of Trash for them (`restored`), which such a page ignores: no new
+// protocol.
 const RECORDED = {
   protocol: 16,
-  fingerprint: "752111b3cbacc507a7ec8cd9fb8533bf49f64b72b2bd55522861b21e730e42d2",
+  fingerprint: "91026aa98870136ebac534c1813bf673320f95b7dac53352cbf84b9f5315def8",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */
