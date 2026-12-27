@@ -215,6 +215,12 @@ function sameState(kept: StoreState, fresh: StoreState, ids: Iterable<NodeId>): 
   );
 }
 
+/** What `tx` writes, whatever order it names the nodes in: which of two groups is settled first says nothing. */
+const written = ({ upserts, deletes }: StoreTx) => ({
+  upserts: new Map(upserts.map((n) => [n.id, n])),
+  deletes: deletes.toSorted(),
+});
+
 /** Whether every child listed is a node, as a commit asks. */
 function isWhole(nodes: Map<NodeId, KbNode>): boolean {
   return [...nodes.values()].every((n) => n.children.every((child) => nodes.has(child)));
@@ -247,7 +253,7 @@ describe("StoreState", () => {
           const applied = rankTx(kept, tx);
           // Laid over the stored state, or applied first: one settlement.
           const settledAfter = rankTx(StoreState.of(applyTx([...nodes.values()], tx).values()), tx);
-          expect(applied).toEqual(settledAfter);
+          expect(written(applied)).toEqual(written(settledAfter));
 
           kept.apply(applied);
           nodes = applyTx([...nodes.values()], applied);
