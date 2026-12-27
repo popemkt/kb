@@ -9,13 +9,35 @@
  * leave the pickers and popovers a modal opens, which render outside it,
  * inert behind it.
  */
-import { useRef, type ReactNode } from "react";
+import { useInsertionEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { XIcon } from "@phosphor-icons/react";
 import { cn } from "../lib/cn";
+import { asInstance } from "../lib/dom";
 import { keepTabIn } from "../lib/keep-tab-in";
 import { useVisibleFrame } from "../lib/viewport";
 import { IconButton } from "./icon-button";
 import { useDismiss } from "./use-dismiss";
+
+/**
+ * The keyboard given back, as the panel goes, to what had it as the panel
+ * opened, whichever way it is closed: where the panel still has it, so an
+ * answer that has moved the focus on keeps it there.
+ */
+function useFocusBack(panel: RefObject<HTMLElement | null>): void {
+  const opener = useRef<Element | null>(null);
+  // Before anything it renders takes the focus, as `useDismiss` reads it.
+  useInsertionEffect(() => {
+    opener.current = document.activeElement;
+  }, []);
+  useLayoutEffect(() => {
+    const held = panel.current;
+    return () => {
+      if (held?.contains(document.activeElement) !== true) return;
+      if (opener.current?.isConnected === true)
+        asInstance(opener.current, HTMLElement)?.focus({ preventScroll: true });
+    };
+  }, [panel]);
+}
 
 export function Dialog({
   title,
@@ -38,6 +60,7 @@ export function Dialog({
   const panel = useRef<HTMLDivElement>(null);
   const frame = useVisibleFrame();
   useDismiss(true, { inside: [panel], trigger: null }, onClose);
+  useFocusBack(panel);
   return (
     <div className="fixed z-50 flex items-end justify-center sm:items-center" style={frame}>
       <div aria-hidden className="fixed inset-0 bg-scrim/40" />

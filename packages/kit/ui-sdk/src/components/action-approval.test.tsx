@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { ActionInvocation } from "@kb/contracts";
 import type { ActionReview, ApprovalView } from "../lib/action-review";
 import { ActionApproval } from "./action-approval";
+import { ActionReviewDialog } from "./action-review-dialog";
 import { SandboxApprovalCard } from "./sandbox-approval-card";
 
 const contributions = vi.hoisted(() => ({ rows: [] as { id: string; value: ActionReview }[] }));
@@ -153,4 +154,43 @@ it("a failed matching reader cannot fall through to another review", async () =>
   expect(container.textContent).toContain("Stale input");
   expect(button("Approve once").disabled).toBe(true);
   expect(later).not.toHaveBeenCalled();
+});
+
+it("a dialog keeps the answer in its footer, and gives the keyboard back as it closes", async () => {
+  contributions.rows = [
+    {
+      id: invocation.id,
+      value: {
+        action: invocation.id,
+        read: () => Promise.resolve({ content: <p>What goes</p>, approveLabel: "Do it" }),
+      },
+    },
+  ];
+  const answer = vi.fn();
+  const draw = (open: boolean) =>
+    act(async () =>
+      root.render(
+        <>
+          <button type="button">Opener</button>
+          {open && (
+            <ActionReviewDialog
+              title="Review"
+              invocation={invocation}
+              answer={answer}
+              close={() => {}}
+            />
+          )}
+        </>,
+      ),
+    );
+  await draw(false);
+  button("Opener").focus();
+  await draw(true);
+  const evidence = [...container.querySelectorAll("p")].find((p) => p.textContent === "What goes");
+  expect(evidence?.parentElement?.contains(button("Do it"))).toBe(false);
+  await act(async () => button("Cancel").click());
+  expect(answer).toHaveBeenCalledExactlyOnceWith(false);
+  button("Cancel").focus();
+  await draw(false);
+  expect(dom.document.activeElement).toBe(button("Opener"));
 });

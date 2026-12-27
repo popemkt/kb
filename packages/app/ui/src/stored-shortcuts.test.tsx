@@ -522,7 +522,7 @@ it("shows exact content in the ordinary approval dialog and requires a fresh cli
     await act(async () => button("Confirm this override").click());
     expect(container.textContent).toContain("This shortcut changed");
     expect(calls).not.toContain("sandbox.trust");
-    await act(async () => button("Decline").click());
+    await act(async () => button("Cancel").click());
     await act(async () => {
       await review.run(context);
     });
