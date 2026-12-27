@@ -82,8 +82,8 @@ export interface NodeIndex {
 
   /**
    * Every node in Trash, each with its root (`trashedIn` in `@kb/model`):
-   * what a list read by code leaves out. Read once, and the same map until a
-   * change moves what is in it.
+   * what a list read by code leaves out, as `shownQuery` leaves it out of a
+   * query. Read once, and the same map until a change moves what is in it.
    */
   readonly trashed: ReadonlyMap<NodeId, NodeId>;
 
@@ -166,6 +166,9 @@ export interface KbIndex extends NodeIndex {
    * rows in the same places.
    */
   runDatalog(edn: string, ...inputs: ReadonlyArray<unknown>): Array<Array<unknown>>;
+
+  /** {@link runDatalog}'s rows as a person is shown them, without what is in Trash (`shownQuery`). */
+  showDatalog(edn: string, ...inputs: ReadonlyArray<unknown>): Array<Array<unknown>>;
 
   /**
    * {@link runDatalog}'s rows, and until when they hold: a query that read

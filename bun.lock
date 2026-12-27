@@ -1316,6 +1316,7 @@
       "dependencies": {
         "@kb/contracts": "workspace:*",
         "@kb/model": "workspace:*",
+        "@kb/query": "workspace:*",
         "@kb/routines": "workspace:*",
         "@kb/sandbox": "workspace:*",
         "effect": "catalog:",

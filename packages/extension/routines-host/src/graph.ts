@@ -10,6 +10,7 @@ import {
   type NodeLike,
   type PropValue,
 } from "@kb/model";
+import { shownQuery } from "@kb/query";
 import {
   readCalendar,
   syncStatusProps,
@@ -129,13 +130,14 @@ export function makeRoutineHost(host: UiHostService): RoutineHost {
   const read = Effect.fn("routines.graph.read")(function* () {
     const kinds = [T.routine, T.calendar, T.account];
     // What a node is (`:node/is`), subtypes included: a #meeting that extends a routine is read.
+    // One in Trash is not: it reads as deleted until it is restored.
     const query =
       "[:find ?id :where [?n :node/id ?id] [?n :node/is ?t] (or " +
       kinds.map((kind) => '[?t :node/id "' + kind + '"]').join(" ") +
       ")]";
     const result = z
       .object({ rows: z.array(z.tuple([z.string()])) })
-      .safeParse(yield* call("graph.query", { query }));
+      .safeParse(yield* call("graph.query", { query: shownQuery(query) }));
     if (!result.success) return yield* invalid();
     const nodes = new Map<string, NodeLike>();
     for (const [id] of result.data.rows.toSorted(([a], [b]) => a.localeCompare(b))) {

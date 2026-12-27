@@ -364,9 +364,14 @@ query text, each as of a generation of the replica.
   asks again too. A reader with no such place throws the same
   `QueryFailure` to the error boundary around it, whose **Try again** asks
   the query again.
+- **An answer is one a person is shown**, so
+  [what is in Trash](DESIGN.md#out-of-sight) is in none of them. The page says
+  so with the query (`QueryRequest.shown`) and the engine adds the clause, so
+  the page's own bundle does not carry the code that does.
 - **Actions.** An isomorphic action that runs on the page asks datalog of
   `QueryEngineService`, which the page binds to the same engine, one query
-  at a time, outside the shared answers (its query may carry inputs).
+  at a time, outside the shared answers (its query may carry inputs). It says
+  itself whether its rows are shown, as it does on the server.
 
 ### Delivery
 

@@ -55,7 +55,7 @@ function subjectOf(
   if (query !== undefined) {
     if (query === "") return { heading: "Nodes", ids: liveNodes(ctx.index).map((node) => node.id) };
     try {
-      const rows = ctx.index.runDatalog(query);
+      const rows = ctx.index.showDatalog(query);
       const ids = rows.flatMap((row) =>
         Array.isArray(row) && Predicate.isString(row[0]) ? [row[0]] : [],
       );

@@ -28,6 +28,7 @@ import {
   parseEdn,
   printEdn,
   RemoteIndex,
+  shownQuery,
 } from "@kb/query";
 import { treeArb } from "./condition-arb.ts";
 import { ednCorpus } from "./edn-corpus.ts";
@@ -376,8 +377,9 @@ describe("a read set", () => {
 });
 
 const TRASH = "sys.trash";
-/** Not in Trash, as a query says it: no walk down from Trash meets `?n`. */
-const LIVE = `(not-join [?n] [?trash :node/id "${TRASH}"] (reach ?trash :node/child ?n))`;
+/** The nodes of a tag as a person is shown them: a walk down from Trash meets none of them. */
+const shownOf = (tag: string) =>
+  shownQuery(`[:find ?id :where [?t :node/id "${tag}"] [?n :f/sys.f.type ?t] [?n :node/id ?id]]`);
 
 describe("a walk from a named node", () => {
   /** home > a > b > c, and Trash > t > u; every one of them a todo, `loose` under nothing. */
@@ -399,7 +401,7 @@ describe("a walk from a named node", () => {
     `[:find ?id :where [?r :node/id "c"] (reach ?n :node/child ?r) [?n :node/id ?id]]`,
     `[:find ?id :where [?r :node/id "a"] (reach ?r :node/child ?n 1) [?n :node/id ?id]]`,
     `[:find ?id :where [?r :node/id "a"] [?n :node/id "loose"] (reach ?r :node/child ?n) [?n :node/id ?id]]`,
-    `[:find ?id :where [?t :node/id "tag.todo"] [?n :f/sys.f.type ?t] ${LIVE} [?n :node/id ?id]]`,
+    shownOf("tag.todo"),
   ];
   const todo = tagged("tag.todo");
   const under = (id: string, ...children: string[]) => node(id, { children, props: todo });
@@ -474,7 +476,7 @@ describe("a walk from a named node", () => {
       [...outline(), ...rows, under("u", ...tags.map((_, i) => `gone.${i}`))],
       options,
     );
-    const shown = tags.map((tag) => live.replace("tag.todo", tag));
+    const shown = tags.map(shownOf);
     for (const edn of shown) index.retainDatalog(edn);
     const answers = () => shown.map((edn) => index.answerDatalog(edn).rows);
     expect(answers()).toEqual(tags.map((_, i) => [[`live.${i}`]]));

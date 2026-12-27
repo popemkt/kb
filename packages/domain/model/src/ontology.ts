@@ -21,8 +21,9 @@
  * human has to remember, and the rule that makes "remove this from my
  * ontology" always work.
  *
- * What is in Trash is no member by a tag or a pin. A definition in Trash still
- * defines, as a tag there still types.
+ * What is in Trash is no member: a tag's nodes and the pins leave it out here,
+ * and the runner a query is given leaves it out of its rows (`shownQuery`). A
+ * definition in Trash still defines, as a tag there still types.
  *
  * This module has no Node/Bun API and no query-engine import: the EDN runner is
  * injected, which is what lets CLI, MCP, and the browser UI share ONE

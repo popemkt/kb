@@ -823,7 +823,7 @@ export const graphRunEffect = Effect.fn("graph.run")(function* (
       name: input.name,
     });
   }
-  const rows = yield* datalogRows({ edn, inputs: input.inputs });
+  const rows = yield* datalogRows({ edn, inputs: input.inputs, shown: true });
   return { name: input.name, query: edn.trim(), rows };
 });
 

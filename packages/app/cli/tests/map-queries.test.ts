@@ -4,6 +4,7 @@ import {
   LIST_FIELDS_QUERY,
   LIST_TAGS_QUERY,
   backlinksQuery,
+  shownQuery,
 } from "@kb/query";
 import { mapBacklinks, mapFieldList, mapSearch, mapTagList } from "../src/map.ts";
 
@@ -20,9 +21,9 @@ describe("foundation/query/queries", () => {
     expect(backlinksQuery("n.root-a")).toContain(':node/id "n.root-a"');
   });
 
-  test("surface mappers use foundation queries without semantic drift", () => {
-    expect((mapFieldList().input as { query: string }).query).toBe(LIST_FIELDS_QUERY);
-    expect((mapTagList().input as { query: string }).query).toBe(LIST_TAGS_QUERY);
+  test("surface mappers ask kb's own queries, as a person is shown them", () => {
+    expect((mapFieldList().input as { query: string }).query).toBe(shownQuery(LIST_FIELDS_QUERY));
+    expect((mapTagList().input as { query: string }).query).toBe(shownQuery(LIST_TAGS_QUERY));
     // Text search delegates to the graph.search action (native substring
     // filtering), not a CLI-side LIST_ALL_NODES_QUERY + filter.
     expect(mapSearch("todo")).toEqual({
@@ -30,7 +31,7 @@ describe("foundation/query/queries", () => {
       input: { text: "todo" },
     });
     expect((mapBacklinks("sys.tag").input as { query: string }).query).toBe(
-      backlinksQuery("sys.tag"),
+      shownQuery(backlinksQuery("sys.tag")),
     );
   });
 });

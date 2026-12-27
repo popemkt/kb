@@ -73,7 +73,7 @@ export const ontologyMembersEffect = Effect.fn("ontology.members")(function* (
   // where it runs (`answered`).
   const resolution = yield* answered(
     (run) => resolveOntology(ctx.nodes, input.id, { runQuery: run }),
-    (edn) => engine.runDatalog({ edn }),
+    (edn) => engine.runDatalog({ edn, shown: true }),
   );
   const members = [...resolution.members].toSorted();
   const out: z.infer<typeof ontologyMembersDef.outputSchema> = {

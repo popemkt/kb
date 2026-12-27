@@ -58,16 +58,27 @@ export function findColumns(edn: string): readonly string[] | null {
   });
 }
 
+/**
+ * The variable a `:find` element is of, written with its `?`, or null when it
+ * has none (`.`, `...`): a pull is of its first, an aggregate of its last, as
+ * the other of either may be an input.
+ */
+export function foundVariable(item: Edn): string | null {
+  const forms = item.k === "list" ? item.v : [item];
+  const [op] = forms;
+  const isPull = op?.k === "sym" && op.v === "pull";
+  const variables = forms.flatMap((form) =>
+    form.k === "sym" && form.v.startsWith("?") && form.v.length > 1 ? [form.v] : [],
+  );
+  return (isPull ? variables[0] : variables.at(-1)) ?? null;
+}
+
 /** One `:find` element's column name, or null when it is no column (`.`, `...`, a tuple). */
 function columnName(item: Edn): string | null {
-  if (item.k === "sym") return item.v.startsWith("?") && item.v.length > 1 ? item.v.slice(1) : null;
-  if (item.k !== "list") return null;
-  const [op, ...args] = item.v;
-  // A pull is of its first variable, an aggregate of its last; the other of either may be an input.
-  const ordered = op?.k === "sym" && op.v === "pull" ? args : args.toReversed();
-  const variable = ordered.find((arg) => arg.k === "sym" && arg.v.startsWith("?"));
-  if (op?.k !== "sym" || variable?.k !== "sym") return null;
-  return `${op.v}_${variable.v.slice(1)}`;
+  const variable = foundVariable(item)?.slice(1);
+  if (variable === undefined || item.k !== "list") return variable ?? null;
+  const [op] = item.v;
+  return op?.k === "sym" ? `${op.v}_${variable}` : null;
 }
 
 type Sections = { find: Edn[]; in?: string[]; where: Edn[] };

@@ -222,7 +222,8 @@ export class ReplicaQueries implements QueryAnswers {
 
   /**
    * `query` answered once, as of now, outside the cache: one with inputs,
-   * which no reader shares (an action's `graph.query`).
+   * which no reader shares (an action's `graph.query`). Whether it is shown
+   * is the asker's to say.
    */
   once(query: AskedQuery): Promise<QueryAnswer> {
     return this.#transport.run({ ...query, budgetMs: this.#budgetMs });
@@ -366,7 +367,7 @@ export class ReplicaQueries implements QueryAnswers {
     if (entry.asking === generation) return;
     if (this.#holds(entry.answer, generation)) return;
     entry.asking = generation;
-    void this.#transport.run({ edn, budgetMs: this.#budgetMs }).then(
+    void this.#transport.run({ edn, shown: true, budgetMs: this.#budgetMs }).then(
       (answer) => this.#land(edn, entry, answer),
       (error: unknown) =>
         this.#land(edn, entry, {

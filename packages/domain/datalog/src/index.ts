@@ -2,6 +2,7 @@
 export { DatalogError } from "./datalog-error.ts";
 export { ednFault, readEdn, type Edn } from "./edn.ts";
 export { comparisonsWith, formsIn, queryForm } from "./named.ts";
+export { alsoWhere, answerNodes } from "./answer-nodes.ts";
 export type { Dialect, Listing } from "./dialect.ts";
 export {
   PREDICATES,

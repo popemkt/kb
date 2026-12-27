@@ -67,7 +67,7 @@ export const renderViewEffect = Effect.fn("docs.renderView")(function* (
   }
   const edn = yield* viewEdnEffect(view);
   const rows = yield* Effect.try({
-    try: () => index.runDatalog(edn),
+    try: () => index.showDatalog(edn),
     catch: (err) =>
       new DocsError(
         "invalid_input",

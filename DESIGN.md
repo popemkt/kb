@@ -1633,9 +1633,23 @@ Deleting a node does not use Trash: `node.delete` removes it from the store.
 
 #### Out of sight
 
-**Trash changes what is shown, never what is meant.** A list and a search
-leave out what is there, and whatever names it still finds it.
+**What is in Trash turns up in no result.** Trash changes what is shown, never
+what is meant: a list, a search and a query a person is shown leave it out,
+and whatever names it still finds it.
 
+- **A query shown to a person leaves it out inside the query.** `shownQuery`
+  (`@kb/query`) adds "and not in Trash" for each node a query answers with, so
+  a count and a sum leave it out as rows do. A node the query only reads on
+  its way there, such as a row's tag or its status, is not asked about. Every
+  runner whose rows a person sees asks through it (`graph.run`, a view's text,
+  the docs views, an ontology's query, a chart, a drawn canvas, `kb`'s own
+  lists and `kb backlinks`, and every answer the page reads), and nothing else
+  makes a query name Trash.
+- **A query about Trash answers.** One that names `sys.trash`, or one of the
+  fields that say where a root was, runs as written, so a person can ask what
+  went in last week. So does text `shownQuery` cannot read as a query.
+- **A program gets what it asks.** `graph.query`, a program's subscription and
+  a query an action asks for its own use run as written, over every node.
 - **A list read by code leaves it out where it is made**, from one reading of
   what is in Trash per version of the graph (`NodeIndex.trashed`). The model's
   scans leave it out for every caller: `nodesOfKind`, an ontology's members,

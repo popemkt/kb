@@ -10,6 +10,7 @@ import {
 import type { KbNode, NodeId, StoredGraph, StoreTx } from "@kb/model";
 import { KB_DIALECT, parseEdn } from "../ir/kb-dialect.ts";
 import { kbFunctions, type ClockSampler } from "../ir/kb-functions.ts";
+import { shownQuery } from "../ir/shown-query.ts";
 import type { DerivedRef } from "./derived.ts";
 import type { IndexOptions, KbIndex } from "./index.ts";
 import { NodeFacts } from "./node-facts.ts";
@@ -140,6 +141,10 @@ export class GraphIndex implements KbIndex {
 
   runDatalog(edn: string, ...inputs: ReadonlyArray<unknown>): Array<Array<unknown>> {
     return this.answerDatalog(edn, ...inputs).rows;
+  }
+
+  showDatalog(edn: string, ...inputs: ReadonlyArray<unknown>): Array<Array<unknown>> {
+    return this.runDatalog(shownQuery(edn), ...inputs);
   }
 
   /**

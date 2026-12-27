@@ -130,5 +130,7 @@ test("read asks what a node is, and brings the tags a subtype's chain walks", as
   const read = await Effect.runPromise(host.read);
   expect(queries[0]).toContain(":node/is");
   expect(queries[0]).not.toContain(":f/sys.f.type");
+  // An event in Trash reads as deleted, so the query leaves it out.
+  expect(queries[0]).toContain('"sys.trash"');
   expect(nodesOfKind(read, T.routine).map((node) => node.id)).toEqual(["m1"]);
 });

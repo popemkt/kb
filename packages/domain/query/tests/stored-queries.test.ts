@@ -1,7 +1,8 @@
 /**
  * The queries kb stores, and those this repository holds, are ones kb can
  * edit: each parses into the IR, inside its canonical domain, and what it is
- * printed as prints back to itself.
+ * printed as prints back to itself. Each can also be shown without what is in
+ * Trash (`shownQuery`).
  */
 import { isCanonicalIr, type Ir } from "@kb/datalog";
 import {
@@ -11,6 +12,7 @@ import {
   backlinksQuery,
   parseEdn,
   printEdn,
+  shownQuery,
 } from "@kb/query";
 import { describe, expect, test } from "bun:test";
 import { KB_DIALECT } from "../src/ir/kb-dialect.ts";
@@ -81,6 +83,13 @@ describe("a query this repository holds", () => {
     expect(from(".kb/nodes.jsonl")).toBeGreaterThan(0);
     expect(from(".test.ts")).toBeGreaterThan(10);
     expect(from("/src/")).toBeGreaterThan(0);
+  });
+
+  test("each that kb or this repository keeps can be shown without what is in Trash", () => {
+    const kept = corpus.filter(({ source }) => !/\/tests?\/|\.test\./.test(source));
+    expect(kept.length).toBeGreaterThan(20);
+    for (const { source, edn } of kept)
+      expect({ source, edn, asIs: shownQuery(edn) === edn }).toEqual({ source, edn, asIs: false });
   });
 
   test("over the corpus: every query's printed form prints back to itself", () => {

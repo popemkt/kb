@@ -106,6 +106,19 @@ describe("the page's query answers", () => {
     expect([idsOf(read.answer), read.current]).toEqual([["a"], true]);
   });
 
+  it("answers a reader without what is in Trash, and a program as it asked", async () => {
+    const trash = { ...node("sys.trash"), children: ["b"] };
+    const index = new GraphIndex([node("a"), node("b"), trash], { derived: derivedWith({}) });
+    const held = heldTransport(index);
+    const queries = new ReplicaQueries(held.transport, () => index.generation, wall);
+    queries.read(IDS);
+    const program = queries.once({ edn: IDS });
+    await turn();
+    await held.releaseAll();
+    expect(idsOf(queries.read(IDS).answer)).toEqual(["a", "sys.trash"]);
+    expect(idsOf(await program)).toEqual(["a", "b", "sys.trash"]);
+  });
+
   it("keeps the last answer, not current, until the replica's next one arrives", async () => {
     const index = new GraphIndex([node("a")], { derived: derivedWith({}) });
     const held = heldTransport(index);

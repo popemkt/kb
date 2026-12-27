@@ -66,9 +66,9 @@ export const datalogRows = Effect.fn("datalogRows")(function* (
 /** The engine of an index that runs in this process: each answer is the index's own, at once. */
 export function engineOf(index: KbIndex): QueryEngine {
   return {
-    runDatalog: ({ edn, inputs = [] }) =>
+    runDatalog: ({ edn, inputs = [], shown = false }) =>
       Effect.try({
-        try: () => index.runDatalog(edn, ...inputs),
+        try: () => (shown ? index.showDatalog(edn, ...inputs) : index.runDatalog(edn, ...inputs)),
         catch: (cause) => new QueryError({ cause }),
       }),
   };
