@@ -102,7 +102,7 @@ function actionOf(made: Write, serial: number): { id: string; input: unknown } {
   const rows = wire();
   const id = rows[made.at % rows.length]?.id;
   if (made.kind === "delete") {
-    return { id: "node.delete", input: { id, descendants: "cascade" } };
+    return { id: "node.delete", input: { id } };
   }
   if (made.kind === "value") {
     return { id: "node.update", input: { id, setProps: [{ field: "f", value: str(made.value) }] } };

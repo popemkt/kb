@@ -316,6 +316,18 @@ describe("a reference in the text opens in place", () => {
       );
     });
 
+    it("offers a deleted reference as its pill reads: by its label, else as deleted", async () => {
+      const [named, bare] = ["01KX9GH0STN0DE000000000001", "01KX9GH0STN0DE000000000002"];
+      await act(async () =>
+        mutations.updateNodeContent(ROW, `Ask [[${named}|Ghost]] or [[${bare}]]`),
+      );
+      for (const step of ["Expand reference…", "Remove reference…"]) {
+        await openMenu();
+        await pick(step);
+        expect(labels()).toEqual(["Ghost", "deleted"]);
+      }
+    });
+
     it("is not offered on a row whose text names no node", async () => {
       await act(async () => mutations.updateNodeContent(ROW, "Plain words"));
       await openMenu();

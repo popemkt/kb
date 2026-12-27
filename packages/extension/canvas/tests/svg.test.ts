@@ -37,7 +37,7 @@ const doc: CanvasDoc = {
 };
 
 /** A source for documents with no card and no edge: nothing to read. */
-const NO_SOURCE = { textOf: () => undefined, bound: () => false };
+const NO_SOURCE = { nameOf: () => undefined, bound: () => false };
 
 /** A file item showing `path`. */
 const file = (id: string, path: string): CanvasNode => ({
@@ -52,7 +52,7 @@ const file = (id: string, path: string): CanvasNode => ({
 
 describe("canvasSvg", () => {
   test("defines every token it paints with in its own style", () => {
-    const svg = canvasSvg(doc, { textOf: () => "card", bound: () => true });
+    const svg = canvasSvg(doc, { nameOf: () => "card", bound: () => true });
     const rule = /<style>svg \{([^}]*)\}<\/style>/.exec(svg)?.[1] ?? "";
     const defined = new Set([...rule.matchAll(/(--[\w-]+):/g)].map((m) => m[1]));
     const used = new Set([...svg.matchAll(/var\((--[\w-]+)\)/g)].map((m) => m[1]));
@@ -61,7 +61,7 @@ describe("canvasSvg", () => {
   });
 
   test("an empty canvas is an empty drawing with its margin", () => {
-    const svg = canvasSvg({ nodes: [], edges: [] }, { textOf: () => undefined, bound: () => true });
+    const svg = canvasSvg({ nodes: [], edges: [] }, { nameOf: () => undefined, bound: () => true });
     expect(svg).toContain('viewBox="0 0 48 48"');
     expect(svg).not.toContain("data-card-id");
   });

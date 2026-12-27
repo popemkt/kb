@@ -139,7 +139,7 @@ export function placeOf(nodes: NodeMap, id: string): string | undefined {
   const parentId = node?.parentId ?? WORKSPACE_ROOT_ID;
   const parent =
     parentId === WORKSPACE_ROOT_ID ? "" : nodeName(parentId, (other) => nodes.get(other));
-  return parent === "" ? node?.tags[0]?.name : parent;
+  return parent === "" ? node?.tags.find((tag) => tag.state === "live")?.name : parent;
 }
 
 /**

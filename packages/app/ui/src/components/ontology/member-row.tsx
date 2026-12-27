@@ -1,5 +1,5 @@
 import { ArrowUUpLeftIcon, PushPinIcon, PushPinSlashIcon, XIcon } from "@phosphor-icons/react";
-import { describeReason } from "@kb/model";
+import { describeReason, goneMention } from "@kb/model";
 import { useSchema, rowTitle, cn, IconButton, MdView, Reveal } from "@kb/ui-sdk";
 import type { MemberRowModel } from "@/lib/ontology-scope";
 import { useFollow } from "@/stores/follow";
@@ -66,13 +66,14 @@ export function MemberRow({
             ? "text-faint-foreground line-through decoration-foreground/20"
             : "text-foreground",
         )}
-        title={row.id}
+        title={node === undefined ? undefined : row.id}
         onClick={() => onOpen?.(row.id)}
       >
-        {/* Same renderer and title as the outline row; the plain label names it
-            where only a string fits. Clamped, because these rows are one line tall. */}
+        {/* Same renderer and title as the outline row, and one that is gone as
+            the bare reference it is; the plain label names it where only a string
+            fits. Clamped, because these rows are one line tall. */}
         <MdView
-          text={node === undefined ? row.label : rowTitle(node, schema)}
+          text={node === undefined ? goneMention(row.id) : rowTitle(node, schema)}
           className="min-w-0 flex-1"
           clamp
           onFollow={follow}

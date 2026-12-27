@@ -51,7 +51,7 @@ function row(id: string, tagIds: string[], props: Record<string, PropValue[]> = 
     id,
     text: id,
     props,
-    tags: tagIds.map((tid) => ({ id: tid, name: tid, color: "" })),
+    tags: tagIds.map((tid) => ({ id: tid, name: tid, state: "live", color: "" })),
   });
 }
 
@@ -148,13 +148,13 @@ describe("table columns", () => {
     expect(columnIds(cols)).toEqual(["f.status", "f.secret", SYSTEM_IDS.showField]);
   });
 
-  it("a column label falls back to the field id when the field has no text", () => {
+  it("a column whose field is deleted says so", () => {
     const cols = resolveTableColumns(
-      { ...DEFAULT_VIEW_CONFIG, display: ["f.nowhere"] },
+      { ...DEFAULT_VIEW_CONFIG, display: ["01KX9GH0STF1E1D00000000000"] },
       [],
       schemaFor(nodes),
     );
-    expect(cols).toEqual([{ fieldId: "f.nowhere", label: "f.nowhere" }]);
+    expect(cols).toEqual([{ fieldId: "01KX9GH0STF1E1D00000000000", label: "deleted" }]);
   });
 });
 

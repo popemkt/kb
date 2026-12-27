@@ -1,0 +1,7 @@
+{
+  "reason": "An export and a plan's reading name a field, a tag and a target by refName, the one rule for what a reference reads as, where each fell back to the raw id by hand. The calls are five bytes longer than what they replace. The kit says it for a page's schema as refNameIn, which its fields, headings, pickers and conditions read in place of a fallback each.",
+  "raise": {
+    "cli-closure": { "bytes": 5 },
+    "surface": { "@kb/ui-sdk": 1 }
+  }
+}

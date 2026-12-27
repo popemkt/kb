@@ -1,0 +1,8 @@
+{
+  "reason": "The replica remembers that a hello crossed a snapshot's fetch (crossed in BrowserReplica's awaiting phase) and asks the new server about it; its sync is what the page first loads. Measured 98 bytes over the limit before this rise.",
+  "raise": {
+    "page-eager": {
+      "bytes": 150
+    }
+  }
+}

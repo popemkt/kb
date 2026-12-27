@@ -12,7 +12,7 @@
  */
 import { allowedRefIdsOf, fieldTypeOf } from "./field-type.ts";
 import { isSysPrefixed, SYSTEM_IDS, type NodeId, type PropValue } from "./model.ts";
-import { nodeName } from "./display-text.ts";
+import { refName } from "./display-text.ts";
 import { typeRefsOf, type NodeLike } from "./node-like.ts";
 
 /** A field node's inverse label, or null when it names none. */
@@ -64,7 +64,7 @@ export function relationMisfit(
   return MISFITS[fit](field, target);
 }
 
-/** A field a relation can be typed as, named as it reads (`nodeName`). */
+/** A field a relation can be typed as, named as it reads (`refName`). */
 export interface RelationFieldChoice {
   readonly id: NodeId;
   readonly name: string;
@@ -82,6 +82,6 @@ export function relationFieldsFor(
 ): RelationFieldChoice[] {
   return [...nodes.values()]
     .filter((node) => relationFieldFit(node, target, nodes, runQuery) === "fits")
-    .map((node) => ({ id: node.id, name: nodeName(node.id, (id) => nodes.get(id)) || node.id }))
+    .map((node) => ({ id: node.id, name: refName(node.id, (id) => nodes.get(id)) }))
     .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }

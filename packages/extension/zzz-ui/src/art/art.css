@@ -4,7 +4,8 @@
  * page (its chart palette is the theme's art palette), so the art follows
  * light and dark. Everything that moves animates transform, opacity or
  * filter on a small or short-lived element; an ambient loop's period is at
- * least the system's `--motion-ambient-period`. Under reduced motion the
+ * least the system's `--motion-ambient-period`, and it plays on
+ * `--kb-ambient-play`, so it rests with the page. Under reduced motion the
  * global rule stops every loop, and no gesture is drawn (the last block
  * below; the shell hides the veil).
  */
@@ -107,6 +108,7 @@
   letter-spacing: var(--label-tracking);
   color: color-mix(in oklab, var(--foreground) 17%, transparent);
   animation: kb-zzz-marquee calc(var(--motion-ambient-period) * 6) linear infinite;
+  animation-play-state: var(--kb-ambient-play, running);
 }
 
 .kb-zzz-marquee span {
@@ -388,6 +390,7 @@
   background: var(--knob);
   opacity: 0;
   animation: kb-broadcast-flicker var(--motion-ambient-period) steps(1, end) infinite;
+  animation-play-state: var(--kb-ambient-play, running);
 }
 
 @keyframes kb-broadcast-flicker {
@@ -477,7 +480,7 @@
 }
 
 [data-editing] .kb-broadcast-rec::before {
-  animation-play-state: running;
+  animation-play-state: var(--kb-ambient-play, running);
 }
 
 @keyframes kb-broadcast-rec {
@@ -616,6 +619,7 @@
       color-mix(in oklab, var(--kb-ether) 40%, var(--scrim)) 34deg 60deg
     );
   animation: kb-hollow-swirl calc(var(--motion-ambient-period) * 3) linear infinite;
+  animation-play-state: var(--kb-ambient-play, running);
 }
 
 @keyframes kb-hollow-swirl {
@@ -708,6 +712,7 @@
   background: var(--kb-spark);
   opacity: 0;
   animation: kb-hollow-spark var(--motion-ambient-period) steps(1, end) infinite;
+  animation-play-state: var(--kb-ambient-play, running);
   animation-delay: var(--kb-spark-delay);
 }
 
@@ -719,7 +724,7 @@
 }
 
 [data-editing] .kb-hollow-spark::after {
-  animation-play-state: running;
+  animation-play-state: var(--kb-ambient-play, running);
   filter: opacity(1);
 }
 

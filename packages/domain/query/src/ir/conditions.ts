@@ -22,7 +22,7 @@ import {
   type Term,
 } from "@kb/datalog";
 import { arranged } from "./arrange.ts";
-import type { KbFunctionName } from "./kb-dialect.ts";
+import { fieldAttr, fieldOf, type KbFunctionName } from "./kb-dialect.ts";
 
 /**
  * A value a field is compared with: a node (a ref to it), a literal, or a
@@ -278,8 +278,6 @@ const call = (fn: Called, args: PredicateArg[], bind?: string): PredicateClause 
 const orJoin = (branches: Clause[][]): Clause => ({ kind: "or", join: [SUBJECT], branches });
 const notJoin = (clauses: Clause[]): Clause => ({ kind: "not", join: [SUBJECT], clauses });
 
-const fieldAttr = (field: string) => `:f/${field}`;
-
 const INSTANT_ATTRS = { created: ":node/created-at", edited: ":node/updated-at" } as const;
 
 function edgeAttr(edge: ConditionEdge): string {
@@ -509,10 +507,6 @@ const literalOf = (t: Term): ConditionValue | undefined => {
   if (t.t === "bool") return { t: "bool", v: t.value };
   return undefined;
 };
-
-/** `:f/<field>` → the field, else undefined. */
-const fieldOf = (attr: string): string | undefined =>
-  attr.startsWith(":f/") ? attr.slice(":f/".length) : undefined;
 
 function edgeOf(attr: string): ConditionEdge | undefined {
   if (attr === ":node/child") return { t: "child" };

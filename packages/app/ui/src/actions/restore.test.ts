@@ -45,13 +45,13 @@ describe("restoreInvocations", () => {
     expect(undoing(after, before)).toEqual([{ id: "node.delete", input: { id: "b" } }]);
   });
 
-  it("puts a deleted subtree back as it was, in one restore at its place", () => {
+  it("puts a deleted subtree back as it was, in one write at its place", () => {
     const b = { ...wire("b", ["c", "d"]), later: { by: "a newer kb" } };
     const before = [wire("root", ["a", "b"]), wire("a"), b, wire("c", ["e"]), wire("d"), wire("e")];
     const after = [wire("root", ["a"]), wire("a")];
     expect(undoing(after, before)).toEqual([
       {
-        id: "node.restore",
+        id: "node.putBack",
         input: { nodes: [b, wire("c", ["e"]), wire("d"), wire("e")], parent: "root", position: 1 },
       },
     ]);
@@ -63,7 +63,7 @@ describe("restoreInvocations", () => {
     const after = [wire("x"), wire("z")];
     expect(undoing(after, before)).toEqual([
       {
-        id: "node.restore",
+        id: "node.putBack",
         input: { nodes: [wire("p", ["x", "y"]), wire("y")], parent: null, position: 0 },
       },
       { id: "node.update", input: { id: "x", parent: "p", position: 0 } },
@@ -75,8 +75,8 @@ describe("restoreInvocations", () => {
     const before = [wire("root", ["a", "b", "c"]), wire("a"), wire("b"), wire("c")];
     const after = [wire("root", ["a"]), wire("a")];
     expect(undoing(after, before)).toEqual([
-      { id: "node.restore", input: { nodes: [wire("b")], parent: "root", position: 1 } },
-      { id: "node.restore", input: { nodes: [wire("c")], parent: "root", position: 2 } },
+      { id: "node.putBack", input: { nodes: [wire("b")], parent: "root", position: 1 } },
+      { id: "node.putBack", input: { nodes: [wire("c")], parent: "root", position: 2 } },
     ]);
   });
 
@@ -121,7 +121,7 @@ describe("restoreInvocations", () => {
     const before = [wire("r3", [], "a2"), wire("r1", [], "a0"), wire("r2", [], "a1")];
     const after = [wire("r3", [], "a2"), wire("r1", [], "a0")];
     expect(undoing(after, before)).toEqual([
-      { id: "node.restore", input: { nodes: [before[2]], parent: null, position: 1 } },
+      { id: "node.putBack", input: { nodes: [before[2]], parent: null, position: 1 } },
     ]);
   });
 

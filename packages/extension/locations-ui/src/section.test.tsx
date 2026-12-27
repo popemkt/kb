@@ -184,6 +184,22 @@ describe("the Locations section", () => {
     expect(buttons(container).map(({ text }) => text)).toEqual(["dotfiles", "notes"]);
   });
 
+  test("a list asked for before another is not drawn over it, whichever is answered first", async () => {
+    const answers: PromiseWithResolvers<ActionReceipt>[] = [];
+    const container = await show(() => {
+      const next = Promise.withResolvers<ActionReceipt>();
+      answers.push(next);
+      return next.promise;
+    });
+    await act(async () => dom.window.dispatchEvent(new dom.window.Event("focus")));
+    const answer = (n: number, rows: LocationRow[]) =>
+      act(async () => answers[n]?.resolve(listed({ home: "/h", rows, warnings: [] })));
+    await answer(1, ROWS.slice(0, 1));
+    await answer(0, ROWS);
+    expect(answers).toHaveLength(2);
+    expect(buttons(container).map(({ text }) => text)).toEqual(["dotfiles"]);
+  });
+
   test("a page no server answers says so in the section", async () => {
     const offline = await show(() => Promise.reject(new TypeError("Failed to fetch")));
     expect(buttons(offline).map(({ text }) => text)).toEqual([

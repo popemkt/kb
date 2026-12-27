@@ -38,8 +38,8 @@ describe("the Pinned section's rows", () => {
     ]);
     // List order, not label order: the sidebar shows what the outline shows.
     expect(listPinnedNavItems(nodes)).toEqual([
-      { id: "c", label: "Pinned C" },
-      { id: "a", label: "Pinned A" },
+      { id: "c", label: "Pinned C", state: "live" },
+      { id: "a", label: "Pinned A", state: "live" },
     ]);
   });
 });

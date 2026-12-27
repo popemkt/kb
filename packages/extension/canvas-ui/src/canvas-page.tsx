@@ -451,12 +451,12 @@ export function CanvasPage({ canvasId, item: arrival, viewNode }: CanvasPageProp
     camera: projection.camera,
     frame: (items: readonly CanvasHitItem[]) => viewport.frame(items),
   });
-  /** The pages of the board this canvas is on, each by its node's text (`canvasPages`). */
+  /** The pages of the board this canvas is on, each by its node's name (`canvasPages`). */
   const pages = useMemo<CanvasPageTab[]>(
     () =>
       canvasPages(world, canvasId).map((id) => {
-        const text = world.textOf(id);
-        return { id, label: text === undefined || text === "" ? "Untitled page" : text };
+        const name = world.nameOf(id) ?? "";
+        return { id, label: name === "" ? "Untitled page" : name };
       }),
     [world, canvasId],
   );

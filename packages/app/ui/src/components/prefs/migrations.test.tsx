@@ -14,7 +14,9 @@ import { bundledSeed } from "@kb/bundled";
 import { present } from "@kb/model";
 import { setFetchGraphSnapshot } from "@/api/graph";
 import { setPostAction } from "@/api/action";
+import { Unreached } from "@/api/reach";
 import { loadManifest } from "@/lib/manifest";
+import { invoke, resetPushLaneForTests } from "@/session/runtime";
 import { useGraphStore } from "@/stores/graph.store";
 import { useMigrationsStore, type MigrationRow } from "@/stores/migrations.store";
 import { ISO, REPORT } from "@/test-support/extension-report-fixture";
@@ -36,6 +38,9 @@ const KEPT: MigrationRow = {
   changes: 0,
 };
 
+/** What the graph takes to settle after its last write, and some. */
+const pause = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 1500)));
+
 const snapshot = (): GraphSnapshot => ({ rev: 3, nodes: bundledSeed(ISO) });
 
 describe("pending migrations in the UI", () => {
@@ -45,6 +50,8 @@ describe("pending migrations in the UI", () => {
   let asked: ActionRequest[] = [];
   /** What the stand-in server's `migration.list` answers: its rows, or a failure. */
   let listed: readonly MigrationRow[] | "fails" = [];
+  /** Whether the server is out of reach. */
+  let away = false;
 
   beforeAll(() => {
     dom = new Window({ url: "http://localhost/" });
@@ -68,6 +75,7 @@ describe("pending migrations in the UI", () => {
     setFetchGraphSnapshot(() => Promise.resolve(snapshot()));
     setPostAction((invocation) => {
       asked.push(invocation);
+      if (away) return Promise.reject(new Unreached("away"));
       if (invocation.id === "migration.list" && listed === "fails")
         return Promise.resolve({
           status: "failed",
@@ -205,18 +213,55 @@ describe("pending migrations in the UI", () => {
     expect(dom.location.pathname).toBe("/");
   });
 
-  it("reads again after a write only while a family declares a migration", async () => {
+  it("reads again once for a run of writes, and only while a family declares a migration", async () => {
+    const [node] = bundledSeed(ISO);
+    /** Ten writes made elsewhere, on their way to the page one after another. */
+    const writes = async () => {
+      for (let n = 0; n < 10; n++) {
+        await act(async () => {
+          useGraphStore
+            .getState()
+            .applyTx([{ ...present(node, "a node"), text: `write ${n}` }], [], { rev: 4 + n });
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+      }
+    };
     await mount([]);
     const before = lists();
-    await act(async () => useGraphStore.setState({ rev: 4 }));
+    await writes();
+    await pause();
     expect(lists()).toBe(before);
     expect(note()).toBeNull();
     listed = [RENAME];
     await act(async () => loadManifest());
     await until(() => note() !== null);
     const declared = lists();
-    await act(async () => useGraphStore.setState({ rev: 5 }));
-    await until(() => lists() === declared + 1);
+    listed = [{ ...RENAME, state: "kept", pending: false, changes: 0 }];
+    await writes();
+    expect(lists()).toBe(declared);
+    await until(() => note() === null);
+    await pause();
+    expect(lists()).toBe(declared + 1);
+  });
+
+  it("keeps the line through an edit made while kb is away, which it asks nothing for", async () => {
+    await mount([RENAME]);
+    await until(() => note() !== null);
+    const before = lists();
+    away = true;
+    try {
+      const id = bundledSeed(ISO)[0]?.id;
+      await act(async () => {
+        const receipt = await invoke("node.update", { id, text: "while kb is away" });
+        expect(receipt.status).toBe("succeeded");
+      });
+      await pause();
+      expect(lists()).toBe(before);
+      expect(note()?.textContent).toContain("1 migration ready to review");
+    } finally {
+      away = false;
+      resetPushLaneForTests();
+    }
   });
 
   it("says when no family declares one, and when the list could not be read", async () => {

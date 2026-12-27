@@ -198,6 +198,8 @@ test("a checkbox takes a press in the whole square of its line", async ({ page }
 test("a cell the keys come to in a wide table stands clear of the edge's fade, and one pressed stays put", async ({
   page,
 }) => {
+  // Sixteen cells are come to: with no GPU, a backdrop that moves is redrawn in software for each.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 800, height: 700 });
   const post = async (id: string, input: Record<string, unknown>) => {
     const response = await page.request.post("/api/action", { data: { id, input } });

@@ -10,7 +10,14 @@
  * open, not a second one. It is a radiogroup: the arrow keys move the choice.
  */
 import type { KeyboardEvent, ReactNode } from "react";
-import { nameIn, browserHost, cn, type FieldContext, type PropValue, notePick } from "@kb/ui-sdk";
+import {
+  refNameIn,
+  browserHost,
+  cn,
+  type FieldContext,
+  type PropValue,
+  notePick,
+} from "@kb/ui-sdk";
 
 /**
  * Pick `optionId` for a one-valued field: what the field's picker does on a
@@ -76,7 +83,7 @@ export function OptionGallery({
     >
       {options.map((optionId, index) => {
         const on = chosen?.v === optionId;
-        const text = nameIn(context.schema, optionId) || optionId;
+        const text = refNameIn(context.schema, optionId);
         return (
           <button
             key={optionId}

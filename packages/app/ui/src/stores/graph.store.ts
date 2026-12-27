@@ -714,7 +714,7 @@ const isFilled = (row: object): boolean =>
 /**
  * What is left of `action` once the empty row `id` is gone, or null when
  * nothing is: the row is not added, changed, moved or deleted, nor put back
- * empty (`node.restore`), and no place counts it. Put back with something in
+ * empty (`node.putBack`), and no place counts it. Put back with something in
  * it, it is not the row that went, and nothing of what it held may be lost.
  */
 function leftOf(said: HistoryAction, id: string): HistoryAction | null {

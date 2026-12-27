@@ -1,0 +1,6 @@
+{
+  "reason": "The query engine's worker reads a value as a page does, so it carries the reading of a token in text apart from the reading of a stored reference: a target that was never an id reads as its words, and a stored reference whose node is gone is labelled with the word \"deleted\" (160 bytes).",
+  "raise": {
+    "page-eager": { "worker": 160 }
+  }
+}

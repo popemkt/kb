@@ -922,13 +922,10 @@ describe("design systems: contrast on composited grounds (WCAG AA)", () => {
  */
 
 /** Each palette entry on each surface whose chip ink is below AA, as `colour on surface: ratio`. */
-function chipFailures(
-  paint: (color: string) => { backgroundColor: string; color: string },
-  token: (name: string) => string,
-): string[] {
+function chipFailures(paint: typeof tagChipColors, token: (name: string) => string): string[] {
   const failures: string[] = [];
   for (const color of TAG_PALETTE) {
-    const { backgroundColor, color: ink } = paint(color);
+    const { backgroundColor, color: ink = "" } = paint(color);
     const tint = cssOklab(backgroundColor, token);
     const inkColor = cssOklab(ink, token);
     if (inkColor.alpha < 1) throw new Error(`translucent chip ink: ${ink}`);

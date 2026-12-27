@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { FunnelIcon, XIcon } from "@phosphor-icons/react";
-import { cn, STAGE_CHROME } from "@kb/ui-sdk";
+import type { RefState } from "@kb/model";
+import { cn, RefName, STAGE_CHROME } from "@kb/ui-sdk";
 import type { LensNode } from "./graph-lens";
 
 interface GraphLegendProps {
@@ -13,6 +14,7 @@ interface GraphLegendProps {
 interface TagBucket {
   key: string;
   tag: string;
+  state: RefState;
   color: string;
   nodeIds: string[];
 }
@@ -24,20 +26,22 @@ export function GraphLegend({ nodes, compact, onFilterChange }: GraphLegendProps
   const [activeFilters, setActiveFilters] = useState<Set<string>>(new Set());
 
   const buckets = useMemo(() => {
-    const map = new Map<string, { label: string; color: string; ids: string[] }>();
+    const map = new Map<string, { label: string; state: RefState; color: string; ids: string[] }>();
     for (const node of nodes) {
-      const tag = node.colorLabel ?? node.tags[0] ?? "untagged";
-      const key = node.colorKey ?? node.tagIds?.[0] ?? tag;
+      const [first] = node.tags;
+      const tag = node.colorLabel ?? first?.name ?? "untagged";
+      const key = node.colorKey ?? first?.id ?? tag;
+      const state = node.colorState ?? "live";
       let entry = map.get(key);
       if (!entry) {
-        entry = { label: tag, color: node.color, ids: [] };
+        entry = { label: tag, state, color: node.color, ids: [] };
         map.set(key, entry);
       }
       entry.ids.push(node.id);
     }
     const result: TagBucket[] = [];
-    for (const [key, { label, color, ids }] of map) {
-      result.push({ key, tag: label, color, nodeIds: ids });
+    for (const [key, { label, state, color, ids }] of map) {
+      result.push({ key, tag: label, state, color, nodeIds: ids });
     }
     return result.toSorted((a, b) => b.nodeIds.length - a.nodeIds.length).slice(0, 20);
   }, [nodes]);
@@ -124,7 +128,7 @@ export function GraphLegend({ nodes, compact, onFilterChange }: GraphLegendProps
                 className="h-2.5 w-2.5 shrink-0 rounded-full"
                 style={{ backgroundColor: b.color }}
               />
-              <span className="truncate max-w-[120px]">{b.tag}</span>
+              <RefName className="truncate max-w-[120px]" name={b.tag} state={b.state} />
               <span className="ml-auto text-caption text-faint-foreground">{b.nodeIds.length}</span>
             </button>
           ))}

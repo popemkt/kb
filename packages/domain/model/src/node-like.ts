@@ -102,16 +102,18 @@ export function definesKind(node: Pick<NodeLike, "props"> | undefined): boolean 
   return typeRefsOf(node).some((kind) => kind === SYSTEM_IDS.tag || kind === SYSTEM_IDS.field);
 }
 
-/** Whether a chip may show `id`: it is a tag, and not a kind itself (`sys.tag`, `sys.field`). */
+/**
+ * Whether a chip may show `id`: it is a tag, and not a kind itself
+ * (`sys.tag`, `sys.field`). One that is gone still has its chip, since the
+ * node holds it: nothing shown would hide a value that is there.
+ */
 export function isChipTag(
   id: NodeId,
   nodeOf: (id: NodeId) => Pick<NodeLike, "props"> | undefined,
 ): boolean {
-  return (
-    id !== SYSTEM_IDS.tag &&
-    id !== SYSTEM_IDS.field &&
-    typeRefsOf(nodeOf(id)).includes(SYSTEM_IDS.tag)
-  );
+  if (id === SYSTEM_IDS.tag || id === SYSTEM_IDS.field) return false;
+  const tag = nodeOf(id);
+  return tag === undefined || typeRefsOf(tag).includes(SYSTEM_IDS.tag);
 }
 
 /**

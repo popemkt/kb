@@ -464,6 +464,9 @@
 .kb-md-link {
   color: var(--primary);
   text-decoration: none;
+}
+
+:is(.kb-md-ref, .kb-md-link)[href] {
   cursor: pointer;
 }
 
@@ -494,9 +497,25 @@
     center / contain no-repeat;
 }
 
-.kb-md-ref:hover,
-.kb-md-link:hover {
+:is(.kb-md-ref, .kb-md-link)[href]:hover {
   text-decoration: underline;
+}
+
+/*
+ * A reference to a node that is gone (DESIGN-UI → References to what is
+ * deleted): the last name kept of it, or the word, struck through in the
+ * muted ink on every surface. What is said after it, for a screen reader,
+ * stays in its box.
+ */
+[data-ref-state="gone"] {
+  position: relative;
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+
+/* Heard, never copied with the words round it. */
+[data-ref-state="gone"] > .sr-only {
+  user-select: none;
 }
 
 /*

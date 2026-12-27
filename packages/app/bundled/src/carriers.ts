@@ -7,10 +7,12 @@
  */
 import { CANVAS_CARRIER } from "@kb/canvas";
 import { DATE_CARRIER } from "@kb/days";
-import type { ValueRefCarrier } from "@kb/query";
-import { LAYOUT_CARRIER } from "@kb/views";
+import { QUERY_CARRIER, type ValueRefCarrier } from "@kb/query";
+import { FILTER_CARRIER, LAYOUT_CARRIER } from "@kb/views";
 
 export const BUNDLED_CARRIERS: readonly ValueRefCarrier[] = [
+  QUERY_CARRIER,
+  FILTER_CARRIER,
   LAYOUT_CARRIER,
   CANVAS_CARRIER,
   DATE_CARRIER,

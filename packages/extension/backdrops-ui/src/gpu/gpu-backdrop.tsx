@@ -3,8 +3,9 @@
  * scenes): it mounts a backdrop's scene through the scene host
  * (`@kb/scene`'s `attachScene`), keeps it given the page (the palette from
  * the tokens and the head's colour, the strength's opacity, the owner's
- * activity) and runs it only while it can be seen: not in a hidden tab, not
- * scrolled out of view (`watchPlayback`), and still under reduced motion.
+ * activity) and runs it only while it may play: not in a hidden tab, scrolled
+ * out of view or on a page at rest (`watchPlayback`), and still under reduced
+ * motion.
  * A machine that cannot start it gets the wash instead.
  *
  * This module is the first of the two lazy boundaries between the page and
@@ -23,8 +24,7 @@ import {
   useReducedMotion,
   type Appearance,
 } from "@kb/ui-sdk";
-import type { BackdropProps } from "@kb/appearance-kit";
-import { watchPlayback } from "../playback";
+import { stirPage, watchPlayback, type BackdropProps } from "@kb/appearance-kit";
 import { useBackdropSeed } from "../scene/seed";
 import { readStagePalette } from "../scene/tokens";
 import { useTellOwner } from "../scene/owner";
@@ -183,15 +183,6 @@ export default function GpuBackdrop({
     const look = looked.current;
     if (el === null || look === null) return undefined;
     setState("loading");
-    // Running needs both: the tab shown (the scene host's) and the frame in view (`watchPlayback`).
-    let shown = true;
-    let inView = true;
-    let scene: GpuBackdropScene | null = null;
-    const apply = () => scene?.setRunning(shown && inView);
-    const watch = watchPlayback(el, false, (playing) => {
-      inView = playing;
-      apply();
-    });
     const turn = new AbortController();
     const start = () =>
       SCENES[id]().then((mount) => {
@@ -212,19 +203,13 @@ export default function GpuBackdrop({
         );
       });
     const pending = sample ? inTurn(start, turn.signal) : start();
-    const unwatch = watchContent(el, (content) => scene?.setContent(content));
+    const unwatch = watchContent(el, (content) => {
+      mounted.current?.setContent(content);
+      stirPage();
+    });
     const detach = attachScene(
       el,
-      pending.then((made): GpuBackdropScene => {
-        scene = made;
-        return {
-          ...made,
-          setRunning: (running) => {
-            shown = running;
-            apply();
-          },
-        };
-      }),
+      pending,
       {
         onReady: (made) => {
           mounted.current = made;
@@ -232,6 +217,7 @@ export default function GpuBackdrop({
           if (looked.current !== null) made.setLook(looked.current);
           made.setReducedMotion(latest.current.reducedMotion);
           made.setEditing(latest.current.editing);
+          stirPage();
           setState("ready");
         },
         onError: (error) => {
@@ -239,10 +225,10 @@ export default function GpuBackdrop({
           logWarn("header backdrop", error);
         },
       },
+      watchPlayback,
     );
     return () => {
       turn.abort();
-      watch.dispose();
       unwatch();
       detach();
       mounted.current = null;

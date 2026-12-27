@@ -40,11 +40,15 @@ import { viewHostsIn } from "./view-hosts";
 import type { OutlineNode } from "./types";
 import {
   contextualTargetOf,
+  goneMention,
   isDocumentOf,
   lockHolderLabel,
   nodeLockOf,
   nodeTitleOf,
   plainWords,
+  refName,
+  refStateOf,
+  type RefState,
   shownNodeOf,
 } from "@kb/model";
 
@@ -100,9 +104,9 @@ export function showsAncestor(
  */
 export function rowText(node: OutlineNode, schema: SchemaIndex): string {
   const shownId = shownNodeId(node);
-  // A dangling reference renders the way every other dangling ref in this app
-  // renders — as the `[[id]]` token — rather than as a blank row.
-  if (shownId !== node.id && schema.get(shownId) === undefined) return `[[${shownId}]]`;
+  // Its target gone, it reads as the reference it is, which every reading draws
+  // as it draws any reference to a deleted node (`lib/ref-state.ts`).
+  if (shownId !== node.id && schema.get(shownId) === undefined) return goneMention(shownId);
   return shownNode(node, schema).text;
 }
 
@@ -145,6 +149,20 @@ export function nameIn(schema: SchemaIndex, id: string): string {
 }
 
 /**
+ * What a place that points at `id` calls it, which is never blank: its name
+ * ({@link nameIn}), else what `refName` says of a node with none. A value, a
+ * field's label, a heading, a condition and a picker all read it.
+ */
+export function refNameIn(schema: SchemaIndex, id: string): string {
+  return nameIn(schema, id) || refName(id, (other) => schema.get(other));
+}
+
+/** The state of what a place in `schema` points at, which it draws the name in ({@link refNameIn}). */
+export function refStateIn(schema: SchemaIndex, id: string): RefState {
+  return refStateOf(id, (other) => schema.get(other));
+}
+
+/**
  * A row's text and the node that text belongs to, by row id, from store
  * state — for the steps that act on a row they know only by id (a keymap
  * intent, a selection action). An unknown id reads as its own empty text.
@@ -177,7 +195,7 @@ export function rowTextReadOnlyReason(
 ): string | null {
   const shownId = node ? shownNodeId(node) : id;
   if (isVirtual(id) || isVirtual(shownId)) return `Read ${FROM_SOURCE}`;
-  if (shownId !== id && schema.get(shownId) === undefined) return "Reference target is missing";
+  if (shownId !== id && schema.get(shownId) === undefined) return "What this points at was deleted";
   const nodeOf = (nodeId: string) => schema.get(nodeId);
   const lock = nodeLockOf(schema.get(shownId) ?? node, nodeOf, "node");
   if (lock !== null) return keptByReason(lockHolderLabel(lock.holder, nodeOf));

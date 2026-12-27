@@ -190,6 +190,7 @@ function recordWrite(
 }
 
 /** The graph a migration reads at `at`: `nodes` without the migrations' ledger. */
+// GAP [[01MAV475HEZWTYGT280S4WM9S5]]: each plan makes the whole graph and its map again.
 function graphOf(nodes: readonly KbNode[], at: string): MigrationGraph {
   const kept = nodes.flatMap((node) =>
     isLedger(node.id)
@@ -289,8 +290,10 @@ const planOf = Effect.fn("migration.planOf")(function* (
  */
 function readingOf(plan: Plan, nodes: readonly KbNode[], limit?: number): PlanReading {
   const graph = graphOf(nodes, plan.at);
+  // A node the plan makes is named where another one's value or children point at it.
+  const planned = new Map(plan.upserts.map((node) => [node.id, node]));
   const all = writesOf({ upserts: [...plan.upserts], deletes: [...plan.deletes] }, graph.nodeOf)
-    .map((write) => writeChange(write, graph.nodeOf))
+    .map((write) => writeChange(write, (id) => graph.nodeOf(id) ?? planned.get(id)))
     .toSorted((a, b) => WRITE_KINDS.indexOf(a.kind) - WRITE_KINDS.indexOf(b.kind));
   const writes = limit === undefined ? all : all.slice(0, limit);
   return {

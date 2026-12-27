@@ -1,0 +1,4 @@
+{
+  "reason": "The dialect says how a query writes a field (`fieldAttr`, `fieldOf`), and the conditions and the index's facts import the two instead of each keeping its own. A bundle that names each module it imports from grows by those names. Measured: 2,488,904 to 2,489,000 bytes.",
+  "raise": { "cli-closure": { "bytes": 96 } }
+}

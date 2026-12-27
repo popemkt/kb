@@ -90,7 +90,9 @@ describe("outline store (WireNode adaptation)", () => {
   it("resolves tags from sys.f.type refs", () => {
     seed();
     const a = present(outlineNodes().get("n.root-a"), "n.root-a");
-    expect(a.tags).toEqual([{ id: "tag.todo", name: "todo", color: expect.any(String) }]);
+    expect(a.tags).toEqual([
+      { id: "tag.todo", name: "todo", state: "live", color: expect.any(String) },
+    ]);
   });
 
   it("keeps the object of every node a transaction did not change", () => {

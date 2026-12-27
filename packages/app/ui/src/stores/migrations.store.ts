@@ -6,14 +6,14 @@
  * list. It also holds which pending migrations the person dismissed the
  * line for, this session only.
  */
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo } from "react";
 import { create } from "zustand";
 import type { z } from "zod";
 import { MigrationListSchema } from "@kb/contracts";
 import { failureText } from "@kb/ui-sdk";
 import { servedManifest } from "@/lib/manifest";
 import { invoke } from "@/session/runtime";
-import { useGraphStore } from "@/stores/graph.store";
+import { whenGraphSettles } from "@/stores/graph-settled";
 import { serverReading } from "@/stores/server-reading";
 
 /** One migration as `migration.list` answers it. */
@@ -81,23 +81,17 @@ export function useMigrationWords(): string | null {
 /**
  * Keep the reading current: read once the page has a manifest, whose
  * families declare the migrations, then as every reading of the server is
- * (`serverReading`). While any family declares a migration, read after each
- * write as well, so a step taken on any surface moves the page. With none
- * declared, a write costs no reading.
+ * (`serverReading`). While any family declares a migration, read as well each
+ * time the graph has settled, so a step taken on any surface moves the page.
+ * With none declared, a write costs no reading.
  */
 export function useFollowMigrations(): void {
-  const rev = useGraphStore((state) => state.rev);
   const declares = useMigrationsStore(
     (state) => typeof state.reading === "object" && (state.reading?.length ?? 0) > 0,
   );
-  const seen = useRef(rev);
   useEffect(() => {
     if (servedManifest() !== null) void readMigrations();
     return list.follow();
   }, []);
-  useEffect(() => {
-    if (seen.current === rev) return;
-    seen.current = rev;
-    if (declares) void readMigrations();
-  }, [rev, declares]);
+  useEffect(() => (declares ? whenGraphSettles(readMigrations) : undefined), [declares]);
 }

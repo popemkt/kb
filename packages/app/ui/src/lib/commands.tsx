@@ -53,7 +53,7 @@ import {
   TrashIcon,
 } from "@phosphor-icons/react";
 import {
-  nodeName,
+  refName,
   checkOf,
   extensionNodeId,
   extractMentions,
@@ -70,7 +70,7 @@ import {
   SYSTEM_IDS,
 } from "@kb/model";
 import {
-  nameIn,
+  refNameIn,
   browserHost,
   type Command,
   type CommandContext,
@@ -99,7 +99,6 @@ import {
   ViewPoint,
   uiKernelReader,
   hasText,
-  textOr,
   type ThemePref,
   toast,
   WORKSPACE_ROOT_ID,
@@ -478,7 +477,7 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     when: (ctx) => typeRefsOf(targetNode(ctx)).includes(SYSTEM_IDS.tag),
     run: (ctx) =>
       nodeAction(ctx, async (nodeId, writes) => {
-        const name = textOr(nameIn(browserHost().schema(), nodeId), nodeId);
+        const name = refNameIn(browserHost().schema(), nodeId);
         const id = await writes.defineTag(`my ${name}`, [nodeId]);
         if (id !== null) ctx.outline.zoomTo(id);
       }),
@@ -821,11 +820,6 @@ function frameViewCommands(ctx: CommandContext): {
   };
 }
 
-/** What a menu calls a node: its name, else its id. */
-function menuName(nodeOf: ReturnType<typeof graphLookup>, id: string): string {
-  return nodeName(id, nodeOf) || id;
-}
-
 /**
  * "Make default view" for the target (DESIGN.md → View nodes): on a host, a
  * row for each view it names after its default; on a view node, a row for
@@ -842,7 +836,7 @@ function defaultViewCommands(ctx: CommandContext): readonly CommandRegistration[
     .map((viewId) => ({
       hostId: targetId,
       viewId,
-      label: `Make default view: ${menuName(nodeOf, viewId)}`,
+      label: `Make default view: ${refName(viewId, nodeOf)}`,
     }));
   const ofView = isViewNode(target)
     ? ctx.outline.wireNodes
@@ -850,7 +844,7 @@ function defaultViewCommands(ctx: CommandContext): readonly CommandRegistration[
         .map((host) => ({
           hostId: host.id,
           viewId: targetId,
-          label: `Make default view of ${menuName(nodeOf, host.id)}`,
+          label: `Make default view of ${refName(host.id, nodeOf)}`,
         }))
     : [];
   return [...ofHost, ...ofView].map(

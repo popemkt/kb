@@ -1,6 +1,7 @@
 # Safe deletion: Trash is a place, and delete is a move there
 
-Status: **design, for the owner.** Nothing here changes code.
+Status: **design, approved 2026-12-27 and carried on in
+[the plan](2026-12-27-trash-plan.md),** which wins where the two differ.
 
 Date: 2026-11-17.
 Inputs:

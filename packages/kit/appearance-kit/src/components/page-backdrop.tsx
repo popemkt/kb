@@ -1,6 +1,8 @@
 import {
   useCallback,
   useContext,
+  useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -45,6 +47,8 @@ import type { Backdrop, BackdropPresentation, BackdropProps } from "../lib/appea
 import { cornerTop } from "../lib/backdrop-corner-place.ts";
 import { HostContext, type HeadDeclaration, type HostPort } from "../lib/backdrop-host.ts";
 import { OVER_BACKDROP_CLASS } from "../lib/backdrop-reach.ts";
+import { useStirs } from "../lib/page-rest.ts";
+import { holdAmbient } from "../lib/playback.ts";
 import { BackdropCorner } from "./backdrop-corner.tsx";
 
 /**
@@ -60,7 +64,9 @@ import { BackdropCorner } from "./backdrop-corner.tsx";
  * at (`shownStrength`: the one chosen, else the variant's own, else the
  * default), the presentation's opacity at that strength, and the values
  * of the knobs it shows with that variant, as their nodes hold them
- * (`useBackdropKnobs`).
+ * (`useBackdropKnobs`). What it tells the component anew stirs the page
+ * (`useStirs`), so a page at rest shows it, and the component's ambient
+ * loops play only while a backdrop may (`holdAmbient`).
  */
 export function BackdropFrame({
   id,
@@ -82,17 +88,26 @@ export function BackdropFrame({
   /** The strength chosen; null, none (`PageBackdropChoice.strength`). */
   readonly strength: BackdropStrength | null;
 }) {
-  const { dark } = useAppearance();
-  const shown = shownVariants(key, pinned, dark ? "dark" : "light");
+  const appearance = useAppearance();
+  const shown = shownVariants(key, pinned, appearance.dark ? "dark" : "light");
   const seed = useLoadSeed();
   const [drawn, setDrawn] = useState(() => drawVariant(seed, shown, null));
   const variant = drawVariant(seed, shown, drawn);
   if (variant !== drawn) setDrawn(variant);
   const strength = shownStrength(chosen, key, variant);
   const knobs = useBackdropKnobs(key, variant);
+  const { activity, art, color, direction, node } = props;
+  useStirs([activity, appearance, art, color, direction, knobs, node?.id, strength, variant]);
+  const frame = useRef<HTMLDivElement>(null);
+  useImperativeHandle<HTMLDivElement | null, HTMLDivElement | null>(
+    frameRef,
+    () => frame.current,
+    [],
+  );
+  useEffect(() => holdAmbient(frame.current), []);
   return (
     <div
-      ref={frameRef}
+      ref={frame}
       className={cn("kb-header-backdrop pointer-events-none", className)}
       data-backdrop={id}
       data-direction={props.direction}
