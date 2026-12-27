@@ -339,6 +339,7 @@ describe("cli e2e (tmpdir)", () => {
             { id: "n.see", text: "See Old draft" },
           ],
         },
+        refused: null,
       },
       {
         id: "n.list",
@@ -347,6 +348,7 @@ describe("cli e2e (tmpdir)", () => {
         at,
         from: null,
         referrers: { count: 0, first: [] },
+        refused: null,
       },
       {
         id: "n.plan",
@@ -355,6 +357,7 @@ describe("cli e2e (tmpdir)", () => {
         at,
         from: { id: "n.projects", text: "Projects" },
         referrers: { count: 0, first: [] },
+        refused: null,
       },
     ]);
     expect(await lines("trash")).toEqual([

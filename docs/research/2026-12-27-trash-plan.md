@@ -137,8 +137,9 @@ node for ever, since each capture leaves a receipt naming what it made
 
 `trash.list` grows with what reads it. In phase 3 it takes nothing and answers
 id, text, node count, from, at and who refers to the item. `ids`,
-`olderThanDays`, the `seen` a purge must carry and whether an item can be deleted
-for good come with phase 4, the day it goes and what was last removed with phase 8.
+`olderThanDays`, the `seen` a purge must carry, why an item cannot be deleted for
+good (`refused`) and whether Trash is on (`on`) come with phase 4, the day it goes
+and what was last removed with phase 8.
 
 **Emptying Trash is not an action.** `kb trash empty` and the page's Empty
 Trash list what is there and call `node.purge` with those ids. An action that
@@ -149,7 +150,8 @@ were never shown.
 call saw, `packages/domain/model/src/seen.ts`), which exists and says for each
 node of the subtrees what it held. A node changed since, or filed under one of
 them since, makes the call a `conflict` that names it, nothing goes, and the
-person is asked again. A purge that says no `seen` is refused.
+person is asked again. A purge that says no `seen` is refused. What was taken out
+of one of them since is not judged: it stays, and the rest goes.
 
 **The `node.restore` clash.** Since 2026-12-26 `node.restore` means "put these
 whole nodes back": it is what the page's undo calls after a hard delete. Its
@@ -833,8 +835,8 @@ lens and a view filter.
   the three fields left out in `ui/src/actions/restore.ts`.
 - `referrersOf` (`query/src/index/{index,node-table,derived}.ts`) and
   `sys.f.weak` (`model/src/model.ts`, `seed/src/seed.ts`, the capture seed);
-  `node.restore` and `trash.list` (`operations/src/trash.ts`), which says who
-  refers to each item; `kb trash`, `kb restore` (`cli/src/{cli,format}.ts`,
+  `node.restore` (`operations/src/trash.ts`) and `trash.list`
+  (`operations/src/trash-list.ts`), which says who refers to each item; `kb trash`, `kb restore` (`cli/src/{cli,format}.ts`,
   `cli/src/commands/trash.ts`).
 - `DESIGN.md` gets one "Removal" section, the home of these promises.
 

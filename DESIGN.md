@@ -1816,6 +1816,38 @@ name, how many nodes it is, the day it went in, the node it was under, and which
 nodes refer to it or to one under it, how many and the first three by name. A
 node of the same root is not among them, one of another root is. A day of null
 means nothing says where it was, and a `from` whose text is null was deleted.
+`refused` says why the item cannot be deleted for good, null when it can, and
+`on` whether deletes go to Trash at all.
+
+It can be asked for some of them: `ids`, each in Trash by itself or under one
+that is, or `olderThanDays`, what went in more than that many days ago. One with
+no day is not older than anything. The answer then also has `seen`, what each
+node of these items holds ([Action registry](#action-registry) → What a call
+saw), for the call below.
+
+#### Deleting for good — `node.purge`
+
+`node.purge` takes `{ids, force?}`, nodes that are in Trash, and deletes each with
+everything under it. `deleted` is how many nodes went, and `referrers` which nodes
+still refer to one of them. No other action deletes for good what is in Trash and
+keeps something.
+
+- **It takes a person's yes.** It declares `approval: "required"`, so an agent's
+  call is refused with `approval_required`, whatever it forces. It is no call of
+  a [batch](#batches-of-writes--nodebatch).
+- **The server is asked**, for this and for the list, and never a page's own copy.
+  What a person says yes to is then what the store holds, and no undo repeats a
+  purge or takes it back.
+- **What was shown is what goes.** The call carries the `seen` that `trash.list`
+  gave with the ids; without one it is refused. A node changed since, or filed
+  under one of them since, is a `conflict`, and nothing goes. What was taken out
+  of Trash since stays out. So there is no action that empties Trash: one that
+  worked out what is there after the person said yes would take what that person
+  was never shown.
+- **What is in use stays**, forced or not: a field that holds a value on a node
+  that does not go with it, or a tag that such a node has. The value would have
+  no field, and nobody could see it. Any other reference to a deleted node
+  shows that it is gone.
 
 #### A place kb chooses is never in Trash
 
@@ -4280,7 +4312,8 @@ match, {before, commit})`) answers `allow`, `ask` or `deny`. It is
     - It is about the call's own write. A call made inside it is decided on
       the graph as it finds it, and carries none.
     - A call that says nothing is not judged: a command or an agent decides
-      on the graph it reads as it runs. A text read before the call was made
+      on the graph it reads as it runs. Only `node.purge` is refused without it
+      ([Removal](#removal)). A text read before the call was made
       is said in the action's input
       ([Conditional text edits](#conditional-text-edits)).
 
@@ -6478,7 +6511,8 @@ answers `{canvasId, items, edges, reported}`.
 | `node.update`                                                                | write | edit text / set-unset props / move                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `node.delete`                                                                | write | put a node in Trash with everything under it, or delete it for good where Trash is off or it keeps nothing (`kb rm`; [Removal](#removal))                                                                                                                                                                                                                                                                                                                                                   |
 | `node.restore`                                                               | write | take a node out of Trash, back where it was or to a place the call names (`kb restore`; [Removal](#removal))                                                                                                                                                                                                                                                                                                                                                                                |
-| `trash.list`                                                                 | read  | what is in Trash: where each was, since when, and who refers to it (`kb trash`; [Removal](#removal))                                                                                                                                                                                                                                                                                                                                                                                        |
+| `trash.list`                                                                 | read  | what is in Trash: where each was, since when, who refers to it, and whether it can be deleted for good (`kb trash`; [Removal](#removal))                                                                                                                                                                                                                                                                                                                                                    |
+| `node.purge`                                                                 | write | delete for good what is in Trash, as it was shown; declares approval required ([Removal](#removal))                                                                                                                                                                                                                                                                                                                                                                                         |
 | `node.putBack`                                                               | write | put a deleted node back as the store held it, with what was under it ([Putting a node back](#putting-a-node-back--nodeputback))                                                                                                                                                                                                                                                                                                                                                             |
 | `node.get`                                                                   | read  | pull subtree to depth N                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `field.define` / `tag.define`                                                | write | mint field/tag nodes (sugar over node.add)                                                                                                                                                                                                                                                                                                                                                                                                                                                  |

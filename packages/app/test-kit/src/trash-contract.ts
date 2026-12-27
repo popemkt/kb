@@ -26,6 +26,7 @@ import { nodeRestoreDef, storeBackupDef, trashListDef } from "@kb/operations";
 import { isSeedChoiceId } from "@kb/seed";
 import { plainNode, type StoreFactory } from "./store-session.ts";
 import { DELETE_PROPERTIES } from "./trash-delete-contract.ts";
+import { PURGE_PROPERTIES } from "./trash-purge-contract.ts";
 import {
   LONG_AGO,
   NAMES,
@@ -838,6 +839,8 @@ const theListIsWhatIsThere = Effect.fn("trashContract.list")(function* (world: W
         count: 5,
         first: [named("a", "a deep"), named("b", "b old deep"), named("d", "d plain")],
       },
+      // It is a tag of one of them.
+      refused: "old is used on 1 node. Take it off that node first, or leave it in Trash.",
     },
     {
       ...named("other", "nested"),
@@ -845,6 +848,7 @@ const theListIsWhatIsThere = Effect.fn("trashContract.list")(function* (world: W
       at: LONG_AGO,
       from: null,
       referrers: { count: 1, first: [named("c", "c other")] },
+      refused: null,
     },
     {
       ...named("row"),
@@ -852,6 +856,7 @@ const theListIsWhatIsThere = Effect.fn("trashContract.list")(function* (world: W
       at: TODAY,
       from: { id: id("list"), text: null },
       referrers: none,
+      refused: null,
     },
   ]);
 
@@ -924,6 +929,7 @@ const PROPERTIES: readonly Property[] = [
   ["the list is what is there, and who refers to it from outside", "off", theListIsWhatIsThere],
   ["a day written by hand does not come back with a node", "on", aDayWrittenByHandStaysBehind],
   ...DELETE_PROPERTIES,
+  ...PURGE_PROPERTIES,
 ];
 
 /** Trash over the adapter `makeStore` opens. */

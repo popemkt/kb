@@ -60,7 +60,9 @@ export {
   storeRestoreDef,
   storeRestoreEffect,
 } from "./store-backup.ts";
-export { nodeRestoreDef, trashListDef, trashSettingsGuard } from "./trash.ts";
+export { nodePurgeDef } from "./node-purge.ts";
+export { nodeRestoreDef, trashSettingsGuard } from "./trash.ts";
+export { trashListDef } from "./trash-list.ts";
 export { isomorphicActions } from "./isomorphic-actions.ts";
 
 export { sandboxTrustDef } from "./trust.ts";

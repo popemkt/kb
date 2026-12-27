@@ -34,6 +34,7 @@ export {
   envelopeOf,
   invocationCaller,
   isCaptureCaller,
+  SeenSchema,
   SESSION_META_KEY,
   sessionOfMeta,
   viaOn,

@@ -1,8 +1,9 @@
 /**
  * What taking a node away means (DESIGN.md → Removal), stated once for every
  * write that does: `node.delete`, a batch of it, the node a `node.merge`
- * takes in, and a family that lets go of a node of its own (a forgotten
- * location). It is pure, over the graph the write is planned in.
+ * takes in, a family that lets go of a node of its own (a forgotten
+ * location), and `node.purge`. It is pure, over the graph the write is planned
+ * in.
  */
 import { isUnder } from "./forest.ts";
 import { isSysPrefixed, SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
@@ -40,20 +41,27 @@ export interface Keeps {
  */
 export function planRemoval(nodes: NodeGraph, id: NodeId, keeps: Keeps, at: string): Removal {
   const node = nodes.get(id);
-  if (node === undefined) return { outcome: "absent", written: letGo(nodes, id, at), deletes: [] };
+  if (node === undefined)
+    return { outcome: "absent", written: letGo(nodes, [id], new Set([id]), at), deletes: [] };
   const inTrash = trashRootOf(nodes, id) !== undefined;
   // Trash itself, and what holds it, have none to go to: the commit refuses them.
   const saved = inTrash || (isTrashOn(nodes) && !isUnder(nodes, SYSTEM_IDS.trash, id));
   if (!saved || keepsNothing(node, keeps))
-    return {
-      outcome: "deleted",
-      written: letGo(nodes, id, at),
-      deletes: [...subtreeOf(nodes, id)],
-    };
+    return { outcome: "deleted", ...planPurge(nodes, [id], at) };
   const written = inTrash
     ? []
     : planNodeMove(nodes, node, { parent: SYSTEM_IDS.trash, position: 0 }, at);
   return { outcome: "trashed", written, deletes: [] };
+}
+
+/** Delete `ids` for good, each with everything under it. */
+export function planPurge(
+  nodes: NodeGraph,
+  ids: readonly NodeId[],
+  at: string,
+): Omit<Removal, "outcome"> {
+  const going = subtreesOf(nodes, ids);
+  return { written: letGo(nodes, ids, going, at), deletes: [...going] };
 }
 
 /**
@@ -68,19 +76,29 @@ function keepsNothing(node: KbNode, { made, referrersOf }: Keeps): boolean {
   return [...referrersOf(node.id)].every((by) => by === node.id);
 }
 
-/** Take `id` out of every list that names it; the ids of the nodes whose lists they are. */
-function letGo(nodes: NodeGraph, id: NodeId, at: string): NodeId[] {
-  return nodes.parentsOf(id).map((parent) => {
-    const children = parent.children.filter((child) => child !== id);
-    nodes.put({ ...parent, children, updatedAt: at });
-    return parent.id;
-  });
+/** Every list that names one of `ids` and stays lets go of what is `going`; the ids of the nodes whose lists they are. */
+function letGo(
+  nodes: NodeGraph,
+  ids: readonly NodeId[],
+  going: ReadonlySet<NodeId>,
+  at: string,
+): NodeId[] {
+  const lists = new Map(ids.flatMap((id) => nodes.parentsOf(id)).map((list) => [list.id, list]));
+  const staying = [...lists.values()].filter((list) => !going.has(list.id));
+  for (const list of staying) {
+    const children = list.children.filter((child) => !going.has(child));
+    nodes.put({ ...list, children, updatedAt: at });
+  }
+  return staying.map((list) => list.id);
 }
 
-/** `id`, then everything under it. */
-function subtreeOf(nodes: NodeGraph, id: NodeId): ReadonlySet<NodeId> {
-  const ids = new Set([id]);
+/** `ids`, and everything under them, each node before what is under it. */
+export function subtreesOf(
+  nodes: { get(id: NodeId): Pick<KbNode, "children"> | undefined },
+  ids: Iterable<NodeId>,
+): ReadonlySet<NodeId> {
+  const found = new Set(ids);
   // A set gives what is added while it is walked, so this goes down to the leaves.
-  for (const at of ids) for (const child of nodes.get(at)?.children ?? []) ids.add(child);
-  return ids;
+  for (const id of found) for (const child of nodes.get(id)?.children ?? []) found.add(child);
+  return found;
 }

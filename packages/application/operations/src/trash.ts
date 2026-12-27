@@ -1,7 +1,8 @@
 /**
  * What a person or an agent does about Trash (DESIGN.md → Removal):
- * `node.restore` takes a node out of it, `trash.list` says what is in it, and
- * the guard below keeps what protects a node a person's to change. What being
+ * `node.restore` takes a node out of it, and the guard below keeps what
+ * protects a node a person's to change. What is in it, and deleting that for
+ * good, are beside this (`trash-list.ts`, `node-purge.ts`). What being
  * there means, and where a node goes back to, is `@kb/model`'s (`trash.ts`);
  * a move in is any move under `sys.trash`, and a delete's (`removal.ts`).
  */
@@ -31,13 +32,11 @@ import {
   type StoredGraph,
   syncDomain,
   SYSTEM_IDS,
-  trashedIn,
   trashProvenanceOf,
   trashRootOf,
 } from "@kb/model";
 import { forcedBy, type PlannedNodeWrite } from "./actions.ts";
 import {
-  NamedNodeSchema,
   namedPlace,
   type Place,
   placedGraph,
@@ -86,7 +85,7 @@ type NodeRestoreInput = z.infer<typeof nodeRestoreDef.inputSchema>;
 type RestoreAnswer = z.infer<typeof nodeRestoreDef.outputSchema>;
 
 /** What a refusal calls a node `stored` holds: its plain name, as a sentence quotes one. */
-const nameIn = (stored: StoredGraph, id: NodeId): string =>
+export const nameIn = (stored: StoredGraph, id: NodeId): string =>
   excerptOf(refName(id, (at) => stored.get(at)));
 
 /** A restore that cannot be: `message`, with the node asked for and, when another comes first, that one (`root`). */
@@ -204,73 +203,3 @@ export const trashSettingsGuard: Omit<ActionGuard, "match"> = {
         : { decision: "ask", rule: "trash-settings", message: `Only a person changes ${decides}` };
     }),
 };
-
-/** How many of the nodes that refer to an item the list names. */
-const NAMED_REFERRERS = 3;
-
-export const trashListDef = {
-  id: "trash.list",
-  title: "List what is in Trash",
-  description:
-    "List what is in Trash, in its order there: each node that was put there, with how many " +
-    "nodes went with it (itself among them), the day it went, the node it was under, and which " +
-    "nodes outside it refer to it or to a node under it. node.restore takes one out.",
-  mode: { kind: "read" } as const,
-  inputSchema: z.object({}),
-  outputSchema: z.object({
-    items: z.array(
-      NamedNodeSchema.extend({
-        nodes: z.number().int().describe("how many nodes it is, itself among them"),
-        at: z.string().nullable().describe("the day it was put there; null when nothing says"),
-        from: z
-          .object({ id: z.string(), text: z.string().nullable().describe("null when it is gone") })
-          .nullable()
-          .describe(
-            "the node it was under; null for the top level, or with no at, when nothing says",
-          ),
-        referrers: z.object({
-          count: z.number().int(),
-          first: z.array(NamedNodeSchema).describe(`the first ${NAMED_REFERRERS} of them`),
-        }),
-      }),
-    ),
-  }),
-} satisfies ActionDefinition;
-
-type TrashItem = z.infer<typeof trashListDef.outputSchema>["items"][number];
-
-export const trashListEffect = Effect.fn("trash.list")(function* (): Effect.fn.Return<
-  z.infer<typeof trashListDef.outputSchema>,
-  never,
-  KbCtx
-> {
-  const { index } = yield* KbCtx;
-  const named = (id: NodeId) => ({ id, text: refName(id, (at) => index.getNode(at)) });
-  const itemOf = (root: NodeId, members: ReadonlySet<NodeId>): TrashItem => {
-    const said = trashProvenanceOf(index.getNode(root));
-    const from = said?.from ?? null;
-    const referrers = [...new Set([...members].flatMap((id) => index.referrersOf(id)))]
-      .filter((id) => !members.has(id))
-      .toSorted();
-    return {
-      ...named(root),
-      nodes: members.size,
-      at: said?.at ?? null,
-      from:
-        from === null
-          ? null
-          : { id: from, text: index.getNode(from) === undefined ? null : named(from).text },
-      referrers: {
-        count: referrers.length,
-        first: referrers.slice(0, NAMED_REFERRERS).map(named),
-      },
-    };
-  };
-  const members = new Map<NodeId, Set<NodeId>>();
-  for (const [id, root] of trashedIn(index.stored)) {
-    const held = members.get(root);
-    if (held === undefined) members.set(root, new Set([id]));
-    else held.add(id);
-  }
-  return { items: [...members].map(([root, held]) => itemOf(root, held)) };
-});

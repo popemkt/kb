@@ -180,9 +180,11 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // still holds; and a server of protocol 16 deletes for good what a page of this
 // one shows in Trash. `made` says what a row was made with; one that does not
 // say it only has more in Trash.
+// `trash.list` takes `ids` and `olderThanDays`, and answers more; `node.purge`
+// deletes for good what is in Trash. No page calls either: no new protocol.
 const RECORDED = {
   protocol: 17,
-  fingerprint: "e10df9b77b0b1b5dd8e4d1dd9913118245d0be0319c04801a128f1674be883eb",
+  fingerprint: "e3a9a259fdbca27d7f7f8841b84d52bf9e2a01e0ae930f03a757197cd28c67da",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

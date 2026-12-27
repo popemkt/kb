@@ -1,6 +1,6 @@
 /**
  * What the properties of Trash share (`trash-contract.ts`,
- * `trash-delete-contract.ts`): a session over a fresh store on a day that
+ * `trash-delete-contract.ts`, `trash-purge-contract.ts`): a session over a fresh store on a day that
  * stands still, an outline with nodes in Trash and outside it, and what a node
  * says of where it was.
  */
