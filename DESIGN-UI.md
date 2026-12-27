@@ -7912,8 +7912,8 @@ A PR for a backdrop reports a score against each criterion.
     opens onto a faint cosmos;
   - `backdrops.floating-geometry` is a web of low-poly glass facets on a
     deep navy field, gold light gathering where they meet;
-  - `backdrops.gradient-orbs` is two great orbs floating in front of a
-    deep blue field, lit from the upper right in violet, pink and cream;
+  - `backdrops.gradient-orbs` is two great, internally lit spheres passing
+    diagonally through blue air;
   - `backdrops.wolf-medallion` is kb's own steel wolf medallion over smoke
     and rising embers, a faint circle of five glyphs turning behind it; its
     eyes flare when something happens on the page;
@@ -8423,7 +8423,7 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     Every pixel of a field dissolves by the ragged rim (`dissolve`). A scene
     that does so asks the stage for only a thin feather, as a last guard.
   - **A far layer across the region** (`farField`). A frame that spans the
-    scroll region carries its far layers (distant shards, far orbs, plumes of
+    scroll region carries its far layers (distant shards, plumes of
     smoke, sparks, glyph haze) across its whole width, seeded one to a cell
     in heights, so a wider frame adds more of the same. A far shape is never
     cut by a reach: it fades whole by where its centre stands, toward the
@@ -8431,10 +8431,11 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     field), toward its bottom and under the head's text, each a little sooner
     or later by its own draw, so the layer thins out shape by shape and no
     line marks where.
-  - **Objects stand in front of their field.** Where a scene has objects
-    (orbs, glass, a medallion), only the field behind them dissolves; the
+  - **Objects stand in front of their field.** Where a scene has whole objects
+    (glass, a medallion), only the field behind them dissolves; the
     objects are whole and in focus, kept inside the frame by their
-    composition or cut only by its top. What sets them in front is the
+    composition or cut only by its top. In **Gradient orbs** the rising
+    sphere emerges partway through mist. What sets them in front is the
     scene's: a back light on their edges, a shadow they cast on the field,
     parallax against it, and the farther ones hazier. The text scrim quiets
     the field under the head's text, never an object.
@@ -8760,77 +8761,40 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     periwinkle and apricot ink, and the web behind in fainter ink over the
     wash, its panes fainter still. The text scrim keeps the field quiet under the head's text in
     both, never the piece.
-- **Gradient orbs.** Two great orbs floating in front of a deep blue field,
-  after the owner's reference: a great orb right of the title, half again
-  as wide as the frame is tall, cut by the frame's top and lit on its
-  right; a second, two thirds its size, high at the left above the title,
-  only its lower cap showing under the frame's top, lit on its lower right;
-  and a dim one far behind between them, part of the field. In a panel or
-  on a phone, where the title and the first rows cross the whole frame,
-  they stand small and high, off the text, the great orb whole in the top
-  right corner. Each load varies
-  that composition a little and turns the whole hue a few degrees
-  (`orbs.ts`, **Variation**). Its frame spans the scroll region
-  (**A frame that spans the region**): the field is full-bleed to the
-  region's sides at every width, a phone's too, and the orbs are placed
-  from the content, so they hold their place and size whatever the width.
-  - One pass, no offscreen picture: each orb is a circle's distance field
-    shaded as a sphere and laid over the ones behind it. One key, high
-    toward the side its lit limb faces, lights it (where the composition
-    turns it, the lamp leaning it, `litToward`), wrapped, so the light
-    falls off smoothly across the whole face: deep blue in shadow through
-    periwinkle and rose to a cream crescent on the lit side. No gloss, no
-    hot spot, no bands; a limb softened as a lens's depth of field softens a
-    large near shape, a little for the great orb, more the farther. Where
-    the light turns away, the face runs through a richer, darker violet
-    terminator before the shadow, as light scattered just under a soft
-    surface does.
-  - **Two layers.** The field is deep blue air, royal toward the top and
-    the lamp, lit by the orbs' glows, with the far orb far out of focus in
-    it. Behind the great orbs, far orbs are seeded one to a broad cell in
-    heights, few and large and far out of focus (no speckle of small ones),
-    under half the cells showing a soft, dim disc lit toward the lamp, each
-    fading whole by where it stands (`farField`). Every cell's orb lights the
-    field about it with a glow much wider than tall, shrunk until it clears
-    the frame's bottom, and the field is the union of those glows and the
-    great orbs' own (`glowAbout`), each whole out to its orb's limb, so an
-    orb always sits in its own light, and easing smoothly to nothing past
-    it: full-bleed across the frame, its lower edge their round glows, wide
-    and gone well above the frame's bottom, so it falls away as a few long,
-    smooth curves, never a ragged bank, a band, a scallop, an ellipse or a
-    side feather (the frame has none). Where it thins out it is a lit haze
-    thinning, never a dark bank. Its light falls away from the great orbs
-    in heights, so a wider frame adds a dimmer field, graded by broad, slow
-    banks of violet haze so it has depth, never a flat indigo. The two great
-    orbs are never faded, the text scrim included, and stay clear of the
-    frame's bottom wherever they drift; only its top cuts them.
-  - **In front of the field**: Fresnel on the lit side only, the face
-    brightening toward its limb where the light wraps it, the shadowed limb
-    left dark, so no line outlines an orb; its light spilling off the lit
-    limb, a tight glow hugging it and a deep bloom past it, broad and soft
-    out into the field, and a faint cool glow all round, the shadowed limb
-    too, each falling away from the limb, never a ring, dissolving with the
-    field; a soft shadow each casts on the field away from the lamp and a
-    little below, wider than itself and deep, as it hangs over the field,
-    and a darker contact close round each near orb where it crosses what is
-    behind it, deepest on its shadowed side; the second orb a little hazier and bluer
-    than the first, the far one far out of focus; and parallax, the near
-    orb sliding further than the far one as the eye leans with the pointer
-    (idly without one).
-  - Each orb drifts about its rest on paths of its own (twenty to forty
-    seconds round), and breathes; the hue leans from periwinkle, rose and
-    cream toward indigo, magenta and amber and back over 48 seconds. The
-    lamp follows the pointer on a slow spring, so the orbs turn their lit
-    sides toward it, and wanders at the upper right without one. Typing
-    slows the drift; writes (`impulse`) swell the orbs a little and lift
-    their glow, and they ease back.
-  - A light page paints the pastel pair on the paper: lilac and periwinkle
-    shadow, blush and cream toward the lamp, each in a lilac glow of its own
-    over a periwinkle wash that is the field's light version, full-bleed
-    and paling away from the orbs, the far orbs pastel in it, their shadows
-    lilac on it. On paper an orb's limb is softer than on a dark page and
-    its shadowed limb pales toward the wash, as haze would take it, so a
-    pastel orb never sits on the white as a cut-out.
+- **Gradient orbs.** A great orb rises from below the right of the head.
+  The other leaves through the top left. Open blue air runs diagonally
+  between them. Both follow the content centre in frame heights. In a
+  panel the same arc fits higher and the pair draws together. On wider
+  heads one distant, deeply defocused orb passes slowly behind them,
+  farther out on the flank as the scroll region opens up.
+  - **Light.** Each sphere carries its own source. Distance along and
+    across the light sets the gradient from indigo through violet and
+    coral to cream. Blue returns below the warm limb. Light grazes the
+    departing orb from underneath. A close glow and a longer diagonal
+    plume scatter into the air. On paper the shadows are periwinkle and
+    the light runs through peach into the page's own white. Hue turns
+    the air and both bodies, with a smaller turn in the coral and none
+    at the cream source.
+  - **Depth.** The air spans the scroll region. Its currents drift at
+    two scales. A broad, gently inclined bank of mist softens the lower
+    arc into the page independently of the moving light. The scene kit draws the
+    soft light into one filtered half-float picture, at a texel per CSS
+    pixel or less as the frame meter lowers quality. The stage composites
+    it over the page with grain and dither at device resolution.
+  - **Motion.** A seed sets separate paths (22–40 seconds), breaths
+    (about 3% over 8–14 seconds) and travelling light on each sphere.
+    A longer arc draws them together on wider heads. Two slower colour
+    cycles overlap. As the gap closes, light crosses
+    it and the facing surfaces pull gently toward each other, relaxing
+    as they part. Pointer motion bends the light and shifts the nearer
+    layers farther. Typing slows the clocks and eases out the pull.
+    A write warms the rising source, spreads through the air and reaches
+    the departing orb last. Reduced motion holds the composition still.
+  - **Knobs.** Alongside Speed and Seed, the scene exposes Hue, Orb size
+    and Glow. Motion groups Drift, Breathing, Colour shift, Light flow
+    and Atmosphere. Interaction groups Light bridge, Pointer pull and
+    Write pulse. These last two groups set independent amounts, with
+    zero removing that effect and 1× giving the original composition.
 - **Wolf medallion.** kb's own sigil, never another work's emblem: a round
   steel disk with a raised, notched rim, and on it a front-facing wolf mask
   cut in straight planes (pointed ears, a ruff in two steps, a long closed
@@ -9215,8 +9179,7 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     composite (feather, tone, dither, a little grain); no bloom.
 - **Painted scenes keep their colour.** Toon sea, Silk and Disc field were drawn as
   high-key pictures, and the page must show them as drawn (Gradient orbs
-  takes the frame and the fade too; it is drawn for the dark page, so it
-  needs no grade):
+  takes the frame and the fade too, with its own palette for each page):
   - a strength barely veils them (`sceneFrame`: 0.95, 0.98, 1), since a
     veil toward a light page is a wash;
   - they fade into the page in display values (`fadeSpace: "display"`), as

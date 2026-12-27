@@ -45,6 +45,7 @@ export {
   ORBS_HUE_KNOB,
   ORBS_SIZE_KNOB,
   ORBS_GLOW_KNOB,
+  ORBS_MOTION,
   GRADIENT_ORBS_KNOBS,
 } from "./knobs/gradient-orbs.ts";
 export {
