@@ -7109,9 +7109,11 @@ edited` (`sys.f.days.touched`: `hidden` or `shown`; empty reads
   (`sys.f.days.openOn`: `today` or `home`; empty reads as `today`) says
   home. The shell asks once per page load, when the graph and the
   families' plugins are first in (`landOnce`), so switching days on later,
-  or reloading a plugin, never moves the page. The shell asks only while
-  the page is at `/` with nothing in its URL, and moves only if the page
-  has not moved by the time the answer comes. Until the answer settles the
+  or reloading a plugin, never moves the page. The shell asks only for a
+  page that has stood at `/` since its load began, with nothing in its URL,
+  and moves only if the page has not moved by the time the answer comes.
+  The sidebar is drawn before the load is done, so Home, pressed there on
+  a page still loading somewhere else, opens Home. Until the answer settles the
   workspace shows its neutral "Opening your workspace…" state, never the
   root, so a load that opens on today paints today first; a navigation
   while it is asked (a sidebar row, Back) ends the wait where the person

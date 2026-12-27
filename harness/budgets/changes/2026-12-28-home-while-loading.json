@@ -1,0 +1,6 @@
+{
+  "reason": "A page is watched from the start of its load, so Home, pressed on a page still loading somewhere else, opens Home and not today (watchLanding, which the first load holds; DESIGN-UI.md → Days, \"Opening on today\"). Measured on the production build: 1,956,634 → 1,956,676 bytes, 42.",
+  "raise": {
+    "page-eager": { "bytes": 42 }
+  }
+}
