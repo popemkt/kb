@@ -150,11 +150,11 @@ export function tagPalette(graph: WorkspaceGraph): TagPalette {
 }
 
 /**
- * The colour tag `tagId` paints, from the workspace's palette; an id the
- * workspace does not hold as a tag falls back to its hash.
+ * The colour tag `tagId` paints, from the workspace's palette, which holds
+ * every tag there is: one it does not hold is gone, and wears none ("").
  */
 export function tagColorOf(tagId: string, palette: TagPalette): string {
-  return palette.get(tagId) ?? hashTagColor(tagId);
+  return palette.get(tagId) ?? "";
 }
 
 /**

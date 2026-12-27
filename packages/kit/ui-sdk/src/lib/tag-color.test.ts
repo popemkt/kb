@@ -81,6 +81,8 @@ describe("tag color hash (DESIGN-RESKIN §1.8)", () => {
     expect(tagColorOf("tag.todo", withColor("  #aabbcc  "))).toBe("#aabbcc");
     expect(tagColorOf("tag.todo", withColor())).toBe(hashTagColor("tag.todo"));
     expect(tagColorOf("tag.todo", withColor(""))).toBe(hashTagColor("tag.todo"));
+    // A tag the workspace does not hold is gone, and paints nothing.
+    expect(tagColorOf("tag.gone", withColor())).toBe("");
   });
 });
 

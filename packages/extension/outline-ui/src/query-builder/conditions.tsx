@@ -477,7 +477,7 @@ function TagSlot({
   const candidates = useMemo(() => nodesOfKind(wireNodes, SYSTEM_IDS.tag), [wireNodes]);
   const name = operandLabel(given, refNameIn(read.schema, row.tag));
   const state = refStateIn(read.schema, row.tag);
-  const color = state === "gone" ? "" : tagColorOf(row.tag, tagPalette(wireNodes));
+  const color = tagColorOf(row.tag, tagPalette(wireNodes));
   return (
     <ChoiceSlot
       name="tag"

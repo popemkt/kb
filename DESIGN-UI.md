@@ -2334,13 +2334,15 @@ out: a value, a tag or a pin that is there is drawn.
 - **It opens nothing.** A pill is no link, in its ink or its element (a
   `span`, never an `a`), so a click on it is a click on the text around it. A chip does not navigate; it is
   still taken off the node. A chip or a bullet takes no colour from a tag
-  that is gone. A pinned row opens the Pinned list, where the pin can be
+  that is gone, which the workspace's palette does not hold (`tagColorOf`). A pinned row opens the Pinned list, where the pin can be
   removed.
 - **Painted surfaces say it with their own strike.** A canvas card stores no
   name, so it reads "deleted": `barePaint` (`@kb/canvas`) gives its words,
   their ink and the state, and the 2D stage, the 3D texture and the SVG
   export draw from it. A graph draws no node or edge for a target that is
-  gone; a cluster of nodes that share one is labelled "deleted".
+  gone; a cluster of nodes that share one is labelled "deleted". Grouped by
+  tag, a node is grouped by its first tag that is there, and by a deleted one
+  only when it has no other.
 
 `packages/app/ui/src/gone-reference.contract.test.tsx` holds every surface to
 this with one check, and the canvas look contract holds the three painters.

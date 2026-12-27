@@ -160,6 +160,9 @@ const NODES: readonly WireNode[] = [
     [SYSTEM_IDS.viewField]: [ref(viewOptionId("graph.force2d"))],
     "sys.f.lens.color-by": [str("prop:f.owner")],
   }),
+  wire("graph-by-tag", "By tag", {
+    [SYSTEM_IDS.viewField]: [ref(viewOptionId("graph.force2d"))],
+  }),
   wire("pin", "", { [SYSTEM_IDS.refTargetField]: [ref(GONE_NODE)] }),
 ];
 
@@ -207,6 +210,7 @@ const SURFACES: readonly Surface[] = [
     says: [BARE, BARE, BARE, BARE, BARE],
   },
   { name: "a graph's legend, of two nodes", draw: () => pane("/graph/graph"), says: [BARE, BARE] },
+  { name: "a graph's legend, by tag", draw: () => pane("/graph/graph-by-tag"), says: [BARE] },
   { name: "a pin", draw: () => <Sidebar />, says: [BARE] },
   {
     name: "a chart's heading",

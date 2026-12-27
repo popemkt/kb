@@ -75,33 +75,26 @@ export interface GraphLens extends NodeLinkGraph {
   queryError: string | null;
 }
 
-function isTagNode(node: WireNode | undefined): boolean {
-  if (!node) return false;
-  const types = node.props[SYSTEM_IDS.typeField] ?? [];
-  return types.some((v) => v.t === "ref" && v.v === SYSTEM_IDS.tag);
-}
-
 /** What a node is called in the workspace graph (`refName`). */
 function nameOf(id: string, byId: Map<string, WireNode>): string {
   return refName(id, (ref) => byId.get(ref));
 }
 
-/** First content tag (skips sys.tag / sys.field type markers). */
-/** `byId` is the whole workspace graph, so the default palette is its palette. */
+/**
+ * The tag a node is grouped and coloured by: the first its chips show
+ * (`chipTagsOf`) that is there, else the first, which is gone and gives it no
+ * colour. `byId` is the whole workspace graph, so the default palette is its
+ * palette.
+ */
 export function firstTagOf(
   wire: WireNode,
   byId: Map<string, WireNode>,
   palette: TagPalette = tagPalette(byId),
 ): { id: string; color: string } | null {
-  const types = wire.props[SYSTEM_IDS.typeField] ?? [];
-  for (const pv of types) {
-    if (pv.t !== "ref") continue;
-    if (pv.v === SYSTEM_IDS.tag || pv.v === SYSTEM_IDS.field) continue;
-    const target = byId.get(pv.v);
-    if (!isTagNode(target)) continue;
-    return { id: pv.v, color: tagColorOf(pv.v, palette) };
-  }
-  return null;
+  const tags = chipTagsOf(wire, (ref) => byId.get(ref));
+  const id = tags.find((tag) => byId.has(tag)) ?? tags[0];
+  if (id === undefined) return null;
+  return { id, color: tagColorOf(id, palette) || UNTAGGED_COLOR };
 }
 
 /**

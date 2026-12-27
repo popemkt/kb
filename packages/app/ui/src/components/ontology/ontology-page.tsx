@@ -141,7 +141,7 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
                 mark="#"
                 name={labelFor(tagId)}
                 state={stateOf(tagId)}
-                color={stateOf(tagId) === "gone" ? "" : tagColorOf(tagId, tagPalette(wireNodes))}
+                color={tagColorOf(tagId, tagPalette(wireNodes))}
                 onRemove={() => void browserHost().writes.ontologyRemoveInclude(ontologyId, tagId)}
                 removeLabel={`Remove include ${labelFor(tagId)}`}
               />

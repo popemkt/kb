@@ -197,7 +197,7 @@ export class GraphProjection {
       typeRefsOf(node).flatMap((id) => {
         const chip = this.#chips.get(id);
         if (chip === null) return [];
-        return [{ id, ...chip, color: chip.state === "gone" ? "" : tagColorOf(id, this.#palette) }];
+        return [{ id, ...chip, color: tagColorOf(id, this.#palette) }];
       }),
     opens: (node) =>
       isContextualRef(node)
