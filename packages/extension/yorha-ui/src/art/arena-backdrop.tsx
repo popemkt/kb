@@ -8,7 +8,7 @@ import {
   useAppearance,
   useReducedMotion,
 } from "@kb/ui-sdk";
-import { watchPlayback, type BackdropProps } from "@kb/appearance-kit";
+import { stirPage, watchPlayback, type BackdropProps } from "@kb/appearance-kit";
 import type { ArenaLook, ArenaScene } from "./arena-scene";
 
 /**
@@ -65,6 +65,7 @@ export function ArenaBackdrop({ color, opacity, activity, pointer }: BackdropPro
   }));
   const ready = useEffectEvent((next: ArenaScene) => {
     if (host.current !== null) host.current.dataset.sceneState = "ready";
+    stirPage();
     setScene(next);
   });
   const failed = useEffectEvent((error: Error) => {

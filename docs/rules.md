@@ -533,6 +533,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Settle a group from the moved member and its neighbours, using that StoreState already knows the group was well ranked. A test like write-reach.test.ts, over one parent with thousands of children, holds it.
 - **node** — `01MANC86GVYB8NH6HBM76069TX`
 
+### GAP: a repository extension's scripted backdrop cannot hear the page rest
+
+- **expected** — A backdrop a repository extension draws by script pauses for the same reasons as kb's own: reduced motion, a hidden tab, out of view, and a page at rest (DESIGN-UI.md → Page-head backdrops → A page at rest)
+- **current** — The page half's SDK (packages/app/ui/src/page-extension-sdk.ts) offers meterFrames and useReducedMotion but not watchPlayback. Loops in the extension's CSS rest by reading --kb-ambient-play; a loop its script runs must watch for a hidden tab itself, and never hears the page rest
+- **impact** — such a backdrop goes on drawing on a page nobody touches, which costs the power the rest saves
+- **closes** — export watchPlayback from the page half's SDK, with its declaration and its line in the surface budget, and use it in the example extension's backdrop
+- **node** — `01MATT9XHR6FSBC687V0AZSQ7M`
+
 ### GAP: a routine day returned to its series' default has no node to say its write waits
 
 - **expected** — Every write the routines engine sends shows pending, then synced or failed, on what it is for, and the calendar's waiting count includes it; taking back an instance's Done shows that instance waiting.

@@ -3,8 +3,9 @@
  * scenes): it mounts a backdrop's scene through the scene host
  * (`@kb/scene`'s `attachScene`), keeps it given the page (the palette from
  * the tokens and the head's colour, the strength's opacity, the owner's
- * activity) and runs it only while it can be seen: not in a hidden tab, not
- * scrolled out of view (`watchPlayback`), and still under reduced motion.
+ * activity) and runs it only while it may play: not in a hidden tab, scrolled
+ * out of view or on a page at rest (`watchPlayback`), and still under reduced
+ * motion.
  * A machine that cannot start it gets the wash instead.
  *
  * This module is the first of the two lazy boundaries between the page and
@@ -23,7 +24,7 @@ import {
   useReducedMotion,
   type Appearance,
 } from "@kb/ui-sdk";
-import { watchPlayback, type BackdropProps } from "@kb/appearance-kit";
+import { stirPage, watchPlayback, type BackdropProps } from "@kb/appearance-kit";
 import { useBackdropSeed } from "../scene/seed";
 import { readStagePalette } from "../scene/tokens";
 import { useTellOwner } from "../scene/owner";
@@ -213,6 +214,7 @@ export default function GpuBackdrop({
           if (looked.current !== null) made.setLook(looked.current);
           made.setReducedMotion(latest.current.reducedMotion);
           made.setEditing(latest.current.editing);
+          stirPage();
           setState("ready");
         },
         onError: (error) => {

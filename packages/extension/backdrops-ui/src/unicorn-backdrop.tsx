@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { logWarn, useReducedMotion } from "@kb/ui-sdk";
-import { watchPlayback, type BackdropProps } from "@kb/appearance-kit";
+import { stirPage, watchPlayback, type BackdropProps } from "@kb/appearance-kit";
 import { TintBackdrop } from "./tint-backdrop";
 import { createUnicornScene, followPointer, playScene, type UnicornScene } from "./unicorn-scene";
 
@@ -41,6 +41,7 @@ function UnicornBackdrop({ opacity, pointer }: Pick<BackdropProps, "opacity" | "
           return;
         }
         scene = ready;
+        stirPage();
         play(watch.playing());
         element.dataset.sceneState = "ready";
       })

@@ -7370,7 +7370,9 @@ above). What each of kb's themes is after, and where each idea lives, is
   - Nothing restarts. An ambient loop keeps one clock for the life of the
     page head: editing may resume a paused loop or fade a layer in, never
     change a running animation's name or duration (which jumps or replays
-    it), and a re-render on a keystroke changes no key or class.
+    it), and a re-render on a keystroke changes no key or class. In the
+    ground and in a head alike it plays on `--kb-ambient-play`, so it rests
+    with the page (Page-head backdrops → **A page at rest**).
   - A gesture is gone by `THEME_GESTURE_MAX_MS` (`@kb/ui-sdk`) whatever
     becomes of its animation: a hidden tab, an animation cancelled or held
     on a frame, reduced motion turned on midway. However fast the pages
@@ -8030,6 +8032,34 @@ sys.backdrop-variant.backdrops.astral.orrery`; `set` appends, so
     composition in `configure` (`SceneConfig.knobs`, the backdrop's values
     but speed and seed, which the stage keeps), so a change lays the scene
     out again as a resize does and a look equal to the one drawn does not.
+- **A page at rest.** A moving backdrop pauses for four reasons: the owner
+  asked for reduced motion, the tab is hidden, the frame is scrolled out of
+  view, or the page rests. One watch states them (`watchPlayback`,
+  `@kb/appearance-kit`) and every backdrop moves by it: the 2D stage, the GPU
+  host, the Unicorn scene and YoRHa's Arena ask it, and a loop a sheet runs
+  plays on `--kb-ambient-play`, which the watch sets on the backdrop's frame
+  and on a theme's planes (`holdAmbient`).
+  - The page rests 30 seconds after anything last stirred it
+    (`REST_AFTER_MS`, `page-rest.ts`). A person stirs it by a move or a press
+    of the pointer, a key, the wheel, a finger's drag or a scroll.
+  - What happens on the page stirs it the same, for the same 30 seconds: its
+    activity (`PageActivity`: an edit begun or ended, a write, a change from
+    elsewhere, an error, a turn the agent finished), a move to another page,
+    a look that changed, its window given another size, its tab shown again,
+    a backdrop newly drawn and a scene that has just arrived. So an agent's
+    change is answered on a page nobody touches, whole, since no reaction
+    lasts as long, and a picture is never left resting at an old size or in
+    old colours.
+  - At rest a backdrop holds its picture and asks for no frame, and neither
+    a loop nor a timer runs for it. It goes on from that picture: the same
+    scene, on the same clock, with no leap over the time it rested.
+  - The page is listened to once, passively, however many backdrops it
+    draws. A stir writes down the time and nothing more; one timer a stretch
+    reads it.
+  - A passing gesture (a wipe, a ping) is not held, so none is ever left half
+    drawn.
+  - A repository extension's backdrop has the CSS half of this only
+    (GAP [[01MATT9XHR6FSBC687V0AZSQ7M]]).
 - **Its actions.** A double-click on the backdrop's own area shows what
   it offers, in a small corner of the head (`BackdropCorner`, top right):
   each action contributed to `BackdropActionPoint` (a label, an icon, and
@@ -8124,7 +8154,9 @@ sys.backdrop-variant.backdrops.astral.orrery`; `set` appends, so
   once the fade's time is up, though no frame drew it on, at once under
   reduced motion, and at once when its
   family is unloaded on the way; reducing motion during a crossfade or a
-  hold cuts it, and the next page swaps without a fade.
+  hold cuts it, and the next page swaps without a fade. On a page at rest
+  each asks for no frame, and goes on from its picture on the same clock at
+  a move and at a write.
 
 #### Variation
 
@@ -8174,8 +8206,9 @@ Sky (and Roost) are compositions over one scene kit, `@kb/backdrops-ui`'s
   catching up) on exponentially spaced waits (`moments.ts`).
 - **The stage** (`stage.ts`) owns the canvas, a time-based loop (`dt`
   clamped, so any frame rate moves the same and a stall resumes without a
-  leap), the pause (`watchPlayback`), the declared pointer and activity, and
-  the frame meter (`meterFrames`): over its budget (`Backdrop.budget`, 2 ms for Sky and Roost) it lowers detail rather than
+  leap), the pause (**A page at rest**, above), the declared pointer and
+  activity, and the frame meter (`meterFrames`): over its budget
+  (`Backdrop.budget`, 2 ms for Sky and Roost) it lowers detail rather than
   costing the page. Under reduced motion it draws one still composition.
 - **Reactions** are eased signals (`reactions.ts`): the pointer scatters
   fliers locally and they regather; typing calms the scene; a write is a
@@ -8221,7 +8254,7 @@ The canvas retains the reference scene's aspect ratio. Dark pages blend its
 light with screen. Light pages turn the flowing rays into warm sunlight, with a
 soft solar core and halo painted by `--header-sun`; multiply blending keeps the
 canvas ground transparent on the page. It has no pointer targets,
-pauses for reduced motion, background tabs and offscreen headers, and is released
+pauses as every backdrop does (**A page at rest**, above), and is released
 when the header unmounts or the choice changes. A paused scene asks for no
 frames: the runtime draws every scene from one loop, which ends when none
 plays (`playScene`). A scene is handed over only once

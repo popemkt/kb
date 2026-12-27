@@ -1,9 +1,11 @@
 /**
  * When a backdrop's animation runs (DESIGN-UI.md → Page-head backdrops): not
- * while the tab is hidden, the frame is scrolled out of view, or the owner
- * asked for reduced motion. One watcher states it, so every animated
- * backdrop pauses for the same three reasons.
+ * while the tab is hidden, the frame is scrolled out of view, the page rests
+ * (`page-rest.ts`), or the owner asked for reduced motion. One watcher states
+ * it, so every animated backdrop pauses for the same four reasons, whether a
+ * script draws it (`watchPlayback`) or the page's CSS does (`holdAmbient`).
  */
+import { followPageRest } from "./page-rest.ts";
 
 export interface PlaybackWatch {
   /** Whether the animation should be running now. */
@@ -25,13 +27,14 @@ export function watchPlayback(
 ): PlaybackWatch {
   let visible = true;
   let last: boolean | null = null;
-  const playing = () => !reducedMotion && !document.hidden && visible;
   const update = () => {
     const now = playing();
     if (now === last) return;
     last = now;
     onChange(now);
   };
+  const rest = followPageRest(update);
+  const playing = () => !reducedMotion && !document.hidden && visible && !rest.resting();
   const observer = new IntersectionObserver(([entry]) => {
     visible = entry?.isIntersecting === true;
     update();
@@ -43,6 +46,21 @@ export function watchPlayback(
     dispose: () => {
       observer.disconnect();
       document.removeEventListener("visibilitychange", update);
+      rest.stop();
     },
   };
+}
+
+/**
+ * Hold the ambient loops a sheet runs inside `element` for the same reasons.
+ * A loop says it is one with
+ * `animation-play-state: var(--kb-ambient-play, running)`: it is paused where
+ * it is, on its one clock, and goes on from there. A passing gesture says
+ * nothing, so none is ever left half drawn. A ref: it answers its own end.
+ */
+export function holdAmbient(element: HTMLElement | null): (() => void) | undefined {
+  if (element === null) return undefined;
+  return watchPlayback(element, (playing) => {
+    element.style.setProperty("--kb-ambient-play", playing ? "running" : "paused");
+  }).dispose;
 }
