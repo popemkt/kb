@@ -190,7 +190,6 @@ export {
   outOfTrash,
   planReturn,
   provenancesOf,
-  removedBy,
   splitProvenance,
   TRASH_FIELDS,
   trashProvenanceOf,

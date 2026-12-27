@@ -324,12 +324,18 @@ holds them, so what a person writes in one by hand can be taken back.
 
 **A move into Trash counts as a removal.** Five rules read only `tx.deletes`
 today: the system-write rule, the lock rule, the lock-control rule, the page's
-lock probe and a script's reach. All five are asked of `removedBy(tx, before)`
-instead, which the first four get as a judged write: what is written, and what
-is removed.
+lock probe and a script's reach. The first four are asked of
+`removedBy(tx, before)` instead, which they get as a judged write: what is
+written, and what is removed.
 Without this, a move into Trash would be a way around every one of them.
 `sys.*` in Trash is refused as its delete is; force allows it, except
-`sys.trash`. A script may trash only inside its subject.
+`sys.trash`.
+
+The fifth waits for phase 4. Until `node.delete` puts a node in Trash, a script
+has no way there: it can name no place outside its subject, and `sys.trash` is
+one. From then on its reach is asked of `removedBy` too, and Trash taking in
+what the write removes is where a removed node goes, not a node the script
+wrote. So a script may trash inside its subject, and only there.
 
 **A stale view (`seen`).** Deleting for good keeps today's check. Moving to
 Trash loses nothing, so it needs none, with one exception. A page that drops an
@@ -825,8 +831,8 @@ lens and a view filter.
 
 - `model/src/trash.ts`; seed `sys.trash` and its three fields; the
   commit step (`operations/src/session.ts`); `removedBy` in
-  `model/src/{system-write,lock}.ts`, `operations/src/write-refusal.ts`,
-  `contract/sandbox/src/script-reach.ts`; `model/src/merge.ts` and the day in
+  `model/src/{system-write,lock}.ts`, `operations/src/write-refusal.ts`;
+  `model/src/merge.ts` and the day in
   `cli/src/commands/merge-driver.ts`; `writtenIn` in `@kb/model`, read by the
   merge here and by clean-up later; `placeOf` (`operations/src/place.ts`);
   the three fields left out in `ui/src/actions/restore.ts`.
@@ -853,7 +859,8 @@ property test that `referrersOf` equals a plain scan; `seed.golden.jsonl`;
 
 - `planRemoval` reads the setting; `sys.f.trash.enabled`; core's commit guard
   (`app/runtime/src/registry.ts`, where core's plugin is); `node.purge` with
-  `seen`; `kb rm --purge`, `kb trash empty`; the stale-view rule;
+  `seen`; `kb rm --purge`, `kb trash empty`; the stale-view rule; a script's
+  reach (`contract/sandbox/src/script-reach.ts`, section 4);
   `locations-fs/src/actions.ts`; MCP descriptions; `skills/kb/SKILL.md`.
 - `trash.list` takes `ids` and `olderThanDays`, and says of the items asked for
   what a purge must carry (`seen`) and whether they can be deleted for good.

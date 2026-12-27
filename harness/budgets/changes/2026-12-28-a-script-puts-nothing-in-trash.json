@@ -1,0 +1,8 @@
+{
+  "reason": "A script's reach is asked of what a write deletes, as before Trash: no script can put a node there while a delete is final, so the reading of a move there and of the list that takes it in had no caller (DESIGN.md → Removal). The model's removedBy leaves its surface with it.",
+  "raise": {
+    "surface": { "@kb/model": -1 },
+    "page-eager": { "bytes": -206 },
+    "cli-closure": { "bytes": -404 }
+  }
+}
