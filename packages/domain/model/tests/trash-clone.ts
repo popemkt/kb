@@ -1,20 +1,34 @@
 /**
- * A clone of a store for the merge tests: written to as kb's own writes leave
- * one, so a side of a merge is always what a commit would hold. A node that
- * becomes a root in Trash says where it was and since when, one that goes from
- * place to place there says what it said, and all that leaves says nothing
- * (DESIGN.md → Removal).
+ * A clone of a store for the merge tests: every write takes the two steps of a
+ * commit that write what the caller did not (`withProvenance`, `rankTx`), so a
+ * side of a merge is always what a store would hold.
  */
+import { Clock, Effect } from "effect";
 import { canonicalJsonl } from "../src/canonical.ts";
 import { SYSTEM_IDS, type KbNode, type NodeId, type PropValue } from "../src/model.ts";
 import { rankForInsert, rankTx, siblingSlots } from "../src/order.ts";
 import { present } from "../src/present.ts";
 import { StoreState } from "../src/store-state.ts";
-import { TRASH_FIELDS, trashProvenanceOf, provenanceProps, trashRootOf } from "../src/trash.ts";
+import { trashProvenanceOf, trashRootOf, withProvenance } from "../src/trash.ts";
 import { applyTx } from "../src/tx.ts";
 
 const MADE = "2026-01-01T00:00:00.000Z";
 const EDITED = "2026-02-01T00:00:00.000Z";
+
+/** The clock at noon of a day. */
+const noonOf = (day: string): Clock.Clock => {
+  const ms = Date.parse(`${day}T12:00:00.000Z`);
+  const ns = BigInt(ms) * 1_000_000n;
+  return {
+    currentTimeMillisUnsafe: () => ms,
+    currentTimeMillis: Effect.succeed(ms),
+    currentTimeNanosUnsafe: () => ns,
+    currentTimeNanos: Effect.succeed(ns),
+    monotonicTimeNanosUnsafe: () => ns,
+    monotonicTimeNanos: Effect.succeed(ns),
+    sleep: () => Effect.void,
+  };
+};
 
 export const TRASH = SYSTEM_IDS.trash;
 /** A field whose values keep what they name, and one whose values do not. */
@@ -82,8 +96,13 @@ export class Clone {
     return false;
   }
 
-  #commit(upserts: KbNode[], deletes: NodeId[] = []): void {
-    this.#nodes = applyTx(this.nodes, rankTx(StoreState.of(this.nodes), { upserts, deletes }));
+  /** Write as a store commits it on `day`. */
+  #commit(upserts: KbNode[], deletes: NodeId[] = [], day = MADE.slice(0, 10)): void {
+    const before = StoreState.of(this.nodes);
+    const written = withProvenance({ upserts, deletes }, before).pipe(
+      Effect.provideService(Clock.Clock, noonOf(day)),
+    );
+    this.#nodes = applyTx(this.nodes, rankTx(before, Effect.runSync(written)));
   }
 
   add(id: NodeId, text: string, parent: NodeId | null): void {
@@ -100,42 +119,23 @@ export class Clone {
     this.#commit([{ ...node, props: { ...node.props, [field]: [value] }, updatedAt: at }]);
   }
 
-  /** `id` and all under it, as they are once out of Trash. */
-  #cleared(id: NodeId): [KbNode, ...KbNode[]] {
+  /** `id` under `parent` (null: the top level) at `position`, the end when none is said, on `day`. */
+  move(id: NodeId, parent: NodeId | null, position?: number, day?: string): void {
     const node = this.get(id);
-    const held = Object.entries(node.props).filter(([field]) => !TRASH_FIELDS.includes(field));
-    const under = node.children.flatMap((child) => this.#cleared(child));
-    return [{ ...node, props: Object.fromEntries(held) }, ...under];
-  }
-
-  /** `id` under `parent` (null: the top level) at `position`, the end when none is said; on `day` when that is Trash. */
-  move(id: NodeId, parent: NodeId | null, position?: number, day = ""): void {
-    const before = this.get(id);
     const from = this.parentOf(id);
-    const wasInTrash = this.rootInTrash(id) !== undefined;
-    const toTrash = parent !== null && (parent === TRASH || this.rootInTrash(parent) !== undefined);
-    const [moved, ...under] = wasInTrash && !toTrash ? this.#cleared(id) : [before];
-    const says =
-      parent === TRASH && !wasInTrash
-        ? provenanceProps({ at: day, from, rank: before.order ?? null })
-        : {};
     const siblings = siblingSlots(this.nodes, parent, id);
     const at = position ?? siblings.length;
-    const order = rankForInsert(siblings, at, before.order);
-    const placed = { ...moved, props: { ...moved.props, ...says }, order };
-    const left = from === null ? [] : [this.get(from)];
-    const unlisted = left.map((node) => ({
-      ...node,
-      children: node.children.filter((child) => child !== id),
-    }));
-    if (parent === null) return this.#commit([...unlisted, placed, ...under]);
-    const children = siblings.map((sibling) => sibling.id).toSpliced(at, 0, id);
-    this.#commit([
-      ...unlisted.filter((node) => node.id !== parent),
-      { ...this.get(parent), children },
-      placed,
-      ...under,
-    ]);
+    const placed = { ...node, order: rankForInsert(siblings, at, node.order) };
+    const lists = new Map<NodeId, KbNode>();
+    if (from !== null) {
+      const left = this.get(from);
+      lists.set(from, { ...left, children: left.children.filter((child) => child !== id) });
+    }
+    if (parent !== null) {
+      const children = siblings.map((sibling) => sibling.id).toSpliced(at, 0, id);
+      lists.set(parent, { ...this.get(parent), children });
+    }
+    this.#commit([...lists.values(), placed], [], day);
   }
 
   /** Into Trash, first in it, as a delete puts it there. */

@@ -16,7 +16,7 @@ import { compareRootOrder, rankTx } from "./order.ts";
 import { StoreState } from "./store-state.ts";
 import {
   provenanceProps,
-  TRASH_FIELDS,
+  splitProvenance,
   trashedIn,
   trashProvenanceOf,
   type TrashProvenance,
@@ -51,7 +51,7 @@ type Props = KbNode["props"];
 interface Position {
   readonly parent: NodeId | null;
   readonly order: string | undefined;
-  /** Its {@link TRASH_FIELDS}, as stored. */
+  /** Its values that say where it was ({@link splitProvenance}), as stored. */
   readonly was: Props;
 }
 
@@ -62,16 +62,6 @@ interface Merged {
   content: Content;
   updatedAt: string;
   position: Position;
-}
-
-/** A node's values apart: those that go with its place, and those it holds wherever it is. */
-function splitProps(props: Props): { was: Props; held: Props } {
-  if (!TRASH_FIELDS.some((field) => Object.hasOwn(props, field))) return { was: {}, held: props };
-  const of = (placed: boolean): Props =>
-    Object.fromEntries(
-      Object.entries(props).filter(([field]) => TRASH_FIELDS.includes(field) === placed),
-    );
-  return { was: of(true), held: of(false) };
 }
 
 /** One side as the store would commit it: ranked, with each node's parent. */
@@ -110,7 +100,7 @@ class Side {
     const node = this.nodes.get(id);
     if (node === undefined) return undefined;
     const { order, children: _children, updatedAt, props, ...rest } = node;
-    const { was, held } = splitProps(props);
+    const { was, held } = splitProvenance(props);
     return {
       content: { ...rest, props: held },
       updatedAt,

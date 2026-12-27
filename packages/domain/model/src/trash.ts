@@ -95,6 +95,23 @@ export const TRASH_FIELDS: readonly NodeId[] = [
   SYSTEM_IDS.trashRankField,
 ];
 
+/**
+ * A node's values apart: what core says of where it `was`, which goes with its
+ * place, and what it holds wherever it is.
+ */
+export function splitProvenance(props: KbNode["props"]): {
+  readonly was: KbNode["props"];
+  readonly held: KbNode["props"];
+} {
+  if (!TRASH_FIELDS.some((field) => own(props, field) !== undefined))
+    return { was: {}, held: props };
+  const of = (placed: boolean): KbNode["props"] =>
+    Object.fromEntries(
+      Object.entries(props).filter(([field]) => TRASH_FIELDS.includes(field) === placed),
+    );
+  return { was: of(true), held: of(false) };
+}
+
 /** A node set as far as being in Trash is read from it. */
 type Placed = Pick<StoredGraph, "get" | "has" | "parentOf">;
 
@@ -168,10 +185,6 @@ export function judgedWrite(tx: StoreTx, before: StoredGraph): JudgedWrite {
   return { upserts: tx.upserts, removes: removedBy(tx, before) };
 }
 
-/** `props` without what core wrote of where the node was. */
-const withoutProvenance = (props: KbNode["props"]): KbNode["props"] =>
-  Object.fromEntries(Object.entries(props).filter(([field]) => !TRASH_FIELDS.includes(field)));
-
 /**
  * `tx` as the commit writes it over `before` (DESIGN.md → Removal): a node
  * that becomes a root from outside Trash is written where it was and
@@ -187,8 +200,9 @@ export const withProvenance = Effect.fnUntraced(function* (tx: StoreTx, before: 
   const written = new Map(after.written);
   for (const id of crossed([...tx.deletes, ...written.keys()], before, after)) {
     const node = after.get(id);
-    if (node !== undefined && TRASH_FIELDS.some((field) => own(node.props, field) !== undefined))
-      written.set(id, { ...node, props: withoutProvenance(node.props) });
+    if (node === undefined) continue;
+    const { held } = splitProvenance(node.props);
+    if (held !== node.props) written.set(id, { ...node, props: held });
   }
   const entered = (written.get(SYSTEM_IDS.trash)?.children ?? []).filter(
     (id) =>
@@ -204,7 +218,7 @@ export const withProvenance = Effect.fnUntraced(function* (tx: StoreTx, before: 
         was === undefined
           ? placeSaidBy(root)
           : { from: before.parentOf(id) ?? null, rank: was.order ?? null };
-      const props = { ...withoutProvenance(root.props), ...provenanceProps({ at, ...place }) };
+      const props = { ...splitProvenance(root.props).held, ...provenanceProps({ at, ...place }) };
       written.set(id, { ...root, props });
     }
   }
