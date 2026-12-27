@@ -1,8 +1,7 @@
 import { Context, Effect, Schema } from "effect";
 import { DatalogError } from "@kb/datalog";
 import { domainError, type DomainError } from "@kb/model";
-import type { AskedQuery } from "./answer.ts";
-import type { KbIndex } from "./index.ts";
+import type { AskedQuery, KbIndex } from "./index.ts";
 
 /**
  * A query the engine could not answer. `cause` is what it threw: a
@@ -66,9 +65,9 @@ export const datalogRows = Effect.fn("datalogRows")(function* (
 /** The engine of an index that runs in this process: each answer is the index's own, at once. */
 export function engineOf(index: KbIndex): QueryEngine {
   return {
-    runDatalog: ({ edn, inputs = [], shown = false }) =>
+    runDatalog: (query) =>
       Effect.try({
-        try: () => (shown ? index.showDatalog(edn, ...inputs) : index.runDatalog(edn, ...inputs)),
+        try: () => index.answerDatalog(query).rows,
         catch: (cause) => new QueryError({ cause }),
       }),
   };

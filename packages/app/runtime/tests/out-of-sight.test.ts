@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { docsViewProps, fieldTypeValue, SYSTEM_IDS, viewOptionId } from "@kb/model";
-import { backlinksQuery, shownQuery } from "@kb/query";
+import { backlinksQuery } from "@kb/query";
 import { bunFileSystemLayer } from "../src/platform.ts";
 import { invoke } from "../src/invoke.ts";
 import { resetRegistryCache } from "../src/registry.ts";
@@ -115,7 +115,8 @@ describe.each([...STORE_BACKENDS])("what is in Trash, over a %s store", (backend
 
   test("is no backlink, and its own backlinks are answered", async () => {
     const { ids } = await opened();
-    const backlinks = (id: string) => ids("graph.query", { query: shownQuery(backlinksQuery(id)) });
+    const backlinks = (id: string) =>
+      ids("graph.query", { query: backlinksQuery(id), shown: true });
     expect(await backlinks("n.live")).toEqual(["n.refs"]);
     expect(await backlinks("n.gone")).toEqual(["n.refs"]);
   });

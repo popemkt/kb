@@ -210,6 +210,7 @@ export const graphQueryDef = {
   inputSchema: z.object({
     query: z.string(),
     inputs: z.array(z.unknown()).optional(),
+    shown: z.boolean().optional().describe("Leave out what is in Trash"),
   }),
   outputSchema: z.object({
     rows: z.unknown(),
@@ -805,7 +806,8 @@ export const tagDefineEffect = Effect.fn("tag.define")(function* (
 export const graphQueryEffect = Effect.fn("graph.query")(function* (
   input: z.infer<typeof graphQueryDef.inputSchema>,
 ): Effect.fn.Return<{ rows: unknown }, DomainError, QueryEngineService> {
-  const rows = yield* datalogRows({ edn: input.query, inputs: input.inputs });
+  const { query: edn, inputs, shown } = input;
+  const rows = yield* datalogRows({ edn, inputs, shown });
   return { rows };
 });
 

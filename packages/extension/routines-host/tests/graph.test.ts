@@ -110,14 +110,14 @@ test("read asks what a node is, and brings the tags a subtype's chain walks", as
       },
     },
   };
-  const queries: string[] = [];
+  const queries: { query?: string; shown?: boolean }[] = [];
   const host = makeRoutineHost({
     root: "/scratch",
     invoke: (request) =>
       Effect.sync(() => {
-        const input = request.input as { query?: string; id?: string };
+        const input = request.input as { query?: string; shown?: boolean; id?: string };
         if (request.id === "graph.query") {
-          queries.push(input.query ?? "");
+          queries.push(input);
           return { status: "succeeded", id: request.id, output: { rows: [["m1"]] } };
         }
         const node = nodes[input.id ?? ""];
@@ -128,9 +128,9 @@ test("read asks what a node is, and brings the tags a subtype's chain walks", as
       }),
   });
   const read = await Effect.runPromise(host.read);
-  expect(queries[0]).toContain(":node/is");
-  expect(queries[0]).not.toContain(":f/sys.f.type");
-  // An event in Trash reads as deleted, so the query leaves it out.
-  expect(queries[0]).toContain('"sys.trash"');
+  expect(queries[0]?.query).toContain(":node/is");
+  expect(queries[0]?.query).not.toContain(":f/sys.f.type");
+  // An event in Trash reads as deleted, so the answer leaves it out.
+  expect(queries[0]?.shown).toBe(true);
   expect(nodesOfKind(read, T.routine).map((node) => node.id)).toEqual(["m1"]);
 });

@@ -128,6 +128,14 @@ export interface NodeIndex {
 export const liveNodes = (index: NodeIndex): KbNode[] =>
   index.storedNodes().filter(({ id }) => !index.trashed.has(id));
 
+/** One query as an engine is asked it: datalog, and the inputs after `$` its `:in` names. */
+export interface AskedQuery {
+  readonly edn: string;
+  readonly inputs?: readonly unknown[] | undefined;
+  /** Whether its rows are for a person to see, so that what is in Trash is left out (`shownQuery`). */
+  readonly shown?: boolean | undefined;
+}
+
 /**
  * The one owner of "the current graph as something you can ask questions of".
  *
@@ -171,11 +179,11 @@ export interface KbIndex extends NodeIndex {
   showDatalog(edn: string, ...inputs: ReadonlyArray<unknown>): Array<Array<unknown>>;
 
   /**
-   * {@link runDatalog}'s rows, and until when they hold: a query that read
-   * the clock (`kb/today`, …) answers for a while only
+   * The answer to one request: its rows, and until when they hold. A query
+   * that read the clock (`kb/today`, …) answers for a while only
    * (`HostFunction.until`), one that did not until the graph moves (null).
    */
-  answerDatalog(edn: string, ...inputs: ReadonlyArray<unknown>): DatalogAnswer;
+  answerDatalog(asked: AskedQuery): DatalogAnswer;
 
   /**
    * Retain this no-input query's answer beyond ordinary cache eviction until

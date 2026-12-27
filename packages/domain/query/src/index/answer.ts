@@ -1,13 +1,4 @@
-import { shownQuery } from "../ir/shown-query.ts";
-import type { KbIndex } from "./index.ts";
-
-/** One query as an engine is asked it: datalog, and the inputs after `$` its `:in` names. */
-export interface AskedQuery {
-  readonly edn: string;
-  readonly inputs?: readonly unknown[];
-  /** Whether its rows are for a person to see, so that what is in Trash is left out (`shownQuery`). */
-  readonly shown?: boolean;
-}
+import type { AskedQuery, KbIndex } from "./index.ts";
 
 /** One query as an engine runs it under a budget. */
 export interface QueryRequest extends AskedQuery {
@@ -64,8 +55,7 @@ export function answerOf(
 ): QueryAnswer {
   const started = now();
   try {
-    const edn = request.shown === true ? shownQuery(request.edn) : request.edn;
-    const { rows, holdsUntilMs } = index.answerDatalog(edn, ...(request.inputs ?? []));
+    const { rows, holdsUntilMs } = index.answerDatalog(request);
     if (now() - started > request.budgetMs) {
       return { kind: "over-budget", budgetMs: request.budgetMs, generation };
     }

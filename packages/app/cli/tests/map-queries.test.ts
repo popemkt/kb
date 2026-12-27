@@ -4,9 +4,10 @@ import {
   LIST_FIELDS_QUERY,
   LIST_TAGS_QUERY,
   backlinksQuery,
-  shownQuery,
 } from "@kb/query";
-import { mapBacklinks, mapFieldList, mapSearch, mapTagList } from "../src/map.ts";
+import { mapBacklinks, mapFieldList, mapOntologyList, mapSearch, mapTagList } from "../src/map.ts";
+
+const shown = (query: unknown) => ({ id: "graph.query", input: { query, shown: true } });
 
 describe("foundation/query/queries", () => {
   test("list queries target the expected type nodes", () => {
@@ -22,16 +23,15 @@ describe("foundation/query/queries", () => {
   });
 
   test("surface mappers ask kb's own queries, as a person is shown them", () => {
-    expect((mapFieldList().input as { query: string }).query).toBe(shownQuery(LIST_FIELDS_QUERY));
-    expect((mapTagList().input as { query: string }).query).toBe(shownQuery(LIST_TAGS_QUERY));
+    expect(mapFieldList()).toEqual(shown(LIST_FIELDS_QUERY));
+    expect(mapTagList()).toEqual(shown(LIST_TAGS_QUERY));
+    expect(mapOntologyList()).toEqual(shown(expect.stringContaining("sys.tag.ontology")));
+    expect(mapBacklinks("sys.tag")).toEqual(shown(backlinksQuery("sys.tag")));
     // Text search delegates to the graph.search action (native substring
     // filtering), not a CLI-side LIST_ALL_NODES_QUERY + filter.
     expect(mapSearch("todo")).toEqual({
       id: "graph.search",
       input: { text: "todo" },
     });
-    expect((mapBacklinks("sys.tag").input as { query: string }).query).toBe(
-      shownQuery(backlinksQuery("sys.tag")),
-    );
   });
 });

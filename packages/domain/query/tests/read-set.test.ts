@@ -28,7 +28,7 @@ import {
   parseEdn,
   printEdn,
   RemoteIndex,
-  shownQuery,
+  type AskedQuery,
 } from "@kb/query";
 import { treeArb } from "./condition-arb.ts";
 import { ednCorpus } from "./edn-corpus.ts";
@@ -166,9 +166,9 @@ function opened(nodes: readonly KbNode[]): KbNode[] {
 }
 
 /** What a query answers, or that it threw. */
-function outcome(index: GraphIndex, edn: string): string {
+function outcome(index: GraphIndex, edn: string, shown = false): string {
   try {
-    const { rows, holdsUntilMs } = index.answerDatalog(edn);
+    const { rows, holdsUntilMs } = index.answerDatalog({ edn, shown });
     return JSON.stringify([rows, holdsUntilMs]);
   } catch (error) {
     return `threw ${error instanceof Error ? error.name : "?"}`;
@@ -207,12 +207,13 @@ function node(id: string, extra: Partial<KbNode> = {}): KbNode {
 
 const tagged = (tag: string): KbNode["props"] => ({ "sys.f.type": [{ t: "ref", v: tag }] });
 
-/** How many runs answering `edn` once more costs after `tx`. */
-function rerunsAfter(index: GraphIndex, edn: string, tx: StoreTx): number {
-  index.answerDatalog(edn);
+/** How many runs answering `asked`, a query as a program asks it unless it says more, once more costs after `tx`. */
+function rerunsAfter(index: GraphIndex, asked: string | AskedQuery, tx: StoreTx): number {
+  const query = typeof asked === "string" ? { edn: asked } : asked;
+  index.answerDatalog(query);
   const before = index.runs;
   index.applyTx(tx);
-  index.answerDatalog(edn);
+  index.answerDatalog(query);
   return index.runs - before;
 }
 
@@ -252,7 +253,9 @@ describe("a read set", () => {
         deletes: [],
       }),
     ).toBe(1);
-    expect(new Set(index.answerDatalog(todos).rows.map((r) => r[0]))).toEqual(new Set(["x", "y"]));
+    expect(new Set(index.answerDatalog({ edn: todos }).rows.map((r) => r[0]))).toEqual(
+      new Set(["x", "y"]),
+    );
     expect(rerunsAfter(index, todos, { upserts: [], deletes: ["x"] })).toBe(1);
   });
 
@@ -270,9 +273,9 @@ describe("a read set", () => {
   test("a read that found nothing is a read: the node it names, made, runs it", () => {
     const later = printEdn(lowerIr([{ kind: "has-tag", tag: "tag.later" }]));
     const index = new GraphIndex([...graph(), node("v", { props: tagged("tag.later") })], options);
-    expect(index.answerDatalog(later).rows).toEqual([]);
+    expect(index.answerDatalog({ edn: later }).rows).toEqual([]);
     expect(rerunsAfter(index, later, { upserts: [node("tag.later")], deletes: [] })).toBe(1);
-    expect(index.answerDatalog(later).rows).toEqual([["v"]]);
+    expect(index.answerDatalog({ edn: later }).rows).toEqual([["v"]]);
   });
 
   test.each([
@@ -283,12 +286,12 @@ describe("a read set", () => {
   ])("a node named in place is read by its id: %s", (named) => {
     const up = node("v", { props: { up: [{ t: "ref", v: "later" }] } });
     const index = new GraphIndex([...graph(), up], options);
-    expect(index.answerDatalog(named).rows).toEqual([]);
+    expect(index.answerDatalog({ edn: named }).rows).toEqual([]);
     expect(rerunsAfter(index, named, { upserts: [node("later")], deletes: [] })).toBe(1);
-    expect(index.answerDatalog(named).rows).toHaveLength(1);
+    expect(index.answerDatalog({ edn: named }).rows).toHaveLength(1);
     expect(rerunsAfter(index, named, { upserts: [node("z")], deletes: [] })).toBe(0);
     index.applyTx({ upserts: [], deletes: ["later"] });
-    expect(index.answerDatalog(named).rows).toEqual([]);
+    expect(index.answerDatalog({ edn: named }).rows).toEqual([]);
   });
 
   test("a negation reads what it rules out", () => {
@@ -335,20 +338,22 @@ describe("a read set", () => {
       [...graph(), node("p", { children: ["y", "x", "tag.other"] })],
       options,
     );
-    for (const ask of [edn, pull]) index.answerDatalog(ask);
+    for (const ask of [edn, pull]) index.answerDatalog({ edn: ask });
     const moved = node("p", { children: ["x", "y", "tag.other"] });
     expect(rerunsAfter(index, edn, { upserts: [moved], deletes: [] })).toBe(1);
-    expect(index.answerDatalog(edn).rows).toEqual([["x"], ["y"], ["tag.other"]]);
-    expect(index.answerDatalog(pull).rows).toEqual([[{ ":node/child": ["x", "y", "tag.other"] }]]);
+    expect(index.answerDatalog({ edn }).rows).toEqual([["x"], ["y"], ["tag.other"]]);
+    expect(index.answerDatalog({ edn: pull }).rows).toEqual([
+      [{ ":node/child": ["x", "y", "tag.other"] }],
+    ]);
     const renamed = { ...moved, text: "typed" };
     expect(rerunsAfter(index, edn, { upserts: [renamed], deletes: [] })).toBe(0);
   });
 
   test("a rebuild forgets every answer", () => {
     const index = new GraphIndex(graph(), options);
-    index.answerDatalog(todos);
+    index.answerDatalog({ edn: todos });
     index.rebuild(graph());
-    index.answerDatalog(todos);
+    index.answerDatalog({ edn: todos });
     expect(index.runs).toBe(2);
   });
 
@@ -359,27 +364,29 @@ describe("a read set", () => {
       clock: () => ({ ...CLOCK, nowMs: now }),
     });
     const today = `[:find ?d :where [(kb/today) ?d] [?n :node/id "x"]]`;
-    const first = index.answerDatalog(today);
-    index.answerDatalog(today);
+    const first = index.answerDatalog({ edn: today });
+    index.answerDatalog({ edn: today });
     expect(index.runs).toBe(1);
     now = first.holdsUntilMs ?? 0;
-    expect(index.answerDatalog(today).rows).toEqual([["2026-10-21"]]);
+    expect(index.answerDatalog({ edn: today }).rows).toEqual([["2026-10-21"]]);
     expect(index.runs).toBe(2);
   });
 
   test("a query with inputs is run every time", () => {
     const index = new GraphIndex(graph(), options);
     const edn = `[:find ?id :in $ ?t :where [?n :node/text ?t] [?n :node/id ?id]]`;
-    index.answerDatalog(edn, "x");
-    index.answerDatalog(edn, "x");
+    index.answerDatalog({ edn, inputs: ["x"] });
+    index.answerDatalog({ edn, inputs: ["x"] });
     expect(index.runs).toBe(2);
   });
 });
 
 const TRASH = "sys.trash";
 /** The nodes of a tag as a person is shown them: a walk down from Trash meets none of them. */
-const shownOf = (tag: string) =>
-  shownQuery(`[:find ?id :where [?t :node/id "${tag}"] [?n :f/sys.f.type ?t] [?n :node/id ?id]]`);
+const shownOf = (tag: string) => ({
+  edn: `[:find ?id :where [?t :node/id "${tag}"] [?n :f/sys.f.type ?t] [?n :node/id ?id]]`,
+  shown: true,
+});
 
 describe("a walk from a named node", () => {
   /** home > a > b > c, and Trash > t > u; every one of them a todo, `loose` under nothing. */
@@ -407,7 +414,7 @@ describe("a walk from a named node", () => {
   const under = (id: string, ...children: string[]) => node(id, { children, props: todo });
   const plain = (id: string) => node(id);
 
-  test.each<[what: string, edn: string, tx: StoreTx, runs: number]>([
+  test.each<[what: string, asked: string | AskedQuery, tx: StoreTx, runs: number]>([
     ["a new row beside it", down, write(under("home", "a", "new"), plain("new")), 0],
     ["a row that moves beside it", down, write(under("home", "a", "t"), under(TRASH)), 0],
     ["a typed word in it", down, write({ ...under("b", "c"), text: "typed" }), 0],
@@ -435,11 +442,12 @@ describe("a walk from a named node", () => {
     ["not in Trash, a row put there", live, write(under("b"), under(TRASH, "t", "c")), 1],
     ["not in Trash, a row put deep there", live, write(under("b"), under("u", "c")), 1],
     ["not in Trash, a row brought back", live, write(under("t"), under("b", "c", "u")), 1],
-  ])("%s", (_what, edn, change, runs) => {
+  ])("%s", (_what, asked, change, runs) => {
     const index = new GraphIndex(outline(), options);
-    expect(rerunsAfter(index, edn, change)).toBe(runs);
+    expect(rerunsAfter(index, asked, change)).toBe(runs);
     const fresh = new GraphIndex(opened(index.storedNodes()), options);
-    expect(outcome(index, edn)).toBe(outcome(fresh, edn));
+    const { edn, shown = false } = typeof asked === "string" ? { edn: asked } : asked;
+    expect(outcome(index, edn, shown)).toBe(outcome(fresh, edn, shown));
   });
 
   test("a node it starts at that is not there yet is read by its id", () => {
@@ -447,7 +455,7 @@ describe("a walk from a named node", () => {
     const index = new GraphIndex(outline(), options);
     expect(rerunsAfter(index, later, write(under("c", "new"), plain("new")))).toBe(0);
     expect(rerunsAfter(index, later, write(under("later", "loose")))).toBe(1);
-    expect(index.answerDatalog(later).rows).toEqual([["loose"]]);
+    expect(index.answerDatalog({ edn: later }).rows).toEqual([["loose"]]);
   });
 
   test("from a node nothing names it reads every edge", () => {
@@ -462,10 +470,10 @@ describe("a walk from a named node", () => {
     const index = new GraphIndex(grown, options);
     const asked = `[:find (count ?n) :where [?r :node/id "big"] (reach ?r :node/child ?n)]`;
     expect(rerunsAfter(index, asked, write(under("c", "new"), plain("new")))).toBe(1);
-    expect(index.answerDatalog(asked).rows).toEqual([[50_001]]);
+    expect(index.answerDatalog({ edn: asked }).rows).toEqual([[50_001]]);
   });
 
-  test("a new row runs none of 20 subscribed queries that leave Trash out, and a row put there runs each once", () => {
+  test("a new row runs none of 20 queries shown to a person, and a row put there runs each once", () => {
     const tags = Array.from({ length: 20 }, (_, i) => `tag.${i}`);
     const rows = tags.flatMap((tag, i) => [
       node(tag),
@@ -477,8 +485,7 @@ describe("a walk from a named node", () => {
       options,
     );
     const shown = tags.map(shownOf);
-    for (const edn of shown) index.retainDatalog(edn);
-    const answers = () => shown.map((edn) => index.answerDatalog(edn).rows);
+    const answers = () => shown.map((asked) => index.answerDatalog(asked).rows);
     expect(answers()).toEqual(tags.map((_, i) => [[`live.${i}`]]));
     const asked = index.runs;
     for (let i = 0; i < 20; i += 1) {
@@ -542,7 +549,7 @@ const READERS: Record<string, (nodes: KbNode[], asked: readonly Asked[]) => Read
 function reading(index: GraphIndex): Reader {
   return {
     applyTx: (change) => index.applyTx(change),
-    answer: ({ edn, inputs }) => JSON.stringify(index.answerDatalog(edn, ...inputs).rows),
+    answer: ({ edn, inputs }) => JSON.stringify(index.answerDatalog({ edn, inputs }).rows),
     runs: () => index.runs,
   };
 }

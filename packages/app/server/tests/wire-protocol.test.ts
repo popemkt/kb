@@ -169,9 +169,11 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // string as two types), and reads an ISO time only with its seconds, which
 // the one caller that sends one, the phone's capture, always writes: no new
 // protocol.
+// `graph.query` takes an optional `shown`, which leaves out what is in Trash.
+// An earlier page never sends it: no new protocol.
 const RECORDED = {
   protocol: 16,
-  fingerprint: "68e90c483860bd17d2de9540014a886bc1889fe1383b1b76daf2367828244d63",
+  fingerprint: "752111b3cbacc507a7ec8cd9fb8533bf49f64b72b2bd55522861b21e730e42d2",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

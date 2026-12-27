@@ -1649,7 +1649,10 @@ and whatever names it still finds it.
   fields that say where a root was, runs as written, so a person can ask what
   went in last week. So does text `shownQuery` cannot read as a query.
 - **A program gets what it asks.** `graph.query`, a program's subscription and
-  a query an action asks for its own use run as written, over every node.
+  a query an action asks for its own use run as written, over every node. A
+  program whose rows a person will see says so with the request
+  (`AskedQuery.shown`, `graph.query`'s `shown`), as `kb`'s own lists and a
+  routine's do.
 - **A list read by code leaves it out where it is made**, from one reading of
   what is in Trash per version of the graph: `NodeIndex.trashed` for a host,
   `trashedOf` beside the page's schema (`liveRows`, `rowsOfKind`). The model's
@@ -3251,11 +3254,11 @@ same lane. One path to a client, whatever a node's provenance.
   graph moves. A reader that keeps answers (the page's, `DESIGN-UI.md` →
   Replica queries) asks again then.
 - **A run's read set.** An index remembers each answer it gives
-  (`GraphIndex.answerDatalog`, by query text) with what the run that made it
-  read (`readSetOf`, `read-set.ts`), and runs the query again only when a
-  transaction since then touched that, or a clocked answer's time is up. Every
-  host's reader is served by it: the page's engine worker, the server's `rows`
-  subscriptions, the CLI.
+  (`GraphIndex.answerDatalog`, by query text and by whether it is shown to a
+  person) with what the run that made it read (`readSetOf`, `read-set.ts`),
+  and runs the query again only when a transaction since then touched that, or
+  a clocked answer's time is up. Every host's reader is served by it: the
+  page's engine worker, the server's `rows` subscriptions, the CLI.
   - *What is read.* A read set is patterns of facts, not rows: each clause of
     the query (`[?e :attr v]`, a `children` clause's
     `:node/child`, a `reach` edge, a `missing?` attribute, a pull's

@@ -10,7 +10,6 @@ import {
   type NodeLike,
   type PropValue,
 } from "@kb/model";
-import { shownQuery } from "@kb/query";
 import {
   readCalendar,
   syncStatusProps,
@@ -137,7 +136,7 @@ export function makeRoutineHost(host: UiHostService): RoutineHost {
       ")]";
     const result = z
       .object({ rows: z.array(z.tuple([z.string()])) })
-      .safeParse(yield* call("graph.query", { query: shownQuery(query) }));
+      .safeParse(yield* call("graph.query", { query, shown: true }));
     if (!result.success) return yield* invalid();
     const nodes = new Map<string, NodeLike>();
     for (const [id] of result.data.rows.toSorted(([a], [b]) => a.localeCompare(b))) {

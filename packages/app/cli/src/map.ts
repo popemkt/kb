@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { isValidWorkspaceName, requestOf, type ActionRequest } from "@kb/contracts";
-import { LIST_FIELDS_QUERY, LIST_TAGS_QUERY, backlinksQuery, shownQuery } from "@kb/query";
+import { LIST_FIELDS_QUERY, LIST_TAGS_QUERY, backlinksQuery } from "@kb/query";
 import {
   FIELD_TYPES,
   ResolveError,
@@ -269,9 +269,9 @@ export function mapTagDefine(opts: {
   };
 }
 
-/** The rows of one of kb's own queries, as a person is shown them (`shownQuery`). */
+/** The rows of one of kb's own queries, as a person is shown them. */
 function mapShown(query: string): PlannedAction {
-  return { id: "graph.query", input: { query: shownQuery(query) } };
+  return { id: "graph.query", input: { query, shown: true } };
 }
 
 export function mapFieldList(): PlannedAction {

@@ -12,7 +12,7 @@ import { KB_DIALECT, parseEdn } from "../ir/kb-dialect.ts";
 import { kbFunctions, type ClockSampler } from "../ir/kb-functions.ts";
 import { shownQuery } from "../ir/shown-query.ts";
 import type { DerivedRef } from "./derived.ts";
-import type { IndexOptions, KbIndex } from "./index.ts";
+import type { AskedQuery, IndexOptions, KbIndex } from "./index.ts";
 import { NodeFacts } from "./node-facts.ts";
 import { NodeTable, type NodeChange } from "./node-table.ts";
 
@@ -21,6 +21,9 @@ const KEPT_ANSWERS = 256;
 
 /** An answer with more rows than this is not remembered: the bound on what one remembered answer holds. */
 const KEPT_ROWS = 50_000;
+
+/** What a query's answer is kept under: its text, and what is shown of it apart from what a program is given. */
+const keyOf = ({ edn, shown }: AskedQuery): string => (shown === true ? `shown ${edn}` : edn);
 
 /**
  * The one {@link KbIndex} implementation: a {@link NodeTable}, and datalog
@@ -39,7 +42,7 @@ export class GraphIndex implements KbIndex {
   /** The derived ref attributes this index builds (`DerivedRef`). */
   #derived: readonly DerivedRef[];
   readonly #clock: ClockSampler | undefined;
-  /** Answers by query text, least recently asked first; each held until a transaction touches its read set. */
+  /** Answers by {@link keyOf}, least recently asked first; each held until a transaction touches its read set. */
   readonly #answers = new Map<string, Run>();
   readonly #retained = new Map<string, { readers: number; answer: Run | undefined }>();
   #runs = 0;
@@ -140,39 +143,42 @@ export class GraphIndex implements KbIndex {
   }
 
   runDatalog(edn: string, ...inputs: ReadonlyArray<unknown>): Array<Array<unknown>> {
-    return this.answerDatalog(edn, ...inputs).rows;
+    return this.answerDatalog({ edn, inputs }).rows;
   }
 
   showDatalog(edn: string, ...inputs: ReadonlyArray<unknown>): Array<Array<unknown>> {
-    return this.runDatalog(shownQuery(edn), ...inputs);
+    return this.answerDatalog({ edn, inputs, shown: true }).rows;
   }
 
   /**
-   * The answer to `edn`, run again only when a transaction since the last
+   * The answer to `asked`, run again only when a transaction since the last
    * run touched what that run read (`touches`), or a clocked answer's time
    * is up. A query with inputs is run every time: its answer depends on
    * them. The rows of a remembered answer are the same arrays each time it
    * is given, and no caller may change them.
    */
-  answerDatalog(edn: string, ...inputs: ReadonlyArray<unknown>): DatalogAnswer {
-    if (inputs.length > 0) return this.#answer(parseEdn(edn), inputs).answer;
-    const retained = this.#retained.get(edn);
-    const kept = retained === undefined ? this.#answers.get(edn) : retained.answer;
+  answerDatalog(asked: AskedQuery): DatalogAnswer {
+    const { edn, inputs = [], shown } = asked;
+    const run = (): Run => this.#answer(parseEdn(shown === true ? shownQuery(edn) : edn), inputs);
+    if (inputs.length > 0) return run().answer;
+    const key = keyOf(asked);
+    const retained = this.#retained.get(key);
+    const kept = retained === undefined ? this.#answers.get(key) : retained.answer;
     if (kept !== undefined && this.#holds(kept.answer)) {
       if (retained === undefined) {
-        this.#answers.delete(edn);
-        this.#answers.set(edn, kept);
+        this.#answers.delete(key);
+        this.#answers.set(key, kept);
       }
       return kept.answer;
     }
-    const made = this.#answer(parseEdn(edn), inputs);
+    const made = run();
     if (retained !== undefined) {
       retained.answer = made;
       return made.answer;
     }
-    this.#answers.delete(edn);
+    this.#answers.delete(key);
     if (made.answer.rows.length <= KEPT_ROWS) {
-      this.#answers.set(edn, made);
+      this.#answers.set(key, made);
       for (const oldest of this.#answers.keys()) {
         if (this.#answers.size <= KEPT_ANSWERS) break;
         this.#answers.delete(oldest);

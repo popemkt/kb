@@ -3,14 +3,14 @@
  * sight): what is in Trash is in no row, no count and no sum, and nothing
  * else moves. The laws run over every query kb ships or this repository
  * holds, on this repository's own nodes with some of them in Trash. Red
- * case: ask `edn` itself, and what is in Trash comes back.
+ * case: ask it as a program does, and what is in Trash comes back.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
-import { DatalogError, queryForm } from "@kb/datalog";
+import { DatalogError } from "@kb/datalog";
 import { SYSTEM_IDS, trashedIn, type KbNode } from "@kb/model";
-import { derivedWith, GraphIndex, LIST_ALL_NODES_QUERY, shownQuery } from "@kb/query";
+import { derivedWith, GraphIndex, type AskedQuery } from "@kb/query";
 import { ednCorpus } from "./edn-corpus.ts";
 
 const AT = "2026-12-27T00:00:00.000Z";
@@ -43,16 +43,15 @@ const repository = readFileSync(join(import.meta.dir, "../../../../.kb/nodes.jso
   .filter((line) => line !== "")
   .map((line) => JSON.parse(line) as KbNode);
 
-/** Each query of the corpus once, a suite's own among them, less those that take inputs. */
+/** Each query of the corpus once, a suite's own among them, less those that take inputs and those about Trash. */
 const corpus = [
   ...new Set(ednCorpus().flatMap(({ edn, ir }) => (ir.in === undefined ? [edn] : []))),
-];
-const rewritten = corpus.filter((edn) => shownQuery(edn) !== edn);
+].filter((edn) => !/sys\.(f\.)?trash/.test(edn));
 
-/** What `index` answers to `edn`, or how it refuses it: a suite holds queries that are wrong on purpose. */
-function answer(index: GraphIndex, edn: string): readonly unknown[][] | string {
+/** What `index` answers to `asked`, or how it refuses it: a suite holds queries that are wrong on purpose. */
+function answer(index: GraphIndex, asked: AskedQuery): readonly unknown[][] | string {
   try {
-    return index.runDatalog(edn);
+    return index.answerDatalog(asked).rows;
   } catch (error) {
     if (error instanceof DatalogError) return error.message;
     throw error;
@@ -73,25 +72,25 @@ describe("a query shown", () => {
   const trashed = trashedIn(new Map(nodes.map((each) => [each.id, each])));
 
   test("answers what it did, in the same order, while nothing is in Trash", () => {
-    expect(rewritten.length).toBeGreaterThan(100);
-    for (const edn of rewritten)
-      expect({ edn, rows: answer(live, shownQuery(edn)) }).toEqual({
+    expect(corpus.length).toBeGreaterThan(100);
+    for (const edn of corpus)
+      expect({ edn, rows: answer(live, { edn, shown: true }) }).toEqual({
         edn,
-        rows: answer(live, edn),
+        rows: answer(live, { edn }),
       });
   });
 
   test("answers, of a list of nodes, those not in Trash, in the order they stood in", () => {
     expect(trashed.size).toBeGreaterThan(100);
-    const lists = rewritten.filter((edn) => /^\s*\[:find \?id\s+:where/.test(edn));
+    const lists = corpus.filter((edn) => /^\s*\[:find \?id\s+:where/.test(edn));
     expect(lists.length).toBeGreaterThan(20);
     let left = 0;
     for (const edn of lists) {
-      const rows = answer(some, edn);
+      const rows = answer(some, { edn });
       if (typeof rows === "string") continue;
       const shown = rows.filter(([id]) => !trashed.has(String(id)));
       left += rows.length - shown.length;
-      expect({ edn, rows: some.runDatalog(shownQuery(edn)) }).toEqual({ edn, rows: shown });
+      expect({ edn, rows: some.showDatalog(edn) }).toEqual({ edn, rows: shown });
     }
     expect(left).toBeGreaterThan(100);
   });
@@ -109,7 +108,11 @@ describe("what is in Trash, of a small graph", () => {
       node("b", { props: { [SYSTEM_IDS.typeField]: [ref("t.task")], [STATUS]: [ref("s.old")] } }),
       node("c", {
         children: ["c1"],
-        props: { [SYSTEM_IDS.typeField]: [ref("t.task")], [STATUS]: [ref("s.doing")] },
+        props: {
+          [SYSTEM_IDS.typeField]: [ref("t.task")],
+          [STATUS]: [ref("s.doing")],
+          [SYSTEM_IDS.trashAtField]: [{ t: "str", v: "2026-12-27" }],
+        },
       }),
       node("c1", {
         props: { [SYSTEM_IDS.typeField]: [ref("t.task")], [STATUS]: [ref("s.doing")] },
@@ -120,7 +123,7 @@ describe("what is in Trash, of a small graph", () => {
     new Set(["c", "t.old", "s.old", "e"]),
   );
   const index = indexOf(nodes);
-  const rows = (edn: string) => index.runDatalog(shownQuery(edn));
+  const rows = (edn: string) => index.showDatalog(edn);
 
   test("is in no row and no count, its children among them", () => {
     const task = '[?n :f/sys.f.type ?t] [?t :node/id "t.task"]';
@@ -161,10 +164,10 @@ describe("what is in Trash, of a small graph", () => {
   test("answers a query about it", () => {
     const inTrash =
       '[:find ?id :where [?t :node/id "sys.trash"] [?t :node/child ?n] [?n :node/id ?id]]';
-    expect(shownQuery(inTrash)).toBe(inTrash);
     expect(rows(inTrash).flat().map(String).toSorted()).toEqual(["c", "e", "s.old", "t.old"]);
-    const since = "[:find ?id ?at :where [?n :f/sys.f.trash.at ?at] [?n :node/id ?id]]";
-    expect(shownQuery(since)).toBe(since);
+    expect(rows("[:find ?id ?at :where [?n :f/sys.f.trash.at ?at] [?n :node/id ?id]]")).toEqual([
+      ["c", "2026-12-27"],
+    ]);
   });
 
   test("does not take a number for the node that has its place in the index", () => {
@@ -180,18 +183,15 @@ describe("what is in Trash, of a small graph", () => {
       ),
     );
     const est = "[:find ?est :where [?n :f/est ?est]]";
-    expect(numbered.runDatalog(shownQuery(est))).toEqual(numbered.runDatalog(est));
+    expect(numbered.showDatalog(est)).toEqual(numbered.runDatalog(est));
   });
 });
 
-test("text that is no query, or no datalog kb reads, is left for the engine to refuse", () => {
-  for (const text of ["", "todo", "[:find ?n", '{:field sys.f.type :eq "todo"}'])
-    expect(shownQuery(text)).toBe(text);
-});
-
-test("what is kept of the queries shown is bounded, and says the same again", () => {
-  const first = shownQuery(LIST_ALL_NODES_QUERY);
-  for (let i = 0; i < 1000; i++) shownQuery(`[:find ?n :where [?n :f/est ${i}]]`);
-  expect(shownQuery(LIST_ALL_NODES_QUERY)).toBe(first);
-  expect(queryForm(first)).not.toBeNull();
+test("text that is no query, or no datalog kb reads, is refused as it is from a program", () => {
+  const index = indexOf([node("a")]);
+  for (const edn of ["", "todo", "[:find ?n", '{:field sys.f.type :eq "todo"}']) {
+    const refused = answer(index, { edn });
+    expect(refused).toBeString();
+    expect(answer(index, { edn, shown: true })).toBe(refused);
+  }
 });

@@ -236,7 +236,7 @@ function replay(name: string, nodes: KbNode[]): void {
   const queries = workload(anchors);
   const txs = editsOf(nodes, anchors, EDITS);
   const index = new GraphIndex(nodes, { derived: bundledDerived(), clock: () => CLOCK });
-  for (const edn of queries) index.answerDatalog(edn);
+  for (const edn of queries) index.answerDatalog({ edn });
   const runsBefore = index.runs;
   let asked = 0;
   let answerMs = 0;
@@ -248,7 +248,7 @@ function replay(name: string, nodes: KbNode[]): void {
     const started = performance.now();
     for (const edn of queries) {
       const before = index.runs;
-      index.answerDatalog(edn);
+      index.answerDatalog({ edn });
       perQuery.set(edn, (perQuery.get(edn) ?? 0) + (index.runs - before) / txs.length);
     }
     answerMs += performance.now() - started;
