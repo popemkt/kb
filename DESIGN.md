@@ -1439,8 +1439,8 @@ order is each root's `order` rank. Every node carries a rank all the same, kept
 consistent with its group's visible order, so that a node moving between the
 two kinds of group already has one that fits. The home of the mechanism is
 `@kb/model`'s `order.ts`, and every writer goes through it: the create and
-move operations, every store's commit, the merge, and — through the operations
-— the UI, which sends only a position.
+move operations, every store's commit (`rank-tx.ts`), the merge, and — through
+the operations — the UI, which sends only a position.
 
 - **A rank is a variable-length base-36 fraction.** `rankBetween(a, b)` is
   always strictly between its bounds, because a rank can always grow by a

@@ -10,7 +10,7 @@ import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { SYSTEM_IDS, type KbNode, type NodeId } from "../src/model.ts";
 import { IndexedNodes } from "../src/node-graph.ts";
-import { rankTx } from "../src/order.ts";
+import { rankTx } from "../src/rank-tx.ts";
 import { StoreState } from "../src/store-state.ts";
 import { applyTx, type StoreTx } from "../src/tx.ts";
 

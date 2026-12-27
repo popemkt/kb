@@ -6,7 +6,8 @@
 import { Clock, Effect } from "effect";
 import { canonicalJsonl } from "../src/canonical.ts";
 import { SYSTEM_IDS, type KbNode, type NodeId, type PropValue } from "../src/model.ts";
-import { rankForInsert, rankTx, siblingSlots } from "../src/order.ts";
+import { rankForInsert, siblingSlots } from "../src/order.ts";
+import { rankTx } from "../src/rank-tx.ts";
 import { present } from "../src/present.ts";
 import { StoreState } from "../src/store-state.ts";
 import { trashProvenanceOf, trashRootOf, withProvenance } from "../src/trash.ts";

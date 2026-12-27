@@ -1,14 +1,11 @@
-import { sameIds } from "./kept-order.ts";
 import { present } from "./present.ts";
-import type { KbNode, NodeId } from "./model.ts";
-import type { StoredGraph } from "./store-state.ts";
-import type { StoreTx } from "./tx.ts";
-import { TxOver } from "./tx-over.ts";
+import type { NodeId } from "./model.ts";
 
 /**
  * Sibling ranks: variable-length base-36 fractions (DESIGN.md → Sibling
  * ranks). This module is the one owner of ranking; the create and move
- * operations, the store's commit, the merge and the UI all go through it.
+ * operations, the store's commit (`rank-tx.ts`), the merge and the UI all go
+ * through it.
  *
  * A rank is a string over `0-9a-z` read as the digits after a radix point, so
  * `"i"` is 18/36 and `"i5"` sits just above it. Plain code-unit comparison of
@@ -227,7 +224,7 @@ function upperBound(
  * fits between its new neighbours, so re-placing a node where it already is
  * writes nothing; otherwise the rank is derived from the nearest usable
  * neighbours. A neighbour group that is itself out of order is the commit's
- * to repair ({@link rankTx}), not this function's.
+ * to repair (`rankTx`), not this function's.
  */
 export function rankForInsert(
   siblings: Slots<RankSlot>,
@@ -256,7 +253,7 @@ export function rankForInsert(
  * the fewest writes. A group holding a rank no one could have written (too
  * long, malformed) is re-spread whole, which is also what keeps ranks short.
  */
-function repairGroup(members: readonly RankSlot[]): Map<NodeId, string> {
+export function repairGroup(members: readonly RankSlot[]): Map<NodeId, string> {
   const respread = (): Map<NodeId, string> => {
     const spread = ranksFor(members.map((m) => m.id));
     for (const m of members) if (spread.get(m.id) === m.order) spread.delete(m.id);
@@ -289,72 +286,6 @@ export function isWellRanked(members: Slots<RankSlot>): boolean {
     low = own;
   }
   return true;
-}
-
-/**
- * `tx` as it commits: its upserts, plus whatever rank repairs the sibling
- * groups it touches need, so that every group a commit writes to is well
- * ranked in the state it lands in.
- *
- * Every store adapter runs this inside its own exclusion, against the state
- * it is about to merge into. That is what makes the rank of a node created
- * without one — or two siblings appended concurrently from the same stale
- * read — the store's to settle, once, rather than each writer's guess. A
- * group is touched when the tx upserts one of its members, or the parent
- * whose children array it is. Untouched groups are left exactly as stored.
- *
- * The state is read with `tx` laid over it ({@link TxOver}), and a group
- * the state holds well ranked is settled again only when the tx moves a
- * member or a rank in it, so what settling costs is what the tx changes, not
- * the size of the groups it writes in, and never the store.
- */
-export function rankTx(base: StoredGraph, tx: StoreTx): StoreTx {
-  if (tx.upserts.length === 0) return tx;
-  const next = new TxOver(base, tx);
-
-  const ranks = new Map<NodeId, string>();
-  for (const parent of groupsToSettle(next)) {
-    const members =
-      parent === null
-        ? next.roots().toSorted(compareRootOrder)
-        : (next.get(parent)?.children ?? []).flatMap((id) => next.get(id) ?? []);
-    for (const [id, rank] of repairGroup(members)) ranks.set(id, rank);
-  }
-  if (ranks.size === 0) return tx;
-
-  const upserts = tx.upserts.map((node) => {
-    const rank = ranks.get(node.id);
-    return rank === undefined ? node : { ...node, order: rank };
-  });
-  for (const [id, rank] of ranks) {
-    const node = next.get(id);
-    if (node !== undefined && !next.written.has(id)) upserts.push({ ...node, order: rank });
-  }
-  return { upserts, deletes: tx.deletes };
-}
-
-/**
- * The sibling groups the transaction touches and may leave badly ranked, by
- * parent (null: the roots). One the base holds well ranked stays so while its
- * members, their order and their ranks are what they were.
- */
-function groupsToSettle(next: TxOver): Set<NodeId | null> {
-  const { base, written } = next;
-  const sameChildren = ({ id, children }: KbNode): boolean =>
-    sameIds(base.get(id)?.children ?? [], children);
-  // The roots are the one group a node joins without itself or its parent being written there.
-  const rootsGrow = next.released().next().done !== true;
-  const groups = new Set<NodeId | null>();
-  for (const node of written.values()) {
-    const was = base.get(node.id);
-    const parent = next.parentOf(node.id) ?? null;
-    const stays =
-      was !== undefined && was.order === node.order && (base.parentOf(node.id) ?? null) === parent;
-    if (!stays || (parent === null && rootsGrow) || !base.isRanked(parent)) groups.add(parent);
-    if (node.children.length > 0 && !(sameChildren(node) && base.isRanked(node.id)))
-      groups.add(node.id);
-  }
-  return groups;
 }
 
 /**
