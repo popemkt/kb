@@ -6573,9 +6573,10 @@ which also lists the workflows judged and not built.
   workflows provided (`familyViews`), in their pickers' order, and draws
   the chosen one through a `<ViewSlot>`; another family adds a workflow by
   providing a view of the family from its own UI half. What a workflow
-  works on is the host's, not config: the library, the look being made
-  and the services the page has travel in the `ComposerFrame` context, as
-  a graph renderer's frame does. A workflow's params name what it starts
+  works on is the host's, not config: the nodes it may list, the library
+  read from them, the look being made and the services the page has travel
+  in the `ComposerFrame` context, as a graph renderer's frame does. A
+  workflow's params name what it starts
   from (`from`, a node id), so `/gallery/<workflow>/<id>` opens a
   workflow on a visual, a look or any node.
 - **Opening `/gallery` asks where the person is starting from.** The
