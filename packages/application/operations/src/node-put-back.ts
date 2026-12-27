@@ -1,5 +1,5 @@
 /**
- * `node.restore`: a deleted node put back as the store held it (DESIGN.md →
+ * `node.putBack`: a deleted node put back as the store held it (DESIGN.md →
  * Putting a node back). It is what takes a `node.delete` back: an add would
  * read each value as one written now, and a store holds values no write of
  * today could make (a reference to a node deleted since).
@@ -11,15 +11,15 @@ import {
   currentIso,
   type DomainError,
   IndexedNodes,
-  planNodeRestore,
+  planNodePutBack,
   type StoredGraph,
   syncDomain,
 } from "@kb/model";
 import { forcedBy } from "./actions.ts";
 import { persistPlannedEffect, type PlannedWrite } from "./session.ts";
 
-export const nodeRestoreDef = {
-  id: "node.restore",
+export const nodePutBackDef = {
+  id: "node.putBack",
   title: "Put a node back",
   description:
     "Put a deleted node back as the store held it, with what was under it, to take a delete " +
@@ -41,30 +41,30 @@ export const nodeRestoreDef = {
   }),
 } satisfies ActionDefinition;
 
-type NodeRestoreInput = z.infer<typeof nodeRestoreDef.inputSchema>;
+type NodePutBackInput = z.infer<typeof nodePutBackDef.inputSchema>;
 
-/** What one `node.restore` writes over `stored`, stated once for the action and a batch of it. */
-export const planRestore = Effect.fn("node.restore.plan")(function* (
+/** What one `node.putBack` writes over `stored`, stated once for the action and a batch of it. */
+export const planPutBack = Effect.fn("node.putBack.plan")(function* (
   stored: StoredGraph,
-  input: Omit<NodeRestoreInput, "force">,
+  input: Omit<NodePutBackInput, "force">,
   at: string,
 ): Effect.fn.Return<PlannedWrite, DomainError> {
   const graph = IndexedNodes.over(stored);
-  const { restored, written } = yield* syncDomain(() =>
-    planNodeRestore(graph, { ...input, parent: input.parent ?? undefined }, at),
+  const { putBack, written } = yield* syncDomain(() =>
+    planNodePutBack(graph, { ...input, parent: input.parent ?? undefined }, at),
   );
-  return { upserts: written.flatMap((id) => graph.get(id) ?? []), deletes: [], restored };
+  return { upserts: written.flatMap((id) => graph.get(id) ?? []), deletes: [], putBack };
 });
 
-export const nodeRestoreEffect = Effect.fn("node.restore")(function* (
-  input: NodeRestoreInput,
-): Effect.fn.Return<z.infer<typeof nodeRestoreDef.outputSchema>, DomainError, KbCtx | KbStore> {
+export const nodePutBackEffect = Effect.fn("node.putBack")(function* (
+  input: NodePutBackInput,
+): Effect.fn.Return<z.infer<typeof nodePutBackDef.outputSchema>, DomainError, KbCtx | KbStore> {
   const ctx = yield* KbCtx;
   const at = yield* currentIso;
   const planned = yield* persistPlannedEffect(
     ctx,
-    (stored) => planRestore(stored, input, at),
+    (stored) => planPutBack(stored, input, at),
     forcedBy(input),
   );
-  return { ids: (planned?.restored ?? []).map((node) => node.id) };
+  return { ids: (planned?.putBack ?? []).map((node) => node.id) };
 });

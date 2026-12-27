@@ -2596,7 +2596,7 @@ reads the target back. It keeps the copy only when it holds what the source
 held and the source is still in that state.
 
 Putting a backup back is a commit on the live store, but of a state a store
-held, so it is not judged as a new write is (`PersistOptions.restores`):
+held, so it is not judged as a new write is (`PersistOptions.putsBack`):
 only the sibling ranks are settled, as by every commit. `storeContract` holds
 every backend to all of it, over any set of nodes at all: any state a store
 holds can be copied, backed up and restored.
@@ -6173,7 +6173,7 @@ answers `{canvasId, items, edges, reported}`.
 | `node.batch`                                                                 | write | node writes and field definitions in one transaction ([Batches of writes](#batches-of-writes--nodebatch)) |
 | `node.update`                                                                | write | edit text / set-unset props / move                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `node.delete`                                                                | write | delete a node, its descendants with it unless `descendants: "reparent"` (`kb rm`)                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `node.restore`                                                               | write | put a deleted node back as the store held it, with what was under it ([Putting a node back](#putting-a-node-back--noderestore))                                                                                                                                                                                                                                                                                                                                                             |
+| `node.putBack`                                                               | write | put a deleted node back as the store held it, with what was under it ([Putting a node back](#putting-a-node-back--nodeputback))                                                                                                                                                                                                                                                                                                                                                             |
 | `node.get`                                                                   | read  | pull subtree to depth N                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `field.define` / `tag.define`                                                | write | mint field/tag nodes (sugar over node.add)                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `graph.query`                                                                | read  | raw datalog → JSON rows                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -6220,9 +6220,9 @@ and then writes it, an undo step's, a command's that worked on the text for
 a while. What a call finds and replaces as it commits is not said here but
 in its `seen` ([Action registry](#action-registry) → What a call saw).
 
-### Putting a node back — `node.restore`
+### Putting a node back — `node.putBack`
 
-`node.restore` takes a delete back. It takes `{nodes, parent, position?,
+`node.putBack` takes a delete back. It takes `{nodes, parent, position?,
 force?}`: the node, then every node that was under it, each whole, as the
 store held it, and the place the node goes to. They come back as they were:
 their values, their dates, their ranks where those still fit, and the keys
@@ -6240,7 +6240,7 @@ parent is there, and locks, the system-write rule and the commit guards hold.
 So a node that holds a value under someone else's lock comes back only inside
 the holder's own call, or once the holding extension is switched off. A value
 another call of the same batch adds is a new one, and is judged as one
-(`txIntegrityError`'s `restored`).
+(`txIntegrityError`'s `putBack`).
 
 kb keeps the ids a transaction deleted and not what they held, so it takes
 its caller's word for it. The action declares no `targets`, so a script
@@ -6250,7 +6250,7 @@ cannot call it (Sandbox → Grants).
 
 `node.batch` takes `{calls, ids?, force?}`, where each call has an
 `{action, input}` naming `node.add`, `node.update`, `node.delete`,
-`node.restore`, `field.define` or `tag.define`. It commits the calls in one
+`node.putBack`, `field.define` or `tag.define`. It commits the calls in one
 transaction. The outline uses it to tag, move or delete a multi-row selection
 (DESIGN-UI.md → Outline editor, "A selection is a range of rows"). An agent
 can use it to retag query results, and a script can call it through

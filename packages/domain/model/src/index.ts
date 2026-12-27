@@ -206,7 +206,7 @@ export type { RankSlot, SiblingGroups, Slots } from "./order.ts";
 export {
   placedRank,
   planNodeAdd,
-  planNodeRestore,
+  planNodePutBack,
   projectPropEdits,
   type NodeAddPlanInput,
   type PropEdits,

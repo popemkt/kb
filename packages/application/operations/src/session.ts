@@ -128,11 +128,11 @@ export interface PersistOptions {
   /**
    * What the transaction puts back as a store held it: `state`, the whole
    * of one (a backup), or the nodes of a delete it takes back
-   * (`node.restore`). It was the store's then, so it is not judged as a new
+   * (`node.putBack`). It was the store's then, so it is not judged as a new
    * write is: a state neither for its values nor for its shape, a node not
    * for the values it held.
    */
-  readonly restores?: "state" | readonly KbNode[];
+  readonly putsBack?: "state" | readonly KbNode[];
 }
 
 /**
@@ -242,11 +242,11 @@ function callRecord(invocation: ActionInvocation | undefined): Omit<TxRecord, "a
 function graphRefusal(
   ctx: KbContext<NodeIndex>,
   tx: StoreTx,
-  { expected, restores }: PersistOptions,
+  { expected, putsBack }: PersistOptions,
 ): DomainError | null {
   const moved = staleCommitError(expected, seen.get(ctx) ?? null);
   if (moved !== null) return moved;
-  const broken = restores === "state" ? null : txIntegrityError(ctx.index.stored, tx, restores);
+  const broken = putsBack === "state" ? null : txIntegrityError(ctx.index.stored, tx, putsBack);
   return broken === null
     ? null
     : domainError("invalid_input", `invalid graph transaction: ${broken}`);
@@ -358,7 +358,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
 export interface PlannedWrite {
   readonly upserts: readonly KbNode[];
   readonly deletes: readonly NodeId[];
-  readonly restored?: readonly KbNode[];
+  readonly putBack?: readonly KbNode[];
 }
 
 /**
@@ -414,13 +414,13 @@ export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
         const { message, ...where } = other;
         return yield* domainError("conflict", message, where);
       }
-      const restores = write.restored ?? options.restores;
+      const putsBack = write.putBack ?? options.putsBack;
       return yield* Effect.result(
         Effect.as(
           persistAttempt(ctx, tx, {
             ...options,
             expected,
-            ...(restores === undefined ? {} : { restores }),
+            ...(putsBack === undefined ? {} : { putsBack }),
           }),
           write,
         ),

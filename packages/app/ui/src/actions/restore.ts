@@ -133,7 +133,7 @@ function placeKeys(graph: NodeGraph, other: NodeGraph): (id: string) => string {
  * Build inverse invocations from two graph states; actions remain the one
  * writer. Each says only what differs, a node's text, its props or its place,
  * so what someone else has changed of it since stays; a node that went is put
- * back whole, with what went from under it (`node.restore`). What the commit
+ * back whole, with what went from under it (`node.putBack`). What the commit
  * derived for itself, a seed choice, is not the gesture's to take back, so it
  * stays.
  */
@@ -186,7 +186,7 @@ export function restoreInvocations(from: WireNode[], to: WireNode[]): HistoryAct
         nodes.push(child);
       }
     }
-    actions.push(placedAmong({ id: "node.restore", input: { nodes, ...place } }, among));
+    actions.push(placedAmong({ id: "node.putBack", input: { nodes, ...place } }, among));
   }
   const placeInFrom = placeKeys(fromGraph, toGraph);
   const placeInTo = placeKeys(toGraph, fromGraph);

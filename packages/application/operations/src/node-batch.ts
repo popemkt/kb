@@ -36,7 +36,7 @@ import {
   tagDefineDef,
   tagDefinitionInput,
 } from "./actions.ts";
-import { nodeRestoreDef, planRestore } from "./node-restore.ts";
+import { nodePutBackDef, planPutBack } from "./node-put-back.ts";
 import { persistPlannedEffect, type PlannedWrite } from "./session.ts";
 
 /**
@@ -60,8 +60,8 @@ const BatchCallSchema = z.discriminatedUnion("action", [
     input: nodeDeleteDef.inputSchema.omit({ force: true }),
   }),
   z.object({
-    action: z.literal("node.restore"),
-    input: nodeRestoreDef.inputSchema.omit({ force: true }),
+    action: z.literal("node.putBack"),
+    input: nodePutBackDef.inputSchema.omit({ force: true }),
   }),
   z.object({
     action: z.literal("field.define"),
@@ -83,7 +83,7 @@ export const nodeBatchDef = {
   id: "node.batch",
   title: "Batch node writes",
   description:
-    "Run node.add, node.update, node.delete, node.restore, field.define and tag.define calls " +
+    "Run node.add, node.update, node.delete, node.putBack, field.define and tag.define calls " +
     "as one transaction: each call " +
     "is {action, input} with that action's own input (less force); each is planned over " +
     "what the calls before it wrote, so a later call sees an earlier one. A node.add names " +
@@ -96,7 +96,7 @@ export const nodeBatchDef = {
     nodeAddDef.id,
     nodeUpdateDef.id,
     nodeDeleteDef.id,
-    nodeRestoreDef.id,
+    nodePutBackDef.id,
     fieldDefineDef.id,
     tagDefineDef.id,
   ],
@@ -158,11 +158,11 @@ const planCall = Effect.fn("node.batch.call")(function* (
     // A node already gone is deleted already: nothing to write, as `node.delete`.
     return { id: call.input.id, write: planNodeDelete(stored, call.input, at) };
   }
-  if (call.action === "node.restore") {
+  if (call.action === "node.putBack") {
     const [top] = call.input.nodes;
     return {
-      id: present(top, "a restore names a node").id,
-      write: yield* planRestore(stored, call.input, at),
+      id: present(top, "putting back names a node").id,
+      write: yield* planPutBack(stored, call.input, at),
     };
   }
   const input = yield* addInputOf(stored, call);
@@ -198,7 +198,7 @@ const planNodeBatch = Effect.fn("node.batch.plan")(function* (
   const working = StoreState.of(stored.values());
   const ids: NodeId[] = [];
   const touched = new Set<NodeId>();
-  const restored: KbNode[] = [];
+  const putBack: KbNode[] = [];
   for (const [index, call] of input.calls.entries()) {
     const { id, write } = yield* planCall(working, call, at, input.ids?.[index]).pipe(
       Effect.mapError(atCall(index)),
@@ -206,12 +206,12 @@ const planNodeBatch = Effect.fn("node.batch.plan")(function* (
     ids.push(id);
     for (const node of write.upserts) touched.add(node.id);
     for (const gone of write.deletes) touched.add(gone);
-    if (write.restored !== undefined) restored.push(...write.restored);
+    if (write.putBack !== undefined) putBack.push(...write.putBack);
     working.apply({ upserts: [...write.upserts], deletes: [...write.deletes] });
   }
   const upserts = [...touched].flatMap((id) => working.get(id) ?? []);
   const deletes = [...touched].filter((id) => !working.has(id) && stored.has(id));
-  return { ids, upserts, deletes, restored };
+  return { ids, upserts, deletes, putBack };
 });
 
 /**
