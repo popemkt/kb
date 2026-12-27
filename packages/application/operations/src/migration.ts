@@ -38,6 +38,7 @@ import {
   diffTx,
   domainError,
   extensionNodeId,
+  judgedWrite,
   lockTxRefusal,
   migrationRecordId,
   migrationStateId,
@@ -252,14 +253,15 @@ const planOf = Effect.fn("migration.planOf")(function* (
   const holderId = extensionNodeId(migration.owner);
   const holds = (h: NodeId) => h === holderId;
   const ownerOf = ownerOfFrom((yield* KbCtx).index);
-  const control = lockControlTxRefusal({ upserts: changed, deletes }, graph.nodeOf, ownerOf, holds);
+  const write = judgedWrite({ upserts: changed, deletes });
+  const control = lockControlTxRefusal(write, graph.nodeOf, ownerOf, holds);
   if (control !== null) {
     return yield* domainError("forbidden", control.message, {
       ...control.details,
       migration: id,
     });
   }
-  const locked = lockTxRefusal({ upserts: changed, deletes }, graph.nodeOf, holds);
+  const locked = lockTxRefusal(write, graph.nodeOf, holds);
   if (locked !== null) {
     return yield* domainError("forbidden", writeRefusalMessage(locked), {
       ...locked,

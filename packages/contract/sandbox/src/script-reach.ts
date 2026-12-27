@@ -21,7 +21,7 @@ import {
   type RunningCall,
 } from "@kb/contracts";
 import { isVocabulary } from "./vocabulary.ts";
-import type { KbNode, NodeId, StoreTx } from "@kb/model";
+import { removedBy, type KbNode, type NodeId, type StoreTx } from "@kb/model";
 import { CodeGrant, callTargets, grantRefusal, readsWholeGraph, subjectReach } from "./grant.ts";
 
 const decodeGrant = Schema.decodeUnknownOption(CodeGrant);
@@ -175,7 +175,7 @@ function parentsAfter(
  * call is no script's (DESIGN.md → Sandbox → Grants). Every write passes the
  * commit, whichever action planned it, so the reach of a script's writes is
  * decided there, by what the transaction does rather than what the call's
- * input names: each node it deletes, and each it writes as it was and as it
+ * input names: each node it removes, and each it writes as it was and as it
  * will be, is the subject or under it, and so is each node a written node
  * comes to point at (`KbIndex.referencesOf`), unless it is of the
  * vocabulary every node is written in (`isVocabulary`: a tag, a field, an
@@ -201,7 +201,7 @@ export function scriptWriteRefusal(
     details: { subject, outside: ids },
   });
   const touched = beyond(was, [
-    ...tx.deletes,
+    ...removedBy(tx),
     ...tx.upserts.flatMap((node) => (before(node.id) === undefined ? [] : [node.id])),
   ]);
   if (touched !== null) return refuse("writes", touched);

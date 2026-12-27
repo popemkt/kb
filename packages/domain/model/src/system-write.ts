@@ -42,6 +42,7 @@ import { SYSTEM_IDS, isExtensionNodeId, isSysPrefixed, type KbNode, type NodeId 
 import { changedFields } from "./tx.ts";
 import { keepsOrder } from "./kept-order.ts";
 import { refValuesOf, typeRefsOf, type NodeLike } from "./node-like.ts";
+import type { JudgedWrite } from "./trash.ts";
 import type { SystemRefusal } from "./write-refusal.ts";
 
 /**
@@ -178,19 +179,19 @@ export function systemWriteRefusal(
 }
 
 /**
- * Why committing `tx` over the graph `nodeOf` reads is not a person's to make
- * without force, or null when it is: the deletion of a system node, or an
- * upsert {@link systemWriteRefusal} refuses. A deletion is asked first: the
- * transaction that deletes a seeded node also takes it from its parent's
- * list, and the node deleted is what the write is about.
+ * Why committing `write` over the graph `nodeOf` reads is not a person's to
+ * make without force, or null when it is: the removal of a system node, or an
+ * upsert {@link systemWriteRefusal} refuses. A removal is asked first: the
+ * transaction that removes a seeded node also takes it from its parent's
+ * list, and the node removed is what the write is about.
  */
 export function systemTxRefusal(
-  tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] },
+  { upserts, removes }: JudgedWrite,
   nodeOf: (id: NodeId) => KbNode | undefined,
 ): SystemRefusal | null {
-  const deleted = tx.deletes.find((id) => isSysPrefixed(id));
-  if (deleted !== undefined) return { rule: "delete", id: deleted };
-  for (const next of tx.upserts) {
+  const removed = removes.find((id) => isSysPrefixed(id));
+  if (removed !== undefined) return { rule: "delete", id: removed };
+  for (const next of upserts) {
     const refusal = systemWriteRefusal(nodeOf(next.id), next, nodeOf);
     if (refusal !== null) return refusal;
   }

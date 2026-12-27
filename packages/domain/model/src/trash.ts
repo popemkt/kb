@@ -7,9 +7,10 @@
  */
 import { walkUp } from "./forest.ts";
 import { parseDay } from "./local-date.ts";
-import { SYSTEM_IDS, type NodeId } from "./model.ts";
+import { SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
 import { refValuesOf, strValueOf, type NodeLike } from "./node-like.ts";
 import type { StoredGraph } from "./store-state.ts";
+import type { StoreTx } from "./tx.ts";
 
 /**
  * The root `id` is in Trash by: the child of `sys.trash` it is, or is under.
@@ -67,4 +68,20 @@ export function trashProvenanceOf(
   if (at === null || parseDay(at) === null) return undefined;
   const [from = null] = refValuesOf(root, SYSTEM_IDS.trashFromField);
   return { at, from, rank: strValueOf(root, SYSTEM_IDS.trashRankField) };
+}
+
+/** Every node `tx` takes from the person: what a rule about a removal is asked of. */
+export function removedBy(tx: StoreTx): readonly NodeId[] {
+  return tx.deletes;
+}
+
+/** A write as the rules about it judge it: the nodes it writes, and those it removes ({@link removedBy}). */
+export interface JudgedWrite {
+  readonly upserts: readonly KbNode[];
+  readonly removes: readonly NodeId[];
+}
+
+/** `tx` as the rules about it judge it. */
+export function judgedWrite(tx: StoreTx): JudgedWrite {
+  return { upserts: tx.upserts, removes: removedBy(tx) };
 }

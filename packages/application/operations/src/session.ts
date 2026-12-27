@@ -4,6 +4,7 @@ import { Clock, Effect, Random, Result } from "effect";
 import {
   currentIso,
   extensionNameOf,
+  judgedWrite,
   lockTxRefusal,
   SYSTEM_IDS,
   type DomainError,
@@ -275,7 +276,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   const { systemWrites = "checked" } = options;
   if (systemWrites !== "system") {
     const holds = holdsFor(call);
-    const controlRefused = lockControlRefusal(tx, ctx.index, call, holds);
+    const controlRefused = lockControlRefusal(judgedWrite(tx), ctx.index, call, holds);
     if (controlRefused !== null) {
       return yield* domainError("forbidden", controlRefused.message, {
         ...controlRefused.details,
@@ -285,7 +286,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
     const refused =
       systemWrites === "checked"
         ? personWriteRefusal(tx, ctx.index, holds)
-        : lockTxRefusal(tx, (id) => ctx.index.getNode(id), holds);
+        : lockTxRefusal(judgedWrite(tx), (id) => ctx.index.getNode(id), holds);
     if (refused !== null) {
       return yield* domainError("forbidden", writeRefusalMessage(refused), {
         ...refused,

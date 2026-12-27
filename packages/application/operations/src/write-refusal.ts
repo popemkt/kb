@@ -13,6 +13,7 @@ import {
   changedFields,
   extensionNameOf,
   isSysPrefixed,
+  judgedWrite,
   lockHolderLabel,
   lockOf,
   locksOn,
@@ -21,6 +22,7 @@ import {
   systemTxRefusal,
   writeRefusalMessage,
   type HoldsLock,
+  type JudgedWrite,
   type KbNode,
   type NodeId,
   type StoreTx,
@@ -198,29 +200,29 @@ function lockTargetRefusal(
 /**
  * Protect lock controls and attachment targets from automated writers
  * (extensions, reactions, and migrations — even under `force`):
- * - Toggling `sys.f.extension.enabled` (or deleting an extension node) releases
+ * - Toggling `sys.f.extension.enabled` (or removing an extension node) releases
  *   that family's locks and must be a direct surface call.
- * - Deleting or altering another holder's lock node (`sys.tag.lock`) is refused.
+ * - Removing or altering another holder's lock node (`sys.tag.lock`) is refused.
  * - Attaching `sys.f.locks.tagged` / `sys.f.locks.values` is allowed only on
  *   nodes owned by the lock's holder; `sys.f.locks` cannot target a system node
  *   owned by another family or a node already locked by another holder.
  */
 export function lockControlTxRefusal(
-  tx: StoreTx,
+  { upserts, removes }: JudgedWrite,
   nodeOf: NodeReader,
   ownerOf: OwnerReader,
   holds: HoldsLock,
 ): ControlRefusal | null {
-  for (const id of tx.deletes) {
+  for (const id of removes) {
     if (extensionNameOf(id) !== undefined) return switchControlRefusal(id, nodeOf);
     const lockRefused = lockNodeControlRefusal(id, nodeOf, holds);
     if (lockRefused !== null) return lockRefused;
   }
 
-  const upsertsById = new Map(tx.upserts.map((node) => [node.id, node] as const));
+  const upsertsById = new Map(upserts.map((node) => [node.id, node] as const));
   const afterNodeOf: NodeReader = (id) => upsertsById.get(id) ?? nodeOf(id);
 
-  for (const next of tx.upserts) {
+  for (const next of upserts) {
     const before = nodeOf(next.id);
     if (extensionNameOf(next.id) !== undefined) {
       const touched =
@@ -244,13 +246,13 @@ export function lockControlTxRefusal(
 
 /** Commit-time wrapper around {@link lockControlTxRefusal} for automated `CurrentCall` callers. */
 export function lockControlRefusal(
-  tx: StoreTx,
+  write: JudgedWrite,
   index: NodeIndex,
   call: RunningCall | null,
   holds: HoldsLock,
 ): ControlRefusal | null {
   if (!isAutomatedLockCaller(call)) return null;
-  return lockControlTxRefusal(tx, (id) => index.getNode(id), ownerOfFrom(index), holds);
+  return lockControlTxRefusal(write, (id) => index.getNode(id), ownerOfFrom(index), holds);
 }
 
 /**
@@ -277,9 +279,10 @@ export function personWriteRefusal(
   holds: HoldsLock = () => false,
 ): WriteRefusal | null {
   const nodeOf = (id: string) => index.getNode(id);
+  const write = judgedWrite(tx);
   return (
-    lockTxRefusal(tx, nodeOf, holds) ??
+    lockTxRefusal(write, nodeOf, holds) ??
     virtualWriteRefusal(tx, index) ??
-    systemTxRefusal(tx, nodeOf)
+    systemTxRefusal(write, nodeOf)
   );
 }
