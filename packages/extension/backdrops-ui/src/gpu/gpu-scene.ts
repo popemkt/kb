@@ -18,6 +18,9 @@
  *   write, keystrokes gently, merged and throttled) or `reactions.stir` (the
  *   same without typing's share) in its frame. A scene is mounted once for
  *   its head: its clock (`clock`) only moves forward.
+ * - **Whether it moves.** It stands still by the rule of every backdrop
+ *   (`standsStill`), which the stage asks once it knows who draws it; the
+ *   scene is built as the stage says, its still's seed with it.
  * - **Its cost.** The frame meter (`meterFrames`, `@kb/ui-sdk`) over the GPU's own
  *   time where the backend reports it (`gpuMs`), against the budget its
  *   contribution declares (`Backdrop.budget`), else over the frame
@@ -33,7 +36,7 @@ import { knobValue, type KnobValues } from "@kb/model";
 import type { BackdropDirection } from "@kb/appearance";
 import type { SceneHandle, ScenePalette } from "@kb/scene";
 import { mountScene, type SceneStage, type StageOptions, type TslNode } from "@kb/scene-gpu";
-import { meterFrames, type PointerSource } from "@kb/appearance-kit";
+import { meterFrames, standsStill, type PointerSource } from "@kb/appearance-kit";
 import type { BackdropBudget, Timing } from "@kb/ui-sdk";
 import { sceneClock } from "../scene/clock";
 import { startReactions, type PageEventKind, type Reactions } from "../scene/reactions";
@@ -55,10 +58,13 @@ export interface GpuLook {
 }
 
 export interface GpuBackdropInit extends GpuLook {
+  /** Whether reduced motion is asked for; its build is told whether its stage stands still. */
   readonly reducedMotion: boolean;
   readonly timing: Timing;
-  /** This mount's seed; a still (reduced motion) is always the same curated one. */
+  /** This mount's seed (`backdropSeed`); its build is told the still's where its stage stands still. */
   readonly seed: number;
+  /** The seed of its still. */
+  readonly stillSeed: number;
   readonly pointer: PointerSource;
   /** Where the head's content lies across the frame as it mounts. */
   readonly content: ContentBox;
@@ -145,6 +151,11 @@ export interface BackdropParts {
    */
   readonly layout: (layout: BackdropLayout) => Anchor | null;
   readonly setLook: (look: GpuLook) => void;
+  /**
+   * Something happened on the page, which the frame reads (`Reactions.noticed`). A scene whose still
+   * shows it asks the stage for that frame; one that shows it only as it moves leaves this out.
+   */
+  readonly noticed?: () => void;
   /** Release what the stage's scene traversal does not reach. */
   readonly dispose: () => void;
   /** What it needs before its first frame is shown (`SceneParts.ready`). */
@@ -209,13 +220,16 @@ export async function mountBackdrop(
       palette: init.palette,
       timing: init.timing,
       reducedMotion: init.reducedMotion,
+      still: standsStill,
       toneMapping: "shoulder",
       // GAP [[01M5STYVFCKQ7TZ8XBSGSRHRH9]] an opaque frame feathered to the flat ground, no alpha mode
       feather: options.feather ?? FRAME_FEATHER,
       gpuTiming: true,
     },
     (on) => {
-      const backdrop = build(on, init);
+      const still = on.reduced();
+      const seed = still ? init.stillSeed : init.seed;
+      const backdrop = build(on, { ...init, reducedMotion: still, seed });
       // Its first frame is already the page's look.
       backdrop.setLook(init);
       const canvas = on.renderer.domElement;
@@ -276,21 +290,14 @@ export async function mountBackdrop(
   return {
     ...handle,
     setLook,
-    write: () => {
-      reactions.write();
-      stage.invalidate();
-    },
-    navigate: () => {
-      reactions.navigate();
-      stage.invalidate();
-    },
+    // What passes shows in the frames a moving scene goes on drawing; a still has none to show it in,
+    // but for what its scene holds in one (`noticed`).
+    write: reactions.write,
+    navigate: reactions.navigate,
+    setEditing: reactions.setEditing,
     notice: (kind) => {
       reactions.notice(kind);
-      stage.invalidate();
-    },
-    setEditing: (next) => {
-      reactions.setEditing(next);
-      stage.invalidate();
+      backdrop.noticed?.();
     },
     setContent: (next) => {
       content = next;

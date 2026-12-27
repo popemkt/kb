@@ -8618,8 +8618,9 @@ where the page opens: a page half answers through `provideLanding`
 (`kb-ext-sdk/page`), its manifest claims `ui.landing` in `replaces`, and
 election picks the one answer, by the role node's `sys.f.provider` and
 otherwise the claims' priority, so two families never both move the page.
-It is asked only while the page stands at `/` with nothing in its URL: a
-link or an address names its place, and that place wins. The shell draws
+It is asked only for a page that has stood at `/` since its load began,
+with nothing in its URL: a link, an address or a press while the page loads
+names its place, and that place wins. The shell draws
 no workspace until the answer settles, so a page that lands elsewhere never
 paints the root on the way. The answer is the page's, not the server's: it
 is the page kernel's election, in the page's own day, so no bootstrap

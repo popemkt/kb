@@ -16,12 +16,12 @@ import {
   CaptureTargetService,
   capturePlace,
   getPath,
-  land,
   LandingService,
   navigate,
   setToastSink,
   syncUiPlugins,
   type Landing,
+  watchLanding,
 } from "@kb/ui-sdk";
 import { installDomGlobals } from "@kb/ui-test-kit";
 import { syncPagePlugins } from "@/test-support/page-plugins";
@@ -95,7 +95,7 @@ describe("ui.landing's one deadline", () => {
         };
       syncPagePlugins([days(stall("days")), landingOf(runnerUp, stall("runner-up"))]);
       let settled = false;
-      const landing = land().finally(() => {
+      const landing = watchLanding()().finally(() => {
         settled = true;
       });
       await vi.advanceTimersByTimeAsync(3_900);
@@ -126,7 +126,7 @@ describe("ui.landing's one deadline", () => {
           return new Promise<string>(() => undefined);
         }),
       ]);
-      const landing = land();
+      const landing = watchLanding()();
       await vi.advanceTimersByTimeAsync(1_000);
       navigate("/settings");
       await landing;
@@ -134,7 +134,7 @@ describe("ui.landing's one deadline", () => {
       await vi.advanceTimersByTimeAsync(3_100);
       // Faulted, it is not asked by the next page that opens at the root.
       window.history.replaceState({}, "", "/");
-      await land();
+      await watchLanding()();
       expect(asked).toBe(1);
       expect(vi.getTimerCount()).toBe(0);
     } finally {

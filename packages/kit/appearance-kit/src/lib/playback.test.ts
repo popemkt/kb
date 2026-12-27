@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REST_AFTER_MS, stirPage } from "./page-rest.ts";
-import { holdAmbient, watchPlayback, type PlaybackWatch } from "./playback.ts";
+import { holdAmbient, standsStill, watchPlayback, type PlaybackWatch } from "./playback.ts";
 
 /** An IntersectionObserver the test drives by hand. */
 class FakeObserver {
@@ -44,12 +44,13 @@ class FakeSizes {
 
 const watches: PlaybackWatch[] = [];
 /** A watch on an element of its own, and every answer it has told. */
-function watched(reducedMotion?: boolean) {
+function watched(reducedMotion?: boolean, software?: () => boolean) {
   const heard: boolean[] = [];
   const watch = watchPlayback(
     document.createElement("div"),
     (playing) => heard.push(playing),
     reducedMotion,
+    software,
   );
   watches.push(watch);
   return { heard, watch };
@@ -90,6 +91,21 @@ describe("watchPlayback", () => {
     FakeObserver.current?.show(true);
     vi.advanceTimersByTime(REST_AFTER_MS);
     document.body.dispatchEvent(new Event("pointermove", { bubbles: true }));
+    expect(watch.playing()).toBe(false);
+    expect(heard).toEqual([false]);
+  });
+
+  it("never plays what the processor draws, from when that is known", () => {
+    let software = false;
+    const { heard, watch } = watched(false, () => software);
+    expect(watch.playing()).toBe(true);
+    software = true;
+    expect(watch.playing()).toBe(false);
+    FakeObserver.current?.show(true);
+    vi.advanceTimersByTime(REST_AFTER_MS);
+    window.dispatchEvent(new Event("pointermove"));
+    tab(true);
+    tab(false);
     expect(watch.playing()).toBe(false);
     expect(heard).toEqual([false]);
   });
@@ -204,6 +220,17 @@ describe("watchPlayback", () => {
     vi.advanceTimersByTime(REST_AFTER_MS);
     const second = watched();
     expect([first.watch.playing(), second.watch.playing()]).toEqual([true, true]);
+  });
+});
+
+describe("standsStill", () => {
+  it.each([
+    [false, false, false],
+    [true, false, true],
+    [false, true, true],
+    [true, true, true],
+  ])("reduced motion %s, drawn in software %s: %s", (reducedMotion, software, still) => {
+    expect(standsStill(reducedMotion, software)).toBe(still);
   });
 });
 

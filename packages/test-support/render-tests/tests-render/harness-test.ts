@@ -101,6 +101,11 @@ export interface GpuFacts {
   /** Chromium handed out a WebGPU adapter on this machine. */
   readonly webgpu: boolean;
   /**
+   * That adapter is a graphics card's, by its own word. Without one the
+   * processor draws the page, as on GitHub's Linux runners.
+   */
+  readonly card: boolean;
+  /**
    * The backend the scene kit must report here, spelled the way the UI
    * reports it (`SceneBackend` in `ui/src/scene/backend.ts`, which a
    * test-support package cannot import). With an adapter it is WebGPU, so a
@@ -192,13 +197,13 @@ export const test = base.extend<
     // (127.0.0.1) is one, about:blank is not.
     const probe = await context.newPage();
     await probe.goto(`${harness.url}/api/graph`);
-    const webgpu = await probe.evaluate(async () => {
+    const { webgpu, card } = await probe.evaluate(async () => {
       // Typed as always present; a browser without WebGPU has no `gpu` at all.
-      const gpu = (navigator as { gpu?: GPU }).gpu;
-      return gpu !== undefined && (await gpu.requestAdapter()) !== null;
+      const adapter = (await (navigator as { gpu?: GPU }).gpu?.requestAdapter()) ?? null;
+      return { webgpu: adapter !== null, card: adapter?.info.isFallbackAdapter === false };
     });
     await probe.close();
-    await provide({ webgpu, backend: webgpu ? "WebGPU" : "WebGL2" });
+    await provide({ webgpu, card, backend: webgpu ? "WebGPU" : "WebGL2" });
   },
 });
 

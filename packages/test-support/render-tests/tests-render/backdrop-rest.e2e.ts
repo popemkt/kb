@@ -6,6 +6,10 @@
 // move of the pointer or change of the page, the same canvas. A picture a
 // sheet moves rests the same way, and so does the shown theme's ground. The
 // page's clock is Playwright's, so no test waits 30 seconds.
+//
+// A backdrop drawn on a GPU context moves where a graphics card draws it and
+// stands still where the processor does (Drawn by the processor, there); which
+// of the two this machine has is its own word (`gpu.card`).
 import { SYSTEM_IDS } from "@kb/model";
 import { backdropOptionId, designSystemOptionId } from "@kb/appearance";
 import type { APIRequestContext, Page } from "playwright/test";
@@ -109,6 +113,41 @@ test("a backdrop rests 30 s after the page was last touched, and goes on at a mo
     ),
   ).toBe(true);
 });
+
+/** A backdrop of each way one comes to a GPU context: the runtime's, the GPU host's and a mount of its own. */
+const ON_A_GPU = [
+  ["backdrops.unicorn", "yorha.theme"],
+  ["backdrops.lens", "yorha.theme"],
+  ["yorha.arena", "yorha.theme"],
+] as const;
+
+for (const [backdrop, system] of ON_A_GPU) {
+  test(`${backdrop} moves where a graphics card draws it, and stands still where the processor does`, async ({
+    page,
+    request,
+    gpu,
+  }) => {
+    await choose(request, backdrop, system);
+    await page.clock.install();
+    await page.addInitScript(countFrames);
+    await page.goto("/");
+    // A shader compiled on the processor takes longer than expect's 5 s.
+    await expect(
+      page.locator(`[data-backdrop="${backdrop}"] [data-scene-state="ready"]`),
+    ).toBeAttached({ timeout: 30_000 });
+    // The page's own arrival asks for a few frames; what a backdrop asks for goes on.
+    await framesASecond(page);
+    /** Whether it moves: a loop asks for every frame, and a still for none. */
+    const moves = async () => {
+      const asked = await framesASecond(page);
+      expect(asked === 0 || asked > 20, `${asked} frames asked for in a second`).toBe(true);
+      return asked > 0;
+    };
+    expect(await moves()).toBe(gpu.card);
+    await page.mouse.move(600, 500);
+    expect(await moves()).toBe(gpu.card);
+  });
+}
 
 /** The backdrops a sheet moves, each on the theme it belongs to. */
 const SHEETS = [
