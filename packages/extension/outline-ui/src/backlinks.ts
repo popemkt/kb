@@ -3,12 +3,14 @@ import {
   extractMentions,
   fieldsInOrder,
   isSysPrefixed,
+  type RefState,
   relationInverseOf,
   type KbNode,
   SYSTEM_IDS,
 } from "@kb/model";
 import {
   refNameIn,
+  refStateIn,
   type EdnRunner,
   type NodeIndex,
   queryBacklinks,
@@ -25,10 +27,18 @@ import { crumbsTo, type Crumb } from "./crumbs";
  * side: the field's inverse label when it names one ("influenced by"),
  * else "as" and the field's name ("as rule").
  */
-interface BacklinkRelation {
+export interface BacklinkRelation {
   readonly field: string;
-  readonly label: string;
+  /** What stands before the name: "as " before a field's, nothing before an inverse label. */
+  readonly lead: string;
+  /** The inverse label, or the field's name. */
+  readonly name: string;
+  /** Whether the field is there (`RefName`): a referrer's value outlives a field deleted since. */
+  readonly state: RefState;
 }
+
+/** A relation in words. */
+export const relationWords = ({ lead, name }: BacklinkRelation): string => `${lead}${name}`;
 
 export interface BacklinkRow {
   readonly id: string;
@@ -134,7 +144,7 @@ export function backlinkRows(
 
 /**
  * The relations `referrer` holds through `fields`, in the order its fields
- * are listed in (`fieldsInOrder`), each labelled as {@link BacklinkRelation}
+ * are listed in (`fieldsInOrder`), each worded as {@link BacklinkRelation}
  * says. A system field (a tag, a view) is scaffolding, not a relation a
  * person named.
  */
@@ -146,6 +156,10 @@ function relationsThrough(
   return fieldsInOrder(referrer, (id) => schema.get(id)).flatMap((field) => {
     if (isSysPrefixed(field) || !fields.has(field)) return [];
     const inverse = relationInverseOf(schema.get(field));
-    return [{ field, label: inverse ?? `as ${refNameIn(schema, field)}` }];
+    const named =
+      inverse === null
+        ? { lead: "as ", name: refNameIn(schema, field) }
+        : { lead: "", name: inverse };
+    return [{ field, ...named, state: refStateIn(schema, field) }];
   });
 }

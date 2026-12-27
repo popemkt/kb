@@ -113,6 +113,12 @@ const NODES: readonly WireNode[] = [
   wire("o.doing", "Doing"),
   field("f.note", "Note", "text"),
   wire("text", `Ask [[${GONE}|Ghost]] and [[${GONE}]]`),
+  wire("t.templated", "templated", {
+    ...tagged(SYSTEM_IDS.tag),
+    [SYSTEM_IDS.fieldsField]: [ref(GONE_FIELD), ref("f.owner")],
+  }),
+  wire("related", "Related"),
+  wire("relates", "Relates", { [GONE_FIELD]: [ref("related")] }),
   wire("words", "Read [[Reading list]] and [[Page|its page]]"),
   wire("reference", "", { [SYSTEM_IDS.refTargetField]: [ref(GONE_NODE)] }),
   wire("titled", "", { ...tagged("t.meeting"), "f.owner": [ref(GONE_NODE)] }),
@@ -146,6 +152,13 @@ const NODES: readonly WireNode[] = [
       ),
     ],
   }),
+  wire("walk", "Walk", {
+    [SYSTEM_IDS.queryField]: [
+      str(
+        `[:find ?id :where [?n :node/id ?id] [?a :node/id "${GONE_NODE}"] (reach ?a :f/${GONE_FIELD} ?n)]`,
+      ),
+    ],
+  }),
   wire("canvas", "Canvas", {
     ...tagged("sys.tag.canvas"),
     "sys.f.canvas": [str(JSON.stringify(CANVAS))],
@@ -171,6 +184,8 @@ const pane = (path: string) => <PaneFrame path={path} />;
 interface Surface {
   readonly name: string;
   readonly draw: () => ReactElement;
+  /** What is pressed first, where the surface rests closed. */
+  readonly press?: string;
   /** What each mark on it says, in order: the name and what is heard after it, or the word. */
   readonly says: readonly string[];
 }
@@ -203,6 +218,18 @@ const SURFACES: readonly Surface[] = [
     says: [BARE, BARE, BARE],
   },
   { name: "a query's conditions", draw: () => pane("/node/query"), says: [BARE, BARE] },
+  {
+    name: "a query's walk: the node it starts at and the field it follows",
+    draw: () => pane("/node/walk"),
+    says: [BARE, BARE],
+  },
+  { name: "a tag's own fields", draw: () => pane("/node/t.templated"), says: [BARE] },
+  {
+    name: "a page's References: the field one points here through",
+    draw: () => pane("/node/related"),
+    press: ".references-section h2 button",
+    says: [BARE, BARE],
+  },
   { name: "a canvas's card", draw: () => pane("/canvas/canvas"), says: [BARE] },
   {
     name: "an ontology: what it includes and extends, its warnings, what it leaves out",
@@ -279,11 +306,17 @@ describe("a reference to a deleted node", () => {
     return found;
   }
 
-  it.each(SURFACES)("$name", async ({ draw, says }) => {
+  it.each(SURFACES)("$name", async ({ draw, press, says }) => {
     // A query's page draws its conditions while its builder is open.
-    useOutlineStore.getState().setQueryBuilder("query", { open: true, tab: "conditions" });
+    for (const query of ["query", "walk"])
+      useOutlineStore.getState().setQueryBuilder(query, { open: true, tab: "conditions" });
     await act(async () => root.render(draw()));
     const marks = () => [...container.querySelectorAll("[data-ref-state]")];
+    if (press !== undefined) {
+      const button = () => container.querySelector<HTMLElement>(press);
+      await until(() => button() !== null);
+      await act(async () => button()?.click());
+    }
     await until(() => marks().length >= says.length);
 
     expect(marks().map((mark) => mark.textContent)).toEqual(says);

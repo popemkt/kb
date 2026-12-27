@@ -435,7 +435,13 @@ function NodeSlots({
           chosen={viaId(row.via)}
           pickLabel="Pick what to walk"
           onPick={(id) => set(withVia(line, viaOf(id)))}
-        />
+        >
+          {row.via.t === "field" ? (
+            <>
+              via <Named read={read} id={row.via.field} />
+            </>
+          ) : undefined}
+        </ChoiceSlot>
       )}
       {(row.kind === "under" || row.kind === "above") && row.maxHops !== undefined && (
         <span className="text-meta text-faint-foreground">

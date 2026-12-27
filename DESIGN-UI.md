@@ -2322,9 +2322,10 @@ out: a value, a tag or a pin that is there is drawn.
   `refName`'s, or `mentionReading`'s for one written in text (DESIGN.md → Display text).
 - **The look is one function**, `refStateLook` (`lib/ref-state.ts`). The
   inline tree draws a pill with it, and every surface that draws a name
-  itself does so through `RefName`: a value, a tag's chip, a field's label, a
-  table or board heading, a pinned row, a query's slots, a view's filter, a
-  chart's heading, an ontology's chips, a graph's legend. It sets
+  itself does so through `RefName`: a value, a tag's chip, a field's label (on
+  a node and among a tag's own fields), a table or board heading, a pinned
+  row, a query's slots, a view's filter, the field a References heading names,
+  a chart's heading, an ontology's chips, a graph's legend. It sets
   `data-ref-state`, which `tokens.css` styles.
 - **It is heard as well as seen.** After a last known name a screen reader
   is given ", deleted" as text (`.sr-only`, left out of a copy), and the
@@ -2334,8 +2335,8 @@ out: a value, a tag or a pin that is there is drawn.
 - **It opens nothing.** A pill is no link, in its ink or its element (a
   `span`, never an `a`), so a click on it is a click on the text around it. A chip does not navigate; it is
   still taken off the node. A chip or a bullet takes no colour from a tag
-  that is gone, which the workspace's palette does not hold (`tagColorOf`). A pinned row opens the Pinned list, where the pin can be
-  removed.
+  that is gone, which the workspace's palette does not hold (`tagColorOf`).
+  A pinned row opens the Pinned list, where the pin can be removed.
 - **Painted surfaces say it with their own strike.** A canvas card stores no
   name, so it reads "deleted": `barePaint` (`@kb/canvas`) gives its words,
   their ink and the state, and the 2D stage, the 3D texture and the SVG
@@ -2344,8 +2345,9 @@ out: a value, a tag or a pin that is there is drawn.
   tag, a node is grouped by its first tag that is there, and by a deleted one
   only when it has no other.
 
-`packages/app/ui/src/gone-reference.contract.test.tsx` holds every surface to
-this with one check, and the canvas look contract holds the three painters.
+`packages/app/ui/src/gone-reference.contract.test.tsx` holds each of these to
+this with one check. A surface that joins them joins it by a row of its own.
+The canvas look contract holds the three painters.
 
 ### Lists in steps
 

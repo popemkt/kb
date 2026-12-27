@@ -105,7 +105,7 @@ describe("a field row's glyph", () => {
   it("is the way a tag's field template opens a field", () => {
     const html = renderToStaticMarkup(
       createElement(TagFieldsConfigView, {
-        template: [{ id: "f_owner", name: "owner" }],
+        template: [{ id: "f_owner", name: "owner", state: "live" }],
         suggestions: [],
         shipped: new Set<string>(),
         onAdd: () => undefined,
