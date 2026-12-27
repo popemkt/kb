@@ -887,6 +887,10 @@ undone paste; and the CLI output tests against section 7.1 word for word.
   `refs.ts`, `palette-index.ts` and the tag and field pickers
   (`outline-ui/src/outline-steps.tsx`, `query-builder/conditions.tsx`);
   `routines-host/src/graph.ts`, `ext-check`, `extension-impact.ts`.
+- What a picker offers first is counted over the shown nodes too (`refUses`,
+  `fieldUses` in `ui-sdk/src/lib/refs.ts`). Until then each root in Trash is a
+  use of the three fields that say where it was, so the field picker offers
+  them among the person's own.
 
 - What a surface says of a node in Trash that it does show: `kb add` under a
   parent in Trash, `kb get`, `kb query` and `graph_query` (sections 2.5, 7.1 and
@@ -894,7 +898,8 @@ undone paste; and the CLI output tests against section 7.1 word for word.
 
 *Useful alone:* what is in Trash stops turning up in results.
 *Red without it:* one test per surface with a trashed node, its child and its
-tag: rows, a count, a backlink, a search with a limit, a picker, a trashed gap
+tag: rows, a count, a backlink, a search with a limit, a picker, the fields it
+offers first, a trashed gap
 in `docs/rules.md`, a duplicate field name; a query about Trash that answers;
 the store benchmark within its budget.
 

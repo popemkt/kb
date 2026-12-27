@@ -176,7 +176,7 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // protocol.
 const RECORDED = {
   protocol: 16,
-  fingerprint: "c953d5d20554892d518085c5ad60d184321216eef4d585c99decaea2de6a4ad0",
+  fingerprint: "a6f9af8cb568d925f9ad45136d8bd90d938628a0b2db82e53a2a950b153cb18c",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

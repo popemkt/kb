@@ -1074,6 +1074,17 @@ const aRestoreGoesWhereItCan = Effect.fn("trashContract.restore")(function* (wor
     deletes: [],
   });
   expect(yield* restored(world, id("unsaid"))).toMatchObject({ parent: null, how: "placed" });
+  // What it was under is under it now: they come out together.
+  const inside = yield* planted(world, "inside");
+  yield* act("node.update", { id: inside.id("row"), parent: trash });
+  yield* act("node.update", { id: inside.id("list"), parent: inside.id("row") });
+  expect(yield* restored(world, inside.id("row"))).toEqual({
+    id: inside.id("row"),
+    parent: null,
+    how: "placed",
+  });
+  expect(world.parentOf(inside.id("list"))).toBe(inside.id("row"));
+  expect(world.parentOf(inside.id("row"))).toBeNull();
   // Once each is out, nothing it said of its place is left.
   for (const name of ["row", "under", "held", "unsaid"])
     expect([name, saidOf(world.nodeOf(id(name)))]).toEqual([name, NOTHING]);

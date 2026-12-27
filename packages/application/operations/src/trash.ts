@@ -44,11 +44,11 @@ export const nodeRestoreDef = {
   description:
     "Take a node out of Trash (the node sys.trash; node.update with that parent puts one in), " +
     "with everything under it. It goes back under the node it was under, at its old place there " +
-    "(how: back). When that node is gone, or nothing says where it was, it goes where a new node " +
-    "with no parent goes (placed), and the answer's parent says where. When that node is itself " +
-    "in Trash the call is refused: restore that one first, or say where in to. A node inside one " +
-    "that is in Trash comes out alone only with to. node.delete does not go through Trash, so " +
-    "what it deleted cannot be restored here.",
+    "(how: back). When that node is gone, or is inside it now, or nothing says where it was, it " +
+    "goes where a new node with no parent goes (placed), and the answer's parent says where. When " +
+    "that node is itself in Trash the call is refused: restore that one first, or say where in " +
+    "to. A node inside one that is in Trash comes out alone only with to. node.delete does not go " +
+    "through Trash, so what it deleted cannot be restored here.",
   mode: { kind: "write" } as const,
   places: "to",
   inputSchema: z.object({
@@ -68,7 +68,7 @@ export const nodeRestoreDef = {
     how: z
       .enum(["back", "to", "placed"])
       .describe(
-        "back: where it was; to: where the call said; placed: where a new node goes, since where it was is gone or not known",
+        "back: where it was; to: where the call said; placed: where a new node goes, since where it was is gone, is inside it now, or is not known",
       ),
     restored: RestoredSchema,
   }),
