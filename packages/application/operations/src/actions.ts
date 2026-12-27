@@ -114,13 +114,11 @@ export const nodeUpdateDef = {
 export const nodeDeleteDef = {
   id: "node.delete",
   title: "Delete node",
-  description: "Delete a node and, by default, its descendants (reparent keeps them)",
+  description: "Delete a node, with everything under it",
   mode: { kind: "write" } as const,
   targets: ["id"],
   inputSchema: z.object({
     id: z.string(),
-    /** Parent deletion is never implicitly shallow; cascade is the default. */
-    descendants: z.enum(["cascade", "reparent"]).optional(),
     /** Bypass sys.* write-guard (browse yes / break no). */
     force: z.boolean().optional(),
   }),
@@ -334,19 +332,16 @@ function detachFromParents(stored: StoredGraph, childId: NodeId, at: string): Kb
   });
 }
 
-function collectSubtreeIds(stored: StoredGraph, rootId: NodeId): NodeId[] {
-  const result: NodeId[] = [];
-  const seen = new Set<NodeId>();
-  const stack = [rootId];
-  while (stack.length > 0) {
-    const id = stack.pop();
-    if (id === undefined) break;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    result.push(id);
-    stack.push(...(stored.get(id)?.children ?? []));
+/** The id of `node`, then those of everything under it. */
+function subtreeIds(stored: StoredGraph, node: KbNode): NodeId[] {
+  const ids = new Set([node.id]);
+  const open = [...node.children];
+  for (let id = open.pop(); id !== undefined; id = open.pop()) {
+    if (ids.has(id)) continue;
+    ids.add(id);
+    open.push(...(stored.get(id)?.children ?? []));
   }
-  return result;
+  return [...ids];
 }
 
 function insertChild(parent: KbNode, childId: NodeId, at: string, position?: number): KbNode {
@@ -477,18 +472,19 @@ export interface PlannedNodeWrite {
 }
 
 /**
- * What one `node.delete` writes over `stored`, stated once for the action and
- * a batch of it (`node.batch`): the node gone, with its subtree unless
- * `descendants: "reparent"`, and detached from every parent.
+ * What taking `node` out of `stored` writes, stated once for every action
+ * that does (`node.delete`, a batch of it, and the node a `node.merge` takes
+ * in): it goes with everything under it, and every parent lets go of it. It
+ * is given as it stands when it goes, since a merge has given its children
+ * away by then; without one there is nothing to write.
  */
-export function planNodeDelete(
+export function planRemoval(
   stored: StoredGraph,
-  input: z.infer<typeof nodeDeleteDef.inputSchema>,
+  node: KbNode | undefined,
   at: string,
 ): PlannedNodeWrite {
-  const deletes =
-    input.descendants === "reparent" ? [input.id] : collectSubtreeIds(stored, input.id);
-  return { upserts: detachFromParents(stored, input.id, at), deletes };
+  if (node === undefined) return { upserts: [], deletes: [] };
+  return { upserts: detachFromParents(stored, node.id, at), deletes: subtreeIds(stored, node) };
 }
 
 export const nodeDeleteEffect = Effect.fn("node.delete")(function* (
@@ -498,7 +494,7 @@ export const nodeDeleteEffect = Effect.fn("node.delete")(function* (
   const at = yield* currentIso;
   yield* persistPlannedEffect(
     ctx,
-    (stored) => Effect.succeed(planNodeDelete(stored, input, at)),
+    (stored) => Effect.succeed(planRemoval(stored, nodeById(ctx, input.id), at)),
     forcedBy(input),
   );
   return { id: input.id, deleted: true };
@@ -623,8 +619,9 @@ export const nodeMergeEffect = Effect.fn("node.merge")(function* (
           );
         }
         const source = yield* syncDomain(() => requireNode(ctx, input.id));
-        const parents = detachFromParents(stored, input.id, at);
-        const detachedTarget = parents.find((node) => node.id === input.into);
+        // Its children go to the other, so it is removed without them.
+        const removal = planRemoval(stored, { ...source, children: [] }, at);
+        const detachedTarget = removal.upserts.find((node) => node.id === input.into);
         const target = yield* syncDomain(() =>
           cloneNode(detachedTarget ?? requireNode(ctx, input.into)),
         );
@@ -646,8 +643,8 @@ export const nodeMergeEffect = Effect.fn("node.merge")(function* (
         target.updatedAt = at;
         return {
           node: target,
-          upserts: [...parents.filter((n) => n.id !== target.id), target, ...moved],
-          deletes: [input.id],
+          upserts: [...removal.upserts.filter((n) => n.id !== target.id), target, ...moved],
+          deletes: removal.deletes,
         };
       }),
     forcedBy(input),

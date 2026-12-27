@@ -204,7 +204,7 @@ export function planProposeView(proposal: ViewProposal, id: string): PlannedMuta
   });
 }
 export const planDelete = (id: string): PlannedMutation =>
-  plan({ id: "node.delete", input: { id, descendants: "cascade" } });
+  plan({ id: "node.delete", input: { id } });
 
 /** Delete a line whose text was a gesture's draft: undone, it comes back empty. */
 export const planConsumeDraft = (id: string): PlannedMutation => ({

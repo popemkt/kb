@@ -31,8 +31,8 @@ import {
   nodeDeleteDef,
   nodeUpdateDef,
   planMissingFields,
-  planNodeDelete,
   planNodeUpdate,
+  planRemoval,
   tagDefineDef,
   tagDefinitionInput,
 } from "./actions.ts";
@@ -155,8 +155,8 @@ const planCall = Effect.fn("node.batch.call")(function* (
     return { id: call.input.id, write };
   }
   if (call.action === "node.delete") {
-    // A node already gone is deleted already: nothing to write, as `node.delete`.
-    return { id: call.input.id, write: planNodeDelete(stored, call.input, at) };
+    const { id } = call.input;
+    return { id, write: planRemoval(stored, stored.get(id), at) };
   }
   if (call.action === "node.putBack") {
     const [top] = call.input.nodes;

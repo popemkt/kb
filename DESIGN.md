@@ -6172,7 +6172,7 @@ answers `{canvasId, items, edges, reported}`.
 | `node.export`                                                                | read  | write nodes, and what is under them, as text in an outline format (`kb export`; [Outline formats](#outline-formats--one-tree-one-codec-each)) |
 | `node.batch`                                                                 | write | node writes and field definitions in one transaction ([Batches of writes](#batches-of-writes--nodebatch)) |
 | `node.update`                                                                | write | edit text / set-unset props / move                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `node.delete`                                                                | write | delete a node, its descendants with it unless `descendants: "reparent"` (`kb rm`)                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `node.delete`                                                                | write | delete a node, with everything under it (`kb rm`)                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `node.putBack`                                                               | write | put a deleted node back as the store held it, with what was under it ([Putting a node back](#putting-a-node-back--nodeputback))                                                                                                                                                                                                                                                                                                                                                             |
 | `node.get`                                                                   | read  | pull subtree to depth N                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `field.define` / `tag.define`                                                | write | mint field/tag nodes (sugar over node.add)                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -6202,10 +6202,15 @@ answers `{canvasId, items, edges, reported}`.
 | `sandbox.trusted`                                                            | read  | which of these code digests a person trusted on this machine ([Sandbox](#trust))                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 **Breaking change (roadmap step 5c), with no alias:** deleting is
-`node.delete`. `node.update` no longer takes `delete` or `descendants`, and
-its output always carries the node. Deleting is its own action because it is
+`node.delete`. `node.update` no longer takes `delete`, and its output always
+carries the node. Deleting is its own action because it is
 the write a caller most needs to name on its own: a guard matches an action
 by its id ([Action registry](#action-registry) → Interception).
+
+A node is deleted with everything under it, and every parent lets go of it.
+What should stay is moved out first. One planner says what that writes
+(`planRemoval`), for the action, for a call of it in a batch, and for the
+node a `node.merge` takes in, whose children have gone to the other by then.
 
 ### Conditional text edits
 

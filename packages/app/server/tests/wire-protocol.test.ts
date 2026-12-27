@@ -162,9 +162,11 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // and an earlier page asks for them: no new protocol.
 // Protocol 16: `node.restore` is `node.putBack`, with no alias. A page of
 // protocol 15 undoes a delete by the old id, which this server does not have.
+// `node.delete` no longer takes `descendants`: a page only ever sent the
+// default, which is all it does now.
 const RECORDED = {
   protocol: 16,
-  fingerprint: "92c5bf006d290286b0c947bd9ab7866ac80ff92e3c34e022729a7e731cf37e27",
+  fingerprint: "0ac22105459cb28dbb7191cca29197ca4563fa4930fde448b218502bfa213cb1",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

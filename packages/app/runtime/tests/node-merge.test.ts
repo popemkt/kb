@@ -52,6 +52,16 @@ test("takes the text and the children after the other's, and deletes the merged 
   expect(node("n.source")).toBeUndefined();
 });
 
+test("takes in a node of its own, which leaves its list, and keeps the order of the rest", async () => {
+  const { call, node } = await opened();
+  await call("node.add", { id: "n.last", text: "last", parent: "n.source" });
+  await call("node.add", { id: "n.a1", text: "a1", parent: "n.a" });
+  await call("node.merge", { id: "n.a", into: "n.source" });
+  expect(node("n.source")?.text).toBe(" sourcea");
+  expect(node("n.source")?.children).toEqual(["n.b", "n.last", "n.a1"]);
+  expect(node("n.a")).toBeUndefined();
+});
+
 test("is refused whole when the commit refuses any part of it", async () => {
   const { ctx, node } = await opened();
   // Merging a system node away deletes it, which is its owner's alone: the
