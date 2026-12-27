@@ -61,10 +61,9 @@ jobs:
         with:
           ref: ${{ needs.published.outputs.tag }}
           persist-credentials: false
+      # With the dependencies: the smoke test runs kb's startup contract.
       - name: Set up
         uses: ./.github/actions/setup
-        with:
-          install: false
 
       # packages.kb, as `nix run github:popemkt/kb` builds it.
       - name: Build flake checks
