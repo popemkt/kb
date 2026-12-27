@@ -17,7 +17,10 @@
  *   at θ± = β/2 · (1 ± √(1 + 4θE²/β²)), each flaring by its own
  *   magnification, with four-point glints, and an arc while it is aligned.
  * - **Dark** pages show it as light; **light** pages as a plate negative,
- *   the light absorbed out of the page's paper as silver.
+ *   split-toned (`plateOf`): thin gas a breath of the filaments' warmth,
+ *   denser gas the rim's own hue, the hot cores ink. The star is the plate's
+ *   clearest place, a pearl in a dark ring, with the bent light's density
+ *   gathered round it; the plate thins under the head's text (`textScrim`).
  */
 import {
   Fn,
@@ -29,7 +32,6 @@ import {
   max,
   min,
   mix,
-  normalize,
   pow,
   screenSize,
   screenUV,
@@ -45,6 +47,7 @@ import { Color, Vector2, Vector4 } from "three/webgpu";
 import type { TslNode } from "@kb/scene-gpu";
 import { colorUniform } from "@kb/scene-gpu";
 import type { Grounds } from "../gpu/gpu-scene";
+import type { textScrim } from "../gpu/text-scrim";
 import { blackbody, fbm, fbm4, hash, hash2, ridged } from "../gpu/noise";
 
 type F = TslNode<"float">;
@@ -158,6 +161,30 @@ function glint(d: V2, s: number): V3 {
     .add(vec3(1, 0.8, 0.6).mul(halo.mul(0.6)));
 }
 
+/** The plate's ink, where its silver is densest: a blue black, and how deep a tone its mid densities take of the rim's hue. */
+const PLATE_INK = vec3(0.028, 0.034, 0.1);
+const PLATE_MID = vec3(0.4, 0.42, 0.52);
+/** The amber a lens's edge fringes into, and the pearl's own shade. */
+const FRINGE = vec3(1.0, 0.62, 0.3);
+const PEARL_SHADE = vec3(0.6, 0.67, 0.86);
+
+/** A dye's hue at full lightness. */
+const hueOf = (c: V3): V3 => c.div(max(max(c.x, c.y), c.z).add(1e-3));
+
+/**
+ * What a density (0 clear, 1 opaque) of silver leaves of the paper, split
+ * toned: thin, warm; then the gas's own hue; then ink.
+ */
+const plateOf = (u: LensUniforms, dense: F): V3 => {
+  const thin = mix(vec3(1, 1, 1), hueOf(u.filament), 0.6);
+  const body = mix(vec3(1, 1, 1), hueOf(u.rim), 0.72).mul(PLATE_MID);
+  return mix(
+    mix(mix(vec3(1, 1, 1), thin, smoothstep(0, 0.2, dense)), body, smoothstep(0.1, 0.62, dense)),
+    PLATE_INK,
+    smoothstep(0.52, 1, dense),
+  );
+};
+
 /**
  * The frame, for `scene.backgroundNode`: the lensed nebula (`nebula`, the
  * offscreen picture), the stars, the supernova, the shadow and the ring,
@@ -167,6 +194,7 @@ function glint(d: V2, s: number): V3 {
 export function lensFrame(
   u: LensUniforms,
   nebula: (uv: V2) => TslNode<"vec4">,
+  scrim: ReturnType<typeof textScrim>,
   { ground, page, paint }: Grounds,
 ): V3 {
   return Fn(() => {
@@ -220,23 +248,28 @@ export function lensFrame(
       .mul(float(1).sub(umbra))
       .add(vec3(1, 0.85, 0.7).mul(2.2).add(u.core.mul(0.4)).mul(ring.mul(u.mass)))
       .add(u.core.mul(halo.mul(float(1).sub(umbra)).mul(0.05).mul(u.mass)));
-    // Light: a plate negative, the light absorbed out of the paper as silver.
+    // Light: a plate negative. The gas and the stars are its silver, dense where they are bright;
+    // the light the star bends piles up about it, darkest at the photon ring, clear at its heart.
     const luma = dot(light, vec3(0.3, 0.55, 0.15));
-    const ink = mix(vec3(0.1, 0.1, 0.15), u.rim.mul(0.25), 0.3);
-    const tint = mix(vec3(1, 1, 1), normalize(light.add(1e-3)).mul(1.7), 0.25);
-    const absorbed = vec3(1, 1, 1).sub(ink).mul(tint);
-    const plate = page
-      .mul(
-        exp(
-          absorbed.mul(
-            float(1)
-              .sub(exp(luma.mul(-3.2)))
-              .mul(-1.9),
-          ),
-        ),
-      )
-      .mul(float(1).sub(ring.mul(0.75).mul(u.mass)));
-    const negative = paint(mix(plate, page.mul(1.04), umbra));
+    const quiet = scrim.under(vec2(screenUV.x, float(1).sub(screenUV.y))).mul(0.22);
+    const rest = float(1).sub(quiet);
+    const gathered = halo.mul(0.34).mul(u.mass);
+    const dense = float(1)
+      .sub(exp(luma.mul(-9).sub(gathered)))
+      .mul(rest)
+      .toVar();
+    const inked = exp(r.sub(tE.mul(0.5)).div(tE.mul(0.06).add(0.001)).pow(2).negate()).mul(
+      u.mass.min(1),
+    );
+    const fringe = exp(r.sub(tE.mul(0.62)).div(tE.mul(0.07).add(0.001)).pow(2).negate()).mul(0.75);
+    const plate = plateOf(u, dense)
+      .mul(mix(vec3(1, 1, 1), FRINGE, fringe))
+      .mul(mix(vec3(1, 1, 1), PLATE_INK, inked.mul(0.94)));
+    // The pearl: lit from the upper left, shaded round to its far rim.
+    const across = d.div(tE.mul(0.47).add(1e-4));
+    const shade = smoothstep(0.1, 1.5, length(across.sub(vec2(-0.45, 0.45))));
+    const pearl = mix(vec3(1, 1, 1), PEARL_SHADE, shade.mul(0.85));
+    const negative = paint(page.mul(mix(plate, pearl.mul(float(1).sub(inked.mul(0.8))), umbra)));
     return mix(negative, lit, u.dark);
   })();
 }
