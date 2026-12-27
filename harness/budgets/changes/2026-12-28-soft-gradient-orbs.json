@@ -1,0 +1,7 @@
+{
+  "reason": "Gradient Orbs adds Fluff, Squish and Rebound to the shared Studio controls. Their seed declarations add 132 bytes to the CLI. The controls and revised interaction hint add 140 bytes to initial page load. The deformation and shading stay in the lazy scene.",
+  "raise": {
+    "cli-closure": { "bytes": 132 },
+    "page-eager": { "bytes": 140 }
+  }
+}

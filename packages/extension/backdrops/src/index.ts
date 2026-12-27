@@ -12,6 +12,8 @@ export {
   GLIDING_PAINT_BACKDROP,
   GRADIENT_BACKDROP,
   GRADIENT_ORBS_BACKDROP,
+  GLASSHOUSE_BACKDROP,
+  RED_STRING_BACKDROP,
   ICHIRAKU_BACKDROP,
   LIGHT_TRAILS_BACKDROP,
   ASTRAL_BACKDROP,
@@ -26,6 +28,7 @@ export {
   backdropsExtension,
   backdropsPlugin,
 } from "./extension.ts";
+export { GLASSHOUSE } from "./knobs/glasshouse.ts";
 export { MOVING_KNOBS, SEED_KNOB, SPEED_KNOB } from "./knobs.ts";
 export { LENS_MASS_KNOB, LENS_HUE_KNOB, LENS_STARS_KNOB, LENS_KNOBS } from "./knobs/lens.ts";
 export {
@@ -36,15 +39,19 @@ export {
 } from "./knobs/toon-sea.ts";
 export { SILK_HUE_KNOB, SILK_IRIDESCENCE_KNOB, SILK_KNOBS } from "./knobs/silk.ts";
 export {
+  GEOMETRY_PARALLAX_KNOB,
+  GEOMETRY_SHARDS_KNOB,
   GEOMETRY_CRUMPLE_KNOB,
   GEOMETRY_GOLD_KNOB,
   GEOMETRY_SWEEP_KNOB,
+  GEOMETRY_DRIFT_KNOB,
   FLOATING_GEOMETRY_KNOBS,
 } from "./knobs/floating-geometry.ts";
 export {
   ORBS_HUE_KNOB,
   ORBS_SIZE_KNOB,
   ORBS_GLOW_KNOB,
+  ORBS_MOTION,
   GRADIENT_ORBS_KNOBS,
 } from "./knobs/gradient-orbs.ts";
 export {
@@ -91,3 +98,4 @@ export {
   ICHIRAKU_KNOBS,
 } from "./knobs/ichiraku.ts";
 export { BackdropStudioParams, BackdropStudioView } from "./view.ts";
+export { THREAD_KNOBS, KNOT_KNOBS, LOOM_KNOBS } from "./knobs/red-string.ts";

@@ -21,11 +21,13 @@ import {
 } from "@kb/appearance";
 import type { Plugin } from "@kb/plugin";
 import { MOVING_KNOBS } from "./knobs.ts";
+import { THREAD_KNOBS, KNOT_KNOBS, LOOM_KNOBS } from "./knobs/red-string.ts";
 import { BackdropStudioView } from "./view.ts";
 import { LENS_KNOBS } from "./knobs/lens.ts";
 import { TOON_SEA_KNOBS } from "./knobs/toon-sea.ts";
 import { SILK_KNOBS } from "./knobs/silk.ts";
 import { FLOATING_GEOMETRY_KNOBS } from "./knobs/floating-geometry.ts";
+import { GLASSHOUSE } from "./knobs/glasshouse.ts";
 import { GRADIENT_ORBS_KNOBS } from "./knobs/gradient-orbs.ts";
 import { WOLF_MEDALLION_KNOBS } from "./knobs/wolf-medallion.ts";
 import { LIGHT_TRAILS_KNOBS } from "./knobs/light-trails.ts";
@@ -102,11 +104,17 @@ export const SILK_BACKDROP: SeedBackdrop = {
   knobs: [...MOVING_KNOBS, ...SILK_KNOBS],
 };
 
-/** A web of low-poly glass facets on a deep navy field, gold light gathering where they meet. */
+/** Suspended glass octahedron and shards (DESIGN-UI.md → Floating geometry). */
 export const FLOATING_GEOMETRY_BACKDROP: SeedBackdrop = {
   id: "backdrops.floating-geometry",
   label: "Floating geometry",
   knobs: [...MOVING_KNOBS, ...FLOATING_GEOMETRY_KNOBS],
+};
+
+export const GLASSHOUSE_BACKDROP: SeedBackdrop = {
+  id: "backdrops.glasshouse",
+  label: "Glasshouse",
+  knobs: [...MOVING_KNOBS, ...Object.values(GLASSHOUSE)],
 };
 
 /** Two great orbs floating in front of a deep blue field, lit violet, pink and cream. */
@@ -175,6 +183,16 @@ export const ICHIRAKU_BACKDROP: SeedBackdrop = {
   knobs: [...MOVING_KNOBS, ...ICHIRAKU_KNOBS],
 };
 
+export const RED_STRING_BACKDROP: SeedBackdrop = {
+  id: "backdrops.red-string",
+  label: "Red String of Fate",
+  knobs: [...MOVING_KNOBS, ...Object.values(THREAD_KNOBS)],
+  variants: [
+    { id: "twilight", label: "Twilight Knot", knobs: Object.values(KNOT_KNOBS) },
+    { id: "loom", label: "Celestial Loom", knobs: Object.values(LOOM_KNOBS) },
+  ],
+};
+
 /** Every backdrop the family declares, in the order its options are listed. */
 const BACKDROPS: readonly SeedBackdrop[] = [
   UNICORN_BACKDROP,
@@ -188,6 +206,8 @@ const BACKDROPS: readonly SeedBackdrop[] = [
   SILK_BACKDROP,
   FLOATING_GEOMETRY_BACKDROP,
   GRADIENT_ORBS_BACKDROP,
+  GLASSHOUSE_BACKDROP,
+  RED_STRING_BACKDROP,
   WOLF_MEDALLION_BACKDROP,
   LIGHT_TRAILS_BACKDROP,
   ASTRAL_BACKDROP,

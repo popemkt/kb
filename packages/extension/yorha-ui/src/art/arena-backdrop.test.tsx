@@ -8,7 +8,7 @@ import { testBrowserHost, testHostPlugin } from "@kb/ui-test-kit";
 import type { ArenaScene } from "./arena-scene";
 
 /** The scene the host mounts, standing in for the GPU one: it counts what it is told. */
-const told = { mounts: 0, writes: 0, editing: [] as boolean[], disposed: 0 };
+const told = { mounts: 0, looks: 0, writes: 0, editing: [] as boolean[], disposed: 0 };
 vi.mock("./arena-scene", () => ({
   mountArena: (): Promise<ArenaScene> => {
     told.mounts += 1;
@@ -20,7 +20,9 @@ vi.mock("./arena-scene", () => ({
       dispose: () => {
         told.disposed += 1;
       },
-      setLook: () => undefined,
+      setLook: () => {
+        told.looks += 1;
+      },
       write: () => {
         told.writes += 1;
       },
@@ -42,9 +44,9 @@ afterAll(() => {
   syncUiPlugins([]);
 });
 
-function props(activity: PageActivity): BackdropProps {
+function props(activity: PageActivity, color = "red"): BackdropProps {
   return {
-    color: "red",
+    color,
     node: undefined,
     strength: "subtle",
     direction: "down",
@@ -66,7 +68,7 @@ async function settle(): Promise<void> {
 }
 
 afterEach(() => {
-  Object.assign(told, { mounts: 0, writes: 0, editing: [], disposed: 0 });
+  Object.assign(told, { mounts: 0, looks: 0, writes: 0, editing: [], disposed: 0 });
 });
 
 describe("the Arena's head", () => {
@@ -104,5 +106,30 @@ describe("the Arena's head", () => {
       root.unmount();
     });
     expect(told.disposed).toBe(1);
+  });
+
+  it("tells its scene a look only when it is another one than it was mounted with or last told", async () => {
+    const root = createRoot(document.createElement("div"));
+    const show = (color: string) =>
+      act(() => root.render(<ArenaBackdrop {...props(QUIET_ACTIVITY, color)} />));
+    show("red");
+    await settle();
+    expect(told.mounts).toBe(1);
+    expect(told.looks).toBe(0);
+    show("blue");
+    show("blue");
+    expect(told.looks).toBe(1);
+    show("red");
+    expect(told.looks).toBe(2);
+    act(() => root.unmount());
+
+    // A look that changed while the scene was on its way is told to it as it arrives.
+    const next = createRoot(document.createElement("div"));
+    act(() => next.render(<ArenaBackdrop {...props(QUIET_ACTIVITY)} />));
+    act(() => next.render(<ArenaBackdrop {...props(QUIET_ACTIVITY, "blue")} />));
+    await settle();
+    expect(told.mounts).toBe(2);
+    expect(told.looks).toBe(3);
+    act(() => next.unmount());
   });
 });

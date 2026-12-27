@@ -353,10 +353,10 @@ export {
 export {
   type Landing,
   LandingService,
-  land,
   landOnce,
   provideLanding,
   stayHome,
+  watchLanding,
 } from "./lib/landing";
 export {
   type DateTarget,

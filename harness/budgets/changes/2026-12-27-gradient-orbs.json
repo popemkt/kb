@@ -1,0 +1,8 @@
+{
+  "reason": "Gradient Orbs declares eight motion and interaction controls. The seed and the page share the knob definitions through one new export, ORBS_MOTION. The CLI measures 2,493,880 bytes and the initial page measures 1,931,820 bytes. The shader loads with the scene.",
+  "raise": {
+    "surface": { "@kb/backdrops": 1 },
+    "cli-closure": { "bytes": 569 },
+    "page-eager": { "bytes": 533 }
+  }
+}

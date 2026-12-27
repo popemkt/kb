@@ -10,7 +10,7 @@
  * another name and live in `@kb/scene-gpu`, which only a lazily loaded scene
  * imports, so a 3D host that mounts a scene does not carry three itself.
  */
-export type { SceneBackend } from "./backend";
+export { drawnInSoftware, type SceneBackend } from "./backend";
 export { attachScene, type SceneHandle } from "./host";
 export { readScenePalette, type ScenePalette } from "./palette";
 export { BLOOM_THRESHOLD, NUMBER_OPS, type Rgb, type ShadeOps } from "./shade-ops";
