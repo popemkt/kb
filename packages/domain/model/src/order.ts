@@ -1,3 +1,4 @@
+import { sameIds } from "./kept-order.ts";
 import { present } from "./present.ts";
 import type { KbNode, NodeId } from "./model.ts";
 import type { StoredGraph } from "./store-state.ts";
@@ -339,10 +340,8 @@ export function rankTx(base: StoredGraph, tx: StoreTx): StoreTx {
  */
 function groupsToSettle(next: TxOver): Set<NodeId | null> {
   const { base, written } = next;
-  const sameChildren = ({ id, children }: KbNode): boolean => {
-    const was = base.get(id)?.children;
-    return was?.length === children.length && was.every((child, i) => child === children[i]);
-  };
+  const sameChildren = ({ id, children }: KbNode): boolean =>
+    sameIds(base.get(id)?.children ?? [], children);
   // The roots are the one group a node joins without itself or its parent being written there.
   const rootsGrow = next.released().next().done !== true;
   const groups = new Set<NodeId | null>();

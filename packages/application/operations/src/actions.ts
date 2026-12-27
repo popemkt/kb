@@ -563,15 +563,15 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
         ? (stored.parentOf(input.id) ?? null)
         : undefined;
   if (placement === undefined) {
-    graph.put({ ...node, updatedAt: at });
-    written.push(node.id);
-  } else {
-    // A parent that is not stored is put, so the commit is what refuses it.
-    const parent = placement === null ? undefined : nodeOf(placement);
-    if (parent !== undefined && !graph.has(parent.id)) graph.put(parent);
-    const place = { parent: placement, position: input.position };
-    written.push(...(yield* syncDomain(() => planNodeMove(graph, node, place, at))));
+    // Nothing is placed, so nothing is asked of where the node stands: it is written as it is.
+    const edited = { ...node, updatedAt: at };
+    return { node: edited, upserts: [...upserts(written), edited], deletes: [] };
   }
+  // A parent that is not stored is put, so the commit is what refuses it.
+  const parent = placement === null ? undefined : nodeOf(placement);
+  if (parent !== undefined && !graph.has(parent.id)) graph.put(parent);
+  const place = { parent: placement, position: input.position };
+  written.push(...(yield* syncDomain(() => planNodeMove(graph, node, place, at))));
   return {
     node: present(graph.get(node.id), "an edited node is in the graph"),
     upserts: upserts(written),

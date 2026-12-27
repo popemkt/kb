@@ -1,4 +1,5 @@
 import { keepsForest, rootsReachAll } from "./forest.ts";
+import { sameIds } from "./kept-order.ts";
 import type { KbNode, NodeId } from "./model.ts";
 import { typeRefsOf } from "./node-like.ts";
 import { compareRootOrder, isWellRanked, type Slots } from "./order.ts";
@@ -252,8 +253,7 @@ export class StoreState {
   /** File `node`'s children under it, and let go of those `old`, its last version, had besides. */
   #adopt(places: Places, node: KbNode, old: KbNode | undefined): void {
     const were = old?.children ?? [];
-    if (were.length === node.children.length && were.every((id, i) => id === node.children[i]))
-      return;
+    if (sameIds(were, node.children)) return;
     places.ranked.delete(node.id);
     const kept = new Set(node.children);
     for (const child of were)

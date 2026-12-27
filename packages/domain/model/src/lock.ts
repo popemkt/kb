@@ -43,7 +43,7 @@ import {
   type KbNode,
   type NodeId,
 } from "./model.ts";
-import { keepsOrder } from "./kept-order.ts";
+import { keepsOrder, sameIds } from "./kept-order.ts";
 import { firstBool, firstRef, firstStr } from "./node-config.ts";
 import { refValuesOf, typeRefsOf, type NodeLike } from "./node-like.ts";
 import type { NodeOf } from "./system-write.ts";
@@ -249,10 +249,6 @@ function refusalFor(
     ...(field === undefined ? {} : { field }),
     ...(lock.edit === null ? {} : { edit: lock.edit }),
   };
-}
-
-function sameIds(a: readonly NodeId[], b: readonly NodeId[]): boolean {
-  return a.length === b.length && a.every((id, index) => b[index] === id);
 }
 
 function sameProps(

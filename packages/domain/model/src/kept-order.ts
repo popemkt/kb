@@ -8,13 +8,16 @@
  */
 import type { NodeId } from "./model.ts";
 
+/** Whether two lists hold the same ids in the same order. */
+export function sameIds(a: readonly NodeId[], b: readonly NodeId[]): boolean {
+  return a.length === b.length && a.every((id, at) => b[at] === id);
+}
+
 /** Whether `next` holds exactly the ids of `before` that `kept` picks, in the order `before` holds them. */
 export function keepsOrder(
   before: readonly NodeId[],
   next: readonly NodeId[],
   kept: (id: NodeId) => boolean,
 ): boolean {
-  const held = before.filter(kept);
-  const holds = next.filter(kept);
-  return held.length === holds.length && held.every((id, at) => holds[at] === id);
+  return sameIds(before.filter(kept), next.filter(kept));
 }

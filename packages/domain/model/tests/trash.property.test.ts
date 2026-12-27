@@ -289,14 +289,31 @@ test("a write elsewhere is given back as it is, whatever is in Trash", () => {
 
 test("a write elsewhere passes each node once, however many it names under one another", () => {
   const ids = Array.from({ length: 300 }, (_, at): NodeId => `n-deep-${at}`);
-  const chain = ids.map((id, at) => nodeOf(id, ids.slice(at + 1, at + 2)));
+  /** Each over the next and a leaf of its own, the leaf before it or after. */
+  const chain = (leafFirst: boolean) =>
+    ids.map((id, at) => {
+      const under = [...ids.slice(at + 1, at + 2), `${id}-leaf`];
+      return nodeOf(id, leafFirst ? under.toReversed() : under);
+    });
   const before = StoreState.of([
     nodeOf(SYSTEM_IDS.trash, ["n-old"]),
     nodeOf("n-old", []),
-    ...chain,
+    ...chain(false),
+    ...ids.map((id) => nodeOf(`${id}-leaf`, [])),
   ]);
   const steps = spyOn(before, "parentOf");
-  const tx: StoreTx = { upserts: chain.toReversed(), deletes: [] };
-  expect(removedBy(tx, before)).toBe(tx.deletes);
-  expect(steps.mock.calls.length).toBe(ids.length);
+  const reordered: StoreTx = { upserts: chain(true).toReversed(), deletes: [] };
+  expect(removedBy(reordered, before)).toBe(reordered.deletes);
+  // The deepest climbs to the top; the last one's list holds its leaf alone, and did not change.
+  expect(steps.mock.calls.length).toBe(ids.length - 1);
+
+  // One that changes no list moves nothing, and asks nothing of where a node stands.
+  steps.mockClear();
+  const edits: StoreTx = {
+    upserts: chain(false).map((node) => ({ ...node, text: "edited" })),
+    deletes: [],
+  };
+  expect(removedBy(edits, before)).toBe(edits.deletes);
+  expect(Effect.runSync(withProvenance(edits, before))).toBe(edits);
+  expect(steps).not.toHaveBeenCalled();
 });
