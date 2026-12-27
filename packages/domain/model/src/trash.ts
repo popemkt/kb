@@ -10,6 +10,7 @@
  */
 import { Effect } from "effect";
 import { walkUp } from "./forest.ts";
+import { sameIds } from "./kept-order.ts";
 import { formatDay, parseDay } from "./local-date.ts";
 import {
   currentLocalDate,
@@ -22,7 +23,7 @@ import { firstBool } from "./node-config.ts";
 import { refValuesOf, strValueOf, type NodeLike } from "./node-like.ts";
 import type { NodeGraph } from "./node-graph.ts";
 import { planNodeMove } from "./node-write.ts";
-import { positionOf } from "./order.ts";
+import { positionOf, type RankSlot } from "./order.ts";
 import { own } from "./own.ts";
 import { present } from "./present.ts";
 import type { StoredGraph } from "./store-state.ts";
@@ -106,6 +107,27 @@ function placeSaidBy(
   return { from, rank: strValueOf(root, SYSTEM_IDS.trashRankField) };
 }
 
+/**
+ * The places nodes in Trash hold in the group under `parent` (null: the top
+ * level): each node that says it was there, with the rank it had. One that went
+ * under another root holds its place still, as it may be a root again.
+ */
+export function placesIn(
+  nodes: { get(id: NodeId): Pick<NodeLike, "children" | "props"> | undefined },
+  parent: NodeId | null,
+): RankSlot[] {
+  return [...trashedIn(nodes).keys()].flatMap((id) => {
+    const said = trashProvenanceOf(nodes.get(id));
+    return said?.from === parent ? [{ id, order: said.rank ?? undefined }] : [];
+  });
+}
+
+/** `node`, in Trash, saying it held `rank`: where its place is once the group it left is ranked anew. */
+export const withPlaceRanked = (node: KbNode, rank: string): KbNode => ({
+  ...node,
+  props: { ...node.props, [SYSTEM_IDS.trashRankField]: [{ t: "str", v: rank }] },
+});
+
 /** `provenance` as the values a root holds, which {@link trashProvenanceOf} reads back. */
 export const provenanceProps = ({ at, from, rank }: TrashProvenance): KbNode["props"] => ({
   [SYSTEM_IDS.trashAtField]: [{ t: "str", v: at }],
@@ -145,14 +167,17 @@ const isElsewhere = (nodes: Placed, id: NodeId): boolean =>
   nodes.has(id) && id !== SYSTEM_IDS.trash && trashRootOf(nodes, id) === undefined;
 
 /**
- * Whether `tx` writes in Trash: it writes or deletes `sys.trash`, or a node
- * under it. No other write takes a node there or out of it: of the nodes it
- * writes above one that is there after it, the topmost was there before it,
- * or is `sys.trash`. It is asked first, so a write elsewhere costs one step for
- * each node it names and each above them, and nothing more.
+ * Whether `tx` moves nodes in Trash: it changes the list of `sys.trash`, or of
+ * a node under it, or deletes one. No other write takes a node there or out of
+ * it: of the lists it changes above one that is there after it, the topmost is
+ * that of a node that was there before it, or of `sys.trash`. It is asked first,
+ * so a write that changes no list costs nothing, and one elsewhere a step for
+ * each list it changes and each node above them.
  */
-function writesInTrash({ upserts, deletes }: StoreTx, before: Placed): boolean {
-  const named = [...deletes, ...upserts.map(({ id }) => id)];
+function movesInTrash({ upserts, deletes }: StoreTx, before: Placed): boolean {
+  const named = [...deletes];
+  for (const { id, children } of upserts)
+    if (!sameIds(before.get(id)?.children ?? [], children)) named.push(id);
   if (named.includes(SYSTEM_IDS.trash)) return true;
   if ((before.get(SYSTEM_IDS.trash)?.children.length ?? 0) === 0) return false;
   // What is above a node is the same for all under it, so no node is passed twice.
@@ -194,7 +219,7 @@ function crossed(written: Iterable<NodeId>, here: Placed, there: Placed): Readon
  * around one.
  */
 export function removedBy(tx: StoreTx, before: StoredGraph): readonly NodeId[] {
-  if (!writesInTrash(tx, before)) return tx.deletes;
+  if (!movesInTrash(tx, before)) return tx.deletes;
   const after = new TxOver(before, tx);
   return [...tx.deletes, ...crossed(after.written.keys(), after, before)];
 }
@@ -220,7 +245,7 @@ export function judgedWrite(tx: StoreTx, before: StoredGraph): JudgedWrite {
  * whose parent alone was written. A write elsewhere is given back as it is.
  */
 export const withProvenance = Effect.fnUntraced(function* (tx: StoreTx, before: StoredGraph) {
-  if (!writesInTrash(tx, before)) return tx;
+  if (!movesInTrash(tx, before)) return tx;
   const after = new TxOver(before, tx);
   const written = new Map(after.written);
   for (const id of crossed([...tx.deletes, ...written.keys()], before, after)) {

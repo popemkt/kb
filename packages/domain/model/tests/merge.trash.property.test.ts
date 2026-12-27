@@ -14,7 +14,7 @@ import { canonicalJson, canonicalJsonl } from "../src/canonical.ts";
 import { forestError } from "../src/forest.ts";
 import { mergeNodeSets, type MergeResult } from "../src/merge.ts";
 import { SYSTEM_IDS, type KbNode, type NodeId, type PropValue } from "../src/model.ts";
-import { rankTx } from "../src/order.ts";
+import { rankTx } from "../src/rank-tx.ts";
 import { present } from "../src/present.ts";
 import { StoreState } from "../src/store-state.ts";
 import { TRASH_FIELDS } from "../src/trash.ts";

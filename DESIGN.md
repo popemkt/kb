@@ -1439,8 +1439,8 @@ order is each root's `order` rank. Every node carries a rank all the same, kept
 consistent with its group's visible order, so that a node moving between the
 two kinds of group already has one that fits. The home of the mechanism is
 `@kb/model`'s `order.ts`, and every writer goes through it: the create and
-move operations, every store's commit, the merge, and — through the operations
-— the UI, which sends only a position.
+move operations, every store's commit (`rank-tx.ts`), the merge, and — through
+the operations — the UI, which sends only a position.
 
 - **A rank is a variable-length base-36 fraction.** `rankBetween(a, b)` is
   always strictly between its bounds, because a rank can always grow by a
@@ -1478,6 +1478,13 @@ current)` is the one derivation; it keeps a moved node's rank when it still
   which groups are well ranked, so a group is settled again only when the
   transaction moves a member or a rank in it, and an edit of a node's text
   settles nothing.
+- **A place kept in Trash is ranked with its group.** A node in Trash holds the
+  rank it had among its siblings ([What Trash is](#what-trash-is)), and that
+  says where it was only beside the ranks it was read among. So a re-spread
+  counts the place in and writes its rank anew with theirs. A group no commit
+  has ranked, from a hand edit or an older kb, gives a node that leaves it for
+  Trash no rank to hold: the commit that takes it away ranks its place with
+  the rest.
 - **A merge settles ranks like a commit.** `mergeNodeSets` ends with the same
   `rankTx`, so two branches that each appended a root from one read never
   merge into a tie ([Merge](#merge)).

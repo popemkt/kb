@@ -8,7 +8,7 @@
  * group (the roots in visible order) with and without an excluded member,
  * `resolveFieldIn` / `resolveTagIn`, and `siblingSlots` over its `values()`.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import fc from "fast-check";
 import { SYSTEM_IDS, type KbNode, type NodeId } from "../src/model.ts";
 import { IndexedNodes, type NodeGraph } from "../src/node-graph.ts";
@@ -378,6 +378,19 @@ describe("a plan graph over a store's state", () => {
     expect(state.typedNamed(SYSTEM_IDS.field, "a")).toEqual([parent]);
     expect(state.parentOf("c")).toBe("a");
     expect(listed(state.roots())).toEqual([parent]);
+  });
+
+  test("asks the state for no names until the plan asks for one", () => {
+    const tagged = { ...makeNode("e", "e", "tag", "h"), children: ["f"] };
+    const state = StoreState.of([parent, child, tagged, makeNode("f", "f", "field", "b")]);
+    const names = spyOn(state, "typedNamed");
+    const graph = IndexedNodes.over(state);
+    planNodeMove(graph, makeNode("f", "f", "field", "b"), { parent: "a" }, "t1");
+    graph.put({ ...tagged, text: "b", children: [] });
+    expect(names).not.toHaveBeenCalled();
+    expect(graph.typedNamed(SYSTEM_IDS.tag, "e")).toEqual([]);
+    expect(graph.typedNamed(SYSTEM_IDS.tag, "b").map(({ id }) => id)).toEqual(["e"]);
+    expect(graph.typedNamed(SYSTEM_IDS.field, "a").map(({ id }) => id)).toEqual(["a"]);
   });
 
   test("throws once the state moved, rather than answer half from before the move", () => {

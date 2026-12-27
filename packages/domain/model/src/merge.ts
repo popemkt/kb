@@ -12,7 +12,8 @@ import { canonicalJson } from "./canonical.ts";
 import { walkUp } from "./forest.ts";
 import { formatDay, type LocalDate } from "./local-date.ts";
 import type { KbNode, NodeId } from "./model.ts";
-import { compareRootOrder, rankTx } from "./order.ts";
+import { compareRootOrder } from "./order.ts";
+import { rankTx } from "./rank-tx.ts";
 import { StoreState } from "./store-state.ts";
 import {
   provenanceProps,

@@ -1,16 +1,22 @@
 /** What being in Trash means, and what a root there says of where it was (DESIGN.md → Removal). */
 import { describe, expect, test } from "bun:test";
+import { Effect } from "effect";
 import {
   IndexedNodes,
   isWeakField,
   outOfTrash,
+  planNodeMove,
   planReturn,
+  rankTx,
+  siblingSlots,
   SYSTEM_IDS,
   trashProvenanceOf,
   trashRootOf,
   trashedIn,
+  withProvenance,
   type KbNode,
 } from "@kb/model";
+import { applyTx } from "../src/tx.ts";
 import { StoreState } from "../src/store-state.ts";
 
 const node = (id: string, children: string[] = [], props: KbNode["props"] = {}): KbNode => ({
@@ -171,6 +177,49 @@ describe("the way out of Trash", () => {
     expect(nodes.parentOf("b")).toBeUndefined();
     expect(under(nodes, trash)).toEqual([]);
   });
+});
+
+/** `state` after a write, as a store commits it. */
+function commit(state: StoreState, upserts: KbNode[]): StoreState {
+  const written = Effect.runSync(withProvenance({ upserts, deletes: [] }, state));
+  return StoreState.of(applyTx([...state.values()], rankTx(state, written)).values());
+}
+
+describe("a place in a list no commit has ranked, as a hand edit or an older kb leaves one", () => {
+  const AT = "2026-12-28T00:00:00.000Z";
+  const names = ["a", "b", "c", "d", "e"];
+  const moved = (state: StoreState, plan: (nodes: IndexedNodes) => string[] | null): StoreState => {
+    const nodes = IndexedNodes.over(state);
+    const written = plan(nodes) ?? [];
+    return commit(
+      state,
+      written.flatMap((id) => nodes.get(id) ?? []),
+    );
+  };
+  const lists: Readonly<Record<string, (rows: KbNode[]) => KbNode[]>> = {
+    "under a node": (rows) => [node("list", names), ...rows],
+    "at the top level": (rows) => [{ ...node("list"), order: "0b" }, ...rows],
+  };
+  /** Rows with no rank, or some of them with one no commit could have given. */
+  const rowsOf: Readonly<Record<string, (id: string) => KbNode>> = {
+    "with no rank": (id) => node(id),
+    "with ranks of a hand's": (id) => (id < "d" ? { ...node(id), order: `${id}0` } : node(id)),
+  };
+  for (const [where, listed] of Object.entries(lists))
+    for (const [how, row] of Object.entries(rowsOf))
+      test(`${where}, ${how}, is kept: what goes to Trash comes back to it`, () => {
+        for (const gone of [["b"], ["a"], ["e"], ["b", "c"], ["d", "c", "b"], ["a", "e", "c"]]) {
+          let state = StoreState.of([{ ...node(trash), order: "0a" }, ...listed(names.map(row))]);
+          const parent = where === "under a node" ? "list" : null;
+          for (const id of gone)
+            state = moved(state, (nodes) =>
+              planNodeMove(nodes, nodes.get(id) ?? node(id), { parent: trash }, AT),
+            );
+          for (const id of gone) state = moved(state, (nodes) => planReturn(nodes, id, AT));
+          const now = siblingSlots(state.values(), parent).map(({ id }) => id);
+          expect([gone, now.filter((id) => names.includes(id))]).toEqual([gone, names]);
+        }
+      });
 });
 
 test("a field keeps what it names unless its node says otherwise", () => {

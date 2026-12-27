@@ -116,7 +116,7 @@ export class IndexedNodes implements NodeGraph {
   readonly #children = new Map<NodeId, NodeId[]>();
   /** Each written node joined with its children, as last read; dropped by any write to either half. */
   readonly #joined = new Map<NodeId, KbNode>();
-  /** The nodes of a type and text, for each pair a write moved. */
+  /** The nodes written here, by type and text: every one of {@link #shells}, and no other. */
   readonly #named = new Map<string, Set<NodeId>>();
   /** The parent of each node a write moved; null for a root. */
   readonly #parentOf = new Map<NodeId, NodeId | null>();
@@ -162,10 +162,9 @@ export class IndexedNodes implements NodeGraph {
 
   typedNamed(typeId: NodeId, text: string): KbNode[] {
     this.#mustHold();
-    const ids =
-      this.#named.get(nameKey(typeId, text)) ??
-      this.#base.typedNamed(typeId, text).map((node) => node.id);
-    return [...ids].flatMap((id) => this.get(id) ?? []);
+    const kept = this.#base.typedNamed(typeId, text).filter(({ id }) => !this.#shells.has(id));
+    const own = [...(this.#named.get(nameKey(typeId, text)) ?? [])];
+    return [...kept, ...own.flatMap((id) => this.get(id) ?? [])];
   }
 
   parentOf(id: NodeId): NodeId | undefined {
@@ -229,7 +228,6 @@ export class IndexedNodes implements NodeGraph {
       const parent = this.parentOf(node.id);
       if (parent !== undefined) this.#dangling.set(parent, this.#danglingIn(parent) - 1);
     } else {
-      for (const typeId of typeRefsOf(old)) this.#namesOf(typeId, old.text).delete(old.id);
       const kept = new Set(node.children);
       for (const child of old.children) {
         if (kept.has(child) || this.parentOf(child) !== node.id) continue;
@@ -238,11 +236,9 @@ export class IndexedNodes implements NodeGraph {
       }
     }
     const { children, ...shell } = node;
-    this.#shells.set(node.id, shell);
+    this.#hold(shell);
     this.#children.set(node.id, [...children]);
-    this.#joined.delete(node.id);
     this.#dangling.delete(node.id);
-    for (const typeId of typeRefsOf(node)) this.#namesOf(typeId, node.text).add(node.id);
     for (const child of children) this.#file(child, node.id);
     if (this.parentOf(node.id) === undefined) this.#root(node.id);
   }
@@ -257,8 +253,7 @@ export class IndexedNodes implements NodeGraph {
     if (position === undefined || position >= list.length) list.push(child);
     else list.splice(Math.max(0, position), 0, child);
     this.#children.set(parent, list);
-    this.#shells.set(parent, { ...shell, updatedAt: at });
-    this.#joined.delete(parent);
+    this.#hold({ ...shell, updatedAt: at });
     this.#dangling.set(parent, dangling);
     this.#file(child, parent);
   }
@@ -285,15 +280,20 @@ export class IndexedNodes implements NodeGraph {
     return count;
   }
 
-  /** The nodes of `typeId` named `text`, as this graph's own set to write. */
-  #namesOf(typeId: NodeId, text: string): Set<NodeId> {
-    const key = nameKey(typeId, text);
-    let own = this.#named.get(key);
-    if (own === undefined) {
-      own = new Set(this.#base.typedNamed(typeId, text).map((node) => node.id));
-      this.#named.set(key, own);
+  /** Hold `shell` as a node written here, under its names in place of those it was written with before. */
+  #hold(shell: Shell): void {
+    const { id } = shell;
+    const was = this.#shells.get(id);
+    if (was !== undefined)
+      for (const typeId of typeRefsOf(was)) this.#named.get(nameKey(typeId, was.text))?.delete(id);
+    for (const typeId of typeRefsOf(shell)) {
+      const key = nameKey(typeId, shell.text);
+      const named = this.#named.get(key);
+      if (named === undefined) this.#named.set(key, new Set([id]));
+      else named.add(id);
     }
-    return own;
+    this.#shells.set(id, shell);
+    this.#joined.delete(id);
   }
 
   #file(child: NodeId, parent: NodeId): void {
