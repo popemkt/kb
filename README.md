@@ -205,8 +205,8 @@ commit SHA cited in a record from before that date refers to
 ## Releasing
 
 `package.json`'s `version` is the one source of a stable version: `kb
---version` prints it, and every release is built, smoke-tested on Linux and
-macOS, attested and published by one reusable workflow,
+--version` prints it, and every release is built, smoke-tested on Linux (a
+stable one on macOS too), attested and published by one reusable workflow,
 `.github/workflows/publish.yml`. Release notes and [`CHANGELOG.md`](CHANGELOG.md)
 come from one generator, `bin/release-notes`, which groups the conventional
 commits since the previous stable tag by type, breaking changes first.
@@ -241,8 +241,9 @@ commit's committer time in UTC, for example `v0.3.1-nightly.20261021093015`.
 It runs when Validate completes green on a push to main, and publishes only a
 commit that no nightly already holds; merges that land close together are
 queued, and the newest is published. Earlier nightlies carry the date alone
-(`-nightly.20261018`) and sort below every stamped one of the same version. A nightly has the same bundle, smoke test and provenance as a
-stable release, and its notes list the changes since the previous nightly.
+(`-nightly.20261018`) and sort below every stamped one of the same version. A nightly has the same bundle and provenance as a stable release, meets a Mac
+once it is out (the Validate Macs workflow), and its notes list the changes
+since the previous nightly.
 Its version is derived (`bin/release-version nightly`) and stamped into the
 build, so `kb --version` prints it, and nothing is committed. Because it is a
 prerelease, GitHub's latest release stays the last stable one. Nightlies

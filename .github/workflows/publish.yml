@@ -3,7 +3,7 @@ name: Publish
 # The one path a kb build takes to a GitHub release, called by the Release
 # workflow (stable, release.yml) and the Nightly workflow (prerelease,
 # nightly.yml); neither holds a copy of it. It builds the bundle at `ref`
-# stamped with `version`, smoke-tests it on Linux and macOS, and, when
+# stamped with `version`, smoke-tests it on each runner of `smoke-on`, and, when
 # `publish` is set, attests its provenance and publishes it as release
 # v<version> with notes from bin/release-notes. Without `publish` it is a dry
 # run: the bundle is a workflow artifact and nothing is published. What the
@@ -32,6 +32,10 @@ on:
         description: Where the notes start; empty means the previous stable tag.
         type: string
         default: ""
+      smoke-on:
+        description: The runners the bundle must pass on before it is published, as a JSON list.
+        type: string
+        default: '["ubuntu-latest", "macos-15"]'
       publish:
         description: Publish the release; false builds and smoke-tests only.
         type: boolean
@@ -107,7 +111,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-15]
+        os: ${{ fromJSON(inputs.smoke-on) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
