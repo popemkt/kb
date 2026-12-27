@@ -724,6 +724,17 @@ const aMoveIntoTrashIsARemoval = Effect.fn("trashContract.removal")(function* (w
     });
   succeeded(yield* world.call({ id: "node.update", input: { ...move, force: true } }));
   expect(saidOf(world.nodeOf(move.id))[0]).toBe(TODAY);
+  // Its place is its owner's in Trash too, and so is that of Trash: the node moved is the one named.
+  for (const [invocation, moved] of [
+    [{ id: nodeRestoreDef.id, input: { id: move.id } }, move.id],
+    [{ id: "node.update", input: { id: trash, parent: id("outside") } }, trash],
+  ] as const)
+    expect(yield* world.call(invocation)).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: { rule: "place", id: moved },
+    });
+  expect(yield* restored(world, move.id, { force: true })).toMatchObject({ how: "back" });
 });
 
 /** Trash itself is neither deleted nor put in Trash, by the owner's force or without it. */

@@ -829,7 +829,9 @@ type PropValue =
   node, the extensions' list for every extension's node, or a kind for
   every node of it — `sys.f.view.default` configures `sys.tag`; [Extension
   families](#extension-families) → configuration). Minting or removing
-  one ([Removal](#removal)), its rank, and any other field are its owner's. The rule is
+  one ([Removal](#removal)), its place, and any other field are its owner's. Its
+  place is the list that holds it, a person's node's and Trash's as much as a
+  `sys.*` node's, and its rank there. The rule is
   actor-neutral: "a person" is whoever makes the call, so an agent over MCP
   or HTTP, a family's action and a reaction get the same freedom as the
   page, and the rule only narrows what the commit refuses; every guard,
@@ -840,8 +842,8 @@ type PropValue =
   and removes), so no action meets it by remembering to call a guard. Its
   refusal is data (`WriteRefusal` in `@kb/model`'s `write-refusal.ts`: the
   node, and the part of the rule the write broke; a removal is asked
-  first, so a refused one names the node removed, not its parent's
-  list). The `forbidden` failure carries it as its details beside the
+  first, and a refused one names the node removed, as a refused move
+  names the node moved, not the one whose list held it). The `forbidden` failure carries it as its details beside the
   sentence `writeRefusalMessage` makes of it for an agent or a command
   line, and each surface words it from the data, so a person is never
   told to use the override (DESIGN-UI.md → the commit decides). A
@@ -1774,7 +1776,9 @@ It is refused, as `invalid_move`, when what the root was under is itself in
 Trash, and when a node inside a root is asked for with no `to`. The refusal
 names the root to restore first (`details.root`): whether that comes out too is
 the caller's to decide. A node that is not in Trash is not restored, and nothing
-is restored to a place that is there. One planner says what a restore writes
+is restored to a place that is there. `force` is for a `sys.*` node, whose place
+is its owner's: what force put in Trash needs it to come out.
+One planner says what a restore writes
 (`planRestore`), for the action and for a call of it in a batch. The action
 declares no `targets`, so a script cannot call it: where the node was is outside
 what the script may reach ([Grants](#grants-and-the-script-actor)).

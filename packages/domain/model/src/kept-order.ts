@@ -2,9 +2,9 @@
  * Whether a list keeps the ids a rule protects in it: the ones `kept` picks
  * hold the same places relative to each other before and after, none added
  * and none taken. Every other id may be added, moved or taken back around
- * them. The system-write rule asks it of a seeded node's lists (what its
- * owner ships), and the lock rule of any node's children (the ones a lock
- * keeps in place), which names the one that moved ({@link movedIn}).
+ * them. The system-write rule asks it of a seeded node's template (what its
+ * owner ships there). Of any node's children it asks, as the lock rule does,
+ * which of those it keeps in place has moved ({@link movedIn}).
  */
 import type { NodeId } from "./model.ts";
 
