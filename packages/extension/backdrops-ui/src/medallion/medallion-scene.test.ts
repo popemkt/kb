@@ -1,7 +1,7 @@
 /**
  * What has the wolf medallion's still drawn again beyond a new size or look:
- * something that happens on the page, which its eyes light for and go dark
- * after.
+ * art that arrives after the frame that was asked for it, and something that
+ * happens on the page, which its eyes light for and go dark after.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BACKDROP_BUDGETS, TIMING_FALLBACK } from "@kb/ui-sdk";
@@ -53,6 +53,21 @@ function frames(): void {
   while (queued.length > 0) for (const run of queued.splice(0)) run(performance.now());
 }
 
+/** Let what was fetched be read and put in place, and draw what is asked for then. */
+async function settled(): Promise<void> {
+  for (let i = 0; i < 50; i++) await Promise.resolve();
+  frames();
+}
+
+/** Serve a manifest that names one glyph, an image, which arrives when it is let. */
+function slowGlyph(): { readonly arrive: () => void } {
+  const manifest = { ok: true, json: async () => ({ glyphs: [{ image: "a.png" }] }) };
+  const { promise, resolve } = Promise.withResolvers<unknown>();
+  vi.stubGlobal("createImageBitmap", async () => ({ width: 8, height: 8, close: () => {} }));
+  vi.stubGlobal("fetch", async (url: string) => (url.endsWith(".json") ? manifest : promise));
+  return { arrive: () => resolve({ ok: true, blob: async () => ({}) }) };
+}
+
 /** The frames the scene has drawn. */
 const drawn = () => (gpu.last === null ? 0 : renders(gpu.last));
 
@@ -68,6 +83,13 @@ describe("the wolf medallion standing still", () => {
     vi.stubGlobal("cancelAnimationFrame", () => {
       queued = [];
     });
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        getContext = () => document.createElement("canvas").getContext("2d");
+      },
+    );
+    vi.stubGlobal("Path2D", class {});
     scene = await mountWolfMedallion(document.createElement("div"), STILL);
     scene.setRunning(true);
     frames();
@@ -78,6 +100,31 @@ describe("the wolf medallion standing still", () => {
     vi.unstubAllGlobals();
     installed.restore();
     vi.useRealTimers();
+  });
+
+  it("is drawn once more when the art's glyphs arrive, however long after its look was set", async () => {
+    const image = slowGlyph();
+    scene.setLook({ ...LOOK, art: "/assets/signs.json" });
+    await settled();
+    const before = drawn();
+    await settled();
+    expect(drawn()).toBe(before);
+
+    image.arrive();
+    await settled();
+    expect(drawn()).toBe(before + 1);
+  });
+
+  it("is not drawn for the glyphs of art no longer asked for", async () => {
+    const image = slowGlyph();
+    scene.setLook({ ...LOOK, art: "/assets/signs.json" });
+    await settled();
+    scene.setLook(LOOK);
+    await settled();
+    const before = drawn();
+    image.arrive();
+    await settled();
+    expect(drawn()).toBe(before);
   });
 
   it("lights its eyes for what happens on the page, and is drawn dark again once they were held", () => {

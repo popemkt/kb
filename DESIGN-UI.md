@@ -8554,11 +8554,12 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
 - **Standing still**, for reduced motion or because the processor draws it, a
   scene shows one frame, of the curated seed (**Variation**).
   A still is drawn once, and again only for what changes its picture: its
-  size, its look, its knobs and where the content lies. What passes, a
-  keystroke, a write, a move to another page or something that happens on it,
-  shows only in the frames a moving scene goes on drawing, so it costs a still
-  nothing. A scene whose still does show what happened asks for that frame
-  itself (`BackdropParts.noticed`): the medallion, whose eyes light.
+  size, its look (each part of its art as that arrives), its knobs and where
+  the content lies. What passes, a keystroke, a write, a move to another page
+  or something that happens on it, shows only in the frames a moving scene goes
+  on drawing, so it costs a still nothing. A scene whose still does show what
+  happened asks for that frame itself (`BackdropParts.noticed`): the medallion,
+  whose eyes light.
 - **One scene for the life of the head.** The host mounts a scene once for
   its head: an edit, a keystroke, a new colour or theme reaches it as a
   call (`setLook`, `write`, `setEditing`), never as a remount, and its
