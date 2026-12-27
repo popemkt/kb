@@ -4,7 +4,7 @@ import { GRADIENT_ORBS_KNOBS, ORBS_MOTION, ORBS_SIZE_KNOB } from "@kb/backdrops"
 import { anchorIn, framingAt } from "../gpu/framing";
 import { startReactions } from "../scene/reactions";
 import { variation } from "../scene/seed";
-import { layoutOrbs, ORB_FRAMING, orbMotion, orbsLook, placeOrbs } from "./orbs";
+import { layoutOrbs, ORB_FRAMING, orbContact, orbMotion, orbsLook, placeOrbs } from "./orbs";
 
 const pair = layoutOrbs(variation(7));
 const look = orbsLook({});
@@ -29,6 +29,22 @@ describe("Gradient orbs in the page head", () => {
       expect(path.breath).toBeLessThanOrEqual(14);
       expect(path.horizontal).toBeGreaterThanOrEqual(20);
       expect(path.vertical).toBeLessThanOrEqual(40);
+    }
+  });
+
+  it("floats both bodies in the opening seconds without losing the departing one", () => {
+    const at = (time: number) => placeOrbs(pair, desktop, look, { ...rest, time });
+    const start = at(0);
+    const path = Array.from({ length: 8 }, (_, i) => at(i + 1));
+    for (const id of ["rising", "departing"] as const) {
+      const movement = path.map((pose) =>
+        Math.hypot(pose[id].x - start[id].x, pose[id].y - start[id].y),
+      );
+      expect(Math.max(...movement)).toBeGreaterThan(0.035);
+    }
+    for (const { departing } of path) {
+      expect(Math.abs(departing.x - start.departing.x)).toBeLessThan(0.22);
+      expect(0.5 - departing.y + departing.r).toBeGreaterThan(0.1);
     }
   });
 
@@ -115,6 +131,66 @@ describe("Gradient orbs in the page head", () => {
     expect(at(3, 0).bridge).toBe(0);
     expect(at(3, 2).bridge).toBeCloseTo(2 * at(3).bridge, 8);
     expect(at(3, 0).rising).toEqual(at(3, 2).rising);
+  });
+});
+
+describe("Pressure on an orb", () => {
+  const orb = { x: 2, y: -1, r: 0.5 };
+  const rim = { x: 2, y: -0.5 };
+  const face = { x: 2.125, y: -0.875 };
+
+  it("keeps a face press under the brush and lets its neighbours follow", () => {
+    const press = orbContact();
+    const patch = press(1 / 30, orb, face, 1, look);
+    expect(patch.x).toBeCloseTo(0.25);
+    expect(patch.y).toBeCloseTo(0.25);
+    expect(patch.depth).toBeGreaterThan(patch.displaced);
+    expect(patch.displaced).toBeGreaterThan(0);
+    const held = press(0.5, orb, rim, 1, look);
+    expect(held.x).toBeCloseTo(0);
+    expect(held.y).toBeCloseTo(1);
+    expect(held.depth).toBeGreaterThan(0.1);
+    expect(press(0, orb, face, 1, look)).toEqual(held);
+    expect(press(0.1, orb, null, 0, look).y).toBe(held.y);
+  });
+
+  it("reaches past the edge, respects calm and bounds both brush and tap pressure", () => {
+    const depth = (y: number, force: number, squish: number) =>
+      orbContact()(0.25, orb, { ...rim, y }, force, { ...look, squish }).depth;
+    expect(depth(-0.425, 1, 1)).toBeGreaterThan(0.03);
+    expect(depth(0, 1, 1)).toBe(0);
+    expect(depth(rim.y, 0, 1)).toBe(0);
+    expect(depth(rim.y, 1, 0)).toBe(0);
+    expect(depth(rim.y, 1.45, 2)).toBeLessThan(0.25);
+    expect(depth(rim.y, 1.45, 1)).toBeGreaterThan(depth(rim.y, 1, 1));
+    const press = orbContact();
+    expect(press(0, orb, rim, 1, look).depth).toBe(0);
+    press(0.5, orb, rim, 1, look);
+    expect(Math.abs(press(2, orb, rim, 0, look).depth)).toBeLessThan(0.001);
+  });
+
+  it("springs back once at the same pace across frame rates and damps fully at zero Rebound", () => {
+    const release = (hz: number, rebound: number) => {
+      const press = orbContact();
+      const settings = { ...look, rebound };
+      const hold = press(1, orb, rim, 1, settings);
+      return Array.from(
+        { length: hz },
+        () => press(1 / hz, orb, null, 0, settings).depth / hold.depth,
+      );
+    };
+    const slow = release(30, 1);
+    const fast = release(120, 1);
+    for (const [i, value] of slow.entries()) {
+      expect(value).toBeCloseTo(fast[i * 4 + 3] ?? NaN, 6);
+    }
+    expect(slow[5]).toBeGreaterThan(0);
+    expect(slow[8]).toBeLessThan(0);
+    expect(Math.min(...slow)).toBeGreaterThan(-0.25);
+    expect(Math.min(...slow)).toBeLessThan(-0.13);
+    expect(Math.max(...slow.slice(21).map(Math.abs))).toBeLessThan(0.05);
+    expect(Math.min(...release(30, 0))).toBeGreaterThan(0);
+    expect(Math.min(...release(30, 2))).toBeLessThan(Math.min(...slow));
   });
 });
 

@@ -1,0 +1,8 @@
+{
+  "reason": "Glasshouse and Red String of Fate each add one knob module to the CLI seed graph. The new backdrop keys, their controls and three more Floating Geometry controls add nine exports. The first page carries the declarations, lazy scene entries and passive press subscription. The paintings, shaders and motion code still load only with their scene.",
+  "raise": {
+    "surface": { "@kb/backdrops": 9 },
+    "cli-closure": { "modules": 2, "bytes": 1667 },
+    "page-eager": { "bytes": 2472 }
+  }
+}

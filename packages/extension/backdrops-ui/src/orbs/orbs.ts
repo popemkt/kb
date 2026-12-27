@@ -19,6 +19,9 @@ export function orbsLook(knobs: KnobValues) {
     bridge: knobValue(knobs, ORBS_MOTION.bridge),
     pointer: knobValue(knobs, ORBS_MOTION.pointer),
     pulse: knobValue(knobs, ORBS_MOTION.pulse),
+    fluff: knobValue(knobs, ORBS_MOTION.fluff),
+    squish: knobValue(knobs, ORBS_MOTION.squish),
+    rebound: knobValue(knobs, ORBS_MOTION.rebound),
   };
 }
 
@@ -36,6 +39,9 @@ interface Point {
   readonly y: number;
 }
 
+const LIFT_HARMONIC = 0.24;
+const MAX_DENT = 0.24;
+
 const wave = (time: number, period: number, phase: number) =>
   Math.sin((TAU * time) / period + phase);
 
@@ -48,8 +54,8 @@ export function layoutOrbs(vary: Variation) {
       facing: facing + rng.range(-0.075, 0.075),
       x: rng.range(-0.045, 0.045),
       y: rng.range(-0.021, 0.021),
-      horizontal: rng.range(22, 32),
-      vertical: rng.range(31, 40),
+      horizontal: rng.range(20, 26),
+      vertical: rng.range(20, 28),
       breath: rng.range(8.5, 13.8),
       flow: rng.range(25, 43),
       phase: rng.range(0, TAU),
@@ -124,8 +130,11 @@ export function placeOrbs(
     radius: number,
   ) {
     const { phase, offset } = path;
+    // Leave a little headroom at maximum drift for the pointer and breath.
+    const drift = 1.5 * Math.tanh(look.drift * 0.81);
     const dx = wave(t, path.horizontal, phase) + 0.31 * wave(t, 37.3, offset);
-    const dy = wave(t, path.vertical, offset) + 0.25 * wave(t, 23.1, phase);
+    const dy =
+      wave(t, path.vertical, offset) + LIFT_HARMONIC * wave(t, 12.1 + 2.6 * (1 - depth), phase);
     const breath = wave(t, path.breath, offset) + 0.17 * wave(t, 13.9, phase);
     const turn = wave(t, path.flow, phase) + 0.4 * wave(t, 56.7, offset);
     // Bend the source along the surface tangent. Even a pointer far outside
@@ -133,8 +142,8 @@ export function placeOrbs(
     const bend = eyeY * Math.cos(path.facing) - eyeX * Math.sin(path.facing);
     const angle = path.facing + 0.37 * Math.tanh(0.4 * look.flow * turn + 0.72 * bend);
     return {
-      x: anchor.x + scale * (rest.x + path.x + travel * look.drift * dx - depth * eyeX * 0.047),
-      y: anchor.y + scale * (rest.y + path.y + 0.04 * look.drift * dy - depth * eyeY * 0.028),
+      x: anchor.x + scale * (rest.x + path.x + travel * drift * dx - depth * eyeX * 0.047),
+      y: anchor.y + scale * (rest.y + path.y + 0.09 * drift * dy - depth * eyeY * 0.028),
       r: scale * look.size * radius * (1 + 0.029 * look.breath * breath + 0.017 * swell),
       lightX: Math.cos(angle),
       lightY: Math.sin(angle),
@@ -148,13 +157,13 @@ export function placeOrbs(
     pair.rising,
     { x: inset * -0.24, y: inset * 0.63 },
     1,
-    0.08,
+    0.121,
     pair.rising.radius,
   );
   const rising = {
     ...near,
     x: atMost(near.x, anchor.aspect / 2 - 0.014 - near.r * near.lightX),
-    y: atMost(near.y, 0.405 - near.r),
+    y: atMost(-atMost(-near.y, near.r + 0.115), 0.405 - near.r),
   };
   // On a wide head a longer arc occasionally brings the distant
   // shoulder back into reach of the rising one.
@@ -163,10 +172,10 @@ export function placeOrbs(
     pair.departing,
     {
       x: -1.1 - 0.31 * wide + 0.65 * inset + 0.17 * approach,
-      y: 1.42 + 0.16 * wide - 0.6 * inset - 0.145 * approach,
+      y: 1.5 + 0.115 * wide - 0.75 * inset - 0.145 * approach,
     },
     0.45,
-    0.083 + wide * 0.047,
+    0.055 + wide * 0.009,
     pair.departing.radius + wide * 0.08,
   );
   // Their facing surfaces give a little before contact. Let the departing
@@ -199,5 +208,52 @@ export function placeOrbs(
       y: 0.32 + 0.055 * look.drift * wave(t, 83, weather + 1.1),
       presence: wide,
     },
+  };
+}
+
+/** One patch of compressible material per sphere. The brush sets the
+ * place and load. On release the patch stays where it was touched.
+ * Solve the damped spring over the frame, including the critical case
+ * at zero Rebound, so a dropped frame can't inject energy. */
+export function orbContact() {
+  let x = 0;
+  let y = 0;
+  let pressure = 0;
+  let velocity = 0;
+  let displaced = 0;
+  return (
+    dt: number,
+    orb: Point & { readonly r: number },
+    point: Point | null,
+    force: number,
+    look: Pick<Look, "squish" | "rebound">,
+  ) => {
+    let target = 0;
+    if (point && dt > 0) {
+      const dx = (point.x - orb.x) / orb.r;
+      const dy = (point.y - orb.y) / orb.r;
+      target = force * (1 - smoothstep(0.96, 1.34, Math.hypot(dx, dy)));
+      if (target > 0) {
+        const rate = Math.abs(pressure) < 0.01 ? Infinity : 19;
+        x = damp(x, dx, rate, dt);
+        y = damp(y, dy, rate, dt);
+      }
+    }
+    // The hand loads the surface quickly. Unloaded it crosses rest in
+    // a quarter second, then returns in a single much smaller arc.
+    const frequency = target > 0 ? 13 : 9.8;
+    const decay = frequency / (1 + (target > 0 ? 0.45 : 1.02) * look.rebound);
+    const rate = Math.sqrt(frequency * frequency - decay * decay);
+    const envelope = Math.exp(-decay * dt);
+    const sine = rate === 0 ? dt : Math.sin(rate * dt) / rate;
+    const cosine = Math.cos(rate * dt);
+    const offset = pressure - target;
+    pressure = target + envelope * (offset * (cosine + decay * sine) + velocity * sine);
+    velocity =
+      envelope * (velocity * (cosine - decay * sine) - frequency * frequency * offset * sine);
+    // Neighbouring material follows a fraction later than the hollow.
+    displaced = damp(displaced, pressure, 18, dt);
+    const dent = (load: number) => MAX_DENT * Math.tanh(0.53 * look.squish * load);
+    return { x, y, depth: dent(pressure), displaced: dent(displaced) };
   };
 }

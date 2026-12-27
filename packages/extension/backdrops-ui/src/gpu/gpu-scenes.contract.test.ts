@@ -6,7 +6,7 @@
  * hidden scene must still draw nothing.
  */
 import { expect, it, vi } from "vitest";
-import { BLACK_HOLE_BACKDROP } from "@kb/backdrops";
+import { BLACK_HOLE_BACKDROP, RED_STRING_BACKDROP } from "@kb/backdrops";
 import type { ScenePalette } from "@kb/scene";
 import { BACKDROP_BUDGETS, TIMING_FALLBACK } from "@kb/ui-sdk";
 import { gpu, installDomGlobals, sceneContract } from "@kb/ui-test-kit";
@@ -58,7 +58,19 @@ const mounts: Record<string, () => Promise<GpuBackdropMount>> = {
   silk: () => import("../silk/silk-scene").then((m) => m.mountSilk),
   "floating geometry": () =>
     import("../floating-geometry/floating-geometry-scene").then((m) => m.mountFloatingGeometry),
+  glasshouse: () => import("../glasshouse/glasshouse-scene").then((m) => m.mountGlasshouse),
   "gradient orbs": () => import("../orbs/orbs-scene").then((m) => m.mountGradientOrbs),
+  ...Object.fromEntries(
+    (RED_STRING_BACKDROP.variants ?? []).map(({ id }) => [
+      `red string ${id}`,
+      () =>
+        import("../red-string/scene").then(
+          (m): GpuBackdropMount =>
+            (host, given) =>
+              m.mountRedString(host, { ...given, variant: id }),
+        ),
+    ]),
+  ),
   "wolf medallion": () => import("../medallion/medallion-scene").then((m) => m.mountWolfMedallion),
   "light trails": () =>
     import("../light-trails/light-trails-scene").then((m) => m.mountLightTrails),
@@ -149,6 +161,30 @@ it("draws offscreen passes at the new quality before the stage composites a fram
     }
     expect(quality).toBe(floor);
   } finally {
+    scene?.dispose();
+    vi.unstubAllGlobals();
+    dom.restore();
+  }
+});
+
+it("keeps the glass buffers alive through wide resizes and a return to phone", async () => {
+  const dom = installDomGlobals();
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  const { InstancedBufferGeometry } = await import("three/webgpu");
+  const release = vi.spyOn(InstancedBufferGeometry.prototype, "dispose");
+  let scene: GpuBackdropScene | undefined;
+  try {
+    const { mountFloatingGeometry } = await import("../floating-geometry/floating-geometry-scene");
+    scene = await mountFloatingGeometry(document.createElement("div"), init(true, true));
+    scene.resize(1220, 360);
+    release.mockClear();
+    for (const width of [1060, 1220, 1700, 2340, 390, 1700]) {
+      scene.setContent({ left: 0, width });
+      scene.resize(width, 360);
+      expect(release).not.toHaveBeenCalled();
+    }
+  } finally {
+    release.mockRestore();
     scene?.dispose();
     vi.unstubAllGlobals();
     dom.restore();

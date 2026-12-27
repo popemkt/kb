@@ -90,6 +90,8 @@ const GPU_BACKDROPS = new Set([
   "backdrops.silk",
   "backdrops.floating-geometry",
   "backdrops.gradient-orbs",
+  "backdrops.glasshouse",
+  "backdrops.red-string",
   "backdrops.wolf-medallion",
   "backdrops.light-trails",
   "backdrops.astral",
