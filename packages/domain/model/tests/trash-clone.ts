@@ -1,6 +1,6 @@
 /**
  * A clone of a store for the merge tests: every write takes the two steps of a
- * commit that write what the caller did not (`withProvenance`, `rankTx`), so a
+ * commit that write what the caller did not (`withProvenances`, `rankTx`), so a
  * side of a merge is always what a store would hold.
  */
 import { Clock, Effect } from "effect";
@@ -9,9 +9,9 @@ import { SYSTEM_IDS, type KbNode, type NodeId, type PropValue } from "../src/mod
 import { rankForInsert, siblingSlots } from "../src/order.ts";
 import { rankTx } from "../src/rank-tx.ts";
 import { present } from "../src/present.ts";
-import { StoreState } from "../src/store-state.ts";
-import { trashProvenanceOf, trashRootOf, withProvenance } from "../src/trash.ts";
-import { applyTx } from "../src/tx.ts";
+import { StoreState, type StoredGraph } from "../src/store-state.ts";
+import { provenancesOf, trashProvenanceOf, trashRootOf, withProvenances } from "../src/trash.ts";
+import { applyTx, type StoreTx } from "../src/tx.ts";
 
 const MADE = "2026-01-01T00:00:00.000Z";
 const EDITED = "2026-02-01T00:00:00.000Z";
@@ -30,6 +30,10 @@ const noonOf = (day: string): Clock.Clock => {
     sleep: () => Effect.void,
   };
 };
+
+/** `tx` over `before` with what its commit says of where nodes were. */
+export const withSaid = (tx: StoreTx, before: StoredGraph): Effect.Effect<StoreTx> =>
+  Effect.map(provenancesOf(tx, before), (says) => withProvenances(tx, before, says));
 
 export const TRASH = SYSTEM_IDS.trash;
 /** A field whose values keep what they name, and one whose values do not. */
@@ -100,7 +104,7 @@ export class Clone {
   /** Write as a store commits it on `day`. */
   #commit(upserts: KbNode[], deletes: NodeId[] = [], day = MADE.slice(0, 10)): void {
     const before = StoreState.of(this.nodes);
-    const written = withProvenance({ upserts, deletes }, before).pipe(
+    const written = withSaid({ upserts, deletes }, before).pipe(
       Effect.provideService(Clock.Clock, noonOf(day)),
     );
     this.#nodes = applyTx(this.nodes, rankTx(before, Effect.runSync(written)));

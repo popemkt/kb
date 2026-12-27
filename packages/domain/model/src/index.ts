@@ -189,14 +189,15 @@ export {
   judgedWrite,
   outOfTrash,
   planReturn,
+  provenancesOf,
   removedBy,
   TRASH_FIELDS,
   trashProvenanceOf,
   trashRootOf,
   trashedIn,
-  withProvenance,
+  withProvenances,
 } from "./trash.ts";
-export type { JudgedWrite, TrashProvenance } from "./trash.ts";
+export type { JudgedWrite } from "./trash.ts";
 export { descriptionOf, descriptionValueOf } from "./description.ts";
 export {
   isA,

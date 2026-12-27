@@ -56,7 +56,7 @@ One module owns the concept, `packages/domain/model/src/trash.ts`:
 | `planReturn(nodes, id, at)` | puts a root back where it was, into the graph a write is planned in; null when it has no place to go back to |
 | `outOfTrash(nodes, id, at)` | brings `id` out of Trash there, root by root, for a place kb chose, and answers the roots |
 | `trashSettingsOf(graph)` | whether Trash is on, and how many days |
-| `withProvenance(tx, before)` | the commit step of section 4, an Effect: it lays the write over the graph itself, and reads the day only when a node goes in |
+| `provenancesOf(tx, before)` | the commit step of section 4, an Effect: it lays the write over the graph itself, and reads the day only when a node goes in. `withProvenances` writes what it says |
 | `keepsNothing(node, graph, made?)` | whether deleting it loses anything; its row half is `isEmptyRow`, which exists |
 
 ---

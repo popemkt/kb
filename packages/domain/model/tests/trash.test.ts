@@ -13,11 +13,11 @@ import {
   trashProvenanceOf,
   trashRootOf,
   trashedIn,
-  withProvenance,
   type KbNode,
 } from "@kb/model";
 import { applyTx } from "../src/tx.ts";
 import { StoreState } from "../src/store-state.ts";
+import { withSaid } from "./trash-clone.ts";
 
 const node = (id: string, children: string[] = [], props: KbNode["props"] = {}): KbNode => ({
   id,
@@ -181,7 +181,7 @@ describe("the way out of Trash", () => {
 
 /** `state` after a write, as a store commits it. */
 function commit(state: StoreState, upserts: KbNode[]): StoreState {
-  const written = Effect.runSync(withProvenance({ upserts, deletes: [] }, state));
+  const written = Effect.runSync(withSaid({ upserts, deletes: [] }, state));
   return StoreState.of(applyTx([...state.values()], rankTx(state, written)).values());
 }
 

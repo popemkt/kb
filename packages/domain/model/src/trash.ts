@@ -214,46 +214,59 @@ export function judgedWrite(tx: StoreTx, before: StoredGraph): JudgedWrite {
   return { upserts: tx.upserts, removes: removedBy(tx, before) };
 }
 
+/** What the commit says of where nodes were: the {@link TRASH_FIELDS} each of them then holds, none for one that left. */
+type Provenances = ReadonlyMap<NodeId, KbNode["props"]>;
+
 /**
- * `tx` as the commit writes it over `before` (DESIGN.md → Removal): a node
- * that becomes a root from outside Trash is written where it was and
- * today, whatever day the write gave it; one new to the store keeps the place
- * it came with, and takes today; and every node that leaves Trash loses the
- * three fields. A node that goes deeper into Trash, or from one place there to
- * another, is written as it is. It may write a node the caller did not: one
- * whose parent alone was written. A write elsewhere is given back as it is.
+ * What the commit of `tx` over `before` says of the nodes it takes over the
+ * edge of Trash (DESIGN.md → Removal): one that becomes a root from outside
+ * was where it was, since today, whatever day the write gave it; one new to
+ * the store keeps the place it came with, since today; and one that leaves
+ * says nothing. Of a node that goes deeper into Trash, or from one place there
+ * to another, the commit says nothing new, so it is not among them.
  */
-export const withProvenance = Effect.fnUntraced(function* (tx: StoreTx, before: StoredGraph) {
-  if (!movesInTrash(tx, before)) return tx;
+export const provenancesOf = Effect.fnUntraced(function* (tx: StoreTx, before: StoredGraph) {
+  const says = new Map<NodeId, KbNode["props"]>();
+  if (!movesInTrash(tx, before)) return says;
+  const after = new TxOver(before, tx);
+  for (const id of crossed([...tx.deletes, ...after.written.keys()], before, after)) {
+    const node = after.get(id);
+    if (node !== undefined && splitProvenance(node.props).held !== node.props) says.set(id, {});
+  }
+  const entered = (after.written.get(SYSTEM_IDS.trash)?.children ?? []).filter(
+    (id) =>
+      after.has(id) &&
+      (!before.has(id) || (before.parentOf(id) !== SYSTEM_IDS.trash && isElsewhere(before, id))),
+  );
+  if (entered.length === 0) return says;
+  const at = formatDay(yield* currentLocalDate);
+  for (const id of entered) {
+    const was = before.get(id);
+    const place =
+      was === undefined
+        ? placeSaidBy(after.get(id))
+        : { from: before.parentOf(id) ?? null, rank: was.order ?? null };
+    says.set(id, provenanceProps({ at, ...place }));
+  }
+  return says;
+});
+
+/**
+ * `tx` over `before` with what the commit `says` laid over it. It may write a
+ * node the caller did not: one whose parent alone was written. A write of which
+ * it says nothing is given back as it is.
+ */
+export function withProvenances(tx: StoreTx, before: StoredGraph, says: Provenances): StoreTx {
+  if (says.size === 0) return tx;
   const after = new TxOver(before, tx);
   const written = new Map(after.written);
-  for (const id of crossed([...tx.deletes, ...written.keys()], before, after)) {
+  for (const [id, was] of says) {
     const node = after.get(id);
     if (node === undefined) continue;
-    const { held } = splitProvenance(node.props);
-    if (held !== node.props) written.set(id, { ...node, props: held });
+    written.set(id, { ...node, props: { ...splitProvenance(node.props).held, ...was } });
   }
-  const entered = (written.get(SYSTEM_IDS.trash)?.children ?? []).filter(
-    (id) =>
-      !before.has(id) || (before.parentOf(id) !== SYSTEM_IDS.trash && isElsewhere(before, id)),
-  );
-  if (entered.length > 0) {
-    const at = formatDay(yield* currentLocalDate);
-    for (const id of entered) {
-      const root = after.get(id);
-      if (root === undefined) continue;
-      const was = before.get(id);
-      const place =
-        was === undefined
-          ? placeSaidBy(root)
-          : { from: before.parentOf(id) ?? null, rank: was.order ?? null };
-      const props = { ...splitProvenance(root.props).held, ...provenanceProps({ at, ...place }) };
-      written.set(id, { ...root, props });
-    }
-  }
-  const write: StoreTx = { upserts: [...written.values()], deletes: tx.deletes };
-  return write;
-});
+  return { upserts: [...written.values()], deletes: tx.deletes };
+}
 
 /**
  * Put `id`, a root, back where it was: under the parent it left, wherever that

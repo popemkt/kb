@@ -6,7 +6,7 @@
  *   over any outline, one with cycles and children that are gone included,
  *   and before and after a node is moved in or out.
  * - What a write takes there (`removedBy`), and what the commit says of a node
- *   that goes there or leaves (`withProvenance`), over any write from one
+ *   that goes there or leaves (`provenancesOf`), over any write from one
  *   outline to another: many nodes moved, added, edited and deleted at once.
  */
 import { expect, spyOn, test } from "bun:test";
@@ -23,10 +23,10 @@ import {
   trashProvenanceOf,
   trashRootOf,
   trashedIn,
-  withProvenance,
 } from "../src/trash.ts";
 import { TxOver } from "../src/tx-over.ts";
 import { applyTx, type StoreTx } from "../src/tx.ts";
+import { withSaid } from "./trash-clone.ts";
 
 const IDS: readonly NodeId[] = [SYSTEM_IDS.trash, ...Array.from({ length: 9 }, (_, i) => `n${i}`)];
 const nodeOf = (id: NodeId, children: readonly NodeId[]): KbNode => ({
@@ -237,7 +237,7 @@ test("a commit says where a new root was, clears it on every node that leaves, a
     fc.property(writeArb, ([from, to]) => {
       const tx = between(from, to);
       const before = StoreState.of([...from.values()]);
-      const written = Effect.runSync(withProvenance(tx, before));
+      const written = Effect.runSync(withSaid(tx, before));
       expect(written.deletes).toEqual(tx.deletes);
       const after = applyTx([...from.values()], written);
       const was = naive([...from.values()]);
@@ -265,7 +265,7 @@ test("a commit says where a new root was, clears it on every node that leaves, a
         expect(besidesPlace(node)).toEqual(besidesPlace(asked));
       }
       // Asked again of what it wrote, it has nothing to add.
-      expect(Effect.runSync(withProvenance(written, before))).toEqual(written);
+      expect(Effect.runSync(withSaid(written, before))).toEqual(written);
     }),
     { numRuns: 1_000 },
   );
@@ -280,7 +280,7 @@ test("a write elsewhere is given back as it is, whatever is in Trash", () => {
       const named = [...tx.deletes, ...tx.upserts.map(({ id }) => id)];
       fc.pre(!named.some((id) => id === SYSTEM_IDS.trash || was.has(id)));
       const before = StoreState.of([...from.values()]);
-      expect(Effect.runSync(withProvenance(tx, before))).toBe(tx);
+      expect(Effect.runSync(withSaid(tx, before))).toBe(tx);
       expect(removedBy(tx, before)).toBe(tx.deletes);
     }),
     { numRuns: 500 },
@@ -314,6 +314,6 @@ test("a write elsewhere passes each node once, however many it names under one a
     deletes: [],
   };
   expect(removedBy(edits, before)).toBe(edits.deletes);
-  expect(Effect.runSync(withProvenance(edits, before))).toBe(edits);
+  expect(Effect.runSync(withSaid(edits, before))).toBe(edits);
   expect(steps).not.toHaveBeenCalled();
 });

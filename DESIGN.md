@@ -1693,7 +1693,7 @@ values.
   ([Trash in a merge](#trash-in-a-merge)). `trashProvenanceOf` reads the three
   as one. A root with no day, from a hand-edited file or an
   older kb, does not say where it was.
-- **The commit says it, not the caller** (`withProvenance`, a step of
+- **The commit says it, not the caller** (`provenancesOf`, a step of
   `persistEffect`). It compares the graph before and after the write, so an
   action, a batch, a merge of two nodes, a raw transaction and the page's own
   copy of the store say it alike, and it adds a node the write left alone where
