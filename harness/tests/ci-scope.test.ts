@@ -85,6 +85,7 @@ test("the Android gate is selected by what the Gradle build reads, and only by t
     "apps/android/gradle/libs.versions.toml",
     "nix/android-shell.nix",
     "flake.lock",
+    ".github/actions/setup-android/action.yml",
     ...outside,
   ]) {
     expect(touch(path).android, path).toBe(true);

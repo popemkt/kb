@@ -7,6 +7,7 @@ import app.kb.capture.delivery.Deliverer
 import app.kb.capture.delivery.DeliveryWorker
 import app.kb.capture.delivery.HttpCaptureHost
 import app.kb.capture.device.DeliveryNotices
+import app.kb.capture.device.Notifier
 import app.kb.capture.delivery.Pairer
 import app.kb.capture.pairing.KeystoreVault
 import app.kb.capture.pairing.Pairings
@@ -27,7 +28,8 @@ class KbCapture : Application() {
     val queue by lazy { CaptureQueue(File(filesDir, "capture-queue"), disk) }
     val pairings by lazy { Pairings(File(filesDir, "pairings.json"), KeystoreVault(), disk) }
     private val host by lazy { HttpCaptureHost() }
-    val deliverer by lazy { Deliverer(queue, pairings, host, DeliveryNotices(this)) }
+    val notifier by lazy { Notifier(this) }
+    val deliverer by lazy { Deliverer(queue, pairings, host, DeliveryNotices(notifier)) }
     val pairer by lazy { Pairer(queue, pairings, host) }
     val shell by lazy { Shell(queue, pairings, pairer, deliverSoon = { DeliveryWorker.schedule(this) }, deviceName = Build.MODEL ?: "Android") }
 
