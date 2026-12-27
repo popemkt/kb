@@ -367,8 +367,8 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: a mutation shard cannot split a file that alone passes its budget
 
 - **expected** — Every shard fits SHARD_BUDGET_SECONDS: a file whose mutants alone pass it is cut into line ranges (Stryker mutate accepts file:start-end, and the instrumenter gives each mutant's line).
-- **current** — The plan deals whole files onto shards, so one file over the budget is one over-budget shard. Today's largest, model/src/svg-sanitize.ts with 516 mutants, estimates ~40 min on CI against the 45 min budget and the 120 min job timeout.
-- **impact** — One large file can grow a shard past its budget and, past ~2.5x, past the job's timeout, so that shard is cancelled and its files are retested every run.
+- **current** — The plan deals whole files onto shards, so one file over the budget is one over-budget shard. Today's largest, datalog/src/program.ts with 1476 mutants, estimates ~39 min on CI against the 45 min budget and the 180 min job timeout.
+- **impact** — One large file can grow a shard past its budget and, past ~1.7x on a runner as slow as the slowest seen, past the job's timeout, so that shard is cancelled and its files are retested every run.
 - **closes** — packageShards packs mutants by line range instead of by file, emitting file:start-end entries in a shard's mutate.
 - **node** — `01M558MRWHR92991GYFRC5WWXY`
 

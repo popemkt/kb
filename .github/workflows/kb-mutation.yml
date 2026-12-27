@@ -72,7 +72,7 @@ jobs:
   shard:
     needs: plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       # The account runs 20 jobs at once and one Validate run asks for 17, so
