@@ -157,9 +157,9 @@ Linux, and a Mac takes one only when a person installs it, by which time the
 answer is there. Until 2026-12-27 both came before: a pull request waited for
 the package build and a nightly for the smoke test, and GitHub had no runner
 for 7 of the 17 smoke tests asked for from 12-24 to 12-27, 15 minutes each. A
-stable release still passes on both platforms before it is published
-(`smoke-on` in `publish.yml`): nothing waits for one but the person who
-started it.
+stable release still passes on both platforms before it is published, and so
+has a compiled archive for both ([Releases](#releases)): nothing waits for one
+but the person who started it.
 
 **A macOS job is the expensive one, so a run asks for as few as it can.** The
 account runs five at once, and GitHub does not always have one to give: in
@@ -318,8 +318,10 @@ Mutation testing is not part of Validate — see the header comment in
 (the harness holds that no threshold breaks the run). It covers `@kb/model`,
 `@kb/datalog`, `@kb/query` and the CLI's argument mapper, and the run seeds
 fast-check, so its survivor list is reproducible. `harness/src/mutation.ts`
-plans the shards and merges the JSON reports Stryker writes for that run. A
-shard's working baseline stays separate from its upload. The merge warns about
+plans the shards and merges the JSON reports Stryker writes for that run. The
+packages it covers read nothing of the platform, so it runs on Ubuntu, a few
+shards at a time (`max-parallel` in the workflow, with the reason). A shard's
+working baseline stays separate from its upload. The merge warns about
 unreadable or invalid shard reports and uses the valid ones. A run with no
 valid reports produces no new baseline. The merged report drops what each
 killed mutant's run printed (`withoutKillOutput`), so a shard can load it as
@@ -336,11 +338,24 @@ Validate passed at that commit (`bin/validate-green`). Neither builds
 anything itself: both call `publish.yml`, the one path to a GitHub release.
 A published release then starts the dotfiles' `update-kb` workflow
 (`popemkt/mac-backup`), which bumps their kb pin to the newest release,
-builds it and merges, so shared-server runs it minutes later. That
+builds it and merges, so shared-server runs it minutes later (one that moved
+kb's Bun waits for the dotfiles' pin, `nix/bun.nix`). That
 workflow's hourly schedule ran with a median gap of 8 hours (100 runs,
 2026-11-06 to 12-11), the longest wait between a merge here and the hosts.
+
+**A release waits for every platform it is for**, which its caller names by
+runner (`smoke-on`): a nightly is for Linux, a stable release for Linux and
+macOS. On each, one job tests the bundle and builds and tests kb compiled for
+that platform, because Bun compiles for no other, and `publish` waits for all
+of them. So a release never lacks the archive of a platform it is for: a Linux
+host can take the compiled archive of every release, a Mac that of stable
+ones, and a Mac that follows nightlies takes the bundle. Nothing restarts a
+stable release's job that GitHub found no runner for
+([Lost jobs](#lost-jobs)): re-run the failed jobs from the run's page.
+
 The README's [Releasing](../README.md#releasing) section is the owner-facing
-account, covering the stable flow, nightlies, and `gh attestation verify`.
+account, covering the stable flow, nightlies, the archives, and `gh
+attestation verify`.
 
 ## Still manual
 
