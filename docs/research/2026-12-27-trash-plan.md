@@ -45,8 +45,9 @@ the node.
 
 ### Words for the code
 
-One module owns the concept, `packages/domain/model/src/trash.ts`, but for what a
-removal writes, which is `removal.ts` beside it:
+Three modules of `packages/domain/model/src` own the concept: `trash.ts` what being
+in Trash means, `trash-write.ts` what a write does there, and `removal.ts` what a
+delete writes:
 
 | Function | Answers |
 |---|---|

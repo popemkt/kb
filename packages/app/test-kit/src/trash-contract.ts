@@ -1077,6 +1077,15 @@ const theListIsWhatIsThere = Effect.fn("trashContract.list")(function* (world: W
     },
   ]);
 
+  // One a hand edit left in the list, and took out of the store, is not there.
+  const was = yield* listed;
+  const list = present(world.nodeOf(trash), "Trash");
+  yield* world.plant({
+    upserts: [{ ...list, children: ["n-none", ...list.children] }],
+    deletes: [],
+  });
+  expect(yield* listed).toEqual(was);
+
   // One that says no day is one nothing is known of.
   const row = present(world.nodeOf(id("row")), "row");
   yield* world.plant({
