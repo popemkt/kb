@@ -673,9 +673,10 @@ export function actionToManifestEntry(
  * when called: its JSON Schemas are built for a call that lists them, not for
  * every call the tip serves.
  */
-export class ActionCatalog extends Context.Service<ActionCatalog, () => readonly ManifestEntry[]>()(
-  "kb/ActionCatalog",
-) {}
+export class ActionCatalog extends Context.Service<
+  ActionCatalog,
+  () => readonly (ManifestEntry & { readonly source?: string })[]
+>()("kb/ActionCatalog") {}
 
 /**
  * What a call made from inside the core may do: `read` refuses a call to an

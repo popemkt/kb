@@ -31,6 +31,7 @@ import {
   type StoreFingerprint,
   type TxRecord,
 } from "@kb/contracts";
+import { currentActingFamily, isInsideExtension, withoutActingFamily } from "./acting-family.ts";
 import { CurrentCommitFrame, isRepeat } from "./commit-frame.ts";
 import { guardCommit, refusalOf } from "./interception.ts";
 import { scriptWriteRefusal } from "@kb/sandbox";
@@ -274,8 +275,15 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   }
   const { systemWrites = "checked" } = options;
   if (systemWrites !== "system") {
-    const holds = holdsFor(call);
-    const controlRefused = lockControlRefusal(tx, ctx.index, call, holds);
+    const acting = yield* currentActingFamily;
+    const insideExt = yield* isInsideExtension;
+    const holds = holdsFor(acting);
+    const controlRefused = lockControlRefusal(
+      tx,
+      ctx.index,
+      { call, actingFamily: acting, insideExt },
+      holds,
+    );
     if (controlRefused !== null) {
       return yield* domainError("forbidden", controlRefused.message, {
         ...controlRefused.details,
@@ -299,14 +307,18 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
       return yield* domainError("forbidden", outOfReach.message, outOfReach.details);
     }
     const writes = writesOf(tx, (id) => ctx.index.getNode(id));
-    // The commit's guards decide about it as the call, at read scope: a call
-    // one of them makes cannot commit in the middle of this one (`RunningCall`).
-    const outcome = yield* guardCommit(yield* CurrentInterception, {
-      ctx,
-      ...call,
-      writes,
-      nodeOf: (id) => ctx.index.getNode(id),
-    }).pipe(Effect.provideService(CurrentCall, Object.freeze({ ...call, scope: "read" as const })));
+    // The commit's guards decide about it as the call, at read scope and with no
+    // acting family: a guard cannot write or claim the enclosing family's lock authority.
+    const outcome = yield* withoutActingFamily(
+      guardCommit(yield* CurrentInterception, {
+        ctx,
+        ...call,
+        writes,
+        nodeOf: (id) => ctx.index.getNode(id),
+      }).pipe(
+        Effect.provideService(CurrentCall, Object.freeze({ ...call, scope: "read" as const })),
+      ),
+    );
     const refusal = refusalOf(outcome, call.invocation);
     if (refusal !== null) return yield* domainError(refusal.code, refusal.message, refusal.details);
   }

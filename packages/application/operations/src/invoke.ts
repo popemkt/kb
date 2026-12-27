@@ -20,6 +20,7 @@ import {
   callerRefusal,
   invocationCaller,
   isCaptureCaller,
+  madeByScript,
 } from "@kb/contracts";
 import {
   ActionSchemaError,
@@ -41,6 +42,7 @@ import {
   sealedPart,
 } from "./interception.ts";
 import { CurrentCommitFrame, commitFrame, onceOnly } from "./commit-frame.ts";
+import { familyOfSource, stampHandler, withoutActingFamily } from "./acting-family.ts";
 import { callWithin, scriptRefusal } from "@kb/sandbox";
 import { fillFromSession, withContextHint } from "./context-fill.ts";
 /**
@@ -65,16 +67,6 @@ export interface RegisteredAction<R = ActionHandlerEnv> {
   /** "core" | "ext:<name>" */
   source: string;
   aliases: readonly string[];
-}
-
-/** How `source` names an extension's action: `ext:<name>`. */
-const EXTENSION_SOURCE = "ext:";
-
-/** The family that provides `entry`, as its `source` names it, or null for core's. */
-function familyOf(entry: Pick<RegisteredAction<unknown>, "source">): string | null {
-  return entry.source.startsWith(EXTENSION_SOURCE)
-    ? entry.source.slice(EXTENSION_SOURCE.length)
-    : null;
 }
 
 export function coreNative<R>(
@@ -309,7 +301,7 @@ const invokeCall = Effect.fn("kb.invoke")(function* <R>(
   const action = yield* sealedPart(
     approvalSubject(entry.def, (part) => actions.get(part)?.def.mode),
   );
-  const family = familyOf(entry);
+  const family = familyOfSource(entry.source);
   // Fill required inputs omitted in a tab session (`context-fill.ts`).
   const fill = yield* fillFromSession(entry.def, invocationFor(entry.def, made), outer);
   const held = yield* sealedPart(fill.invocation);
@@ -320,9 +312,13 @@ const invokeCall = Effect.fn("kb.invoke")(function* <R>(
       Object.freeze({ invocation: as, action, family, within, scope: reach }),
     );
   const interception = yield* CurrentInterception;
+  const asRead =
+    (as: ActionInvocation) =>
+    <A, E, Env>(eff: Effect.Effect<A, E, Env>) =>
+      withoutActingFamily(eff.pipe(asCall(as, "read")));
   const invocation = yield* interceptInput(interception, { ctx, invocation: held, action }).pipe(
     Effect.flatMap(sealedPart),
-    asCall(held, "read"),
+    asRead(held),
   );
   const { input } = invocation;
   const outcome = yield* guardBefore(interception, {
@@ -332,7 +328,7 @@ const invokeCall = Effect.fn("kb.invoke")(function* <R>(
     family,
     within,
     phase: "invoke",
-  }).pipe(asCall(invocation, "read"));
+  }).pipe(asRead(invocation));
   const refusal = refusalOf(outcome, invocation);
   if (refusal !== null) return failed(id, refusal.code, refusal.message, refusal.details);
 
@@ -345,9 +341,13 @@ const invokeCall = Effect.fn("kb.invoke")(function* <R>(
   const run = dispatch(entry, ctx, parsed);
   if (run === null) return failed(id, "internal", `action has no effect or handler: ${id}`);
 
-  const produced = yield* run.pipe(asCall(invocation, entry.def.mode.kind));
+  const produced = yield* stampHandler(run, {
+    write: entry.def.mode.kind === "write",
+    family,
+    enteringScript: madeByScript(invocation) && (outer === null || !madeByScript(outer.invocation)),
+  }).pipe(asCall(invocation, entry.def.mode.kind));
   const output = interceptOutput(interception, { ctx, invocation, action }, produced).pipe(
-    asCall(invocation, "read"),
+    asRead(invocation),
   );
   const projected = yield* outputForCaller(entry.def, made, output);
   return succeeded(id, projected, fill.context);

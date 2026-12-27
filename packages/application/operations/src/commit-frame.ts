@@ -16,6 +16,7 @@ import {
 } from "@kb/contracts";
 import { changedFields, type NodeWrite, typeRefsOf } from "@kb/model";
 import { sealedPart } from "./interception.ts";
+import { withoutActingFamily } from "./acting-family.ts";
 import { budgeted, whyFailed } from "./listener-budget.ts";
 
 export const MAX_REACTION_DEPTH = 4;
@@ -137,12 +138,14 @@ export function commitFrame<R>(
               return Effect.succeed(
                 failed(id, "forbidden", `reaction ${listener.id} is no longer running`),
               );
-            return invoke({
-              id,
-              input,
-              actor: { kind: "reaction", id: listener.id },
-              approved: false,
-            }).pipe(
+            return withoutActingFamily(
+              invoke({
+                id,
+                input,
+                actor: { kind: "reaction", id: listener.id },
+                approved: false,
+              }),
+            ).pipe(
               Effect.provideService(CurrentCall, null),
               Effect.provideService(CurrentReaction, { id: listener.id, depth }),
               Effect.provideService(CurrentCommitFrame, frame),
@@ -176,21 +179,23 @@ export function commitFrame<R>(
     if (failure !== null) yield* Effect.logWarning(`tx/after ${listener.id}: ${failure}`);
   });
 
-  const drain = Effect.gen(function* () {
-    while (pending.length > 0) {
-      const batch = pending.splice(0);
-      const listeners = reactions.listeners();
-      yield* Effect.forEach(
-        batch,
-        (queued) =>
-          Effect.forEach(listeners, (listener) => runOne(listener, queued), {
-            concurrency: "unbounded",
-            discard: true,
-          }),
-        { discard: true },
-      );
-    }
-  }).pipe(
+  const drain = withoutActingFamily(
+    Effect.gen(function* () {
+      while (pending.length > 0) {
+        const batch = pending.splice(0);
+        const listeners = reactions.listeners();
+        yield* Effect.forEach(
+          batch,
+          (queued) =>
+            Effect.forEach(listeners, (listener) => runOne(listener, queued), {
+              concurrency: "unbounded",
+              discard: true,
+            }),
+          { discard: true },
+        );
+      }
+    }),
+  ).pipe(
     Effect.provideService(CurrentCall, null),
     Effect.catchCause((cause) => Effect.logWarning(`tx/after drain failed: ${whyFailed(cause)}`)),
     Effect.ensuring(

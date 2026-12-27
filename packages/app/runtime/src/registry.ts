@@ -239,7 +239,7 @@ interface ActionTable {
   readonly actions: readonly RegisteredAction[];
   readonly byId: ReadonlyMap<string, RegisteredAction>;
   /** Every action and alias as listed, with its JSON Schemas: built on the first call, then kept. */
-  readonly manifestEntries: () => readonly ManifestEntry[];
+  readonly manifestEntries: () => readonly (ManifestEntry & { readonly source: string })[];
 }
 
 /** The table `contributions` make, their context references read from `references`. */
@@ -255,14 +255,15 @@ function actionTable(
   }
   const modeOf = (id: string) => byId.get(id)?.def.mode;
   // Converting every schema to JSON Schema is paid by a call that lists, not by every open.
-  let listing: readonly ManifestEntry[] | undefined;
+  let listing: readonly (ManifestEntry & { readonly source: string })[] | undefined;
   const manifestEntries = () =>
     (listing ??= actions.flatMap((action) => [
-      actionToManifestEntry(action.def, modeOf, references),
+      { ...actionToManifestEntry(action.def, modeOf, references), source: action.source },
       ...action.aliases.map((alias) => ({
         ...actionToManifestEntry(action.def, modeOf, references),
         id: alias,
         aliasOf: action.def.id,
+        source: action.source,
       })),
     ]));
   return { actions, byId, manifestEntries };

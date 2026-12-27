@@ -50,6 +50,7 @@ import {
   type NodeId,
 } from "@kb/model";
 import { trustDigest } from "@kb/sandbox";
+import { withActingFamily } from "./acting-family.ts";
 import { persistPlannedEffect, reloadEffect } from "./session.ts";
 import { currentBackup, storeRestoreEffect } from "./store-backup.ts";
 import { lockControlTxRefusal, ownerOfFrom } from "./write-refusal.ts";
@@ -672,28 +673,32 @@ export const migrationApplyEffect = Effect.fn("migration.apply")(function* (
   const ctx = yield* KbCtx;
   const now = yield* currentIso;
   let applied: { record: MigrationRecord; plan: Plan } | undefined;
-  yield* persistPlannedEffect(
-    ctx,
-    (stored) =>
-      Effect.gen(function* () {
-        const nodes = [...stored.values()];
-        const previewed = yield* recordIn(nodes, id, ["previewed"], "be applied");
-        const plan = yield* planOf(id, migration, nodes, previewed.at);
-        if (plan.digest !== previewed.digest)
-          return yield* domainError(
-            "conflict",
-            `${id} plans differently than when it was previewed: back up and preview again`,
-            { migration: id, previewed: previewed.digest, now: plan.digest },
-          );
-        const record = { ...previewed, state: "applied" } as const;
-        applied = { record, plan };
-        return {
-          upserts: [...plan.upserts, ...recordWrite(nodes, id, migration.title, record, now)],
-          deletes: [...plan.deletes],
-        };
-      }),
-    // Kb's own write: the plan may write a family's system nodes, and writes the record.
-    { systemWrites: "system" },
+  yield* withActingFamily(
+    migration.owner,
+    persistPlannedEffect(
+      ctx,
+      (stored) =>
+        Effect.gen(function* () {
+          const nodes = [...stored.values()];
+          const previewed = yield* recordIn(nodes, id, ["previewed"], "be applied");
+          const plan = yield* planOf(id, migration, nodes, previewed.at);
+          if (plan.digest !== previewed.digest)
+            return yield* domainError(
+              "conflict",
+              `${id} plans differently than when it was previewed: back up and preview again`,
+              { migration: id, previewed: previewed.digest, now: plan.digest },
+            );
+          const record = { ...previewed, state: "applied" } as const;
+          applied = { record, plan };
+          return {
+            upserts: [...plan.upserts, ...recordWrite(nodes, id, migration.title, record, now)],
+            deletes: [...plan.deletes],
+          };
+        }),
+      // Kb's own write: the plan may write a family's system nodes, and writes the record.
+      { systemWrites: "system" },
+    ),
+    { extensionFrame: false },
   );
   if (applied === undefined) return yield* domainError("internal", `${id} applied no plan`);
   return {

@@ -45,6 +45,7 @@ import {
   type ActionDefinition,
 } from "@kb/contracts";
 import type { DomainError } from "@kb/model";
+import { familyOfSource } from "./acting-family.ts";
 import { guardBefore } from "./interception.ts";
 
 /** One view of the catalog on the wire: `@kb/views`' `ViewCatalogEntry`. */
@@ -99,18 +100,18 @@ export const kbManifestEffect = Effect.fn("kb.manifest")(function* ({
   if (call === null) return yield* Effect.die("kb.manifest runs only as an action's handler");
   const interception = yield* CurrentInterception;
   const actions = yield* Effect.forEach((yield* ActionCatalog)(), (entry) => {
-    const canonical = entry.aliasOf ?? entry.id;
-    const family = canonical.startsWith("ext.") ? (canonical.split(".")[1] ?? null) : null;
+    const { source, ...listed } = entry;
+    const family = familyOfSource(source ?? "core");
     return guardBefore(interception, {
       ctx,
-      invocation: { ...call.invocation, id: entry.id, input: undefined },
-      action: entry,
+      invocation: { ...call.invocation, id: listed.id, input: undefined },
+      action: listed,
       family,
-      within: [],
+      within: call.within,
       phase: "list",
     }).pipe(
       Effect.map(({ decision }) => ({
-        ...entry,
+        ...listed,
         ...(schemas ? {} : { inputSchema: undefined, outputSchema: undefined }),
         decision,
       })),

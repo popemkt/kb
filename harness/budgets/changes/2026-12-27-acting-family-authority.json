@@ -1,0 +1,6 @@
+{
+  "reason": "Private host-stamped acting-family authority module in @kb/operations (acting-family.ts) replaces reading the public CurrentCall for lock authority and unifies action family derivation across invoke and kb.manifest.",
+  "raise": {
+    "cli-closure": { "bytes": 3200, "modules": 1 }
+  }
+}

@@ -535,9 +535,9 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
           }),
         ).toMatchObject({ status: "succeeded" });
         const digest = yield* codeDigest(scriptCode, grant);
-        expect(yield* runInProcess(ctx, { id: "sandbox.trust", input: { digest } })).toMatchObject({
-          status: "succeeded",
-        });
+        expect(
+          yield* runInProcess(ctx, { id: "sandbox.trust", input: { digest }, approved: true }),
+        ).toMatchObject({ status: "succeeded" });
         yield* runInProcess(ctx, {
           id: "ext.code.script.run",
           input: { script: "s.lock-probe", subject: "n.script-subject" },

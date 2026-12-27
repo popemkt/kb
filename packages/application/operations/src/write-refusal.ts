@@ -6,7 +6,7 @@
  * its details.
  */
 import type { NodeIndex } from "@kb/query";
-import { callChain, type RunningCall } from "@kb/contracts";
+import type { RunningCall } from "@kb/contracts";
 import {
   SYSTEM_IDS,
   actorKind,
@@ -28,19 +28,13 @@ import {
 } from "@kb/model";
 
 /**
- * Which lock holders `call` holds: an extension holder `sys.extension.<name>`
- * is held iff `call`'s sealed enclosing-action chain (`callChain(call)`)
- * passes through an action provided by family `<name>`. Holders of any other
- * kind are never held for now.
+ * Which lock holders `actingFamily` holds: an extension holder
+ * `sys.extension.<name>` is held iff the host-stamped acting family is `<name>`.
+ * Never reads the public `CurrentCall`.
  */
-export function holdsFor(call: RunningCall | null): HoldsLock {
-  const families = new Set(
-    callChain(call).flatMap((frame) => (frame.family === null ? [] : [frame.family])),
-  );
-  return (holder) => {
-    const name = extensionNameOf(holder);
-    return name !== undefined && families.has(name);
-  };
+export function holdsFor(actingFamily: string | null): HoldsLock {
+  if (actingFamily === null) return () => false;
+  return (holder) => extensionNameOf(holder) === actingFamily;
 }
 
 /** Lock-definition fields on a `sys.tag.lock` node that rival extensions may never tamper with. */
@@ -52,11 +46,16 @@ const LOCK_DEFINITION_FIELDS: ReadonlySet<NodeId> = new Set([
   SYSTEM_IDS.lockEditField,
 ]);
 
-/** Whether `call` runs inside an extension's action chain or a reaction (not a direct surface call). */
-function isAutomatedLockCaller(call: RunningCall | null): boolean {
+/** Whether the commit runs inside an extension, migration, script, or reaction (not a direct surface call). */
+function isAutomatedLockCaller(
+  call: RunningCall | null,
+  actingFamily: string | null,
+  insideExt: boolean,
+): boolean {
+  if (actingFamily !== null || insideExt) return true;
   if (call === null) return false;
-  if (actorKind(call.invocation.actor) === "reaction") return true;
-  return callChain(call).some((frame) => frame.family !== null);
+  const kind = actorKind(call.invocation.actor);
+  return kind === "reaction" || kind === "script";
 }
 
 type NodeReader = (id: NodeId) => KbNode | undefined;
@@ -242,14 +241,18 @@ export function lockControlTxRefusal(
   return null;
 }
 
-/** Commit-time wrapper around {@link lockControlTxRefusal} for automated `CurrentCall` callers. */
+/** Commit-time wrapper around {@link lockControlTxRefusal} using host-stamped authority. */
 export function lockControlRefusal(
   tx: StoreTx,
   index: NodeIndex,
-  call: RunningCall | null,
+  caller: {
+    readonly call: RunningCall | null;
+    readonly actingFamily: string | null;
+    readonly insideExt: boolean;
+  },
   holds: HoldsLock,
 ): ControlRefusal | null {
-  if (!isAutomatedLockCaller(call)) return null;
+  if (!isAutomatedLockCaller(caller.call, caller.actingFamily, caller.insideExt)) return null;
   return lockControlTxRefusal(tx, (id) => index.getNode(id), ownerOfFrom(index), holds);
 }
 
