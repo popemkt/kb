@@ -180,6 +180,27 @@ describe("renderInlineMarkdown — one DOM for reading and editing", () => {
     expect(ref.textContent).toBe("Ship");
   });
 
+  it("draws no link for a reference with nothing to open, one atom all the same", () => {
+    const el = makeEl();
+    const text = "[[n.gone|Ghost]] [[Reading list]]";
+    renderInlineMarkdown(el, text, {
+      read: ({ id, label }) => ({
+        name: label ?? id,
+        state: label === undefined ? "words" : "gone",
+      }),
+      ink: () => "red",
+    });
+    expect(el.querySelector("a, [data-kb-ref-id], [style]")).toBeNull();
+    const [gone, words] = [...el.querySelectorAll('[data-kb-ref][contenteditable="false"]')];
+    expect(gone?.getAttribute("data-ref-state")).toBe("gone");
+    expect(gone?.textContent).toBe("Ghost, deleted");
+    // Words are the text's own: no pill, no state.
+    expect(words?.getAttribute("class")).toBeNull();
+    expect(words?.hasAttribute("data-ref-state")).toBe(false);
+    expect(words?.textContent).toBe("Reading list");
+    expect(serializeEditable(el)).toBe(text);
+  });
+
   it("builds the same tree React renders (InlineMarkdown)", () => {
     for (const text of corpus) {
       const el = makeEl();

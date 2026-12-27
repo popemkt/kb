@@ -1350,18 +1350,25 @@ sys.extension.<name>` answers it.
     picker), a graph or canvas label, a tooltip, a toast, an accessible
     name.
 
-  A reference reads the same in both (`mentionReading`), and where a node
-  stores one as a value, a tag or a field, `refName` says it. It reads as its label,
-  trimmed, when it has one; else as its target's name (the target's own
-  plain reading); else, its target deleted (`refStateOf` says `gone`), as
-  the word "deleted". A target with no id's shape (`isNodeIdShaped`) was
-  typed as words, `[[Reading list]]`, and with no such node it reads as
-  them. A target with no words reads as "Untitled", and a bare
-  reference that loops back to itself through its targets' text reads as its
-  id. So a pill and the words beside it never disagree. A title built from a
-  field whose value names a deleted node reads it as a bare reference to it.
-  How a page draws the state is
+  A reference reads the same in both. One a node stores (a value, a tag, a
+  field, a card) is an id whatever it looks like, and `refName` says it: its
+  target's name (the target's own plain reading), or, its target deleted
+  (`refStateOf` says `gone`), the word "deleted". A target with no words
+  reads as "Untitled", and one that loops back to itself through its
+  targets' text reads as its id. How a page draws the state is
   [DESIGN-UI.md → References to what is deleted](DESIGN-UI.md#references-to-what-is-deleted).
+
+  A token in text, `[[id|label]]`, reads as its label, trimmed, when it has
+  one, else as `refName` says. `mentionReading` answers its words and its
+  state together, so a pill and the words beside it never disagree. Only
+  text can hold a target that was never an id, `[[Reading list]]`: with no
+  such node, a target that has no id's shape (`isNodeIdShaped`) names
+  nothing. It reads as the words it was typed as, and its state is `words`,
+  neither live nor deleted. So an id of a shape kb does not mint, typed in
+  text, reads as itself once its node is deleted. Where kb writes a token
+  into a text it makes, for a reference whose target is deleted (a title
+  from a field, a reference's row, an ontology's warning), it labels it with
+  the word (`goneMention`), so that one is never taken for words.
 
   The stored text takes no reading where it is source, meaning it is
   edited or read back. That covers the editor, and what the CLI and MCP

@@ -104,7 +104,9 @@ describe("contextual reference model", () => {
 
   it("a dangling target renders as the [[id]] token, never blank or a throw", () => {
     const nodes = mapWith([ctxRefWire("n.ctx", "n.gone")]);
-    expect(rowText(present(nodes.get("n.ctx"), "n.ctx"), schemaFor(nodes))).toBe("[[n.gone]]");
+    expect(rowText(present(nodes.get("n.ctx"), "n.ctx"), schemaFor(nodes))).toBe(
+      "[[n.gone|deleted]]",
+    );
   });
 
   it("resolves with no seed nodes present at all — the prop is self-contained", () => {

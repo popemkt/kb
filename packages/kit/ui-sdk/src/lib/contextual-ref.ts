@@ -40,6 +40,7 @@ import { viewHostsIn } from "./view-hosts";
 import type { OutlineNode } from "./types";
 import {
   contextualTargetOf,
+  goneMention,
   isDocumentOf,
   lockHolderLabel,
   nodeLockOf,
@@ -103,9 +104,9 @@ export function showsAncestor(
  */
 export function rowText(node: OutlineNode, schema: SchemaIndex): string {
   const shownId = shownNodeId(node);
-  // Its target gone, it reads as the bare reference it is, which every reading
-  // draws as it draws any reference to a deleted node (`lib/ref-state.ts`).
-  if (shownId !== node.id && schema.get(shownId) === undefined) return `[[${shownId}]]`;
+  // Its target gone, it reads as the reference it is, which every reading draws
+  // as it draws any reference to a deleted node (`lib/ref-state.ts`).
+  if (shownId !== node.id && schema.get(shownId) === undefined) return goneMention(shownId);
   return shownNode(node, schema).text;
 }
 

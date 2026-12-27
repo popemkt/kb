@@ -39,12 +39,14 @@ vi.mock("../../../extension/graph-ui/src/sigma-graph", () => ({
 }));
 
 const AT = "2026-12-27T00:00:00.000Z";
-/** What each kind of place points at and the graph no longer holds. */
+/** What a text names, a filter's among them, and the graph no longer holds: text tells an id by its shape. */
 const GONE = "01KX9GH0STN0DE000000000000";
-const GONE_TAG = "01KX9GH0STTAG0000000000000";
-const GONE_OPTION = "01KX9GH0ST0PT10N0000000000";
-const GONE_FIELD = "01KX9GH0STF1E1D00000000000";
-const GONE_ID = /01KX9GH0ST/;
+/** What each kind of place stores and the graph no longer holds: a node may be given any id. */
+const GONE_NODE = "ghost.node";
+const GONE_TAG = "ghost.tag";
+const GONE_OPTION = "ghost.option";
+const GONE_FIELD = "ghost.field";
+const GONE_ID = /01KX9GH0ST|ghost\./;
 
 const ref = (v: string): PropValue => ({ t: "ref", v });
 const str = (v: string): PropValue => ({ t: "str", v });
@@ -76,7 +78,7 @@ const field = (id: string, text: string, type: string, children: string[] = []):
 
 const CANVAS = {
   nodes: [
-    { id: "card", type: "kb-node", nodeId: GONE, x: 0, y: 0, width: 260, height: 90 },
+    { id: "card", type: "kb-node", nodeId: GONE_NODE, x: 0, y: 0, width: 260, height: 90 },
     {
       id: "linked",
       type: "shape",
@@ -86,7 +88,7 @@ const CANVAS = {
       y: 160,
       width: 200,
       height: 90,
-      link: { node: GONE },
+      link: { node: GONE_NODE },
     },
   ],
   edges: [],
@@ -111,16 +113,18 @@ const NODES: readonly WireNode[] = [
   wire("o.doing", "Doing"),
   field("f.note", "Note", "text"),
   wire("text", `Ask [[${GONE}|Ghost]] and [[${GONE}]]`),
-  wire("reference", "", { [SYSTEM_IDS.refTargetField]: [ref(GONE)] }),
-  wire("titled", "", { ...tagged("t.meeting"), "f.owner": [ref(GONE)] }),
+  wire("words", "Read [[Reading list]] and [[Page|its page]]"),
+  wire("reference", "", { [SYSTEM_IDS.refTargetField]: [ref(GONE_NODE)] }),
+  wire("titled", "", { ...tagged("t.meeting"), "f.owner": [ref(GONE_NODE)] }),
   wire("tagged", "Tagged", tagged(GONE_TAG)),
   wire("valued", "Valued", {
     ...tagged("t.task"),
-    "f.owner": [ref(GONE)],
+    "f.owner": [ref(GONE_NODE)],
     "f.stage": [ref(GONE_OPTION)],
     "f.note": [str(`See [[${GONE}|Ghost]]`)],
     [GONE_FIELD]: [str("kept")],
   }),
+  wire("filed", "Filed", { "f.owner": [ref(GONE)] }),
   wire("outline", "Outline", {}, ["text", "reference", "titled", "tagged"]),
   wire("doc", `# Doc\n\nIt names [[${GONE}|Ghost]].\n\n- and [[${GONE}]]\n`, tagged("t.doc")),
   ...framed(
@@ -130,7 +134,7 @@ const NODES: readonly WireNode[] = [
       [SYSTEM_IDS.viewDisplayField]: [ref("f.owner"), ref(GONE_FIELD)],
       [SYSTEM_IDS.viewFilterField]: [str(`{:field f.owner :eq "${GONE}"}`)],
     },
-    ["valued"],
+    ["filed"],
   ),
   ...framed("board", "outline.board", { [SYSTEM_IDS.viewGroupField]: [ref("f.stage")] }, [
     "valued",
@@ -138,7 +142,7 @@ const NODES: readonly WireNode[] = [
   wire("query", "Query", {
     [SYSTEM_IDS.queryField]: [
       str(
-        `[:find ?id :where [?n :f/f.owner ?o] [?o :node/id "${GONE}"] [?n :f/${SYSTEM_IDS.typeField} ?t] [?t :node/id "${GONE_TAG}"] [?n :node/id ?id]]`,
+        `[:find ?id :where [?n :f/f.owner ?o] [?o :node/id "${GONE_NODE}"] [?n :f/${SYSTEM_IDS.typeField} ?t] [?t :node/id "${GONE_TAG}"] [?n :node/id ?id]]`,
       ),
     ],
   }),
@@ -149,14 +153,14 @@ const NODES: readonly WireNode[] = [
   wire("onto", "Ontology", {
     ...tagged(SYSTEM_IDS.ontologyTag),
     [SYSTEM_IDS.ontoIncludeField]: [ref(GONE_TAG)],
-    [SYSTEM_IDS.ontoExtendsField]: [ref(GONE)],
+    [SYSTEM_IDS.ontoExtendsField]: [ref(GONE_NODE)],
     [SYSTEM_IDS.ontoExcludeField]: [ref(GONE_OPTION)],
   }),
   wire("graph", "Graph", {
     [SYSTEM_IDS.viewField]: [ref(viewOptionId("graph.force2d"))],
     "sys.f.lens.color-by": [str("prop:f.owner")],
   }),
-  wire("pin", "", { [SYSTEM_IDS.refTargetField]: [ref(GONE)] }),
+  wire("pin", "", { [SYSTEM_IDS.refTargetField]: [ref(GONE_NODE)] }),
 ];
 
 const pane = (path: string) => <PaneFrame path={path} />;
@@ -180,9 +184,9 @@ const SURFACES: readonly Surface[] = [
   },
   { name: "a reference's own page", draw: () => pane("/node/reference"), says: [BARE] },
   {
-    name: "values: a node, an option, a field, a text",
+    name: "values: a node, an option, a text, a field",
     draw: () => pane("/node/valued"),
-    says: [BARE, BARE, BARE, NAMED],
+    says: [BARE, BARE, NAMED, BARE],
   },
   { name: "a document", draw: () => pane("/node/doc"), says: [NAMED, BARE] },
   {
@@ -202,14 +206,14 @@ const SURFACES: readonly Surface[] = [
     draw: () => pane("/o/onto"),
     says: [BARE, BARE, BARE, BARE, BARE],
   },
-  { name: "a graph's legend", draw: () => pane("/graph/graph"), says: [BARE] },
+  { name: "a graph's legend, of two nodes", draw: () => pane("/graph/graph"), says: [BARE, BARE] },
   { name: "a pin", draw: () => <Sidebar />, says: [BARE] },
   {
     name: "a chart's heading",
     draw: () => (
       <ViewSlot<ChartParams>
         view={ChartView}
-        params={{ source: GONE, spec: { mark: "bar", encoding: {} } }}
+        params={{ source: GONE_NODE, spec: { mark: "bar", encoding: {} } }}
         placement="page"
         fallback={<p>No chart view</p>}
       />
@@ -301,5 +305,15 @@ describe("a reference to a deleted node", () => {
         holder.closest('[data-ref-state], nav[aria-label="Breadcrumb"]') === null,
     );
     expect(unmarked.map(({ text }) => text)).toEqual([]);
+  });
+
+  it("is not what words typed between brackets are: they name nothing, and read as words", async () => {
+    await act(async () => root.render(pane("/node/words")));
+    const title = () => container.querySelector('[data-zoom-title="true"]');
+    await until(() => title() !== null);
+    expect(title()?.textContent).toBe("Read Reading list and its page");
+    expect(
+      title()?.querySelectorAll("[data-ref-state], [data-kb-ref-id], a, [title]"),
+    ).toHaveLength(0);
   });
 });

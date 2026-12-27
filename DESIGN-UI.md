@@ -1504,8 +1504,10 @@ them are text, so no empty piece of code is ever drawn.
 (`[[id|label]]`) stays in the graph: it wears no mark, and its label is drawn in
 its target's first tag colour, inked the way a tag chip's text is (`refInkIn`
 and `tagInk` in `lib/tag-color.ts`), or in the link colour when the target is
-untagged. One whose target is deleted is no link
-([References to what is deleted](#references-to-what-is-deleted)). A link — `[label](url)`, a bare url, a url field's value — leaves
+untagged. One with nothing to open is no link: its target is deleted
+([References to what is deleted](#references-to-what-is-deleted)), or it was
+only ever words between brackets, `[[Reading list]]`, which are drawn as the
+text they are (DESIGN.md → Display text). A link — `[label](url)`, a bare url, a url field's value — leaves
 the graph and wears the external-link mark after its label
 (`.kb-md-link::after` in `tokens.css`: a pseudo-element, so it is never text
 the editor serializes or a caret offset counts). After, not before, so a row
@@ -2159,8 +2161,8 @@ as a reference:
   `[[targetId|label]]` token instead was tried and rejected after looking at the
   rendered page — a ref label is terminal in the inline grammar, so `**bold**`
   showed up literally and the entire row went link-coloured. A reference whose
-  target is deleted has no text to show, so its row draws the bare `[[id]]`
-  token, which reads as any other
+  target is deleted has no text to show, so its row draws a token for it
+  (`goneMention`), which reads as any other
   ([References to what is deleted](#references-to-what-is-deleted)), never a
   blank row and never a throw. `ReferencesSection` calls the same function, so
   a referrer whose own text is empty is not a blank line in a backlinks list.
@@ -2329,8 +2331,8 @@ out: a value, a tag or a pin that is there is drawn.
   pointer's tooltip says _Deleted_. It is text and not an `aria-label`,
   because a name inside a line, a button or a chip is part of what that
   says. The bare word needs neither.
-- **It opens nothing.** A pill is no link and wears no link ink, so a click
-  on it is a click on the text around it. A chip does not navigate; it is
+- **It opens nothing.** A pill is no link, in its ink or its element (a
+  `span`, never an `a`), so a click on it is a click on the text around it. A chip does not navigate; it is
   still taken off the node. A chip or a bullet takes no colour from a tag
   that is gone. A pinned row opens the Pinned list, where the pin can be
   removed.

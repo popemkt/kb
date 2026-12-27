@@ -138,7 +138,9 @@ describe("resolveOntology — include tags", () => {
       ontology("o.b", "B", { include: ["t.ghost"] }),
     ];
     expect(resolveOntology(nodes, "o.a").warnings).toEqual([]);
-    expect(resolveOntology(nodes, "o.b").warnings).toEqual(["include tag not found: [[t.ghost]]"]);
+    expect(resolveOntology(nodes, "o.b").warnings).toEqual([
+      "include tag not found: [[t.ghost|deleted]]",
+    ]);
   });
 });
 
@@ -265,7 +267,7 @@ describe("resolveOntology — extends", () => {
   test("extends ref to a missing node warns", () => {
     const nodes = [...baseGraph(), ontology("o", "O", { extends: ["o.ghost"] })];
     const r = resolveOntology(nodes, "o");
-    expect(r.warnings).toEqual(["unknown ontology reference: [[o.ghost]]"]);
+    expect(r.warnings).toEqual(["unknown ontology reference: [[o.ghost|deleted]]"]);
   });
 
   // THE test: a cycle must terminate, warn, and still return the union.
@@ -439,7 +441,7 @@ describe("resolveOntology — provenance", () => {
     const nodes = [...baseGraph(), ontology("o", "O", { member: ["n.ghost"] })];
     const r = resolveOntology(nodes, "o");
     expect(r.members.size).toBe(0);
-    expect(r.warnings).toEqual(["explicit member not found: [[n.ghost]]"]);
+    expect(r.warnings).toEqual(["explicit member not found: [[n.ghost|deleted]]"]);
   });
 });
 
@@ -476,7 +478,7 @@ describe("resolveOntology — determinism and caps", () => {
   test("a missing ontology id resolves empty with a warning", () => {
     const r = resolveOntology(baseGraph(), "o.nope");
     expect(r.members.size).toBe(0);
-    expect(r.warnings).toEqual(["unknown ontology reference: [[o.nope]]"]);
+    expect(r.warnings).toEqual(["unknown ontology reference: [[o.nope|deleted]]"]);
   });
 });
 

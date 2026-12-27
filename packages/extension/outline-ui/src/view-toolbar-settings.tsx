@@ -20,7 +20,7 @@ import {
   StackIcon,
   XIcon,
 } from "@phosphor-icons/react";
-import { fieldTypeOf, isNodeIdShaped } from "@kb/model";
+import { fieldTypeOf } from "@kb/model";
 import {
   CALCULATION_LABELS,
   calculationSetting,
@@ -36,6 +36,7 @@ import {
   cn,
   RefName,
   refNameIn,
+  refLookOf,
   refStateIn,
   type PickerCandidate,
   usePageGraph,
@@ -319,15 +320,15 @@ interface FilterPiece {
 }
 
 /**
- * What a filter says, in pieces. Its value is stored as text, so one that
- * neither names a node nor has an id's shape is the words themselves.
+ * What a filter says, in pieces. Its value is stored as text, a node's id or
+ * words, and is told apart as a token's target is (`mentionReading`).
  */
 function filterPieces(filter: ViewFilter): readonly FilterPiece[] {
   if (filter.kind === "anywhere-contains") return [{ words: `“${filter.text}”` }];
   const named = (id: string): FilterPiece => ({ words: nameOf(id), id });
   const { v } = filter.values[0];
-  const isId = browserHost().schema().get(v) !== undefined || isNodeIdShaped(v);
-  return [named(filter.field), { words: ": " }, isId ? named(v) : { words: v }];
+  const { state } = refLookOf(browserHost().schema()).read({ id: v, label: undefined });
+  return [named(filter.field), { words: ": " }, state === "words" ? { words: v } : named(v)];
 }
 
 /**

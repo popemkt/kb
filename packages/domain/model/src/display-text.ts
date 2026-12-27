@@ -21,6 +21,7 @@
  * and the plain one take.
  */
 import { inlineSpanSource, parseInlineSource, type InlineSeg, type InlineSpan } from "./inline.ts";
+import { DELETED } from "./mention.ts";
 import { isNodeIdShaped, type NodeId } from "./model.ts";
 import type { NodeLike } from "./node-like.ts";
 import { nodeTitleOf } from "./tag-behaviour.ts";
@@ -31,9 +32,6 @@ type DisplayLookup = (id: NodeId) => Pick<NodeLike, "text" | "props"> | undefine
 
 /** What a node with no words is called. */
 export const UNTITLED = "Untitled";
-
-/** What a deleted node is called where nothing kept its name. */
-export const DELETED = "deleted";
 
 /**
  * Whether the node a reference names can still be read: `live`, or `gone`,
@@ -48,11 +46,10 @@ export function refStateOf(id: NodeId, nodeOf: (id: NodeId) => unknown): RefStat
 }
 
 /**
- * What a reference to `id` reads as: the name of the node it names; else,
- * that node gone, {@link DELETED}. A target that has no id's shape was
- * typed as words (`[[Reading list]]`), so with no such node it reads as
- * them. A target with no words reads as {@link UNTITLED}, and a reference
- * that comes back to itself through its target's text reads as its id.
+ * What a stored reference to `id` (a value, a tag, a field, a card) reads
+ * as: the name of the node it names; else, that node gone, {@link DELETED}.
+ * A target with no words reads as {@link UNTITLED}, and a reference that
+ * comes back to itself through its target's text reads as its id.
  */
 export function refName(
   id: NodeId,
@@ -60,7 +57,7 @@ export function refName(
   seen: ReadonlySet<NodeId> = new Set(),
 ): string {
   const target = nodeOf(id);
-  if (target === undefined) return isNodeIdShaped(id) ? DELETED : id;
+  if (target === undefined) return DELETED;
   if (seen.has(id)) return id;
   return wordsOf(nodeTitleOf(id, target, nodeOf), nodeOf, new Set([...seen, id])) || UNTITLED;
 }
@@ -71,15 +68,22 @@ interface Mention {
   readonly label: string | undefined;
 }
 
-/** What a reference written in text says, and the state of what it names. */
+/**
+ * What a token in text says, and the state of what it names: `words` when
+ * it never named a node (`[[Reading list]]`), so there is nothing to open
+ * and nothing was deleted.
+ */
 export interface MentionReading {
   readonly name: string;
-  readonly state: RefState;
+  readonly state: RefState | "words";
 }
 
 /**
- * What a reference written in text reads as: its label, when it has one,
- * else what {@link refName} says of its target.
+ * What a token in text reads as: its label, when it has one, else what
+ * {@link refName} says of its target. Only text can hold a target that was
+ * never an id, so this is the one place that asks: with no such node, a
+ * target that has no id's shape was typed as words, and reads as them,
+ * unless kb wrote the token for a reference it holds (`goneMention`).
  */
 export function mentionReading(
   { id, label }: Mention,
@@ -87,10 +91,11 @@ export function mentionReading(
   seen: ReadonlySet<NodeId> = new Set(),
 ): MentionReading {
   const written = label?.trim() ?? "";
-  return {
-    name: written === "" ? refName(id, nodeOf, seen) : written,
-    state: refStateOf(id, nodeOf),
-  };
+  const state = refStateOf(id, nodeOf);
+  if (state === "gone" && written !== DELETED && !isNodeIdShaped(id)) {
+    return { name: written === "" ? id : written, state: "words" };
+  }
+  return { name: written === "" ? refName(id, nodeOf, seen) : written, state };
 }
 
 /**

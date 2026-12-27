@@ -28,6 +28,7 @@
  * Out of core by design (r5 §2.9): `intersect` / `subtract` set algebra,
  * inference, auto-classification, validation enforcement, tag inheritance.
  */
+import { goneMention } from "./mention.ts";
 import { present } from "./present.ts";
 import { SYSTEM_IDS, type NodeId } from "./model.ts";
 import { refValuesOf, strValueOf, typeRefsOf, type NodeLike } from "./node-like.ts";
@@ -223,7 +224,11 @@ function includeTagged(
 ): void {
   for (const tagId of refValuesOf(onto, SYSTEM_IDS.ontoIncludeField)) {
     if (!state.byId.has(tagId)) {
-      warn(state, `unknowntag:${ontologyId}:${tagId}`, `include tag not found: [[${tagId}]]`);
+      warn(
+        state,
+        `unknowntag:${ontologyId}:${tagId}`,
+        `include tag not found: ${goneMention(tagId)}`,
+      );
       continue;
     }
     for (const id of state.byTag.get(tagId) ?? []) {
@@ -240,7 +245,11 @@ function pinMembers(
 ): void {
   for (const id of refValuesOf(onto, SYSTEM_IDS.ontoMemberField)) {
     if (!state.byId.has(id)) {
-      warn(state, `unknownmember:${ontologyId}:${id}`, `explicit member not found: [[${id}]]`);
+      warn(
+        state,
+        `unknownmember:${ontologyId}:${id}`,
+        `explicit member not found: ${goneMention(id)}`,
+      );
       continue;
     }
     addMember(result, id, { kind: "member" });
@@ -320,7 +329,7 @@ function resolveInto(state: ResolveState, ontologyId: NodeId, depth: number): Pa
   };
   const onto = state.byId.get(ontologyId);
   if (onto === undefined) {
-    warn(state, `missing:${ontologyId}`, `unknown ontology reference: [[${ontologyId}]]`);
+    warn(state, `missing:${ontologyId}`, `unknown ontology reference: ${goneMention(ontologyId)}`);
     return result;
   }
 

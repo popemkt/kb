@@ -141,7 +141,7 @@ test("a row and a References row draw a bare reference by its target's name", as
       .first(),
   ).toHaveText("Rob");
   // A reference to a deleted node keeps its label, and is said to be deleted; a bare one reads as that.
-  const gone = row(page, deleted?.id ?? "").locator("a.kb-md-ref");
+  const gone = row(page, deleted?.id ?? "").locator(".kb-md-ref");
   await expect(gone).toHaveText(["Ghost, deleted", "deleted"]);
   for (const pill of await gone.all()) {
     await expect(pill).toHaveCSS("text-decoration-line", "line-through");

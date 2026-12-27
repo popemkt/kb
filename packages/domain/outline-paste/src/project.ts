@@ -9,6 +9,7 @@ import {
   chipTagsOf,
   fieldShowOf,
   fieldsInOrder,
+  goneMention,
   isDocumentOf,
   refName,
   refStateOf,
@@ -71,7 +72,13 @@ function reading({ shown }: ShownRow<NodeLike>, nodes: OutlineGraph, withMarks: 
     fields: drawn.map(([field, values]) => ({
       line: 0,
       name: refName(field, nodeOf),
-      values: values.map((value) => ({ line: 0, raw: valueSource(value) })),
+      values: values.map((value) => ({
+        line: 0,
+        raw:
+          value.t === "ref" && refStateOf(value.v, nodeOf) === "gone"
+            ? goneMention(value.v)
+            : valueSource(value),
+      })),
     })),
   };
 }

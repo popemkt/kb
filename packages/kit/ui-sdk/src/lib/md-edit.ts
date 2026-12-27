@@ -7,7 +7,7 @@
  * `.kb-md-mark` text beside the formatted element (hidden until revealed), so
  * {@link serializeEditable} reads the string straight back and a caret offset
  * into the DOM is an offset into the string. The two exceptions are atomic:
- * a reference renders as a non-editable link carrying its whole token, so a
+ * a reference renders as a non-editable run carrying its whole token, so a
  * raw ULID never faces the caret, and a media embed's element holds no text.
  */
 import { isElementNode, isTextNode } from "./dom";
@@ -169,30 +169,33 @@ function contentNode(
   }
 }
 
+/**
+ * A reference's token as one atom: the caret never enters it, and it reads
+ * back as its token. It is a link while there is a node to open; one that is
+ * gone, or was words all along, is a run of the text, so a click on it is a
+ * click on the text round it.
+ */
+function refNode(token: string, seg: Extract<InlineSeg, { t: "ref" }>, refs: RefLook): MdNode {
+  const { name, state } = refs.read(seg);
+  const atom = { contenteditable: "false", [KB_REF_ATTR]: token };
+  if (state === "words") return h("span", atom, name);
+  const { attrs, said } = refStateLook(state, name);
+  const worn = { class: INLINE_TEXT_CLASSES.ref, ...atom };
+  const children = said === "" ? [name] : [name, h("span", { class: "sr-only" }, said)];
+  if (state === "gone") return h("span", { ...worn, ...attrs }, ...children);
+  const color = refs.ink(seg.id);
+  return {
+    tag: "a",
+    attrs: { ...worn, href: `#${seg.id}`, title: seg.id, [KB_REF_ID_ATTR]: seg.id, ...attrs },
+    ...(color === null ? {} : { vars: { [REF_INK_VAR]: color } }),
+    children,
+  };
+}
+
 function spanNode(span: InlineSpan, refs: RefLook): MdNode {
   const { seg } = span;
   if (seg.t === "text") return seg.v;
-  if (seg.t === "ref") {
-    const color = refs.ink(seg.id);
-    const { name, state } = refs.read(seg);
-    const { attrs, said } = refStateLook(state, name);
-    // With nothing to open it is no link, and a click on it is on the text.
-    const opens: Readonly<Record<string, string>> =
-      state === "gone" ? {} : { href: `#${seg.id}`, title: seg.id, [KB_REF_ID_ATTR]: seg.id };
-    // Atomic: the caret never enters it, and it reads back as its token.
-    return {
-      tag: "a",
-      attrs: {
-        class: INLINE_TEXT_CLASSES.ref,
-        contenteditable: "false",
-        [KB_REF_ATTR]: span.open,
-        ...opens,
-        ...attrs,
-      },
-      ...(color === null ? {} : { vars: { [REF_INK_VAR]: color } }),
-      children: said === "" ? [name] : [name, h("span", { class: "sr-only" }, said)],
-    };
-  }
+  if (seg.t === "ref") return refNode(span.open, seg, refs);
   return h(
     "span",
     { class: INLINE_SEG_CLASS },

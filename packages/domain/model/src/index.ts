@@ -19,7 +19,7 @@ export {
   receiptCodeOf,
   syncDomain,
 } from "./errors.ts";
-export { extractMentions, mentionSpans, replaceMentions } from "./mention.ts";
+export { DELETED, extractMentions, goneMention, mentionSpans, replaceMentions } from "./mention.ts";
 export {
   inlineSpanSource,
   isSafeHref,
@@ -29,7 +29,6 @@ export {
 } from "./inline.ts";
 export { documentTitle, parseBlocks, type Block, type BlockAlign } from "./block.ts";
 export {
-  DELETED,
   markupWords,
   mentionReading,
   nodeName,

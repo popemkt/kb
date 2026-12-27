@@ -12,7 +12,7 @@
 import { documentTitle } from "./block.ts";
 import { cardinalityOf, fieldTypeOf } from "./field-type.ts";
 import { conformsToType, withValue } from "./field-value.ts";
-import { replaceMentions } from "./mention.ts";
+import { goneMention, replaceMentions } from "./mention.ts";
 import { sameValue, SYSTEM_IDS, type NodeId, type PropValue } from "./model.ts";
 import type { NodeLike } from "./node-like.ts";
 import { refValuesOf, typeRefsOf } from "./node-like.ts";
@@ -145,7 +145,7 @@ function valueText(
 ): string {
   if (value.t !== "ref") return String(value.v);
   const target = nodeOf(value.v);
-  if (target === undefined) return `[[${value.v}]]`;
+  if (target === undefined) return goneMention(value.v);
   if (seen.has(value.v)) return target.text;
   return titleWithin(value.v, target, nodeOf, hostOf, seen);
 }
