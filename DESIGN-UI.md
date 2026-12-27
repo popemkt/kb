@@ -1343,7 +1343,7 @@ the write changed, a field's values one by one, and a text goes back only over
 the text the write left. So what another tab has written to the row since
 stays; only a field of one value takes its old value back whatever it holds
 by then. A row that was deleted is put back as the store held it, with what
-was under it (`node.restore`, DESIGN.md → Putting a node back), so a delete can
+was under it (`node.putBack`, DESIGN.md → Putting a node back), so a delete can
 be taken back whatever the rows held: a value whose tag is gone, a field and
 the rows that use it. The graph store keeps bounded `undoStack` / `redoStack`
 of entries, one per write, each `UNDO_DEPTH` deep (`@kb/ui-sdk`: the one depth

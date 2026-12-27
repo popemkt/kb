@@ -157,16 +157,16 @@ function writtenDocsViewNameError(next: TxOver): string | null {
  * cycles, no orphaned descendants), every value the transaction writes
  * conforms to its field, and every docs view it names or renames has a name
  * of its own. Over a forest it reads what the transaction reaches, not the
- * store. `restored` are the nodes among its upserts it puts back as a store
- * held them (`node.restore`): what they held then is not written now, so it
+ * store. `putBack` are the nodes among its upserts it puts back as a store
+ * held them (`node.putBack`): what they held then is not written now, so it
  * is not judged, while their place in the outline is.
  */
 export function txIntegrityError(
   base: StoredGraph,
   tx: StoreTx,
-  restored: readonly KbNode[] = [],
+  putBack: readonly KbNode[] = [],
 ): string | null {
-  const next = new TxOver(base, tx, restored);
+  const next = new TxOver(base, tx, putBack);
   return forestError(next) ?? writtenValueError(next) ?? writtenDocsViewNameError(next);
 }
 

@@ -386,15 +386,15 @@ describe("the write history", () => {
     const undo = {
       inverse: [
         { id: "node.delete", input: { id: "row" } },
-        { id: "node.restore", input: { nodes: [node("page", "words"), row], parent: null } },
-        { id: "node.restore", input: { nodes: [row], parent: "page" } },
+        { id: "node.putBack", input: { nodes: [node("page", "words"), row], parent: null } },
+        { id: "node.putBack", input: { nodes: [row], parent: "page" } },
       ],
     };
     graph().recordUndo({ inverse: kept });
     graph().recordUndo(undo);
     graph().forgetNode("row");
     expect(undo.inverse).toEqual([
-      { id: "node.restore", input: { nodes: [node("page", "words")], parent: null } },
+      { id: "node.putBack", input: { nodes: [node("page", "words")], parent: null } },
     ]);
     expect(graph().undoStack[0]?.inverse).toBe(kept);
   });
@@ -417,7 +417,7 @@ describe("the write history", () => {
   });
 
   it("puts a row back whole where it held something, though the row of its id has gone empty since", () => {
-    const words = [{ id: "node.restore", input: { nodes: [node("row", "words")], parent: null } }];
+    const words = [{ id: "node.putBack", input: { nodes: [node("row", "words")], parent: null } }];
     graph().recordUndo({ inverse: words });
     graph().forgetNode("row");
     expect(graph().undoStack[0]?.inverse).toBe(words);
@@ -426,7 +426,7 @@ describe("the write history", () => {
   it.each([
     ["words", { id: "node.update", input: { id: "row", text: "two" } }],
     ["a row", { id: "node.update", input: { id: "two", parent: "row" } }],
-    ["a deleted row", { id: "node.restore", input: { nodes: [node("two", "")], parent: "row" } }],
+    ["a deleted row", { id: "node.putBack", input: { nodes: [node("two", "")], parent: "row" } }],
   ])("makes nothing again of a step that puts %s in a row that has gone", (_, fills) => {
     graph().recordUndo({ inverse: [fills, { id: "node.delete", input: { id: "three" } }] });
     // What was done is still taken back; made again by half, it would lose what it moved.

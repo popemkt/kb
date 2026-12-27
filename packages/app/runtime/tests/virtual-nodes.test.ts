@@ -49,12 +49,23 @@ test("node.add does not count a virtual id as taken", async () => {
   expect(ctx.nodes.find((n) => n.id === VIRTUAL)?.text).toBe("stored");
 });
 
-test("a person's edit or delete of a virtual node is refused, and stores nothing", async () => {
+test("a person's edit or delete of a virtual node is refused, alone or in a batch, and stores nothing", async () => {
   const ctx = await withVirtual();
-  for (const request of [
+  const { head } = ctx.log;
+  const writes = [
     { id: "node.update", input: { id: VIRTUAL, text: "mine" } },
     { id: "node.delete", input: { id: VIRTUAL } },
-  ]) {
+  ];
+  const batched = writes.map(({ id: action, input }) => ({
+    id: "node.batch",
+    input: {
+      calls: [
+        { action: "node.add", input: { text: "beside it", parent: null } },
+        { action, input },
+      ],
+    },
+  }));
+  for (const request of [...writes, ...batched]) {
     const refused = await invoke(ctx, request);
     expect(refused).toMatchObject({
       status: "failed",
@@ -62,6 +73,7 @@ test("a person's edit or delete of a virtual node is refused, and stores nothing
       details: { rule: "virtual", id: VIRTUAL },
     });
   }
+  expect(ctx.log.head).toBe(head);
   expect(ctx.nodes.some((n) => n.id === VIRTUAL)).toBe(false);
   expect(ctx.index.getNode(VIRTUAL)?.text).toBe("probe");
 });

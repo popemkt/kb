@@ -2606,7 +2606,7 @@ reads the target back. It keeps the copy only when it holds what the source
 held and the source is still in that state.
 
 Putting a backup back is a commit on the live store, but of a state a store
-held, so it is not judged as a new write is (`PersistOptions.restores`):
+held, so it is not judged as a new write is (`PersistOptions.putsBack`):
 only the sibling ranks are settled, as by every commit. `storeContract` holds
 every backend to all of it, over any set of nodes at all: any state a store
 holds can be copied, backed up and restored.
@@ -6182,8 +6182,8 @@ answers `{canvasId, items, edges, reported}`.
 | `node.export`                                                                | read  | write nodes, and what is under them, as text in an outline format (`kb export`; [Outline formats](#outline-formats--one-tree-one-codec-each)) |
 | `node.batch`                                                                 | write | node writes and field definitions in one transaction ([Batches of writes](#batches-of-writes--nodebatch)) |
 | `node.update`                                                                | write | edit text / set-unset props / move                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `node.delete`                                                                | write | delete a node, its descendants with it unless `descendants: "reparent"` (`kb rm`)                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `node.restore`                                                               | write | put a deleted node back as the store held it, with what was under it ([Putting a node back](#putting-a-node-back--noderestore))                                                                                                                                                                                                                                                                                                                                                             |
+| `node.delete`                                                                | write | delete a node, with everything under it (`kb rm`)                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `node.putBack`                                                               | write | put a deleted node back as the store held it, with what was under it ([Putting a node back](#putting-a-node-back--nodeputback))                                                                                                                                                                                                                                                                                                                                                             |
 | `node.get`                                                                   | read  | pull subtree to depth N                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `field.define` / `tag.define`                                                | write | mint field/tag nodes (sugar over node.add)                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `graph.query`                                                                | read  | raw datalog → JSON rows                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -6212,10 +6212,25 @@ answers `{canvasId, items, edges, reported}`.
 | `sandbox.trusted`                                                            | read  | which of these code digests a person trusted on this machine ([Sandbox](#trust))                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 **Breaking change (roadmap step 5c), with no alias:** deleting is
-`node.delete`. `node.update` no longer takes `delete` or `descendants`, and
-its output always carries the node. Deleting is its own action because it is
+`node.delete`. `node.update` no longer takes `delete`, and its output always
+carries the node. Deleting is its own action because it is
 the write a caller most needs to name on its own: a guard matches an action
 by its id ([Action registry](#action-registry) → Interception).
+
+A node is deleted with everything under it, and every list that names it lets
+go of it. What should stay is moved out first. The answer is `{id, outcome}`:
+`deleted`, or `absent` when there was no such node. A delete made twice is
+therefore no failure, and the second one writes nothing.
+
+A list may still name a node that is gone, after a hand edit or a text merge
+that lost its line. The outline is then no forest, so the store takes no
+write until the list is mended. Deleting the missing node mends it: the
+answer is `absent`, and the list lets go of the id. When several nodes are
+missing, one batch that deletes them all does it.
+
+One planner says what a removal writes (`planRemoval`), for the action, for
+a call of it in a batch, and for the node a `node.merge` takes in, whose
+children have gone to the other by then.
 
 ### Conditional text edits
 
@@ -6230,9 +6245,9 @@ and then writes it, an undo step's, a command's that worked on the text for
 a while. What a call finds and replaces as it commits is not said here but
 in its `seen` ([Action registry](#action-registry) → What a call saw).
 
-### Putting a node back — `node.restore`
+### Putting a node back — `node.putBack`
 
-`node.restore` takes a delete back. It takes `{nodes, parent, position?,
+`node.putBack` takes a delete back. It takes `{nodes, parent, position?,
 force?}`: the node, then every node that was under it, each whole, as the
 store held it, and the place the node goes to. They come back as they were:
 their values, their dates, their ranks where those still fit, and the keys
@@ -6250,7 +6265,7 @@ parent is there, and locks, the system-write rule and the commit guards hold.
 So a node that holds a value under someone else's lock comes back only inside
 the holder's own call, or once the holding extension is switched off. A value
 another call of the same batch adds is a new one, and is judged as one
-(`txIntegrityError`'s `restored`).
+(`txIntegrityError`'s `putBack`).
 
 kb keeps the ids a transaction deleted and not what they held, so it takes
 its caller's word for it. The action declares no `targets`, so a script
@@ -6260,7 +6275,7 @@ cannot call it (Sandbox → Grants).
 
 `node.batch` takes `{calls, ids?, force?}`, where each call has an
 `{action, input}` naming `node.add`, `node.update`, `node.delete`,
-`node.restore`, `field.define` or `tag.define`. It commits the calls in one
+`node.putBack`, `field.define` or `tag.define`. It commits the calls in one
 transaction. The outline uses it to tag, move or delete a multi-row selection
 (DESIGN-UI.md → Outline editor, "A selection is a range of rows"). An agent
 can use it to retag query results, and a script can call it through
@@ -6280,8 +6295,10 @@ before the next is planned, so a later call sees an
 earlier one: two moves into one parent at `position` and `position + 1` land
 in that order, and an update of a node an earlier call deleted is refused
 as `not_found`, while a delete of a node already gone deletes nothing, as
-`node.delete` does. A failure names its call (`call N:` in the message,
-`details.call`, 0-based), with the call's own message beside it
+`node.delete` does. A call finds a virtual node (a saved query, read from its
+file) as its action does alone, so the commit refuses a batch that writes to
+one, as it refuses the action. A failure names its call (`call N:` in the
+message, `details.call`, 0-based), with the call's own message beside it
 (`details.reason`), which is what a page shows a person. Any failure writes
 nothing. The result is committed once (`persistPlannedEffect`): one integrity
 check, one approval and guard decision over all of it, one transaction-tail

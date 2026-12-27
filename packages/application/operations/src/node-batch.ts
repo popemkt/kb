@@ -22,6 +22,7 @@ import {
   present,
   type StoredGraph,
 } from "@kb/model";
+import type { NodeIndex } from "@kb/query";
 import {
   fieldDefineDef,
   fieldDefinitionInput,
@@ -31,12 +32,12 @@ import {
   nodeDeleteDef,
   nodeUpdateDef,
   planMissingFields,
-  planNodeDelete,
   planNodeUpdate,
+  planRemoval,
   tagDefineDef,
   tagDefinitionInput,
 } from "./actions.ts";
-import { nodeRestoreDef, planRestore } from "./node-restore.ts";
+import { nodePutBackDef, planPutBack } from "./node-put-back.ts";
 import { persistPlannedEffect, type PlannedWrite } from "./session.ts";
 
 /**
@@ -60,8 +61,8 @@ const BatchCallSchema = z.discriminatedUnion("action", [
     input: nodeDeleteDef.inputSchema.omit({ force: true }),
   }),
   z.object({
-    action: z.literal("node.restore"),
-    input: nodeRestoreDef.inputSchema.omit({ force: true }),
+    action: z.literal("node.putBack"),
+    input: nodePutBackDef.inputSchema.omit({ force: true }),
   }),
   z.object({
     action: z.literal("field.define"),
@@ -83,7 +84,7 @@ export const nodeBatchDef = {
   id: "node.batch",
   title: "Batch node writes",
   description:
-    "Run node.add, node.update, node.delete, node.restore, field.define and tag.define calls " +
+    "Run node.add, node.update, node.delete, node.putBack, field.define and tag.define calls " +
     "as one transaction: each call " +
     "is {action, input} with that action's own input (less force); each is planned over " +
     "what the calls before it wrote, so a later call sees an earlier one. A node.add names " +
@@ -96,7 +97,7 @@ export const nodeBatchDef = {
     nodeAddDef.id,
     nodeUpdateDef.id,
     nodeDeleteDef.id,
-    nodeRestoreDef.id,
+    nodePutBackDef.id,
     fieldDefineDef.id,
     tagDefineDef.id,
   ],
@@ -143,26 +144,30 @@ function addInputOf(
   return Effect.succeed(call.input);
 }
 
-/** One call planned over `stored`, by its action's own planner: its node, and what it writes. */
+/**
+ * One call planned over `stored`, by its action's own planner: its node, and
+ * what it writes. `nodeOf` reads the node a call edits or deletes.
+ */
 const planCall = Effect.fn("node.batch.call")(function* (
   stored: StoredGraph,
+  nodeOf: (id: NodeId) => KbNode | undefined,
   call: BatchCall,
   at: string,
   given: NodeId | undefined,
 ): Effect.fn.Return<{ id: NodeId; write: PlannedWrite }, DomainError> {
   if (call.action === "node.update") {
-    const write = yield* planNodeUpdate(stored, call.input, at, (id) => stored.get(id));
+    const write = yield* planNodeUpdate(stored, call.input, at, nodeOf);
     return { id: call.input.id, write };
   }
   if (call.action === "node.delete") {
-    // A node already gone is deleted already: nothing to write, as `node.delete`.
-    return { id: call.input.id, write: planNodeDelete(stored, call.input, at) };
+    const { id } = call.input;
+    return { id, write: planRemoval(stored, id, nodeOf(id), at) };
   }
-  if (call.action === "node.restore") {
+  if (call.action === "node.putBack") {
     const [top] = call.input.nodes;
     return {
-      id: present(top, "a restore names a node").id,
-      write: yield* planRestore(stored, call.input, at),
+      id: present(top, "putting back names a node").id,
+      write: yield* planPutBack(stored, call.input, at),
     };
   }
   const input = yield* addInputOf(stored, call);
@@ -180,13 +185,13 @@ const planCall = Effect.fn("node.batch.call")(function* (
 });
 
 /**
- * The plan of `node.batch` over `stored`, checked but not stored: each call
- * planned in order over what the calls before it left, and the transaction
- * that takes `stored` to the last of them.
+ * The plan of `node.batch` over what `graph` stores, checked but not stored:
+ * each call planned in order over what the calls before it left, and the
+ * transaction that takes the stored nodes to the last of them.
  */
 const planNodeBatch = Effect.fn("node.batch.plan")(function* (
   input: NodeBatchInput,
-  stored: StoredGraph,
+  graph: NodeIndex,
 ): Effect.fn.Return<PlannedWrite & { readonly ids: NodeId[] }, DomainError> {
   const at = yield* currentIso;
   if (input.ids !== undefined && input.ids.length !== input.calls.length) {
@@ -195,23 +200,28 @@ const planNodeBatch = Effect.fn("node.batch.plan")(function* (
       `expected ${input.calls.length} batch ids, got ${input.ids.length}`,
     );
   }
-  const working = StoreState.of(stored.values());
+  const working = StoreState.of(graph.stored.values());
+  // A virtual node is not among the stored ones. A call finds it all the
+  // same, as its action alone does, and whether it may be written is the
+  // commit's to say.
+  const nodeOf = (id: NodeId) =>
+    working.get(id) ?? (graph.isVirtual(id) ? graph.getNode(id) : undefined);
   const ids: NodeId[] = [];
   const touched = new Set<NodeId>();
-  const restored: KbNode[] = [];
+  const putBack: KbNode[] = [];
   for (const [index, call] of input.calls.entries()) {
-    const { id, write } = yield* planCall(working, call, at, input.ids?.[index]).pipe(
+    const { id, write } = yield* planCall(working, nodeOf, call, at, input.ids?.[index]).pipe(
       Effect.mapError(atCall(index)),
     );
     ids.push(id);
     for (const node of write.upserts) touched.add(node.id);
     for (const gone of write.deletes) touched.add(gone);
-    if (write.restored !== undefined) restored.push(...write.restored);
+    if (write.putBack !== undefined) putBack.push(...write.putBack);
     working.apply({ upserts: [...write.upserts], deletes: [...write.deletes] });
   }
   const upserts = [...touched].flatMap((id) => working.get(id) ?? []);
-  const deletes = [...touched].filter((id) => !working.has(id) && stored.has(id));
-  return { ids, upserts, deletes, restored };
+  const deletes = [...touched].filter((id) => !working.has(id) && graph.getNode(id) !== undefined);
+  return { ids, upserts, deletes, putBack };
 });
 
 /**
@@ -226,7 +236,7 @@ export const nodeBatchEffect = Effect.fn("node.batch")(function* (
   const ctx = yield* KbCtx;
   const planned = yield* persistPlannedEffect(
     ctx,
-    (stored) => planNodeBatch(input, stored),
+    () => planNodeBatch(input, ctx.index),
     forcedBy(input),
   );
   return { ids: planned?.ids ?? [] };
