@@ -66,7 +66,9 @@ function clearPairHash(expectedHash) {
 function appView() {
   const { version, follows, waiting } = state.app;
   const check = async () => {
+    note = null;
     checking = true;
+    render();
     await act("checkUpdate");
     checking = false;
     if (!state.app.waiting && note === null) note = { bad: false, text: "Up to date" };
