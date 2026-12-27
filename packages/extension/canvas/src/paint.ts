@@ -334,7 +334,7 @@ export function itemPaint(item: CanvasNode): ItemPaint {
 export interface BarePaint {
   readonly words: string;
   readonly ink: Tone;
-  /** Of the node it stands for: `gone`, its words are struck through (DESIGN-UI.md → References to what is deleted). */
+  /** Of the node it stands for: not `live`, its words are struck through (DESIGN-UI.md → References to what is deleted). */
   readonly state: RefState;
 }
 

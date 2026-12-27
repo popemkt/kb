@@ -40,6 +40,8 @@ export interface GraphRows extends NodeMap {
   shownIdOf(id: string): string | undefined;
   /** The rows in Trash, each with its root (`trashedIn`): one map until one goes in or comes out. */
   trashed(): ReadonlyMap<string, string>;
+  /** The root row `id` is in Trash by, or undefined for one that is not there: a reader of one row asks this. */
+  trashRootOf(id: string): string | undefined;
 }
 
 /**
@@ -145,6 +147,10 @@ export class RowMap implements GraphRows {
 
   trashed(): ReadonlyMap<string, string> {
     return (this.#trashed ??= trashedIn(this));
+  }
+
+  trashRootOf(id: string): string | undefined {
+    return this.trashed().get(id);
   }
 
   /** The rows of `to` that are not `from`'s objects, or null when no moves lead from one to the other. */

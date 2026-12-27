@@ -34,15 +34,20 @@ type DisplayLookup = (id: NodeId) => Pick<NodeLike, "text" | "props"> | undefine
 export const UNTITLED = "Untitled";
 
 /**
- * Whether the node a reference names can still be read: `live`, or `gone`,
- * deleted since. A surface shows the state and never works it out
- * (DESIGN-UI.md → References to what is deleted).
+ * Whether the node a reference names can still be read: `live`; `trashed`,
+ * there and in Trash; or `gone`, deleted for good. A surface shows the state
+ * and never works it out (DESIGN-UI.md → References to what is deleted).
  */
-export type RefState = "live" | "gone";
+export type RefState = "live" | "trashed" | "gone";
 
-/** The state of a reference to `id`. */
-export function refStateOf(id: NodeId, nodeOf: (id: NodeId) => unknown): RefState {
-  return nodeOf(id) === undefined ? "gone" : "live";
+/** The state of a reference to `id`, in a graph with `trashed` in Trash (`trashedIn`). */
+export function refStateOf(
+  id: NodeId,
+  nodeOf: (id: NodeId) => unknown,
+  trashed: { has(id: NodeId): boolean },
+): RefState {
+  if (nodeOf(id) === undefined) return "gone";
+  return trashed.has(id) ? "trashed" : "live";
 }
 
 /**

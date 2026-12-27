@@ -7,6 +7,7 @@ import {
   type NodeTextHostBinding,
   type NodeTextHostProps,
   type OutlineNode,
+  rowState,
   rowText,
   rowTitle,
   schemaOf,
@@ -52,6 +53,7 @@ export function NodeContent({
   | keyof NodeTextHostBinding
   | "nodeId"
   | "content"
+  | "state"
   | "onChange"
   | "writeText"
   | "readText"
@@ -100,6 +102,7 @@ export function NodeContent({
       nodeId={node.id}
       content={content}
       shown={rowTitle(node, binding.schema)}
+      state={rowState(node, binding.schema)}
       display={
         rowView === undefined || rowView === null
           ? undefined

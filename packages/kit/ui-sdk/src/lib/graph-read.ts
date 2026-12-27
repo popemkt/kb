@@ -19,7 +19,8 @@
  * map; the rows that name one definition (`GraphRows.naming`) are one read,
  * which changes when one of them does, and what a row shows
  * (`GraphRows.shownIdOf`) is one, which its other values do not change. So is
- * what is in Trash (`GraphRows.trashed`). A
+ * what is in Trash (`GraphRows.trashed`), and whether one row is
+ * (`GraphRows.trashRootOf`). A
  * query read through the answers (`runner`, `read`) depends on that query's
  * answer, and is watched while the component is mounted, so a move of the
  * replica asks it again (`useAnswered` reads queries the same way); any other
@@ -188,6 +189,7 @@ function mapView<V, M extends ReadonlyMap<string, V>>(
         case "naming":
         case "shownIdOf":
         case "trashed":
+        case "trashRootOf":
           return derived?.[member];
         case Symbol.iterator:
           return iterate;
@@ -282,6 +284,8 @@ class Reader {
   readonly #shown = new Map<string, string | undefined>();
   /** What was in Trash, once asked (`GraphRows.trashed`). */
   #trashed: ReadonlyMap<string, string> | null = null;
+  /** The root each row asked about is in Trash by, by row (`GraphRows.trashRootOf`). */
+  readonly #trashRoots = new Map<string, string | undefined>();
   #queried = false;
   readonly view: GraphRead;
 
@@ -306,6 +310,11 @@ class Reader {
           return shown;
         },
         trashed: () => (this.#trashed = this.#sources.schema.trashed()),
+        trashRootOf: (id) => {
+          const root = this.#sources.schema.trashRootOf(id);
+          this.#trashRoots.set(id, root);
+          return root;
+        },
       }),
       queries:
         queries === null
@@ -344,6 +353,8 @@ class Reader {
       if (next.schema.naming(definition) !== rows) return false;
     for (const [id, shown] of this.#shown) if (next.schema.shownIdOf(id) !== shown) return false;
     if (this.#trashed !== null && next.schema.trashed() !== this.#trashed) return false;
+    for (const [id, root] of this.#trashRoots)
+      if (next.schema.trashRootOf(id) !== root) return false;
     for (const { read, id, answer } of this.#points.values())
       if (next[read](id) !== answer) return false;
     this.#sources = next;

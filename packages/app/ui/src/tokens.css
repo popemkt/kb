@@ -484,7 +484,13 @@
   color: var(--kb-ref-ink, var(--primary));
 }
 
-.kb-md-link::after {
+.kb-md-link {
+  /* Phosphor's arrow-square-out, the outward mark the app's icons already use. */
+  --kb-after-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M224,104a8,8,0,0,1-16,0V59.32l-66.33,66.34a8,8,0,0,1-11.32-11.32L196.68,48H152a8,8,0,0,1,0-16h64a8,8,0,0,1,8,8Zm-40,24a8,8,0,0,0-8,8v72H48V80h72a8,8,0,0,0,0-16H48A16,16,0,0,0,32,80V208a16,16,0,0,0,16,16H176a16,16,0,0,0,16-16V136A8,8,0,0,0,184,128Z'/%3E%3C/svg%3E");
+}
+
+/* A mark after a name, in the name's ink: a link's, and that of a node in Trash. */
+:is(.kb-md-link, [data-ref-state="trashed"])::after {
   content: "";
   display: inline-block;
   width: 0.8em;
@@ -492,9 +498,7 @@
   margin-inline-start: 0.2em;
   vertical-align: -0.05em;
   background-color: currentColor;
-  /* Phosphor's arrow-square-out, the outward mark the app's icons already use. */
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M224,104a8,8,0,0,1-16,0V59.32l-66.33,66.34a8,8,0,0,1-11.32-11.32L196.68,48H152a8,8,0,0,1,0-16h64a8,8,0,0,1,8,8Zm-40,24a8,8,0,0,0-8,8v72H48V80h72a8,8,0,0,0,0-16H48A16,16,0,0,0,32,80V208a16,16,0,0,0,16,16H176a16,16,0,0,0,16-16V136A8,8,0,0,0,184,128Z'/%3E%3C/svg%3E")
-    center / contain no-repeat;
+  mask: var(--kb-after-mark) center / contain no-repeat;
 }
 
 :is(.kb-md-ref, .kb-md-link)[href]:hover {
@@ -502,19 +506,32 @@
 }
 
 /*
- * A reference to a node that is gone (DESIGN-UI → References to what is
- * deleted): the last name kept of it, or the word, struck through in the
- * muted ink on every surface. What is said after it, for a screen reader,
- * stays in its box.
+ * A reference to a node that is in Trash or gone (DESIGN-UI → References to
+ * what is deleted): its name struck through on every surface. One in Trash
+ * still opens, so it keeps its ink and wears the trash mark after its name;
+ * of one that is gone there is the last name kept, or the word, in the muted
+ * ink. What is said after either, for a screen reader, stays in its box.
  */
-[data-ref-state="gone"] {
+[data-ref-state] {
   position: relative;
-  color: var(--muted-foreground);
   text-decoration: line-through;
 }
 
+[data-ref-state="gone"] {
+  color: var(--muted-foreground);
+}
+
+[data-ref-state][href]:hover {
+  text-decoration: underline line-through;
+}
+
+[data-ref-state="trashed"] {
+  /* Phosphor's trash, the icon Trash wears in the sidebar. */
+  --kb-after-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM96,40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96Zm96,168H64V64H192ZM112,104v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z'/%3E%3C/svg%3E");
+}
+
 /* Heard, never copied with the words round it. */
-[data-ref-state="gone"] > .sr-only {
+[data-ref-state] > .sr-only {
   user-select: none;
 }
 

@@ -180,7 +180,9 @@ export class GraphProjection {
   /** Each id named as a kind → what its chip says, or null where no chip shows it. */
   readonly #chips = new ReadMemo<Chip | null>(
     (id, nodeOf) =>
-      isChipTag(id, nodeOf) ? { name: refName(id, nodeOf), state: refStateOf(id, nodeOf) } : null,
+      isChipTag(id, nodeOf)
+        ? { name: refName(id, nodeOf), state: refStateOf(id, nodeOf, this.#trashed) }
+        : null,
     (id) => this.#graph.get(id),
     (a, b) => a?.name === b?.name && a?.state === b?.state,
   );
@@ -278,7 +280,8 @@ export class GraphProjection {
     const made = tx.upserts.some(({ id }) => !this.#graph.has(id));
     this.#wire = wire;
     this.#graph.apply(tx);
-    if (movesTrash(this.#trashed, { written: moved, made })) this.#readTrash();
+    if (movesTrash(this.#trashed, { written: moved, made }))
+      for (const [id, chip] of this.#chips.forget(this.#readTrash())) chips.set(id, chip);
     const palette = tagWas || tx.upserts.some(isTag) ? tagPalette(wire) : this.#palette;
     const painted = repainted(this.#palette, palette);
     this.#palette = palette;
@@ -293,10 +296,19 @@ export class GraphProjection {
     };
   }
 
-  /** Read what is in Trash again, and keep the map it was where that is the same. */
-  #readTrash(): void {
-    const now = trashedIn(this.#graph);
-    if (!sameEntries(this.#trashed, now)) this.#trashed = now;
+  /**
+   * Read what is in Trash again, and answer what went in or came out: the
+   * map is the one it was where that is nothing.
+   */
+  #readTrash(): readonly string[] {
+    const [was, now] = [this.#trashed, trashedIn(this.#graph)];
+    if (sameEntries(was, now)) return [];
+    this.#trashed = now;
+    const [out, come] = [
+      [...was.keys()].filter((id) => !now.has(id)),
+      [...now.keys()].filter((id) => !was.has(id)),
+    ];
+    return [...out, ...come];
   }
 
   /** Hold no graph again. */

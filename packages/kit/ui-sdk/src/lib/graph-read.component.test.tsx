@@ -204,6 +204,24 @@ describe("a graph view's query reads (component)", () => {
     expect(container.textContent).toBe("undefined");
   });
 
+  it("depends on whether one row is in Trash, and on no other's", () => {
+    const [trash, a, b] = [node(SYSTEM_IDS.trash), node("a"), node("b")];
+    const { source, move } = snapshots([trash, a, b]);
+    const rendered = vi.fn();
+    function Root() {
+      rendered();
+      const { schema } = useGraphReadThrough(source);
+      return createElement("p", null, String(schema.trashRootOf("a")));
+    }
+    act(() => root.render(createElement(Root)));
+    expect(container.textContent).toBe("undefined");
+    rendered.mockClear();
+    move([{ ...trash, children: ["b"] }, a, b]);
+    expect(rendered).not.toHaveBeenCalled();
+    move([{ ...trash, children: ["b"] }, a, { ...b, children: ["a"] }]);
+    expect(container.textContent).toBe("b");
+  });
+
   it("depends on what is in Trash, and not on what those nodes say", () => {
     const [trash, gone] = [node(SYSTEM_IDS.trash), node("gone")];
     const { source, move } = snapshots([{ ...trash, children: ["gone"] }, gone, node("a")]);

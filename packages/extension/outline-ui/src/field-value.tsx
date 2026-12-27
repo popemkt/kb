@@ -45,7 +45,7 @@ import {
   useRowTab,
 } from "@kb/ui-sdk";
 import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import { parseDateInput, parseDay } from "@kb/model";
+import { parseDateInput, parseDay, type RefState } from "@kb/model";
 import { WarningIcon } from "@phosphor-icons/react";
 import { FieldPicker } from "./field-picker";
 import { longDateLabel, relativeDateLabel } from "./date-display";
@@ -737,12 +737,14 @@ function ResolvedRefRow({
   refId,
   target,
   name,
+  state,
   onFollow,
 }: {
   refId: string;
   target: OutlineNode;
   /** The target's name (`nameIn`, DESIGN.md → Display text). */
   name: string;
+  state: RefState;
   onFollow: Follow;
 }) {
   // A row on the value column, its bullet hung in the label's last glyph
@@ -779,7 +781,7 @@ function ResolvedRefRow({
               )}
               {...{ [KB_REF_ID_ATTR]: refId }}
             >
-              {name || "​"}
+              <RefName name={name || "​"} state={state} />
             </span>
             {target.tags.length > 0 && (
               <TagChipGroup
@@ -851,7 +853,10 @@ export function RefSurface({
   const target = context.schema.get(refId);
   if (target) {
     const name = nameIn(context.schema, refId);
-    return <ResolvedRefRow refId={refId} target={target} name={name} onFollow={onFollow} />;
+    const state = refStateIn(context.schema, refId);
+    return (
+      <ResolvedRefRow refId={refId} target={target} name={name} state={state} onFollow={onFollow} />
+    );
   }
   if (refId) return <GoneValue id={refId} display={display} context={context} />;
   return (
@@ -903,6 +908,7 @@ export function OptionSurface({
           id={optionId}
           label={refNameIn(context.schema, optionId)}
           color={optionColorOf(option, context.schema.get(fieldId))}
+          state={refStateIn(context.schema, optionId)}
         />
       </span>
     );

@@ -12,6 +12,7 @@
  * repaints it in its own system. A picture is referenced by its asset path.
  */
 import { COLOR_TOKEN_FALLBACKS, colorTokenReader } from "@kb/contracts";
+import type { RefState } from "@kb/model";
 import { boxBounds } from "./box.ts";
 import {
   isFileNode,
@@ -53,11 +54,10 @@ import { itemMarks, itemOutline } from "./paths.ts";
 import { svgPathData, topFace } from "./shapes.ts";
 import { CANVAS_PALETTE } from "./style.ts";
 import { CANVAS_FONTS, type CanvasFont } from "./style-fields.ts";
+import type { CanvasWorld } from "./world.ts";
 
 /** What the painter reads beyond the document: a card's words, and whether an edge's link holds. */
-interface SvgSource {
-  /** What the node a `kb-node` card shows is called (`CanvasWorld.nameOf`); undefined when the store has no such node. */
-  readonly nameOf: (nodeId: string) => string | undefined;
+interface SvgSource extends Pick<CanvasWorld, "nameOf" | "stateOf"> {
   /** Whether an edge's native link still holds (`isNativeEdgeBound`); one that does not is faint. */
   readonly bound: (edge: CanvasEdge) => boolean;
 }
@@ -271,13 +271,18 @@ function placement(item: CanvasNode): string {
 
 /** The words on a card that are not its own: its node's name, its page's title over its host, or what an item with nothing to show says (`barePaint`). */
 function cardWords(item: CanvasNode, paint: ItemPaint, source: SvgSource): BarePaint {
-  const says = (words: string): BarePaint => ({ words, ink: paint.ink.words, state: "live" });
+  const says = (words: string, state: RefState = "live"): BarePaint => ({
+    words,
+    ink: paint.ink.words,
+    state,
+  });
   if (isLinkNode(item)) {
     const { title, host } = linkCard(item.url);
     return says(host === "" ? title : `${title}\n${host}`);
   }
-  const name = isKbNode(item) ? source.nameOf(item.nodeId) : undefined;
-  return name === undefined ? barePaint(item) : says(name);
+  if (!isKbNode(item)) return barePaint(item);
+  const name = source.nameOf(item.nodeId);
+  return name === undefined ? barePaint(item) : says(name, source.stateOf(item.nodeId));
 }
 
 /** Cuts what `clip-path` is said on to `shape`, an element of the drawing's units: the reference to say. */
@@ -315,7 +320,7 @@ function itemElement(item: CanvasNode, source: SvgSource, cut: Cut): string {
         step: CARD_BODY_STEP,
         size: CARD_BODY_FALLBACK,
         ink,
-        struck: state === "gone",
+        struck: state !== "live",
       }),
     );
   }

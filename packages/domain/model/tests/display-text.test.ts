@@ -13,8 +13,10 @@ import {
   nodeName,
   plainWords,
   refName,
+  refStateOf,
   seededField,
   seededTag,
+  trashedIn,
   type KbNode,
   type PropValue,
 } from "../src/index.ts";
@@ -83,6 +85,22 @@ describe("what a reference reads as", () => {
   test("a bare reference that comes back to itself ends at its id", () => {
     expect(refName("loop", nodeOf)).toBe("see loop");
   });
+});
+
+test("a reference is live, in Trash, or gone, as its node is", () => {
+  const nodes = new Map([
+    [SYSTEM_IDS.trash, { children: ["thrown"] }],
+    ["thrown", { children: ["under"] }],
+    ["under", { children: [] }],
+    ["live", { children: [] }],
+  ]);
+  const state = (id: string) => refStateOf(id, (at) => nodes.get(at), trashedIn(nodes));
+  expect(["live", "thrown", "under", GONE].map(state)).toEqual([
+    "live",
+    "trashed",
+    "trashed",
+    "gone",
+  ]);
 });
 
 describe("a token in text", () => {

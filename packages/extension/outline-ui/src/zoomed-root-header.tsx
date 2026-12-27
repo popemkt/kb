@@ -13,6 +13,7 @@ import {
   OptionChip,
   menuAnchor,
   refNameIn,
+  refStateIn,
   OutlineLine,
   pageTitleInstanceKey,
   type OutlineNode,
@@ -343,6 +344,7 @@ function useOwner(id: string) {
         id={owner.id}
         label={refNameIn(schema, owner.id)}
         color={nodeTagColors(owner)[0] ?? UNTAGGED_COLOR}
+        state={refStateIn(schema, owner.id)}
       />
     </div>
   );

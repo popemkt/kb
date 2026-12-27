@@ -1390,15 +1390,15 @@ sys.extension.<name>` answers it.
 
   A reference reads the same in both. One a node stores (a value, a tag, a
   field, a card) is an id whatever it looks like, and `refName` says it: its
-  target's name (the target's own plain reading), or, its target deleted
-  (`refStateOf` says `gone`), the word "deleted". A target with no words
+  target's name (the target's own plain reading), in Trash or not, or, its
+  target gone (`refStateOf`), the word "deleted". A target with no words
   reads as "Untitled", and one that loops back to itself through its
   targets' text reads as its id. How a page draws the state is
   [DESIGN-UI.md → References to what is deleted](DESIGN-UI.md#references-to-what-is-deleted).
 
   A token in text, `[[id|label]]`, reads as its label, trimmed, when it has
-  one, else as `refName` says. `mentionReading` answers its words and its
-  state together, so a pill and the words beside it never disagree. Only
+  one, else as `refName` says. `mentionReading` answers for every reader, so
+  a pill and the words beside it never disagree. Only
   text can hold a target that was never an id, `[[Reading list]]`: with no
   such node, a target that has no id's shape (`isNodeIdShaped`) names
   nothing. It reads as the words it was typed as, and its state is `words`,

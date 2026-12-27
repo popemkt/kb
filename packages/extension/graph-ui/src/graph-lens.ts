@@ -29,10 +29,12 @@ import {
   type NodeLinkGraphs,
   type NodeLinkNode,
   queryFamilyViewNodes,
+  schemaOf,
   tagColorOf,
   tagPalette,
   type TagBadge,
   type TagPalette,
+  trashedOf,
   UNTAGGED_COLOR,
 } from "@kb/ui-sdk";
 import { chipTagsOf, refName, refStateOf, SYSTEM_IDS } from "@kb/model";
@@ -381,7 +383,8 @@ export function extractLensGraph(
 
   const parentOf = buildParentMap(wireNodes, keep);
   const palette = tagPalette(wireNodes);
-  const stateOf = (id: string): RefState => refStateOf(id, (ref) => byId.get(ref));
+  const trashed = trashedOf(schemaOf({ wireNodes }));
+  const stateOf = (id: string): RefState => refStateOf(id, (ref) => byId.get(ref), trashed);
   const nodes: LensNode[] = [];
   for (const id of keep) {
     const wire = byId.get(id);

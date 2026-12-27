@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { RefState } from "@kb/model";
 import { HashIcon, XIcon } from "@phosphor-icons/react";
 import { cn } from "../lib/cn";
 import { tagChipColors } from "../lib/tag-color";
@@ -26,7 +27,18 @@ const CHIP_CLASS = cn(
  * `[[ref]]` attribute), so a plain click follows it to the option's page,
  * where every node holding the option is listed.
  */
-export function OptionChip({ id, label, color }: { id: string; label: string; color: string }) {
+export function OptionChip({
+  id,
+  label,
+  color,
+  state,
+}: {
+  id: string;
+  label: string;
+  color: string;
+  /** The option's state (`refStateIn`), which its name wears. */
+  state: RefState;
+}) {
   return (
     <span
       className={cn(CHIP_CLASS, "cursor-pointer")}
@@ -35,7 +47,7 @@ export function OptionChip({ id, label, color }: { id: string; label: string; co
       data-option-chip="true"
       {...{ [KB_REF_ID_ATTR]: id }}
     >
-      <span className="truncate">{label}</span>
+      <RefName className="truncate" name={label} state={state} />
     </span>
   );
 }

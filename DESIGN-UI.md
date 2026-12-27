@@ -2367,16 +2367,23 @@ two-step for that.
 
 A reference is stored by id, so a node can be deleted while others still
 point at it. Every surface that names what it points at shows that in one
-way: **the last name the reference stores, struck through in the muted ink;
-with no name stored, the word "deleted", drawn the same.** An id is never
-shown, in the words, a tooltip or an accessible name, and nothing is left
-out: a value, a tag or a pin that is there is drawn.
+way, struck through:
 
-- **The state is `RefState`** (`@kb/model`'s `display-text.ts`): `live` or
-  `gone`, asked of the graph by id (`refStateOf`) at the one place that reads
-  it for a surface (`refStateIn`, a `TagBadge`'s, a pin's, a board
-  column's, a graph node's cluster). A surface is handed the state and tests
-  it for `gone`; it never looks the node up to decide. The words are
+- **A node in Trash keeps its name and its ink**, with a small trash mark
+  after it, whose tooltip says _In Trash_. It still opens, on the node where
+  it is.
+- **A node that is gone** reads as the last name the reference stores, in the
+  muted ink; with no name stored, as the word "deleted", drawn the same.
+
+An id is never shown, in the words, a tooltip or an accessible name, and
+nothing is left out: a value, a tag or a pin that is there is drawn.
+
+- **The state is `RefState`** (`@kb/model`'s `display-text.ts`): `live`,
+  `trashed` or `gone`, asked of the graph by id (`refStateOf`) at the one
+  place that reads it for a surface (`refStateIn`, a `TagBadge`'s, a pin's, a
+  board column's, a graph node's cluster, `rowState` for a row that shows
+  another node). A surface is handed the state, and tests it for `gone` where
+  it would open the node; it never looks the node up to decide. The words are
   `refName`'s, or `mentionReading`'s for one written in text (DESIGN.md → Display text).
 - **The look is one function**, `refStateLook` (`lib/ref-state.ts`). The
   inline tree draws a pill with it, and every surface that draws a name
@@ -2385,18 +2392,23 @@ out: a value, a tag or a pin that is there is drawn.
   row, a query's slots, a view's filter, the field a References heading names,
   a chart's heading, an ontology's chips, a graph's legend. It sets
   `data-ref-state`, which `tokens.css` styles.
-- **It is heard as well as seen.** After a last known name a screen reader
-  is given ", deleted" as text (`.sr-only`, left out of a copy), and the
-  pointer's tooltip says _Deleted_. It is text and not an `aria-label`,
+- **It is heard as well as seen.** After a name a screen reader is given
+  ", In Trash" or ", deleted" as text (`.sr-only`, left out of a copy), and
+  the pointer's tooltip says the same. It is text and not an `aria-label`,
   because a name inside a line, a button or a chip is part of what that
   says. The bare word needs neither.
-- **It opens nothing.** A pill is no link, in its ink or its element (a
+- **One that is gone opens nothing.** A pill is no link, in its ink or its element (a
   `span`, never an `a`), so a click on it is a click on the text around it. A chip does not navigate; it is
   still taken off the node. A chip or a bullet takes no colour from a tag
   that is gone, which the workspace's palette does not hold (`tagColorOf`).
   A pinned row opens the Pinned list, where the pin can be removed.
-- **Painted surfaces say it with their own strike.** A canvas card stores no
-  name, so it reads "deleted": `barePaint` (`@kb/canvas`) gives its words,
+- **A row or a card that shows the node wears the state on its words.** A
+  contextual reference to a node in Trash, and a canvas card of one, show the
+  node as they did, so its words are struck and marked while no one edits
+  them. A pin is left out while its node is in Trash, and is back with it.
+- **Painted surfaces say it with their own strike**, without the mark: the
+  words tell the two apart. A canvas card stores no
+  name, so one whose node is gone reads "deleted": `barePaint` (`@kb/canvas`) gives its words,
   their ink and the state, and the 2D stage, the 3D texture and the SVG
   export draw from it. A graph draws no node or edge for a target that is
   gone; a cluster of nodes that share one is labelled "deleted". Grouped by
@@ -2404,7 +2416,7 @@ out: a value, a tag or a pin that is there is drawn.
   only when it has no other.
 
 `packages/app/ui/src/gone-reference.contract.test.tsx` holds each of these to
-this with one check. A surface that joins them joins it by a row of its own.
+this with one check for each state. A surface that joins them joins it by a row of its own.
 The canvas look contract holds the three painters.
 
 ### Lists in steps
