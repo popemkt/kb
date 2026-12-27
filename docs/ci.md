@@ -300,8 +300,10 @@ Mutation testing is not part of Validate — see the header comment in
 (the harness holds that no threshold breaks the run). It covers `@kb/model`,
 `@kb/datalog`, `@kb/query` and the CLI's argument mapper, and the run seeds
 fast-check, so its survivor list is reproducible. `harness/src/mutation.ts`
-plans the shards and merges the JSON reports Stryker writes for that run. A
-shard's working baseline stays separate from its upload. The merge warns about
+plans the shards and merges the JSON reports Stryker writes for that run. The
+packages it covers read nothing of the platform, so it runs on Ubuntu, a few
+shards at a time (`max-parallel` in the workflow, with the reason). A shard's
+working baseline stays separate from its upload. The merge warns about
 unreadable or invalid shard reports and uses the valid ones. A run with no
 valid reports produces no new baseline. The merged report drops what each
 killed mutant's run printed (`withoutKillOutput`), so a shard can load it as
