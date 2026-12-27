@@ -16,8 +16,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import {
+  ActionPoint as ActionPointFromContracts,
   declarationPlugin,
   defineExtension,
+  invokeAction as invokeActionFromContracts,
   onWire,
   type HostedFamilies,
   type MigrationGraph,
@@ -836,5 +838,265 @@ describe("core locks across callers and nested invokeAction chains", () => {
     const kittyApply = await runWith("migration.apply", { migration: "kitty.normalize" });
     expect(kittyApply.status).toBe("succeeded");
     expect(ctx.index.getNode(expenseId)?.text).toBe("[K] Flight");
+  });
+
+  test("an extension with a dotted name gets the right family everywhere", async () => {
+    const root = await mkdtemp(join(tmpdir(), "kb-dotted-ext-"));
+    roots.push(root);
+    const ENTRY_TAG = "sys.tag.acme.ledger.entry";
+    const DOTTED_EXT = `
+import {
+  ActionPoint,
+  Effect,
+  defineExtension,
+  definePlugin,
+  extensionNamespace,
+  guardAction,
+  invokeAction,
+  provideAction,
+} from "kb-ext-sdk";
+
+const ENTRY = ${JSON.stringify(ENTRY_TAG)};
+
+export const declaration = defineExtension({
+  name: "acme.ledger",
+  label: "Acme Ledger",
+  seed: (at) => [
+    {
+      id: ENTRY,
+      text: "ledger entry",
+      props: { "sys.f.type": [{ t: "ref", v: "sys.tag" }] },
+      children: [],
+      createdAt: at,
+      updatedAt: at,
+    },
+  ],
+  locks: {
+    entry: { keeps: ["node"], tags: [ENTRY] },
+  },
+});
+
+const any = { parse: (v) => v };
+const act = (id, mode, effect) =>
+  provideAction({ id, title: id, description: id, mode, inputSchema: any, outputSchema: any, effect });
+
+let seen = [];
+
+export default definePlugin({
+  name: declaration.name,
+  namespace: extensionNamespace(declaration.name),
+  apply: (ctx) =>
+    guardAction(
+      ctx,
+      "ext.acme.ledger.edit",
+      {
+        before: (call) => {
+          seen.push({ phase: call.phase, family: call.family });
+          return Effect.succeed({ decision: "allow" });
+        },
+      },
+      "observe-dotted-family",
+    ).pipe(
+      Effect.andThen(
+        Effect.forEach(
+          [
+            act("create", { kind: "write" }, ({ text }) =>
+              invokeAction("node.add", { text, tags: [ENTRY] }),
+            ),
+            act("edit", { kind: "write" }, ({ id, text }) =>
+              invokeAction("node.update", { id, text }),
+            ),
+            act("seen", { kind: "read" }, () => {
+              const out = seen;
+              seen = [];
+              return Effect.succeed(out);
+            }),
+          ],
+          (entry) => ctx.contribute(ActionPoint, entry),
+          { discard: true },
+        ),
+      ),
+    ),
+});
+`;
+    await writeTrustedExtension(root, "acme.ledger.ts", DOTTED_EXT);
+    resetRegistryCache();
+    const ctx = await openKb(root);
+
+    // 1. kb.manifest list phase must derive family "acme.ledger", not "acme".
+    const manifest = await invoke(ctx, { id: "kb.manifest", input: {}, actor: "human" });
+    expect(manifest.status).toBe("succeeded");
+
+    // 2. Holder action succeeds and invoke phase derives the same "acme.ledger" family.
+    const created = await invoke(ctx, {
+      id: "ext.acme.ledger.create",
+      input: { text: "Entry 1" },
+      actor: "human",
+      approved: true,
+    });
+    expect(created.status).toBe("succeeded");
+    const entryId = (
+      (created.status === "succeeded" ? created.output : null) as { output: { id: string } }
+    ).output.id;
+
+    const edited = await invoke(ctx, {
+      id: "ext.acme.ledger.edit",
+      input: { id: entryId, text: "Entry 1 edited" },
+      actor: "human",
+      approved: true,
+    });
+    expect(edited.status).toBe("succeeded");
+    expect(ctx.index.getNode(entryId)?.text).toBe("Entry 1 edited");
+
+    // 3. Direct non-holder edit is refused.
+    expect(
+      await invoke(ctx, {
+        id: "node.update",
+        input: { id: entryId, text: "Unauthorized" },
+        actor: "cli",
+      }),
+    ).toMatchObject({ status: "failed", code: "forbidden" });
+
+    // 4. Both list and invoke phases reported the exact dotted family name.
+    const observedRes = await invoke(ctx, {
+      id: "ext.acme.ledger.seen",
+      input: {},
+      actor: "human",
+    });
+    expect(observedRes.status).toBe("succeeded");
+    const observations = (observedRes.status === "succeeded" ? observedRes.output : []) as {
+      phase: string;
+      family: string | null;
+    }[];
+    expect(observations).toContainEqual({ phase: "list", family: "acme.ledger" });
+    expect(observations).toContainEqual({ phase: "invoke", family: "acme.ledger" });
+  });
+
+  test("rollback and restore are on the named list, and an extension cannot reach them to get around a lock", async () => {
+    const root = await lockFixtureRoot();
+    const ctx = await openKb(root);
+    const created = await invoke(ctx, {
+      id: "ext.kitty.record",
+      input: { text: "Hotel", amount: 250 },
+      actor: "human",
+      approved: true,
+    });
+    const expenseId = (
+      (created.status === "succeeded" ? created.output : null) as { output: { id: string } }
+    ).output.id;
+
+    const kittyDecl = defineExtension({
+      name: "kitty",
+      label: "Kitty",
+      migrations: [
+        {
+          id: "tag-it",
+          title: "Tag Kitty hotel",
+          run: (graph: MigrationGraph) => ({
+            upserts: graph.nodes
+              .filter((n) => n.id === expenseId && !n.text.startsWith("[M] "))
+              .map((n) => ({ ...n, text: `[M] ${n.text}`, updatedAt: graph.at })),
+            deletes: [],
+          }),
+        },
+      ],
+    });
+    const rivalBypassKernel = makeKernel({ host: "server" });
+    await Effect.runPromise(rivalBypassKernel.load(declarationPlugin(kittyDecl)));
+    await Effect.runPromise(
+      rivalBypassKernel.load({
+        name: "rival",
+        namespace: "ext.rival",
+        apply: (pluginCtx) =>
+          Effect.forEach(
+            [
+              {
+                id: "callRestore",
+                value: {
+                  title: "callRestore",
+                  description: "callRestore",
+                  mode: { kind: "write" as const },
+                  inputSchema: { parse: (v: unknown) => v },
+                  outputSchema: { parse: (v: unknown) => v },
+                  effect: ({ backup }: { backup: string }) =>
+                    invokeActionFromContracts("store.restore", { backup }),
+                },
+              },
+              {
+                id: "callRollback",
+                value: {
+                  title: "callRollback",
+                  description: "callRollback",
+                  mode: { kind: "write" as const },
+                  inputSchema: { parse: (v: unknown) => v },
+                  outputSchema: { parse: (v: unknown) => v },
+                  effect: ({ migration }: { migration: string }) =>
+                    invokeActionFromContracts("migration.rollback", { migration }),
+                },
+              },
+            ],
+            (entry) => pluginCtx.contribute(ActionPointFromContracts, entry),
+            { discard: true },
+          ),
+      }),
+    );
+    const hosted: HostedFamilies = { rows: Effect.succeed([]), kernel: rivalBypassKernel };
+    const runWith = (id: string, input: Record<string, unknown>) =>
+      Effect.runPromise(
+        invokeReceiptEffect(
+          ctx,
+          onWire(IN_PROCESS_WIRE, { id, input, actor: "human", approved: true }),
+        ).pipe(Effect.provide(kbRuntimeLayer(ctx, undefined, hosted))),
+      );
+
+    // Take backup before migration, then apply Kitty's migration.
+    const backup = await runWith("store.backup", {});
+    expect(backup.status).toBe("succeeded");
+    const backupId = present(
+      backup.status === "succeeded" ? (backup.output as { backup: { id: string } }) : undefined,
+      "backup output",
+    ).backup.id;
+    expect((await runWith("migration.preview", { migration: "kitty.tag-it" })).status).toBe(
+      "succeeded",
+    );
+    expect((await runWith("migration.apply", { migration: "kitty.tag-it" })).status).toBe(
+      "succeeded",
+    );
+    expect(ctx.index.getNode(expenseId)?.text).toBe("[M] Hotel");
+
+    // Rival extension cannot call store.restore or migration.rollback, even under an approved call.
+    const extRestore = await runWith("ext.rival.callRestore", { backup: backupId });
+    expect(extRestore.status).toBe("succeeded");
+    expect(extRestore.status === "succeeded" ? extRestore.output : null).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({ rule: "lock_bypass", exception: "store.restore" }),
+    });
+    const extRollback = await runWith("ext.rival.callRollback", { migration: "kitty.tag-it" });
+    expect(extRollback.status).toBe("succeeded");
+    expect(extRollback.status === "succeeded" ? extRollback.output : null).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({ rule: "lock_bypass", exception: "store.restore" }),
+    });
+    expect(ctx.index.getNode(expenseId)?.text).toBe("[M] Hotel");
+
+    // Direct approved host calls to migration.rollback and store.restore succeed over locked nodes.
+    expect((await runWith("migration.rollback", { migration: "kitty.tag-it" })).status).toBe(
+      "succeeded",
+    );
+    expect(ctx.index.getNode(expenseId)?.text).toBe("Hotel");
+    expect(
+      (
+        await invoke(ctx, {
+          id: "ext.kitty.edit",
+          input: { id: expenseId, text: "Hotel updated" },
+          actor: "human",
+          approved: true,
+        })
+      ).status,
+    ).toBe("succeeded");
+    expect((await runWith("store.restore", { backup: backupId })).status).toBe("succeeded");
+    expect(ctx.index.getNode(expenseId)?.text).toBe("Hotel");
   });
 });

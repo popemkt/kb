@@ -572,6 +572,172 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
       lockTxRefusal({ upserts: [], deletes: [tag.id, field.id] }, nodeOfOff, PERSON),
     ).toBeNull();
   });
+
+  test("deleting an intermediate tag does not release an inherited lock", () => {
+    const kitty = node(KITTY, "Kitty");
+    const tagLock = lockNode("sys.lock.kitty.expense", KITTY, ["node"]);
+    const rootTag = node("sys.tag.kitty.expense", "expense", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+      [SYSTEM_IDS.locksTaggedField]: [{ t: "ref", v: tagLock.id }],
+    });
+    const midTag = node("tag.mid", "Mid expense", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+      [SYSTEM_IDS.extendsField]: [{ t: "ref", v: rootTag.id }],
+    });
+    const leafTag = node("tag.leaf", "Leaf expense", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+      [SYSTEM_IDS.extendsField]: [{ t: "ref", v: midTag.id }],
+    });
+    const record = node("exp.1", "Taxi", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: leafTag.id }],
+    });
+    const nodeOf = graph(kitty, tagLock, rootTag, midTag, leafTag, record);
+
+    expect(lockTxRefusal({ upserts: [], deletes: [midTag.id] }, nodeOf, PERSON)).toMatchObject({
+      rule: "kept",
+      id: midTag.id,
+      part: "lock",
+      field: SYSTEM_IDS.locksTaggedField,
+      holder: KITTY,
+    });
+    expect(lockTxRefusal({ upserts: [], deletes: [leafTag.id] }, nodeOf, PERSON)).toMatchObject({
+      rule: "kept",
+      id: leafTag.id,
+      part: "lock",
+      field: SYSTEM_IDS.locksTaggedField,
+      holder: KITTY,
+    });
+    expect(lockTxRefusal({ upserts: [], deletes: [midTag.id] }, nodeOf, AS_KITTY)).toBeNull();
+  });
+
+  test("a template or inheritance change is checked against the resulting graph", () => {
+    const kitty = node(KITTY, "Kitty");
+    const fAmount = node("sys.f.kitty.amount", "amount", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],
+    });
+    const fNote = node("sys.f.kitty.note", "note", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],
+    });
+    const fExtra = node("f.extra", "extra", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],
+    });
+    const tagLock = lockNode("sys.lock.kitty.expense", KITTY, ["node", "fields"]);
+    const expenseTag = node("sys.tag.kitty.expense", "expense", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+      [SYSTEM_IDS.fieldsField]: [
+        { t: "ref", v: fAmount.id },
+        { t: "ref", v: fNote.id },
+      ],
+      [SYSTEM_IDS.locksTaggedField]: [{ t: "ref", v: tagLock.id }],
+    });
+    const subTag = node("tag.sub", "Sub expense", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+      [SYSTEM_IDS.extendsField]: [{ t: "ref", v: expenseTag.id }],
+      [SYSTEM_IDS.fieldsField]: [{ t: "ref", v: fExtra.id }],
+    });
+    const openTag = node("tag.open", "Open tag", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+    });
+    const openRecord = node("rec.open", "Open item", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: openTag.id }],
+    });
+    const parent = node("parent", "Parent", {}, [openRecord.id]);
+    const nodeOf = graph(
+      kitty,
+      fAmount,
+      fNote,
+      fExtra,
+      tagLock,
+      expenseTag,
+      subTag,
+      openTag,
+      openRecord,
+      parent,
+    );
+
+    // 1. Removing a field from a fields-locked tag's template (direct or inherited) is refused.
+    expect(
+      lockTxRefusal(
+        {
+          upserts: [
+            {
+              ...expenseTag,
+              props: { ...expenseTag.props, [SYSTEM_IDS.fieldsField]: [{ t: "ref", v: fNote.id }] },
+            },
+          ],
+          deletes: [],
+        },
+        nodeOf,
+        PERSON,
+      ),
+    ).toMatchObject({ rule: "kept", id: expenseTag.id, part: "fields", field: fAmount.id });
+    expect(
+      lockTxRefusal(
+        {
+          upserts: [{ ...subTag, props: { ...subTag.props, [SYSTEM_IDS.fieldsField]: [] } }],
+          deletes: [],
+        },
+        nodeOf,
+        PERSON,
+      ),
+    ).toMatchObject({ rule: "kept", id: subTag.id, part: "fields", field: fExtra.id });
+
+    // Additive schema: adding a field to a locked tag's template stays allowed.
+    expect(
+      lockTxRefusal(
+        {
+          upserts: [
+            {
+              ...expenseTag,
+              props: {
+                ...expenseTag.props,
+                [SYSTEM_IDS.fieldsField]: [
+                  { t: "ref", v: fAmount.id },
+                  { t: "ref", v: fNote.id },
+                  { t: "ref", v: fExtra.id },
+                ],
+              },
+            },
+          ],
+          deletes: [],
+        },
+        nodeOf,
+        PERSON,
+      ),
+    ).toBeNull();
+
+    // 2. Batch making openTag extend expenseTag and editing/moving openRecord is checked against the resulting graph.
+    const extendedOpen: KbNode = {
+      ...openTag,
+      props: { ...openTag.props, [SYSTEM_IDS.extendsField]: [{ t: "ref", v: expenseTag.id }] },
+    };
+    expect(
+      lockTxRefusal(
+        { upserts: [extendedOpen, { ...openRecord, text: "Edited in batch" }], deletes: [] },
+        nodeOf,
+        PERSON,
+      ),
+    ).toMatchObject({ rule: "kept", id: openRecord.id, part: "text", holder: KITTY });
+    expect(
+      lockTxRefusal(
+        { upserts: [extendedOpen, { ...parent, children: [] }], deletes: [] },
+        nodeOf,
+        PERSON,
+      ),
+    ).toMatchObject({ rule: "kept", id: openRecord.id, part: "place", holder: KITTY });
+
+    // 3. Batch creating a new subtag extending expenseTag and creating a record of it is refused.
+    const newSub = node("tag.newsub", "New sub", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+      [SYSTEM_IDS.extendsField]: [{ t: "ref", v: expenseTag.id }],
+    });
+    const newRec = node("rec.new", "New record", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: newSub.id }],
+    });
+    expect(lockTxRefusal({ upserts: [newSub, newRec], deletes: [] }, nodeOf, PERSON)).toMatchObject(
+      { rule: "kept", id: newRec.id, part: "tags", holder: KITTY },
+    );
+  });
 });
 
 describe("kept WriteRefusal wording and schema", () => {
