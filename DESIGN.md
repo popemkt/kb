@@ -1600,6 +1600,37 @@ committed side reads back unchanged.
 Swapping ours and theirs changes nothing unless a conflict is reported:
 "ours" is only ever the tie-break of a reported conflict.
 
+### Removal
+
+**Trash is a node.** Core seeds `sys.trash`, named Trash, at the top level,
+and what was put in Trash is what is under it. A node there keeps its id, its
+text, its fields, its tags and its children, so a reference to it still
+resolves, a tag there still types its nodes and a field there still reads its
+values.
+
+- **Being in Trash is read, never stored.** A node is in Trash when
+  `sys.trash` is above it, and its _root_ is the child of `sys.trash` it is or
+  is under. `@kb/model`'s `trash.ts` is the one owner of the reading:
+  `trashRootOf` answers for one node, walking up, and `trashedIn` for every
+  node at once, walking down. `sys.trash` is not in Trash itself.
+- **A root says where it was**, in three fields that core manages
+  (`sys.f.managedBy`): `sys.f.trash.at` (_in Trash since_), a day, since kb's
+  dates are days; `sys.f.trash.from` (_was under_), the parent it left, where
+  none beside a day means the top level; and `sys.f.trash.rank` (_was at_),
+  its [rank](#sibling-ranks) among its siblings there. `trashProvenanceOf`
+  reads the three as one. A root with no day, from a hand-edited file or an
+  older kb, does not say where it was.
+- **Trash opens in the store's default view**, as any node that names no view
+  does ([View nodes](#view-nodes)): its roots are rows, each with its day.
+- **A field may say its values do not keep what they name** (`sys.f.weak`, a
+  checkbox on the field node, read by `isWeakField`). Such a value is no
+  reference that holds a node back when kb asks what still refers to it. It is
+  data on the field, so any family declares it and no code lists fields. _In
+  Trash since_ (a date names its day) and _was under_ hold it: that a node came
+  from a place is no reason to keep the place.
+
+Deleting a node does not use Trash: `node.delete` removes it from the store.
+
 ### Kinds, roles and options
 
 **A supertag says what a node _is_. A behaviour is a field. An option set is

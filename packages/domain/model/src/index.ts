@@ -64,6 +64,7 @@ export {
   isAcyclicField,
   targetQueryOf,
   targetTagsOf,
+  isWeakField,
 } from "./field-type.ts";
 export type { Cardinality, FieldType } from "./field-type.ts";
 export {
@@ -184,6 +185,8 @@ export {
 } from "./contextual-ref.ts";
 export { own } from "./own.ts";
 export { selectionRoots } from "./selection.ts";
+export { trashProvenanceOf, trashRootOf, trashedIn } from "./trash.ts";
+export type { TrashProvenance } from "./trash.ts";
 export { descriptionOf, descriptionValueOf } from "./description.ts";
 export {
   isA,

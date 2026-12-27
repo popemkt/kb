@@ -232,11 +232,19 @@ export function targetQueryOf(fieldNode: NodeLike | undefined): string | null {
   return strValueOf(fieldNode, SYSTEM_IDS.targetQueryField);
 }
 
-/** Whether a ref field declares that its values never close a cycle (`sys.f.acyclic`). */
-export function isAcyclicField(fieldNode: NodeLike | undefined): boolean {
-  const [flag] = fieldNode?.props[SYSTEM_IDS.acyclicField] ?? [];
-  return flag?.t === "bool" && flag.v;
+/** Whether a field node declares `flag`, a checkbox: absent reads as not. */
+function declares(fieldNode: NodeLike | undefined, flag: NodeId): boolean {
+  const [value] = fieldNode?.props[flag] ?? [];
+  return value?.t === "bool" && value.v;
 }
+
+/** Whether a ref field declares that its values never close a cycle (`sys.f.acyclic`). */
+export const isAcyclicField = (fieldNode: NodeLike | undefined): boolean =>
+  declares(fieldNode, SYSTEM_IDS.acyclicField);
+
+/** Whether a field declares that its values do not keep what they name (`sys.f.weak`). */
+export const isWeakField = (fieldNode: NodeLike | undefined): boolean =>
+  declares(fieldNode, SYSTEM_IDS.weakField);
 
 /**
  * The option set a field declares by *parenting* it: this field node's own

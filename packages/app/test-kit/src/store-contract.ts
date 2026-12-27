@@ -62,6 +62,7 @@ import {
   openingNeverWrites,
   personEditsToSeededNodesSurviveOpening,
   providerRolesReachEarlierStoreOnce,
+  trashReachesEarlierStoreOnce,
   unfoldedSeedNodesSurviveOpening,
   viewTypeOrderSurvivesOpening,
 } from "./seed-opening-contract.ts";
@@ -253,6 +254,10 @@ const PROPERTIES: ReadonlyArray<readonly [string, (makeStore: StoreFactory) => P
   [
     "a store seeded before provider roles gains them in one write, then opens unwritten",
     providerRolesReachEarlierStoreOnce,
+  ],
+  [
+    "a store seeded before Trash gains it in one write, then opens unwritten",
+    trashReachesEarlierStoreOnce,
   ],
   [
     "a store seeded before the default view type gains it on one write, then opens unwritten",

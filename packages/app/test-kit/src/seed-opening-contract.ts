@@ -19,6 +19,7 @@ import {
   viewOptionId,
   roleNodeId,
   type KbNode,
+  type NodeId,
 } from "@kb/model";
 import { persistEffect } from "@kb/operations";
 import { onWire } from "@kb/contracts";
@@ -88,15 +89,15 @@ export function goldenSeedOpensUnwritten(makeStore: StoreFactory): Promise<void>
   );
 }
 
-/** The role schema and owner nodes reach an older store through the ordinary seed pass, once. */
-export function providerRolesReachEarlierStoreOnce(makeStore: StoreFactory): Promise<void> {
-  const additions = [
-    SYSTEM_IDS.roleTag,
-    SYSTEM_IDS.providerField,
-    ...BUNDLED_DECLARATIONS.flatMap(({ roles }) =>
-      (roles ?? []).map(({ role }) => roleNodeId(role)),
-    ),
-  ];
+/**
+ * What the seed gained since an earlier kb, `additions`, reaches a store that
+ * kb seeded on its first open, in exactly one write of those nodes and
+ * nothing else. No later open writes.
+ */
+function additionsReachEarlierStoreOnce(
+  makeStore: StoreFactory,
+  additions: readonly NodeId[],
+): Promise<void> {
   const earlier = seedGoldenNodes().filter((node) => !additions.includes(node.id));
   return Effect.runPromise(
     Effect.scoped(
@@ -119,6 +120,26 @@ export function providerRolesReachEarlierStoreOnce(makeStore: StoreFactory): Pro
     ),
   );
 }
+
+/** The role schema and owner nodes reach an older store through the ordinary seed pass, once. */
+export const providerRolesReachEarlierStoreOnce = (makeStore: StoreFactory): Promise<void> =>
+  additionsReachEarlierStoreOnce(makeStore, [
+    SYSTEM_IDS.roleTag,
+    SYSTEM_IDS.providerField,
+    ...BUNDLED_DECLARATIONS.flatMap(({ roles }) =>
+      (roles ?? []).map(({ role }) => roleNodeId(role)),
+    ),
+  ]);
+
+/** Trash, its fields and the mark they carry reach an older store the same way. */
+export const trashReachesEarlierStoreOnce = (makeStore: StoreFactory): Promise<void> =>
+  additionsReachEarlierStoreOnce(makeStore, [
+    SYSTEM_IDS.trash,
+    SYSTEM_IDS.trashAtField,
+    SYSTEM_IDS.trashFromField,
+    SYSTEM_IDS.trashRankField,
+    SYSTEM_IDS.weakField,
+  ]);
 
 /**
  * A store an earlier kb seeded before the default view type existed — the
