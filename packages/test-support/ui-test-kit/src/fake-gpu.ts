@@ -98,7 +98,18 @@ export const gpu = {
 };
 
 /** The `three/webgpu` exports a suite replaces. */
-export const FAKE_WEBGPU = { WebGPURenderer: FakeRenderer, RenderPipeline: FakePost };
+export const FAKE_WEBGPU = {
+  WebGPURenderer: FakeRenderer,
+  RenderPipeline: FakePost,
+  // Happy DOM does not decode image URLs. Supply the same blank texel as
+  // createImageBitmap in installDomGlobals, keeping three's texture lifecycle.
+  TextureLoader: class {
+    async loadAsync() {
+      const { DataTexture } = await import("three/webgpu");
+      return new DataTexture(new Uint8Array(4), 1, 1);
+    }
+  },
+};
 
 /** Whether a stand-in renderer asks for frames: its loop, or three's own clock without one. */
 export const asksForFrames = (renderer: FakeRenderer): boolean =>

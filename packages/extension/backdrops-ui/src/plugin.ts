@@ -9,6 +9,8 @@ import {
   GLIDING_PAINT_BACKDROP,
   GRADIENT_BACKDROP,
   GRADIENT_ORBS_BACKDROP,
+  GLASSHOUSE_BACKDROP,
+  RED_STRING_BACKDROP,
   ICHIRAKU_BACKDROP,
   LIGHT_TRAILS_BACKDROP,
   LENS_BACKDROP,
@@ -48,6 +50,8 @@ import {
   GlidingBackdrop,
   GlidingPaintBackdrop,
   GradientOrbsBackdrop,
+  GlasshouseBackdrop,
+  RedStringBackdrop,
   IchirakuBackdrop,
   LensBackdrop,
   RainRelayBackdrop,
@@ -210,18 +214,17 @@ const silk: Omit<Backdrop, "key"> = {
 };
 
 /**
- * A web of glass facets on deep navy, gold light where they meet. Its field
- * spans the scroll region: a wider window adds field at the sides, and the
- * glass, placed from the content, keeps its place and size.
+ * A suspended glass octahedron and scattered shards. The crystal stays
+ * centred as a wider scroll region reveals more of the distant field.
  */
 const floatingGeometry: Omit<Backdrop, "key"> = {
   presentation: { ...gpuFrame, span: { reach: "region" } },
   budget: BACKDROP_BUDGETS.gpu,
   interactions: [
-    { cue: "pointer", does: "the gold lamp follows the cursor and the glass shifts" },
-    { cue: "editing", does: "the drift slows and the light sweep rests" },
-    { cue: "writes", does: "the lamps glow hotter and the glass folds" },
-    { cue: "navigation", does: "the glass folds and eases back" },
+    { cue: "pointer", does: "glass spins" },
+    { cue: "editing", does: "drift slows" },
+    { cue: "writes", does: "gold wave" },
+    { cue: "navigation", does: "warm glow" },
   ],
   Component: FloatingGeometryBackdrop,
 };
@@ -240,6 +243,28 @@ const gradientOrbs: Omit<Backdrop, "key"> = {
     { cue: "writes", does: "a pulse of light spreads through the air" },
   ],
   Component: GradientOrbsBackdrop,
+};
+
+const glasshouse: Omit<Backdrop, "key"> = {
+  presentation: { ...sceneFrame, space: 278, minSpace: 265, span: { reach: "region" } },
+  budget: BACKDROP_BUDGETS.gpu,
+  interactions: [
+    { cue: "pointer", does: "approach the brass knob, then press the door to open or close it" },
+    { cue: "editing", does: "the breeze and water settle" },
+    { cue: "writes", does: "light ripples out from the threshold" },
+  ],
+  Component: GlasshouseBackdrop,
+};
+
+const redString: Omit<Backdrop, "key"> = {
+  presentation: { ...sceneFrame, span: { reach: "region" }, space: 304, minSpace: 292 },
+  budget: BACKDROP_BUDGETS.gpu,
+  interactions: [
+    { cue: "pointer", does: "brush the silk to set it swaying" },
+    { cue: "editing", does: "the wind dies down" },
+    { cue: "writes", does: "light travels through the silk" },
+  ],
+  Component: RedStringBackdrop,
 };
 
 /**
@@ -392,7 +417,9 @@ export const backdropsUiPlugin = definePlugin({
           BackdropPoint,
           provideBackdrop(FLOATING_GEOMETRY_BACKDROP, floatingGeometry),
         ),
+        ctx.contribute(BackdropPoint, provideBackdrop(GLASSHOUSE_BACKDROP, glasshouse)),
         ctx.contribute(BackdropPoint, provideBackdrop(GRADIENT_ORBS_BACKDROP, gradientOrbs)),
+        ctx.contribute(BackdropPoint, provideBackdrop(RED_STRING_BACKDROP, redString)),
         ctx.contribute(BackdropPoint, provideBackdrop(WOLF_MEDALLION_BACKDROP, wolfMedallion)),
         ctx.contribute(BackdropPoint, provideBackdrop(LIGHT_TRAILS_BACKDROP, lightTrails)),
         ctx.contribute(BackdropPoint, provideBackdrop(ASTRAL_BACKDROP, astral)),

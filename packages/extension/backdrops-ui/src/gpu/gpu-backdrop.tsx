@@ -43,7 +43,9 @@ const SCENES = {
   silk: () => import("../silk/silk-scene").then((m) => m.mountSilk),
   floatingGeometry: () =>
     import("../floating-geometry/floating-geometry-scene").then((m) => m.mountFloatingGeometry),
+  glasshouse: () => import("../glasshouse/glasshouse-scene").then((m) => m.mountGlasshouse),
   gradientOrbs: () => import("../orbs/orbs-scene").then((m) => m.mountGradientOrbs),
+  redString: () => import("../red-string/scene").then((m) => m.mountRedString),
   wolfMedallion: () => import("../medallion/medallion-scene").then((m) => m.mountWolfMedallion),
   lightTrails: () => import("../light-trails/light-trails-scene").then((m) => m.mountLightTrails),
   astral: () => import("../astral/astral-scene").then((m) => m.mountAstral),

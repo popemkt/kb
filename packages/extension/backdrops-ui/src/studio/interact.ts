@@ -58,8 +58,17 @@ export interface GatedPointer {
  */
 export function gatedPointer(source: PointerSource): GatedPointer {
   let open = false;
+  const subscribe = source.onPress;
   return {
-    pointer: { now: () => (open ? source.now() : null) },
+    pointer: {
+      now: () => (open ? source.now() : null),
+      ...(subscribe && {
+        onPress: (hear) =>
+          subscribe((at) => {
+            if (open) hear(at);
+          }),
+      }),
+    },
     open: (next) => {
       open = next;
     },

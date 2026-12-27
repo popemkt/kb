@@ -98,6 +98,55 @@ describe("trackPointerOver", () => {
     return { outer, inner, frame: frame as unknown as HTMLElement, at, point };
   }
 
+  it("hands only unclaimed single presses to a subscriber on the current cover", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("HTMLElement", dom.HTMLElement);
+    const { inner, outer, frame, at } = page();
+    const heard = vi.fn();
+    const tracker = trackPointerOver(frame, heard);
+    const press = (target: typeof inner, detail = 1, x = 130) => {
+      const event = new dom.MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+        detail,
+        clientX: x,
+        clientY: 90,
+      });
+      target.dispatchEvent(event);
+      return event;
+    };
+    try {
+      const row = dom.document.createElement("div");
+      inner.append(row);
+      const button = dom.document.createElement("button");
+      inner.append(button);
+      for (const target of [row, button]) {
+        expect(press(target).defaultPrevented).toBe(false);
+        vi.runAllTimers();
+      }
+      press(inner, 1, 70);
+      vi.runAllTimers();
+      press(inner).preventDefault();
+      vi.runAllTimers();
+      press(inner);
+      press(inner, 2);
+      vi.runAllTimers();
+      expect(heard).not.toHaveBeenCalled();
+      at.frame.move({ left: 20, top: 50, width: 400, height: 200 });
+      for (const change of resized) change();
+      expect(press(outer).defaultPrevented).toBe(false);
+      vi.runAllTimers();
+      expect(heard).toHaveBeenCalledWith({ x: 110, y: 40 });
+      press(outer);
+      tracker.stop();
+      vi.runAllTimers();
+      expect(heard).toHaveBeenCalledOnce();
+    } finally {
+      tracker.stop();
+      vi.useRealTimers();
+    }
+  });
+
   it("answers now() from what it measured, reading no layout", () => {
     const { inner, frame, at, point } = page();
     const tracker = trackPointerOver(frame);

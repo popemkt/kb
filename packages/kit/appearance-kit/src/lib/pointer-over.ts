@@ -15,9 +15,13 @@ export interface PointerPlace {
   readonly y: number;
 }
 
+type Press = (at: PointerPlace) => void;
+
 export interface PointerSource {
   /** Where the pointer is over the frame now; null when it is not over it. */
   readonly now: () => PointerPlace | null;
+  /** A primary click or tap in blank space. The page keeps the event. */
+  readonly onPress?: (hear: Press) => () => void;
 }
 
 /** The nearest ancestor of `frame` whose box covers the frame's own, else the document element. */
@@ -87,7 +91,7 @@ export interface PointerTracker extends PointerSource {
  * since the layout around it moved. A move that changes no size (an
  * ancestor's transform) is measured at the pointer's next move.
  */
-export function trackPointerOver(frame: HTMLElement): PointerTracker {
+export function trackPointerOver(frame: HTMLElement, pressed?: Press): PointerTracker {
   let client: { x: number; y: number } | null = null;
   let box = frame.getBoundingClientRect();
   let scale = scaleOf(frame, box);
@@ -103,7 +107,35 @@ export function trackPointerOver(frame: HTMLElement): PointerTracker {
   const leave = () => {
     client = null;
   };
+  // The frame is inert. Accept only a bare ancestor under it, never
+  // a sibling (including unmarked controls, text, panels or an editor).
+  // Let a second click take the gesture for the backdrop actions.
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  const press = (event: MouseEvent) => {
+    clearTimeout(pending);
+    if (
+      pressed === undefined ||
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.altKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.ctrlKey ||
+      event.detail !== 1 ||
+      !(event.target instanceof HTMLElement) ||
+      !event.target.contains(frame)
+    )
+      return;
+    measure();
+    const at = placeOver(box, { x: event.clientX, y: event.clientY }, scale);
+    if (at !== null)
+      pending = setTimeout(() => {
+        if (!event.defaultPrevented) pressed(at);
+      }, 215);
+  };
   const unlisten = () => {
+    clearTimeout(pending);
+    cover?.removeEventListener("click", press);
     cover?.removeEventListener("pointermove", move);
     cover?.removeEventListener("pointerleave", leave);
   };
@@ -119,6 +151,7 @@ export function trackPointerOver(frame: HTMLElement): PointerTracker {
     if (next === cover) return;
     unlisten();
     if (cover !== null && cover !== root) observer?.unobserve(cover);
+    if (pressed !== undefined) next.addEventListener("click", press, { passive: true });
     next.addEventListener("pointermove", move, { passive: true });
     next.addEventListener("pointerleave", leave, { passive: true });
     observer?.observe(next);
@@ -154,10 +187,19 @@ export function usePointerOver(): readonly [
   // The tracker is the source's own, held in the closure both share.
   const [pointer] = useState(() => {
     let tracker: PointerTracker | null = null;
-    const source: PointerSource = { now: () => tracker?.now() ?? null };
+    const listeners = new Set<Press>();
+    const source: PointerSource = {
+      now: () => tracker?.now() ?? null,
+      onPress: (hear) => {
+        listeners.add(hear);
+        return () => listeners.delete(hear);
+      },
+    };
     const attach = (frame: HTMLElement | null) => {
       if (frame === null) return undefined;
-      const tracking = trackPointerOver(frame);
+      const tracking = trackPointerOver(frame, (at) => {
+        for (const hear of listeners) hear(at);
+      });
       tracker = tracking;
       return () => {
         tracking.stop();
