@@ -131,7 +131,7 @@ const question = (ids: readonly string[], answer: string): string[] => [
   `Approve this call? [y/N] ${answer}`,
 ];
 
-test("rm says what became of a node, with Trash on and off", async () => {
+test("rm says what became of a node where Trash is on", async () => {
   await inStore({ on: true, nodes: [...PLAN, { id: "n.empty", text: "" }] }, async ({ piped }) => {
     const moved = "moved to Trash: Old draft (4 nodes) · kb restore n.draft";
     expect(await piped("rm", "n.draft")).toEqual({ code: 0, lines: [moved] });
@@ -218,7 +218,7 @@ test("trash empty deletes for good what it names, and nothing when that changed"
     const used = "Priority is used on 2 nodes. Take it off them first, or leave it in Trash.";
     expect(await piped("rm", "--purge", "f.priority")).toEqual({
       code: 1,
-      lines: [`error [conflict] ${used}`],
+      lines: [`error [conflict] ${used}`, "Priority stays in Trash · kb restore f.priority"],
     });
     expect(await piped("trash", "empty", "--older-than", "20000d")).toEqual({
       code: 0,
@@ -254,7 +254,7 @@ test("trash empty deletes for good what it names, and nothing when that changed"
       ],
     });
     expect((await piped("trash")).lines[0]).toBe(
-      "Trash is off in this store: a delete is final. 2 from before are still here.",
+      "Trash is off in this store: a delete is final. 2 in Trash.",
     );
     expect(await asked("y", ["trash", "empty"])).toMatchObject({
       code: 0,

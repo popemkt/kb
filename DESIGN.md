@@ -1876,13 +1876,14 @@ keeps something.
   no field, and nobody could see it. Any other reference to a deleted node
   shows that it is gone.
 
-`kb rm --purge` puts the node in Trash as `kb rm` does and then asks this of it,
-and `kb trash empty` asks it of everything there, or with `--older-than 30d` of
-what went in before that. Both show the person at the terminal what would go and
-who still refers to it, before the question every such call asks
-([Action registry](#action-registry) → Interception). What cannot go is said
-first, and left where it is. On a no, or with no terminal, what was in Trash
-stays there.
+`kb rm --purge` puts the node in Trash as `kb rm` does and then asks this of it
+(where Trash is off the node is gone by then, and nobody is asked), and `kb
+trash empty` asks it of everything there, or with `--older-than 30d` of what
+went in before that. Both show the person at the terminal what would go and who
+still refers to it, before the question every such call asks ([Action
+registry](#action-registry) → Interception). What cannot go is said first, and
+left where it is. On a no, or with no terminal, what was in Trash stays there,
+and the command says so.
 
 #### A place kb chooses is never in Trash
 

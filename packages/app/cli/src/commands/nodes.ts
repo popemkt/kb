@@ -232,7 +232,7 @@ export function nodeCommands(program: Command): void {
     .command("rm")
     .description("Put a node in Trash with everything under it, or delete it where Trash is off")
     .argument("<id>", "node id")
-    .option("--purge", "then ask to delete it for good", false)
+    .option("--purge", "where Trash is on, then ask to delete it for good", false)
     .option("--force", "allow deleting sys.* nodes", false)
     .action(
       kbAction((ctx, globals, [id, opts]: [string, RmOpts]) => removeNode(ctx, globals, id, opts)),
