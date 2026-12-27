@@ -828,19 +828,19 @@ type PropValue =
   value of a field that configures it (`sys.f.configures`, naming the
   node, the extensions' list for every extension's node, or a kind for
   every node of it — `sys.f.view.default` configures `sys.tag`; [Extension
-  families](#extension-families) → configuration). Minting or deleting
-  one, its rank, and any other field are its owner's. The rule is
+  families](#extension-families) → configuration). Minting or removing
+  one ([Removal](#removal)), its rank, and any other field are its owner's. The rule is
   actor-neutral: "a person" is whoever makes the call, so an agent over MCP
   or HTTP, a family's action and a reaction get the same freedom as the
   page, and the rule only narrows what the commit refuses; every guard,
   intercept and approval a call passes through still applies to it. The
   rule is stated once in `@kb/model`'s `system-write.ts` and checked by the
   commit itself
-  (`persistEffect`, the rule's one owner, over every transaction's upserts
-  and deletes), so no action meets it by remembering to call a guard. Its
+  (`persistEffect`, the rule's one owner, over what every transaction writes
+  and removes), so no action meets it by remembering to call a guard. Its
   refusal is data (`WriteRefusal` in `@kb/model`'s `write-refusal.ts`: the
-  node, and the part of the rule the write broke; a deletion is asked
-  first, so a refused delete names the node deleted, not its parent's
+  node, and the part of the rule the write broke; a removal is asked
+  first, so a refused one names the node removed, not its parent's
   list). The `forbidden` failure carries it as its details beside the
   sentence `writeRefusalMessage` makes of it for an agent or a command
   line, and each surface words it from the data, so a person is never
@@ -886,8 +886,8 @@ type PropValue =
     (refs scoping `values`; absent means every field), and
     `sys.f.lock.edit` (text, one — a local action id stored as
     `ext.<family>.<edit>`, invoked with `{ id }` on edit gestures).
-  - Aspects: `node` keeps text, tags (`sys.f.type`), own `order`, deletion,
-    and place among siblings (`keepsOrder`); `children` forbids any change
+  - Aspects: `node` keeps text, tags (`sys.f.type`), own `order`, its being
+    there ([Removal](#removal)), and place among siblings (`keepsOrder`); `children` forbids any change
     to the node's children list (leaving it out allows adding or editing
     children that no lock keeps under a locked node); `fields` keeps the
     set of fields carried (`keys with values ∪ templateFieldsOf(tags)`, so
@@ -901,7 +901,7 @@ type PropValue =
     node), all tucked. In `foldSeed`, a family may attach declared locks
     only to tags and fields it owns, and `fields` must name known seeded
     field definitions. Attaching or detaching a lock in any attachment
-    field is itself holder-only, as is deleting a tag or field node
+    field is itself holder-only, as is removing a tag or field node
     carrying an active `sys.f.locks.tagged` / `sys.f.locks.values` lock or
     dropping a `sys.f.extends` edge to an ancestor tag carrying one. At
     runtime, automated callers (extensions, reactions, migrations) may
@@ -938,20 +938,20 @@ type PropValue =
     <by> — change it in <by>"` for CLI/agents, `"Kept by <by> — change it
     in <by>."` for a person. `migration.preview` and `migration.apply`
     check the planned writes against both `lockControlTxRefusal` and
-    `lockTxRefusal` with the migrating family's holds, so a family can
+    `keptTxRefusal` with the migrating family's holds, so a family can
     migrate its own locked data while a different family's migration
     cannot edit its data, delete its lock/tag/field carriers, toggle
     extension switches, or attach locks to nodes it does not own.
   - **Force, switched-off holder, lock controls, merge driver, undo, edit
     action, and rank.** `persistAttempt` runs `lockControlRefusal` and
-    `lockTxRefusal` whenever `systemWrites !== "system"`, so `--force` does
+    `keptTxRefusal` (`lockTxRefusal` first) whenever `systemWrites !== "system"`, so `--force` does
     **not** bypass a lock and refusals never suggest it. Switching the
     holding extension off (`sys.f.extension.enabled = false` on its node)
     releases all of its locks across every surface so the owner can always
     reach their data by a deliberate, visible step (and switching it back
     on re-engages them). Because switching an extension off releases its
     locks, `lockControlRefusal` refuses any write to
-    `sys.f.extension.enabled`, any extension deletion, or any write to
+    `sys.f.extension.enabled`, any removal of an extension, or any write to
     another holder's `sys.tag.lock` node when called from inside an
     extension's action chain or a reaction (even with `--force`), so no
     rival extension can switch a holder off, tamper with its lock, edit its
@@ -1620,6 +1620,38 @@ values.
   its [rank](#sibling-ranks) among its siblings there. `trashProvenanceOf`
   reads the three as one. A root with no day, from a hand-edited file or an
   older kb, does not say where it was.
+- **The commit says it, not the caller** (`withProvenance`, a step of
+  `persistEffect`). It compares the graph before and after the write, so an
+  action, a batch, a merge of two nodes, a raw transaction and the page's own
+  copy of the store say it alike, and it adds a node the write left alone where
+  only the lists around it changed. A write that names nothing in Trash is
+  committed as it is. The day is the commit's, whatever day the write gave.
+
+  | A node goes                                           | The commit writes                                      |
+  | ----------------------------------------------------- | ------------------------------------------------------ |
+  | from outside Trash to be a root                       | the parent and the rank it had, and today              |
+  | new to the store, as a root                           | today, beside the parent and the rank it came with     |
+  | out of Trash, with what is under it                   | none of the three, on every node that leaves           |
+  | deeper into Trash, from place to place there, or elsewhere | nothing                                           |
+  | anywhere, when a store is put back whole (`store.restore`) | nothing: the store says what the backup said      |
+
+  It runs after the refusals, which judge what the caller wrote, and after the
+  seed choices, so clearing the three is not taken for a person clearing what
+  kb shipped ([Extension families](#extension-families)). An action answers
+  with the node as the commit left it.
+- **A move into Trash is a removal.** `removedBy` names what a write takes:
+  what it deletes, and what was outside Trash and is in it after the write,
+  each with everything under it. Every rule about a removal is asked of that,
+  as a `judgedWrite` (the nodes a write writes, and those it removes): the
+  write protection of `sys.*` nodes, locks and lock controls, and a script's
+  reach. So what may not be deleted may not be put in Trash, for the same
+  reason and past the same `--force`.
+- **Trash itself is never removed**: `sys.trash` is neither deleted nor put in
+  Trash, and `--force` does not change that (`keptTxRefusal` in
+  `@kb/operations`, which also asks the locks).
+- **Where a node was is not copied.** Undo and redo leave it to the commit
+  (DESIGN-UI.md → Undo/redo is action-level), and an outline is written
+  without it ([Outline formats](#outline-formats--one-tree-one-codec-each)).
 - **Trash opens in the store's default view**, as any node that names no view
   does ([View nodes](#view-nodes)): its roots are rows, each with its day.
 - **A field may say its values do not keep what they name** (`sys.f.weak`, a
@@ -6626,7 +6658,8 @@ or a query draws under it.
   `name:: value`). `ids` writes the source: each node as stored, a contextual
   reference as the reference it is (its `sys.f.ref.target` included), and
   every tag and field by id (`#[[id]]`, `id:: value`). The two are one choice
-  with `refs`: `ids` exactly when `refs` is `id`.
+  with `refs`: `ids` exactly when `refs` is `id`. Neither writes where a node in
+  Trash was, which the commit says of that node and is not true of a copy.
 - **Values** are written in the text form `parseTypedValue` reads back
   (`valueSource`, beside it in `field-value.ts`), so a value written is the
   value read. A ref value is written as a ref token, which the writer then
@@ -7964,7 +7997,8 @@ is `@kb/sandbox` (`packages/contract/sandbox`); the engines are
   only where it starts; the bound holds on what it does, in three places:
   - **What it writes**, at the commit (`persistEffect` asks
     `scriptWriteRefusal`), which every write passes whichever action
-    planned it: each node the transaction deletes, and each it writes as it
+    planned it: each node the transaction removes ([Removal](#removal); where
+    one put in Trash goes is not asked), and each it writes as it
     was and as it will be, is the subject or under it, and so is each node a
     written node comes to point at (`KbIndex.referencesOf`: a child, a ref
     value, a `[[id]]` token, a canvas card — every carrier of the reference

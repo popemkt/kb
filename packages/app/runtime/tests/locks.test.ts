@@ -758,6 +758,25 @@ describe("core locks across callers and nested invokeAction chains", () => {
           run: () => ({ upserts: [], deletes: [EXPENSE] }),
         },
         {
+          id: "trash-carrier",
+          title: "Try to put Kitty tag carrier in Trash via migration",
+          run: (graph: MigrationGraph) => ({
+            upserts: graph.nodes
+              .filter((node) => node.id === SYSTEM_IDS.trash || node.children.includes(EXPENSE))
+              .map((node) => {
+                const rest = node.children.filter((id) => id !== EXPENSE);
+                const children = node.id === SYSTEM_IDS.trash ? [...rest, EXPENSE] : rest;
+                return { ...node, children, updatedAt: graph.at };
+              }),
+            deletes: [],
+          }),
+        },
+        {
+          id: "delete-trash",
+          title: "Try to delete Trash via migration",
+          run: () => ({ upserts: [], deletes: [SYSTEM_IDS.trash] }),
+        },
+        {
           id: "hijack-tag",
           title: "Try to attach rival lock onto Kitty tag via migration",
           run: (graph: MigrationGraph) => ({
@@ -812,7 +831,7 @@ describe("core locks across callers and nested invokeAction chains", () => {
       "succeeded",
     );
 
-    // Rival migrations cannot edit locked data, disable Kitty, delete carriers, or hijack Kitty's tag.
+    // Rival migrations cannot edit locked data, disable Kitty, delete or trash carriers, or hijack Kitty's tag.
     expect(await runWith("migration.preview", { migration: "rival.steal" })).toMatchObject({
       status: "failed",
       code: "forbidden",
@@ -830,6 +849,17 @@ describe("core locks across callers and nested invokeAction chains", () => {
         details: expect.objectContaining({ rule: "kept", id: EXPENSE, by: "Kitty" }),
       },
     );
+    expect(await runWith("migration.preview", { migration: "rival.trash-carrier" })).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({ rule: "kept", id: EXPENSE, by: "Kitty", part: "lock" }),
+    });
+    // Trash itself is no family's to remove, its own included.
+    expect(await runWith("migration.preview", { migration: "rival.delete-trash" })).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({ rule: "trash", id: SYSTEM_IDS.trash }),
+    });
     expect(await runWith("migration.preview", { migration: "rival.hijack-tag" })).toMatchObject({
       status: "failed",
       code: "forbidden",

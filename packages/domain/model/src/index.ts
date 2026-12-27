@@ -185,7 +185,15 @@ export {
 } from "./contextual-ref.ts";
 export { own } from "./own.ts";
 export { selectionRoots } from "./selection.ts";
-export { judgedWrite, removedBy, trashProvenanceOf, trashRootOf, trashedIn } from "./trash.ts";
+export {
+  judgedWrite,
+  removedBy,
+  TRASH_FIELDS,
+  trashProvenanceOf,
+  trashRootOf,
+  trashedIn,
+  withProvenance,
+} from "./trash.ts";
 export type { JudgedWrite, TrashProvenance } from "./trash.ts";
 export { descriptionOf, descriptionValueOf } from "./description.ts";
 export {

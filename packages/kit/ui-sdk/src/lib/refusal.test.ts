@@ -13,6 +13,7 @@ const LABELS: Readonly<Record<string, string>> = {
   "sys.extensions": "Extensions",
   "sys.f.fields": "fields",
   "sys.f.views": "views",
+  "sys.trash": "Trash",
 };
 const OWNERS: Readonly<Record<string, string>> = {
   "sys.tag.routine": "Events",
@@ -32,6 +33,7 @@ const REFUSALS: readonly WriteRefusal[] = [
     by: "Kitty",
     part: "text",
   },
+  { rule: "trash", id: "sys.trash" },
   { rule: "virtual", id: "sys.extensions" },
   { rule: "mint", id: "sys.new" },
   { rule: "rank", id: "sys.tag.routine" },
@@ -79,6 +81,9 @@ describe("a refused write, worded for a person", () => {
         names,
       ),
     ).toBe("Kept by Kitty — change it in Kitty.");
+    expect(personRefusal({ rule: "trash", id: "sys.trash" }, names)).toBe(
+      "Trash can't be deleted.",
+    );
   });
 
   it("says kb owns a node no family seeds", () => {

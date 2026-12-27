@@ -267,9 +267,25 @@ function virtualWriteRefusal(tx: StoreTx, index: NodeIndex): WriteRefusal | null
 }
 
 /**
- * Why a person may not commit `tx` over `index`, or null when they may:
- * locks first (`lockTxRefusal`, with `holds`), then a virtual node's write
- * (`virtualWriteRefusal`), then a system node's (`systemTxRefusal`). Asked
+ * Why `write` is no one's to commit over the graph `nodeOf` reads, the
+ * owner's force included, or null when force may: a lock `holds` does not
+ * hold keeps what it changes (`lockTxRefusal`), or it removes `sys.trash`,
+ * the place a removed node goes.
+ */
+export function keptTxRefusal(
+  write: JudgedWrite,
+  nodeOf: NodeReader,
+  holds: HoldsLock,
+): WriteRefusal | null {
+  const locked = lockTxRefusal(write, nodeOf, holds);
+  if (locked !== null) return locked;
+  return write.removes.includes(SYSTEM_IDS.trash) ? { rule: "trash", id: SYSTEM_IDS.trash } : null;
+}
+
+/**
+ * Why a person may not commit `tx` over `index`, or null when they may: what
+ * no force passes first (`keptTxRefusal`, with `holds`), then a virtual node's
+ * write (`virtualWriteRefusal`), then a system node's (`systemTxRefusal`). Asked
  * ahead of a gesture whose later step would be refused after its earlier
  * ones landed, it is the same rule, not a second one.
  */
@@ -279,9 +295,9 @@ export function personWriteRefusal(
   holds: HoldsLock = () => false,
 ): WriteRefusal | null {
   const nodeOf = (id: string) => index.getNode(id);
-  const write = judgedWrite(tx);
+  const write = judgedWrite(tx, index.stored);
   return (
-    lockTxRefusal(write, nodeOf, holds) ??
+    keptTxRefusal(write, nodeOf, holds) ??
     virtualWriteRefusal(tx, index) ??
     systemTxRefusal(write, nodeOf)
   );

@@ -3,14 +3,18 @@
  * means. A node is in Trash when `sys.trash` is above it, which is read off
  * the outline and never stored; the child of `sys.trash` it is, or is under,
  * is its root, and the root says where it came from. This module is the one
- * owner of both readings.
+ * owner of both readings, of what a write takes there, and of what the commit
+ * says of a node that goes there or leaves.
  */
+import { Effect } from "effect";
 import { walkUp } from "./forest.ts";
-import { parseDay } from "./local-date.ts";
-import { SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
+import { formatDay, parseDay } from "./local-date.ts";
+import { currentLocalDate, SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
 import { refValuesOf, strValueOf, type NodeLike } from "./node-like.ts";
+import { own } from "./own.ts";
 import type { StoredGraph } from "./store-state.ts";
 import type { StoreTx } from "./tx.ts";
+import { TxOver } from "./tx-over.ts";
 
 /**
  * The root `id` is in Trash by: the child of `sys.trash` it is, or is under.
@@ -66,13 +70,83 @@ export function trashProvenanceOf(
 ): TrashProvenance | undefined {
   const at = strValueOf(root, SYSTEM_IDS.trashAtField);
   if (at === null || parseDay(at) === null) return undefined;
-  const [from = null] = refValuesOf(root, SYSTEM_IDS.trashFromField);
-  return { at, from, rank: strValueOf(root, SYSTEM_IDS.trashRankField) };
+  return { at, ...placeSaidBy(root) };
 }
 
-/** Every node `tx` takes from the person: what a rule about a removal is asked of. */
-export function removedBy(tx: StoreTx): readonly NodeId[] {
-  return tx.deletes;
+/** The place `root` says it held: its parent there, and its rank under it. */
+function placeSaidBy(
+  root: Pick<NodeLike, "props"> | undefined,
+): Pick<TrashProvenance, "from" | "rank"> {
+  const [from = null] = refValuesOf(root, SYSTEM_IDS.trashFromField);
+  return { from, rank: strValueOf(root, SYSTEM_IDS.trashRankField) };
+}
+
+/** `provenance` as the values a root holds, which {@link trashProvenanceOf} reads back. */
+const provenanceProps = ({ at, from, rank }: TrashProvenance): KbNode["props"] => ({
+  [SYSTEM_IDS.trashAtField]: [{ t: "str", v: at }],
+  ...(from === null ? {} : { [SYSTEM_IDS.trashFromField]: [{ t: "ref", v: from }] }),
+  ...(rank === null ? {} : { [SYSTEM_IDS.trashRankField]: [{ t: "str", v: rank }] }),
+});
+
+/** The fields that say where a root was: what core writes as a node goes into Trash and clears as it leaves. */
+export const TRASH_FIELDS: readonly NodeId[] = [
+  SYSTEM_IDS.trashAtField,
+  SYSTEM_IDS.trashFromField,
+  SYSTEM_IDS.trashRankField,
+];
+
+/** A node set as far as being in Trash is read from it. */
+type Placed = Pick<StoredGraph, "get" | "has" | "parentOf">;
+
+/** Whether `nodes` holds `id` outside Trash. */
+const isElsewhere = (nodes: Placed, id: NodeId): boolean =>
+  nodes.has(id) && id !== SYSTEM_IDS.trash && trashRootOf(nodes, id) === undefined;
+
+/**
+ * Whether `tx` writes in Trash: it writes or deletes `sys.trash`, or a node
+ * under it. No other write takes a node there or out of it: of the nodes it
+ * writes above one that is there after it, the topmost was there before it,
+ * or is `sys.trash`. It is asked first, so a write elsewhere costs a walk up
+ * from each node it names.
+ */
+function writesInTrash({ upserts, deletes }: StoreTx, before: Placed): boolean {
+  const named = [...deletes, ...upserts.map(({ id }) => id)];
+  if (named.includes(SYSTEM_IDS.trash)) return true;
+  const holdsAny = (before.get(SYSTEM_IDS.trash)?.children.length ?? 0) > 0;
+  return holdsAny && named.some((id) => trashRootOf(before, id) !== undefined);
+}
+
+/**
+ * The nodes in Trash in `here` and elsewhere in `there`, the two sides of a
+ * write of the nodes `written`. The first of a subtree to cross has another
+ * parent in `there`, so one of `written` lists it here; what is under it on
+ * both sides crosses with it.
+ */
+function crossed(written: Iterable<NodeId>, here: Placed, there: Placed): ReadonlySet<NodeId> {
+  const under = (id: NodeId): readonly NodeId[] => here.get(id)?.children ?? [];
+  const found = new Set<NodeId>();
+  for (const holder of written) {
+    if (holder !== SYSTEM_IDS.trash && trashRootOf(here, holder) === undefined) continue;
+    for (const id of under(holder))
+      if (there.parentOf(id) !== holder && isElsewhere(there, id)) found.add(id);
+  }
+  // A set gives what is added while it is walked, so this goes down to the leaves.
+  for (const id of found)
+    for (const child of under(id))
+      if (there.parentOf(child) === id && there.has(child)) found.add(child);
+  return found;
+}
+
+/**
+ * Every node `tx`, laid over `before`, takes from the person: those it
+ * deletes, and those it moves into Trash, each with everything under it.
+ * What a rule about a removal is asked of, so a move into Trash is no way
+ * around one.
+ */
+export function removedBy(tx: StoreTx, before: StoredGraph): readonly NodeId[] {
+  if (!writesInTrash(tx, before)) return tx.deletes;
+  const after = new TxOver(before, tx);
+  return [...tx.deletes, ...crossed(after.written.keys(), after, before)];
 }
 
 /** A write as the rules about it judge it: the nodes it writes, and those it removes ({@link removedBy}). */
@@ -81,7 +155,51 @@ export interface JudgedWrite {
   readonly removes: readonly NodeId[];
 }
 
-/** `tx` as the rules about it judge it. */
-export function judgedWrite(tx: StoreTx): JudgedWrite {
-  return { upserts: tx.upserts, removes: removedBy(tx) };
+/** `tx` over `before` as the rules about it judge it. */
+export function judgedWrite(tx: StoreTx, before: StoredGraph): JudgedWrite {
+  return { upserts: tx.upserts, removes: removedBy(tx, before) };
 }
+
+/** `props` without what core wrote of where the node was. */
+const withoutProvenance = (props: KbNode["props"]): KbNode["props"] =>
+  Object.fromEntries(Object.entries(props).filter(([field]) => !TRASH_FIELDS.includes(field)));
+
+/**
+ * `tx` as the commit writes it over `before` (DESIGN.md → Removal): a node
+ * that becomes a root from outside Trash is written where it was and
+ * today, whatever day the write gave it; one new to the store keeps the place
+ * it came with, and takes today; and every node that leaves Trash loses the
+ * three fields. A node that goes deeper into Trash, or from one place there to
+ * another, is written as it is. It may write a node the caller did not: one
+ * whose parent alone was written. A write elsewhere is given back as it is.
+ */
+export const withProvenance = Effect.fnUntraced(function* (tx: StoreTx, before: StoredGraph) {
+  if (!writesInTrash(tx, before)) return tx;
+  const after = new TxOver(before, tx);
+  const written = new Map(after.written);
+  for (const id of crossed([...tx.deletes, ...written.keys()], before, after)) {
+    const node = after.get(id);
+    if (node !== undefined && TRASH_FIELDS.some((field) => own(node.props, field) !== undefined))
+      written.set(id, { ...node, props: withoutProvenance(node.props) });
+  }
+  const entered = (written.get(SYSTEM_IDS.trash)?.children ?? []).filter(
+    (id) =>
+      !before.has(id) || (before.parentOf(id) !== SYSTEM_IDS.trash && isElsewhere(before, id)),
+  );
+  if (entered.length > 0) {
+    const at = formatDay(yield* currentLocalDate);
+    for (const id of entered) {
+      const root = after.get(id);
+      if (root === undefined) continue;
+      const was = before.get(id);
+      const place =
+        was === undefined
+          ? placeSaidBy(root)
+          : { from: before.parentOf(id) ?? null, rank: was.order ?? null };
+      const props = { ...withoutProvenance(root.props), ...provenanceProps({ at, ...place }) };
+      written.set(id, { ...root, props });
+    }
+  }
+  const write: StoreTx = { upserts: [...written.values()], deletes: tx.deletes };
+  return write;
+});

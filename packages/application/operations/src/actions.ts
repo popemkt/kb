@@ -300,6 +300,15 @@ function nodeById(ctx: KbContext<NodeIndex>, id: NodeId): KbNode | undefined {
   return ctx.index.getNode(id);
 }
 
+/**
+ * `planned`, a node this session just committed, as the commit left it: with
+ * the rank it settled, and what it says of a node that went into Trash or
+ * out of it.
+ */
+function asLeft(ctx: KbContext<NodeIndex>, planned: KbNode): KbNode {
+  return nodeById(ctx, planned.id) ?? planned;
+}
+
 function cloneNode(n: KbNode): KbNode {
   return {
     ...n,
@@ -439,7 +448,7 @@ const commitAddEffect = Effect.fn("node.add.commit")(function* <R>(
   });
   const planned = yield* persistPlannedEffect(ctx, plan, forcedBy(input));
   const { node } = present(planned, "an add always writes");
-  return { id, node };
+  return { id, node: asLeft(ctx, node) };
 });
 
 /** `node.add`: one node at the place its input names ({@link placeOf}), the capture target's when it names none. */
@@ -609,7 +618,7 @@ export const nodeUpdateEffect = Effect.fn("node.update")(function* (
     forcedBy(input),
   );
   const { node } = present(planned, "an update always writes");
-  return { id: input.id, node };
+  return { id: input.id, node: asLeft(ctx, node) };
 });
 
 export const nodeMergeEffect = Effect.fn("node.merge")(function* (
@@ -660,7 +669,7 @@ export const nodeMergeEffect = Effect.fn("node.merge")(function* (
     forcedBy(input),
   );
   const { node } = present(planned, "a merge always writes");
-  return { id: node.id, node };
+  return { id: node.id, node: asLeft(ctx, node) };
 });
 
 export const nodeGetEffect = Effect.fn("node.get")(function* (

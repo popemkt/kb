@@ -5,13 +5,13 @@ import {
   currentIso,
   extensionNameOf,
   judgedWrite,
-  lockTxRefusal,
   SYSTEM_IDS,
   type DomainError,
   domainError,
   seenError,
   txIntegrityError,
   writeRefusalMessage,
+  withProvenance,
   writesOf,
   type KbNode,
   type NodeId,
@@ -35,7 +35,12 @@ import {
 import { CurrentCommitFrame, isRepeat } from "./commit-frame.ts";
 import { guardCommit, refusalOf } from "./interception.ts";
 import { scriptWriteRefusal } from "@kb/sandbox";
-import { holdsFor, lockControlRefusal, personWriteRefusal } from "./write-refusal.ts";
+import {
+  holdsFor,
+  keptTxRefusal,
+  lockControlRefusal,
+  personWriteRefusal,
+} from "./write-refusal.ts";
 
 /**
  * The store as this session last saw it.
@@ -174,6 +179,12 @@ export interface PersistOptions {
  * force, or by kb's own code writing its own schema, says so in
  * `systemWrites`; nothing skips the check by not calling it.
  *
+ * What the commit says of a node that goes into Trash or leaves it
+ * (`withProvenance`) is worked out here too, so an action, a raw
+ * transaction and the page's own copy say it alike. It is after the
+ * refusals, which judge what the caller wrote, and after the seed choices, which record
+ * what a person cleared. A store put back whole is as it was.
+ *
  * Inside a script's invocation, what the commit writes is bounded to the
  * script's subject (`scriptWriteRefusal`), so no action can write past it.
  *
@@ -276,7 +287,8 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   const { systemWrites = "checked" } = options;
   if (systemWrites !== "system") {
     const holds = holdsFor(call);
-    const controlRefused = lockControlRefusal(judgedWrite(tx), ctx.index, call, holds);
+    const judged = judgedWrite(tx, ctx.index.stored);
+    const controlRefused = lockControlRefusal(judged, ctx.index, call, holds);
     if (controlRefused !== null) {
       return yield* domainError("forbidden", controlRefused.message, {
         ...controlRefused.details,
@@ -286,7 +298,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
     const refused =
       systemWrites === "checked"
         ? personWriteRefusal(tx, ctx.index, holds)
-        : lockTxRefusal(judgedWrite(tx), (id) => ctx.index.getNode(id), holds);
+        : keptTxRefusal(judged, (id) => ctx.index.getNode(id), holds);
     if (refused !== null) {
       return yield* domainError("forbidden", writeRefusalMessage(refused), {
         ...refused,
@@ -326,7 +338,9 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
               ctx.index.getNode(SYSTEM_IDS.extensionsRoot)?.children.includes(id) === true),
           at,
         );
-  const write = choices.length === 0 ? tx : { ...tx, upserts: [...tx.upserts, ...choices] };
+  const chosen = choices.length === 0 ? tx : { ...tx, upserts: [...tx.upserts, ...choices] };
+  const write =
+    options.putsBack === "state" ? chosen : yield* withProvenance(chosen, ctx.index.stored);
   const commit = yield* store.commitEffect(
     write,
     { at, origin, ...callRecord(call?.invocation) },

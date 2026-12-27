@@ -21,7 +21,14 @@ import {
   type RunningCall,
 } from "@kb/contracts";
 import { isVocabulary } from "./vocabulary.ts";
-import { removedBy, type KbNode, type NodeId, type StoreTx } from "@kb/model";
+import {
+  canonicalJson,
+  removedBy,
+  SYSTEM_IDS,
+  type KbNode,
+  type NodeId,
+  type StoreTx,
+} from "@kb/model";
 import { CodeGrant, callTargets, grantRefusal, readsWholeGraph, subjectReach } from "./grant.ts";
 
 const decodeGrant = Schema.decodeUnknownOption(CodeGrant);
@@ -171,6 +178,16 @@ function parentsAfter(
 }
 
 /**
+ * Whether `next`, written over `was`, is Trash taking in what the write
+ * `removes` and nothing else: where a removed node goes, not a node written.
+ */
+function takesIn(was: KbNode | undefined, next: KbNode, removes: ReadonlySet<NodeId>): boolean {
+  if (was?.id !== SYSTEM_IDS.trash) return false;
+  const children = next.children.filter((id) => !removes.has(id));
+  return canonicalJson({ ...next, children, updatedAt: was.updatedAt }) === canonicalJson(was);
+}
+
+/**
  * Why a script's call may not commit `tx`, or null when it may, or when the
  * call is no script's (DESIGN.md → Sandbox → Grants). Every write passes the
  * commit, whichever action planned it, so the reach of a script's writes is
@@ -180,7 +197,9 @@ function parentsAfter(
  * comes to point at (`KbIndex.referencesOf`), unless it is of the
  * vocabulary every node is written in (`isVocabulary`: a tag, a field, an
  * option). A reference already there is the script's to keep: it may move
- * the card a person made for a node elsewhere, and may not make one.
+ * the card a person made for a node elsewhere, and may not make one. A node it
+ * moves into Trash is removed, as one it deletes is (`removedBy`): it was the
+ * subject's, and where it goes is not asked.
  */
 export function scriptWriteRefusal(
   invocation: ActionInvocation,
@@ -189,6 +208,7 @@ export function scriptWriteRefusal(
 ): { readonly message: string; readonly details: unknown } | null {
   if (!madeByScript(invocation)) return null;
   const subject = invocation.script?.subject ?? null;
+  const removes = new Set(removedBy(tx, ctx.index.stored));
   const written = new Map(tx.upserts.map((node) => [node.id, node]));
   const deleted = new Set(tx.deletes);
   const before = (id: NodeId) => ctx.index.getNode(id);
@@ -200,20 +220,21 @@ export function scriptWriteRefusal(
     message: `${invocation.id} ${what} ${ids.join(", ")}, outside this script's subject ${subject ?? "(none)"}`,
     details: { subject, outside: ids },
   });
+  const upserts = tx.upserts.filter((node) => !takesIn(before(node.id), node, removes));
   const touched = beyond(was, [
-    ...removedBy(tx),
-    ...tx.upserts.flatMap((node) => (before(node.id) === undefined ? [] : [node.id])),
+    ...removes,
+    ...upserts.flatMap((node) => (before(node.id) === undefined ? [] : [node.id])),
   ]);
   if (touched !== null) return refuse("writes", touched);
   const placed = beyond(
     willBe,
-    tx.upserts.map((node) => node.id),
+    upserts.flatMap((node) => (removes.has(node.id) ? [] : [node.id])),
   );
   if (placed !== null) return refuse("puts", placed);
   const parentOf = parentsAfter([...ctx.nodes.map((node) => node.id), ...written.keys()], after);
   const pointed = beyond(
     willBe,
-    tx.upserts.flatMap((node) => {
+    upserts.flatMap((node) => {
       const had = before(node.id);
       const old = had === undefined ? new Set<NodeId>() : ctx.index.referencesOf(had);
       return [...ctx.index.referencesOf(node)].filter(

@@ -1358,7 +1358,10 @@ empty row that went when it was left) has nothing left to write, so a press
 goes on past it to the one before.
 What the commit derived for itself is no part of a step: undoing the delete
 of a node kb ships brings it back and leaves its seed choice (DESIGN.md →
-Extension families).
+Extension families). Undoing a move into Trash is a move back to the place the
+row had, and a redo one into Trash again: where the row was is left out of both,
+since the commit clears it as the row leaves and says it anew as it goes in
+(DESIGN.md → Removal).
 
 A write the server refuses is no step. It is one from when the page shows it,
 and leaves the history once it is refused, wherever it stands there by then,

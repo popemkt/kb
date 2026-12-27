@@ -12,6 +12,10 @@
  *   `edit` when the lock declares an edit action). Only a call inside the
  *   holder's own call chain may make it; `--force` does not bypass it.
  *
+ * Trash's own removal (`keptTxRefusal` in `@kb/operations`):
+ * - `trash`: `id` is `sys.trash`, which is neither deleted nor put in Trash,
+ *   with `--force` or without.
+ *
  * A system node's write (`systemTxRefusal`, in system-write.ts):
  * - `mint`: `id` is a system id the graph does not hold, which only its
  *   owner's seed makes.
@@ -22,7 +26,8 @@
  *   (`ADDITIVE_FIELDS`), keep what its owner seeded, in their order.
  * - `setting`: `field` is not a setting of the node, so its values on it are
  *   its owner's.
- * - `delete`: deleting a system node is its owner's.
+ * - `delete`: removing a system node, by deleting it or by putting it in
+ *   Trash, is its owner's.
  *
  * And `virtual`: the index serves the node from a source that is not the
  * store (a saved query's `.edn`), which is where it changes
@@ -74,7 +79,7 @@ export type SystemRefusal = typeof SystemRefusalSchema.Type;
 const WriteRefusalSchema = Schema.Union([
   LockRefusalSchema,
   SystemRefusalSchema,
-  Schema.Struct({ rule: Schema.Literal("virtual"), id: Schema.String }),
+  Schema.Struct({ rule: Schema.Literals(["virtual", "trash"]), id: Schema.String }),
 ]);
 export type WriteRefusal = typeof WriteRefusalSchema.Type;
 
@@ -94,6 +99,8 @@ export function writeRefusalMessage(refusal: WriteRefusal): string {
       return `${id}: kept by ${refusal.by} — change it in ${refusal.by}`;
     case "virtual":
       return `${id} is read from its source file, not the store; change it there`;
+    case "trash":
+      return `${id} is Trash itself, which can be neither deleted nor put in Trash, force or not`;
     case "mint":
       return refused(`${id} is a system id, which only its owner's seed mints`);
     case "rank":

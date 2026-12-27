@@ -52,10 +52,10 @@ One module owns the concept, `packages/domain/model/src/trash.ts`:
 | `trashRootOf(graph, id)` | the child of `sys.trash` that `id` is, or is under; undefined when it is not in Trash |
 | `trashedIn(graph)` | the same for every node at once (id to root), walked down from `sys.trash`; the page keeps one per graph snapshot |
 | `trashProvenanceOf(root)` | where a root (the node, not its id) came from and when, or that it is not known |
-| `removedBy(tx, graph)` | every node a write takes from the person: those it deletes, and whole subtrees it moves into Trash |
+| `removedBy(tx, before)` | every node a write takes from the person: those it deletes, and whole subtrees it moves into Trash |
 | `outOfTrash(graph, id)` | the writes that bring `id` out of Trash, root by root, for a place kb chose |
 | `trashSettingsOf(graph)` | whether Trash is on, and how many days |
-| `withProvenance(tx, before, after, today)` | the commit step of section 4 |
+| `withProvenance(tx, before)` | the commit step of section 4, an Effect: it lays the write over the graph itself, and reads the day only when a node goes in |
 | `keepsNothing(node, graph, made?)` | whether deleting it loses anything; its row half is `isEmptyRow`, which exists |
 
 ---
@@ -282,11 +282,12 @@ copy alike. It compares the graph before and after the write.
 | from outside to deeper in Trash | nothing; it comes back with its root |
 | into this store, already in Trash (a migration, `node.putBack`) | `from` and `rank` are kept as carried; `at` is today |
 | any of these, when the whole store is put back (`store.restore`) | nothing: the store is as the backup had it. Its days count from today by `since` (section 5) |
-| from one place in Trash to another | nothing |
+| from one place in Trash to another | nothing: a former root that goes under another keeps what it said, until it leaves |
 | out of Trash | the three fields are cleared, on every node that leaves |
 | from outside to outside | nothing |
 
-It may write a root the caller did not (a node inside Trash made a root).
+It may write a node the caller did not: a raw write may move one by its
+parents' lists alone.
 It runs after the refusals are asked, so core's own stamp needs no exemption,
 and after the seed choices are worked out, so clearing the fields is not
 recorded as a person clearing a seeded value.
@@ -295,11 +296,14 @@ recorded as a person clearing a seeded value.
 `packages/app/ui/src/actions/restore.ts`). They leave the three fields out, as
 they already leave out seed choices: what the commit wrote for itself is not
 the gesture's to take back. The commit clears them on the way out and stamps
-them again on the way in.
+them again on the way in. A step that takes no node over Trash's edge still
+holds them, so what a person writes in one by hand can be taken back.
 
 **A move into Trash counts as a removal.** Five rules read only `tx.deletes`
 today: the system-write rule, the lock rule, the lock-control rule, the page's
-lock probe and a script's reach. All five read `removedBy(tx, graph)` instead.
+lock probe and a script's reach. All five are asked of `removedBy(tx, before)`
+instead, which the first four get as a judged write: what is written, and what
+is removed.
 Without this, a move into Trash would be a way around every one of them.
 `sys.*` in Trash is refused as its delete is; force allows it, except
 `sys.trash`. A script may trash only inside its subject.
@@ -308,8 +312,8 @@ Without this, a move into Trash would be a way around every one of them.
 Trash loses nothing, so it needs none, with one exception. A page that drops an
 empty row says the row goes (`seen.gone`). If the stored row has got content
 since, the store would trash it instead, and the write is refused as today, so
-the row stays where its writer is. `seenError` reads `removedBy` for this, and
-nothing else changes in it.
+the row stays where its writer is. `seenError` reads `removedBy` for this
+(phase 4, the first that has such a write), and nothing else changes in it.
 
 **Merging two clones** (`mergeNodeSets`). Today `from`, `rank` and `at` would
 merge as content, so trashing here and editing there would be a conflict or
@@ -770,7 +774,7 @@ lens and a view filter.
 
 - `model/src/trash.ts`; seed `sys.trash` and its three fields; the
   commit step (`operations/src/session.ts`); `removedBy` in
-  `model/src/{system-write,lock,seen}.ts`, `operations/src/write-refusal.ts`,
+  `model/src/{system-write,lock}.ts`, `operations/src/write-refusal.ts`,
   `contract/sandbox/src/script-reach.ts`; `model/src/merge.ts` and the day in
   `cli/src/commands/merge-driver.ts`; `writtenIn` in `@kb/model`, read by the
   merge here and by clean-up later; `placeOf` (`operations/src/place.ts`);
