@@ -15,15 +15,15 @@
  *                ⊕  closure(O.closure)                   -- structural pull
  *                ∖  O.exclude                            -- absolute veto
  *                ∖  { O } ∪ extends-ancestors(O)         -- definitions
+ *                ∖  what is in Trash
  *
  * Precedence: union everything, then subtract. `exclude` is absolute and wins
  * over tag-, query-, extends-, and closure-derived membership — the one rule a
  * human has to remember, and the rule that makes "remove this from my
  * ontology" always work.
  *
- * What is in Trash is no member: a tag's nodes and the pins leave it out here,
- * and the runner a query is given leaves it out of its rows (`shownQuery`). A
- * definition in Trash still defines, as a tag there still types.
+ * What is in Trash is no member, whichever way it came in. A definition in
+ * Trash still defines, as a tag there still types.
  *
  * This module has no Node/Bun API and no query-engine import: the EDN runner is
  * injected, which is what lets CLI, MCP, and the browser UI share ONE
@@ -131,14 +131,10 @@ function warn(state: ResolveState, key: string, message: string): void {
   state.warnings.push(message);
 }
 
-function buildTagIndex({
-  byId,
-  trashed,
-}: Pick<ResolveState, "byId" | "trashed">): Map<NodeId, NodeId[]> {
+function buildTagIndex(byId: ResolveState["byId"]): Map<NodeId, NodeId[]> {
   const { kindsOf } = tagChains((id) => byId.get(id));
   const byTag = new Map<NodeId, NodeId[]>();
   for (const node of byId.values()) {
-    if (trashed.has(node.id)) continue;
     for (const tagId of kindsOf(node)) {
       const list = byTag.get(tagId);
       if (list) list.push(node.id);
@@ -254,7 +250,7 @@ function pinMembers(
       );
       continue;
     }
-    if (!state.trashed.has(id)) addMember(result, id, { kind: "member" });
+    addMember(result, id, { kind: "member" });
   }
 }
 
@@ -310,14 +306,19 @@ function closeDescendants(state: ResolveState, onto: NodeLike, result: PartialRe
   }
 }
 
-function applyExcludes(onto: NodeLike, ontologyId: NodeId, result: PartialResolution): void {
-  for (const id of refValuesOf(onto, SYSTEM_IDS.ontoExcludeField)) {
-    result.excluded.add(id);
+function applyExcludes(
+  { trashed }: ResolveState,
+  onto: NodeLike,
+  ontologyId: NodeId,
+  result: PartialResolution,
+): void {
+  const vetoed = refValuesOf(onto, SYSTEM_IDS.ontoExcludeField);
+  for (const id of vetoed) result.excluded.add(id);
+  const inTrash = [...result.members].filter((id) => trashed.has(id));
+  for (const id of [...vetoed, ontologyId, ...inTrash]) {
     result.members.delete(id);
     result.reasons.delete(id);
   }
-  result.members.delete(ontologyId);
-  result.reasons.delete(ontologyId);
 }
 
 function resolveInto(state: ResolveState, ontologyId: NodeId, depth: number): PartialResolution {
@@ -341,7 +342,7 @@ function resolveInto(state: ResolveState, ontologyId: NodeId, depth: number): Pa
   pinMembers(state, onto, ontologyId, result);
   runOntoQuery(state, onto, ontologyId, result);
   closeDescendants(state, onto, result);
-  applyExcludes(onto, ontologyId, result);
+  applyExcludes(state, onto, ontologyId, result);
   state.visiting.delete(ontologyId);
   state.cache.set(ontologyId, result);
   return result;
@@ -362,11 +363,10 @@ export function resolveOntology(
   opts: ResolveOptions = {},
 ): OntologyResolution {
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  const trashed = trashedIn(byId);
   const state: ResolveState = {
     byId,
-    trashed,
-    byTag: buildTagIndex({ byId, trashed }),
+    trashed: trashedIn(byId),
+    byTag: buildTagIndex(byId),
     warnings: [],
     warned: new Set<string>(),
     maxDepth: opts.maxDepth ?? DEFAULT_MAX_DEPTH,

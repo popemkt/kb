@@ -71,8 +71,8 @@ function anchorOf(node: Pick<KbNode, "props">): CommentAnchor | null {
 
 /**
  * The threads on each canvas in `nodes`, by the canvas, each in the order
- * its first comment comes, but for those in Trash: what
- * `CanvasWorld.threadsOn` answers.
+ * its first comment comes, but for those that went to Trash apart from it: a
+ * canvas opened there still has its own. What `CanvasWorld.threadsOn` answers.
  */
 export function threadsByCanvas(
   nodes: ReadonlyMap<NodeId, CommentNode>,
@@ -89,7 +89,8 @@ export function threadsByCanvas(
     const canvas = isCommentNode(node)
       ? refValuesOf(node, CANVAS_IDS.commentCanvasField)[0]
       : undefined;
-    if (canvas === undefined || trashed.has(node.id)) continue;
+    if (canvas === undefined) continue;
+    if (trashed.has(node.id) && trashed.get(node.id) !== trashed.get(canvas)) continue;
     const thread: CanvasThread = {
       id: node.id,
       text: node.text,

@@ -11,6 +11,7 @@ import {
   decodePerspective,
   resolvePerspective,
   traceOf,
+  visibleNodes,
   type LensEdge,
   DEFAULT_CLUSTER_BY,
   DEFAULT_FIXED_COLOR,
@@ -237,13 +238,16 @@ function resolveNodeSet(
   opts: ExtractLensOptions = {},
 ): { nodeSet: Set<string>; queryError: string | null } {
   const { includeSystemNodes: includeSystem = false, restrictTo } = opts;
-  const candidates = drawable(wireNodes, includeSystem);
+  const edn = perspective.query.trim();
+  // A query's rows are without what is in Trash already, unless it asks about it.
+  const candidates = edn
+    ? visibleNodes(wireNodes, { trashed: new Set(), includeSystem })
+    : drawable(wireNodes, includeSystem);
   const all = new Set(
     candidates.flatMap(({ id }) => (!restrictTo || restrictTo.has(id) ? [id] : [])),
   );
   const drawn = (ids: Set<string>) =>
     rootedSet(wireNodes, tracedSet(wireNodes, ids, perspective), perspective);
-  const edn = perspective.query.trim();
   if (!edn) return { nodeSet: drawn(all), queryError: null };
   try {
     return { nodeSet: drawn(idsFromQueryRows(run(edn), all)), queryError: null };

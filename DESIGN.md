@@ -1656,7 +1656,8 @@ and whatever names it still finds it.
   (`missing?`, `(pull ?p [:f/_project])`) is given nothing in Trash.
 - **A query about Trash answers.** One that names `sys.trash`, or one of the
   fields that say where a root was, in its text or in an input, runs as
-  written, so a person can ask what went in last week.
+  written, so a person can ask what went in last week. A graph drawn of such a
+  query draws what it answers.
 - **A program gets what it asks.** `graph.query`, a program's subscription and
   a query an action asks for its own use run as written, over every node. A
   program whose rows a person will see says so with the request
@@ -1669,20 +1670,22 @@ and whatever names it still finds it.
   `rowsOfKind` read). The nodes a graph draws (`visibleNodes`) are given it. A
   scan that walks a whole graph as a plain map reads Trash in that walk
   (`trashedIn`), so it leaves it out for every caller: `nodesOfKind`, an
-  ontology's members, a canvas's comment threads and what the checks read.
+  ontology's members, the fields a relation may take, a canvas's comment
+  threads and what the checks read.
 - **Search leaves it out before its limit**, so what is in Trash takes no
   place of a hit.
 - **A name means a live node first** (`meantBy`). One in Trash is meant only
   when nothing else has the name, so a new field, tag or docs view may take
-  the name of one in Trash.
+  the name of one in Trash. In the same way a view node with no text is named
+  after a node that names it and is not in Trash, where there is one.
 - **A docs template is given both**: the nodes it may show
   (`TemplateContext.shown`) and every node by its id, for the names of what
   they refer to.
 - **By id it is always found.** `node.get`, a reference and a node's own page
-  read it wherever it is, a view there is drawn when it is opened, and its own
-  backlinks are answered. A tag there still types its nodes and a field there
-  still reads its values, so a node that is not in Trash loses nothing by what
-  is.
+  read it wherever it is, a view there is drawn when it is opened, a canvas
+  with the comments that went there with it, and its own backlinks are
+  answered. A tag there still types its nodes and a field there still reads
+  its values, so a node that is not in Trash loses nothing by what is.
 
 ### Kinds, roles and options
 
