@@ -12,6 +12,7 @@ import {
   StoreState,
   type DomainError,
   type KbNode,
+  type StoredGraph,
   type StoreTx,
 } from "@kb/model";
 import {
@@ -87,8 +88,15 @@ export class SqliteStore implements RootStore {
     tx: StoreTx,
     record: TxRecord,
     expected?: StoreFingerprint,
+    validate?: (applied: StoreTx, base: StoredGraph) => DomainError | null,
   ): Effect.Effect<StoreCommit, DomainError> {
-    return commitTx(this.connection, this.path, { tx, record, expected }, this.txTail, this.kept);
+    return commitTx(
+      this.connection,
+      this.path,
+      { tx, record, expected, validate },
+      this.txTail,
+      this.kept,
+    );
   }
 
   fillEffect(image: StoreImage): Effect.Effect<void, DomainError> {
@@ -126,6 +134,7 @@ interface CommitRequest {
   readonly tx: StoreTx;
   readonly record: TxRecord;
   readonly expected: StoreFingerprint | undefined;
+  readonly validate: ((applied: StoreTx, base: StoredGraph) => DomainError | null) | undefined;
 }
 
 /**
@@ -138,7 +147,7 @@ interface CommitRequest {
 function commitTx(
   connection: SqliteConnection,
   path: string,
-  { tx, record, expected }: CommitRequest,
+  { tx, record, expected, validate }: CommitRequest,
   txTail: SqliteTxTail,
   kept: KeptState<StoreState>,
 ): Effect.Effect<StoreCommit, DomainError> {
@@ -160,8 +169,15 @@ function commitTx(
           if (span === null) return null;
           for (const step of span.txs) held.apply(step);
           return held;
-        }) ?? (tx.upserts.length === 0 ? null : StoreState.of(storedNodes(db, path)));
+        }) ??
+        (tx.upserts.length === 0 && validate === undefined
+          ? null
+          : StoreState.of(storedNodes(db, path)));
       const applied = state === null ? tx : rankTx(state, tx);
+      if (validate !== undefined && state !== null) {
+        const refused = validate(applied, state);
+        if (refused !== null) throw refused;
+      }
       const writes = writesOf(applied, (id) => {
         if (state !== null) return state.get(id);
         const row = read.get(id);

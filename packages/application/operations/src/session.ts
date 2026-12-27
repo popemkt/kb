@@ -5,6 +5,7 @@ import {
   currentIso,
   extensionNameOf,
   lockTxRefusal,
+  rankTx,
   SYSTEM_IDS,
   type DomainError,
   domainError,
@@ -257,49 +258,49 @@ function graphRefusal(
 }
 
 /**
- * The single write gate: lock checks run on every commit regardless of
- * `systemWrites`, unless private host code supplied a live operation-specific
- * {@link HostBypassGrant}. Missing or revoked provenance never grants anything.
+ * Build the synchronous single-gate lock validator over a finalized delta
+ * (`applied` against `base`), capturing the live host-stamped authority and
+ * bypass grant. Passed both ahead of `guardCommit` and into
+ * `EffectStore.commitEffect`, so every store adapter validates the exact
+ * post-`rankTx` delta it is about to write under its write exclusion.
  */
-const writeGateRefusal = Effect.fnUntraced(function* (
+const makeCommitValidator = Effect.fnUntraced(function* (
   ctx: KbContext<NodeIndex>,
-  tx: StoreTx,
   call: RunningCall | null,
-  { systemWrites = "checked" }: PersistOptions,
-): Effect.fn.Return<DomainError | null> {
+): Effect.fn.Return<(applied: StoreTx, base: StoredGraph) => DomainError | null> {
+  const granted = yield* hasLiveHostGrant;
+  const frame = yield* inspectFrame;
+  const acting = frame.kind === "live" ? frame.state.holder : null;
+  const directOrHost =
+    frame.kind === "live" &&
+    !frame.state.insideExtension &&
+    (frame.state.provenance === "direct" || frame.state.provenance === "host");
+  const holds = holdsFor(acting);
   const action = call === null ? {} : { action: call.invocation.id };
-  if (!(yield* hasLiveHostGrant)) {
-    const frame = yield* inspectFrame;
-    const acting = frame.kind === "live" ? frame.state.holder : null;
-    const directOrHost =
-      frame.kind === "live" &&
-      !frame.state.insideExtension &&
-      (frame.state.provenance === "direct" || frame.state.provenance === "host");
-    const holds = holdsFor(acting);
-    const controlRefused = lockControlRefusal(tx, ctx.index, directOrHost, holds);
+
+  return (applied: StoreTx, base: StoredGraph): DomainError | null => {
+    if (granted) return null;
+    const nodeOf = (id: NodeId) => base.get(id);
+    const controlRefused = lockControlRefusal(applied, ctx.index, directOrHost, holds, nodeOf);
     if (controlRefused !== null) {
       return domainError("forbidden", controlRefused.message, {
         ...controlRefused.details,
         ...action,
       });
     }
-    const locked = lockTxRefusal(tx, (id) => ctx.index.getNode(id), holds);
+    const locked = lockTxRefusal(applied, nodeOf, holds, base);
     if (locked !== null) {
       return domainError("forbidden", writeRefusalMessage(locked), { ...locked, ...action });
     }
-  }
-  if (systemWrites === "checked") {
-    const refused = nonLockPersonWriteRefusal(tx, ctx.index);
-    if (refused !== null) {
-      return domainError("forbidden", writeRefusalMessage(refused), { ...refused, ...action });
-    }
-  }
-  return null;
+    return null;
+  };
 });
 
 /**
- * One attempt of {@link persistEffect}: catch up, check, and commit on the
- * state the checks read, or on the caller's `expected`.
+ * One attempt of {@link persistEffect}: catch up, finalize (seed choices +
+ * rank repairs), check the gate and commit guards against the finalized delta,
+ * and commit on the state the checks read with the same validator enforced
+ * inside the store's write exclusion.
  */
 const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   ctx: KbContext<NodeIndex>,
@@ -318,14 +319,43 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
     return yield* domainError("internal", `${call.invocation.id} was committed already`);
   }
   const { systemWrites = "checked" } = options;
-  const gated = yield* writeGateRefusal(ctx, tx, call, options);
-  if (gated !== null) return yield* gated;
+  const action = call === null ? {} : { action: call.invocation.id };
+  if (systemWrites === "checked") {
+    const refused = nonLockPersonWriteRefusal(tx, ctx.index);
+    if (refused !== null) {
+      return yield* domainError("forbidden", writeRefusalMessage(refused), {
+        ...refused,
+        ...action,
+      });
+    }
+  }
   if (call !== null) {
     const outOfReach = scriptWriteRefusal(call.invocation, tx, ctx);
     if (outOfReach !== null) {
       return yield* domainError("forbidden", outOfReach.message, outOfReach.details);
     }
-    const writes = writesOf(tx, (id) => ctx.index.getNode(id));
+  }
+  const at = yield* currentIso;
+  // GAP [[01M549TK1WP4E6T4QHNDRSDYQA]]: a direct client's index knows only bundled owners.
+  const choices =
+    systemWrites === "system"
+      ? []
+      : seedRemovalNodes(
+          tx,
+          (id) => ctx.index.getNode(id),
+          (id) =>
+            ctx.index.related(id, ":node/owner").length > 0 ||
+            (extensionNameOf(id) !== undefined &&
+              ctx.index.getNode(SYSTEM_IDS.extensionsRoot)?.children.includes(id) === true),
+          at,
+        );
+  const write = choices.length === 0 ? tx : { ...tx, upserts: [...tx.upserts, ...choices] };
+  const finalized = rankTx(ctx.index.stored, write);
+  const validate = yield* makeCommitValidator(ctx, call);
+  const gated = validate(finalized, ctx.index.stored);
+  if (gated !== null) return yield* gated;
+  if (call !== null) {
+    const writes = writesOf(finalized, (id) => ctx.index.getNode(id));
     // The commit's guards decide about it as the call, at read scope and with no
     // acting family: a guard cannot write or claim the enclosing family's lock authority.
     const outcome = yield* withoutAuthority(
@@ -342,25 +372,11 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
     if (refusal !== null) return yield* domainError(refusal.code, refusal.message, refusal.details);
   }
   const caughtUpTo = seen.get(ctx) ?? null;
-  const at = yield* currentIso;
-  // GAP [[01M549TK1WP4E6T4QHNDRSDYQA]]: a direct client's index knows only bundled owners.
-  const choices =
-    systemWrites === "system"
-      ? []
-      : seedRemovalNodes(
-          tx,
-          (id) => ctx.index.getNode(id),
-          (id) =>
-            ctx.index.related(id, ":node/owner").length > 0 ||
-            (extensionNameOf(id) !== undefined &&
-              ctx.index.getNode(SYSTEM_IDS.extensionsRoot)?.children.includes(id) === true),
-          at,
-        );
-  const write = choices.length === 0 ? tx : { ...tx, upserts: [...tx.upserts, ...choices] };
   const commit = yield* store.commitEffect(
     write,
     { at, origin, ...callRecord(call?.invocation) },
     checkedOn,
+    validate,
   );
   // Once durable, reconciliation and receipt capture finish even if the caller is interrupted.
   yield* Effect.uninterruptible(

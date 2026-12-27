@@ -237,9 +237,10 @@ export function lockControlRefusal(
   index: NodeIndex,
   directOrHost: boolean,
   holds: HoldsLock,
+  nodeOf: NodeReader = (id) => index.getNode(id),
 ): ControlRefusal | null {
   if (directOrHost) return null;
-  return lockControlTxRefusal(tx, (id) => index.getNode(id), ownerOfFrom(index), holds);
+  return lockControlTxRefusal(tx, nodeOf, ownerOfFrom(index), holds);
 }
 
 /**

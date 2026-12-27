@@ -46,9 +46,12 @@ import {
 import { keepsOrder } from "./kept-order.ts";
 import { firstBool, firstRef, firstStr } from "./node-config.ts";
 import { refValuesOf, typeRefsOf, type NodeLike } from "./node-like.ts";
+import { compareRootOrder, rankOf } from "./order.ts";
+import type { StoredGraph } from "./store-state.ts";
 import type { NodeOf } from "./system-write.ts";
 import { tagChains, templateFieldsOf } from "./tag-kinds.ts";
 import { changedFields } from "./tx.ts";
+import { TxOver } from "./tx-over.ts";
 import type { LockRefusal, LockRefusalPart } from "./write-refusal.ts";
 
 /** Every aspect a lock may keep, in canonical order. */
@@ -301,6 +304,91 @@ interface GraphDelta {
   readonly afterNodeOf: LockNodeOf;
   readonly beforeChains: ReturnType<typeof tagChains>;
   readonly afterChains: ReturnType<typeof tagChains>;
+  readonly stored: StoredGraph | undefined;
+  readonly tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] };
+  afterGraph?: TxOver;
+  beforeRootIds?: readonly NodeId[];
+  afterRootIds?: readonly NodeId[];
+}
+
+function afterGraphOf(delta: GraphDelta): TxOver | undefined {
+  if (delta.stored === undefined) return undefined;
+  if (delta.afterGraph === undefined) delta.afterGraph = new TxOver(delta.stored, delta.tx);
+  return delta.afterGraph;
+}
+
+function childRankMoved(parentId: NodeId, next: KbNode, after: TxOver): boolean {
+  const children = after.get(parentId)?.children ?? [];
+  const idx = children.indexOf(next.id);
+  if (idx === -1) return true;
+  const ownOrder = next.order ?? "";
+  for (let i = idx - 1; i >= 0; i--) {
+    const prev = after.get(children[i] ?? "");
+    if (!rankOf(prev).ranked) continue;
+    if ((prev?.order ?? "") >= ownOrder) return true;
+    break;
+  }
+  for (let i = idx + 1; i < children.length; i++) {
+    const succ = after.get(children[i] ?? "");
+    if (!rankOf(succ).ranked) continue;
+    if (ownOrder >= (succ?.order ?? "")) return true;
+    break;
+  }
+  return false;
+}
+
+function rootOrderMoved(
+  beforeId: NodeId,
+  nextId: NodeId,
+  stored: StoredGraph,
+  after: TxOver,
+  delta: GraphDelta,
+): boolean {
+  if (delta.beforeRootIds === undefined) {
+    const roots = stored.roots();
+    const ids: NodeId[] = [];
+    for (let i = 0; i < roots.length; i++) {
+      const root = roots.at(i);
+      if (root !== undefined) ids.push(root.id);
+    }
+    delta.beforeRootIds = ids;
+  }
+  delta.afterRootIds ??= after
+    .roots()
+    .toSorted(compareRootOrder)
+    .map((n) => n.id);
+  const beforeIdx = delta.beforeRootIds.indexOf(beforeId);
+  const afterIdx = delta.afterRootIds.indexOf(nextId);
+  if (beforeIdx === -1 || afterIdx === -1) return true;
+  const beforeSet = new Set(delta.beforeRootIds);
+  const afterSet = new Set(delta.afterRootIds);
+  const beforeLeft = delta.beforeRootIds.slice(0, beforeIdx).filter((id) => afterSet.has(id));
+  const afterLeft = delta.afterRootIds.slice(0, afterIdx).filter((id) => beforeSet.has(id));
+  return !sameIds(beforeLeft, afterLeft);
+}
+
+/**
+ * Whether changing `before.order` → `next.order` moves a `node`-locked node
+ * against its siblings (DECISIONS.md → Four things a lock can protect):
+ * - without a `StoredGraph`, any rank change is conservatively refused;
+ * - reparenting or dropping a rank to unranked is always refused;
+ * - under a parent, a rank consistent with `parent.children` is a benign
+ *   order-preserving repair and allowed (parent array order is checked by
+ *   `childPlacementRefusal`);
+ * - at the root level, visible order is `compareRootOrder`: any change in the
+ *   surviving siblings standing before this node is a move and refused.
+ */
+function orderMovedAgainstSiblings(before: KbNode, next: KbNode, delta: GraphDelta): boolean {
+  const stored = delta.stored;
+  const after = afterGraphOf(delta);
+  if (stored === undefined || after === undefined) return true;
+  if (!rankOf(next).ranked) return true;
+  const beforeParent = stored.parentOf(before.id) ?? null;
+  const afterParent = after.parentOf(next.id) ?? null;
+  if (beforeParent !== afterParent) return true;
+  return beforeParent === null
+    ? rootOrderMoved(before.id, next.id, stored, after, delta)
+    : childRankMoved(beforeParent, next, after);
 }
 
 /** Active tag locks carried directly by `tagId` or inherited through its `sys.f.extends` ancestors. */
@@ -469,22 +557,22 @@ function newNodeRefusal(
   return null;
 }
 
-/** Check `node` aspect changes (text, tags, own rank) on an existing node. */
+/** Check `node` aspect changes (text, tags, visible sibling place) on an existing node. */
 function existingNodeAspectRefusal(
   before: KbNode,
   next: KbNode,
   allLocks: readonly Lock[],
-  nodeOf: LockNodeOf,
+  delta: GraphDelta,
   holds: HoldsLock,
 ): LockRefusal | null {
   const nodeLock = allLocks.find((lock) => lock.keeps.includes("node") && !holds(lock.holder));
   if (nodeLock === undefined) return null;
-  if (before.text !== next.text) return refusalFor(next.id, nodeLock, "text", nodeOf);
+  if (before.text !== next.text) return refusalFor(next.id, nodeLock, "text", delta.nodeOf);
   if (!sameProps(before.props[SYSTEM_IDS.typeField], next.props[SYSTEM_IDS.typeField])) {
-    return refusalFor(next.id, nodeLock, "tags", nodeOf);
+    return refusalFor(next.id, nodeLock, "tags", delta.nodeOf);
   }
-  if (before.order !== next.order) {
-    return refusalFor(next.id, nodeLock, "place", nodeOf);
+  if (before.order !== next.order && orderMovedAgainstSiblings(before, next, delta)) {
+    return refusalFor(next.id, nodeLock, "place", delta.nodeOf);
   }
   return null;
 }
@@ -497,7 +585,7 @@ function existingNodeRefusal(
   delta: GraphDelta,
   holds: HoldsLock,
 ): LockRefusal | null {
-  const nodeRefused = existingNodeAspectRefusal(before, next, allLocks, delta.nodeOf, holds);
+  const nodeRefused = existingNodeAspectRefusal(before, next, allLocks, delta, holds);
   if (nodeRefused !== null) return nodeRefused;
 
   const childrenLock = allLocks.find(
@@ -537,6 +625,7 @@ export function lockTxRefusal(
   tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] },
   nodeOf: (id: NodeId) => KbNode | undefined,
   holds: HoldsLock,
+  stored?: StoredGraph,
 ): LockRefusal | null {
   const deletedIds = new Set(tx.deletes);
   const upsertsById = new Map(tx.upserts.map((node) => [node.id, node] as const));
@@ -547,6 +636,8 @@ export function lockTxRefusal(
     afterNodeOf,
     beforeChains: tagChains(nodeOf),
     afterChains: tagChains(afterNodeOf),
+    stored,
+    tx,
   };
 
   // 1. Deletes first: deleting a `node`-locked node or an active lock carrier (direct or inherited) is refused.

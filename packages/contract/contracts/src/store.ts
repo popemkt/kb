@@ -5,6 +5,7 @@ import {
   type KbNode,
   type KbTx,
   type NodeWrite,
+  type StoredGraph,
   type StoreTx,
 } from "@kb/model";
 import type { TxRecord, TxTail } from "./tx-log.ts";
@@ -137,11 +138,16 @@ export interface EffectStore {
    * commit merges into whatever is there, which is what a session that
    * reconciles through {@link StoreCommit.base} wants; with it a caller that
    * decided on a state it read gets "that state is gone" instead of a merge.
+   * When `validate` is supplied, the store calls it inside the same exclusion
+   * with the finalized `applied` transaction (after `rankTx` against the live
+   * `base` state) before writing anything. A non-null `DomainError` aborts the
+   * commit with that error and leaves the store and tail untouched.
    */
   commitEffect(
     tx: StoreTx,
     record: TxRecord,
     expected?: StoreFingerprint,
+    validate?: (applied: StoreTx, base: StoredGraph) => DomainError | null,
   ): Effect.Effect<StoreCommit, DomainError>;
 }
 
