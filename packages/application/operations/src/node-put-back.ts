@@ -24,11 +24,12 @@ export const nodePutBackDef = {
   id: "node.putBack",
   title: "Put a node back",
   description:
-    "Put a deleted node back as the store held it, with what was under it, to take a delete " +
-    "back: nodes is the node, then every node that was under it, each whole (its text, props, " +
-    "children and dates as they were). Its values are kept as they are, even one whose node or " +
-    "field is gone; a child not among nodes is left out. One of them that is in Trash comes out " +
-    "to its place as it is now. To make a new node, use node.add.",
+    "Put a node that was deleted for good back as the store held it, with what was under it, to " +
+    "take that delete back; one that went to Trash comes back with node.restore. nodes is the " +
+    "node, then every node that was under it, each whole (its text, props, children and dates as " +
+    "they were). Its values are kept as they are, even one whose node or field is gone; a child " +
+    "not among nodes is left out. One of them that is in Trash comes out to its place as it is " +
+    "now. To make a new node, use node.add.",
   mode: { kind: "write" } as const,
   inputSchema: z.object({
     nodes: z.array(WireNodeSchema).min(1),

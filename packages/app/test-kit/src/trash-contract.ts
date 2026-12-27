@@ -547,6 +547,16 @@ const aMoveIntoTrashIsARemoval = Effect.fn("trashContract.removal")(function* (w
       else expect([takes, trashed]).toMatchObject([takes, refusals[reason]]);
     }
   }
+  // Trash takes in what a script removes, and a script writes nothing else of it.
+  const into = world.movedTx(id("inside"), trash);
+  for (const more of [{ text: "theirs" }, { props: saying([LONG_AGO, null, null]) }]) {
+    const upserts = into.upserts.map((node) => (node.id === trash ? { ...node, ...more } : node));
+    const tx = { ...into, upserts };
+    expect(yield* verdictOf(world.write(tx, { systemWrites: "forced" }, script))).toMatchObject({
+      code: "forbidden",
+      outside: [trash],
+    });
+  }
   // An action and a batch are judged the same way.
   const move = { id: `sys.${run}.one`, parent: trash };
   for (const invocation of [

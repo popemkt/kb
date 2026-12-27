@@ -125,6 +125,16 @@ const MadeSchema = z.object({
   props: z.array(z.object({ field: z.string(), value: StoredValueSchema })).optional(),
 });
 
+/** What became of a node a write takes away, as every action that takes one says it. */
+export const RemovedSchema = z.object({
+  id: z.string(),
+  outcome: z
+    .enum(["trashed", "deleted", "absent"])
+    .describe(
+      "trashed: it is in Trash, now or already; deleted: it is gone for good, as it held nothing or Trash is off; absent: there was no such node",
+    ),
+});
+
 /**
  * Deleting is its own action, not a flag on `node.update`: it is the one
  * write whose loss a person cannot see in the node that remains, so it is
@@ -146,29 +156,22 @@ export const nodeDeleteDef = {
     /** Bypass sys.* write-guard (browse yes / break no). */
     force: z.boolean().optional(),
   }),
-  outputSchema: z.object({
-    id: z.string(),
-    outcome: z
-      .enum(["trashed", "deleted", "absent"])
-      .describe(
-        "trashed: it is in Trash, now or already; deleted: it is gone for good, as it held nothing or Trash is off; absent: there was no such node",
-      ),
-  }),
+  outputSchema: RemovedSchema,
 } satisfies ActionDefinition;
 
 /**
  * Merging one node into another is one write, so it commits as one
  * transaction: the other takes its text after its own and its children
  * after its own, ranked there as a placement is (`placedRank`), and it is
- * removed as a delete removes it. Made as the update and the delete it is (`batchOf`), so a guard
- * on either governs it; and whole, so the commit takes or refuses all of
- * it, never the text without the children.
+ * removed as a delete removes it. Made as the update and the delete it is
+ * (`batchOf`), so a guard on either governs it; and whole, so the commit takes
+ * or refuses all of it, never the text without the children.
  */
 export const nodeMergeDef = {
   id: "node.merge",
   title: "Merge node",
   description:
-    "Merge a node into another: its text is appended to the other's, its children follow the other's, and it is removed as node.delete removes it, in one transaction. What it still holds, or is referred to by, keeps it in Trash with its own text",
+    "Merge a node into another: its text is appended to the other's, its children follow the other's, and it is removed as node.delete removes it, in one transaction. What it still holds, or is referred to by, keeps it in Trash with its own text; removed says what became of it",
   mode: { kind: "write" } as const,
   targets: ["id", "into"],
   batchOf: [nodeUpdateDef.id, nodeDeleteDef.id],
@@ -179,8 +182,10 @@ export const nodeMergeDef = {
     force: z.boolean().optional(),
   }),
   outputSchema: z.object({
+    /** The node that took the other in. */
     id: z.string(),
     node: z.record(z.string(), z.unknown()),
+    removed: RemovedSchema,
   }),
 } satisfies ActionDefinition;
 
@@ -646,15 +651,18 @@ export const nodeUpdateEffect = Effect.fn("node.update")(function* (
 
 /**
  * What a `node.merge` writes over `stored`: the other node with the text and
- * the children it takes, and the removal of the one it takes in. `ctx` reads
- * the two nodes.
+ * the children it takes, and the removal of the one it takes in, with what
+ * became of that. `ctx` reads the two nodes.
  */
 const planNodeMerge = Effect.fn("node.merge.plan")(function* (
   ctx: KbContext<NodeIndex>,
   stored: StoredGraph,
   input: z.infer<typeof nodeMergeDef.inputSchema>,
   at: string,
-): Effect.fn.Return<PlannedNodeWrite & { node: KbNode }, DomainError> {
+): Effect.fn.Return<
+  PlannedNodeWrite & Pick<Removal, "outcome"> & { readonly node: KbNode },
+  DomainError
+> {
   if (isUnder(stored, input.into, input.id)) {
     return yield* domainError(
       "invalid_move",
@@ -680,16 +688,23 @@ const planNodeMerge = Effect.fn("node.merge.plan")(function* (
     referrersOf: referrersIn(ctx.index, [input.id], (id) => graph.get(id), written),
   };
   const removal = yield* syncDomain(() => planRemoval(graph, input.id, keeps, at));
+  // One that stays holds its children no more, also where it was in Trash already and does not move.
+  const stays = removal.outcome === "deleted" ? [] : [input.id];
   return {
     node: present(graph.get(input.into), "a merge keeps its target"),
-    upserts: upserts([input.into, ...placed, ...removal.written]),
+    outcome: removal.outcome,
+    upserts: upserts([input.into, ...placed, ...stays, ...removal.written]),
     deletes: [...removal.deletes],
   };
 });
 
 export const nodeMergeEffect = Effect.fn("node.merge")(function* (
   input: z.infer<typeof nodeMergeDef.inputSchema>,
-): Effect.fn.Return<{ id: string; node: KbNode }, DomainError, KbWriteEnv> {
+): Effect.fn.Return<
+  { id: string; node: KbNode; removed: z.infer<typeof RemovedSchema> },
+  DomainError,
+  KbWriteEnv
+> {
   const ctx = yield* KbCtx;
   const at = yield* currentIso;
   const planned = yield* persistPlannedEffect(
@@ -697,8 +712,8 @@ export const nodeMergeEffect = Effect.fn("node.merge")(function* (
     (stored) => planNodeMerge(ctx, stored, input, at),
     forcedBy(input),
   );
-  const { node } = present(planned, "a merge always writes");
-  return { id: node.id, node: asLeft(ctx, node) };
+  const { node, outcome } = present(planned, "a merge always writes");
+  return { id: node.id, node: asLeft(ctx, node), removed: { id: input.id, outcome } };
 });
 
 export const nodeGetEffect = Effect.fn("node.get")(function* (

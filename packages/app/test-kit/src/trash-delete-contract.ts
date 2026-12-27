@@ -7,6 +7,7 @@
 import { expect } from "bun:test";
 import { Effect, Predicate } from "effect";
 import fc from "fast-check";
+import { z } from "zod";
 import {
   FIELD_TYPE_OPTION_IDS,
   SYSTEM_IDS,
@@ -20,6 +21,7 @@ import {
   type NodeId,
   type PropValue,
 } from "@kb/model";
+import { nodeDeleteDef } from "@kb/operations";
 import { plainNode } from "./store-session.ts";
 import {
   NAMES,
@@ -43,28 +45,35 @@ const str = (v: string): PropValue => ({ t: "str", v });
 const AGENT = { actor: "agent" } as const;
 type Asker = typeof AGENT | typeof PERSON;
 
-/** What an answer of `node.delete` says became of the node. */
-type Outcome = "trashed" | "deleted" | "absent";
-const outcomeOf = (output: unknown): Outcome | undefined => {
-  const outcome = Predicate.isObject(output) ? output["outcome"] : undefined;
-  return outcome === "trashed" || outcome === "deleted" || outcome === "absent"
-    ? outcome
-    : undefined;
-};
+/** What an answer says became of the nodes it took away, by id. */
+type Outcome = z.infer<typeof nodeDeleteDef.outputSchema>["outcome"];
+const outcomesOf = (removed: unknown): ReadonlyMap<NodeId, Outcome> =>
+  new Map(
+    z
+      .array(nodeDeleteDef.outputSchema)
+      .parse(removed)
+      .map(({ id, outcome }) => [id, outcome]),
+  );
+/** What an answer of `node.delete` says became of `id`. */
+const outcomeOf = (removed: unknown, id: NodeId): Outcome =>
+  present(outcomesOf([removed]).get(id), "what became of it");
+/** The part of an answer that says it, of a batch or a merge. */
+const removedOf = (output: unknown): unknown =>
+  Predicate.isObject(output) ? output["removed"] : undefined;
 
 type DeleteInput = Readonly<Record<string, unknown>> & { readonly id: NodeId };
 
-/** Each way to ask for a delete; the answer is what became of the node, where the way says it. */
+/** Each way to ask for a delete; the answer is what became of the node. */
 const DELETES: Readonly<
   Record<
     string,
-    (world: World, input: DeleteInput, by: Asker) => Effect.Effect<Outcome | undefined, DomainError>
+    (world: World, input: DeleteInput, by: Asker) => Effect.Effect<Outcome, DomainError>
   >
 > = {
   "an action": (world, input, by) =>
     world
       .call({ id: "node.delete", input, ...by })
-      .pipe(Effect.map((receipt) => outcomeOf(succeeded(receipt)))),
+      .pipe(Effect.map((receipt) => outcomeOf(succeeded(receipt), input.id))),
   "a batch": (world, input, by) =>
     world
       .call({
@@ -73,10 +82,9 @@ const DELETES: Readonly<
         ...by,
       })
       .pipe(
-        Effect.map((receipt) => {
-          succeeded(receipt);
-          return undefined;
-        }),
+        Effect.map((receipt) =>
+          present(outcomesOf(removedOf(succeeded(receipt))).get(input.id), "what became of it"),
+        ),
       ),
 };
 
@@ -102,7 +110,7 @@ const aDeleteLosesNothing = Effect.fn("trashContract.deleted")(function* (world:
       const from = world.parentOf(id(name));
       const rank = present(present(was.get(id(name)), name).order, "a stored node has a rank");
       const outcome = yield* remove(world, { id: id(name), made }, by);
-      expect(outcome ?? "trashed").toBe("trashed");
+      expect(outcome).toBe("trashed");
       const now = yield* world.stored;
       expect(present(now.get(trash), "Trash").children[0]).toBe(id(name));
       const gone = present(now.get(id(name)), name);
@@ -245,7 +253,7 @@ const onlyWhatHoldsNothingGoes = Effect.fn("trashContract.holds")(function* (wor
         const now = (yield* world.stored).get(id);
         const became = now === undefined ? "deleted" : "trashed";
         expect([holds, how, by.actor, became]).toEqual([holds, how, by.actor, becomes]);
-        expect(said ?? becomes).toBe(becomes);
+        expect(said).toBe(becomes);
         if (now !== undefined)
           expect(now).toMatchObject({ text: node.text, children: node.children });
       }
@@ -265,7 +273,7 @@ const aDeleteGoesNoFurther = Effect.fn("trashContract.again")(function* (world: 
     const { head } = world.ctx.log;
     for (const name of ["old", "nested", "deep"])
       for (const remove of Object.values(DELETES))
-        expect((yield* remove(world, { id: id(name) }, PERSON)) ?? "trashed").toBe("trashed");
+        expect(yield* remove(world, { id: id(name) }, PERSON)).toBe("trashed");
     expect(world.ctx.log.head).toBe(head);
   }
   expect(succeeded(yield* world.call({ id: "node.delete", input: { id: "n-none" } }))).toEqual({
@@ -301,7 +309,7 @@ const aDeleteIsFinal = Effect.fn("trashContract.final")(function* (world: World)
       const held = (nodes: ReadonlyMap<NodeId, KbNode>) => kept.map((each) => nodes.get(each));
       const was = yield* world.stored;
       const outcome = yield* remove(world, { id: id("row") }, by);
-      expect(outcome ?? "deleted").toBe("deleted");
+      expect(outcome).toBe("deleted");
       const now = yield* world.stored;
       expect(NAMES.filter((name) => !now.has(id(name)))).toEqual(["row", "under", "leaf"]);
       expect(held(now)).toEqual(held(was));
@@ -496,26 +504,36 @@ const aMergeKeepsWhatItCannotTake = Effect.fn("trashContract.merged")(function* 
       row("valued", { props: note("a value") }),
       row("named"),
       row("by", { text: "see [[n-named]]" }),
-      row("names", { text: "[[n-itself]]" }),
+      row("names", { text: "[[n-gone]]" }),
+      row("itself", { text: "[[n-itself]]" }),
+      row("old", { children: ["n-old-kid"], props: note("a value") }),
+      row("old-kid"),
     ],
     deletes: [],
   });
+  yield* world.write(world.movedTx("n-old", trash));
   for (const [name, becomes] of [
     ["plain", undefined],
     ["names", undefined],
     ["valued", trash],
     ["named", trash],
+    // The one that took it in names it now.
+    ["itself", trash],
+    // It was there already, and stays, less what the other took.
+    ["old", trash],
   ] as const) {
     const id = `n-${name}`;
     const { text } = present(world.nodeOf(id), id);
-    succeeded(yield* world.call({ id: "node.merge", input: { id, into: "n-into" }, ...AGENT }));
+    const merge = { id: "node.merge", input: { id, into: "n-into" }, ...AGENT };
+    const outcome = outcomeOf(removedOf(succeeded(yield* world.call(merge))), id);
+    expect([name, outcome]).toEqual([name, becomes === undefined ? "deleted" : "trashed"]);
     const now = (yield* world.stored).get(id);
     expect([name, now?.text]).toEqual([name, becomes && text]);
     if (now !== undefined) expect(world.parentOf(id)).toBe(becomes ?? null);
     expect(now?.children ?? []).toEqual([]);
     expect(present(world.nodeOf("n-into"), "into").text.endsWith(text)).toBe(true);
   }
-  expect(world.parentOf("n-kid")).toBe("n-into");
+  expect(["n-kid", "n-old-kid"].map(world.parentOf)).toEqual(["n-into", "n-into"]);
 });
 
 /**
@@ -587,7 +605,7 @@ const aScriptDeletesWhatItsSubjectHolds =
       // What a row was made with is not a script's to say.
       for (const name of ["row", "first"]) {
         const input = { id: id(name), made: { text: name } };
-        expect(outcomeOf(succeeded(yield* asks("node.delete", input)))).toBe(becomes);
+        expect(outcomeOf(succeeded(yield* asks("node.delete", input)), id(name))).toBe(becomes);
       }
       const now = yield* world.stored;
       expect(present(now.get(id("list")), "list").children).toEqual([id("last")]);

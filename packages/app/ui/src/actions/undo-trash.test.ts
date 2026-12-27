@@ -7,7 +7,6 @@
  */
 import fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
-import { bundledSeed } from "@kb/bundled";
 import {
   extensionNodeId,
   present,
@@ -22,13 +21,10 @@ import { dropEmptyRow, mutations } from "@/actions/mutations";
 import { invokeLocal } from "@/session/runtime";
 import { useGraphStore } from "@/stores/graph.store";
 import { resetOutlineStore } from "@/test-support/outline-store";
+import { trashNodes } from "@/test-support/trash-nodes";
 
 const AT = "2026-01-01T00:00:00.000Z";
 const { trash, trashFromField } = SYSTEM_IDS;
-/** Trash, its setting and the fields a row there is written with, as kb ships them. */
-const SHIPPED = new Set<string>([trash, SYSTEM_IDS.trashEnabledField, ...TRASH_FIELDS]);
-const seed = bundledSeed(AT).filter(({ id }) => SHIPPED.has(id));
-
 const row = (id: string, order: string, ...children: string[]): KbNode => ({
   id,
   text: id,
@@ -86,15 +82,11 @@ beforeEach(() => {
 /** Start again over the rows, in a store whose deletes go to Trash or are final. */
 function open(trashOn: boolean) {
   resetOutlineStore();
-  const core = {
-    ...row(extensionNodeId("core"), "y1"),
-    props: { [SYSTEM_IDS.trashEnabledField]: [{ t: "bool" as const, v: trashOn }] },
-  };
   const note = {
     ...row(NOTE, "y2"),
     props: { [SYSTEM_IDS.typeField]: [{ t: "ref" as const, v: SYSTEM_IDS.field }] },
   };
-  const nodes = [...structuredClone(seed), core, note, ...rows()];
+  const nodes = [...trashNodes(trashOn), note, ...rows()];
   useGraphStore.getState().hydrateFromWire(nodes, 1, "fixtures");
 }
 

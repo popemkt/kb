@@ -7,9 +7,8 @@
  */
 import fc from "fast-check";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { bundledSeed } from "@kb/bundled";
 import type { WireNode } from "@kb/contracts";
-import { extensionNodeId, present, SYSTEM_IDS, trashRootOf, TRASH_FIELDS } from "@kb/model";
+import { extensionNodeId, present, SYSTEM_IDS, trashRootOf } from "@kb/model";
 import { setPostAction, type ActionRequest } from "@/api/action";
 import { mutations } from "@/actions/mutations";
 import { resetPushLaneForTests } from "@/session/runtime";
@@ -19,17 +18,10 @@ import { resetGraphStore } from "@/test-support/graph-store";
 import { otherKb } from "@/test-support/other-kb";
 import { syncPagePlugins } from "@/test-support/page-plugins";
 import { rankedFixture } from "@/test-support/ranked-fixture";
+import { trashNodes } from "@/test-support/trash-nodes";
 
-const AT = "2026-01-01T00:00:00.000Z";
 const CORE = extensionNodeId("core");
 const { trash, trashEnabledField, typeField } = SYSTEM_IDS;
-const SHIPPED = new Set<string>([trash, trashEnabledField, ...TRASH_FIELDS, CORE]);
-const on = { [trashEnabledField]: [{ t: "bool" as const, v: true }] };
-const seed = bundledSeed(AT)
-  .filter(({ id }) => SHIPPED.has(id))
-  .map((node) =>
-    node.id === CORE ? { ...node, children: [], props: { ...node.props, ...on } } : node,
-  );
 
 /** A row of the fixture: what is pasted goes under it. */
 const OVER = "n.root-b";
@@ -50,6 +42,7 @@ async function open() {
   resetPushLaneForTests();
   resetGraphStore();
   useUiStore.setState({ wsStatus: "open", toasts: [] });
+  const seed = trashNodes(true);
   const shipped = new Set(seed.map(({ id }) => id));
   const nodes: WireNode[] = [...seed, ...rankedFixture().filter(({ id }) => !shipped.has(id))];
   server = otherKb(nodes);
