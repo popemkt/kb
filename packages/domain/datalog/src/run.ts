@@ -1,7 +1,7 @@
 /** A program run over a graph: its inputs bound, and its bindings found, each once (`rows.ts` makes them the answer); and what it read. */
 import { own } from "./own.ts";
 import type { Host } from "./functions.ts";
-import { resolved, type Facts } from "./facts.ts";
+import { endsIn, resolved, type Facts } from "./facts.ts";
 import { boundBy, canRepeat, chainOf, once, Scope, type Step, type World } from "./plan.ts";
 import { bindsMany, callsOf, namesIn, type Binding, type Program } from "./program.ts";
 import { Walks } from "./reach.ts";
@@ -31,7 +31,8 @@ export function runProgram(program: Program, host: Host): Run {
   ]);
   // Asked before the run, so a function that cannot tell its time is what the query is refused for.
   const soonest = heldUntil(called, host);
-  const asked = { ...host, rules, walks: new Walks(host.facts) };
+  const { facts } = host;
+  const asked = { ...host, rules, walks: new Walks(facts), ends: endsIn(facts) };
   const { whole } = new RuleTables(asked);
   const world: World = { ...asked, rule: whole, whole };
   const answer = {
@@ -66,7 +67,7 @@ function rowsFound(program: Program, world: World): unknown[][] {
   const repeats = (wanted: ReadonlySet<number>): boolean =>
     inputs.some(({ binding }) => bindsMany(binding)) ||
     canRepeat(program.where, scope, world, { bound: given, wanted });
-  const { wanted, take, rows } = rowsOf(program, scope, world.facts, repeats);
+  const { wanted, take, rows } = rowsOf(program, scope, world, repeats);
   let next: Step = chainOf(program.where, scope, world, {
     bound: given,
     wanted,

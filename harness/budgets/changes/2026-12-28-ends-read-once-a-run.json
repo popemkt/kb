@@ -1,0 +1,7 @@
+{
+  "reason": "A run makes one reading of attributes named from their other end and hands it to a pull and to the functions that read the graph (`Ends`, @kb/datalog), where each made its own: 2,675,356 bytes from 2,675,346 in the command's eager graph, and 209,799 from 209,788 in the page's worker.",
+  "raise": {
+    "cli-closure": { "bytes": 10 },
+    "page-eager": { "worker": 11 }
+  }
+}

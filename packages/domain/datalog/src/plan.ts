@@ -12,7 +12,7 @@
 import { DatalogError } from "./datalog-error.ts";
 import { callForm, checkArguments, type Callable } from "./call.ts";
 import { functionNamed, holds, readsGraph, type DatalogFunction, type Host } from "./functions.ts";
-import { resolved, type Facts, type Relation } from "./facts.ts";
+import { resolved, type Ends, type Facts, type Relation } from "./facts.ts";
 import {
   bindable,
   misfit,
@@ -38,6 +38,7 @@ export interface World extends Host {
   /** {@link rule} where only every row will do: what a `not` asks. */
   readonly whole: RuleReader;
   readonly walks: Walks;
+  readonly ends: Ends;
 }
 
 /** The rule `name`, asked with the arguments `given` says are known: its rows that agree with them. */

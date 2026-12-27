@@ -78,8 +78,11 @@ interface End {
   readonly single: boolean;
 }
 
-/** Each attribute of `facts` from the end its name says; from its other end, what an entity holds is who holds it, by id. */
-export function endsIn(facts: Facts): (attr: string) => End {
+/** Each attribute of a graph from the end its name says. */
+export type Ends = (attr: string) => End;
+
+/** The {@link Ends} of `facts`; from its other end, what an entity holds is who holds it, by id. */
+export function endsIn(facts: Facts): Ends {
   const ends = new Map<string, End>();
   return (attr) => {
     let end = ends.get(attr);
