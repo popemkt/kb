@@ -55,7 +55,7 @@ it("holds approval while evidence loads, but an explicit decline remains availab
   await act(async () => root.render(<ActionApproval invocation={invocation} answer={answer} />));
   expect(button("Approve once").disabled).toBe(true);
   await act(async () => button("Decline").click());
-  expect(answer).toHaveBeenCalledExactlyOnceWith(false);
+  expect(answer).toHaveBeenCalledExactlyOnceWith(false, invocation);
   await act(async () =>
     reading.resolve({ content: <p>Exact pinned source</p>, approveLabel: "Trust this digest" }),
   );
@@ -81,7 +81,7 @@ it("the script approval card uses the same evidence and sends the person's affir
   await act(async () => root.render(<SandboxApprovalCard asking={{ invocation, answer }} />));
   expect(container.textContent).toContain("Reviewed file digest");
   await act(async () => button("Trust this digest").click());
-  expect(answer).toHaveBeenCalledExactlyOnceWith(true);
+  expect(answer).toHaveBeenCalledExactlyOnceWith(true, invocation);
 });
 
 it("failed review cannot fall back to generic approval, and an older response cannot unlock a new input", async () => {
@@ -186,11 +186,30 @@ it("a dialog keeps the answer in its footer, and gives the keyboard back as it c
   await draw(false);
   button("Opener").focus();
   await draw(true);
+  expect(dom.document.activeElement).toBe(button("Cancel"));
   const evidence = [...container.querySelectorAll("p")].find((p) => p.textContent === "What goes");
   expect(evidence?.parentElement?.contains(button("Do it"))).toBe(false);
   await act(async () => button("Cancel").click());
-  expect(answer).toHaveBeenCalledExactlyOnceWith(false);
-  button("Cancel").focus();
+  expect(answer).toHaveBeenCalledExactlyOnceWith(false, invocation);
   await draw(false);
   expect(dom.document.activeElement).toBe(button("Opener"));
+});
+
+it("an approval is of the call as it was shown, and one with nothing left to do is only declined", async () => {
+  const shown: ActionInvocation = { ...invocation, input: { digest: "as shown" } };
+  const view = { content: <p>What goes</p>, destroys: true, invocation: shown };
+  let approveLabel: string | null = "Destroy it";
+  const read = () => Promise.resolve({ ...view, approveLabel });
+  contributions.rows = [{ id: invocation.id, value: { action: invocation.id, read } }];
+  const answer = vi.fn();
+  const draw = (asked: ActionInvocation) =>
+    act(async () => root.render(<ActionApproval invocation={asked} answer={answer} />));
+  await draw(invocation);
+  await act(async () => button("Destroy it").click());
+  expect(answer).toHaveBeenCalledExactlyOnceWith(true, shown);
+  approveLabel = null;
+  await draw({ ...invocation });
+  expect([...container.querySelectorAll("button")].map((each) => each.textContent)).toEqual([
+    "Decline",
+  ]);
 });

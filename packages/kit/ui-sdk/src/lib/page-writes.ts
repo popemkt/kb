@@ -198,6 +198,12 @@ export interface PageWrites {
     madeWith?: HeldFromStart["props"],
   ) => Promise<boolean>;
   /**
+   * Take a node that is in Trash by itself out of it (`node.restore`), back
+   * where it was, or where a new node goes when that is gone. Answers whether
+   * it landed.
+   */
+  readonly restoreNode: (id: string) => Promise<boolean>;
+  /**
    * Delete a line whose text was a gesture's draft (`>` and a field's name),
    * which its undo brings back empty. The write is done, and is a step, once
    * the server has taken it.

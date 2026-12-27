@@ -5,7 +5,8 @@
  * with an Undo that only ever takes back that write.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { aboutToWrite, deleteNodes, syncUiPlugins } from "@kb/ui-sdk";
+import { SYSTEM_IDS } from "@kb/model";
+import { aboutToWrite, deleteNodes, restoreNodes, syncUiPlugins } from "@kb/ui-sdk";
 import { outlineNodes } from "@kb/outline-ui";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import { mutations } from "@/actions/mutations";
@@ -16,6 +17,7 @@ import { outlineUiPlugin } from "@/test-support/outline-plugin";
 import { resetOutlineStore } from "@/test-support/outline-store";
 import { syncPagePlugins } from "@/test-support/page-plugins";
 import { rankedFixture } from "@/test-support/ranked-fixture";
+import { inTrash, withTrash } from "@/test-support/trash-graph";
 
 const toasts = (): Toast[] => useUiStore.getState().toasts;
 const offers = () => toasts().map(({ action }) => action?.stands() === true);
@@ -97,5 +99,67 @@ describe("what a delete or a move says", () => {
     expect(outlineNodes().has("n.root-b")).toBe(false);
     expect(await deleteNodes(mutations, ["sys.tag"])).toBe(false);
     expect(toasts().every(({ action }) => action === undefined)).toBe(true);
+  });
+
+  describe("where deletes go to Trash", () => {
+    const B = "n.root-b";
+    const said = () => toasts().map(({ text }) => text);
+    beforeEach(() => {
+      pointing(false);
+      useUiStore.setState({ purgeAsked: null });
+      const nodes = withTrash(rankedFixture(), true);
+      useGraphStore.getState().hydrateFromWire(nodes, fixtureGraph.rev, "fixtures");
+    });
+
+    it("says they went there, and its Undo takes them out again", async () => {
+      expect(await deleteNodes(mutations, [B])).toBe(true);
+      expect(inTrash()).toEqual([B]);
+      expect(said()).toEqual(["Moved to Trash"]);
+      toasts()[0]?.action?.run();
+      await vi.waitFor(() => expect(inTrash()).toEqual([]));
+      expect(await deleteNodes(mutations, [B, "n.root-c"])).toBe(true);
+      expect(said().at(-1)).toBe("Moved 2 nodes to Trash");
+    });
+
+    it("says an empty row is deleted, which no Trash keeps", async () => {
+      const empty = (await mutations.createEmptyNode("n.root-a", null)) ?? "";
+      expect(await deleteNodes(mutations, [empty])).toBe(true);
+      expect(inTrash()).toEqual([]);
+      expect(said()).toEqual(["Deleted an empty node"]);
+    });
+
+    it("asks before one in Trash goes for good, and writes nothing", async () => {
+      await deleteNodes(mutations, [B]);
+      const before = useGraphStore.getState().wireNodes;
+      expect(await deleteNodes(mutations, [B])).toBe(false);
+      expect(useUiStore.getState().purgeAsked).toEqual([B]);
+      expect(useGraphStore.getState().wireNodes).toBe(before);
+      expect(said()).toEqual(["Moved to Trash"]);
+    });
+
+    it("restores rows as one write and says where they went", async () => {
+      await deleteNodes(mutations, [B, "n.root-c"]);
+      expect(await restoreNodes(mutations, [B, "n.root-c"])).toBe(true);
+      expect(inTrash()).toEqual([]);
+      expect(said().at(-1)).toBe("Restored 2 nodes to Home");
+      expect(await mutations.undo()).toBe(true);
+      expect(new Set(inTrash())).toEqual(new Set([B, "n.root-c"]));
+    });
+
+    it("restores one whose place is gone where a new node goes", async () => {
+      const place = (await mutations.createEmptyNode("n.root-a", null)) ?? "";
+      await mutations.updateNodeContent(place, "Place");
+      await mutations.moveNodes([B], { parent: place });
+      await deleteNodes(mutations, [B]);
+      const nodes = useGraphStore
+        .getState()
+        .wireNodes.filter(({ id }) => id !== place)
+        .map((node) => ({ ...node, children: node.children.filter((id) => id !== place) }));
+      useGraphStore.getState().hydrateFromWire(nodes, fixtureGraph.rev, "fixtures");
+      expect(await restoreNodes(mutations, [B])).toBe(true);
+      expect(inTrash()).not.toContain(B);
+      expect(said().at(-1)).toMatch(/^Restored to /);
+      expect(said().at(-1)).not.toContain(SYSTEM_IDS.trash);
+    });
   });
 });

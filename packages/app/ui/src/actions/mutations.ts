@@ -57,6 +57,7 @@ import {
   planRemoveTag,
   planRemoveTagField,
   planReplaceField,
+  planRestore,
   planSetFieldTargetQuery,
   planSetFieldType,
   planSetProp,
@@ -560,6 +561,8 @@ function treeStructureWrites({ inGesture, applyPlan }: WriteScope) {
         focusInstanceKey: caret?.instanceKey,
       });
     },
+
+    restoreNode: (id: string): Promise<boolean> => applyPlan(planRestore(id)),
 
     consumeDraft: (id: string): Promise<boolean> => applyPlan(planConsumeDraft(wire(), id)),
 

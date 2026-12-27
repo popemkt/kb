@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, Ref } from "react";
 import { cn } from "../lib/cn";
 
 const VARIANTS = {
@@ -15,6 +15,7 @@ export function Button({
   ...props
 }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type"> & {
   readonly variant?: keyof typeof VARIANTS;
+  readonly ref?: Ref<HTMLButtonElement> | undefined;
 }) {
   return (
     <button

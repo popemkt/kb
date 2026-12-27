@@ -9,6 +9,7 @@
  * its write did and whether the page shows it, and never asks what is
  * pointing.
  */
+import { SYSTEM_IDS, trashProvenanceOf } from "@kb/model";
 import { browserHost } from "../host";
 import { asOneWrite } from "./command-point";
 import { nameIn } from "./contextual-ref";
@@ -45,24 +46,73 @@ export function aboutToWrite(): SayMade {
   };
 }
 
+/** What `count` rows that went to `parent` (null: the top level) say of it: "Moved 3 nodes to Plans". */
+export function wentTo(verb: "Moved" | "Restored", count: number, parent: string | null): string {
+  const where =
+    parent === null ? "the top level" : textOr(nameIn(browserHost().schema(), parent), "a node");
+  return `${count === 1 ? verb : `${verb} ${count} nodes`} to ${where}`;
+}
+
 /**
  * Delete `ids`, none under another, as one write through `writes`, and say
- * so. Answers whether they went: a refused delete leaves every one of them.
- * `caret` is where the caret goes once they are gone.
+ * what became of them: a store whose Trash is on keeps them there. Answers
+ * whether they went: a refused delete leaves every one of them. `caret` is
+ * where the caret goes once they are gone.
+ *
+ * Those in Trash already are deleted for good, which the person is asked
+ * about first (`BrowserHost.askPurge`) and which is no write of this one's.
  */
 export async function deleteNodes(
   writes: PageWrites,
   ids: readonly string[],
   caret?: CaretSpot,
 ): Promise<boolean> {
-  const [first, ...rest] = ids;
+  const host = browserHost();
+  const inTrash = (id: string) => host.schema().trashRootOf(id) !== undefined;
+  const asked = ids.filter(inTrash);
+  if (asked.length > 0) host.askPurge(asked);
+  const going = ids.filter((id) => !asked.includes(id));
+  const [first, ...rest] = going;
   if (first === undefined) return false;
-  const name = textOr(nameIn(browserHost().schema(), first), "an empty node");
+  const name = textOr(nameIn(host.schema(), first), "an empty node");
   const say = aboutToWrite();
-  const landed = await asOneWrite(writes, ids, (each) =>
-    Promise.all(ids.map((id) => each.deleteNode(id, caret))),
+  const landed = await asOneWrite(writes, going, (each) =>
+    Promise.all(going.map((id) => each.deleteNode(id, caret))),
   );
   if (landed === null || landed.includes(false)) return false;
-  say(rest.length === 0 ? `Deleted ${name}` : `Deleted ${ids.length} nodes`, true);
+  // An empty row is in neither place.
+  const kept = going.filter(inTrash).length;
+  const gone = rest.length === 0 ? name : `${going.length} nodes`;
+  say(kept > 0 ? wentTo("Moved", kept, SYSTEM_IDS.trash) : `Deleted ${gone}`, true);
+  return true;
+}
+
+/** Whether a root in Trash has a place to go back to: the top level, or the node it was under, still there. */
+function hasPlaceBack(id: string): boolean {
+  const schema = browserHost().schema();
+  const said = trashProvenanceOf(schema.get(id));
+  return said !== undefined && (said.from === null || schema.has(said.from));
+}
+
+/**
+ * Take `ids`, each in Trash by itself, out of it, back where they were, and
+ * say where they went, which the page they left does not show. They go as one
+ * write; where one has no place left to go back to, each is a write of its
+ * own, since a place is chosen for one node at a time. Answers whether they went.
+ */
+export async function restoreNodes(writes: PageWrites, ids: readonly string[]): Promise<boolean> {
+  const say = aboutToWrite();
+  if (ids.every(hasPlaceBack)) {
+    const landed = await asOneWrite(writes, ids, (each) =>
+      Promise.all(ids.map((id) => each.restoreNode(id))),
+    );
+    if (landed === null || landed.includes(false)) return false;
+  } else {
+    for (const id of ids) if (!(await writes.restoreNode(id))) return false;
+  }
+  const schema = browserHost().schema();
+  const [parent = null, ...others] = new Set(ids.map((id) => schema.get(id)?.parentId ?? null));
+  const back = `Restored ${ids.length} nodes`;
+  say(others.length === 0 ? wentTo("Restored", ids.length, parent) : back, false);
   return true;
 }

@@ -663,7 +663,7 @@ export {
   type Timing,
   TIMING_FALLBACK,
 } from "./lib/timing";
-export { aboutToWrite, deleteNodes } from "./lib/said-writes";
+export { aboutToWrite, deleteNodes, restoreNodes, wentTo } from "./lib/said-writes";
 export { setToastSink, toast, type HeldText, type ToastAction, wordsOf } from "./lib/toast";
 export { toastHolding, toastRowDeleted, useHeldDraft } from "./lib/lost-text";
 export { copyText, putFlavours, writeFlavours, type ClipboardFlavours } from "./lib/copy";

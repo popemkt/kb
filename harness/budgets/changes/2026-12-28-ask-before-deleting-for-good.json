@@ -1,0 +1,4 @@
+{
+  "reason": "The page asks before what is in Trash is deleted for good, and takes it out again: the kit gains the two writes that say where rows went for either way (restoreNodes, wentTo), beside deleteNodes, which now asks.",
+  "raise": { "surface": { "@kb/ui-sdk": 2 } }
+}

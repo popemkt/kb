@@ -31,6 +31,7 @@ import {
   ArrowRightIcon,
   ArrowsOutLineVerticalIcon,
   ArrowSquareOutIcon,
+  ArrowUUpLeftIcon,
   CheckSquareIcon,
   EyeIcon,
   EyeSlashIcon,
@@ -60,6 +61,7 @@ import {
   hostViewIds,
   isContextualRef,
   isQueryNode,
+  isTrashOn,
   isViewNode,
   lockGestureRefusal,
   present,
@@ -96,6 +98,7 @@ import {
   type PageWrites,
   type ProvidedView,
   resolveVisibleProps,
+  restoreNodes,
   schemaOf,
   trashedOf,
   ViewPoint,
@@ -433,6 +436,19 @@ function allowsForTargets(
   });
 }
 
+/** The rows a command takes away or puts back: a selected row under another selected row goes with it. */
+const targetRoots = (ctx: CommandContext): readonly string[] =>
+  selectionRoots(ctx.target.nodeIds, (id) => ctx.outline.nodes.get(id)?.parentId);
+
+/** What Delete does with the rows it is about, as it is named (DESIGN-UI.md → Trash). */
+function deleteLabel(ctx: CommandContext): string {
+  const schema = browserHost().schema();
+  if (targetRoots(ctx).every((id) => schema.trashRootOf(id) !== undefined))
+    return "Delete for good";
+  if (isTrashOn(schema)) return "Move to Trash";
+  return ctx.target.nodeIds.length > 1 ? "Delete nodes" : "Delete node";
+}
+
 /** Whether at least one target node carries a tag that can be removed without hitting a lock. */
 function canRemoveAnyTag(ctx: CommandContext): boolean {
   const nodeOf = graphLookup();
@@ -713,21 +729,33 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     run: (ctx) => nodeAction(ctx, (nodeId) => ctx.debugFields.toggle(nodeId)),
   },
   {
+    // Back where it was (DESIGN-UI.md → Trash). One inside a node in Trash
+    // comes out with it, or alone by Move to….
+    id: "restore",
+    menu: nodeMenu("remove", 5),
+    many: true,
+    chrome: () => ({ label: "Restore", icon: <ArrowUUpLeftIcon size={14} /> }),
+    when: (ctx) => {
+      const schema = browserHost().schema();
+      const roots = targetRoots(ctx);
+      return (
+        roots.every((id) => schema.trashRootOf(id) === id) && allowsForTargets(ctx, roots, "move")
+      );
+    },
+    run: async (ctx) => {
+      const restored = restoreNodes(ctx.writes, targetRoots(ctx));
+      ctx.palette.close();
+      await restored;
+    },
+  },
+  {
     id: "delete",
     menu: nodeMenu("remove", 10),
     many: true,
-    chrome: (ctx) => ({
-      label: ctx.target.nodeIds.length > 1 ? "Delete nodes" : "Delete node",
-      icon: <TrashIcon size={14} />,
-    }),
-    when: (ctx) => {
-      const roots = selectionRoots(ctx.target.nodeIds, (id) => ctx.outline.nodes.get(id)?.parentId);
-      return allowsForTargets(ctx, roots, "delete");
-    },
-    // A selected row under another selected row goes with it.
+    chrome: (ctx) => ({ label: deleteLabel(ctx), icon: <TrashIcon size={14} /> }),
+    when: (ctx) => allowsForTargets(ctx, targetRoots(ctx), "delete"),
     run: async (ctx) => {
-      const roots = selectionRoots(ctx.target.nodeIds, (id) => ctx.outline.nodes.get(id)?.parentId);
-      const deleted = deleteNodes(ctx.writes, roots);
+      const deleted = deleteNodes(ctx.writes, targetRoots(ctx));
       ctx.palette.close();
       await deleted;
     },
@@ -750,8 +778,7 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     many: true,
     chrome: () => ({ label: "Count words", icon: <TextAaIcon size={14} /> }),
     run: (ctx) => {
-      const roots = selectionRoots(ctx.target.nodeIds, (id) => ctx.outline.nodes.get(id)?.parentId);
-      toast(sayCount(countWords(roots, browserHost().schema())), "info");
+      toast(sayCount(countWords(targetRoots(ctx), browserHost().schema())), "info");
       ctx.palette.close();
     },
   },

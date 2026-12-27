@@ -1248,7 +1248,8 @@ in the same write. The CLI and MCP make the same moves with `node.update`
 ⌘Z, and the page shows what a write did, so a toast is only for what it does
 not show (a row moved where it is not drawn). Where nothing hovers
 (`nothingHovers`, `hover: none`) every delete and every move of rows
-anywhere says what it did, with Undo beside it: "Deleted Colophon · Undo",
+anywhere says what it did, with Undo beside it: "Moved to Trash · Undo"
+("Deleted Colophon · Undo" where nothing keeps it, [Trash](#trash)),
 "Moved to Garden plan · Undo". Undo is the page's undo, offered only while
 that write is still the last one the page made, so it never takes back
 another. A caller says what its write did and whether the page shows it
@@ -2367,6 +2368,41 @@ opens a sibling, where an expanded ordinary row opens its first child, because
 `planSplit` reads the row's own children. There is no global ⌘K entry: a contextual
 reference needs both a host row and a target, and the global palette has no
 two-step for that.
+
+### Trash
+
+What is deleted on the page goes where [DESIGN.md → Removal](DESIGN.md#removal)
+says: to Trash in a store that keeps it (`sys.f.trash.enabled`), else for good.
+The page adds no rule of its own. It says which it is, and asks before what
+cannot be taken back.
+
+- **The words say what will happen.** Delete, in the node menu, reads _Move to
+  Trash_ where deletes are kept, _Delete node_ where they are not, and _Delete
+  for good_ on what is in Trash already. It is one command, so its keys do the
+  same: Backspace or Delete on selected rows in Trash asks to delete them for
+  good. What was done is said as
+  ["A delete or a move can be taken back without a key"](#outline-editor-i1)
+  has it: _Moved to Trash_, or _Deleted Colophon_ for a row that is kept
+  nowhere, as an empty one never is (`deleteNodes`, `@kb/ui-sdk`).
+- **Deleting to Trash asks nothing**, since undo takes it back. **Deleting for
+  good is asked first**, always, whoever on the page wants it
+  (`BrowserHost.askPurge`). The question is the
+  [review of an action](#settings) every approval has
+  (`ActionReviewPoint`, for `node.purge`), over what the server answers of the
+  nodes (`trash.list`, which `kb rm --purge` prints): each by its name, with how
+  many nodes it holds; who still refers to them (_Still referred to by_); and
+  what cannot go, with why (_Stays in Trash_), which the approval leaves out.
+  The keyboard opens on Cancel.
+- **What is approved is what was shown.** The approval carries the server's
+  `seen`, so one that finds something else in Trash by then deletes nothing. The
+  question is then asked again, with what changed first (_Changed since_).
+- **Nothing takes it back.** It is no step of the undo history, and the toast
+  that says it is done has no Undo. When the page showed one of the nodes that
+  went, it goes to Trash.
+- **Restore** (`node.restore`) puts a node back where it was, and says where that
+  is, since the page it left does not show it. It is a node command beside Delete,
+  on what is in Trash by itself: what is under it comes out with it, or alone by
+  Move to…. Several go in one step.
 
 ### References to what is deleted
 
@@ -4642,7 +4678,7 @@ The groups, in the menu's order (`NODE_MENU_GROUPS`):
 | `arrange` | where it sits                       | Indent, Outdent, Move to…, Move and leave reference…                                                                                                                                                                                                          |
 | `mark`    | what marks it                       | Pin / Unpin, Show / Hide debug fields                                                                                                                                                                                                                         |
 | `view`    | how its views show it               | View as: …, Make default view: …, Edit query, Add chart, Filter…, Group by…, Sort by…, Expand reference…, Count words                                                                                                                                         |
-| `remove`  | removing it                         | Delete node                                                                                                                                                                                                                                                   |
+| `remove`  | removing it                         | Restore, Delete ([Trash](#trash) has its words)                                                                                                                                                                                                                                                   |
 
 “Group by…” and “Sort by…” open field pickers on frames whose views
 declare those settings. Each pick writes the
@@ -6129,8 +6165,12 @@ Action-specific evidence comes from `ui.action-reviews`: the contribution names
 its action and asynchronously reads its review. While evidence is loading, has
 failed, or belongs to an older invocation, approval is disabled; decline stays
 available. A contribution may return null for an input it does not describe,
-which retains the default action review. Core Settings contributes the extension
+which retains the default action review. A review of the person's own call may
+also say what of it can be done: the approval then makes the call as it was
+shown (`ApprovalView.invocation`), and there is no button to approve one with
+nothing left to do. Core Settings contributes the extension
 review for `sandbox.trust`; its diff must match the reviewed file-set digest.
+[Trash](#trash) contributes the one for `node.purge`.
 
 ### Procedure page
 

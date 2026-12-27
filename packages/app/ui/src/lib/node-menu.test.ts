@@ -56,6 +56,7 @@ import { usePrefsStore } from "@/stores/prefs.store";
 import { useUiStore } from "@/stores/ui.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { resetOutlineStore } from "@/test-support/outline-store";
+import { withTrash } from "@/test-support/trash-graph";
 
 const AT = "2026-10-31T00:00:00.000Z";
 /** A seeded tag, the canvas family's. */
@@ -284,6 +285,36 @@ describe("Make your own tag that extends this", () => {
     expect(mine.props[SYSTEM_IDS.typeField]).toEqual([{ t: "ref", v: SYSTEM_IDS.tag }]);
     expect(mine.props[SYSTEM_IDS.extendsField]).toEqual([{ t: "ref", v: CANVAS_TAG }]);
     expect(useGraphStore.getState().rootNodeId).toBe(mine.id);
+  });
+});
+
+describe("Delete, and Restore, over Trash", () => {
+  let dom: InstalledDom;
+  beforeEach(() => {
+    dom = installDomGlobals();
+    resetOutlineStore();
+    syncUiPlugins([paletteStepsPlugin, browserHostUiPlugin, outlineUiPlugin, layoutUiPlugin]);
+  });
+  afterEach(() => {
+    syncUiPlugins([]);
+    dom.restore();
+  });
+  const removing = (id: string) =>
+    ["restore", "delete"].flatMap((command) => offered(id, command).map(({ label }) => label));
+
+  it("say what each does: whether deletes are kept, and once a node is in Trash", async () => {
+    const nodes = graph();
+    const open = (on: boolean) =>
+      useGraphStore.getState().hydrateFromWire(withTrash(nodes, on), 1, "fixtures");
+    open(false);
+    expect(removing("n.plain")).toEqual(["Delete node"]);
+    open(true);
+    expect(removing("n.plain")).toEqual(["Move to Trash"]);
+    await mutations.moveNodes(["n.plain"], { parent: "n.board" });
+    await mutations.deleteNode("n.board");
+    expect(removing("n.board")).toEqual(["Restore", "Delete for good"]);
+    // It comes out with the node it is under.
+    expect(removing("n.plain")).toEqual(["Delete for good"]);
   });
 });
 
