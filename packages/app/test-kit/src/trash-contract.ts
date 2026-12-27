@@ -737,7 +737,7 @@ const sayingByHand = (name: string): BatchCall => ({
   input: { id: BOTH.id(name), text: "said", ...setting(saying([LONG_AGO, null, null])) },
 });
 
-/** There and back; made there and put in; out and in again; moved first; and what it was under gone after. */
+/** There and back; made there and put in; out and in again; moved first; and what it was under gone after, it in Trash or at the top. */
 const TOGETHER: readonly (readonly BatchCall[])[] = [
   [moving("row", trash), restoring("row")],
   [making("list"), moving("made", trash)],
@@ -745,6 +745,7 @@ const TOGETHER: readonly (readonly BatchCall[])[] = [
   [moving("old", "top"), moving("old", trash)],
   [moving("row", "top"), moving("row", trash)],
   [moving("row", trash), deleting("list")],
+  [moving("row", null), deleting("list")],
 ];
 
 const NAMED = fc.constantFrom("list", "row", "under", "top", "old", "nested", "made");
@@ -794,12 +795,7 @@ const aBatchIsItsCallsOneByOne: Property[2] = Effect.fn("trashContract.batch")(
         const to = placed?.how === "placed" ? { to: placed.parent } : {};
         calls.push({ ...call, input: { ...call.input, ...to } });
       }
-      if (calls.length > 0) {
-        const receipt = yield* together.call({ id: "node.batch", input: { calls } });
-        // The outline's own rule: one write does not take a node to the top level from a tree it deletes.
-        if (receipt.status === "failed" && receipt.message.includes("would orphan")) return;
-        succeeded(receipt);
-      }
+      if (calls.length > 0) yield* batched(together, calls);
       const one = compared(yield* alone.stored, true);
       expect(compared(yield* together.stored, true)).toEqual(one);
       expect([...(yield* together.stored).keys()].filter(isSeedChoiceId)).toEqual([]);
@@ -1076,6 +1072,15 @@ const theListIsWhatIsThere = Effect.fn("trashContract.list")(function* (world: W
       refused: null,
     },
   ]);
+
+  // One a hand edit left in the list, and took out of the store, is not there.
+  const was = yield* listed;
+  const list = present(world.nodeOf(trash), "Trash");
+  yield* world.plant({
+    upserts: [{ ...list, children: ["n-none", ...list.children] }],
+    deletes: [],
+  });
+  expect(yield* listed).toEqual(was);
 
   // One that says no day is one nothing is known of.
   const row = present(world.nodeOf(id("row")), "row");

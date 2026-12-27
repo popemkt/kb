@@ -416,6 +416,8 @@ describe("registry + operations", () => {
     expect(txIntegrityError(StoreState.of([p, c]), { upserts: [], deletes: ["p"] })).toContain(
       "orphan descendant c",
     );
+    // One the transaction writes is one it says stands.
+    expect(txIntegrityError(StoreState.of([p, c]), { upserts: [c], deletes: ["p"] })).toBeNull();
   });
 
   test("graph.query keeps colons inside string literals intact", async () => {

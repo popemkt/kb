@@ -89,7 +89,11 @@ export class TxOver {
       if (this.#deleted.has(node.id) || !this.base.has(node.id)) yield node;
   }
 
-  /** What was under the nodes the transaction deletes and is not deleted with them, whether or not it stands. */
+  /**
+   * What was under the nodes the transaction deletes, and it neither deletes
+   * with them nor writes, whether or not it stands. One it writes stands by the
+   * write: a node taken to the top level says no new parent anywhere else.
+   */
   *underDeleted(): IterableIterator<NodeId> {
     const seen = new Set(this.#deleted);
     const above = [...this.#deleted];
@@ -98,7 +102,7 @@ export class TxOver {
         if (seen.has(child)) continue;
         seen.add(child);
         above.push(child);
-        yield child;
+        if (!this.written.has(child)) yield child;
       }
     }
   }
