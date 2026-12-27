@@ -634,8 +634,7 @@ Nothing was deleted · kb trash shows what is there now
 `kb search --trashed` includes what is in Trash. `kb get` on a trashed node
 adds `in Trash since 2026-12-27, from Plan for spring`. `kb query` is raw and
 hides nothing; when its rows name trashed nodes it says so on stderr:
-`2 of these are in Trash`. These three, and the `trashed` ids of section 7.2,
-are in no phase of section 10 yet.
+`2 of these are in Trash`.
 
 ### 7.2 MCP
 
@@ -907,18 +906,29 @@ undone paste; and the CLI output tests against section 7.1 word for word.
   canvas lists and comments, the gallery, a day's touched nodes. The Views
   list needs nothing: its rows are its children, and a view in Trash is not
   one of them.
-
-- What a surface says of a node in Trash that it does show: `kb add` under a
-  parent in Trash, `kb get`, `kb query` and `graph_query` (sections 2.5, 7.1 and
-  7.2).
+- What a picker offers first is counted over the shown nodes too (`refUses`,
+  `fieldUses` in `ui-sdk/src/lib/refs.ts`), or each root in Trash is a use of
+  the three fields that say where it was.
 
 *Useful alone:* what is in Trash stops turning up in results.
 *Red without it:* one test per surface with a trashed node, its child and its
-tag: rows, a count, a backlink, a search with a limit, a picker, a trashed gap
+tag: rows, a count, a backlink, a search with a limit, a picker, the fields it
+offers first, a trashed gap
 in `docs/rules.md`, a duplicate field name; a query about Trash that answers;
 a count of the runs an edit costs and of the walks into Trash. No benchmark
 asserts anything, so `bun run bench` only shows the cost, of queries asked as a
 person is shown them over an outline with a tenth of it in Trash.
+
+### Beside phase 6. What kb says of a node in Trash (S)
+
+- A surface that does show a node in Trash says that it is there: `kb add`
+  under a parent in Trash, `kb get`, `kb query` and the `trashed` ids of
+  `graph_query`; and `kb search --trashed` (sections 2.5, 7.1 and 7.2). It
+  stands on phases 4 and 5 and touches no page code, so it can go with phase 6
+  or before it.
+
+*Red without it:* the CLI output tests against section 7.1 word for word, and
+the MCP tests of `graph_query`.
 
 ### Phase 6. The page (L)
 

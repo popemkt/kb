@@ -724,6 +724,17 @@ const aMoveIntoTrashIsARemoval = Effect.fn("trashContract.removal")(function* (w
     });
   succeeded(yield* world.call({ id: "node.update", input: { ...move, force: true } }));
   expect(saidOf(world.nodeOf(move.id))[0]).toBe(TODAY);
+  // Its place is its owner's in Trash too, and so is that of Trash: the node moved is the one named.
+  for (const [invocation, moved] of [
+    [{ id: nodeRestoreDef.id, input: { id: move.id } }, move.id],
+    [{ id: "node.update", input: { id: trash, parent: id("outside") } }, trash],
+  ] as const)
+    expect(yield* world.call(invocation)).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: { rule: "place", id: moved },
+    });
+  expect(yield* restored(world, move.id, { force: true })).toMatchObject({ how: "back" });
 });
 
 /** Trash itself is neither deleted nor put in Trash, by the owner's force or without it. */
@@ -1063,6 +1074,17 @@ const aRestoreGoesWhereItCan = Effect.fn("trashContract.restore")(function* (wor
     deletes: [],
   });
   expect(yield* restored(world, id("unsaid"))).toMatchObject({ parent: null, how: "placed" });
+  // What it was under is under it now: they come out together.
+  const inside = yield* planted(world, "inside");
+  yield* act("node.update", { id: inside.id("row"), parent: trash });
+  yield* act("node.update", { id: inside.id("list"), parent: inside.id("row") });
+  expect(yield* restored(world, inside.id("row"))).toEqual({
+    id: inside.id("row"),
+    parent: null,
+    how: "placed",
+  });
+  expect(world.parentOf(inside.id("list"))).toBe(inside.id("row"));
+  expect(world.parentOf(inside.id("row"))).toBeNull();
   // Once each is out, nothing it said of its place is left.
   for (const name of ["row", "under", "held", "unsaid"])
     expect([name, saidOf(world.nodeOf(id(name)))]).toEqual([name, NOTHING]);
