@@ -67,10 +67,11 @@ stdenvNoCC.mkDerivation {
     # The agent skill, where a host links its agents to it (DESIGN.md → Surfaces).
     mkdir -p "$out/share/kb/skills"
     cp -R skills/kb "$out/share/kb/skills/kb"
+    launchFlags=$(tr '\n' ' ' <"$out/lib/kb/launch-flags")
     makeBinaryWrapper "${lib.getExe bun}" "$out/bin/kb" \
       --set KB_PKG_ROOT "$out/lib/kb" \
       --unset BUN_OPTIONS \
-      --add-flags "--aot-program-file $out/lib/kb/kb.aot"
+      --add-flags "$launchFlags $out/lib/kb/kb.aot"
     runHook postInstall
   '';
 
@@ -81,7 +82,7 @@ stdenvNoCC.mkDerivation {
     test -f "$out/share/kb/skills/kb/SKILL.md"
     export KB_HOME="$TMPDIR/kb-startup-home"
     export KB_DATA="$TMPDIR/kb-startup-data"
-    export KB_NIX_TEST_BIN="$out/bin/kb"
+    export KB_PACKAGE_BIN="$out/bin/kb"
     bun test packages/app/cli/tests/startup-contract.test.ts --timeout 30000
     runHook postInstallCheck
   '';

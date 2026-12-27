@@ -227,6 +227,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — The upserts are checked with the node schema in the commit, and the store contract suite holds that a malformed node is refused and the store still opens.
 - **node** — `01MANC8CAERYQFWM8B9A1KKCRE`
 
+### GAP: a compiled kb release needs its exact Bun installed, and not every platform has one
+
+- **expected** — Each release, nightlies too, carries for aarch64-darwin, x86_64-linux and aarch64-linux a compiled kb that brings the Bun it runs on, so kb runs without bun installed.
+- **current** — A release carries kb compiled for each platform it is for, beside the JavaScript bundle: x86_64-linux in every release, aarch64-darwin in stable ones only, because a nightly waits for no Mac, and aarch64-linux in none, because nothing in CI runs kb there. The archive leaves the Bun runtime out (bun compile --no-compile-runtime): its launcher runs it on a bun of exactly the version lib/kb/bun-version names.
+- **impact** — A machine without bun, or with another version of it, cannot run a compiled release. A Mac that follows nightlies, and any aarch64-linux machine, has only the JavaScript bundle.
+- **closes** — The Bun: the archive brings the runtime it was compiled with, which bun compile writes with the program, and its launcher and kbCommand start that. A nightly on a Mac: Validate Macs, which already asks one Mac about each nightly once it is out, builds and tests the archive there and adds it to that nightly, attested; whoever takes it then checks that workflow as the signer too, and waits for a nightly that has it. aarch64-linux: ubuntu-24.04-arm among the runners a release names in smoke-on, once Validate runs kb there.
+- **node** — `01M56H9MA14N5TG8640BN6PHXP`
+
 ### GAP: a dashboard's inner panes are not in the screen state
 
 - **expected** — every pane on screen, including those inside a dashboard, is listed in the screen state and can be targeted
@@ -1633,14 +1641,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — a turned or round item reads larger than it is
 - **closes** — oriented-box and volume tests
 - **node** — `01M42Q9GJKTE064D3SG8JEPA4M`
-
-### GAP: releases ship no standalone compiled binaries
-
-- **expected** — Each release carries bun build --compile binaries for darwin-arm64, linux-x64 and linux-arm64 beside the bundle, so kb runs without bun installed.
-- **current** — A compiled kb runs its CLI, but kb ui answers 503 ui_not_built: the UI dist is located on disk through KB_PKG_ROOT (packages/app/server/src/paths.ts) and is not embedded in the binary, so the release ships only the bun bundle (lib/kb/cli.js + UI dist) behind an sh launcher.
-- **impact** — Every consumer needs bun on PATH; a machine without bun cannot run a release.
-- **closes** — The server reads the UI dist through one asset source that a compiled build fills from embedded files (Bun.embeddedFiles) and a bundle fills from disk; then publish.yml, the one release path, adds a compile matrix and release-smoke runs on each binary.
-- **node** — `01M56H9MA14N5TG8640BN6PHXP`
 
 ### GAP: replacement approval inspection awaits the keybinding consumer
 
