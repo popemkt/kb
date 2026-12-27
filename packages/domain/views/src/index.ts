@@ -45,7 +45,12 @@ export {
   type SortSpec,
   type ViewConfig,
 } from "./frame.ts";
-export { parseViewFilterEdn, serializeViewFilter, type ViewFilter } from "./view-filter.ts";
+export {
+  FILTER_CARRIER,
+  parseViewFilterEdn,
+  serializeViewFilter,
+  type ViewFilter,
+} from "./view-filter.ts";
 export {
   CALCULATION_LABELS,
   calculate,

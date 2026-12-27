@@ -9,6 +9,7 @@
  * condition in one of those two rows; this module is the one place that
  * reads and writes the syntax. GAP [[01M5E7S398F4GM2490R3RZ3ZPP]]
  */
+import { isNodeIdShaped, SYSTEM_IDS, type NodeId, type PropValue } from "@kb/model";
 import { Schema } from "effect";
 
 /** What a stored filter may say. */
@@ -61,3 +62,19 @@ export function parseViewFilterEdn(edn: string): ViewFilter | null {
 
   return null;
 }
+
+/**
+ * What a stored filter points at: the field it reads, and the value it asks
+ * for where that has the form of a node's id. The value is a label, as often
+ * an option's words as its id, and words point at no node; nor does a
+ * `{:text …}` filter, which searches.
+ */
+function filterReferences(value: PropValue): NodeId[] {
+  const filter = value.t === "str" ? parseViewFilterEdn(value.v) : null;
+  if (filter?.kind !== "field-is") return [];
+  const label = filter.values[0].v;
+  return isNodeIdShaped(label) ? [filter.field, label] : [filter.field];
+}
+
+/** A view's filters as a carrier of the reference relation: what core declares. */
+export const FILTER_CARRIER = { field: SYSTEM_IDS.viewFilterField, refsOf: filterReferences };

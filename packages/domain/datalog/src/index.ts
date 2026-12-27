@@ -1,6 +1,7 @@
 // The language: a query as text, as the IR a host stores and edits, and as the program a run takes.
 export { DatalogError } from "./datalog-error.ts";
 export { ednFault, readEdn, type Edn } from "./edn.ts";
+export { formsIn, queryForm, textsComparedWith } from "./named.ts";
 export type { Dialect, Listing } from "./dialect.ts";
 export {
   PREDICATES,

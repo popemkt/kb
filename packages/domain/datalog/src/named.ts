@@ -1,0 +1,91 @@
+/**
+ * What a query says in so many words, for a host that keeps queries and asks
+ * what they name. Read from the EDN itself and not the IR, so a query outside
+ * the IR's subset is read too.
+ */
+import { readEdn, type Edn } from "./edn.ts";
+
+/** A query is a vector that opens with `:find`, or a map that holds it. */
+const FIND = ":find";
+const isFind = (form: Edn | undefined): boolean => form?.k === "kw" && form.v === FIND;
+
+/**
+ * `text` as one query, or null when it is not one: prose that quotes a
+ * clause is not, nor is a query still being written. Most text holds no
+ * `:find` at all and is not read further, so it is cheap to ask of any.
+ */
+export function queryForm(text: string): Edn | null {
+  if (!text.includes(FIND)) return null;
+  const form = readEdn(text);
+  if (form?.k === "vec") return isFind(form.v[0]) ? form : null;
+  return form?.k === "map" && form.v.some(([key]) => isFind(key)) ? form : null;
+}
+
+/** Every form `form` is made of, itself first, in the order they are written. */
+export function* formsIn(form: Edn): Generator<Edn, void> {
+  yield form;
+  if (form.k === "vec" || form.k === "list" || form.k === "set") {
+    for (const item of form.v) yield* formsIn(item);
+  } else if (form.k === "map") {
+    for (const pair of form.v) for (const item of pair) yield* formsIn(item);
+  }
+}
+
+/**
+ * The calls that hold a value to others as they stand, or give a variable
+ * its values; contains, starts-with and ends-with are search.
+ */
+const SAMENESS = new Set([
+  "=",
+  "==",
+  "not=",
+  "!=",
+  "identical?",
+  "contains?",
+  "ground",
+  "identity",
+]);
+
+/**
+ * The value term of `[?e <attr> x]` or `[$src ?e <attr> x]`, and of a lookup
+ * ref, `[<attr> x]`; null for any other form.
+ */
+function valueOf(form: Edn, attr: string): Edn | null {
+  if (form.k !== "vec") return null;
+  const at = form.v.findIndex((item) => item.k === "kw" && item.v === attr);
+  if (at < 0 || at > 2 || form.v.length !== at + 2) return null;
+  if (at === 2 && form.v[0]?.k !== "sym") return null;
+  return form.v[at + 1] ?? null;
+}
+
+/** Whether `form` is a clause that calls one of {@link SAMENESS}, `[(= a b)]` or `[(ground a) ?x]`. */
+function isSameness(form: Edn): boolean {
+  const call = form.k === "vec" ? form.v[0] : undefined;
+  const fn = call?.k === "list" ? call.v[0] : undefined;
+  return fn?.k === "sym" && SAMENESS.has(fn.v);
+}
+
+/**
+ * The texts `query` compares `attr` with by equality: `"todo"` in
+ * `[?n <attr> "todo"]`, in a lookup ref, `[<attr> "todo"]`, and in
+ * `[(= ?t "todo")]`, `[(contains? #{"todo"} ?t)]` or their like where a
+ * pattern binds `?t` to `attr`. A variable is matched wherever the query
+ * binds it, inside `or` and `not` too, so the answer errs towards finding.
+ */
+export function textsComparedWith(query: Edn, attr: string): string[] {
+  const texts: string[] = [];
+  const bound = new Set<string>();
+  const comparisons: Edn[] = [];
+  for (const form of formsIn(query)) {
+    const value = valueOf(form, attr);
+    if (value?.k === "str") texts.push(value.v);
+    else if (value?.k === "sym" && value.v.startsWith("?")) bound.add(value.v);
+    if (isSameness(form)) comparisons.push(form);
+  }
+  for (const comparison of comparisons) {
+    const forms = [...formsIn(comparison)];
+    if (!forms.some((form) => form.k === "sym" && bound.has(form.v))) continue;
+    for (const form of forms) if (form.k === "str") texts.push(form.v);
+  }
+  return texts;
+}

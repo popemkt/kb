@@ -20,6 +20,7 @@ export { inThreadPort, RemoteIndex, serveIndex } from "./index/remote.ts";
 export type { EnginePort, FromEngine, Timers, ToEngine } from "./index/remote.ts";
 export { parseEdn } from "./ir/kb-dialect.ts";
 export { printEdn } from "./ir/kb-print.ts";
+export { QUERY_CARRIER } from "./ir/query-references.ts";
 export { canonicalConditions, lift, lowerIr } from "./ir/conditions.ts";
 export { readMatch, readQuery, requirementsOf, unheld } from "./ir/requirements.ts";
 export { conditionGraph, conditionsMatcher } from "./ir/evaluate.ts";
