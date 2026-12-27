@@ -51,32 +51,29 @@ interface Merged {
 }
 
 /** One side as the store would commit it: ranked, with each node's parent. */
-interface Side {
+class Side {
   readonly nodes: ReadonlyMap<NodeId, KbNode>;
   readonly parents: ReadonlyMap<NodeId, NodeId>;
-}
 
-function readSide(nodes: readonly KbNode[]): Side {
-  const ranked = new Map(
-    rankTx(StoreState.of([]), { upserts: [...nodes], deletes: [] }).upserts.map((n) => [n.id, n]),
-  );
-  const parents = new Map<NodeId, NodeId>();
-  for (const node of ranked.values()) {
-    for (const child of node.children) if (ranked.has(child)) parents.set(child, node.id);
+  constructor(nodes: readonly KbNode[]) {
+    const ranked = new Map(
+      rankTx(StoreState.of([]), { upserts: [...nodes], deletes: [] }).upserts.map((n) => [n.id, n]),
+    );
+    const parents = new Map<NodeId, NodeId>();
+    for (const node of ranked.values()) {
+      for (const child of node.children) if (ranked.has(child)) parents.set(child, node.id);
+    }
+    this.nodes = ranked;
+    this.parents = parents;
   }
-  return { nodes: ranked, parents };
-}
 
-function contentOf(node: KbNode): Content {
-  const { order: _order, children: _children, updatedAt: _updatedAt, ...content } = node;
-  return content;
-}
-
-function positionIn(side: Side, id: NodeId): Position | undefined {
-  const node = side.nodes.get(id);
-  return node === undefined
-    ? undefined
-    : { parent: side.parents.get(id) ?? null, order: node.order };
+  /** The node as this side has it, by concern. */
+  read(id: NodeId): Merged | undefined {
+    const node = this.nodes.get(id);
+    if (node === undefined) return undefined;
+    const { order, children: _children, updatedAt, ...content } = node;
+    return { content, updatedAt, position: { parent: this.parents.get(id) ?? null, order } };
+  }
 }
 
 function same(a: unknown, b: unknown): boolean {
@@ -110,7 +107,7 @@ class Conflicts {
 class NodeMerge {
   readonly living = new Map<NodeId, Merged>();
   readonly conflicts = new Conflicts();
-  /** Parents brought back for a living child. */
+  /** Gone nodes brought back for one that lives. */
   private readonly restored = new Set<NodeId>();
   /** Nodes a cycle already settled; each is settled at most once. */
   private readonly settled = new Set<NodeId>();
@@ -125,22 +122,14 @@ class NodeMerge {
     this.theirs = theirs;
   }
 
-  /** The node as `side` has it, whole. */
-  private whole(side: Side, id: NodeId): Merged | undefined {
-    const node = side.nodes.get(id);
-    const position = positionIn(side, id);
-    if (node === undefined || position === undefined) return undefined;
-    return { content: contentOf(node), updatedAt: node.updatedAt, position };
-  }
-
   /** Rule 1: existence, from the three sides alone. */
   decideExistence(): void {
     const ids = new Set([...this.base.nodes.keys(), ...this.ours.nodes.keys()]);
     for (const id of this.theirs.nodes.keys()) ids.add(id);
     for (const id of ids) {
-      const before = this.whole(this.base, id);
-      const ours = this.whole(this.ours, id);
-      const theirs = this.whole(this.theirs, id);
+      const before = this.base.read(id);
+      const ours = this.ours.read(id);
+      const theirs = this.theirs.read(id);
       if (ours !== undefined && theirs !== undefined) {
         this.living.set(id, this.mergeConcerns(id, before, ours, theirs));
         continue;
@@ -197,16 +186,21 @@ class NodeMerge {
     for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
       const parent = this.living.get(id)?.position.parent;
       if (parent === null || parent === undefined || this.living.has(parent)) continue;
-      // The side the position came from holds the parent; the other deleted it.
-      const kept = this.whole(this.ours, parent) ?? this.whole(this.theirs, parent);
-      if (kept === undefined) continue;
+      if (!this.bringBack(parent)) continue;
       if (!this.conflicts.has(id) && !this.restored.has(id)) {
         this.conflicts.add(parent, "deleted-and-modified");
       }
-      this.restored.add(parent);
-      this.living.set(parent, kept);
       pending.push(parent);
     }
+  }
+
+  /** A gone node lives again, as the side that kept it has it; false when neither side holds it. */
+  private bringBack(id: NodeId): boolean {
+    const kept = this.ours.read(id) ?? this.theirs.read(id);
+    if (kept === undefined) return false;
+    this.restored.add(id);
+    this.living.set(id, kept);
+    return true;
   }
 
   private firstCycle(): NodeId[] | undefined {
@@ -229,7 +223,7 @@ class NodeMerge {
   private adoptOurs(cycle: readonly NodeId[]): void {
     let adopted = false;
     for (const id of cycle) {
-      const ours = positionIn(this.ours, id);
+      const ours = this.ours.read(id)?.position;
       const merged = this.living.get(id);
       if (this.settled.has(id) || ours === undefined || merged === undefined) continue;
       if (same(ours, merged.position)) continue;
@@ -278,7 +272,7 @@ export function mergeNodeSets(
   ours: readonly KbNode[],
   theirs: readonly KbNode[],
 ): MergeResult {
-  const merge = new NodeMerge(readSide(base), readSide(ours), readSide(theirs));
+  const merge = new NodeMerge(new Side(base), new Side(ours), new Side(theirs));
   merge.decideExistence();
   merge.closeForest();
   // Rule 5: ranks settle as a commit's do.
