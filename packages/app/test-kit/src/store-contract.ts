@@ -166,7 +166,7 @@ function mergedConcernsSurviveCommit(makeStore: StoreFactory): Promise<void> {
         const edited = base.map((n) =>
           n.id === "b" ? { ...n, text: "edited", updatedAt: "2026-02-01T00:00:00.000Z" } : n,
         );
-        const merged = mergeNodeSets(base, positioned, edited);
+        const merged = mergeNodeSets(base, positioned, edited, { year: 2026, month: 2, day: 1 });
         expect(merged.conflicts).toEqual([]);
         yield* store.commitEffect({ upserts: merged.nodes, deletes: [] }, { at: AT });
         const loaded = yield* store.loadEffect;

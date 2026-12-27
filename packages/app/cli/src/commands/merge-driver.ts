@@ -9,10 +9,10 @@
  * conflict, whatever `%A` then holds.
  *
  * The merge itself is `mergeNodeSets` — this command is the git boundary and
- * nothing else: read three files, write one, choose an exit code. A conflict
- * must never leave `%A` as our side alone, or a `git add` drops theirs; so
- * when the id-based merge cannot run, this command runs git's text merge
- * itself. The codes:
+ * nothing else: read three files and the day, write one file, choose an exit
+ * code. A conflict must never leave `%A` as our side alone, or a `git add`
+ * drops theirs; so when the id-based merge cannot run, this command runs git's
+ * text merge itself. The codes:
  *
  * - 0: merged.
  * - 3: a conflict is written to `%A` — nodes that need a decision, or git's
@@ -26,7 +26,14 @@ import type { Command } from "commander";
 import { Effect } from "effect";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { canonicalJsonl, decodeStoredNode, mergeNodeSets, type KbNode } from "@kb/model";
+import {
+  canonicalJsonl,
+  currentLocalDate,
+  decodeStoredNode,
+  mergeNodeSets,
+  type KbNode,
+  type LocalDate,
+} from "@kb/model";
 import { writeErr } from "@kb/runtime";
 import { cliAction } from "../command.ts";
 
@@ -64,11 +71,18 @@ function readSide(path: string, label: string): KbNode[] {
 }
 
 /** The id-based merge: written to `%A` either way, with the nodes that need a decision. */
-function mergeById(base: string, ours: string, theirs: string, shown: string): number {
+function mergeById(
+  base: string,
+  ours: string,
+  theirs: string,
+  shown: string,
+  today: LocalDate,
+): number {
   const result = mergeNodeSets(
     readSide(base, "the merge base"),
     readSide(ours, "our side"),
     readSide(theirs, "their side"),
+    today,
   );
   writeFileSync(ours, canonicalJsonl(result.nodes));
   if (result.conflicts.length === 0) return MERGED;
@@ -92,9 +106,15 @@ function textMerge(base: string, ours: string, theirs: string): boolean {
   return run.error === undefined && run.status !== null && run.status <= 127;
 }
 
-function mergeFiles(base: string, ours: string, theirs: string, shown: string): number {
+function mergeFiles(
+  base: string,
+  ours: string,
+  theirs: string,
+  shown: string,
+  today: LocalDate,
+): number {
   try {
-    return mergeById(base, ours, theirs, shown);
+    return mergeById(base, ours, theirs, shown, today);
   } catch (err) {
     writeErr(`merge-jsonl: ${shown}: ${describe(err)}`);
   }
@@ -116,7 +136,9 @@ export function mergeDriverCommand(program: Command): void {
     .argument("[path]", "%P: the path git shows")
     .action(
       cliAction((_globals, [base, ours, theirs, path]: [string, string, string, string?]) =>
-        Effect.sync(() => mergeFiles(base, ours, theirs, path ?? ours)),
+        Effect.map(currentLocalDate, (today) =>
+          mergeFiles(base, ours, theirs, path ?? ours, today),
+        ),
       ),
     );
 }

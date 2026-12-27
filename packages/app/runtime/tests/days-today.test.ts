@@ -389,7 +389,8 @@ function daysContract(backend: StoreBackend) {
       const ask = { id: "ext.days.today", input: { day: "2026-11-10" } };
       expect(output(await invoke(await openKb(ours), ask)).id).toBe(periodNodeId("2026-11-10"));
       expect(output(await invoke(await openKb(theirs), ask)).id).toBe(periodNodeId("2026-11-10"));
-      const merged = mergeNodeSets(base, (await openKb(ours)).nodes, (await openKb(theirs)).nodes);
+      const [here, there] = [(await openKb(ours)).nodes, (await openKb(theirs)).nodes];
+      const merged = mergeNodeSets(base, here, there, { year: 2026, month: 11, day: 10 });
       for (const key of ["2026-11-10", "2026-W46", "2026"]) {
         const holders = merged.nodes.filter((node) => holds(node, key));
         expect(holders.map((node) => node.id)).toEqual([periodNodeId(key)]);

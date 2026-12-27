@@ -7,7 +7,7 @@
  */
 import { walkUp } from "./forest.ts";
 import { parseDay } from "./local-date.ts";
-import { SYSTEM_IDS, type NodeId } from "./model.ts";
+import { SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
 import { refValuesOf, strValueOf, type NodeLike } from "./node-like.ts";
 import type { StoredGraph } from "./store-state.ts";
 
@@ -68,3 +68,17 @@ export function trashProvenanceOf(
   const [from = null] = refValuesOf(root, SYSTEM_IDS.trashFromField);
   return { at, from, rank: strValueOf(root, SYSTEM_IDS.trashRankField) };
 }
+
+/** `provenance` as the values a root holds, which {@link trashProvenanceOf} reads back. */
+export const provenanceProps = ({ at, from, rank }: TrashProvenance): KbNode["props"] => ({
+  [SYSTEM_IDS.trashAtField]: [{ t: "str", v: at }],
+  ...(from === null ? {} : { [SYSTEM_IDS.trashFromField]: [{ t: "ref", v: from }] }),
+  ...(rank === null ? {} : { [SYSTEM_IDS.trashRankField]: [{ t: "str", v: rank }] }),
+});
+
+/** The fields that say where a root was: what core writes as a node goes into Trash and clears as it leaves. */
+export const TRASH_FIELDS: readonly NodeId[] = [
+  SYSTEM_IDS.trashAtField,
+  SYSTEM_IDS.trashFromField,
+  SYSTEM_IDS.trashRankField,
+];

@@ -264,7 +264,8 @@ Clean-up cannot, since nobody is there to look. So it asks a second, plain
 question, `writtenIn(nodes, ids)` in `@kb/model`: is this id written anywhere
 in what stays (its text, any value, a field it uses), or in a saved query
 file? A field marked `sys.f.weak` is left out. It can only hold back more. The
-merge of section 4 asks the same function.
+merge of section 4 asks the same function, so the answer says where each id is
+written, not only whether.
 
 ---
 
@@ -322,6 +323,10 @@ lose the date. They belong to the node's *place*, and these rules are added:
    `deleted-and-modified`. Today's merge brings back only the node itself and
    loses its children, which clean-up would turn into real loss: restore a
    node in one clone, let the other clean it up, and its content is gone.
+   Being in Trash is read off the outline, so this holds as well for a part of
+   what one side trashed or restored that the other deleted for good alone.
+   What was deleted together comes back together, also when only a part of it
+   was changed or written under.
 4. **Trashed on one side and worked in on the other** (its text or values
    changed, or something written or filed under it): in Trash with that work,
    and marked `deleted-and-modified`, as the same case is today. A merge never
@@ -330,9 +335,12 @@ lose the date. They belong to the node's *place*, and these rules are added:
    deleted it did not hold: it comes back whole, in Trash, marked
    `deleted-and-modified`. A person who deleted it for good knowing what
    referred to it is not asked again: that reference was there.
-6. **A node that was live on one side and ends in Trash gets today's date.**
-   `mergeNodeSets` takes the day from the merge driver. A branch merged two
-   months late does not bring items that are due at once.
+6. **A node that was live on one side and ends in Trash gets today's date**,
+   or its root does, which alone has one. So does a root that one side does not
+   have, because it deleted it for good or never saw it: into that clone it is
+   brought in, as in the table above. `mergeNodeSets` takes the day from the
+   merge driver. A branch merged two months late does not bring items that are
+   due at once, and an item a person is asked about has its days before it.
 
 | One side | Other side | Result |
 |---|---|---|
@@ -342,6 +350,8 @@ lose the date. They belong to the node's *place*, and these rules are added:
 | in Trash, untouched | deleted for good | gone, no conflict |
 | in Trash, now referred to | deleted for good | whole, in Trash, `deleted-and-modified` |
 | edited and trashed | deleted for good | in Trash with the edit, `deleted-and-modified` |
+| in Trash, edited or written under | deleted for good | whole, in Trash with that work, `deleted-and-modified` |
+| trashed or restored | a part of it deleted for good | with that part, which is `deleted-and-modified` |
 | restored | cleaned up | restored whole, `deleted-and-modified` |
 | trashed | moved elsewhere | `modified-both-position`, ours kept (today's rule) |
 
@@ -903,7 +913,7 @@ item goes, and Settings offers no number of days.
 | Risk | Answer |
 |---|---|
 | Two clones clean up at different times | the merge rules: same outcome, or the node comes back whole with a mark |
-| More merges stop for a person | those that stop today (one side deletes what the other works in), and one new case, where today's merge leaves a reference to nothing |
+| More merges stop for a person | those that stop today (one side deletes what the other works in), and two new cases: today's merge leaves a reference to nothing, or takes a part out of what the other side trashed or restored whole |
 | A runner that shows rows is missed in phase 5 | one test per surface, and `shownQuery` is the only thing that names Trash in a query |
 | A stored reference kb does not know about, then a clean-up | an id written anywhere in the store holds the node back, and clean-up stops while an extension's declaration cannot be read. An id written outside the store, such as `GAP [[id]]` in source code, is not seen |
 | An older kb opens the store | it leaves every `sys.*` node out of the home outline, so Trash and what is in it are not in view there. Nothing is lost: search finds the contents, and `/node/sys.trash` opens it. Its own delete is final, and it cleans nothing up. The release note says this |
