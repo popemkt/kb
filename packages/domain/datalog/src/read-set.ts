@@ -22,15 +22,21 @@ import { entityOf, idLookedUp, resolved, reversed, type ChangedFact, type Facts 
 import type { Arg, Program, ProgramClause, PullItem } from "./program.ts";
 import { includes, type Value } from "./values.ts";
 
-/** Whether a fact's value may be one a clause matches: false only when it certainly is not. */
+/** Whether a fact's node or its value may be one a clause matches: false only when it certainly is not. */
 type ValueTest = (value: Value) => boolean;
 
-/** One clause a run read: the facts of `attr`, of these nodes when named, whose value is among these and passes every test. */
+/** One clause a run read: the facts of `attr` whose node and whose value each pass. */
 interface FactRead {
   readonly attr: string;
-  readonly entities?: readonly Value[];
-  readonly values?: readonly Value[];
-  readonly tests?: readonly ValueTest[];
+  readonly node: ValueTest;
+  readonly value: ValueTest;
+}
+
+const ANY: ValueTest = () => true;
+
+/** One of `among`, or any where nothing says which. */
+function oneOf(among: readonly Value[] | undefined): ValueTest {
+  return among === undefined ? ANY : (value) => includes(among, value);
 }
 
 /** What a run read: its clauses, or everything when it could not say. */
@@ -67,16 +73,12 @@ export function readSetOf(program: Program, host: Host): ReadSet {
     : { kind: "facts", reads: known };
 }
 
-/** `read`, of these nodes when they are known. */
-function ofNodes(read: FactRead, entities: readonly Value[] | undefined): FactRead {
-  return entities === undefined ? read : { ...read, entities };
-}
-
 /** What these nodes hold of `attr`, or of one named from its other end, what holds them. */
 function heldRead(attr: string, nodes: readonly Value[] | undefined): FactRead {
   const reverse = reversed(attr);
-  if (reverse === null) return ofNodes({ attr }, nodes);
-  return { attr: reverse, ...(nodes === undefined ? {} : { values: nodes }) };
+  return reverse === null
+    ? { attr, node: oneOf(nodes), value: ANY }
+    : { attr: reverse, node: ANY, value: oneOf(nodes) };
 }
 
 /** The facts a pull reads off the nodes it starts from, and off whatever it follows from them. */
@@ -149,7 +151,7 @@ function clauseReads(
   const named = constantsOf(c)
     .map((value) => idLookedUp(value, facts))
     .filter((id) => id !== undefined);
-  if (named.length > 0) reads.push({ attr: facts.id, values: named });
+  if (named.length > 0) reads.push({ attr: facts.id, node: ANY, value: oneOf(named) });
   switch (c.kind) {
     case "pattern": {
       const known = c.attr.t === "const" && c.attr.value === facts.id && c.value.t !== "const";
@@ -158,7 +160,7 @@ function clauseReads(
       return;
     }
     case "reach":
-      reads.push({ attr: c.edge });
+      reads.push({ attr: c.edge, node: ANY, value: ANY });
       return;
     case "rule":
       reads.push(null);
@@ -204,13 +206,14 @@ function patternRead(
   const attr = constantOf(c.attr);
   if (typeof attr !== "string") return null;
   // The clause that names a node is what its narrowing stands on: it reads that id of any node, one made later too.
-  if (attr === facts.id && c.value.t === "const") return { attr, values: [c.value.value] };
-  const values = amongOf(c.value, scope, facts);
+  if (attr === facts.id && c.value.t === "const")
+    return { attr, node: ANY, value: oneOf([c.value.value]) };
+  const among = oneOf(amongOf(c.value, scope, facts));
   const tests = c.value.t === "var" ? (scope.get(c.value.name)?.tests ?? []) : [];
   return {
-    ...ofNodes({ attr }, amongOf(c.entity, scope, facts)),
-    ...(values === undefined ? {} : { values }),
-    ...(tests.length === 0 ? {} : { tests }),
+    attr,
+    node: oneOf(amongOf(c.entity, scope, facts)),
+    value: (value) => among(value) && tests.every((test) => test(value)),
   };
 }
 
@@ -273,19 +276,13 @@ function testOf(
   };
 }
 
-function matches(read: FactRead, { e, v }: ChangedFact): boolean {
-  if (read.entities?.includes(e) === false) return false;
-  if (read.values !== undefined && !includes(read.values, v)) return false;
-  return read.tests === undefined || read.tests.every((test) => test(v));
-}
-
 /** Whether a transaction that changed these facts, by attribute, can change the answer of a run that read `set`. */
 export function touches(
   set: ReadSet,
   changed: ReadonlyMap<string, readonly ChangedFact[]>,
 ): boolean {
   if (set.kind === "everything") return changed.size > 0;
-  return set.reads.some((read) =>
-    (changed.get(read.attr) ?? []).some((fact) => matches(read, fact)),
+  return set.reads.some(({ attr, node, value }) =>
+    (changed.get(attr) ?? []).some(({ e, v }) => node(e) && value(v)),
   );
 }
