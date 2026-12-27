@@ -146,7 +146,7 @@ export function placeOrbs(
   const inset = 1 - look.size;
   const near = sphere(
     pair.rising,
-    { x: -0.24 * inset, y: 0.63 * inset },
+    { x: inset * -0.24, y: inset * 0.63 },
     1,
     0.08,
     pair.rising.radius,
