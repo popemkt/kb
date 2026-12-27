@@ -25,7 +25,7 @@ import {
   type DomainError,
   type KbNode,
 } from "@kb/model";
-import { requireDirectBypass, withDirectHostGrant } from "./acting-family.ts";
+import { forHostBypass, withDirectHostGrant } from "./acting-family.ts";
 import { persistEffect } from "./session.ts";
 
 /** How many backups a machine keeps of a store whose `backups kept` is unset. */
@@ -170,39 +170,44 @@ export const storeRestoreEffect = Effect.fn("store.restore")(function* (input: {
   DomainError,
   KbCtx | KbStore | KbRoots
 > {
-  yield* requireDirectBypass("store.restore");
-  const ctx = yield* KbCtx;
-  const roots = yield* KbRoots;
-  const restored = (yield* roots.backups(ctx.root)).find((held) => held.id === input.backup);
-  if (restored === undefined)
-    return yield* domainError("not_found", `no backup ${input.backup} of ${ctx.root}`, {
-      backup: input.backup,
-    });
-  // Read before the backup of the state it replaces: that backup's retention
-  // may remove the oldest, which can be this one.
-  const nodes = yield* roots.useBackup(restored, Effect.succeed);
-  const replaced = (yield* storeBackupEffect()).backup;
-  if (replaced.fingerprint === null)
-    return yield* domainError(
-      "conflict",
-      "the safety backup has no state identity; restore refused",
-    );
-  const expected = replaced.fingerprint;
-  const tx = yield* roots.useBackup(replaced, (before) => {
-    const planned = diffTx(before, nodes);
-    return withDirectHostGrant(
-      "store.restore",
-      persistEffect(ctx, planned, {
-        systemWrites: "system",
-        expected,
-        putsBack: "state",
-      }),
-    ).pipe(Effect.as(planned));
-  });
-  return {
-    restored,
-    replaced,
-    upserts: tx.upserts.length,
-    deletes: tx.deletes.length,
-  };
+  return yield* withDirectHostGrant(
+    "store.restore",
+    Effect.gen(function* () {
+      const ctx = yield* KbCtx;
+      const roots = yield* KbRoots;
+      const restored = (yield* roots.backups(ctx.root)).find((held) => held.id === input.backup);
+      if (restored === undefined)
+        return yield* domainError("not_found", `no backup ${input.backup} of ${ctx.root}`, {
+          backup: input.backup,
+        });
+      // Read before the backup of the state it replaces: that backup's retention
+      // may remove the oldest, which can be this one.
+      const nodes = yield* roots.useBackup(restored, Effect.succeed);
+      const replaced = (yield* storeBackupEffect()).backup;
+      if (replaced.fingerprint === null)
+        return yield* domainError(
+          "conflict",
+          "the safety backup has no state identity; restore refused",
+        );
+      const expected = replaced.fingerprint;
+      const tx = yield* roots.useBackup(replaced, (before) => {
+        const planned = diffTx(before, nodes);
+        return persistEffect(
+          ctx,
+          planned,
+          forHostBypass("store.restore", {
+            systemWrites: "system",
+            expected,
+            putsBack: "state",
+          }),
+        ).pipe(Effect.as(planned));
+      });
+      return {
+        restored,
+        replaced,
+        upserts: tx.upserts.length,
+        deletes: tx.deletes.length,
+      };
+    }),
+  );
 });

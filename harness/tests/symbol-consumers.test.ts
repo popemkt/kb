@@ -2,7 +2,11 @@ import { readFileSync } from "node:fs";
 import { BASELINE_PATH, baselineAtRatchetBase, type BaselineLanes } from "../src/snapshot.ts";
 import { ratchetMismatches, ratchetRises } from "../src/ratchet.ts";
 import { afterAll, expect, test } from "bun:test";
-import { collectSingleFamily, symbolConsumers } from "../src/symbol-consumers.ts";
+import {
+  collectSingleFamily,
+  restrictedSymbolViolations,
+  symbolConsumers,
+} from "../src/symbol-consumers.ts";
 import {
   fixtureWorkspace,
   removeFixtureWorkspaces,
@@ -100,4 +104,39 @@ test("single-family lane matches production imports and cannot grow against its 
   const problems = ratchetMismatches(ledger["single-family"], current, "single-family");
   if (previous !== undefined) problems.push(...ratchetRises(previous, current, "single-family"));
   expect(problems, problems.join("\n")).toEqual([]);
+});
+
+test("host-only restricted symbols may be imported only by their allowed packages", () => {
+  const hostCore: FixturePackage = {
+    dir: "application/ops",
+    name: "@kb/ops",
+    scope: "shared",
+    files: {
+      "src/index.ts": 'export { secretHook } from "./hook.ts";',
+      "src/hook.ts": "export const secretHook = () => {};",
+    },
+  };
+  const runtimePkg: FixturePackage = {
+    dir: "app/runtime",
+    name: "@kb/runtime",
+    scope: "backend",
+    files: {
+      "src/index.ts": 'import { secretHook } from "@kb/ops"; export const ok = secretHook;',
+    },
+  };
+  const otherPkg: FixturePackage = {
+    dir: "app/other",
+    name: "@kb/other",
+    scope: "backend",
+    files: {
+      "src/index.ts": 'import { secretHook } from "@kb/ops"; export const bad = secretHook;',
+    },
+  };
+  const root = fixtureWorkspace([hostCore, runtimePkg, otherPkg]);
+  expect(restrictedSymbolViolations(root, { "@kb/ops": { secretHook: ["@kb/runtime"] } })).toEqual([
+    "app/other/src/index.ts (@kb/other) imports host-only @kb/ops:secretHook (allowed: @kb/runtime)",
+  ]);
+
+  const live = restrictedSymbolViolations();
+  expect(live, live.join("\n")).toEqual([]);
 });

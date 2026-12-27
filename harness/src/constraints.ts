@@ -726,6 +726,20 @@ export const OFF_GRAPH = {
   fileWriteLayers: ["domain", "application", "kit", "extension"],
 } as const;
 
+/**
+ * Host-only exports of a package that only the named workspace packages may
+ * import. Enforced over `symbolConsumers` (named, aliased, namespace, and
+ * dynamic imports) in `harness/tests/symbol-consumers.test.ts`.
+ */
+export const RESTRICTED_SYMBOLS: Readonly<
+  Record<string, Readonly<Record<string, readonly string[]>>>
+> = {
+  "@kb/operations": {
+    reconcileSeedEffect: ["@kb/runtime"],
+    installAsyncFrameCarrier: ["@kb/runtime"],
+  },
+};
+
 /** Cohesion calibration: ignore small satellite groups, never special-case a file. */
 export const COHESION_MIN_LINES = 400;
 export const COHESION_MIN_IMPORTERS = 2;

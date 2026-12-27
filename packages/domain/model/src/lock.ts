@@ -378,10 +378,14 @@ function rootOrderMoved(
  * - without a `StoredGraph`, any rank change is conservatively refused;
  * - reparenting or dropping a rank to unranked is always refused;
  * - under a parent, a rank consistent with `parent.children` is a benign
- *   order-preserving repair and allowed (parent array order is checked by
- *   `childPlacementRefusal`);
+ *   order-preserving repair and allowed; `childPlacementRefusal` keeps the
+ *   membership and relative order of locked children among each other, while
+ *   unlocked siblings may move past a locked child unless the parent's
+ *   `children` aspect is protected;
  * - at the root level, visible order is `compareRootOrder`: any change in the
- *   surviving siblings standing before this node is a move and refused.
+ *   surviving siblings standing before this node when its rank is rewritten
+ *   is a move and refused (moving an unlocked root past a locked root without
+ *   rewriting the locked root's rank stays allowed).
  */
 function orderMovedAgainstSiblings(before: KbNode, next: KbNode, delta: GraphDelta): boolean {
   const stored = delta.stored;

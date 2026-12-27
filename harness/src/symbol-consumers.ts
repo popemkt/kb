@@ -1,7 +1,7 @@
 /** Production module imports joined to the declarations their public names expose. */
 import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { isPackageTestFile, SINGLE_FAMILY_LAYERS } from "./constraints.ts";
+import { isPackageTestFile, RESTRICTED_SYMBOLS, SINGLE_FAMILY_LAYERS } from "./constraints.ts";
 import { importsOf, parseModule, sourceFilesUnder } from "./import-graph.ts";
 import { PACKAGES_ROOT, packageAxes, workspacePackages } from "./workspace.ts";
 
@@ -163,4 +163,30 @@ export function collectSingleFamily(packagesRoot: string = PACKAGES_ROOT): Recor
     if (families.size === 1 && !families.has(undefined)) findings[file] = 1;
   }
   return findings;
+}
+
+/**
+ * Production imports of {@link RESTRICTED_SYMBOLS} from any package other than
+ * the symbol's owner or its declared allowed consumers.
+ */
+export function restrictedSymbolViolations(
+  packagesRoot: string = PACKAGES_ROOT,
+  rules: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = RESTRICTED_SYMBOLS,
+): string[] {
+  const packages = workspacePackages(packagesRoot);
+  const ownerOf = (file: string) => packages.find((pkg) => file.startsWith(`${pkg.dir}/`))?.name;
+  const violations: string[] = [];
+  for (const symbol of symbolConsumers(packagesRoot)) {
+    const allowed = rules[symbol.owner]?.[symbol.name];
+    if (allowed === undefined) continue;
+    for (const importer of [...symbol.importers].toSorted()) {
+      const importerPkg = ownerOf(importer);
+      if (importerPkg === symbol.owner) continue;
+      if (importerPkg !== undefined && allowed.includes(importerPkg)) continue;
+      violations.push(
+        `${importer} (${importerPkg ?? "unknown"}) imports host-only ${symbol.owner}:${symbol.name} (allowed: ${allowed.join(", ")})`,
+      );
+    }
+  }
+  return violations;
 }

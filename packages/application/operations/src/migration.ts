@@ -47,7 +47,7 @@ import {
   type NodeId,
 } from "@kb/model";
 import { trustDigest } from "@kb/sandbox";
-import { requireDirectBypass, withMigrationFamily } from "./acting-family.ts";
+import { withDirectHostGrant, withMigrationFamily } from "./acting-family.ts";
 import { persistPlannedEffect, reloadEffect } from "./session.ts";
 import { currentBackup, storeRestoreEffect } from "./store-backup.ts";
 
@@ -826,32 +826,41 @@ export const migrationRollbackEffect = Effect.fn("migration.rollback")(function*
   DomainError,
   KbCtx | KbStore | KbRoots | FamilyKernels
 > {
-  yield* requireDirectBypass("store.restore");
-  const id = input.migration;
-  const migration = yield* migrationOf(id);
-  const ctx = yield* KbCtx;
-  yield* reloadEffect(ctx);
-  const held = yield* recordIn(ctx.nodes, id, ["applied", "verified", "failed"], "be rolled back");
-  const undone = yield* editsSince(id, migration, held, ctx.nodes);
-  // GAP [[01M74SGAXQNMA8CME3GEG09EVF]] the whole store goes back, edits made during the trial with it.
-  const restored = yield* storeRestoreEffect({ backup: held.backup });
-  const now = yield* currentIso;
-  const record = { ...held, state: "rolled-back" } as const;
-  yield* persistPlannedEffect(
-    ctx,
-    (stored) =>
-      Effect.succeed({
-        upserts: recordWrite([...stored.values()], id, migration.title, record, now),
-        deletes: [],
-      }),
-    { systemWrites: "system" },
+  return yield* withDirectHostGrant(
+    "store.restore",
+    Effect.gen(function* () {
+      const id = input.migration;
+      const migration = yield* migrationOf(id);
+      const ctx = yield* KbCtx;
+      yield* reloadEffect(ctx);
+      const held = yield* recordIn(
+        ctx.nodes,
+        id,
+        ["applied", "verified", "failed"],
+        "be rolled back",
+      );
+      const undone = yield* editsSince(id, migration, held, ctx.nodes);
+      // GAP [[01M74SGAXQNMA8CME3GEG09EVF]] the whole store goes back, edits made during the trial with it.
+      const restored = yield* storeRestoreEffect({ backup: held.backup });
+      const now = yield* currentIso;
+      const record = { ...held, state: "rolled-back" } as const;
+      yield* persistPlannedEffect(
+        ctx,
+        (stored) =>
+          Effect.succeed({
+            upserts: recordWrite([...stored.values()], id, migration.title, record, now),
+            deletes: [],
+          }),
+        { systemWrites: "system" },
+      );
+      return {
+        migration: id,
+        state: record.state,
+        digest: record.digest,
+        backup: record.backup,
+        replaced: restored.replaced.id,
+        undone,
+      };
+    }),
   );
-  return {
-    migration: id,
-    state: record.state,
-    digest: record.digest,
-    backup: record.backup,
-    replaced: restored.replaced.id,
-    undone,
-  };
 });

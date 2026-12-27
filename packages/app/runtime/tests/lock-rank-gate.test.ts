@@ -224,5 +224,105 @@ for (const backend of STORE_BACKENDS) {
       expect(l2.order).toBeDefined();
       expect((l1.order ?? "") < (l2.order ?? "")).toBe(true);
     });
+
+    test("moving an unlocked row past one locked row is allowed at root and under a parent, while writing the locked node's place or protecting parent children is refused", async () => {
+      const ctx = await openBackend(backend);
+      const childrenLockId = lockNodeId("kitty", "parentchildren");
+      const childrenLock = makeNode(childrenLockId, "Kitty children lock", {
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
+        [SYSTEM_IDS.lockHolderField]: [{ t: "ref", v: extensionNodeId("kitty") }],
+        [SYSTEM_IDS.lockKeepsField]: [{ t: "ref", v: SYSTEM_IDS.lockKeepsChildren }],
+      });
+      const lockedRoot = makeNode(
+        "r.locked",
+        "Locked root",
+        { [SYSTEM_IDS.locksField]: [{ t: "ref", v: LOCK_ID }] },
+        [],
+        "b",
+      );
+      const unlockedRoot = makeNode("r.unlocked", "Unlocked root", {}, [], "c");
+      const lockedChild = makeNode(
+        "c.locked",
+        "Locked child",
+        { [SYSTEM_IDS.locksField]: [{ t: "ref", v: LOCK_ID }] },
+        [],
+        "b",
+      );
+      const unlockedChild = makeNode("c.unlocked", "Unlocked child", {}, [], "c");
+      const openParent = makeNode("p.open", "Open parent", {}, [lockedChild.id, unlockedChild.id]);
+      const lockedChild2 = makeNode(
+        "c.locked2",
+        "Locked child 2",
+        { [SYSTEM_IDS.locksField]: [{ t: "ref", v: LOCK_ID }] },
+        [],
+        "b",
+      );
+      const unlockedChild2 = makeNode("c.unlocked2", "Unlocked child 2", {}, [], "c");
+      const lockedParent = makeNode(
+        "p.locked",
+        "Children-locked parent",
+        { [SYSTEM_IDS.locksField]: [{ t: "ref", v: childrenLockId }] },
+        [lockedChild2.id, unlockedChild2.id],
+      );
+      await Effect.runPromise(
+        ctx.store.commitEffect(
+          {
+            upserts: lockFixture([
+              childrenLock,
+              lockedRoot,
+              unlockedRoot,
+              lockedChild,
+              unlockedChild,
+              openParent,
+              lockedChild2,
+              unlockedChild2,
+              lockedParent,
+            ]),
+            deletes: [],
+          },
+          { at: CONTRACT_AT },
+        ),
+      );
+
+      const attempt = (upserts: KbNode[]) =>
+        Effect.runPromise(
+          persistEffect(ctx, { upserts, deletes: [] }).pipe(
+            Effect.provideService(KbStore, ctx.store),
+            Effect.match({
+              onFailure: (err) => ({ ok: false as const, code: err.code, details: err.details }),
+              onSuccess: () => ({ ok: true as const }),
+            }),
+          ),
+        );
+
+      // 1. At root: moving an unlocked sibling past a locked root is allowed.
+      expect(await attempt([{ ...unlockedRoot, order: "a" }])).toEqual({ ok: true });
+      // Writing the locked root's own place is refused.
+      expect(await attempt([{ ...lockedRoot, order: "z" }])).toMatchObject({
+        ok: false,
+        code: "forbidden",
+        details: expect.objectContaining({ rule: "kept", id: lockedRoot.id, part: "place" }),
+      });
+
+      // 2. Under an unlocked parent: moving an unlocked child past a locked child is allowed.
+      expect(
+        await attempt([
+          { ...openParent, children: [unlockedChild.id, lockedChild.id] },
+          { ...unlockedChild, order: "a" },
+        ]),
+      ).toEqual({ ok: true });
+
+      // 3. Under a children-locked parent: moving an unlocked child past a locked child is refused.
+      expect(
+        await attempt([
+          { ...lockedParent, children: [unlockedChild2.id, lockedChild2.id] },
+          { ...unlockedChild2, order: "a" },
+        ]),
+      ).toMatchObject({
+        ok: false,
+        code: "forbidden",
+        details: expect.objectContaining({ rule: "kept", id: lockedParent.id, part: "children" }),
+      });
+    });
   });
 }

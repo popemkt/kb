@@ -934,35 +934,59 @@ type PropValue =
     so dotted extension names resolve identically everywhere) and `within`
     (the enclosing `ActionFrame[]`, outermost first) for observation by
     guards (`GuardCall` and `CommitCall`), never for lock authority. Lock
-    authority is stamped privately by the host in `acting-family.ts` inside
-    `@kb/operations` (never exported to extensions or the SDK), validated
-    against a private live-token `WeakMap` and the executing fiber, and
-    revoked on exit so nothing in a request, a public context reference, or
-    extension code can set, copy, replay, or outlive it. It exists only
-    while a family's write action runs: a nested core write call keeps it;
-    entering another extension's action replaces it (suspending the outer
-    token); read actions, guards, interceptors, reactions, and scripts run
-    with none. `migration.apply` runs stamped as its owning family through
-    the single commit gate (with no duplicate lock check in migration
-    planning). Every other caller (page replica, CLI, MCP, agent, HTTP,
-    another extension, script, guard, interceptor, reaction, or a direct
-    `node.batch` with a forged `via`) is refused with a `WriteRefusal`
-    (`rule: "kept"`): `"<id>: kept by <by> — change it in <by>"` for
-    CLI/agents, `"Kept by <by> — change it in <by>."` for a person.
+    authority, positive caller provenance (`direct`, `host`, `extension`,
+    `automated`), and operation-specific host bypass grants live in one
+    private execution frame (`acting-family.ts` inside `@kb/operations`,
+    never exported to extensions or the SDK): each host-managed scope mints
+    an opaque frozen token stored in a module-private `WeakMap` and bound
+    to a private `Context.Reference`, and revokes it on exit. Structured
+    children (`forkChild`, `forkScoped`, concurrent `Effect.all`) inherit
+    the live frame automatically; legacy Promise handlers (`handler(ctx,
+    input)`) bridge the same live token across `await` through an
+    `AsyncLocalStorage` carrier installed once by `@kb/runtime`
+    (`installAsyncFrameCarrier` and `reconcileSeedEffect` are host-only
+    hooks restricted to `@kb/runtime` by `RESTRICTED_SYMBOLS` in
+    `harness/src/constraints.ts`). Detached fibers, unawaited promises, and
+    captured `Context` values lose authority immediately when the action
+    exits; an action that hands its live context to other code while running
+    lends its rights for as long as it runs, like calling that code itself,
+    and no one can claim them without being handed them. Missing or revoked
+    provenance is treated as neither a person nor the host and grants
+    nothing. A nested core write call keeps the enclosing family (without
+    forwarding any host bypass grant); entering another extension's action
+    opens a fresh frame for that family without mutating outer frames, so
+    concurrent sibling branches keep the outer authority; read actions,
+    guards, interceptors, reactions, and scripts open fresh frames with no
+    holder authority and no bypass grant. `migration.apply` runs stamped as
+    its owning family through the single commit gate (with no duplicate lock
+    check in migration planning). This guarantee holds for everything that
+    goes through kb's API; code the owner trusted into the process is the
+    existing trust boundary (Extensions → Approved means owner code), not
+    something locks defend against. Every other caller (page replica, CLI,
+    MCP, agent, HTTP, another extension, script, guard, interceptor,
+    reaction, or a direct `node.batch` with a forged `via`) is refused with
+    a `WriteRefusal` (`rule: "kept"`): `"<id>: kept by <by> — change it in
+    <by>"` for CLI/agents, `"Kept by <by> — change it in <by>."` for a
+    person.
   - **One commit gate, named exceptions, force, switched-off holder, lock
     controls, merge driver, undo, edit action, and rank.** `persistAttempt`
     runs `lockControlRefusal` and `lockTxRefusal` on every write whatever
-    `systemWrites` says (`checked`, `forced`, or `system`), so `--force`
-    does **not** bypass a lock and refusals never suggest it. The only lock
-    exceptions are one short, named, host-only list, unreachable from an
-    extension, script, or reaction: at the commit gate, `store.restore`
-    (whole-store restore from a verified backup, used by `store.restore` and
+    `systemWrites` says (`checked`, `forced`, or `system`), against the
+    finalized delta including seed choices and store rank repairs (enforced
+    again inside `EffectStore.commitEffect` under each store's write
+    exclusion), so `--force` does **not** bypass a lock and refusals never
+    suggest it. The only lock exceptions are one short, named, host-only
+    list, each authorized by an operation-specific grant in the private
+    execution frame and unreachable from an extension, script, reaction, or
+    listener: at the commit gate, `store.restore` (replacing an existing
+    store from a verified backup, used by `store.restore` and
     `migration.rollback`), `seed.reconcile` (session-open seed
     reconciliation and value-shape migrations in `reconcileSessionSchema`),
     and `views.migrate` (one-time migration of legacy view shapes); outside
-    the commit gate, `copyStore` (copying a store image into an empty store
-    for backups and backend moves) and `kb merge-jsonl` (the offline
-    three-way git merge driver). Switching the holding extension off
+    the commit gate, `kb merge-jsonl` (the offline three-way git merge
+    driver). `store.backup` (and `copyStore` / `migrateStore`) is an
+    ordinary operation that copies a store image into an empty target and
+    never replaces an existing store. Switching the holding extension off
     (`sys.f.extension.enabled = false` on its node) releases all of its
     locks across every surface so the owner can always reach their data by a
     deliberate, visible step (and switching it back on re-engages them).

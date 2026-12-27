@@ -14,6 +14,7 @@ import { describe, expect, test } from "bun:test";
 import { Context, Deferred, Effect, Fiber } from "effect";
 import {
   CurrentCall,
+  CurrentInterception,
   KbStore,
   type ActionInvocation,
   type KbContext,
@@ -30,11 +31,18 @@ import {
 } from "@kb/model";
 import { GraphIndex } from "@kb/query";
 import {
+  interceptionOf,
   invokeReceiptWith,
   noteStoreSynced,
   persistEffect,
   type RegisteredAction,
 } from "../src/index.ts";
+import {
+  forHostBypass,
+  inspectFrame,
+  withDirectHostGrant,
+  withSeedReconcileGrant,
+} from "../src/acting-family.ts";
 
 const AT = "2026-12-27T00:00:00.000Z";
 const KITTY_LOCK = lockNodeId("kitty", "expense");
@@ -542,5 +550,236 @@ describe("host-stamped acting-family authority", () => {
     expect(switchCode).toMatch(/^forbidden:/);
     expect(deleteLockCode).toMatch(/^forbidden:/);
     expect(ctx.index.getNode(KITTY_LOCK)).toBeDefined();
+  });
+
+  test("a made-up frame token is refused for locks, lock controls, and host bypasses", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const ForgedFrame = Context.Reference<unknown>("kb/internal/ExecutionFrame", {
+      defaultValue: () => null,
+    });
+    const fakeToken = Object.freeze({
+      holder: "kitty",
+      insideExtension: false,
+      provenance: "direct",
+      grant: "store.restore",
+      alive: true,
+    });
+    const editCode = await Effect.runPromise(
+      tryEdit(ctx, KITTY_NODE, "Forged token edit").pipe(
+        Effect.provideService(KbStore, ctx.store),
+        Effect.provideService(ForgedFrame, fakeToken),
+      ),
+    );
+    const bypassCode = await Effect.runPromise(
+      persistEffect(
+        ctx,
+        {
+          upserts: [
+            { ...present(ctx.index.getNode(KITTY_NODE), "kitty"), text: "Forged restore bypass" },
+          ],
+          deletes: [],
+        },
+        forHostBypass("store.restore", { systemWrites: "system" }),
+      ).pipe(
+        Effect.provideService(KbStore, ctx.store),
+        Effect.provideService(ForgedFrame, fakeToken),
+        Effect.match({ onFailure: (e) => e.code, onSuccess: () => "succeeded" }),
+      ),
+    );
+    expect(editCode).toBe("forbidden");
+    expect(bypassCode).toBe("forbidden");
+    expect(ctx.index.getNode(KITTY_NODE)?.text).toBe("Kitty original");
+  });
+
+  test("guards, interceptors, and rival extensions never see the outer family's frame by themselves", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const observed: Record<string, string | null> = {};
+    const actions = new Map<string, RegisteredAction<KbStore>>();
+    actions.set(
+      "ext.kitty.outer",
+      writeAction("ext.kitty.outer", "ext:kitty", () =>
+        Effect.gen(function* () {
+          const inner = yield* invokeReceiptWith(actions, ctx, callOf("ext.rival.peek"));
+          expect(inner.status).toBe("succeeded");
+          return { ok: true };
+        }),
+      ),
+    );
+    actions.set(
+      "ext.rival.peek",
+      writeAction("ext.rival.peek", "ext:rival", () =>
+        Effect.gen(function* () {
+          const frame = yield* inspectFrame;
+          observed.rivalHolder = frame.kind === "live" ? frame.state.holder : frame.kind;
+          observed.rivalEdit = yield* tryEdit(ctx, KITTY_NODE, "Rival peek");
+          return { ok: true };
+        }),
+      ),
+    );
+    const interception = interceptionOf({
+      guards: [
+        {
+          owner: "probe",
+          id: "g1",
+          value: {
+            match: "ext.kitty.outer",
+            before: () =>
+              Effect.gen(function* () {
+                const frame = yield* inspectFrame;
+                observed.guardHolder = frame.kind === "live" ? frame.state.holder : frame.kind;
+                observed.guardEdit = yield* tryEdit(ctx, KITTY_NODE, "Guard edit").pipe(
+                  Effect.provideService(KbStore, ctx.store),
+                );
+                return { decision: "allow" as const };
+              }),
+          },
+        },
+      ],
+      interceptors: [
+        {
+          owner: "probe",
+          id: "i1",
+          value: {
+            match: "ext.kitty.outer",
+            input: (call) =>
+              Effect.gen(function* () {
+                const frame = yield* inspectFrame;
+                observed.interceptorHolder =
+                  frame.kind === "live" ? frame.state.holder : frame.kind;
+                observed.interceptorEdit = yield* tryEdit(ctx, KITTY_NODE, "Interceptor edit").pipe(
+                  Effect.provideService(KbStore, ctx.store),
+                );
+                return call.invocation.input;
+              }),
+          },
+        },
+      ],
+    });
+    const receipt = await Effect.runPromise(
+      invokeReceiptWith(actions, ctx, callOf("ext.kitty.outer")).pipe(
+        Effect.provideService(CurrentInterception, interception),
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    expect(receipt.status).toBe("succeeded");
+    expect(observed).toEqual({
+      guardHolder: null,
+      guardEdit: "forbidden",
+      interceptorHolder: null,
+      interceptorEdit: "forbidden",
+      rivalHolder: "rival",
+      rivalEdit: "forbidden",
+    });
+    expect(ctx.index.getNode(KITTY_NODE)?.text).toBe("Kitty original");
+  });
+
+  test("a seed.reconcile grant does not authorize store.restore, views.migrate, or normal persistEffect", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const edited = { ...present(ctx.index.getNode(KITTY_NODE), "kitty"), text: "Cross-op bypass" };
+    const tx: StoreTx = { upserts: [edited], deletes: [] };
+
+    const results = await Effect.runPromise(
+      withSeedReconcileGrant(
+        Effect.gen(function* () {
+          const restore = yield* persistEffect(
+            ctx,
+            tx,
+            forHostBypass("store.restore", { systemWrites: "system" }),
+          ).pipe(Effect.match({ onFailure: (e) => e.code, onSuccess: () => "succeeded" }));
+          const views = yield* persistEffect(
+            ctx,
+            tx,
+            forHostBypass("views.migrate", { systemWrites: "system" }),
+          ).pipe(Effect.match({ onFailure: (e) => e.code, onSuccess: () => "succeeded" }));
+          const normal = yield* persistEffect(ctx, tx, { systemWrites: "system" }).pipe(
+            Effect.match({ onFailure: (e) => e.code, onSuccess: () => "succeeded" }),
+          );
+          const directRestore = yield* withDirectHostGrant(
+            "store.restore",
+            Effect.succeed("succeeded"),
+          ).pipe(Effect.match({ onFailure: (e) => e.code, onSuccess: () => "succeeded" }));
+          return { restore, views, normal, directRestore };
+        }),
+      ).pipe(Effect.provideService(KbStore, ctx.store)),
+    );
+    expect(results).toEqual({
+      restore: "forbidden",
+      views: "forbidden",
+      normal: "forbidden",
+      directRestore: "forbidden",
+    });
+    expect(ctx.index.getNode(KITTY_NODE)?.text).toBe("Kitty original");
+  });
+
+  test("a commit guard running during store.restore holds no host grant and cannot bypass locks", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const target = present(ctx.index.getNode(KITTY_NODE), "kitty");
+    const observed: { grant: string | null; guardBypass: string; guardEdit: string } = {
+      grant: "unset",
+      guardBypass: "unset",
+      guardEdit: "unset",
+    };
+
+    const actions = new Map<string, RegisteredAction<KbStore>>([
+      [
+        "store.restore.probe",
+        writeAction("store.restore.probe", "core", () =>
+          withDirectHostGrant(
+            "store.restore",
+            persistEffect(
+              ctx,
+              { upserts: [{ ...target, text: "Restored" }], deletes: [] },
+              forHostBypass("store.restore", { systemWrites: "system" }),
+            ),
+          ),
+        ),
+      ],
+    ]);
+
+    const interception = interceptionOf({
+      guards: [
+        {
+          owner: "probe",
+          id: "commit-guard",
+          value: {
+            match: "store.restore.probe",
+            commit: () =>
+              Effect.gen(function* () {
+                const frame = yield* inspectFrame;
+                observed.grant = frame.kind === "live" ? frame.state.grant : frame.kind;
+                observed.guardBypass = yield* persistEffect(
+                  ctx,
+                  { upserts: [{ ...target, text: "Guard stole grant" }], deletes: [] },
+                  forHostBypass("store.restore", { systemWrites: "system" }),
+                ).pipe(
+                  Effect.provideService(KbStore, ctx.store),
+                  Effect.match({ onFailure: (e) => e.code, onSuccess: () => "succeeded" }),
+                );
+                observed.guardEdit = yield* tryEdit(ctx, RIVAL_NODE, "Guard rival edit").pipe(
+                  Effect.provideService(KbStore, ctx.store),
+                );
+                return { decision: "allow" as const };
+              }),
+          },
+        },
+      ],
+    });
+
+    const receipt = await Effect.runPromise(
+      invokeReceiptWith(actions, ctx, {
+        ...callOf("store.restore.probe"),
+        actor: "human",
+      }).pipe(
+        Effect.provideService(CurrentInterception, interception),
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    expect(receipt.status).toBe("succeeded");
+    expect(observed).toEqual({
+      grant: null,
+      guardBypass: "forbidden",
+      guardEdit: "forbidden",
+    });
+    expect(ctx.index.getNode(RIVAL_NODE)?.text).toBe("Rival original");
   });
 });

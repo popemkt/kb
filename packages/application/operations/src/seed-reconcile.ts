@@ -18,7 +18,7 @@ import {
   type StoreTx,
 } from "@kb/model";
 import { CurrentCall, KbStore, TxOrigin, type KbContext } from "@kb/contracts";
-import { withSeedReconcileGrant } from "./acting-family.ts";
+import { forHostBypass, withSeedReconcileGrant } from "./acting-family.ts";
 import { persistPlannedEffect } from "./session.ts";
 
 function seedReconcileTx(nodes: readonly KbNode[], seed: FoldedSeed): StoreTx | null {
@@ -38,7 +38,7 @@ export const reconcileSeedEffect = Effect.fn("kb.reconcileSeed")(function* (
     persistPlannedEffect(
       ctx,
       (stored) => Effect.succeed(seedReconcileTx([...stored.values()], seed)),
-      { systemWrites: "system" },
+      forHostBypass("seed.reconcile", { systemWrites: "system" }),
     ).pipe(
       Effect.provideService(KbStore, ctx.store),
       Effect.provideService(CurrentCall, null),

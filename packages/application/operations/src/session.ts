@@ -33,7 +33,12 @@ import {
   type StoreFingerprint,
   type TxRecord,
 } from "@kb/contracts";
-import { hasLiveHostGrant, inspectFrame, withoutAuthority } from "./acting-family.ts";
+import {
+  expectedBypassOf,
+  forHostBypass,
+  inspectFrame,
+  withoutAuthority,
+} from "./acting-family.ts";
 import { CurrentCommitFrame, isRepeat } from "./commit-frame.ts";
 import { guardCommit, refusalOf } from "./interception.ts";
 import { scriptWriteRefusal } from "@kb/sandbox";
@@ -267,9 +272,12 @@ function graphRefusal(
 const makeCommitValidator = Effect.fnUntraced(function* (
   ctx: KbContext<NodeIndex>,
   call: RunningCall | null,
+  options: PersistOptions,
 ): Effect.fn.Return<(applied: StoreTx, base: StoredGraph) => DomainError | null> {
-  const granted = yield* hasLiveHostGrant;
   const frame = yield* inspectFrame;
+  const expectedGrant = expectedBypassOf(options);
+  const granted =
+    expectedGrant !== null && frame.kind === "live" && frame.state.grant === expectedGrant;
   const acting = frame.kind === "live" ? frame.state.holder : null;
   const directOrHost =
     frame.kind === "live" &&
@@ -351,7 +359,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
         );
   const write = choices.length === 0 ? tx : { ...tx, upserts: [...tx.upserts, ...choices] };
   const finalized = rankTx(ctx.index.stored, write);
-  const validate = yield* makeCommitValidator(ctx, call);
+  const validate = yield* makeCommitValidator(ctx, call, options);
   const gated = validate(finalized, ctx.index.stored);
   if (gated !== null) return yield* gated;
   if (call !== null) {
@@ -439,6 +447,7 @@ export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
   plan: (stored: StoredGraph) => Effect.Effect<W | null, E, R>,
   options: PersistOptions = {},
 ): Effect.fn.Return<W | null, DomainError | E, KbStore | R> {
+  const expectedGrant = expectedBypassOf(options);
   return yield* retryCommit(
     Effect.gen(function* () {
       yield* reloadEffect(ctx);
@@ -462,13 +471,18 @@ export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
         return yield* domainError("conflict", message, where);
       }
       const putsBack = write.putBack ?? options.putsBack;
+      const nextOptions: PersistOptions = {
+        ...options,
+        expected,
+        ...(putsBack === undefined ? {} : { putsBack }),
+      };
       return yield* Effect.result(
         Effect.as(
-          persistAttempt(ctx, tx, {
-            ...options,
-            expected,
-            ...(putsBack === undefined ? {} : { putsBack }),
-          }),
+          persistAttempt(
+            ctx,
+            tx,
+            expectedGrant === null ? nextOptions : forHostBypass(expectedGrant, nextOptions),
+          ),
           write,
         ),
       );
