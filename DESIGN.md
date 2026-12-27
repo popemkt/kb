@@ -1203,8 +1203,9 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
      compares with `:node/id` (in a pattern, a lookup ref, or a predicate
      that compares for equality) and at each field it reads
      (`:f/<field id>`). A [view's filter](#view-nodes) points at its field,
-     and at the value it asks for when that has the form of an id. Both are
-     parsed, never searched: a query's other strings, a query that does not
+     and at the value it asks for when that can only be an id: a ULID or a
+     `sys.` id, not a label that is also one (`pinned`). Both are parsed,
+     never searched: a query's other strings, a query that does not
      parse and a filter for words point at nothing. A node kb ships is no
      exception: `sys.f.type` lists the queries that read a node's tags,
      which are what a change to it would reach. A saved query file is a

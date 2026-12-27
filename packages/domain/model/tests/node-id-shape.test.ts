@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
-import { freshId, isNodeIdShaped, SYSTEM_IDS } from "../src/index.ts";
+import { freshId, isNodeIdShaped, isPlainlyNodeId, SYSTEM_IDS } from "../src/index.ts";
 
 describe("a node id's shape", () => {
   test("is every id kb mints, and every reserved one", () => {
@@ -18,5 +18,11 @@ describe("a node id's shape", () => {
     expect(isNodeIdShaped(`see [[${Effect.runSync(freshId)}]]`)).toBe(false);
     expect(isNodeIdShaped("01jbz8y3k4m5n6p7q8r9s0t1v2")).toBe(false);
     expect(isNodeIdShaped("")).toBe(false);
+  });
+
+  test("a reserved id that is a word too is not plainly one", () => {
+    expect(isPlainlyNodeId(Effect.runSync(freshId))).toBe(true);
+    const words = Object.values(SYSTEM_IDS).filter((id) => !isPlainlyNodeId(id));
+    expect(words.toSorted()).toEqual([SYSTEM_IDS.pinnedRoot, SYSTEM_IDS.viewsList]);
   });
 });

@@ -45,6 +45,9 @@ describe("what a view's filter points at", () => {
 
   test("words name no node: a label is how an option reads, and a text filter searches", () => {
     expect(refs('{:field f.status :eq "doing"}')).toEqual(["f.status"]);
+    // The Pinned and Views lists' ids are words, and so are labels here.
+    expect(refs('{:field f.status :eq "pinned"}')).toEqual(["f.status"]);
+    expect(refs("{:field f.status :eq views}")).toEqual(["f.status"]);
     expect(refs(`{:text "${OPTION}"}`)).toEqual([]);
   });
 
