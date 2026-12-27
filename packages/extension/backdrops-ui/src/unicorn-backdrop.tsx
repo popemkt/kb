@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { logWarn, useReducedMotion } from "@kb/ui-sdk";
 import { stirPage, watchPlayback, type BackdropProps } from "@kb/appearance-kit";
+import { drawnInSoftware } from "@kb/scene";
 import { TintBackdrop } from "./tint-backdrop";
 import { createUnicornScene, followPointer, playScene, type UnicornScene } from "./unicorn-scene";
 
@@ -33,7 +34,9 @@ function UnicornBackdrop({ opacity, pointer }: Pick<BackdropProps, "opacity" | "
       followPointer(shown, pointer);
       frame = requestAnimationFrame(() => follow(shown));
     };
-    const watch = watchPlayback(element, play, reducedMotion);
+    // Who draws the scene is known once the runtime has given it a context.
+    let software = false;
+    const watch = watchPlayback(element, play, reducedMotion, () => software);
     void createUnicornScene(element, controller.signal)
       .then((ready) => {
         if (disposed) {
@@ -41,6 +44,8 @@ function UnicornBackdrop({ opacity, pointer }: Pick<BackdropProps, "opacity" | "
           return;
         }
         scene = ready;
+        const { gl } = ready.curtain;
+        software = gl !== null && drawnInSoftware(gl);
         stirPage();
         play(watch.playing());
         element.dataset.sceneState = "ready";

@@ -30,6 +30,8 @@
  *   visible, motion is not reduced, and its frame reports that something
  *   still moves; otherwise a change draws one frame. Under reduced motion
  *   every frame steps by 0: a still composition, never a half-animation (M7).
+ *   A view may stand still for more than that being asked for (`still`), as
+ *   a backdrop does that the processor draws for want of a graphics card.
  * - Reveal (P2): shaders are compiled before the first frame is shown, and
  *   the canvas fades in over the ground rather than popping.
  *
@@ -82,7 +84,13 @@ import {
 } from "three/tsl";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { ao as gtao } from "three/addons/tsl/display/GTAONode.js";
-import { BLOOM_THRESHOLD, type SceneBackend, type SceneHandle, type ScenePalette } from "@kb/scene";
+import {
+  BLOOM_THRESHOLD,
+  drawnInSoftware,
+  type SceneBackend,
+  type SceneHandle,
+  type ScenePalette,
+} from "@kb/scene";
 import { backdropNode, type BackdropOptions } from "./backdrop";
 import { disposeGraph } from "./dispose";
 import { depthOfField, type StageFocus } from "./focus";
@@ -134,6 +142,14 @@ export interface StageOptions {
   readonly timing: Timing;
   /** Whether motion is reduced when the stage is built (it can change later). */
   readonly reducedMotion: boolean;
+  /**
+   * Whether the view stands still, as it does under reduced motion, from
+   * whether that is asked for and whether the processor draws the view for
+   * want of a graphics card (`software`). By default only when asked: a
+   * person opened the view to see it move. A backdrop hands over the rule of
+   * every backdrop.
+   */
+  readonly still?: (reducedMotion: boolean, software: boolean) => boolean;
   readonly bloom: { readonly strength: number; readonly radius: number };
   /** Build the ambient-occlusion pass (a study that shows contact shadows). */
   readonly ao?: boolean;
@@ -196,7 +212,7 @@ export interface StageLens {
 type StageFrame = (dt: number, elapsed: number) => boolean;
 
 /** Before a view is built, a frame has nothing to move. */
-const still: StageFrame = () => false;
+const atRest: StageFrame = () => false;
 
 /** What the options decide, once, when the stage is built. */
 interface StageBuild {
@@ -482,15 +498,23 @@ async function mountRenderer(
   return renderer;
 }
 
-/** What a renderer draws on: its device on WebGPU. */
+/** What a renderer draws on: its device on WebGPU (an older browser's says nothing of its adapter), else its context. */
 interface DrawnOn {
-  readonly device?: Partial<Pick<GPUDevice, "queue">>;
+  readonly device?: Partial<Pick<GPUDevice, "queue" | "adapterInfo">>;
+  readonly gl?: WebGL2RenderingContext;
 }
 
 /** What `renderer` draws on, which three keeps on its backend and types nowhere. */
 function drawnOn(renderer: WebGPURenderer): DrawnOn {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- three r186's own types leave out what its backends hold
   return renderer.backend as unknown as DrawnOn;
+}
+
+/** Whether the processor draws `renderer`'s frames, by what it already draws on: no context is made to ask. */
+function inSoftware(renderer: WebGPURenderer): boolean {
+  const { device, gl } = drawnOn(renderer);
+  if (gl !== undefined) return drawnInSoftware(gl);
+  return device?.adapterInfo?.isFallbackAdapter === true;
 }
 
 /** three's count of its frames, as it runs it. */
@@ -554,13 +578,16 @@ function easedPalette(colors: PaletteUniforms, timing: Timing) {
 function frameLoop(
   renderer: WebGPURenderer,
   colors: PaletteUniforms,
-  options: StageOptions,
+  options: Pick<StageOptions, "timing" | "reducedMotion"> & {
+    /** Whether the view stands still while reduced motion is `asked` for or not. */
+    readonly still: (asked: boolean) => boolean;
+  },
   render: () => void,
 ) {
   const palette = easedPalette(colors, options.timing);
-  let frame: StageFrame = still;
+  let frame: StageFrame = atRest;
   let visible = false;
-  let reduced = options.reducedMotion;
+  let reduced = options.still(options.reducedMotion);
   let looping = false;
   let moving = true;
   /** A frame asked for since the last one drawn, which waits while the view is not visible. */
@@ -649,7 +676,8 @@ function frameLoop(
       if (next && owed) invalidate();
       else sync();
     },
-    setReducedMotion: (next: boolean) => {
+    setReducedMotion: (asked: boolean) => {
+      const next = options.still(asked);
       if (next === reduced) return;
       reduced = next;
       invalidate();
@@ -832,7 +860,14 @@ async function createStage(host: HTMLElement, options: StageOptions) {
   const colors = paletteUniforms();
   const chain = postChain(renderer, scene, camera, build, colors);
   const timing = gpuTimer(renderer, options.gpuTiming === true);
-  const loop = frameLoop(renderer, colors, options, () => {
+  const { timing: pace, reducedMotion, still = (asked) => asked } = options;
+  const software = inSoftware(renderer);
+  const motion = {
+    timing: pace,
+    reducedMotion,
+    still: (asked: boolean) => still(asked, software),
+  };
+  const loop = frameLoop(renderer, colors, motion, () => {
     if (!loop.reduced()) chain.knobs.grainSeed.value = (chain.knobs.grainSeed.value + 1) % 251;
     chain.post.render();
     timing.read();
@@ -852,7 +887,7 @@ async function createStage(host: HTMLElement, options: StageOptions) {
     shadows,
     /** Frames drawn so far (a render spec reads it). */
     frames: loop.frames,
-    /** Whether motion is reduced right now. */
+    /** Whether the view stands still right now, as under reduced motion, asked for or not (`StageOptions.still`). */
     reduced: loop.reduced,
     setFrame: loop.setFrame,
     setPalette: loop.setPalette,
@@ -934,7 +969,7 @@ export interface SceneParts {
   readonly frame: StageFrame;
   /** After the stage has taken the new size. */
   readonly resize?: (width: number, height: number) => void;
-  /** After the stage has taken the new setting. */
+  /** After the stage has taken the new setting: whether it stands still by it. */
   readonly setReducedMotion?: (reduced: boolean) => void;
   /** Release what the stage's scene traversal does not reach (listeners, workers, textures). */
   readonly dispose?: () => void;
@@ -986,7 +1021,7 @@ export async function mountScene<P extends SceneParts>(
       setRunning: base.setRunning,
       setReducedMotion: (reduced) => {
         base.setReducedMotion(reduced);
-        built.setReducedMotion?.(reduced);
+        built.setReducedMotion?.(stage.reduced());
       },
       dispose: () => {
         built.dispose?.();

@@ -4,13 +4,21 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BACKDROP_BUDGETS, QUIET_ACTIVITY } from "@kb/ui-sdk";
 import type { BackdropProps } from "@kb/appearance-kit";
+import { fakeGl } from "@kb/ui-test-kit";
 import type { UnicornScene } from "./unicorn-scene";
 import type * as UnicornSceneModule from "./unicorn-scene";
 
+/** What the runtime draws the scene on. */
+let gl: WebGL2RenderingContext | null = fakeGl("card");
 const scene: UnicornScene = {
   paused: false,
   isInView: true,
   interactivity: { mouse: { disabled: true } },
+  curtain: {
+    get gl() {
+      return gl;
+    },
+  },
   destroy: () => {},
 };
 vi.mock("./unicorn-scene", async (importOriginal) => ({
@@ -44,7 +52,19 @@ describe("the Unicorn backdrop", () => {
     for (const run of now.values()) run(0);
   };
 
+  /** The backdrop drawn on a page of its own, once its scene has arrived. */
+  async function drawn(pointer: BackdropProps["pointer"]) {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => root.render(<UnicornWashBackdrop {...props(pointer)} />));
+    return root;
+  }
+
   beforeEach(() => {
+    scene.paused = false;
+    scene.isInView = true;
+    gl = fakeGl("card");
     asked = 0;
     due = new Map();
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -74,10 +94,7 @@ describe("the Unicorn backdrop", () => {
       if (!scene.isInView) loops = 0;
     };
     let at: { x: number; y: number } | null = { x: 1, y: 1 };
-    const host = document.createElement("div");
-    document.body.append(host);
-    const root = createRoot(host);
-    await act(async () => root.render(<UnicornWashBackdrop {...props({ now: () => at })} />));
+    const root = await drawn({ now: () => at });
     for (let i = 0; i < 3; i += 1) frame();
     expect(scene.paused).toBe(false);
     expect(scene.interactivity.mouse.disabled).toBe(false);
@@ -100,5 +117,25 @@ describe("the Unicorn backdrop", () => {
     expect(scene.interactivity.mouse.disabled).toBe(true);
     act(() => root.unmount());
     expect(due.size).toBe(0);
+  });
+
+  it("stands still where the processor draws it, whatever brings it back into view", async () => {
+    gl = fakeGl("processor");
+    const root = await drawn({ now: () => ({ x: 1, y: 1 }) });
+    const held = () => scene.paused && !scene.isInView && due.size === 0;
+    expect(held()).toBe(true);
+    show(false);
+    show(true);
+    window.dispatchEvent(new Event("pointermove"));
+    expect(held()).toBe(true);
+    expect(asked).toBe(0);
+    act(() => root.unmount());
+  });
+
+  it("plays on where the browser gave the runtime no context to ask", async () => {
+    gl = null;
+    const root = await drawn({ now: () => null });
+    expect(scene.paused).toBe(false);
+    act(() => root.unmount());
   });
 });

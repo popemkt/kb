@@ -8,6 +8,9 @@
  * - under reduced motion no animation loop runs, three's own included, and a
  *   still is drawn again only for a change: never for the size or the motion
  *   it already has;
+ * - drawn by the processor, for want of a graphics card, it does as its
+ *   package says its scenes do (`InSoftware`): a backdrop stands still, as
+ *   under reduced motion, and a view somebody opened moves as it does on a card;
  * - the device pixel ratio never exceeds 2, whatever the display's;
  * - a scene whose start fails gives its stage back.
  *
@@ -35,6 +38,9 @@ import { asksForFrames, fakeCanvasContexts, gpu, renders, type FakeRenderer } fr
 
 /** How one registered scene mounts on a host element. */
 export type SceneMount = (host: HTMLElement, reducedMotion: boolean) => Promise<SceneHandle>;
+
+/** What a scene does where the processor draws it: a backdrop stands `still`, a view a person opened `moves`. */
+export type InSoftware = "still" | "moves";
 
 /** A fresh host element on the installed window's body. */
 type StageHost = () => HTMLElement;
@@ -246,11 +252,59 @@ function runningPromises(mount: SceneMount, host: StageHost, window: () => Windo
   });
 }
 
+/** What a scene does while the processor draws it (`InSoftware`). */
+function softwarePromises(mount: SceneMount, host: StageHost, inSoftware: InSoftware): void {
+  /** The scene mounted and run on what `gpu` gives it, and whether it goes on asking for frames. */
+  const run = async () => {
+    const scene = await mount(host(), false);
+    scene.setRunning(true);
+    flushFrames();
+    return { scene, renderer: latest(), moves: asksForFrames(latest()) };
+  };
+
+  if (inSoftware === "moves") {
+    it("drawn by the processor, moves as on a graphics card", async () => {
+      const onACard = await run();
+      onACard.scene.dispose();
+      gpu.software = "WebGPU";
+      const { scene, moves } = await run();
+      expect(moves).toBe(onACard.moves);
+      scene.dispose();
+    });
+    return;
+  }
+
+  it.each(["WebGPU", "WebGL2"] as const)(
+    "drawn by the processor on %s, stands still",
+    async (path) => {
+      gpu.software = path;
+      const { scene, renderer, moves } = await run();
+      expect(moves).toBe(false);
+      // Motion allowed is no reason to move: who draws it has not changed.
+      const drawn = renders(renderer);
+      scene.setReducedMotion(true);
+      scene.setReducedMotion(false);
+      flushFrames();
+      expect(asksForFrames(renderer)).toBe(false);
+      expect(renders(renderer)).toBe(drawn);
+      // Another size is drawn, once.
+      scene.resize(700, 500);
+      flushFrames();
+      expect(asksForFrames(renderer)).toBe(false);
+      expect(renders(renderer)).toBe(drawn + 1);
+      scene.dispose();
+    },
+  );
+}
+
 /** The first scene a file mounts loads three with it: seconds on a host running every suite at once. */
 const SCENE_MS = 60_000;
 
-/** Hold every scene in `scenes` to the contract, each under its name. */
-export function sceneContract(scenes: readonly (readonly [string, SceneMount])[]): void {
+/** Hold every scene in `scenes` to the contract, each under its name; `inSoftware` is what they all do where the processor draws them. */
+export function sceneContract(
+  scenes: readonly (readonly [string, SceneMount])[],
+  inSoftware: InSoftware,
+): void {
   describe("scene contract", { timeout: SCENE_MS }, () => {
     let installed: ReturnType<typeof installWindow> | undefined;
     const hosts: HTMLElement[] = [];
@@ -262,6 +316,7 @@ export function sceneContract(scenes: readonly (readonly [string, SceneMount])[]
     afterEach(() => {
       gpu.failRender = false;
       gpu.none = false;
+      gpu.software = null;
       frameQueue = [];
       for (const el of hosts.splice(0)) el.remove();
     });
@@ -281,6 +336,7 @@ export function sceneContract(scenes: readonly (readonly [string, SceneMount])[]
     describe.each(scenes)("%s", (_name, mount) => {
       disposalPromises(mount, host);
       runningPromises(mount, host, window);
+      softwarePromises(mount, host, inSoftware);
     });
   });
 }

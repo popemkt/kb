@@ -7,6 +7,8 @@ export interface UnicornScene {
   isInView: boolean;
   /** The runtime's own cursor following, read each frame: `disabled` holds the cursor still. */
   readonly interactivity: { readonly mouse: { disabled: boolean } };
+  /** What the runtime draws the scene on; a browser that gives it no context leaves it none. */
+  readonly curtain: { readonly gl: WebGLRenderingContext | WebGL2RenderingContext | null };
   destroy: () => void;
 }
 

@@ -22,16 +22,22 @@
  * One that stands still is drawn once: it is not drawn again for what the
  * owner types or for a move to another page, which nothing of it shows.
  *
+ * Where there is no graphics card and the processor draws a GPU scene, none of
+ * them moves: one drawn on a GPU context stands still from the moment it is
+ * there, whoever mounts it, and the owner's typing draws it no more. A picture
+ * the processor draws everywhere (a 2D canvas, a sheet's loops) plays on.
+ *
  * A page that shows another backdrop crossfades to it: the one shown fades
  * out and its scene is let go once it has, or at once under reduced motion,
  * or at once when its family is unloaded on the way.
  *
  * Three's renderer is the stand-in (`FAKE_WEBGPU`), so the scenes are real
- * and their frames are driven here.
+ * and their frames are driven here; so is the vendor's runtime Unicorn is
+ * drawn by (`vendorRuntime`).
  */
 import { Suspense, act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { BUNDLED_DECLARATIONS, BUNDLED_FAMILIES } from "@kb/bundled";
 import { NO_SWITCHES, familyOn, type WireNode } from "@kb/contracts";
 import { BACKDROP_STRENGTH_OPTION_IDS, backdropOptionId } from "@kb/appearance";
@@ -50,6 +56,7 @@ import {
 import {
   FAKE_WEBGPU,
   fakeCanvasContexts,
+  fakeGl,
   gpu,
   installDomGlobals,
   renders,
@@ -225,6 +232,38 @@ class Sized {
 const shownIn = (container: HTMLElement) =>
   container.querySelector<HTMLElement>(".kb-header-backdrop")?.dataset.backdrop;
 
+/**
+ * The vendor's runtime, by its rules: it draws every scene from one loop,
+ * which ends once it counts no scene in view and is started again by name.
+ */
+function vendorRuntime() {
+  const scenes = new Set<{ isInView: boolean }>();
+  let looping = false;
+  const loop = () => {
+    looping = [...scenes].some(({ isInView }) => isInView);
+    if (looping) askFrame(loop);
+  };
+  const start = () => {
+    if (!looping) loop();
+  };
+  return {
+    scenes,
+    addScene: () => {
+      const scene = {
+        paused: false,
+        isInView: true,
+        interactivity: { mouse: { disabled: true } },
+        curtain: { gl: fakeGl(gpu.software === null ? "card" : "processor") },
+        destroy: () => scenes.delete(scene),
+      };
+      scenes.add(scene);
+      start();
+      return Promise.resolve(scene);
+    },
+    useNativeScroll: start,
+  };
+}
+
 /** What of a page head is not there yet: a lazy chunk, or a GPU scene. */
 const ON_ITS_WAY = "[data-deferred-pending], [data-scene-state='loading']";
 
@@ -239,22 +278,29 @@ async function settle(container: HTMLElement): Promise<void> {
   }
 }
 
-/** The frames asked for (`requestAnimationFrame`), run by `frames`, never inline. */
-let queued: ((now: number) => void)[] = [];
+/** The frames asked for (`requestAnimationFrame`) and not let go, run by `frames`, never inline. */
+let queued = new Map<number, (now: number) => void>();
+let asked = 0;
+function askFrame(run: (now: number) => void): number {
+  asked += 1;
+  queued.set(asked, run);
+  return asked;
+}
 /** Step `n` frames of 16 ms: the queued frames and the live renderer's animation loop. */
 let clock = 0;
 function frames(n: number): void {
   for (let i = 0; i < n; i++) {
     clock += 16;
     const due = queued;
-    queued = [];
-    for (const run of due) run(clock);
+    queued = new Map();
+    for (const run of due.values()) run(clock);
     gpu.last?.loop?.(clock);
   }
 }
 
 describe("a keystroke or an edit never restarts a page-head backdrop", () => {
   let installed: InstalledDom;
+  const vendor = vendorRuntime();
   const saved = new Map<string, unknown>();
   const g = globalThis as Record<string, unknown>;
 
@@ -265,13 +311,14 @@ describe("a keystroke or an edit never restarts a page-head backdrop", () => {
       IntersectionObserver: InView,
       ResizeObserver: Sized,
       getComputedStyle: installed.window.getComputedStyle.bind(installed.window),
-      requestAnimationFrame: (run: (now: number) => void) => queued.push(run),
-      cancelAnimationFrame: () => undefined,
+      requestAnimationFrame: askFrame,
+      cancelAnimationFrame: (id: number) => queued.delete(id),
     };
     for (const [key, value] of Object.entries(stand)) {
       saved.set(key, g[key]);
       g[key] = value;
     }
+    Object.assign(window, { UnicornStudio: vendor });
     fakeCanvasContexts(installed.window.HTMLCanvasElement.prototype);
     syncPagePlugins(PAGE_FAMILIES);
   });
@@ -462,10 +509,10 @@ describe("a keystroke or an edit never restarts a page-head backdrop", () => {
       const canvas = () => container.querySelector<HTMLElement>(".kb-gpu-backdrop canvas");
       const clockNow = () => Number(canvas()?.dataset.clock ?? 0);
       /** Whether a frame is asked for by what a script draws, and what the sheets' loops are told. */
-      const asks = () => queued.length > 0 || (gpu.last?.loop ?? null) !== null;
+      const asks = () => queued.size > 0 || (gpu.last?.loop ?? null) !== null;
       const loops = () => frame?.style.getPropertyValue("--kb-ambient-play");
       const drawn = asks();
-      if (GPU_BACKDROPS.has(id)) expect(drawn).toBe(true);
+      if (GPU_BACKDROPS.has(id) || vendor.scenes.size > 0) expect(drawn).toBe(true);
       const rest = async () => {
         await act(async () => vi.advanceTimersByTime(30_000));
         // What was asked for before it rested is run, and asks for nothing more.
@@ -546,6 +593,60 @@ describe("a keystroke or an edit never restarts a page-head backdrop", () => {
       await settle(container);
       expect(gpu.last).toBe(renderer);
       expect(renders(renderer)).toBe(drawn);
+    });
+  });
+
+  describe.each(DECLARED)("%s drawn by the processor", (id) => {
+    let container: HTMLElement;
+    let root: Root;
+    afterEach(() => {
+      act(() => root.unmount());
+      container.remove();
+      act(() => providePageEditor(EMPTY_EDITOR));
+      gpu.software = null;
+    });
+
+    /** The head on a page of its own, `software` drawing it or a card: whether it asks for frames, and on what it is drawn. */
+    async function shown(software: typeof gpu.software) {
+      gpu.software = software;
+      gpu.last = null;
+      useGraphStore.getState().hydrateFromWire(graphChoosing(id), 1, "fixtures");
+      container = document.createElement("div");
+      document.body.appendChild(container);
+      root = createRoot(container);
+      act(() => root.render(createElement(PaneWithHead, { color: "red" })));
+      await settle(container);
+      expect(shownIn(container)).toBe(id);
+      // A frame asked for once (a change to draw) is drawn; what goes on asking moves.
+      frames(3);
+      const moves = () => queued.size > 0 || (gpu.last?.loop ?? null) !== null;
+      const onGpuContext = () => gpu.last !== null || vendor.scenes.size > 0;
+      return { moves, onGpuContext: onGpuContext() };
+    }
+
+    it("stands still if it is drawn on a GPU context, and is not drawn again as the owner types", async () => {
+      const card = await shown(null);
+      const moved = card.moves();
+      if (card.onGpuContext) expect(moved).toBe(true);
+      act(() => root.unmount());
+      container.remove();
+      queued = new Map();
+
+      const { moves, onGpuContext } = await shown("WebGL2");
+      expect(onGpuContext).toBe(card.onGpuContext);
+      expect(moves()).toBe(moved && !onGpuContext);
+      const drawn = gpu.last === null ? 0 : renders(gpu.last);
+      act(() => providePageEditor(editing(TYPED)));
+      for (const text of ["w", "wr", "written"]) {
+        await act(() => mutations.updateNodeContent(TYPED, text));
+        frames(2);
+      }
+      act(() => {
+        window.dispatchEvent(new installed.window.PointerEvent("pointermove") as never);
+      });
+      frames(2);
+      expect(moves()).toBe(moved && !onGpuContext);
+      expect(gpu.last === null ? 0 : renders(gpu.last)).toBe(drawn);
     });
   });
 

@@ -18,6 +18,9 @@
  *   write, keystrokes gently, merged and throttled) or `reactions.stir` (the
  *   same without typing's share) in its frame. A scene is mounted once for
  *   its head: its clock (`clock`) only moves forward.
+ * - **Whether it moves.** It stands still by the rule of every backdrop
+ *   (`standsStill`), which the stage asks once it knows who draws it; the
+ *   scene is built as the stage says, its still's seed with it.
  * - **Its cost.** The frame meter (`meterFrames`, `@kb/ui-sdk`) over the GPU's own
  *   time where the backend reports it (`gpuMs`), against the budget its
  *   contribution declares (`Backdrop.budget`), else over the frame
@@ -33,7 +36,7 @@ import { knobValue, type KnobValues } from "@kb/model";
 import type { BackdropDirection } from "@kb/appearance";
 import type { SceneHandle, ScenePalette } from "@kb/scene";
 import { mountScene, type SceneStage, type StageOptions, type TslNode } from "@kb/scene-gpu";
-import { meterFrames, type PointerSource } from "@kb/appearance-kit";
+import { meterFrames, standsStill, type PointerSource } from "@kb/appearance-kit";
 import type { BackdropBudget, Timing } from "@kb/ui-sdk";
 import { sceneClock } from "../scene/clock";
 import { startReactions, type PageEventKind, type Reactions } from "../scene/reactions";
@@ -212,6 +215,7 @@ export async function mountBackdrop(
       palette: init.palette,
       timing: init.timing,
       reducedMotion: init.reducedMotion,
+      still: standsStill,
       toneMapping: "shoulder",
       // GAP [[01M5STYVFCKQ7TZ8XBSGSRHRH9]] an opaque frame feathered to the flat ground, no alpha mode
       feather: options.feather ?? FRAME_FEATHER,

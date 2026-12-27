@@ -95,6 +95,7 @@ sceneContract(
         ] as const,
     ),
   ),
+  "still",
 );
 
 it("draws a look for every variant the black hole's key declares, and no other", () => {
