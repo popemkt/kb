@@ -201,13 +201,12 @@ function fake2d(canvas: HTMLCanvasElement) {
     fillText: (text: string, _x: number, y: number) =>
       ops.push({ op: "text", text, color: state.fill, font: state.font, align: state.align, y }),
     measureText: (text: string) => ({ width: text.length * 6 }),
-    getImageData: (_x: number, _y: number, width: number, height: number) => ({
-      width,
-      height,
-      data: new Uint8ClampedArray(width * height * 4),
-    }),
+    getImageData: (_x: number, _y: number, width: number, height: number) =>
+      blankImage(width, height),
+    createImageData: blankImage,
     createRadialGradient: () => gradient,
     createLinearGradient: () => gradient,
+    createConicGradient: () => gradient,
   };
   return new Proxy(known, {
     get: (target, key) =>
@@ -231,6 +230,11 @@ function fake2d(canvas: HTMLCanvasElement) {
       return true;
     },
   });
+}
+
+/** An image with nothing drawn in it. */
+function blankImage(width: number, height: number) {
+  return { width, height, data: new Uint8ClampedArray(width * height * 4) };
 }
 
 function fakeGetContext(this: HTMLCanvasElement, kind: string) {

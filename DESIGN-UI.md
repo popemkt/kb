@@ -8045,14 +8045,18 @@ sys.backdrop-variant.backdrops.astral.orrery`; `set` appends, so
   - What happens on the page stirs it the same, for the same 30 seconds: its
     activity (`PageActivity`: an edit begun or ended, a write, a change from
     elsewhere, an error, a turn the agent finished), a move to another page,
-    a look that changed, its window given another size, its tab shown again,
-    a backdrop newly drawn and a scene that has just arrived. So an agent's
+    a look that changed, a backdrop whose frame, or the content in it, is
+    given another size (by the window, by the sidebar, by a setting changed in
+    another window), its tab shown again, a backdrop newly drawn and a scene
+    that has just arrived. So an agent's
     change is answered on a page nobody touches, whole, since no reaction
     lasts as long, and a picture is never left resting at an old size or in
     old colours.
   - At rest a backdrop holds its picture and asks for no frame, and neither
     a loop nor a timer runs for it. It goes on from that picture: the same
-    scene, on the same clock, with no leap over the time it rested.
+    scene, on the same clock, with no leap over the time it rested. One that
+    stands still draws nothing when the page wakes, since nothing of it
+    changed.
   - The page is listened to once, passively, however many backdrops it
     draws. A stir writes down the time and nothing more; one timer a stretch
     reads it.
@@ -8395,8 +8399,8 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
   canvas is never replaced and no frame is blank; on a phone it is drawn
   in its panel composition. Below a frame about 1000px wide the glass is
   slid in and made smaller to stay whole.
-- **Cost.** It runs only while the tab is shown and the frame is in view
-  (`watchPlayback`). Each frame's GPU time is metered against its budget
+- **Cost.** It pauses as every backdrop does (**A page at rest**, above).
+  Each frame's GPU time is metered against its budget
   (`Backdrop.budget`, 6 ms for every GPU backdrop kb ships); while it
   runs over, the backdrop steps its quality down (the offscreen pass's
   resolution; a ray's steps are never cut, or the photon ring goes first). On WebGPU the meter reads

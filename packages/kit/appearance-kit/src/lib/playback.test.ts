@@ -25,6 +25,23 @@ class FakeObserver {
   }
 }
 
+/** A ResizeObserver the test drives by hand; each reports for the element of its own watch. */
+class FakeSizes {
+  static current: FakeSizes | null = null;
+  readonly callback: (entries: { contentRect: { width: number; height: number } }[]) => void;
+  constructor(callback: FakeSizes["callback"]) {
+    this.callback = callback;
+    FakeSizes.current = this;
+  }
+  observe() {}
+  disconnect() {
+    FakeSizes.current = null;
+  }
+  size(width: number, height: number) {
+    this.callback([{ contentRect: { width, height } }]);
+  }
+}
+
 const watches: PlaybackWatch[] = [];
 /** A watch on an element of its own, and every answer it has told. */
 function watched(reducedMotion?: boolean) {
@@ -47,6 +64,7 @@ function tab(hidden: boolean): void {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("IntersectionObserver", FakeObserver);
+  vi.stubGlobal("ResizeObserver", FakeSizes);
 });
 afterEach(() => {
   for (const watch of watches.splice(0)) watch.dispose();
@@ -91,7 +109,7 @@ describe("watchPlayback", () => {
     expect(heard).toEqual([false, true, false]);
   });
 
-  it.each(["pointermove", "pointerdown", "keydown", "wheel", "touchmove", "scroll", "resize"])(
+  it.each(["pointermove", "pointerdown", "keydown", "wheel", "touchmove", "scroll"])(
     "hears a %s, whatever stops it on its way",
     (type) => {
       const { watch } = watched();
@@ -99,12 +117,28 @@ describe("watchPlayback", () => {
       box.addEventListener(type, (event) => event.stopPropagation());
       vi.advanceTimersByTime(REST_AFTER_MS);
       expect(watch.playing()).toBe(false);
-      // A scroll of a box within the page does not bubble; what the window is told is told to it alone.
-      (type === "resize" ? window : box).dispatchEvent(new Event(type));
+      // A scroll of a box within the page does not bubble.
+      box.dispatchEvent(new Event(type));
       expect(watch.playing()).toBe(true);
       box.remove();
     },
   );
+
+  it("wakes when what it watches is given another size, whatever resized it", () => {
+    const { heard, watch } = watched();
+    vi.advanceTimersByTime(REST_AFTER_MS);
+    // What it is first seen at, and the same size told again, are no change.
+    FakeSizes.current?.size(1060, 400);
+    FakeSizes.current?.size(1060, 400);
+    expect(watch.playing()).toBe(false);
+    FakeSizes.current?.size(1280, 400);
+    expect(watch.playing()).toBe(true);
+    vi.advanceTimersByTime(REST_AFTER_MS);
+    FakeSizes.current?.size(1280, 300);
+    expect(heard).toEqual([false, true, false, true]);
+    watch.dispose();
+    expect(FakeSizes.current).toBeNull();
+  });
 
   it("stays awake while something goes on happening, on one timer that a move never sets again", () => {
     const { heard } = watched();

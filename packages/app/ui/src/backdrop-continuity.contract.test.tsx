@@ -192,10 +192,29 @@ class InView {
   unobserve() {}
   disconnect() {}
 }
-class NeverResized {
-  observe() {}
+/** The size every element is told it has, changed by `widen` with no word from the window. */
+class Sized {
+  private static readonly live = new Set<Sized>();
+  private static width = 1060;
+  private readonly report: (entries: { contentRect: { width: number; height: number } }[]) => void;
+  constructor(report: Sized["report"]) {
+    this.report = report;
+  }
+  static widen(by: number) {
+    Sized.width += by;
+    for (const observer of Sized.live) observer.tell();
+  }
+  private tell() {
+    this.report([{ contentRect: { width: Sized.width, height: 400 } }]);
+  }
+  observe() {
+    Sized.live.add(this);
+    queueMicrotask(() => this.tell());
+  }
   unobserve() {}
-  disconnect() {}
+  disconnect() {
+    Sized.live.delete(this);
+  }
 }
 
 /** What of a page head is not there yet: a lazy chunk, or a GPU scene. */
@@ -236,7 +255,7 @@ describe("a keystroke or an edit never restarts a page-head backdrop", () => {
     g.IS_REACT_ACT_ENVIRONMENT = true;
     const stand: Record<string, unknown> = {
       IntersectionObserver: InView,
-      ResizeObserver: NeverResized,
+      ResizeObserver: Sized,
       getComputedStyle: installed.window.getComputedStyle.bind(installed.window),
       requestAnimationFrame: (run: (now: number) => void) => queued.push(run),
       cancelAnimationFrame: () => undefined,
@@ -427,7 +446,7 @@ describe("a keystroke or an edit never restarts a page-head backdrop", () => {
       vi.useRealTimers();
     });
 
-    it("asks for no frame, and goes on from its picture at a move and at a write", async () => {
+    it("asks for no frame, and goes on from its picture at a move, a write and another size", async () => {
       const frame = container.querySelector<HTMLElement>(".kb-header-backdrop");
       const shown = frame?.firstElementChild;
       expect(shown).toBeDefined();
@@ -450,6 +469,8 @@ describe("a keystroke or an edit never restarts a page-head backdrop", () => {
             window.dispatchEvent(new installed.window.PointerEvent("pointermove") as never),
           ),
         () => act(() => mutations.updateNodeContent(TYPED, "written elsewhere")),
+        // The sidebar opened from another window: this one hears of nothing but the new size.
+        () => act(() => Sized.widen(220)),
       ];
 
       frames(3);

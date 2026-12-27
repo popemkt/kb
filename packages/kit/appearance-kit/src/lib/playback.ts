@@ -5,7 +5,7 @@
  * it, so every animated backdrop pauses for the same four reasons, whether a
  * script draws it (`watchPlayback`) or the page's CSS does (`holdAmbient`).
  */
-import { followPageRest } from "./page-rest.ts";
+import { followPageRest, stirPage } from "./page-rest.ts";
 
 export interface PlaybackWatch {
   /** Whether the animation should be running now. */
@@ -13,10 +13,25 @@ export interface PlaybackWatch {
   readonly dispose: () => void;
 }
 
+/** Hear `element` given another size than it had; the size it is first seen at is none. */
+function watchSize(element: Element, onChange: () => void): () => void {
+  let seen: DOMRectReadOnly | null = null;
+  const observer = new ResizeObserver(([entry]) => {
+    const size = entry?.contentRect ?? null;
+    const changed =
+      seen !== null && size !== null && (size.width !== seen.width || size.height !== seen.height);
+    seen = size;
+    if (changed) onChange();
+  });
+  observer.observe(element);
+  return () => observer.disconnect();
+}
+
 /**
  * Watch `element` for the reasons to pause; `onChange` hears every change of
  * whether the animation should run, and is not called for a change that
- * leaves the answer as it was. A GPU scene stands still under reduced motion
+ * leaves the answer as it was. An element given another size is drawn again,
+ * so that stirs the page, whatever resized it. A GPU scene stands still under reduced motion
  * by itself (`SceneHandle.setReducedMotion`), so its host leaves
  * `reducedMotion` out and hands the scene host this watch as it is.
  */
@@ -34,6 +49,7 @@ export function watchPlayback(
     onChange(now);
   };
   const rest = followPageRest(update);
+  const unwatchSize = watchSize(element, stirPage);
   const playing = () => !reducedMotion && !document.hidden && visible && !rest.resting();
   const observer = new IntersectionObserver(([entry]) => {
     visible = entry?.isIntersecting === true;
@@ -46,6 +62,7 @@ export function watchPlayback(
     dispose: () => {
       observer.disconnect();
       document.removeEventListener("visibilitychange", update);
+      unwatchSize();
       rest.stop();
     },
   };

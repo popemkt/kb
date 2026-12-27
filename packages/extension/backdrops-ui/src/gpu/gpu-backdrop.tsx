@@ -203,7 +203,10 @@ export default function GpuBackdrop({
         );
       });
     const pending = sample ? inTurn(start, turn.signal) : start();
-    const unwatch = watchContent(el, (content) => mounted.current?.setContent(content));
+    const unwatch = watchContent(el, (content) => {
+      mounted.current?.setContent(content);
+      stirPage();
+    });
     const detach = attachScene(
       el,
       pending,

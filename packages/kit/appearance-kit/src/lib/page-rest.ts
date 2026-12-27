@@ -13,18 +13,9 @@ export const REST_AFTER_MS = 30_000;
 
 /**
  * What a person does on the page (a finger's press is a pointer's, and its
- * drag a `touchmove` once the browser scrolls by it), and its window being
- * given another size, at which what it shows is drawn again.
+ * drag a `touchmove` once the browser scrolls by it).
  */
-const STIRS = [
-  "pointermove",
-  "pointerdown",
-  "keydown",
-  "wheel",
-  "touchmove",
-  "scroll",
-  "resize",
-] as const;
+const STIRS = ["pointermove", "pointerdown", "keydown", "wheel", "touchmove", "scroll"] as const;
 
 /** Heard before anything can stop it, and never waited for by a scroll. */
 const HEARD = { capture: true, passive: true } as const;
