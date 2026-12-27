@@ -840,3 +840,42 @@ describe("kept WriteRefusal wording and schema", () => {
     expect(writeRefusalOf(refusal)).toEqual(refusal);
   });
 });
+
+describe("lockTxRefusal — lookup budget per write", () => {
+  test("a plain text edit makes at most 1 nodeOf read, and appending a child does not scan untouched siblings", () => {
+    const siblings = Array.from({ length: 500 }, (_, i) => node(`n.c.${i}`, `Child ${i}`));
+    const parent = node(
+      "n.parent",
+      "Parent",
+      {},
+      siblings.map((s) => s.id),
+    );
+    const plain = node("n.plain", "Plain");
+    const store = graph(parent, plain, ...siblings);
+
+    let reads = 0;
+    const counted = (id: string) => {
+      reads += 1;
+      return store(id);
+    };
+
+    expect(
+      lockTxRefusal({ upserts: [{ ...plain, text: "Edited" }], deletes: [] }, counted, PERSON),
+    ).toBeNull();
+    expect(reads).toBeLessThanOrEqual(1);
+
+    reads = 0;
+    const appended = node("n.c.500", "New child");
+    expect(
+      lockTxRefusal(
+        {
+          upserts: [appended, { ...parent, children: [...parent.children, appended.id] }],
+          deletes: [],
+        },
+        counted,
+        PERSON,
+      ),
+    ).toBeNull();
+    expect(reads).toBeLessThanOrEqual(2);
+  });
+});

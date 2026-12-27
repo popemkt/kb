@@ -101,7 +101,7 @@ export const kbManifestEffect = Effect.fn("kb.manifest")(function* ({
   const interception = yield* CurrentInterception;
   const actions = yield* Effect.forEach((yield* ActionCatalog)(), (entry) => {
     const { source, ...listed } = entry;
-    const family = familyOfSource(source ?? "core");
+    const family = familyOfSource(source);
     return guardBefore(interception, {
       ctx,
       invocation: { ...call.invocation, id: listed.id, input: undefined },

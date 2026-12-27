@@ -303,17 +303,121 @@ function unionLocks(first: readonly Lock[], second: readonly Lock[]): Lock[] {
   return out;
 }
 
+type FullNodeOf = (id: NodeId) => KbNode | undefined;
+
 /** Both sides of a transaction: the stored graph before it and the prospective graph after it. */
 interface GraphDelta {
-  readonly nodeOf: LockNodeOf;
-  readonly afterNodeOf: LockNodeOf;
+  readonly nodeOf: FullNodeOf;
+  readonly afterNodeOf: FullNodeOf;
   readonly beforeChains: ReturnType<typeof tagChains>;
   readonly afterChains: ReturnType<typeof tagChains>;
+  readonly schemaUnchanged: boolean;
+  readonly beforeLocksCache: Map<NodeId, Lock[]>;
+  readonly afterLocksCache: Map<NodeId, Lock[]>;
+  readonly beforeValueLocksCache: Map<NodeId, Lock[]>;
+  readonly afterValueLocksCache: Map<NodeId, Lock[]>;
   readonly stored: StoredGraph | undefined;
   readonly tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] };
   afterGraph?: TxOver;
   beforeRootIds?: readonly NodeId[];
   afterRootIds?: readonly NodeId[];
+}
+
+const LOCK_SCHEMA_FIELDS: ReadonlySet<NodeId> = new Set([
+  SYSTEM_IDS.extendsField,
+  SYSTEM_IDS.fieldsField,
+  SYSTEM_IDS.locksTaggedField,
+  SYSTEM_IDS.locksValuesField,
+  SYSTEM_IDS.extensionEnabledField,
+  SYSTEM_IDS.lockHolderField,
+  SYSTEM_IDS.lockKeepsField,
+  SYSTEM_IDS.lockFieldsField,
+  SYSTEM_IDS.lockEditField,
+]);
+
+function touchesLockSchema(
+  tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] },
+  nodeOf: FullNodeOf,
+): boolean {
+  if (tx.deletes.length > 0) return true;
+  for (const next of tx.upserts) {
+    const before = nodeOf(next.id);
+    if (before === undefined) {
+      if (
+        typeRefsOf(next).includes(SYSTEM_IDS.lockTag) ||
+        Object.keys(next.props).some((f) => LOCK_SCHEMA_FIELDS.has(f))
+      ) {
+        return true;
+      }
+      continue;
+    }
+    if (before.props === next.props) continue;
+    if (
+      typeRefsOf(before).includes(SYSTEM_IDS.lockTag) ||
+      typeRefsOf(next).includes(SYSTEM_IDS.lockTag) ||
+      changedFields(before, next).some((f) => LOCK_SCHEMA_FIELDS.has(f))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function memoizedNodeOf(nodeOf: FullNodeOf): FullNodeOf {
+  const cache = new Map<NodeId, KbNode | undefined>();
+  return (id) => {
+    if (cache.has(id)) return cache.get(id);
+    const found = nodeOf(id);
+    cache.set(id, found);
+    return found;
+  };
+}
+
+function cachedBeforeLocks(node: KbNode | undefined, delta: GraphDelta): Lock[] {
+  if (node === undefined) return [];
+  const hit = delta.beforeLocksCache.get(node.id);
+  if (hit !== undefined) return hit;
+  const computed = locksOn(node, delta.nodeOf, delta.beforeChains);
+  delta.beforeLocksCache.set(node.id, computed);
+  return computed;
+}
+
+function cachedAfterLocks(
+  before: KbNode | undefined,
+  next: KbNode | undefined,
+  delta: GraphDelta,
+): Lock[] {
+  if (next === undefined) return [];
+  const hit = delta.afterLocksCache.get(next.id);
+  if (hit !== undefined) return hit;
+  if (
+    delta.schemaUnchanged &&
+    before !== undefined &&
+    sameProps(before.props[SYSTEM_IDS.locksField], next.props[SYSTEM_IDS.locksField]) &&
+    sameProps(before.props[SYSTEM_IDS.typeField], next.props[SYSTEM_IDS.typeField])
+  ) {
+    const reused = cachedBeforeLocks(before, delta);
+    delta.afterLocksCache.set(next.id, reused);
+    return reused;
+  }
+  const computed = locksOn(next, delta.afterNodeOf, delta.afterChains);
+  delta.afterLocksCache.set(next.id, computed);
+  return computed;
+}
+
+function cachedValueLocks(field: NodeId, delta: GraphDelta): Lock[] {
+  let before = delta.beforeValueLocksCache.get(field);
+  if (before === undefined) {
+    before = valueLocksOf(field, delta.nodeOf);
+    delta.beforeValueLocksCache.set(field, before);
+  }
+  if (delta.schemaUnchanged) return before;
+  let after = delta.afterValueLocksCache.get(field);
+  if (after === undefined) {
+    after = valueLocksOf(field, delta.afterNodeOf);
+    delta.afterValueLocksCache.set(field, after);
+  }
+  return unionLocks(before, after);
 }
 
 function afterGraphOf(delta: GraphDelta): TxOver | undefined {
@@ -492,6 +596,14 @@ function attachmentRefusal(
   return null;
 }
 
+function isSubsequence(before: readonly NodeId[], next: readonly NodeId[]): boolean {
+  let i = 0;
+  for (const id of next) {
+    if (i < before.length && before[i] === id) i += 1;
+  }
+  return i === before.length;
+}
+
 /** Check whether `before` → `next` violates placement for children `node`-locked before or after the write. */
 function childPlacementRefusal(
   beforeChildren: readonly NodeId[],
@@ -500,11 +612,24 @@ function childPlacementRefusal(
   holds: HoldsLock,
 ): LockRefusal | null {
   if (sameIds(beforeChildren, nextChildren)) return null;
-  const lockedChild = (childId: NodeId): Lock | null =>
-    unionLocks(
-      locksOn(delta.nodeOf(childId), delta.nodeOf, delta.beforeChains),
-      locksOn(delta.afterNodeOf(childId), delta.afterNodeOf, delta.afterChains),
-    ).find((lock) => lock.keeps.includes("node") && !holds(lock.holder)) ?? null;
+  const lockedChild = (childId: NodeId): Lock | null => {
+    const before = delta.nodeOf(childId);
+    const next = delta.afterNodeOf(childId);
+    const all = unionLocks(cachedBeforeLocks(before, delta), cachedAfterLocks(before, next, delta));
+    return all.find((lock) => lock.keeps.includes("node") && !holds(lock.holder)) ?? null;
+  };
+  // Fast path: when every existing child stays in the same relative order (e.g.
+  // appending a child), only newly added child ids can introduce a placement
+  // violation — never scan untouched siblings.
+  if (isSubsequence(beforeChildren, nextChildren)) {
+    const beforeSet = new Set(beforeChildren);
+    for (const id of nextChildren) {
+      if (beforeSet.has(id)) continue;
+      const lock = lockedChild(id);
+      if (lock !== null) return refusalFor(id, lock, "place", delta.nodeOf);
+    }
+    return null;
+  }
   if (keepsOrder(beforeChildren, nextChildren, (id) => lockedChild(id) !== null)) return null;
   const beforeKept = beforeChildren.filter((id) => lockedChild(id) !== null);
   const nextKept = nextChildren.filter((id) => lockedChild(id) !== null);
@@ -534,10 +659,7 @@ function valueRefusalFor(
         entry.keeps.includes("values") &&
         (entry.fields.length === 0 || entry.fields.includes(field)) &&
         !holds(entry.holder),
-    ) ??
-    unionLocks(valueLocksOf(field, delta.nodeOf), valueLocksOf(field, delta.afterNodeOf)).find(
-      (entry) => !holds(entry.holder),
-    );
+    ) ?? cachedValueLocks(field, delta).find((entry) => !holds(entry.holder));
   return lock === undefined ? null : refusalFor(id, lock, "value", delta.nodeOf, field);
 }
 
@@ -639,41 +761,50 @@ export function lockTxRefusal(
   holds: HoldsLock,
   stored?: StoredGraph,
 ): LockRefusal | null {
+  const readBefore = memoizedNodeOf(nodeOf);
   const deletedIds = new Set(tx.deletes);
   const upsertsById = new Map(tx.upserts.map((node) => [node.id, node] as const));
-  const afterNodeOf: LockNodeOf = (id) =>
-    deletedIds.has(id) ? undefined : (upsertsById.get(id) ?? nodeOf(id));
+  const afterNodeOf: FullNodeOf = (id) =>
+    deletedIds.has(id) ? undefined : (upsertsById.get(id) ?? readBefore(id));
+  const schemaUnchanged = !touchesLockSchema(tx, readBefore);
   const delta: GraphDelta = {
-    nodeOf,
+    nodeOf: readBefore,
     afterNodeOf,
-    beforeChains: tagChains(nodeOf),
+    beforeChains: tagChains(readBefore),
     afterChains: tagChains(afterNodeOf),
+    schemaUnchanged,
+    beforeLocksCache: new Map(),
+    afterLocksCache: new Map(),
+    beforeValueLocksCache: new Map(),
+    afterValueLocksCache: new Map(),
     stored,
     tx,
   };
 
   // 1. Deletes first: deleting a `node`-locked node or an active lock carrier (direct or inherited) is refused.
   for (const id of tx.deletes) {
-    const before = nodeOf(id);
+    const before = readBefore(id);
     if (before === undefined) continue;
-    const lock = locksOn(before, nodeOf, delta.beforeChains).find(
+    const lock = cachedBeforeLocks(before, delta).find(
       (entry) => entry.keeps.includes("node") && !holds(entry.holder),
     );
-    if (lock !== undefined) return refusalFor(id, lock, "delete", nodeOf);
+    if (lock !== undefined) return refusalFor(id, lock, "delete", readBefore);
     const carrier = carrierDeleteRefusal(before, delta, holds);
     if (carrier !== null) return carrier;
   }
 
   // 2. Upserts: attachment changes, tag inheritance/template changes, aspects, and placement.
   for (const next of tx.upserts) {
-    const before = nodeOf(next.id);
+    const before = readBefore(next.id);
     const attached = attachmentRefusal(before, next, delta, holds);
     if (attached !== null) return attached;
-    const tagChanged = tagChangeRefusal(before, next, delta, holds);
-    if (tagChanged !== null) return tagChanged;
+    if (!schemaUnchanged) {
+      const tagChanged = tagChangeRefusal(before, next, delta, holds);
+      if (tagChanged !== null) return tagChanged;
+    }
 
-    const beforeLocks = locksOn(before, nodeOf, delta.beforeChains);
-    const nextLocks = locksOn(next, afterNodeOf, delta.afterChains);
+    const beforeLocks = cachedBeforeLocks(before, delta);
+    const nextLocks = cachedAfterLocks(before, next, delta);
     const nodeRefused =
       before === undefined
         ? newNodeRefusal(next, nextLocks, delta, holds)

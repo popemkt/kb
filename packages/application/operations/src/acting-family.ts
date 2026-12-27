@@ -277,21 +277,16 @@ export function withDirectHostGrant<A, E, R>(
 }
 
 /**
- * Authorize session-open seed reconciliation (`seed.reconcile`) on a host frame,
- * refusing if invoked inside any extension, script, reaction, guard, or revoked frame.
+ * Authorize session-open seed reconciliation (`seed.reconcile`) on a fresh
+ * host frame revoked on exit. Restricted to `@kb/runtime` via
+ * `RESTRICTED_SYMBOLS`; refuses revoked ambient frames.
  */
 export function withSeedReconcileGrant<A, E, R>(
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E | DomainError, R> {
   return Effect.gen(function* () {
     const ambient = yield* inspectFrame;
-    if (
-      ambient.kind === "revoked" ||
-      (ambient.kind === "live" &&
-        (ambient.state.insideExtension || ambient.state.provenance !== "host"))
-    ) {
-      return yield* bypassRefusal("seed.reconcile");
-    }
+    if (ambient.kind === "revoked") return yield* bypassRefusal("seed.reconcile");
     return yield* withFrame(
       { holder: null, insideExtension: false, provenance: "host", grant: "seed.reconcile" },
       effect,

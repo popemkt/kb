@@ -164,6 +164,11 @@ export const test = base.extend<
   baseURL: async ({ harness }, provide) => {
     await provide(harness.url);
   },
+  extraHTTPHeaders: async ({ harness }, provide) => {
+    // Carry the page's own origin so fixture setup calls (`request.post("/api/action")`,
+    // e.g. `extension.switch`) arrive on the page's person wire rather than unapproved HTTP_WIRE.
+    await provide({ origin: new URL(harness.url).origin });
+  },
   // A test's tab is the page: it opens once at the harness's URL.
   page: async ({ page, browserName, harness, timing }, provide) => {
     // On a Mac, Playwright's WebKit gives a press the focus Safari gives it.

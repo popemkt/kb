@@ -675,7 +675,7 @@ export function actionToManifestEntry(
  */
 export class ActionCatalog extends Context.Service<
   ActionCatalog,
-  () => readonly (ManifestEntry & { readonly source?: string })[]
+  () => readonly (ManifestEntry & { readonly source: string })[]
 >()("kb/ActionCatalog") {}
 
 /**
