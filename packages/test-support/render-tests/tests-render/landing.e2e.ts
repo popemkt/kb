@@ -218,6 +218,8 @@ async function todayRows(page: Page, request: APIRequestContext): Promise<string
 }
 
 test("a page just loaded is written from the keyboard alone", async ({ page, request }) => {
+  // With no GPU, a backdrop that moves is redrawn in software and holds each key up past the poll's time.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await call(request, "extension.switch", { name: "days", on: true });
   await page.goto("/");
   await expect(page.locator("[data-page-keyboard]")).toBeFocused();
