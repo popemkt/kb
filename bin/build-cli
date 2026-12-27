@@ -8,16 +8,16 @@
 #                                      per module those chunks share
 #   bin/build-cli --program <outdir>   machine code, for this Bun on this platform
 #     <outdir>/kb.aot                  what `bun --aot-program-file` runs
+#     <outdir>/bun-version             the version of this Bun, the one it needs
 #
 # Beside either, <outdir>/launch-flags is what a launcher gives Bun before
 # that file, one argument per line (DESIGN.md, Runtime launch contract).
 #
-# The release bundle is one archive for every platform and runs on the Bun
-# its reader has, so it ships the JavaScript; a command parses a chunk only
-# when it imports it, so host code (`kb ui`, `kb mcp`) costs a one-shot
-# command nothing. The Nix package pins its Bun, so it ships the program,
-# which starts with nothing to parse. The program has kb's launch flags from
-# this build, and may load code from disk: a root's trusted extensions.
+# The JavaScript runs wherever its reader's Bun does; a command parses a chunk
+# only when it imports it, so host code (`kb ui`, `kb mcp`) costs a one-shot
+# command nothing. The program starts with nothing to parse, for a package
+# that can say which Bun it gets. It has kb's launch flags from this build,
+# and may load code from disk: a root's trusted extensions.
 # Needs bun and installed deps.
 set -eu
 
@@ -36,6 +36,7 @@ if [ "$form" = program ]; then
   bun compile "$entry" --outfile "$out/kb.aot" --no-compile-runtime \
     --aot-allow-code-from-disk --compile-exec-argv="$flags"
   echo --aot-program-file >"$out/launch-flags"
+  bun --version >"$out/bun-version"
 else
   bun build "$entry" --target=bun --splitting --sourcemap=none \
     --outdir "$out" --entry-naming='cli.[ext]'

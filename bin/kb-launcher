@@ -1,6 +1,6 @@
 #!/bin/sh
-# kb launcher: runs the bundled CLI on the bun on PATH, and tells it where the
-# UI it serves sits. Follows symlinks, so it can be linked onto PATH.
+# kb launcher: runs the package's CLI on the bun on PATH, and tells it where
+# the UI it serves sits. Follows symlinks, so it can be linked onto PATH.
 set -eu
 self=$0
 while [ -L "$self" ]; do
@@ -18,4 +18,16 @@ if ! command -v "$runtime" >/dev/null 2>&1; then
 fi
 KB_PKG_ROOT="$root/lib/kb"
 export KB_PKG_ROOT
-exec "$root/lib/kb/launch" "$runtime" "$root/lib/kb/launch-flags" "$root/lib/kb/cli.js" "$@"
+entry="$KB_PKG_ROOT/cli.js"
+# A package that names its Bun holds the compiled program, which no other Bun
+# runs; one from before 1.5 would read it as JavaScript.
+if [ -f "$KB_PKG_ROOT/bun-version" ]; then
+  entry="$KB_PKG_ROOT/kb.aot"
+  read -r needs <"$KB_PKG_ROOT/bun-version"
+  has=$(BUN_OPTIONS='' "$runtime" --version)
+  if [ "$has" != "$needs" ]; then
+    echo "kb: this kb is compiled for Bun $needs, and $runtime is Bun $has. Put Bun $needs on PATH or name it in KB_BUN, or install the kb archive that names no platform, which is tied to no Bun." >&2
+    exit 78
+  fi
+fi
+exec "$KB_PKG_ROOT/launch" "$runtime" "$KB_PKG_ROOT/launch-flags" "$entry" "$@"

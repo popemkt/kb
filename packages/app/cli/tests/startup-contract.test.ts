@@ -13,38 +13,28 @@ beforeAll(async () => {
 afterAll(() => rm(scratch, { recursive: true, force: true }));
 /** Compiling takes about ten seconds on an idle machine. */
 const BUILDS = 120_000;
-/** `bin/build-cli`'s `lib/kb` in one of its two forms, at `lib`. */
-async function buildCli(lib: string, ...form: readonly string[]): Promise<void> {
+/**
+ * A release's `bin` and `lib/kb`, as `bin/release-bundle` lays them out, in
+ * one of `bin/build-cli`'s two forms; the path of its `lib/kb`.
+ */
+async function buildRelease(name: string, ...form: readonly string[]): Promise<string> {
+  const lib = join(scratch, name, "lib/kb");
   const build = Bun.spawn(["sh", join(repository, "bin/build-cli"), ...form, lib], {
     stdout: "ignore",
     stderr: "pipe",
   });
   const why = await new Response(build.stderr).text();
   if ((await build.exited) !== 0) throw new Error(why);
-}
-/** A release's `bin` and `lib/kb`, as `bin/release-bundle` lays them out; the path of its `lib/kb`. */
-async function buildRelease(): Promise<string> {
-  const lib = join(scratch, "release with spaces/lib/kb");
-  await buildCli(lib);
   await mkdir(join(lib, "../../bin"));
   await copyFile(join(repository, "bin/kb-launcher"), join(lib, "../../bin/kb"));
   await copyFile(join(repository, "bin/kb-bun"), join(lib, "launch"));
   return lib;
 }
-let release: Promise<string> | undefined;
-const releaseLib = () => (release ??= buildRelease());
-/** The Nix package's program, and a launcher that starts it as the package's wrapper does. */
-async function buildProgram(): Promise<string> {
-  const lib = join(scratch, "program with spaces");
-  await buildCli(lib, "--program");
-  const launcher = join(scratch, "nix-kb");
-  await writeFile(
-    launcher,
-    `#!/bin/sh\nset -eu\nKB_PKG_ROOT="${lib}"\nexport KB_PKG_ROOT\nunset BUN_OPTIONS\nexec "$KB_BUN" --aot-program-file "$KB_PKG_ROOT/kb.aot" "$@"\n`,
-    { mode: 0o700 },
-  );
-  return launcher;
-}
+let javascript: Promise<string> | undefined;
+const releaseLib = () => (javascript ??= buildRelease("release with spaces"));
+let program: Promise<string> | undefined;
+const programLib = () => (program ??= buildRelease("program with spaces", "--program"));
+const launcherOf = (lib: string) => join(lib, "../../bin/kb");
 const OpenedSchema = z.object({ output: z.object({ url: z.string() }) });
 const PresenceSchema = z.object({ pid: z.number() });
 const RenderedSchema = z.object({ output: z.object({ content: z.string() }) });
@@ -108,8 +98,8 @@ describe("KB startup contract", () => {
   /** How each package's kb is built or found: the path of the command a person runs. */
   const adapters: Readonly<Record<string, () => Promise<string>>> = {
     checkout: () => Promise.resolve(KB_SOURCE_BIN),
-    release: async () => join(await releaseLib(), "../../bin/kb"),
-    nix: buildProgram,
+    release: async () => launcherOf(await releaseLib()),
+    "compiled release": async () => launcherOf(await programLib()),
     // A package that already exists, held to the contract by whoever built it.
     ...(process.env.KB_PACKAGE_BIN === undefined
       ? {}
@@ -167,6 +157,23 @@ describe("KB startup contract", () => {
       });
     });
   }
+  test(
+    "a compiled release says which Bun it needs when another would start it",
+    async () => {
+      const on = await fixture("another Bun");
+      const another = join(scratch, "another-bun");
+      await writeFile(another, "#!/bin/sh\necho 1.4.2\n", { mode: 0o700 });
+      on.env.KB_BUN = another;
+      const result = await run(
+        [launcherOf(await programLib()), "--root", on.root, "ext", "list"],
+        on,
+      );
+      expect(result.exit).toBe(78);
+      expect(result.error).toContain(`compiled for Bun ${Bun.version}`);
+      expect(result.error).toContain("is Bun 1.4.2");
+    },
+    BUILDS,
+  );
   test("the hostile cwd really autoloads dotenv and a preload without the launch contract", async () => {
     const on = await fixture("unsafe-probe");
     delete on.env.KB_DATA;
