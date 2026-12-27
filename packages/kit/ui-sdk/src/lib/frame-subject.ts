@@ -95,9 +95,10 @@ export interface FrameSubject {
    * Add a row where the view asks for one, holding `where` (DESIGN-UI.md →
    * Adding to a frame): the host adds the frame's own part, the query it
    * matches or the frame as parent, and opens the row's text. The one way a
-   * view asks its host for a new row.
+   * view asks its host for a new row; null where the frame takes none, and
+   * the view then offers none.
    */
-  readonly addRow: (where: readonly RowCondition[]) => void;
+  readonly addRow: ((where: readonly RowCondition[]) => void) | null;
 }
 
 /** Only a frame's host provides it; a frame view outside one has no frame to show. */

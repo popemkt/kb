@@ -9,6 +9,7 @@ import { bulletPress } from "./bullet-press";
 import { addFrameRow } from "./editing-writes";
 import { FrameRowText } from "./frame-row-text";
 import { outlineNodes, todayNow, useOutlineStore } from "./outline.store";
+import { takesNewRows } from "./takes-rows";
 
 /**
  * Which frame the outline shows, and where: what its host knows of it before
@@ -71,6 +72,8 @@ export function outlineFrameSubject(
     showDay: (next) => useOutlineStore.getState().showDay(frame.frameId, next),
     RowText: FrameRowText,
     bulletPress,
-    addRow: (where) => void addFrameRow({ frameId, isQuerySource, rowKey }, where),
+    addRow: takesNewRows(frameId)
+      ? (where) => void addFrameRow({ frameId, isQuerySource, rowKey }, where)
+      : null,
   };
 }

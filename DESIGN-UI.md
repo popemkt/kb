@@ -2110,7 +2110,9 @@ on the pointer.
   the value out.
 
 **Row actions take no width** (`RowActions`). A row's own actions, such as
-Link on an unlinked mention, are laid over the right end of its first line. They sit on the page's own ground, faded in
+Link on an unlinked mention, are laid over the right end of its first line.
+Where every row of a list has them ([Trash](#trash)) a finger sees them on the
+row it tapped (`touch`), so none covers a row's words at rest. They sit on the page's own ground, faded in
 from the left, so the words under them stay legible up to them; a value's
 actions and a row's draw that ground the same way (`kb-laid-ground`), in forced
 colours too. Showing them never moves or rewraps a word of the row. The fade
@@ -2405,6 +2407,24 @@ cannot be taken back.
   is, since the page it left does not show it. It is a node command beside Delete,
   on what is in Trash by itself: what is under it comes out with it, or alone by
   Move to…. Several go in one step.
+
+- **Trash is a page as any node's is**: `sys.trash`, opened in the table named
+  for it (DESIGN.md → [What Trash is](DESIGN.md#what-trash-is)), with where each
+  node was, since when, and who refers to it. Its rows are the outline's, so they
+  are selected, walked, edited and opened as every table's are. Each ends in
+  Restore and Delete for good ([row actions](#a-quiet-action-shows-and-presses-together),
+  `TrashRowActions`): shown while the row is pointed at or has the focus, a finger's
+  tap on it included, and Tab stops only at the selected row's. Once a row is gone the selection is on
+  the one beside it. Trash offers no add row, in any view (`takesNewRows`):
+  what is in it was put there.
+- **A pane says it over the page** (`PaneTrash`), above the page's scroll, for
+  whichever page shows the node: a canvas or a dashboard has it too. Over a node
+  in Trash the bar reads _In Trash_, with Restore and Delete for good. A node
+  that went there under another says with which, a link to it, and Restore takes
+  that one out; what is deleted for good is then chosen on its own page or by
+  the node's menu, so the bar never offers to delete one node while it names
+  another. Over Trash itself it holds _Empty Trash_, while anything is in it,
+  which asks about all of it. The page stays open through a restore, and the bar goes.
 
 ### References to what is deleted
 

@@ -98,7 +98,7 @@ const READ_DRAWN = 3;
 function MoreValues({ count }: { count: number }) {
   if (count === 0) return null;
   return (
-    <span className="px-2 text-label text-faint-foreground" data-values-more="true">
+    <span className="px-1 text-label text-faint-foreground" data-values-more="true">
       +{count}
     </span>
   );

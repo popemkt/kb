@@ -356,12 +356,13 @@ const TableRow = memo(function TableRow({
 
   return (
     <tr
-      className="border-b border-foreground/[0.03] hover:bg-foreground/[0.02] transition-colors"
+      className="group/node border-b border-foreground/[0.03] hover:bg-foreground/[0.02] transition-colors"
       data-node-id={child.id}
       data-instance-key={childKey}
       {...fieldsSectionProps(shown.id, childKey)}
     >
-      <td className="px-1 py-0.5 align-top">
+      {/* Its end is left to the next column, whose values hang their bullets into it. */}
+      <td className="py-0.5 pr-3.5 pl-1 align-top">
         <NodeRow
           depth={0}
           nodeId={child.id}

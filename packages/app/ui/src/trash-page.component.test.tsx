@@ -1,0 +1,174 @@
+/**
+ * Trash on the page (DESIGN-UI.md → Trash): `sys.trash` in the table its
+ * family names for it, each row with what can be done with it, and the bar a
+ * pane has over it and over a page that is in it. Drawn as a pane draws them.
+ */
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { bundledSeed } from "@kb/bundled";
+import { collectionsUiPlugin } from "@kb/collections-ui";
+import type { WireNode } from "@kb/contracts";
+import { extensionNodeId, present, type PropValue, SYSTEM_IDS } from "@kb/model";
+import { useOutlineStore } from "@kb/outline-ui";
+import { syncUiPlugins } from "@kb/ui-sdk";
+import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
+import { nodePath } from "@kb/views";
+import { mutations } from "@/actions/mutations";
+import { PaneFrame } from "@/components/layout/pane-frame";
+import { useGraphStore } from "@/stores/graph.store";
+import { useUiStore } from "@/stores/ui.store";
+import { resetOutlineStore } from "@/test-support/outline-store";
+import { outlineUiPlugin } from "@/test-support/outline-plugin";
+import { syncPagePlugins } from "@/test-support/page-plugins";
+import { inTrash } from "@/test-support/trash-graph";
+import { until } from "@/test-support/until";
+import { CORE_UI_PLUGINS } from "@/ui-plugins";
+
+const AT = "2026-12-27T00:00:00.000Z";
+const TRASH = nodePath(SYSTEM_IDS.trash);
+const wire = (id: string, text: string, order: string, children: string[] = []): WireNode => ({
+  id,
+  text,
+  order,
+  props: {},
+  children,
+  createdAt: AT,
+  updatedAt: AT,
+});
+
+const nameOf = (each: Element) => each.getAttribute("aria-label") ?? each.textContent;
+const asked = () => useUiStore.getState().purgeAsked;
+
+describe("Trash on the page", () => {
+  let dom: InstalledDom;
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeAll(() => {
+    dom = installDomGlobals();
+    const g = globalThis as Record<string, unknown>;
+    g.IS_REACT_ACT_ENVIRONMENT = true;
+    g.getComputedStyle = dom.window.getComputedStyle.bind(dom.window);
+    syncPagePlugins([...CORE_UI_PLUGINS, outlineUiPlugin, collectionsUiPlugin]);
+  });
+  afterAll(async () => {
+    await act(async () => syncUiPlugins([]));
+    dom.restore();
+  });
+  beforeEach(async () => {
+    resetOutlineStore();
+    useUiStore.setState({ purgeAsked: null, toasts: [] });
+    const keeps: PropValue = { t: "bool", v: true };
+    const nodes = bundledSeed(AT).map((node) =>
+      node.id === extensionNodeId("core")
+        ? { ...node, props: { ...node.props, [SYSTEM_IDS.trashEnabledField]: [keeps] } }
+        : node,
+    );
+    useGraphStore
+      .getState()
+      .hydrateFromWire(
+        [
+          ...nodes,
+          wire("n.garden", "Garden plan", "x1", ["n.beds"]),
+          wire("n.beds", "Beds", "a1", ["n.south"]),
+          wire("n.south", "By the south wall", "a1"),
+          wire("n.memo", "Memo", "x2"),
+          wire("n.talk", "Talk to [[n.beds]]", "x3"),
+        ],
+        1,
+        "fixtures",
+      );
+    await mutations.deleteNode("n.memo");
+    await mutations.deleteNode("n.beds");
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  const draw = async (path: string, ready: () => boolean) => {
+    act(() => root.render(<PaneFrame path={path} />));
+    await until(ready);
+  };
+  const button = (name: string, within: ParentNode = container) =>
+    present(
+      [...within.querySelectorAll("button")].find((each) => nameOf(each) === name),
+      name,
+    );
+  const press = (name: string, within?: ParentNode) =>
+    act(async () => button(name, within).click());
+  const row = (id: string) => container.querySelector(`tr[data-node-id="${id}"]`);
+  const drawnRow = (id: string) => present(row(id), id);
+  const offers = (name: string) =>
+    [...container.querySelectorAll("button")].some((each) => nameOf(each) === name);
+
+  it("is a table of what is in it, by itself, with where it was and who refers to it", async () => {
+    await draw(TRASH, () => row("n.beds") !== null);
+    const heads = [...container.querySelectorAll("th")].map((each) => each.textContent);
+    expect(heads).toEqual(["Name", "was under", "in Trash since", "referred to by"]);
+    expect(row("n.south")).toBeNull();
+    const cells = [...drawnRow("n.beds").querySelectorAll("td")].map((each) => each.textContent);
+    expect(cells[1]).toContain("Garden plan");
+    expect(cells[3]).toContain("Talk to Beds");
+    // What is in it was put there.
+    expect(container.querySelector("[data-add-row]")).toBeNull();
+  });
+
+  it("restores a row, and goes on from it to the one beside it", async () => {
+    await draw(TRASH, () => row("n.beds") !== null && offers("Restore"));
+    expect(inTrash()).toEqual(["n.beds", "n.memo"]);
+    await press("Restore", drawnRow("n.beds"));
+    await until(() => row("n.beds") === null);
+    expect(inTrash()).toEqual(["n.memo"]);
+    expect(useOutlineStore.getState().selectedNodeId).toBe("n.memo");
+    expect(useUiStore.getState().toasts).toMatchObject([{ text: "Restored to Garden plan" }]);
+  });
+
+  it("asks before a row is deleted for good, and before all of it is", async () => {
+    await draw(TRASH, () => offers("Restore") && offers("Empty Trash"));
+    await press("Delete for good", drawnRow("n.memo"));
+    expect(asked()).toEqual(["n.memo"]);
+    await press("Empty Trash");
+    expect(asked()).toEqual(["n.beds", "n.memo"]);
+    expect(inTrash()).toEqual(["n.beds", "n.memo"]);
+  });
+
+  it("has nothing to empty once nothing is in it", async () => {
+    await act(async () => {
+      await mutations.undo();
+      await mutations.undo();
+    });
+    await draw(TRASH, () => container.querySelector("table") !== null);
+    expect(offers("Empty Trash")).toBe(false);
+  });
+
+  it("says over a node's own page that it is there, until it is restored", async () => {
+    await draw(nodePath("n.beds"), () => offers("Restore"));
+    const bar = present(button("Restore").parentElement?.parentElement, "the bar");
+    expect(bar.textContent).toBe("In TrashRestoreDelete for good");
+    await press("Delete for good");
+    expect(asked()).toEqual(["n.beds"]);
+    await press("Restore");
+    await until(() => !offers("Restore"));
+    expect(inTrash()).toEqual(["n.memo"]);
+    expect(container.textContent).toContain("By the south wall");
+  });
+
+  it("names what a node went to Trash with, which is what a restore takes out", async () => {
+    await draw(nodePath("n.south"), () => offers("Restore"));
+    const bar = present(button("Restore").parentElement?.parentElement, "the bar");
+    expect(bar.textContent).toBe("In TrashwithBedsRestore");
+    expect(button("Restore").title).toBe("Restore Beds");
+    await press("Restore");
+    expect(inTrash()).toEqual(["n.memo"]);
+  });
+
+  it("draws neither anywhere else", async () => {
+    await draw(nodePath("n.garden"), () => container.textContent.includes("Garden plan"));
+    expect(offers("Restore") || offers("Empty Trash") || offers("Delete for good")).toBe(false);
+  });
+});

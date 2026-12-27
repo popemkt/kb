@@ -93,7 +93,14 @@ export function Reveal({ by, touch, className, children, ...rest }: RevealProps)
  * actions take the pointer: a press on the fade, or beside them, still
  * reaches the row.
  */
-export function RowActions({ children }: { readonly children: ReactNode }) {
+export function RowActions({
+  touch = "rest",
+  children,
+}: {
+  /** How they show where nothing hovers: `focus` where every row has them, so none covers a row's words at rest. */
+  readonly touch?: RevealTouch;
+  readonly children: ReactNode;
+}) {
   return (
     <div
       className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-end"
@@ -102,7 +109,7 @@ export function RowActions({ children }: { readonly children: ReactNode }) {
     >
       <Reveal
         by="node"
-        touch="rest"
+        touch={touch}
         className="relative isolate max-w-full pr-1 before:kb-laid-ground before:[--laid-fade:1.5rem]"
         onClick={(e) => e.stopPropagation()}
       >
