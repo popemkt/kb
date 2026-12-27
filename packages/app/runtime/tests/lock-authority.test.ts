@@ -396,7 +396,6 @@ describe("authority lineage, caller classification, and host bypass grants", () 
       );
     checkAllRefused("unapprovedAgent", {
       switchOff: await runAgent("extension.switch", { name: "kitty", on: false }),
-      viewsMigrate: await runAgent("views.migrate", {}),
       editLock: await runAgent("node.update", {
         id: KITTY_LOCK,
         setProps: [
@@ -604,5 +603,69 @@ describe("authority lineage, caller classification, and host bypass grants", () 
     expect(rivalOut.edit).toMatchObject({ status: "failed", code: "forbidden" });
     expect(rivalOut.sw).toMatchObject({ status: "failed", code: "forbidden" });
     expect(ctx.index.getNode(expenseId)?.text).toBe("Edited by legacy promise");
+  });
+
+  test("unapproved agent keeps main behavior where no lock is involved, and is refused where a lock is involved", async () => {
+    const root = await makeRoot();
+    const ctx = await openKb(root);
+    const runAgent = (id: string, input: Record<string, unknown>) =>
+      Effect.runPromise(
+        invokeReceiptEffect(
+          ctx,
+          onWire(IN_PROCESS_WIRE, { id, input, actor: "agent", approved: false }),
+        ).pipe(Effect.provide(kbRuntimeLayer(ctx))),
+      );
+
+    // 1. Switching an extension that holds NO lock succeeds for an unapproved agent (as on main).
+    const switchUnlocked = await runAgent("extension.switch", { name: "lab", on: true });
+    expect(
+      switchUnlocked.status,
+      switchUnlocked.status === "failed" ? switchUnlocked.message : "",
+    ).toBe("succeeded");
+    expect((await runAgent("extension.switch", { name: "lab", on: false })).status).toBe(
+      "succeeded",
+    );
+
+    // 2. Switching an extension that DOES hold a lock is refused for an unapproved agent, naming a person and why.
+    const switchLocked = await runAgent("extension.switch", { name: "kitty", on: false });
+    expect(switchLocked).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({ rule: "switch", id: extensionNodeId("kitty") }),
+    });
+    if (switchLocked.status === "failed") {
+      expect(switchLocked.message.toLowerCase()).toContain("person");
+      expect(switchLocked.message.toLowerCase()).toContain("lock");
+    }
+
+    // 3. Running views.migrate with no locked legacy views succeeds for an unapproved agent (as on main).
+    const migrateUnlocked = await runAgent("views.migrate", {});
+    expect(
+      migrateUnlocked.status,
+      migrateUnlocked.status === "failed" ? migrateUnlocked.message : "",
+    ).toBe("succeeded");
+
+    // 4. Running views.migrate when a legacy #graph-perspective node IS locked is refused by the lock gate (no exception).
+    const now = "2026-01-01T00:00:00.000Z";
+    const lockedPerspective = {
+      id: "n.locked.perspective",
+      text: "Locked legacy perspective",
+      props: {
+        [SYSTEM_IDS.typeField]: [{ t: "ref" as const, v: "sys.tag.graph-perspective" }],
+        [SYSTEM_IDS.locksField]: [{ t: "ref" as const, v: KITTY_LOCK }],
+      },
+      children: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+    await Effect.runPromise(
+      ctx.store.commitEffect({ upserts: [lockedPerspective], deletes: [] }, { at: now }),
+    );
+    const migrateLocked = await runAgent("views.migrate", {});
+    expect(migrateLocked).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({ rule: "kept", id: "n.locked.perspective" }),
+    });
   });
 });

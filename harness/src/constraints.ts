@@ -727,9 +727,10 @@ export const OFF_GRAPH = {
 } as const;
 
 /**
- * Host-only exports of a package that only the named workspace packages may
- * import. Enforced over `symbolConsumers` (named, aliased, namespace, and
- * dynamic imports) in `harness/tests/symbol-consumers.test.ts`.
+ * Restricted exports of a package that only the named workspace packages or
+ * package-relative files may import. Enforced over `symbolConsumers` (named,
+ * aliased, namespace, dynamic, and internal relative imports) in
+ * `harness/tests/symbol-consumers.test.ts`.
  */
 export const RESTRICTED_SYMBOLS: Readonly<
   Record<string, Readonly<Record<string, readonly string[]>>>
@@ -737,6 +738,44 @@ export const RESTRICTED_SYMBOLS: Readonly<
   "@kb/operations": {
     reconcileSeedEffect: ["@kb/runtime"],
     installAsyncFrameCarrier: ["@kb/runtime"],
+    persistEffect: [
+      "app/client/src/index.ts",
+      "app/runtime/src/own-write.ts",
+      "application/operations/src/store-backup.ts",
+    ],
+    persistPlannedEffect: [
+      "app/cli/src/commands/store.ts",
+      "app/runtime/src/roots.ts",
+      "application/operations/src/actions.ts",
+      "application/operations/src/capture-devices.ts",
+      "application/operations/src/capture-submit.ts",
+      "application/operations/src/extensions.ts",
+      "application/operations/src/graph-writes.ts",
+      "application/operations/src/migration.ts",
+      "application/operations/src/node-add-tree.ts",
+      "application/operations/src/node-batch.ts",
+      "application/operations/src/node-put-back.ts",
+      "application/operations/src/seed-reconcile.ts",
+      "application/operations/src/view-propose.ts",
+      "application/operations/src/views-migrate.ts",
+    ],
+  },
+  "@kb/runtime": {
+    createOwnStore: ["app/runtime/src/store-selection.ts"],
+  },
+  "@kb/store-jsonl": {
+    JsonlStore: ["app/runtime/src/store-selection.ts"],
+  },
+  "@kb/store-sqlite": {
+    loadSqliteStore: ["app/runtime/src/store-selection.ts"],
+    SqliteStore: ["infrastructure/store-sqlite/src/index.ts"],
+  },
+  "@kb/ui": {
+    BrowserStore: ["app/ui/src/session/runtime.ts"],
+  },
+  "@kb/model": {
+    // host-plugins.ts dynamically imports @kb/model as a whole (conservatively consumes every export).
+    mergeNodeSets: ["app/cli/src/commands/merge-driver.ts", "app/cli/src/host-plugins.ts"],
   },
 };
 

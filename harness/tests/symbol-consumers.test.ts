@@ -134,7 +134,40 @@ test("host-only restricted symbols may be imported only by their allowed package
   };
   const root = fixtureWorkspace([hostCore, runtimePkg, otherPkg]);
   expect(restrictedSymbolViolations(root, { "@kb/ops": { secretHook: ["@kb/runtime"] } })).toEqual([
-    "app/other/src/index.ts (@kb/other) imports host-only @kb/ops:secretHook (allowed: @kb/runtime)",
+    "app/other/src/index.ts (@kb/other) imports restricted @kb/ops:secretHook (allowed: @kb/runtime)",
+  ]);
+
+  // File-level restriction catches aliased imports from both other packages and the same package.
+  const opsWithInternal: FixturePackage = {
+    dir: "application/ops",
+    name: "@kb/ops",
+    scope: "shared",
+    files: {
+      "src/index.ts": 'export { persistPlannedEffect } from "./session.ts";',
+      "src/session.ts": "export const persistPlannedEffect = () => {};",
+      "src/allowed.ts":
+        'import { persistPlannedEffect } from "./session.ts"; export const ok = persistPlannedEffect;',
+      "src/raw-probe-alias.ts":
+        'import { persistPlannedEffect as write } from "./session.ts"; export const bad = write;',
+    },
+  };
+  const externalAlias: FixturePackage = {
+    dir: "app/rogue",
+    name: "@kb/rogue",
+    scope: "backend",
+    files: {
+      "src/index.ts":
+        'import { persistPlannedEffect as write } from "@kb/ops"; export const bad = write;',
+    },
+  };
+  const aliasRoot = fixtureWorkspace([opsWithInternal, externalAlias]);
+  expect(
+    restrictedSymbolViolations(aliasRoot, {
+      "@kb/ops": { persistPlannedEffect: ["application/ops/src/allowed.ts"] },
+    }),
+  ).toEqual([
+    "app/rogue/src/index.ts (@kb/rogue) imports restricted @kb/ops:persistPlannedEffect (allowed: application/ops/src/allowed.ts)",
+    "application/ops/src/raw-probe-alias.ts (@kb/ops) imports restricted @kb/ops:persistPlannedEffect (allowed: application/ops/src/allowed.ts)",
   ]);
 
   const live = restrictedSymbolViolations();

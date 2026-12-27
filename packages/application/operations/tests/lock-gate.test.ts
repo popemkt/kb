@@ -22,9 +22,11 @@ import {
 } from "@kb/contracts";
 import {
   SYSTEM_IDS,
+  StoreState,
   extensionNodeId,
   lockNodeId,
   present,
+  rankTx,
   type DomainError,
   type KbNode,
   type StoreTx,
@@ -73,13 +75,23 @@ function makeMemorySession(initial: readonly KbNode[]): KbContext {
     loadEffect: Effect.sync(() => [...nodes.values()]),
     fingerprint: Effect.sync(() => String(rev)),
     txTail,
-    commitEffect: (tx) =>
-      Effect.sync(() => {
+    commitEffect: (tx, _record, _expected, validate) =>
+      Effect.suspend(() => {
+        const stored = StoreState.of([...nodes.values()]);
+        const applied = rankTx(stored, tx);
+        const refused = validate?.(applied, stored) ?? null;
+        if (refused !== null) return Effect.fail(refused);
         const base = String(rev);
-        for (const id of tx.deletes) nodes.delete(id);
-        for (const node of tx.upserts) nodes.set(node.id, node);
+        for (const id of applied.deletes) nodes.delete(id);
+        for (const node of applied.upserts) nodes.set(node.id, node);
         rev += 1;
-        return { base, fingerprint: String(rev), tx, record: null, writes: [] };
+        return Effect.succeed({
+          base,
+          fingerprint: String(rev),
+          tx: applied,
+          record: null,
+          writes: [],
+        });
       }),
   };
   const index = new GraphIndex([...initial], { derived: [] });
@@ -781,5 +793,61 @@ describe("host-stamped acting-family authority", () => {
       guardEdit: "forbidden",
     });
     expect(ctx.index.getNode(RIVAL_NODE)?.text).toBe("Rival original");
+  });
+
+  test("an in-flight detached write loses authority once its action returns before storing", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const guardEntered = await Effect.runPromise(Deferred.make<void>());
+    const releaseGuard = await Effect.runPromise(Deferred.make<void>());
+    const detached: { fiber: Fiber.Fiber<string> | null } = { fiber: null };
+
+    const actions = new Map<string, RegisteredAction<KbStore>>([
+      [
+        "ext.kitty.spawnDetached",
+        writeAction("ext.kitty.spawnDetached", "ext:kitty", () =>
+          Effect.gen(function* () {
+            detached.fiber = yield* Effect.forkDetach(
+              tryEdit(ctx, KITTY_NODE, "Stale in-flight write"),
+              { startImmediately: true },
+            );
+            yield* Deferred.await(guardEntered);
+            return { spawned: true };
+          }),
+        ),
+      ],
+    ]);
+
+    const interception = interceptionOf({
+      guards: [
+        {
+          owner: "probe",
+          id: "hold-detached",
+          value: {
+            match: "ext.kitty.spawnDetached",
+            commit: () =>
+              Effect.gen(function* () {
+                yield* Deferred.succeed(guardEntered, undefined);
+                yield* Deferred.await(releaseGuard);
+                return { decision: "allow" as const };
+              }),
+          },
+        },
+      ],
+    });
+
+    const receipt = await Effect.runPromise(
+      invokeReceiptWith(actions, ctx, callOf("ext.kitty.spawnDetached")).pipe(
+        Effect.provideService(CurrentInterception, interception),
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    expect(receipt.status).toBe("succeeded");
+
+    await Effect.runPromise(Deferred.succeed(releaseGuard, undefined));
+    const outcome = await Effect.runPromise(
+      Fiber.join(present(detached.fiber, "detached write fiber")),
+    );
+    expect(outcome).toBe("forbidden");
+    expect(ctx.index.getNode(KITTY_NODE)?.text).toBe("Kitty original");
   });
 });

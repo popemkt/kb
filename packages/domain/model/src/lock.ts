@@ -318,6 +318,7 @@ interface GraphDelta {
   readonly afterValueLocksCache: Map<NodeId, Lock[]>;
   readonly stored: StoredGraph | undefined;
   readonly tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] };
+  readonly authoredUpserts: ReadonlyMap<NodeId, KbNode> | undefined;
   afterGraph?: TxOver;
   beforeRootIds?: readonly NodeId[];
   afterRootIds?: readonly NodeId[];
@@ -426,33 +427,7 @@ function afterGraphOf(delta: GraphDelta): TxOver | undefined {
   return delta.afterGraph;
 }
 
-function childRankMoved(parentId: NodeId, next: KbNode, after: TxOver): boolean {
-  const children = after.get(parentId)?.children ?? [];
-  const idx = children.indexOf(next.id);
-  if (idx === -1) return true;
-  const ownOrder = next.order ?? "";
-  for (let i = idx - 1; i >= 0; i--) {
-    const prev = after.get(children[i] ?? "");
-    if (!rankOf(prev).ranked) continue;
-    if ((prev?.order ?? "") >= ownOrder) return true;
-    break;
-  }
-  for (let i = idx + 1; i < children.length; i++) {
-    const succ = after.get(children[i] ?? "");
-    if (!rankOf(succ).ranked) continue;
-    if (ownOrder >= (succ?.order ?? "")) return true;
-    break;
-  }
-  return false;
-}
-
-function rootOrderMoved(
-  beforeId: NodeId,
-  nextId: NodeId,
-  stored: StoredGraph,
-  after: TxOver,
-  delta: GraphDelta,
-): boolean {
+function beforeRootIdsOf(stored: StoredGraph, delta: GraphDelta): readonly NodeId[] {
   if (delta.beforeRootIds === undefined) {
     const roots = stored.roots();
     const ids: NodeId[] = [];
@@ -462,36 +437,82 @@ function rootOrderMoved(
     }
     delta.beforeRootIds = ids;
   }
+  return delta.beforeRootIds;
+}
+
+function afterRootIdsOf(after: TxOver, delta: GraphDelta): readonly NodeId[] {
   delta.afterRootIds ??= after
     .roots()
     .toSorted(compareRootOrder)
     .map((n) => n.id);
-  const beforeIdx = delta.beforeRootIds.indexOf(beforeId);
-  const afterIdx = delta.afterRootIds.indexOf(nextId);
-  if (beforeIdx === -1 || afterIdx === -1) return true;
-  const beforeSet = new Set(delta.beforeRootIds);
-  const afterSet = new Set(delta.afterRootIds);
-  const beforeLeft = delta.beforeRootIds.slice(0, beforeIdx).filter((id) => afterSet.has(id));
-  const afterLeft = delta.afterRootIds.slice(0, afterIdx).filter((id) => beforeSet.has(id));
-  return !sameIds(beforeLeft, afterLeft);
+  return delta.afterRootIds;
+}
+
+function isNodeLockedFor(id: NodeId, delta: GraphDelta, holds: HoldsLock): boolean {
+  const before = delta.nodeOf(id);
+  const next = delta.afterNodeOf(id);
+  return unionLocks(cachedBeforeLocks(before, delta), cachedAfterLocks(before, next, delta)).some(
+    (lock) => lock.keeps.includes("node") && !holds(lock.holder),
+  );
+}
+
+/**
+ * Whether every sibling that crossed `before` was an unlocked sibling explicitly
+ * moved by the caller (while `before` itself was only rank-repaired by `rankTx`).
+ */
+function onlyUnlockedSiblingsCrossed(
+  before: KbNode,
+  beforeParent: NodeId | null,
+  sides: { readonly beforeLeft: readonly NodeId[]; readonly afterLeft: readonly NodeId[] },
+  delta: GraphDelta,
+  holds: HoldsLock,
+): boolean {
+  const authored = delta.authoredUpserts;
+  if (authored === undefined) return false;
+  const authoredSelf = authored.get(before.id);
+  if (authoredSelf !== undefined && authoredSelf.order !== before.order) return false;
+
+  const { beforeLeft, afterLeft } = sides;
+  const beforeLeftSet = new Set(beforeLeft);
+  const afterLeftSet = new Set(afterLeft);
+  const movedBefore = afterLeft.filter((id) => !beforeLeftSet.has(id));
+  const movedAfter = beforeLeft.filter((id) => !afterLeftSet.has(id));
+  const beforeRanked = rankOf(before).ranked;
+
+  const allowedCrossing = (id: NodeId, toBefore: boolean): boolean => {
+    if (isNodeLockedFor(id, delta, holds)) return false;
+    const written = authored.get(id);
+    if (written === undefined) return false;
+    if (beforeParent !== null) return true;
+    if (!rankOf(written).ranked) return false;
+    if (!beforeRanked) return true;
+    return toBefore
+      ? (written.order ?? "") < (before.order ?? "")
+      : (written.order ?? "") > (before.order ?? "");
+  };
+
+  return (
+    movedBefore.every((id) => allowedCrossing(id, true)) &&
+    movedAfter.every((id) => allowedCrossing(id, false))
+  );
 }
 
 /**
  * Whether changing `before.order` → `next.order` moves a `node`-locked node
- * against its siblings (DECISIONS.md → Four things a lock can protect):
- * - without a `StoredGraph`, any rank change is conservatively refused;
- * - reparenting or dropping a rank to unranked is always refused;
- * - under a parent, a rank consistent with `parent.children` is a benign
- *   order-preserving repair and allowed; `childPlacementRefusal` keeps the
- *   membership and relative order of locked children among each other, while
- *   unlocked siblings may move past a locked child unless the parent's
- *   `children` aspect is protected;
- * - at the root level, visible order is `compareRootOrder`: any change in the
- *   surviving siblings standing before this node when its rank is rewritten
- *   is a move and refused (moving an unlocked root past a locked root without
- *   rewriting the locked root's rank stays allowed).
+ * against its siblings (DECISIONS.md → Four things a lock can protect).
+ * One rule covers both roots and children: compare the node's place among
+ * surviving siblings before and after. An order-preserving rank repair keeps
+ * that place and is allowed; moving an unlocked sibling past it is allowed
+ * even when missing or tied ranks cause `rankTx` to repair the locked node's
+ * rank in the same write; moving the locked node itself, or pushing it via a
+ * rank tie, is refused.
  */
-function orderMovedAgainstSiblings(before: KbNode, next: KbNode, delta: GraphDelta): boolean {
+function orderMovedAgainstSiblings(
+  before: KbNode,
+  next: KbNode,
+  delta: GraphDelta,
+  holds: HoldsLock,
+): boolean {
   const stored = delta.stored;
   const after = afterGraphOf(delta);
   if (stored === undefined || after === undefined) return true;
@@ -499,9 +520,29 @@ function orderMovedAgainstSiblings(before: KbNode, next: KbNode, delta: GraphDel
   const beforeParent = stored.parentOf(before.id) ?? null;
   const afterParent = after.parentOf(next.id) ?? null;
   if (beforeParent !== afterParent) return true;
-  return beforeParent === null
-    ? rootOrderMoved(before.id, next.id, stored, after, delta)
-    : childRankMoved(beforeParent, next, after);
+
+  const beforeIds =
+    beforeParent === null
+      ? beforeRootIdsOf(stored, delta)
+      : (stored.get(beforeParent)?.children ?? []);
+  const afterIds =
+    afterParent === null ? afterRootIdsOf(after, delta) : (after.get(afterParent)?.children ?? []);
+  const beforeIdx = beforeIds.indexOf(before.id);
+  const afterIdx = afterIds.indexOf(next.id);
+  if (beforeIdx === -1 || afterIdx === -1) return true;
+
+  const beforeSet = new Set(beforeIds);
+  const afterSet = new Set(afterIds);
+  const beforeLeft = beforeIds.slice(0, beforeIdx).filter((id) => afterSet.has(id));
+  const afterLeft = afterIds.slice(0, afterIdx).filter((id) => beforeSet.has(id));
+  if (sameIds(beforeLeft, afterLeft)) return false;
+  return !onlyUnlockedSiblingsCrossed(
+    before,
+    beforeParent,
+    { beforeLeft, afterLeft },
+    delta,
+    holds,
+  );
 }
 
 /** Active tag locks carried directly by `tagId` or inherited through its `sys.f.extends` ancestors. */
@@ -702,7 +743,7 @@ function existingNodeAspectRefusal(
   if (!sameProps(before.props[SYSTEM_IDS.typeField], next.props[SYSTEM_IDS.typeField])) {
     return refusalFor(next.id, nodeLock, "tags", delta.nodeOf);
   }
-  if (before.order !== next.order && orderMovedAgainstSiblings(before, next, delta)) {
+  if (before.order !== next.order && orderMovedAgainstSiblings(before, next, delta, holds)) {
     return refusalFor(next.id, nodeLock, "place", delta.nodeOf);
   }
   return null;
@@ -760,6 +801,7 @@ export function lockTxRefusal(
   nodeOf: (id: NodeId) => KbNode | undefined,
   holds: HoldsLock,
   stored?: StoredGraph,
+  authored?: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] },
 ): LockRefusal | null {
   const readBefore = memoizedNodeOf(nodeOf);
   const deletedIds = new Set(tx.deletes);
@@ -779,6 +821,10 @@ export function lockTxRefusal(
     afterValueLocksCache: new Map(),
     stored,
     tx,
+    authoredUpserts:
+      authored === undefined
+        ? undefined
+        : new Map(authored.upserts.map((node) => [node.id, node] as const)),
   };
 
   // 1. Deletes first: deleting a `node`-locked node or an active lock carrier (direct or inherited) is refused.

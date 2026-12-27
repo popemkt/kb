@@ -36,7 +36,7 @@ export function familyOfSource(source: string): string | null {
 export type LockBypassOp = "store.restore" | "seed.reconcile" | "views.migrate";
 
 /** Positive caller classification; absent or revoked frames are never `"direct"` or `"host"`. */
-type CallerProvenance = "direct" | "host" | "extension" | "automated";
+type CallerProvenance = "direct" | "host" | "unapproved" | "extension" | "automated";
 
 interface FrameState {
   readonly holder: string | null;
@@ -114,6 +114,23 @@ export const inspectFrame: Effect.Effect<FrameInspection> = Effect.gen(function*
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- verified live member of LIVE_FRAMES
   return { kind: "live", token: fromAsync as FrameToken, state };
 });
+
+/**
+ * Capture a live reader of the current execution frame: every call re-checks
+ * `LIVE_FRAMES`, so an in-flight write loses its rights the moment its action
+ * exits and revokes the frame.
+ */
+export const captureLiveFrame: Effect.Effect<() => FrameInspection> = Effect.map(
+  inspectFrame,
+  (inspected) => {
+    if (inspected.kind !== "live") return () => inspected;
+    const { token } = inspected;
+    return () => {
+      const state = liveFrameOf(token);
+      return state !== null ? { kind: "live", token, state } : { kind: "revoked" };
+    };
+  },
+);
 
 /** Run a legacy Promise handler with the currently live `FrameToken` carried across `await`. */
 export const tryPromiseInCurrentAsyncFrame = <A, E>(
@@ -239,7 +256,7 @@ export function stampHandler<A, E, R>(
     }
     const provenance: CallerProvenance = isDirectInvocation(options.invocation)
       ? "direct"
-      : "automated";
+      : "unapproved";
     return yield* withFrame({ holder: null, insideExtension: false, provenance }, effect);
   });
 }
@@ -273,6 +290,33 @@ export function withDirectHostGrant<A, E, R>(
       { holder: null, insideExtension: false, provenance: "direct", grant: op },
       effect,
     );
+  });
+}
+
+/**
+ * Authorize `views.migrate`: a direct caller gets the host lock-bypass grant;
+ * a top-level unapproved agent outside any extension, script, or reaction runs
+ * without the grant (checked by the lock gate like any other write); extensions,
+ * scripts, reactions, and missing/revoked frames are refused.
+ */
+export function withViewsMigrateGrant<A, E, R>(
+  run: (granted: boolean) => Effect.Effect<A, E, R>,
+): Effect.Effect<A, E | DomainError, R> {
+  return Effect.gen(function* () {
+    const frame = yield* inspectFrame;
+    if (frame.kind !== "live" || frame.state.insideExtension) {
+      return yield* bypassRefusal("views.migrate");
+    }
+    if (frame.state.provenance === "direct") {
+      return yield* withFrame(
+        { holder: null, insideExtension: false, provenance: "direct", grant: "views.migrate" },
+        run(true),
+      );
+    }
+    if (frame.state.provenance === "unapproved") {
+      return yield* run(false);
+    }
+    return yield* bypassRefusal("views.migrate");
   });
 }
 

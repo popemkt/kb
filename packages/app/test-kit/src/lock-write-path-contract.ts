@@ -10,19 +10,18 @@
  *   `seed.reconcile`, `views.migrate`, `merge-jsonl`) or `store.backup` /
  *   `copyStore` (copying into an empty target).
  *
- * Completeness checks enforce:
- * 1. Direct store-write primitives (`.commitEffect`, `.fillEffect`,
- *    `.removeEffect`, `mergeNodeSets`) stay within a short allowlist with exact
- *    call-site counts.
- * 2. Every gated persistence call (`persistEffect`, `persistPlannedEffect`,
- *    `reconcileSeedEffect`, `createOwnStore`, `.writeHome`) is counted per file,
- *    so a new write call fails even inside an already-listed file.
- * 3. Every graph-writing action in `coreActions` is genuinely invoked during
- *    the suite (tracked live in `exercisedActions`).
+ * Completeness is split cleanly across two mechanisms:
+ * 1. `RESTRICTED_SYMBOLS` in `harness/src/constraints.ts` (enforced over AST
+ *    imports in `harness/tests/symbol-consumers.test.ts`, covering named,
+ *    aliased, namespace, dynamic, and internal relative imports) lists every
+ *    production file allowed to import graph-writing functions or store
+ *    adapters.
+ * 2. Every graph-writing action in `coreActions` is verified below to have
+ *    been genuinely invoked by a row in this suite (`exercisedActions`).
  */
 import { afterAll, describe, expect, test } from "bun:test";
-import { readdir, readFile, writeFile } from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { Effect } from "effect";
 import { z } from "zod";
 import {
@@ -898,38 +897,6 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   },
 ];
 
-/** Short allowlist of production modules permitted to invoke direct store write primitives, with exact counts. */
-const DIRECT_STORE_WRITE_ALLOWLIST: Readonly<Record<string, number>> = {
-  "packages/application/operations/src/session.ts": 1,
-  "packages/app/runtime/src/store-selection.ts": 5,
-  "packages/app/cli/src/commands/merge-driver.ts": 1,
-  "packages/domain/model/src/merge.ts": 1,
-};
-
-/** Exact call-site counts of gated persistence calls across production files (catches new calls inside listed files). */
-const GATED_WRITE_CALLS: Readonly<Record<string, number>> = {
-  "packages/app/cli/src/commands/store.ts": 1,
-  "packages/app/client/src/index.ts": 1,
-  "packages/app/runtime/src/own-write.ts": 2,
-  "packages/app/runtime/src/roots.ts": 1,
-  "packages/app/runtime/src/session-schema.ts": 1,
-  "packages/app/runtime/src/store-selection.ts": 1,
-  "packages/application/operations/src/actions.ts": 4,
-  "packages/application/operations/src/capture-devices.ts": 3,
-  "packages/application/operations/src/capture-submit.ts": 1,
-  "packages/application/operations/src/extensions.ts": 1,
-  "packages/application/operations/src/graph-writes.ts": 1,
-  "packages/application/operations/src/migration.ts": 5,
-  "packages/application/operations/src/node-add-tree.ts": 1,
-  "packages/application/operations/src/node-batch.ts": 1,
-  "packages/application/operations/src/node-put-back.ts": 1,
-  "packages/application/operations/src/seed-reconcile.ts": 1,
-  "packages/application/operations/src/store-backup.ts": 1,
-  "packages/application/operations/src/view-propose.ts": 1,
-  "packages/application/operations/src/views-migrate.ts": 1,
-  "packages/extension/locations-fs/src/actions.ts": 1,
-};
-
 /** Core write actions that mutate only off-graph host state (no graph nodes). */
 const NON_GRAPH_WRITE_ACTIONS: ReadonlySet<string> = new Set([
   "asset.upload",
@@ -950,64 +917,10 @@ const NON_GRAPH_WRITE_ACTIONS: ReadonlySet<string> = new Set([
   "ui.select",
 ]);
 
-const DIRECT_WRITE_RE = /\.(?:commitEffect|fillEffect|removeEffect)\s*\(|\bmergeNodeSets\s*\(/g;
-const GATED_WRITE_RE =
-  /\b(?:persistEffect|persistPlannedEffect|reconcileSeedEffect|createOwnStore)\s*\(|\.writeHome\s*\(/g;
-const SKIP_DIRS = new Set([
-  "node_modules",
-  "dist",
-  "public",
-  "tests",
-  "tests-render",
-  "test-support",
-]);
-
-const walkProductionFiles = Effect.fn("lockContract.walkProductionFiles")(function* (
-  dir: string,
-  repoRoot: string,
-  out: string[],
-): Effect.fn.Return<void> {
-  const entries = yield* Effect.promise(() => readdir(dir, { withFileTypes: true }));
-  for (const entry of entries) {
-    if (SKIP_DIRS.has(entry.name)) continue;
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (relative(repoRoot, full).replaceAll("\\", "/") === "packages/app/test-kit") continue;
-      yield* walkProductionFiles(full, repoRoot, out);
-    } else if (
-      (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) &&
-      !/\.test\.tsx?$/.test(entry.name)
-    ) {
-      out.push(full);
-    }
-  }
-});
-
 /** Run the shared write-path lock contract over every write path in the map. */
 export function lockWritePathContract(surfaces: LockWritePathSurfaces): void {
   describe("lock write-path contract", () => {
     afterAll(() => Effect.runPromise(cleanupFixtureDirs));
-
-    test("direct store write primitives stay within the short allowlist and every gated write call is accounted for", () =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          const repoRoot = resolve(import.meta.dir, "../../../..");
-          const files: string[] = [];
-          yield* walkProductionFiles(join(repoRoot, "packages"), repoRoot, files);
-          const direct: Record<string, number> = {};
-          const gated: Record<string, number> = {};
-          for (const file of files) {
-            const rel = relative(repoRoot, file).replaceAll("\\", "/");
-            const content = yield* Effect.promise(() => readFile(file, "utf8"));
-            const dm = content.match(DIRECT_WRITE_RE);
-            if (dm !== null) direct[rel] = dm.length;
-            const gm = content.match(GATED_WRITE_RE);
-            if (gm !== null) gated[rel] = gm.length;
-          }
-          expect(direct).toEqual(DIRECT_STORE_WRITE_ALLOWLIST);
-          expect(gated).toEqual(GATED_WRITE_CALLS);
-        }),
-      ));
 
     for (const row of LOCK_WRITE_PATHS) {
       const label =

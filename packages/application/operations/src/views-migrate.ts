@@ -15,7 +15,7 @@ import {
   VIEWS_MIGRATION,
   type DomainError,
 } from "@kb/model";
-import { forHostBypass, withDirectHostGrant } from "./acting-family.ts";
+import { forHostBypass, withViewsMigrateGrant } from "./acting-family.ts";
 import { persistPlannedEffect } from "./session.ts";
 
 /**
@@ -45,8 +45,7 @@ export const viewsMigrateEffect = Effect.fn("views.migrate")(function* (): Effec
   DomainError,
   KbCtx | KbStore | LegacyDocsViews | SessionSeed
 > {
-  return yield* withDirectHostGrant(
-    "views.migrate",
+  return yield* withViewsMigrateGrant((granted) =>
     Effect.gen(function* () {
       const ctx = yield* KbCtx;
       const legacy = yield* LegacyDocsViews;
@@ -58,6 +57,9 @@ export const viewsMigrateEffect = Effect.fn("views.migrate")(function* (): Effec
         retirements: seed.retired,
         seededText: (id: string) => seed.nodes.find((node) => node.id === id)?.text,
       };
+      const persistOpts = granted
+        ? forHostBypass("views.migrate", { systemWrites: "system" as const })
+        : { systemWrites: "system" as const };
       const planned = yield* persistPlannedEffect(
         ctx,
         (stored) => {
@@ -68,7 +70,7 @@ export const viewsMigrateEffect = Effect.fn("views.migrate")(function* (): Effec
             : { upserts: [], deletes: [] };
           return Effect.succeed({ ...tx, migration });
         },
-        forHostBypass("views.migrate", { systemWrites: "system" }),
+        persistOpts,
       );
       const { migration } = present(planned, "the migration always reports its plan");
       // Only once the nodes are committed: a spec file is never removed before its view node exists.

@@ -34,15 +34,20 @@ import {
   type TxRecord,
 } from "@kb/contracts";
 import {
+  captureLiveFrame,
   expectedBypassOf,
   forHostBypass,
-  inspectFrame,
   withoutAuthority,
 } from "./acting-family.ts";
 import { CurrentCommitFrame, isRepeat } from "./commit-frame.ts";
 import { guardCommit, refusalOf } from "./interception.ts";
 import { scriptWriteRefusal } from "@kb/sandbox";
-import { holdsFor, lockControlRefusal, nonLockPersonWriteRefusal } from "./write-refusal.ts";
+import {
+  holdsFor,
+  lockControlRefusal,
+  nonLockPersonWriteRefusal,
+  type LockControlCaller,
+} from "./write-refusal.ts";
 
 /**
  * The store as this session last saw it.
@@ -264,39 +269,44 @@ function graphRefusal(
 
 /**
  * Build the synchronous single-gate lock validator over a finalized delta
- * (`applied` against `base`), capturing the live host-stamped authority and
- * bypass grant. Passed both ahead of `guardCommit` and into
- * `EffectStore.commitEffect`, so every store adapter validates the exact
- * post-`rankTx` delta it is about to write under its write exclusion.
+ * (`applied` against `base`). Re-reads the live execution frame on every call
+ * so an in-flight write loses authority and grants the instant its action
+ * exits, and passes the pre-repair `authored` delta so `lockTxRefusal` can
+ * distinguish a benign rank repair from moving a locked node.
  */
 const makeCommitValidator = Effect.fnUntraced(function* (
   ctx: KbContext<NodeIndex>,
   call: RunningCall | null,
   options: PersistOptions,
+  authored: StoreTx,
 ): Effect.fn.Return<(applied: StoreTx, base: StoredGraph) => DomainError | null> {
-  const frame = yield* inspectFrame;
+  const readFrame = yield* captureLiveFrame;
   const expectedGrant = expectedBypassOf(options);
-  const granted =
-    expectedGrant !== null && frame.kind === "live" && frame.state.grant === expectedGrant;
-  const acting = frame.kind === "live" ? frame.state.holder : null;
-  const directOrHost =
-    frame.kind === "live" &&
-    !frame.state.insideExtension &&
-    (frame.state.provenance === "direct" || frame.state.provenance === "host");
-  const holds = holdsFor(acting);
   const action = call === null ? {} : { action: call.invocation.id };
 
   return (applied: StoreTx, base: StoredGraph): DomainError | null => {
-    if (granted) return null;
-    const nodeOf = (id: NodeId) => base.get(id);
-    const controlRefused = lockControlRefusal(applied, ctx.index, directOrHost, holds, nodeOf);
+    const frame = readFrame();
+    if (expectedGrant !== null && frame.kind === "live" && frame.state.grant === expectedGrant) {
+      return null;
+    }
+    const acting = frame.kind === "live" ? frame.state.holder : null;
+    const caller: LockControlCaller =
+      frame.kind === "live" && !frame.state.insideExtension
+        ? frame.state.provenance === "direct" || frame.state.provenance === "host"
+          ? "direct_or_host"
+          : frame.state.provenance === "unapproved"
+            ? "unapproved"
+            : "restricted"
+        : "restricted";
+    const holds = holdsFor(acting);
+    const controlRefused = lockControlRefusal(applied, ctx.index, caller, holds, base);
     if (controlRefused !== null) {
       return domainError("forbidden", controlRefused.message, {
         ...controlRefused.details,
         ...action,
       });
     }
-    const locked = lockTxRefusal(applied, nodeOf, holds, base);
+    const locked = lockTxRefusal(applied, (id) => base.get(id), holds, base, authored);
     if (locked !== null) {
       return domainError("forbidden", writeRefusalMessage(locked), { ...locked, ...action });
     }
@@ -359,7 +369,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
         );
   const write = choices.length === 0 ? tx : { ...tx, upserts: [...tx.upserts, ...choices] };
   const finalized = rankTx(ctx.index.stored, write);
-  const validate = yield* makeCommitValidator(ctx, call, options);
+  const validate = yield* makeCommitValidator(ctx, call, options, write);
   const gated = validate(finalized, ctx.index.stored);
   if (gated !== null) return yield* gated;
   if (call !== null) {

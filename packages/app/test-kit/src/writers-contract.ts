@@ -34,11 +34,11 @@ export const raceAction = Effect.fn("storeContract.raceAction")(function* (
   let attempts = 0;
   const store: EffectStore = {
     ...ctx.store,
-    commitEffect: (tx, record, expected) =>
+    commitEffect: (tx, record, expected, validate) =>
       Effect.gen(function* () {
         attempts += 1;
         if (attempts === 1) yield* competing;
-        return yield* ctx.store.commitEffect(tx, record, expected);
+        return yield* ctx.store.commitEffect(tx, record, expected, validate);
       }),
   };
   const receipt = yield* invokeReceiptEffect(ctx, onWire(IN_PROCESS_WIRE, action)).pipe(

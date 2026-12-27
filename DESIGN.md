@@ -982,11 +982,18 @@ type PropValue =
     store from a verified backup, used by `store.restore` and
     `migration.rollback`), `seed.reconcile` (session-open seed
     reconciliation and value-shape migrations in `reconcileSessionSchema`),
-    and `views.migrate` (one-time migration of legacy view shapes); outside
+    and `views.migrate` (one-time migration of legacy view shapes; for a
+    top-level unapproved agent outside any extension, script, or reaction,
+    `views.migrate` runs without the exception so the commit gate checks it
+    like any other write); outside
     the commit gate, `kb merge-jsonl` (the offline three-way git merge
     driver). `store.backup` (and `copyStore` / `migrateStore`) is an
     ordinary operation that copies a store image into an empty target and
-    never replaces an existing store. Switching the holding extension off
+    never replaces an existing store. In the browser replica,
+    `BrowserStore.apply` and `BrowserStore.replace` ingest authoritative
+    server frames whose commit already passed the server gate (local writes
+    through `BrowserStore.commitEffect` validate through the same commit
+    gate). Switching the holding extension off
     (`sys.f.extension.enabled = false` on its node) releases all of its
     locks across every surface so the owner can always reach their data by a
     deliberate, visible step (and switching it back on re-engages them).
@@ -994,8 +1001,11 @@ type PropValue =
     `lockControlRefusal` refuses any write to `sys.f.extension.enabled`, any
     extension deletion, or any write to another holder's `sys.tag.lock` node
     when called from inside an extension, migration, script, or reaction
-    (even with `--force`), so no rival extension can switch a holder off,
-    tamper with its lock, edit its data, and switch it back on.
+    (even with `--force`), and refuses an unapproved agent switching an
+    extension that holds locks (while letting an unapproved agent switch
+    extensions that hold no locks), so no rival extension or unapproved agent
+    can switch a holder off, tamper with its lock, edit its data, and switch
+    it back on.
     `kb merge-jsonl` (the git merge driver) is a file-level three-way merge
     of two committed histories with no call provenance: one-sided edits to a
     locked node (such as the holder's own action having run on another

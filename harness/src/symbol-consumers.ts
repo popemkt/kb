@@ -1,7 +1,12 @@
 /** Production module imports joined to the declarations their public names expose. */
 import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { isPackageTestFile, RESTRICTED_SYMBOLS, SINGLE_FAMILY_LAYERS } from "./constraints.ts";
+import {
+  isPackageTestFile,
+  isTestWorldDevDependency,
+  RESTRICTED_SYMBOLS,
+  SINGLE_FAMILY_LAYERS,
+} from "./constraints.ts";
 import { importsOf, parseModule, sourceFilesUnder } from "./import-graph.ts";
 import { PACKAGES_ROOT, packageAxes, workspacePackages } from "./workspace.ts";
 
@@ -166,8 +171,10 @@ export function collectSingleFamily(packagesRoot: string = PACKAGES_ROOT): Recor
 }
 
 /**
- * Production imports of {@link RESTRICTED_SYMBOLS} from any package other than
- * the symbol's owner or its declared allowed consumers.
+ * Production imports of {@link RESTRICTED_SYMBOLS} from any file or package
+ * other than the symbol's declaring file or its allowed consumers. When an
+ * allowlist names files (entries not starting with `@`), internal same-package
+ * files are checked too; test-world support packages are exempt.
  */
 export function restrictedSymbolViolations(
   packagesRoot: string = PACKAGES_ROOT,
@@ -179,12 +186,20 @@ export function restrictedSymbolViolations(
   for (const symbol of symbolConsumers(packagesRoot)) {
     const allowed = rules[symbol.owner]?.[symbol.name];
     if (allowed === undefined) continue;
+    const byFile = allowed.some((entry) => !entry.startsWith("@"));
     for (const importer of [...symbol.importers].toSorted()) {
+      if (importer === symbol.file) continue;
       const importerPkg = ownerOf(importer);
-      if (importerPkg === symbol.owner) continue;
-      if (importerPkg !== undefined && allowed.includes(importerPkg)) continue;
+      if (importerPkg !== undefined && isTestWorldDevDependency(importerPkg)) continue;
+      if (!byFile && importerPkg === symbol.owner) continue;
+      if (
+        allowed.includes(importer) ||
+        (importerPkg !== undefined && allowed.includes(importerPkg))
+      ) {
+        continue;
+      }
       violations.push(
-        `${importer} (${importerPkg ?? "unknown"}) imports host-only ${symbol.owner}:${symbol.name} (allowed: ${allowed.join(", ")})`,
+        `${importer} (${importerPkg ?? "unknown"}) imports restricted ${symbol.owner}:${symbol.name} (allowed: ${allowed.join(", ")})`,
       );
     }
   }

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   LOCK_KEEPS_OPTION_IDS,
   SYSTEM_IDS,
+  StoreState,
   extensionNodeId,
   fieldValueLockOf,
   lockNodeId,
@@ -821,6 +822,33 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
         PERSON,
       ),
     ).toMatchObject({ rule: "kept", id: item.id, part: "text", holder: KITTY });
+  });
+
+  test("moving a node-locked child under an unlocked parent is refused when its own rank is rewritten", () => {
+    const lock = lockNode("sys.lock.kitty.child", KITTY, ["node"]);
+    const locked = {
+      ...node("c.l", "Locked", { [SYSTEM_IDS.locksField]: [{ t: "ref", v: lock.id }] }),
+      order: "b",
+    };
+    const unlocked = { ...node("c.u", "Unlocked"), order: "c" };
+    const parent = node("p.u", "Parent", {}, [locked.id, unlocked.id]);
+    const stored = StoreState.of([node(KITTY, "Kitty"), lock, parent, locked, unlocked]);
+    const nodeOf = (id: string) => stored.get(id);
+
+    expect(
+      lockTxRefusal(
+        {
+          upserts: [
+            { ...parent, children: [unlocked.id, locked.id] },
+            { ...locked, order: "d" },
+          ],
+          deletes: [],
+        },
+        nodeOf,
+        PERSON,
+        stored,
+      ),
+    ).toMatchObject({ rule: "kept", id: locked.id, part: "place", holder: KITTY });
   });
 });
 
