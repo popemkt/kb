@@ -2,7 +2,6 @@
 export { DatalogError } from "./datalog-error.ts";
 export { ednFault, readEdn, type Edn } from "./edn.ts";
 export { comparisonsWith, formsIn, queryForm } from "./named.ts";
-export { alsoWhere, answerNodes } from "./answer-nodes.ts";
 export type { Dialect, Listing } from "./dialect.ts";
 export {
   PREDICATES,
@@ -18,7 +17,8 @@ export { findColumns, parseEdn } from "./parse.ts";
 export { printEdn } from "./print.ts";
 export { isCanonicalIr } from "./canonical.ts";
 export { alphaEquivalent } from "./alpha.ts";
-export { programOf } from "./program.ts";
+export { programOf, type Program } from "./program.ts";
+export { leavingOut } from "./leaving-out.ts";
 
 // What a host gives a run: the facts of a graph, and functions of its own.
 export type { AnyEach, ChangedFact, Facts, OneEach, Relation } from "./facts.ts";

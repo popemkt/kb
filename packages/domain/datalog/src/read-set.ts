@@ -20,7 +20,7 @@ import { own } from "./own.ts";
 import { holds, pureFunction, readsGraph, type Host } from "./functions.ts";
 import { entityOf, idLookedUp, resolved, reversed, type ChangedFact, type Facts } from "./facts.ts";
 import type { World } from "./plan.ts";
-import type { Arg, Program, ProgramClause, PullItem } from "./program.ts";
+import type { Arg, LeftOut, Program, ProgramClause, PullItem } from "./program.ts";
 import type { End } from "./reach.ts";
 import { includes, type Entity, type Value } from "./values.ts";
 
@@ -72,10 +72,25 @@ export function readSetOf(program: Program, world: World): ReadSet {
   for (const item of program.find) {
     if (item.kind === "pull") pullReads(item.pattern, scope.get(item.of)?.among, reads);
   }
+  if (program.leftOut !== null)
+    conjunctionReads(leftOutClauses(program.leftOut), new Map(), world, reads);
   const known = reads.filter((read) => read !== null);
   return known.length < reads.length || known.length > MAX_READS
     ? EVERYTHING
     : { kind: "facts", reads: known };
+}
+
+/** What a run asks to know the nodes it leaves out, as a query would ask it. */
+function leftOutClauses({ id, member, top }: LeftOut): ProgramClause[] {
+  return [
+    {
+      kind: "pattern",
+      entity: { t: "var", name: "top" },
+      attr: { t: "const", value: id },
+      value: { t: "const", value: top },
+    },
+    { kind: "reach", from: "top", to: "node", edge: member, maxHops: Infinity },
+  ];
 }
 
 /** What these nodes hold of `attr`, or of one named from its other end, what holds them. */
@@ -180,6 +195,9 @@ function clauseReads(
       return;
     case "not":
       conjunctionReads(c.clauses, sharing(scope, c.join), world, reads);
+      return;
+    case "kept":
+      // Which nodes are left out is one read of the whole run's (`leftOutClauses`).
       return;
     default: {
       const _exhaustive: never = c;

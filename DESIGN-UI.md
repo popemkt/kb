@@ -366,7 +366,7 @@ query text, each as of a generation of the replica.
   the query again.
 - **An answer is one a person is shown**, so
   [what is in Trash](DESIGN.md#out-of-sight) is in none of them. The page says
-  so with the query (`QueryRequest.shown`) and the engine adds the clause, so
+  so with the query (`QueryRequest.shown`) and the engine leaves it out, so
   the page's own bundle does not carry the code that does.
 - **Actions.** An isomorphic action that runs on the page asks datalog of
   `QueryEngineService`, which the page binds to the same engine, one query

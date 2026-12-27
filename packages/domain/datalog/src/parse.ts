@@ -63,7 +63,7 @@ export function findColumns(edn: string): readonly string[] | null {
  * has none (`.`, `...`): a pull is of its first, an aggregate of its last, as
  * the other of either may be an input.
  */
-export function foundVariable(item: Edn): string | null {
+function foundVariable(item: Edn): string | null {
   const forms = item.k === "list" ? item.v : [item];
   const [op] = forms;
   const isPull = op?.k === "sym" && op.v === "pull";

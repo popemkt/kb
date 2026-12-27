@@ -610,12 +610,14 @@ listed. `node.purge` says in its description that a person runs it. A raw
 
 ### 7.4 Where trashed nodes are hidden, and how
 
-A query shown to a person gets one clause added to it: "and not in Trash", for
-each node it answers with. `shownQuery` in `@kb/query` adds it, and every
-runner that *shows* rows uses it: views, docs, ontology, charts, the graph
-lens, backlinks, the page's queries. The clause goes into the query, not a
-filter over the rows after it, because counts and sums would still count
-trashed nodes. What stands is in `DESIGN.md`, Removal, Out of sight.
+A query shown to a person is asked without what is in Trash. `shownQuery` in
+`@kb/query` sees to it, and every runner that *shows* rows uses it: views,
+docs, ontology, charts, the graph lens, backlinks, the page's queries. The
+question goes into the query, not a filter over the rows after it, because
+counts and sums would still count trashed nodes. It is asked of the nodes the
+query answers with and of those it reads something off on the way, since a
+task in Trash would otherwise still make its project one with a task. What
+stands is in `DESIGN.md`, Removal, Out of sight.
 
 `graph.query` and subscriptions stay raw: a program gets what it asks. So does
 a check on a write, such as whether a value is one its field takes, since a
@@ -629,23 +631,22 @@ scan that many lists share leaves it out for all of them: the nodes of a tag
 on a canvas. The days themselves are not among them: a day in Trash keeps its
 place in the calendar until phase 7 says what opening it does.
 
-Text `@kb/query` cannot read as a query runs as written, for the engine to
-refuse. Every query kb ships or this repository holds can be rewritten
-(`stored-queries.test.ts` proves it).
+The question is put to the query as the engine runs it (`Program`), not to its
+text, so there is no query the engine runs that it cannot be put to.
 
 **A query about Trash is left alone.** When the query itself names `sys.trash`
-or one of its fields, nothing is added, so a person can ask what went in last
-week.
+or one of its fields, or is given one, it runs as written, so a person can ask
+what went in last week.
 
 **What it costs.** An index runs a query again when a write touches what its
 last run read. A walk down the tree (`reach`) used to be recorded as reading
-every parent and child in the store, so with the clause each new row anywhere
-would have run every shown query again. Phase 5 started with commits that
-change no behaviour: a walk from a named node reads that node and the nodes it
-reached (`DESIGN.md`, A run's read set). Measured with 20 subscribed queries by
-tag and status, each with the clause, over 5,000 rows and 200 in Trash: a new
-row used to run all 20 again, which took 3.5 to 8 ms on a busy machine, and now
-runs none.
+every parent and child in the store, so with the walk into Trash each new row
+anywhere would have run every shown query again. Phase 5 started with commits
+that change no behaviour: a walk from a named node reads that node and the
+nodes it reached (`DESIGN.md`, A run's read set). Measured with 20 subscribed
+queries by tag and status, each asked so, over 5,000 rows and 200 in Trash: a
+new row used to run all 20 again, which took 3.5 to 8 ms on a busy machine, and
+now runs none.
 
 **Text made from the graph.** The docs templates do not only read query rows.
 They walk every node for the gaps, and find a field by its name
@@ -920,7 +921,7 @@ item goes, and Settings offers no number of days.
 |---|---|
 | Two clones clean up at different times | the merge rules: same outcome, or the node comes back whole with a mark |
 | More merges stop for a person | those that stop today (one side deletes what the other works in), and one new case, where today's merge leaves a reference to nothing |
-| A runner that shows rows is missed in phase 5 | one test per surface, and `shownQuery` is the only thing that names Trash in a query |
+| A runner that shows rows is missed in phase 5 | one test per surface, and `shownQuery` is the only thing that makes a query know of Trash |
 | A stored reference kb does not know about, then a clean-up | an id written anywhere in the store holds the node back, and clean-up stops while an extension's declaration cannot be read. An id written outside the store, such as `GAP [[id]]` in source code, is not seen |
 | An older kb opens the store | it leaves every `sys.*` node out of the home outline, so Trash and what is in it are not in view there. Nothing is lost: search finds the contents, and `/node/sys.trash` opens it. Its own delete is final, and it cleans nothing up. The release note says this |
 | Restoring a week or the journal brings back more than one day | it is what was deleted, in one piece; the notice names it |

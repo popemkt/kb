@@ -39,6 +39,8 @@ export interface World extends Host {
   readonly whole: RuleReader;
   readonly walks: Walks;
   readonly ends: Ends;
+  /** The nodes the program leaves out, none for most. */
+  readonly leftOut: ReadonlySet<Value>;
 }
 
 /** The rule `name`, asked with the arguments `given` says are known: its rows that agree with them. */
@@ -387,6 +389,8 @@ function planOf(clause: ProgramClause, scope: Scope, world: World): Planned {
       return planOr(clause, scope, world);
     case "not":
       return planNot(clause, scope, world);
+    case "kept":
+      return planKept(clause, scope, world);
     default: {
       const _exhaustive: never = clause;
       return _exhaustive;
@@ -904,6 +908,25 @@ function planOr(clause: Of<"or">, scope: Scope, world: World): Planned {
       if (asks) return () => steps.some((step) => step()) && next();
       return () => steps.some((step) => step());
     },
+  };
+}
+
+/** A test of one node, as a call of it is. */
+function planKept({ name }: Of<"kept">, scope: Scope, { leftOut }: World): Planned {
+  const slot = scope.slot(name);
+  const { frame } = scope;
+  const slots = new Set([slot]);
+  return {
+    slots,
+    binds: NOTHING,
+    needs: slots,
+    settles: [],
+    repeats: false,
+    cost: () => CHECK,
+    step:
+      ({ next }) =>
+      () =>
+        !leftOut.has(frame[slot]) && next(),
   };
 }
 

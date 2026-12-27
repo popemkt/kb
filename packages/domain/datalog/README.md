@@ -26,6 +26,10 @@ are the `kb/` ones.
 `brokenPromises` ([`src/contract.ts`](src/contract.ts)) checks a host's facts
 against what the engine relies on. Every host runs it in its own tests.
 
+`leavingOut` ([`src/leaving-out.ts`](src/leaving-out.ts)) asks a program
+without the nodes under one of them, at any depth, as a host does that keeps
+what was deleted somewhere.
+
 ## An example
 
 ```ts

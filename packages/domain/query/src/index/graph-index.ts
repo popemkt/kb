@@ -5,6 +5,7 @@ import {
   type DatalogAnswer,
   type Host,
   type Ir,
+  type Program,
   type Run,
 } from "@kb/datalog";
 import type { KbNode, NodeId, StoredGraph, StoreTx } from "@kb/model";
@@ -159,7 +160,10 @@ export class GraphIndex implements KbIndex {
    */
   answerDatalog(asked: AskedQuery): DatalogAnswer {
     const { edn, inputs = [], shown } = asked;
-    const run = (): Run => this.#answer(parseEdn(shown === true ? shownQuery(edn) : edn), inputs);
+    const run = (): Run =>
+      this.#answer(
+        shown === true ? shownQuery(edn, inputs) : programOf(parseEdn(edn), KB_DIALECT, inputs),
+      );
     if (inputs.length > 0) return run().answer;
     const key = keyOf(asked);
     const retained = this.#retained.get(key);
@@ -193,18 +197,17 @@ export class GraphIndex implements KbIndex {
     return this.#clock !== undefined && this.#clock().nowMs < kept.holdsUntilMs;
   }
 
-  /** Run `ir`. */
-  #answer(ir: Ir, inputs: ReadonlyArray<unknown>): Run {
+  #answer(program: Program): Run {
     this.#runs += 1;
     const host: Host = {
       facts: (this.#facts ??= new NodeFacts(this.#table, this.#derived)),
       functions: kbFunctions(this.#clock, "this index was built without one"),
     };
-    return runProgram(programOf(ir, KB_DIALECT, inputs), host);
+    return runProgram(program, host);
   }
 
   run(ir: Ir, ...inputs: ReadonlyArray<unknown>): Array<Array<unknown>> {
-    return this.#answer(ir, inputs).answer.rows;
+    return this.#answer(programOf(ir, KB_DIALECT, inputs)).answer.rows;
   }
 
   referencesOf(node: KbNode): ReadonlySet<NodeId> {

@@ -1638,16 +1638,25 @@ what is meant: a list, a search and a query a person is shown leave it out,
 and whatever names it still finds it.
 
 - **A query shown to a person leaves it out inside the query.** `shownQuery`
-  (`@kb/query`) adds "and not in Trash" for each node a query answers with, so
-  a count and a sum leave it out as rows do. A node the query only reads on
-  its way there, such as a row's tag or its status, is not asked about. Every
-  runner whose rows a person sees asks through it (`graph.run`, a view's text,
-  the docs views, an ontology's query, a chart, a drawn canvas, `kb`'s own
-  lists and `kb backlinks`, and every answer the page reads), and nothing else
-  makes a query name Trash.
+  (`@kb/query`) has the query asked without what is in Trash (`leavingOut`,
+  `@kb/datalog`), so a count, a sum and a `not` leave it out as rows do. While
+  nothing outside Trash points into it, the answer is the one the graph would
+  give if it were not there. Every runner whose rows a person sees asks
+  through it (`graph.run`, a view's text, the docs views, an ontology's query,
+  a chart, a drawn canvas, `kb`'s own lists and `kb backlinks`, and every
+  answer the page reads), and nothing else makes a query know of Trash.
+- **Which nodes it asks about**: each one the query answers with, and each one
+  it reads something off on the way. A task in Trash does not make its project
+  one with a task, and does not keep it from being one without. A node read
+  only as a value of another is not asked about, nor is one the query names by
+  its id: a task is listed though its tag or its status is in Trash, and is
+  counted under that status. The rows of a list are of its first column, so a
+  list of statuses leaves out one in Trash. The groups of a count are only its
+  labels. What reads an attribute from its other end inside a call or a pull
+  (`missing?`, `(pull ?p [:f/_project])`) is given nothing in Trash.
 - **A query about Trash answers.** One that names `sys.trash`, or one of the
-  fields that say where a root was, runs as written, so a person can ask what
-  went in last week. So does text `shownQuery` cannot read as a query.
+  fields that say where a root was, in its text or in an input, runs as
+  written, so a person can ask what went in last week.
 - **A program gets what it asks.** `graph.query`, a program's subscription and
   a query an action asks for its own use run as written, over every node. A
   program whose rows a person will see says so with the request
@@ -3274,7 +3283,8 @@ same lane. One path to a client, whatever a node's provenance.
     than its hops away. Along any way a change adds or cuts, the first edge
     that changed is one of these, so no other can lead the walk elsewhere. A
     query for what is, or is not, under a node runs again when a row goes
-    there or leaves, at any depth, and not when one is made anywhere else.
+    there or leaves, at any depth, and not when one is made anywhere else. A
+    run that leaves nodes out (`leavingOut`) reads the walk that finds them.
     The nodes are those the run itself met (`Walks`, `reach.ts`). With
     neither end named, a walk reads every fact of its edge.
   - *Negative reads.* Because the set is the clauses and not what they

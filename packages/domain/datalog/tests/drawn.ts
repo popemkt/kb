@@ -8,7 +8,7 @@ import type { Value } from "@kb/datalog";
 import { to } from "./memory-facts.ts";
 import { node, type OutlineNode } from "./outline.ts";
 
-const IDS = ["a", "b", "c", "t.x", "t.y"];
+export const IDS = ["a", "b", "c", "t.x", "t.y"];
 const TEXTS = ["draft", "Doing", "", "see [[a]]", "[[b]] [[c]]", "a"];
 const NODES = ["n", "m", "o"];
 const VALUES = ["v", "w"];

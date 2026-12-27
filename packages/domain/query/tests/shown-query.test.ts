@@ -96,6 +96,10 @@ describe("a query shown", () => {
   });
 });
 
+/** What is directly under `?t`, which `top` says out of what the query takes, `how`. */
+const under = (top: string, how: string) =>
+  `[:find [?id ...] :in $ ${how} :where ${top} [?t :node/child ?n] [?n :node/id ?id]]`;
+
 describe("what is in Trash, of a small graph", () => {
   const STATUS = "f.status";
   const nodes = withTrashed(
@@ -103,6 +107,7 @@ describe("what is in Trash, of a small graph", () => {
       node("t.task", { props: { [SYSTEM_IDS.typeField]: [ref(SYSTEM_IDS.tag)] } }),
       node("t.old", { props: { [SYSTEM_IDS.typeField]: [ref(SYSTEM_IDS.tag)] } }),
       node("s.doing"),
+      node("s.new"),
       node("s.old"),
       node("a", { props: { [SYSTEM_IDS.typeField]: [ref("t.task")], [STATUS]: [ref("s.doing")] } }),
       node("b", { props: { [SYSTEM_IDS.typeField]: [ref("t.task")], [STATUS]: [ref("s.old")] } }),
@@ -115,7 +120,8 @@ describe("what is in Trash, of a small graph", () => {
         },
       }),
       node("c1", {
-        props: { [SYSTEM_IDS.typeField]: [ref("t.task")], [STATUS]: [ref("s.doing")] },
+        text: "of [[s.doing]]",
+        props: { [SYSTEM_IDS.typeField]: [ref("t.task")], [STATUS]: [ref("s.new")] },
       }),
       node("d", { props: { [SYSTEM_IDS.typeField]: [ref("t.old")], est: [{ t: "num", v: 3 }] } }),
       node("e", { props: { est: [{ t: "num", v: 40 }] } }),
@@ -123,7 +129,7 @@ describe("what is in Trash, of a small graph", () => {
     new Set(["c", "t.old", "s.old", "e"]),
   );
   const index = indexOf(nodes);
-  const rows = (edn: string) => index.showDatalog(edn);
+  const rows = (edn: string, ...inputs: readonly unknown[]) => index.showDatalog(edn, ...inputs);
 
   test("is in no row and no count, its children among them", () => {
     const task = '[?n :f/sys.f.type ?t] [?t :node/id "t.task"]';
@@ -145,12 +151,24 @@ describe("what is in Trash, of a small graph", () => {
       ["a", "s.doing"],
       ["b", "s.old"],
     ]);
-    expect(
-      rows("[:find ?status (count ?n) :where [?n :f/f.status ?s] [?s :node/text ?status]]"),
-    ).toEqual([
+    const counted = [
       ["s.doing", 1],
       ["s.old", 1],
-    ]);
+    ];
+    const by = (attr: string) =>
+      rows(`[:find ?status (count ?n) :where [?n :f/f.status ?s] [?s ${attr} ?status]]`);
+    expect(by(":node/text")).toEqual(counted);
+    expect(by(":node/id")).toEqual(counted);
+    expect(rows("[:find ?s (count ?n) :where [?n :f/f.status ?s]]")).toEqual(counted);
+  });
+
+  test("decides nothing by pointing at what is not", () => {
+    expect(rows("[:find ?id :where [_ :f/f.status ?s] [?s :node/id ?id]]")).toEqual([["s.doing"]]);
+    const statuses = '[?s :node/id ?id] [(clojure.string/starts-with? ?id "s.")]';
+    expect(rows(`[:find ?id :where ${statuses} (not [_ :f/f.status ?s])]`)).toEqual([["s.new"]]);
+    expect(
+      rows('[:find (pull ?s [:f/_f.status :node/_mentions]) :where [?s :node/id "s.doing"]]'),
+    ).toEqual([[{ ":f/_f.status": ["a"], ":node/_mentions": ["a"] }]]);
   });
 
   test("is left out where an or-join binds the id of the row", () => {
@@ -168,6 +186,14 @@ describe("what is in Trash, of a small graph", () => {
     expect(rows("[:find ?id ?at :where [?n :f/sys.f.trash.at ?at] [?n :node/id ?id]]")).toEqual([
       ["c", "2026-12-27"],
     ]);
+    // Whether the query names it, or what it is asked with does.
+    const there = [["c"], ["e"], ["s.old"], ["t.old"]];
+    expect(rows(under("[?t :node/id ?place]", "?place"), "sys.trash")).toEqual(there);
+    expect(rows(under("[?t :node/id ?place]", "[?place ...]"), ["a", "sys.trash"])).toEqual(there);
+    expect(rows(under("[(some? ?t)]", "?t"), [":node/id", "sys.trash"])).toEqual(there);
+    const rules = '[[(place ?t) [?t :node/id "sys.trash"]]]';
+    expect(rows(under("(place ?t)", "%"), rules)).toEqual(there);
+    expect(rows(under("[?t :node/id ?place]", "?place"), "c")).toEqual([]);
   });
 
   test("does not take a number for the node that has its place in the index", () => {

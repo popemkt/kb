@@ -1,7 +1,7 @@
 /** A program run over a graph: its inputs bound, and its bindings found, each once (`rows.ts` makes them the answer); and what it read. */
 import { own } from "./own.ts";
 import type { Host } from "./functions.ts";
-import { endsIn, resolved, type Facts } from "./facts.ts";
+import { endsIn, entityOf, resolved, type Facts } from "./facts.ts";
 import { boundBy, canRepeat, chainOf, once, Scope, type Step, type World } from "./plan.ts";
 import { bindsMany, callsOf, namesIn, type Binding, type Program } from "./program.ts";
 import { Walks } from "./reach.ts";
@@ -9,7 +9,7 @@ import { readSetOf, type ReadSet } from "./read-set.ts";
 import { rowsOf } from "./rows.ts";
 import { RuleTables } from "./rules.ts";
 import { TupleSet } from "./tuples.ts";
-import { itemsOf, type Value } from "./values.ts";
+import { itemsOf, type Entity, type Value } from "./values.ts";
 
 /** A query's rows, and until when (epoch ms) they hold; null until the graph moves. */
 export interface DatalogAnswer {
@@ -31,8 +31,9 @@ export function runProgram(program: Program, host: Host): Run {
   ]);
   // Asked before the run, so a function that cannot tell its time is what the query is refused for.
   const soonest = heldUntil(called, host);
-  const { facts } = host;
-  const asked = { ...host, rules, walks: new Walks(facts), ends: endsIn(facts) };
+  const walks = new Walks(host.facts);
+  const leftOut = leftOutOf(program, host.facts, walks);
+  const asked = { ...host, rules, walks, leftOut, ends: endsIn(host.facts, leftOut) };
   const { whole } = new RuleTables(asked);
   const world: World = { ...asked, rule: whole, whole };
   const answer = {
@@ -40,6 +41,14 @@ export function runProgram(program: Program, host: Host): Run {
     holdsUntilMs: soonest === Infinity ? null : soonest,
   };
   return { answer, reads: readSetOf(program, world) };
+}
+
+/** The nodes `program` leaves out: what is met from the one they are under. */
+function leftOutOf({ leftOut }: Program, facts: Facts, walks: Walks): ReadonlySet<Entity> {
+  const top = leftOut === null ? undefined : entityOf(leftOut.top, facts);
+  return leftOut === null || top === undefined
+    ? new Set()
+    : walks.along(leftOut.member, Infinity, "from")(top);
 }
 
 /** Until when every answer of the functions `called` holds: for good, where none of them says. */
