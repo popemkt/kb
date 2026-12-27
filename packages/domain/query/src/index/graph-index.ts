@@ -1,12 +1,11 @@
 import {
-  answerProgram,
   programOf,
-  readSetOf,
+  runProgram,
   touches,
   type DatalogAnswer,
   type Host,
   type Ir,
-  type ReadSet,
+  type Run,
 } from "@kb/datalog";
 import type { KbNode, NodeId, StoredGraph, StoreTx } from "@kb/model";
 import { KB_DIALECT, parseEdn } from "../ir/kb-dialect.ts";
@@ -21,12 +20,6 @@ const KEPT_ANSWERS = 256;
 
 /** An answer with more rows than this is not remembered: the bound on what one remembered answer holds. */
 const KEPT_ROWS = 50_000;
-
-/** An answer the index remembers: its rows, until when they hold, and what the run that made them read. */
-interface Kept {
-  readonly answer: DatalogAnswer;
-  readonly reads: ReadSet;
-}
 
 /**
  * The one {@link KbIndex} implementation: a {@link NodeTable}, and datalog
@@ -46,8 +39,8 @@ export class GraphIndex implements KbIndex {
   #derived: readonly DerivedRef[];
   readonly #clock: ClockSampler | undefined;
   /** Answers by query text, least recently asked first; each held until a transaction touches its read set. */
-  readonly #answers = new Map<string, Kept>();
-  readonly #retained = new Map<string, { readers: number; answer: Kept | undefined }>();
+  readonly #answers = new Map<string, Run>();
+  readonly #retained = new Map<string, { readers: number; answer: Run | undefined }>();
   #runs = 0;
   #rebuilds = 0;
 
@@ -116,7 +109,7 @@ export class GraphIndex implements KbIndex {
     this.#forgetAnswers((kept) => touches(kept.reads, changed));
   }
 
-  #forgetAnswers(forget: (answer: Kept) => boolean): void {
+  #forgetAnswers(forget: (answer: Run) => boolean): void {
     for (const [edn, kept] of this.#answers) {
       if (forget(kept)) this.#answers.delete(edn);
     }
@@ -151,7 +144,7 @@ export class GraphIndex implements KbIndex {
 
   /**
    * The answer to `edn`, run again only when a transaction since the last
-   * run touched what that run read (`readSetOf`), or a clocked answer's time
+   * run touched what that run read (`touches`), or a clocked answer's time
    * is up. A query with inputs is run every time: its answer depends on
    * them. The rows of a remembered answer are the same arrays each time it
    * is given, and no caller may change them.
@@ -189,15 +182,14 @@ export class GraphIndex implements KbIndex {
     return this.#clock !== undefined && this.#clock().nowMs < kept.holdsUntilMs;
   }
 
-  /** Run `ir`: its answer, and what the run read. */
-  #answer(ir: Ir, inputs: ReadonlyArray<unknown>): Kept {
+  /** Run `ir`. */
+  #answer(ir: Ir, inputs: ReadonlyArray<unknown>): Run {
     this.#runs += 1;
     const host: Host = {
       facts: (this.#facts ??= new NodeFacts(this.#table, this.#derived)),
       functions: kbFunctions(this.#clock, "this index was built without one"),
     };
-    const program = programOf(ir, KB_DIALECT, inputs);
-    return { answer: answerProgram(program, host), reads: readSetOf(program, host) };
+    return runProgram(programOf(ir, KB_DIALECT, inputs), host);
   }
 
   run(ir: Ir, ...inputs: ReadonlyArray<unknown>): Array<Array<unknown>> {

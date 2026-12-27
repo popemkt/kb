@@ -29,7 +29,7 @@ against what the engine relies on. Every host runs it in its own tests.
 ## An example
 
 ```ts
-import { answerProgram, parseEdn, programOf, takes, type Dialect, type Value } from "@kb/datalog";
+import { parseEdn, programOf, runProgram, takes, type Dialect, type Value } from "@kb/datalog";
 import { MemoryFacts, to } from "./memory-facts.ts"; // a whole host: a graph held as a list
 
 const facts = new MemoryFacts([
@@ -48,7 +48,8 @@ const dialect: Dialect = {
 const query =
   "[:find ?b ?half :where [_ :person/knows ?b] [?b :person/age ?n] [(my/half ?n) ?half]]";
 const program = programOf(parseEdn(query, dialect), dialect);
-export const { rows } = answerProgram(program, { facts, functions }); // [["bob", 20.5]]
+const { answer } = runProgram(program, { facts, functions });
+export const { rows } = answer; // [["bob", 20.5]]
 ```
 
 [`tests/memory-facts.ts`](tests/memory-facts.ts) is the smallest host. Copy it
@@ -58,7 +59,7 @@ to begin.
 
 [DESIGN.md → Query layer](../../../DESIGN.md#query-layer-horizontal) is the one place that
 says what a query may be, in what order rows stand, what is refused, and what
-a run read (`readSetOf`, `touches`), which is how a host knows that an answer
+a run read (`Run.reads`, `touches`), which is how a host knows that an answer
 it kept is still the answer.
 
 The dialect was checked against DataScript 1.8.1. Of the 441 things its tests

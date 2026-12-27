@@ -28,5 +28,5 @@ export type { DatalogFunction, Host, HostFunction } from "./functions.ts";
 export { brokenPromises, type StatedFact } from "./contract.ts";
 
 // A run: its answer, and what a change has to touch for it to be another.
-export { answerProgram, type DatalogAnswer } from "./run.ts";
-export { readSetOf, touches, type ReadSet } from "./read-set.ts";
+export { runProgram, type DatalogAnswer, type Run } from "./run.ts";
+export { touches } from "./read-set.ts";

@@ -10,7 +10,7 @@ import fc from "fast-check";
 import {
   DatalogError,
   programOf,
-  readSetOf,
+  runProgram,
   touches,
   type StatedFact,
   type Value,
@@ -313,12 +313,14 @@ describe("any query, over any graph", () => {
         const query = queryOf(d);
         const program = programOf(parse(query), DIALECT, [RULES]);
         for (let left = 1 + d.count(3); left > 0; left -= 1) {
-          const before = rowsOf(facts, query, RULES);
-          const reads = readSetOf(program, { facts, functions: FUNCTIONS });
+          const { answer, reads } = runProgram(program, { facts, functions: FUNCTIONS });
           nodes = edited(d, nodes);
           if (touches(reads, facts.restate(factsOf(nodes)))) continue;
           kept += 1;
-          expect({ query, rows: rowsOf(facts, query, RULES) }).toEqual({ query, rows: before });
+          expect({ query, rows: rowsOf(facts, query, RULES) }).toEqual({
+            query,
+            rows: answer.rows,
+          });
         }
       }),
       RUNS,
