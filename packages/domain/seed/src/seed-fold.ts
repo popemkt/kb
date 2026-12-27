@@ -22,6 +22,7 @@ import {
   SYSTEM_IDS,
   extensionNodeId,
   isSysPrefixed,
+  isViewNode,
   type KbNode,
   type NodeId,
   nowIso,
@@ -110,6 +111,13 @@ export interface SeedSource {
    */
   readonly tagRowViews?: Readonly<Record<NodeId, SeedView>>;
   /**
+   * The seeded nodes, any source's, that open in one of the view nodes this
+   * source seeds: by the node's id, the view node's. The fold writes each as
+   * that node's `sys.f.views`, where a person names the views of a node of
+   * their own; a node two sources claim is refused.
+   */
+  readonly nodeViews?: Readonly<Record<NodeId, NodeId>>;
+  /**
    * The locks this source declares (DESIGN.md → Data model → Locks): each
    * named by a local id (`sys.lock.<name>.<lock>`), held by this source's
    * extension node, filed under it, and attached to its own tags (`tags` →
@@ -152,20 +160,53 @@ export function claimedTagViews(
 /**
  * One source's claim on a view one carrier node names: the node and the
  * field the fold writes (`sys.views`' `sys.f.view.default` for the store's
- * default, a tag's field of its role for a tag's), what the field is
- * called, and which of the source's own views it names.
+ * default, a tag's field of its role for a tag's, a node's `sys.f.views` for
+ * the view node it opens in), what the field is called, and what it names.
  */
 interface ViewClaim {
   readonly on: NodeId;
   readonly field: NodeId;
   readonly label: string;
-  readonly view: SeedView;
+  readonly names: NodeId;
   readonly by: SeedSource;
-  readonly family?: ViewFamily;
+  /** Why its source may not name that, or null: a source names only what it provides. */
+  readonly refused: string | null;
 }
 
-/** Every view `sources` claim, in source order: the store's default, then each tag's, role by role. */
-function viewClaims(sources: readonly SeedSource[]): ViewClaim[] {
+/** The nodes the sources seed, by id, and the source each came from. */
+interface SeededNodes {
+  readonly byId: ReadonlyMap<NodeId, KbNode>;
+  readonly owners: ReadonlyMap<NodeId, string>;
+}
+
+/** What a claim on a view type names: the option of one of its source's own views, of `family` where one asks for it. */
+function namedOption(
+  by: SeedSource,
+  { id }: SeedView,
+  family?: ViewFamily,
+): Pick<ViewClaim, "names" | "by" | "refused"> {
+  const provided = by.views?.find(({ key }) => key.id === id)?.key;
+  const refused =
+    provided === undefined
+      ? "provides no such view"
+      : family !== undefined && provided.family !== family
+        ? `it is no view of the family ${family}`
+        : null;
+  return { names: viewOptionId(id), by, refused };
+}
+
+/** What a claim on a view node names: one its source seeds. */
+function namedViewNode(
+  by: SeedSource,
+  id: NodeId,
+  { byId, owners }: SeededNodes,
+): Pick<ViewClaim, "names" | "by" | "refused"> {
+  const own = owners.get(id) === by.name && isViewNode(byId.get(id));
+  return { names: id, by, refused: own ? null : "seeds no such view node" };
+}
+
+/** Every view `sources` claim, in source order: the store's default, each tag's, role by role, then each node's. */
+function viewClaims(sources: readonly SeedSource[], seeded: SeededNodes): ViewClaim[] {
   return sources.flatMap((source) => [
     ...(source.defaultView === undefined
       ? []
@@ -173,70 +214,64 @@ function viewClaims(sources: readonly SeedSource[]): ViewClaim[] {
           {
             on: SYSTEM_IDS.viewsRoot,
             ...TAG_VIEWS.default,
-            view: source.defaultView,
-            by: source,
+            ...namedOption(source, source.defaultView),
           },
         ]),
     ...Object.entries(source.familyDefaultViews ?? {}).map(([family, view]) => ({
       on: declaredOptionId(VIEW_FAMILY_OPTIONS, family),
       ...TAG_VIEWS.default,
-      view,
-      by: source,
-      family,
+      ...namedOption(source, view, family),
     })),
     ...claimedTagViews(source).map(({ role, tag, view }) => ({
       on: tag,
       ...TAG_VIEWS[role],
-      view,
-      by: source,
+      ...namedOption(source, view),
+    })),
+    ...Object.entries(source.nodeViews ?? {}).map(([on, view]) => ({
+      on,
+      field: SYSTEM_IDS.viewsField,
+      label: "view",
+      ...namedViewNode(source, view, seeded),
     })),
   ]);
 }
 
 /**
  * The view fields each claimed carrier holds, by its id: for each field,
- * the one claim on it, which must name one of its source's own views on a
- * node the fold seeds. Two claims on one carrier's field, a claim on a node
- * no source seeds, or one naming a view its source does not provide is a
- * bundling defect, so it throws; a repository extension's is refused like
- * any declaration that does not fold. A carrier no source claims names no
- * view (`sys.views` naming no default, a node that names no view opens as
- * broken: DESIGN.md → View nodes).
+ * the one claim on it, which must name one of its source's own views, or a
+ * view node it seeds, on a node the fold seeds. Two claims on one carrier's
+ * field, a claim on a node no source seeds, or one naming what its source
+ * does not provide is a bundling defect, so it throws; a repository
+ * extension's is refused like any declaration that does not fold. A carrier
+ * no source claims names no view (`sys.views` naming no default, a node that
+ * names no view opens as broken: DESIGN.md → View nodes).
  */
 function viewClaimProps(
   sources: readonly SeedSource[],
-  seeded: ReadonlyMap<NodeId, string>,
+  seeded: SeededNodes,
 ): Map<NodeId, KbNode["props"]> {
-  const byField = Map.groupBy(viewClaims(sources), (claim) => `${claim.on}\u0000${claim.field}`);
+  const byField = Map.groupBy(
+    viewClaims(sources, seeded),
+    (claim) => `${claim.on}\u0000${claim.field}`,
+  );
   const props = new Map<NodeId, KbNode["props"]>();
   for (const claims of byField.values()) {
     const [claim, second] = claims;
     if (claim === undefined) continue;
-    const { on, field, label } = claim;
+    const { on, field, label, names, refused } = claim;
     if (second !== undefined) {
       throw new Error(
         `the ${label} of ${on} is provided twice (${claims.map((c) => c.by.name).join(", ")})`,
       );
     }
     const by = claim.by.name;
-    const provided = claim.by.views?.find(({ key }) => key.id === claim.view.id)?.key;
-    if (provided === undefined) {
-      throw new Error(
-        `${by} names ${claim.view.id} the ${label} of ${on} but provides no such view`,
-      );
+    if (refused !== null) {
+      throw new Error(`${by} names ${names} the ${label} of ${on} but ${refused}`);
     }
-    if (claim.family !== undefined && provided.family !== claim.family) {
-      throw new Error(
-        `${by} names ${provided.id} as the default of a different view family, ${claim.family}`,
-      );
-    }
-    if (!seeded.has(on)) {
+    if (!seeded.byId.has(on)) {
       throw new Error(`${by} names the ${label} of ${on}, which the seed does not hold`);
     }
-    props.set(on, {
-      ...props.get(on),
-      [field]: [{ t: "ref", v: viewOptionId(claim.view.id) }],
-    });
+    props.set(on, { ...props.get(on), [field]: [{ t: "ref", v: names }] });
   }
   return props;
 }
@@ -294,8 +329,7 @@ function lockNodesOf(source: SeedSource, at: string): KbNode[] {
  */
 function lockClaimProps(
   sources: readonly SeedSource[],
-  owners: ReadonlyMap<NodeId, string>,
-  byId: ReadonlyMap<NodeId, KbNode>,
+  { byId, owners }: SeededNodes,
 ): Map<NodeId, KbNode["props"]> {
   const props = new Map<NodeId, KbNode["props"]>();
   const attach = (target: NodeId, field: NodeId, lockId: NodeId) => {
@@ -651,8 +685,8 @@ export function foldSeed(sources: readonly SeedSource[], at: string = nowIso()):
   const byId = new Map(folded.map((node) => [node.id, node] as const));
   // Read once every id is known to have one owner, so a doubled source is
   // refused for its ids first.
-  const claimed = viewClaimProps(sources, seen);
-  const locked = lockClaimProps(sources, owners, byId);
+  const claimed = viewClaimProps(sources, { byId, owners });
+  const locked = lockClaimProps(sources, { byId, owners });
   const retired = [
     ...retiredRows(sources, seen),
     ...sources.flatMap((source) => tagOpened(source).flatMap(displaySettingRetirements)),

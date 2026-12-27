@@ -63,6 +63,7 @@ import {
   personEditsToSeededNodesSurviveOpening,
   providerRolesReachEarlierStoreOnce,
   trashReachesEarlierStoreOnce,
+  trashViewReachesEarlierStoreOnce,
   weakReceiptReachesEarlierStoreOnce,
   unfoldedSeedNodesSurviveOpening,
   viewTypeOrderSurvivesOpening,
@@ -259,6 +260,10 @@ const PROPERTIES: ReadonlyArray<readonly [string, (makeStore: StoreFactory) => P
   [
     "a store seeded before Trash gains it in one write, then opens unwritten",
     trashReachesEarlierStoreOnce,
+  ],
+  [
+    "a store that has Trash and no view for it gains its table in one write, then opens unwritten",
+    trashViewReachesEarlierStoreOnce,
   ],
   [
     "a store seeded before a capture's receipt was weak gains the mark in one write, then opens unwritten",

@@ -1766,8 +1766,12 @@ values.
 - **Where a node was is not copied.** Undo and redo leave it to the commit
   (DESIGN-UI.md → Undo/redo is action-level), and an outline is written
   without it ([Outline formats](#outline-formats--one-tree-one-codec-each)).
-- **Trash opens in the store's default view**, as any node that names no view
-  does ([View nodes](#view-nodes)): its roots are rows, each with its day.
+- **Trash opens in a table** of its roots, with where each was and since when:
+  a view node the collections family seeds and names for it (`nodeViews`,
+  [View nodes](#view-nodes)). It is filed under that family's node, since one
+  under `sys.trash` would be in Trash. A store that has Trash gains it on its
+  next open. With the family switched off, Trash says that this view is not
+  loaded, as any node whose view's family is off does.
 - **A field may say its values do not keep what they name** (`sys.f.weak`, a
   checkbox on the field node, read by `isWeakField`). Such a value is no
   reference that holds a node back when kb asks what refers to it. It is
@@ -2148,6 +2152,14 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
   explicit `default` ref was the alternative and is refused: it is a second
   field that can name a view the host does not list, and it would have to be
   kept in step with the list by hand — a mirror.
+- **A family may name the view a seeded node opens in**, its own or another
+  family's (`nodeViews` in its declaration: by the node's id, a view node the
+  family seeds). The fold writes the claim as that node's `sys.f.views`, where
+  a person names the views of a node of their own, so nothing reads it apart.
+  It is judged as a tag's claim is (below): a node two declarations claim, one
+  no source seeds, or a view node its family does not seed does not fold. The
+  view node's id is outside the reserved `sys.` ids, as a seeded graph's is, so
+  sorting it or sizing a column is a person's ordinary edit.
 - **A node that names no view opens in the default view type, which is
   data.** `sys.views` names it in `sys.f.view.default` (ref, one), which
   targets the list's own options (`VIEW_OPTION_TARGET_QUERY`), so it selects
@@ -5526,7 +5538,7 @@ end).
   | `@kb/<family>-<adapter>` | backend (shared when isomorphic) | actions, and adapters such as Vega or the Claude SDK                                                                                                  |
 
 - **A family declares itself once.** `defineExtension({name, label,
-manifest?, optional?, required?, seed?, views?, defaultView?, tagDefaultViews?, tagRowViews?, refCarriers?, declaredOptions?})` in `@kb/<family>` is the one home of its name,
+manifest?, optional?, required?, seed?, views?, defaultView?, tagDefaultViews?, tagRowViews?, nodeViews?, refCarriers?, declaredOptions?})` in `@kb/<family>` is the one home of its name,
   of what it says about itself (`manifest`, `ExtensionManifestSchema` in
   `@kb/contracts`: the one line Settings shows under its label, its author,
   links, licence and capabilities; what each field means is
@@ -5713,7 +5725,9 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
     view type its one provider declares (`defaultView`), and each claimed
     tag naming the view its one claimant declares in each role
     (`TAG_VIEW_CLAIMS`: `tagDefaultViews` for the view type it opens in,
-    `tagRowViews` for the view its rows are drawn as, DESIGN-UI → Row views);
+    `tagRowViews` for the view its rows are drawn as, DESIGN-UI → Row views),
+    and each claimed node naming the view node its one claimant seeds for it
+    (`nodeViews`, View nodes);
   - each declaration's own node, `sys.extension.<name>`, derived from it as
     a view's option is derived from its key: named by its label, holding
     the defaults of the settings the fold derives for it (the display

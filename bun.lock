@@ -886,12 +886,12 @@
       "version": "0.0.0",
       "dependencies": {
         "@kb/contracts": "workspace:*",
+        "@kb/model": "workspace:*",
         "@kb/plugin": "workspace:*",
         "@kb/views": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@kb/model": "workspace:*",
         "@types/bun": "catalog:",
       },
     },
