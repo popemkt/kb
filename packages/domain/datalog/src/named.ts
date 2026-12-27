@@ -21,13 +21,18 @@ export function queryForm(text: string): Edn | null {
   return form?.k === "map" && form.v.some(([key]) => isFind(key)) ? form : null;
 }
 
+/** The forms `form` holds, in the order they are written: a map's are each key and its value. */
+function partsOf(form: Edn): readonly Edn[] {
+  if (form.k === "map") return form.v.flat();
+  return form.k === "vec" || form.k === "list" || form.k === "set" ? form.v : [];
+}
+
 /** Every form `form` is made of, itself first, in the order they are written. */
 export function* formsIn(form: Edn): Generator<Edn, void> {
-  yield form;
-  if (form.k === "vec" || form.k === "list" || form.k === "set") {
-    for (const item of form.v) yield* formsIn(item);
-  } else if (form.k === "map") {
-    for (const pair of form.v) for (const item of pair) yield* formsIn(item);
+  const left = [form];
+  for (let next = left.pop(); next !== undefined; next = left.pop()) {
+    yield next;
+    for (const part of partsOf(next).toReversed()) left.push(part);
   }
 }
 

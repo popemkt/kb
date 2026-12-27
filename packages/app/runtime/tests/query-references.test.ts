@@ -108,6 +108,16 @@ describe.each([...STORE_BACKENDS])("ids inside queries over a %s store", (backen
     expect(await (await opened()).backlinks(ANOTHER)).toEqual([]);
   });
 
+  test("a text nested past what is read as a query leaves everyone's references as they are", async () => {
+    const { call, backlinks } = await opened();
+    await call("node.add", { id: TOPIC, text: "Topic", parent: null });
+    await call("node.add", { id: "n.asks", text: `asks [[${TOPIC}]]`, parent: null });
+    const deep = `[:find ${"[".repeat(20_000)}${"]".repeat(20_000)}]`;
+    const holding = [{ field: SYSTEM_IDS.queryField, value: { t: "str", v: deep } }];
+    await call("node.add", { id: "n.deep", text: "deep", parent: null, props: holding });
+    expect(await backlinks(TOPIC)).toEqual(["n.asks"]);
+  });
+
   test("a query and a filter are among the references of each field they read", async () => {
     const { call, backlinks } = await opened();
     await call("field.define", { id: "f.about", name: "about", type: "ref" });

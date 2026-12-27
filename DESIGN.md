@@ -2912,9 +2912,12 @@ same lane. One path to a client, whatever a node's provenance.
   one character; and a number is one however it is written (`12N`, `1.5M`,
   `0x1F`, and `3/2`, which is 1.5). What has no value here is refused by name:
   a tag (`#inst`), `##Inf`, a number with a 0 in front, and what Clojure's
-  reader adds to EDN (`'x`, `::x`, `#"x"`). A text that is not one value is
-  told what is wrong and at which line and column, in the same words on every
-  surface; the query builder's EDN tab says them while a person types.
+  reader adds to EDN (`'x`, `::x`, `#"x"`). So is a value more than 256 deep
+  in others: every text in the store is asked whether it is a query
+  ([Data model](#data-model--everything-is-a-node) → Refs), and none may cost
+  the asker its stack. A text that is not one value is told what is wrong and
+  at which line and column, in the same words on every surface; the query
+  builder's EDN tab says them while a person types.
 - **Beside its clauses**, a query says what it is given and what a row is.
   `:in` names the inputs, each once, and a query of what they bind needs no
   `:where`. One of them may be a pull's pattern, `(pull ?n ?p)`, as a list

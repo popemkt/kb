@@ -59,6 +59,10 @@ describe("textsComparedWith", () => {
   });
 });
 
+/** A query that finds `inside`, `deep` values deep. */
+const nested = (open: string, inside: string, close: string, deep: number): string =>
+  `[:find ${open.repeat(deep)}${inside}${close.repeat(deep)}]`;
+
 describe("queryForm", () => {
   test("a query is a vector that opens with :find, or a map that holds it", () => {
     expect(queryForm("; mine\n[:find ?n :where [?n :x 1]]")?.k).toBe("vec");
@@ -76,6 +80,22 @@ describe("queryForm", () => {
       '{:text ":find"}',
     ])
       expect(queryForm(text)).toBeNull();
+  });
+
+  // Any text a store holds is asked whether it is a query, so none may cost the asker its stack.
+  test("nor is one nested past what the reader reads, however it nests", () => {
+    for (const [open, inside, close] of [
+      ["[", "?n", "]"],
+      ["(", "?n", ")"],
+      ["#{", "?n", "}"],
+      ["{:k ", "?n", "}"],
+      ["#_", "", "?n "],
+    ] as const) {
+      expect(queryForm(nested(open, inside, close, 200))?.k).toBe("vec");
+      expect(queryForm(nested(open, inside, close, 100_000))).toBeNull();
+    }
+    // What stands beside a value is not inside it.
+    expect(queryForm(`[:find ${"[?n] #_ {} ".repeat(1000)}]`)?.k).toBe("vec");
   });
 });
 
