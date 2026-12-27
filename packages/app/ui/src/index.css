@@ -125,25 +125,14 @@
 
 /* The two states of an action its box shows on hover or focus: not to be seen
  * and not to be pressed, or both. One utility each, so no site can take the
- * one without the other. `Reveal` (`@kb/ui-sdk`) is their one user. Pointer
- * events stay off until the fade-in finishes (`step-end` + `allow-discrete`),
- * and drop off immediately on hide, so a quick press onto an invisible action
- * never triggers it. */
+ * one without the other. `Reveal` (`@kb/ui-sdk`) is their one user. */
 @utility kb-hidden {
   opacity: 0;
   pointer-events: none;
-  transition-property: opacity, pointer-events;
-  transition-duration: 100ms, 0ms;
-  transition-timing-function: ease, linear;
-  transition-behavior: allow-discrete;
 }
 @utility kb-shown {
   opacity: 1;
   pointer-events: auto;
-  transition-property: opacity, pointer-events;
-  transition-duration: 100ms, 100ms;
-  transition-timing-function: ease, step-end;
-  transition-behavior: allow-discrete;
 }
 
 /* What cannot act now (DESIGN-UI.md → Design tokens → Inks): it keeps its ink
@@ -479,6 +468,23 @@
     width: calc(100cqw - var(--breakout-shift, 0px));
     max-width: calc(100cqw - var(--breakout-shift, 0px));
     margin-left: 0;
+  }
+  /* A tag chip's Remove overlays Go's visible hash: on hover pointer-events
+   * wait for the fade-in (`step-end` + `allow-discrete`) and drop immediately
+   * on hide so a quick press onto the visible `#` lands on Go instead of
+   * removing. Keyboard focus on Remove itself reveals immediately. */
+  [data-reveal="tag"] {
+    transition-property: opacity, pointer-events;
+    transition-duration: 100ms, 0ms;
+    transition-timing-function: ease, linear;
+    transition-behavior: allow-discrete;
+  }
+  .group\/tag:hover [data-reveal="tag"] {
+    transition-duration: 100ms, 100ms;
+    transition-timing-function: ease, step-end;
+  }
+  [data-reveal="tag"]:focus-within {
+    transition-duration: 0ms, 0ms;
   }
 }
 /* State changes remain visible without motion; this also covers shared chrome
