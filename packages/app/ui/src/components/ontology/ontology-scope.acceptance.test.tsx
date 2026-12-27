@@ -105,6 +105,7 @@ describe("ontology scope (acceptance)", () => {
     g.MouseEvent = dom.MouseEvent;
     g.PointerEvent = dom.MouseEvent;
     g.Node = dom.Node;
+    g.ResizeObserver = dom.ResizeObserver;
     g.CSS = { escape: (s: string) => s };
     g.IS_REACT_ACT_ENVIRONMENT = true;
     g.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });

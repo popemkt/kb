@@ -190,6 +190,7 @@ function recordWrite(
 }
 
 /** The graph a migration reads at `at`: `nodes` without the migrations' ledger. */
+// GAP [[01MAV475HEZWTYGT280S4WM9S5]]: each plan makes the whole graph and its map again.
 function graphOf(nodes: readonly KbNode[], at: string): MigrationGraph {
   const kept = nodes.flatMap((node) =>
     isLedger(node.id)

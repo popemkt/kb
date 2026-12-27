@@ -9,11 +9,16 @@ import { expect, it, vi } from "vitest";
 import { BLACK_HOLE_BACKDROP } from "@kb/backdrops";
 import type { ScenePalette } from "@kb/scene";
 import { BACKDROP_BUDGETS, TIMING_FALLBACK } from "@kb/ui-sdk";
-import { sceneContract } from "@kb/ui-test-kit";
+import { gpu, installDomGlobals, sceneContract } from "@kb/ui-test-kit";
 import type * as ThreeWebGpu from "three/webgpu";
 import { ASTRAL_VARIANTS } from "../astral/astral";
 import { BLACK_HOLE_VARIANTS } from "../black-hole/black-hole-scene";
-import type { GpuBackdropInit, GpuBackdropMount } from "./gpu-scene";
+import {
+  mountBackdrop,
+  type GpuBackdropInit,
+  type GpuBackdropMount,
+  type GpuBackdropScene,
+} from "./gpu-scene";
 
 vi.mock("three/webgpu", async (importOriginal) => ({
   ...(await importOriginal<typeof ThreeWebGpu>()),
@@ -100,4 +105,50 @@ it("draws a look for every variant the black hole's key declares, and no other",
   expect(BLACK_HOLE_VARIANTS.toSorted()).toEqual(
     (BLACK_HOLE_BACKDROP.variants ?? []).map((variant) => variant.id).toSorted(),
   );
+});
+
+it("draws offscreen passes at the new quality before the stage composites a frame", async () => {
+  const dom = installDomGlobals();
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  let scene: GpuBackdropScene | undefined;
+  try {
+    const composition = { x: 0, y: 0, scale: 1, presence: 1 };
+    let quality = 1;
+    let painted: number | null = null;
+    scene = await mountBackdrop(
+      document.createElement("div"),
+      init(true, false),
+      { bloom: { strength: 0, radius: 0 } },
+      () => ({
+        wide: composition,
+        panel: composition,
+        layout: (layout) => {
+          quality = layout.quality;
+          // Resizing a target loses the picture the stage is about to sample.
+          painted = null;
+          return null;
+        },
+        frame: () => {
+          painted = quality;
+        },
+        setLook: () => {},
+        dispose: () => {},
+      }),
+    );
+    scene.resize(800, 360);
+    scene.setRunning(true);
+    const renderer = gpu.last;
+    if (!renderer?.loop) throw new Error("no running scene");
+    // Slow intervals drive the real meter through every adaptive step.
+    const floor = Number(renderer.domElement.dataset.qualityFloor);
+    for (let i = 0; i < 600; i++) {
+      renderer.loop(i * 33);
+      expect(painted).toBe(quality);
+    }
+    expect(quality).toBe(floor);
+  } finally {
+    scene?.dispose();
+    vi.unstubAllGlobals();
+    dom.restore();
+  }
 });

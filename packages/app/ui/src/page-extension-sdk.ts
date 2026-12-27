@@ -42,6 +42,7 @@ import {
  * The page surface bridge holds their names and contracts together.
  */
 // GAP [[01M74PDWPASZ30SBGA95EV0X0M]] NodeSectionPoint is not offered here, so only a bundled family contributes ui.node-sections
+// GAP [[01MATT9XHR6FSBC687V0AZSQ7M]] watchPlayback is not offered here, so a repository extension's scripted backdrop never hears the page rest
 export const PAGE_EXTENSION_SDK = {
   ViewPoint,
   provideView,

@@ -536,7 +536,9 @@ function easedPalette(colors: PaletteUniforms, timing: Timing) {
 /**
  * The frame loop and the palette it eases. The animation loop runs while the
  * view is visible, motion is not reduced, and the last frame (or the palette
- * ease) still moves; any change otherwise draws one frame on request.
+ * ease) still moves; any change otherwise draws one frame on request. A view
+ * made visible again is not a change: it draws what it was asked for
+ * meanwhile, and nothing when that is nothing.
  */
 function frameLoop(
   renderer: WebGPURenderer,
@@ -550,6 +552,8 @@ function frameLoop(
   let reduced = options.reducedMotion;
   let looping = false;
   let moving = true;
+  /** A frame asked for since the last one drawn, which waits while the view is not visible. */
+  let owed = true;
   let pending = 0;
   let last = -1;
   let elapsed = 0;
@@ -581,6 +585,7 @@ function frameLoop(
     elapsed += dt;
     palette.step(dt);
     frames++;
+    owed = false;
     moving = frame(dt, elapsed);
     render();
     sync();
@@ -588,6 +593,7 @@ function frameLoop(
   }
   const invalidate = () => {
     moving = true;
+    owed = true;
     if (!visible) return;
     sync();
     if (looping || pending !== 0) return;
@@ -629,7 +635,7 @@ function frameLoop(
     setInitialPalette: (next: ScenePalette) => setPalette(next, false),
     setVisible: (next: boolean) => {
       visible = next;
-      if (next) invalidate();
+      if (next && owed) invalidate();
       else sync();
     },
     setReducedMotion: (next: boolean) => {

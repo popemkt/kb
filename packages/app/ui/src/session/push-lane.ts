@@ -1,16 +1,18 @@
 /**
  * The one ordered lane this tab's calls go to the server on (DESIGN-UI.md →
- * Replica sync → Push lane): one at a time, in the order the tab made them.
+ * Replica sync → Push lane): its writes one at a time, in the order the tab
+ * made them, and each read once the writes made before it are answered.
  *
- * What the server answers, whatever it says, takes a call off the lane. A
- * call it does not answer ({@link Unreached}) may have arrived there or not.
+ * What the server answers, whatever it says, takes a write off the lane. One
+ * it does not answer ({@link Unreached}) may have arrived there or not.
  * One that `waits` (a write the page already shows) stays at the head, and
  * the lane is parked: it asks again after a pause that doubles, or as soon
  * as {@link PushLane.resume} says the server is back. It asks with the same
  * call id each time, so a server that has the call already answers it
  * without committing it twice (DESIGN.md → Action registry → A call that is
- * repeated). A call that does not wait is refused at once. One that says what
- * to send when it is refused ({@link Again}) keeps its place for that.
+ * repeated). A write that does not wait is refused at once, as a read is. One
+ * that says what to send when it is refused ({@link Again}) keeps its place
+ * for that.
  */
 import type { ActionRequest } from "@kb/contracts";
 import type { ActionResponse } from "@/api/action";
@@ -27,7 +29,7 @@ export interface LaneState {
   readonly pace: "moving" | "parked" | "catching-up";
 }
 
-/** One call on the lane. */
+/** One write on the lane. */
 export interface Push {
   /** What it sends: a later write may take its place until it is sent ({@link PushLane.rejoin}). */
   readonly invocation: ActionRequest;
@@ -47,6 +49,8 @@ interface Queued extends Push {
   readonly again: Again | undefined;
   readonly settle: PromiseWithResolvers<ActionResponse>;
   sent: boolean;
+  /** The reads made after it and before the next write: let go once it is answered. */
+  readonly reads: PromiseWithResolvers<void>[];
   /** Runs while the push lingers, for a next write to join it. */
   timer: ReturnType<typeof setTimeout> | undefined;
 }
@@ -63,6 +67,9 @@ const RETRY_FIRST_MS = 500;
 const RETRY_MAX_MS = 10_000;
 
 const MOVING: LaneState = { waiting: 0, pace: "moving" };
+
+/** What a call that does not wait is told while the lane is parked. */
+const behindAWrite = (): Unreached => new Unreached("a write before it is waiting");
 
 export class PushLane {
   private readonly post: (invocation: ActionRequest) => Promise<ActionResponse>;
@@ -84,7 +91,7 @@ export class PushLane {
     this.mintCallId = mintCallId;
   }
 
-  /** Put a call at the lane's end. What lingered there is sent first, now. */
+  /** Put a write at the lane's end. What lingered there is sent first, now. */
   push(invocation: ActionRequest, { waits, linger, again }: PushOptions): Push {
     const settle = Promise.withResolvers<ActionResponse>();
     const push: Queued = {
@@ -94,10 +101,11 @@ export class PushLane {
       answer: settle.promise,
       settle,
       sent: false,
+      reads: [],
       timer: undefined,
     };
     if (!waits && this.current.pace === "parked") {
-      settle.reject(new Unreached("a write before it is waiting"));
+      settle.reject(behindAWrite());
       return push;
     }
     const last = this.queue.at(-1);
@@ -110,8 +118,26 @@ export class PushLane {
   }
 
   /**
+   * Ask what only reads, so that its answer holds every write made before it.
+   * It takes no place on the lane, so no write is sent sooner, later or in
+   * other pieces for it: it waits out a pause in typing where the text before
+   * it does, and nothing waits for its answer. Reads are answered in any
+   * order. It fails at once when the server is away.
+   */
+  async read(invocation: ActionRequest): Promise<ActionResponse> {
+    if (this.current.pace === "parked") throw behindAWrite();
+    const last = this.queue.at(-1);
+    if (last !== undefined) {
+      const turn = Promise.withResolvers<void>();
+      last.reads.push(turn);
+      await turn.promise;
+    }
+    return this.post(invocation);
+  }
+
+  /**
    * Whether a next write may still take `push`'s place: it is the lane's
-   * last call, and was never sent. One that was is not joined, answered or
+   * last, and was never sent. One that was is not joined, answered or
    * not, since the server may have it.
    */
   joinable(push: Push): boolean {
@@ -129,9 +155,10 @@ export class PushLane {
   /** The server is back: ask again now. */
   resume(): void {
     this.retryMs = RETRY_FIRST_MS;
-    if (this.wake === null) return;
+    if (this.current.pace !== "parked") return;
     this.changed("catching-up");
-    this.wake();
+    // Null while it is asking again already, which says the same.
+    this.wake?.();
   }
 
   state(): LaneState {
@@ -192,7 +219,7 @@ export class PushLane {
     this.running = true;
     // Ends at an empty lane, or at a push that still lingers, whose timer comes back here.
     for (let push = this.next(); push !== undefined; push = this.next()) {
-      // oxlint-disable-next-line no-await-in-loop -- one call at a time is what the lane is
+      // oxlint-disable-next-line no-await-in-loop -- one write at a time is what the lane is
       await this.send(push);
     }
     this.running = false;
@@ -232,14 +259,17 @@ export class PushLane {
     if (reached) this.retryMs = RETRY_FIRST_MS;
     this.changed(this.current.pace === "parked" ? "catching-up" : this.current.pace);
     settle();
+    for (const read of push.reads) read.resolve();
   }
 
   private park(): Promise<void> {
     const waits = this.queue.filter((push) => push.waits);
     const refused = this.queue.filter((push) => !push.waits);
+    const reads = this.queue.flatMap((push) => push.reads.splice(0));
     this.queue = waits;
     this.changed("parked");
-    for (const push of refused) push.settle.reject(new Unreached("a write before it is waiting"));
+    for (const { reject } of [...refused.map((push) => push.settle), ...reads])
+      reject(behindAWrite());
     return new Promise((resolve) => {
       const timer = setTimeout(() => this.wake?.(), this.retryMs);
       this.retryMs = Math.min(this.retryMs * 2, RETRY_MAX_MS);
