@@ -134,6 +134,25 @@ describe("undoing a move into Trash", () => {
   });
 });
 
+describe("a node deleted for good since", () => {
+  beforeEach(() => open(true));
+
+  it("leaves nothing to take back, which is said, and what was done before it still is", async () => {
+    await mutations.updateNodeContent("n.a", "first");
+    await toTrash("n.b");
+    const { wireNodes, refreshFromWire } = useGraphStore.getState();
+    const left = wireNodes
+      .filter(({ id }) => id !== "n.b")
+      .map((node) => (node.id === trash ? { ...node, children: [] } : node));
+    refreshFromWire(left, 2);
+    expect(await mutations.undo()).toBe(false);
+    expect(told).toEqual(["Could not undo: what it changed is gone."]);
+    expect(await mutations.undo()).toBe(true);
+    expect([nodeOf("n.a")?.text, nodeOf("n.b")]).toEqual(["n.a", undefined]);
+    expect(told).toHaveLength(1);
+  });
+});
+
 describe("what the page made, where deletes go to Trash", () => {
   beforeEach(() => open(true));
   const inTrash = () => present(nodeOf(trash), "Trash").children;

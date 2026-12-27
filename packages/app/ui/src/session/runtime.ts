@@ -42,7 +42,7 @@ import {
   RUN_PAUSE_MS,
   toast,
   toastHolding,
-  toastRowDeleted,
+  toastRowTaken,
   wordsOf,
   uiKernelReader,
   failureText,
@@ -544,7 +544,7 @@ function sayUnsaved(failure: Failure, input: unknown, saves: PushHow["saves"]): 
     if (!wentWithItsParent(failure, input)) toast(`Not saved: ${why}`);
     return;
   }
-  if (isMissing(failure, held.of)) return toastRowDeleted(held);
+  if (isMissing(failure, held.of)) return toastRowTaken(held, "deleted");
   const begins = held.what === "Text" ? `“${excerptOf(held.text)}”. ` : "";
   return toastHolding(`Not saved: ${begins}${why}`, held);
 }

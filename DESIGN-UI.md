@@ -878,7 +878,8 @@ same for a key, the node menu, the slash menu, another tab and an agent, but
 for the row being written in: when somebody else deletes that one, no row
 takes the caret, so the next letters land in no row they were not meant for.
 The page's column holds the keyboard, and a toast says _The row you were
-writing in was deleted._ and holds its text (_Copy text_). A page
+writing in was deleted._, or _was moved to Trash._, and holds its text
+(_Copy text_). A page
 that goes off screen lets go of its selected row (`leaveOutlinePage`), so no
 key reaches a row that is not drawn. A merge (Backspace at a row's start, Delete at the
 end of the row above) joins two rows that both join (`joins`): each shows
@@ -2390,7 +2391,9 @@ cannot be taken back.
   good. What was done is said as
   ["A delete or a move can be taken back without a key"](#outline-editor-i1)
   has it: _Moved to Trash_, or _Deleted Colophon_ for a row that is kept
-  nowhere, as an empty one never is (`deleteNodes`, `@kb/ui-sdk`).
+  nowhere, as an empty one never is (`deleteNodes`, `@kb/ui-sdk`). An event's editor
+  says _Move to Trash_ or _Delete_ in the same way, and only the second takes
+  another press.
 - **Deleting to Trash asks nothing**, since undo takes it back. **Deleting for
   good is asked first**, always, whoever on the page wants it
   (`BrowserHost.askPurge`). The question is the
@@ -2404,8 +2407,9 @@ cannot be taken back.
   `seen`, so one that finds something else in Trash by then deletes nothing. The
   question is then asked again, with what changed first (_Changed since_).
 - **Nothing takes it back.** It is no step of the undo history, and the toast
-  that says it is done has no Undo. When the page showed one of the nodes that
-  went, it goes to Trash.
+  that says it is done has no Undo. A step from before, such as the move that put
+  the node in Trash, can no longer be taken back, and says that what it changed
+  is gone. When the page showed one of the nodes that went, it goes to Trash.
 - **Restore** (`node.restore`) puts a node back where it was, and says where that
   is, since the page it left does not show it. It is a node command beside Delete,
   on what is in Trash by itself: what is under it comes out with it, or alone by

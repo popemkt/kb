@@ -201,13 +201,14 @@ function editedText(): string | null {
   return contextualTargetOf(indexed(activeNodeId)) ?? activeNodeId;
 }
 
-/** The refusals that say what a step would change is no longer as the step left it. */
-const CHANGED_SINCE: ReadonlySet<string> = new Set([
-  "conflict",
-  "not_found",
-  "invalid_input",
-  "ambiguous",
-  "invalid_move",
+/** What became of what a step would change, by the refusals that say it is no longer as the step left it. */
+const CHANGED = "what it changed has been changed since.";
+const SINCE: ReadonlyMap<string, string> = new Map([
+  ["conflict", CHANGED],
+  ["not_found", "what it changed is gone."],
+  ["invalid_input", CHANGED],
+  ["ambiguous", CHANGED],
+  ["invalid_move", CHANGED],
 ]);
 
 /** The history step being taken. The next waits for it: it may be the way back of the same write. */
@@ -263,7 +264,7 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
     const passed = () => step.inverse !== back;
     // oxlint-disable-next-line eslint/no-await-in-loop -- one step is taken: the next is tried only when this one is refused
     const result = await runOptimistic({ actions: requestsOf(inverse) }, (failure) => {
-      const said = `Could not ${direction}: ${CHANGED_SINCE.has(failure.code) ? "what it changed has been changed since." : failureText(failure)}`;
+      const said = `Could not ${direction}: ${SINCE.get(failure.code) ?? failureText(failure)}`;
       if (passed()) return null;
       if (step.refused === undefined) return said;
       unsaid.push(said);

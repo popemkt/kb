@@ -10,7 +10,7 @@
 import { act, useMemo, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { present, SYSTEM_IDS, type PropValue } from "@kb/model";
+import { extensionNodeId, present, SYSTEM_IDS, type PropValue } from "@kb/model";
 import {
   nextEntry,
   routineOption,
@@ -971,6 +971,25 @@ describe("an event on its own", () => {
     await click(button("Edit event"));
     expect(valueOf('input[aria-label="Title"]')).toBe("Gym");
     expect($("[data-repeat-summary]").textContent).toBe("Every week on Mon, Wed");
+  });
+
+  test("the editor says what becomes of an event it deletes, and only what is final takes two presses", async () => {
+    const core = (kept: boolean) =>
+      outline(extensionNodeId("core"), "core", {
+        [SYSTEM_IDS.trashEnabledField]: [{ t: "bool", v: kept }],
+      });
+    openEvent("gym", [CALENDAR, GYM, core(false)]);
+    await click(button("Edit event"));
+    await click(button("Delete"));
+    expect(writes()).toEqual([]);
+    await click(button("Delete it and its history"));
+    expect(writes().map(({ id }) => id)).toEqual(["node.delete"]);
+
+    calls = [];
+    openEvent("gym", [CALENDAR, GYM, core(true)]);
+    await click(button("Edit event"));
+    await click(button("Move to Trash"));
+    expect(writes().map(({ id }) => id)).toEqual(["node.delete"]);
   });
 
   test("a series that has ended says it has no instance, and can still be edited", async () => {

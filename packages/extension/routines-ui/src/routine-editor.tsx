@@ -6,6 +6,7 @@
  */
 import { useId, useState, type ReactNode } from "react";
 import { ArrowSquareOutIcon } from "@phosphor-icons/react";
+import { isTrashOn } from "@kb/model";
 import {
   addRoutine,
   DEFAULT_ROUTINE_ZONE,
@@ -17,7 +18,7 @@ import {
   routineSettings,
   type RoutineSettings,
 } from "@kb/routines";
-import { cn, Dialog, EnumSelect } from "@kb/ui-sdk";
+import { browserHost, cn, Dialog, EnumSelect } from "@kb/ui-sdk";
 import { BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from "./buttons";
 import { useCalendarClock } from "./clock";
 import type { CalendarGraph } from "./model";
@@ -261,7 +262,10 @@ function problemOf(
   return null;
 }
 
-/** The editor's buttons, in the dialog's footer; Save submits the form `form` names. */
+/**
+ * The editor's buttons, in the dialog's footer; Save submits the form `form`
+ * names. A delete that is final takes a second press, one to Trash does not.
+ */
 function EditorButtons({
   form,
   existing,
@@ -276,15 +280,17 @@ function EditorButtons({
   readonly onClose: () => void;
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const toTrash = isTrashOn(browserHost().schema());
+  const word = confirmDelete ? "Delete it and its history" : "Delete";
   return (
     <>
       {existing ? (
         <button
           type="button"
           className={cn(BUTTON_CLASS, "mr-auto text-destructive")}
-          onClick={() => (confirmDelete ? onDelete() : setConfirmDelete(true))}
+          onClick={() => (toTrash || confirmDelete ? onDelete() : setConfirmDelete(true))}
         >
-          {confirmDelete ? "Delete it and its history" : "Delete"}
+          {toTrash ? "Move to Trash" : word}
         </button>
       ) : (
         <span className="mr-auto text-meta text-muted-foreground" data-editor-keys="">

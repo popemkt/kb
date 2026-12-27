@@ -666,7 +666,7 @@ export {
 export { aboutToWrite, deleteNodes, restoreNodes, wentTo } from "./lib/said-writes";
 export { setToastSink, toast, type HeldText, type ToastAction, wordsOf } from "./lib/toast";
 export { dropPlaceAt, lightDropPlace } from "./lib/drop-place";
-export { toastHolding, toastRowDeleted, useHeldDraft } from "./lib/lost-text";
+export { toastHolding, toastRowTaken, useHeldDraft } from "./lib/lost-text";
 export { copyText, putFlavours, writeFlavours, type ClipboardFlavours } from "./lib/copy";
 export { useFocusReturn, usePickerKeys } from "./lib/use-picker";
 export {

@@ -55,7 +55,7 @@ import {
   shownNodesOf,
   showsAncestor,
   toast,
-  toastRowDeleted,
+  toastRowTaken,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
 import { isEmptyRow } from "@kb/model";
@@ -1165,7 +1165,10 @@ function follow(change: GraphChange, prev: PageGraphState, next: PageGraphState)
     ),
   });
   // The page's column takes the keyboard (`usePageKeyboard`), and the words stay in reach.
-  if (taken !== null) toastRowDeleted({ of: taken.id, what: "Text", text: taken.text });
+  if (taken !== null) {
+    const held = { of: taken.id, what: "Text", text: taken.text } as const;
+    toastRowTaken(held, isTrashedIn(next, taken.id) ? "moved to Trash" : "deleted");
+  }
 }
 
 /**

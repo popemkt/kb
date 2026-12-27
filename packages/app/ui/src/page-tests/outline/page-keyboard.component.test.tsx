@@ -467,7 +467,8 @@ describe("the page's keyboard", () => {
         await deletedElsewhere(change);
         expect([store().activeNodeId, store().selectedNodeId]).toEqual([null, null]);
         expect(document.activeElement).toBe(column());
-        const why = "The row you were writing in was deleted.";
+        const went = change === "trash" ? "moved to Trash" : "deleted";
+        const why = `The row you were writing in was ${went}.`;
         expect(said()).toEqual([[why, { of: id, what: "Text", text }]]);
       },
     );
