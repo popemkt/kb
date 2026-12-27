@@ -1,0 +1,7 @@
+{
+  "reason": "One shared NodeTagChips implementation (BoundNodeTagChips, canRemoveNodeTag using isWritableField and lockGestureRefusal, and TagChip's reduced-motion-safe hover arm delay for sibling Go and Remove buttons) replaces the separate title, card, and detail tag-pill wiring, adding 1,849 bytes to the eager page bundle.",
+  "pr": "#338",
+  "raise": {
+    "page-eager": { "bytes": 1849 }
+  }
+}
