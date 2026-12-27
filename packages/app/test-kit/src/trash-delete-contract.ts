@@ -332,6 +332,13 @@ const callOf = (step: Step, id: (row: number) => NodeId) => {
   return { action: "node.update", input: { ...input, text } };
 };
 
+/** One row that is kept and one that goes for good, whatever else is tried. */
+const BOTH_WAYS: readonly Step[] = [
+  { kind: "write", row: 0, names: null },
+  { kind: "delete", row: 0, made: false },
+  { kind: "delete", row: 1, made: false },
+];
+
 /**
  * No delete leaves a reference to a node that is gone, whatever was written
  * and deleted before it; and a batch of calls leaves what the calls leave one
@@ -391,12 +398,8 @@ const noDeleteLeavesAReferenceToNothing = Effect.fn("trashContract.dangling")(fu
         if (node === undefined) return null;
         const { text, props, children } = node;
         const parent = world.parentOf(node.id);
-        // A copy's ids and ranks are its own, and a batch is one write: where a row was is where it was before all of it.
-        const {
-          [SYSTEM_IDS.trashRankField]: _rank,
-          [SYSTEM_IDS.trashFromField]: _from,
-          ...held
-        } = props;
+        // A copy's ids and ranks are its own.
+        const { [SYSTEM_IDS.trashRankField]: _rank, ...held } = props;
         return JSON.stringify([text, held, children, parent]).replaceAll(/n-(alone|batched)-/g, "");
       });
     expect(left(batched)).toEqual(left(alone));
@@ -407,7 +410,7 @@ const noDeleteLeavesAReferenceToNothing = Effect.fn("trashContract.dangling")(fu
       fc.asyncProperty(fc.array(aStep, { minLength: 2, maxLength: 8 }), (steps) =>
         running(alike(steps)),
       ),
-      { numRuns: 15 },
+      { numRuns: 15, examples: [[[...BOTH_WAYS]]] },
     ),
   );
   expect(Object.values(became).every((times) => times > 0)).toBe(true);
