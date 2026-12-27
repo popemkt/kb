@@ -147,6 +147,12 @@ describe("a scan over every node", () => {
     expect(nodesOfKind(byId, "habit").map((n) => n.id)).toEqual(["walk"]);
   });
 
+  test("leaves out what is in Trash, and reads a tag there", () => {
+    const trash = { ...node(SYSTEM_IDS.trash, {}), children: ["walk", "event"] };
+    const graph = new Map([...byId, [trash.id, trash]]);
+    expect(nodesOfKind(graph, "event").map((n) => n.id)).toEqual(["call"]);
+  });
+
   test("walks each tag's chain once, whatever the number of nodes it asks of", () => {
     // A 20-deep chain, t19 extends t18 … extends t0, and a thousand nodes of t19.
     const chain = Array.from({ length: 20 }, (_, i) =>

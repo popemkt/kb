@@ -12,6 +12,7 @@
 import {
   firstStr,
   refValuesOf,
+  trashedIn,
   typeRefsOf,
   type KbNode,
   type NodeId,
@@ -70,7 +71,8 @@ function anchorOf(node: Pick<KbNode, "props">): CommentAnchor | null {
 
 /**
  * The threads on each canvas in `nodes`, by the canvas, each in the order
- * its first comment comes: what `CanvasWorld.threadsOn` answers.
+ * its first comment comes, but for those in Trash: what
+ * `CanvasWorld.threadsOn` answers.
  */
 export function threadsByCanvas(
   nodes: ReadonlyMap<NodeId, CommentNode>,
@@ -82,11 +84,12 @@ export function threadsByCanvas(
       return [{ id: child.id, text: child.text }, ...repliesOf(child)];
     });
   const threads = new Map<NodeId, CanvasThread[]>();
+  const trashed = trashedIn(nodes);
   for (const node of nodes.values()) {
     const canvas = isCommentNode(node)
       ? refValuesOf(node, CANVAS_IDS.commentCanvasField)[0]
       : undefined;
-    if (canvas === undefined) continue;
+    if (canvas === undefined || trashed.has(node.id)) continue;
     const thread: CanvasThread = {
       id: node.id,
       text: node.text,

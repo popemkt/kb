@@ -21,6 +21,9 @@
  * human has to remember, and the rule that makes "remove this from my
  * ontology" always work.
  *
+ * What is in Trash is no member by a tag or a pin. A definition in Trash still
+ * defines, as a tag there still types.
+ *
  * This module has no Node/Bun API and no query-engine import: the EDN runner is
  * injected, which is what lets CLI, MCP, and the browser UI share ONE
  * implementation (`@kb/ontology`) instead of forking it.
@@ -33,6 +36,7 @@ import { present } from "./present.ts";
 import { SYSTEM_IDS, type NodeId } from "./model.ts";
 import { refValuesOf, strValueOf, typeRefsOf, type NodeLike } from "./node-like.ts";
 import { tagChains } from "./tag-kinds.ts";
+import { trashedIn } from "./trash.ts";
 
 type MemberReasonKind = "member" | "tag" | "query" | "extends" | "closure";
 
@@ -97,6 +101,8 @@ export function ontologyClosureMode(node: NodeLike): OntologyClosureMode {
 
 interface ResolveState {
   byId: Map<NodeId, NodeLike>;
+  /** The nodes in Trash, each with its root. */
+  trashed: ReadonlyMap<NodeId, NodeId>;
   /** tag id → instance ids, built once per call. */
   byTag: Map<NodeId, NodeId[]>;
   warnings: string[];
@@ -124,11 +130,14 @@ function warn(state: ResolveState, key: string, message: string): void {
   state.warnings.push(message);
 }
 
-function buildTagIndex(nodes: readonly NodeLike[]): Map<NodeId, NodeId[]> {
-  const byId = new Map(nodes.map((node) => [node.id, node]));
+function buildTagIndex({
+  byId,
+  trashed,
+}: Pick<ResolveState, "byId" | "trashed">): Map<NodeId, NodeId[]> {
   const { kindsOf } = tagChains((id) => byId.get(id));
   const byTag = new Map<NodeId, NodeId[]>();
-  for (const node of nodes) {
+  for (const node of byId.values()) {
+    if (trashed.has(node.id)) continue;
     for (const tagId of kindsOf(node)) {
       const list = byTag.get(tagId);
       if (list) list.push(node.id);
@@ -244,7 +253,7 @@ function pinMembers(
       );
       continue;
     }
-    addMember(result, id, { kind: "member" });
+    if (!state.trashed.has(id)) addMember(result, id, { kind: "member" });
   }
 }
 
@@ -351,9 +360,12 @@ export function resolveOntology(
   ontologyId: NodeId,
   opts: ResolveOptions = {},
 ): OntologyResolution {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const trashed = trashedIn(byId);
   const state: ResolveState = {
-    byId: new Map(nodes.map((n) => [n.id, n])),
-    byTag: buildTagIndex(nodes),
+    byId,
+    trashed,
+    byTag: buildTagIndex({ byId, trashed }),
     warnings: [],
     warned: new Set<string>(),
     maxDepth: opts.maxDepth ?? DEFAULT_MAX_DEPTH,

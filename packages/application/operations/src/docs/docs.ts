@@ -3,7 +3,7 @@ import { SYSTEM_IDS, meantBy } from "@kb/model";
 
 import type { KbContext, TemplateContext } from "@kb/contracts";
 import { KbCtx, SavedQueries, TemplateRegistry } from "@kb/contracts";
-import { KbIndexService, type NodeIndex } from "@kb/query";
+import { KbIndexService, liveNodes, type NodeIndex } from "@kb/query";
 import type { DocsView } from "@kb/views";
 import { DocsError } from "./views.ts";
 
@@ -15,6 +15,7 @@ function templateContext({ index }: KbContext<NodeIndex>): TemplateContext {
   const { stored } = index;
   return {
     nodes: new Map([...index.allNodes()].map((n) => [n.id, n])),
+    shown: liveNodes(index),
     fieldIdByName(name) {
       const [field, ...others] = meantBy(stored, stored.typedNamed(SYSTEM_IDS.field, name));
       return others.length === 0 ? field?.id : undefined;

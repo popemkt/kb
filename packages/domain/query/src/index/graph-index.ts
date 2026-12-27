@@ -216,6 +216,10 @@ export class GraphIndex implements KbIndex {
     return this.#table.allNodes();
   }
 
+  get trashed(): ReadonlyMap<NodeId, NodeId> {
+    return this.#table.trashed;
+  }
+
   get stored(): StoredGraph {
     return this.#table.stored;
   }

@@ -1633,12 +1633,21 @@ Deleting a node does not use Trash: `node.delete` removes it from the store.
 
 #### Out of sight
 
-**Trash changes what is shown, never what is meant.** Whatever names a node
-there still finds it.
+**Trash changes what is shown, never what is meant.** A list and a search
+leave out what is there, and whatever names it still finds it.
 
+- **A list read by code leaves it out where it is made**, from one reading of
+  what is in Trash per version of the graph (`NodeIndex.trashed`). The model's
+  scans leave it out for every caller: `nodesOfKind`, an ontology's members,
+  the nodes a graph draws (`visibleNodes`), a canvas's comment threads.
+- **Search leaves it out before its limit**, so what is in Trash takes no
+  place of a hit.
 - **A name means a live node first** (`meantBy`). One in Trash is meant only
   when nothing else has the name, so a new field, tag or docs view may take
   the name of one in Trash.
+- **A docs template is given both**: the nodes it may show
+  (`TemplateContext.shown`) and every node by its id, for the names of what
+  they refer to.
 - **By id it is always found.** `node.get`, a reference and a node's own page
   read it wherever it is, a view there is drawn when it is opened, and its own
   backlinks are answered. A tag there still types its nodes and a field there
@@ -3426,7 +3435,8 @@ same lane. One path to a client, whatever a node's provenance.
   `kb children <id>`, `kb search <text>` — `kb search` delegates to the
   first-class `graph.search` action. The node index matches case-insensitive
   literal substrings of stored text or display title, sorts by node id, then
-  limits the results. Stored and virtual nodes participate.
+  limits the results. Stored and virtual nodes participate, less
+  [what is in Trash](#out-of-sight).
 - **Text candidates.** The server's node index lazily builds an in-memory
   SQLite FTS5 trigram index over the current text and names, for either
   store backend. It updates documents when the node or any lookup in its
@@ -3464,8 +3474,8 @@ layer), so neither is computed by the query engine. Plan and prior art:
   degree are of those nodes. Which nodes the graph shows is `visibleNodes`
   (`@kb/model`'s `isScaffolding` — `sys.*` nodes, commands and field
   nodes — elided unless `includeSystem`; a tag is drawn as any node is, so
-  the `tag` edge reaches it), the one function the renderers' node set reads
-  too. The page reads over the nodes it drew; `graph.trace` and
+  the `tag` edge reaches it; what is in Trash is elided either way), the one
+  function the renderers' node set reads too. The page reads over the nodes it drew; `graph.trace` and
   `graph.suggest` over the visible nodes. Keeping the anchors is the read's
   own rule (`traceOf`, `suggestOf`), so a trace from a node the graph
   elides starts there on both hosts, a hub the graph elides costs nothing

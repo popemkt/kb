@@ -12,6 +12,7 @@ import { renderText, type TemplateContext } from "../src/template.ts";
 
 function context(nodes: Array<Pick<KbNode, "id" | "text">>): TemplateContext {
   return {
+    shown: [],
     nodes: new Map(
       nodes.map((n) => [n.id, { ...n, props: {}, children: [], createdAt: "", updatedAt: "" }]),
     ),

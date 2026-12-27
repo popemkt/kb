@@ -1,4 +1,4 @@
-import { tagIdsNamed, type KbNode, type NodeId } from "@kb/model";
+import type { KbNode, NodeId } from "@kb/model";
 import { renderText, type TemplateContext } from "@kb/contracts";
 import { nodesTagged, rowIds } from "./nodes.ts";
 
@@ -28,9 +28,7 @@ function nodeStatus(node: KbNode, statusFieldId: NodeId | undefined): string {
 }
 
 function collectProjectNodes(ctx: TemplateContext): Map<NodeId, KbNode> {
-  return new Map(
-    nodesTagged(ctx, tagIdsNamed(ctx.nodes.values(), "project")).map((node) => [node.id, node]),
-  );
+  return new Map(nodesTagged(ctx, "project").map((node) => [node.id, node]));
 }
 
 function renderStatusGroups(

@@ -12,7 +12,10 @@ import { mentionReading, replaceMentions, type KbNode, type NodeId } from "@kb/m
  * Every template must be deterministic — same rows + nodes, same bytes.
  */
 export interface TemplateContext {
+  /** Every node by its id, those in Trash too: what a row names, and the name of whatever a node names. */
   nodes: Map<NodeId, KbNode>;
+  /** The nodes a page shows, which is all but those in Trash: what a template finds beside its rows, it finds here. */
+  shown: readonly KbNode[];
   /** Unique-text lookup among sys.field nodes; undefined if absent or ambiguous. */
   fieldIdByName(name: string): NodeId | undefined;
 }

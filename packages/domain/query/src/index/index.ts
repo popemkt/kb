@@ -81,6 +81,13 @@ export interface NodeIndex {
   allNodes(): Iterable<KbNode>;
 
   /**
+   * Every node in Trash, each with its root (`trashedIn` in `@kb/model`):
+   * what a list read by code leaves out. Read once, and the same map until a
+   * change moves what is in it.
+   */
+  readonly trashed: ReadonlyMap<NodeId, NodeId>;
+
+  /**
    * The stored nodes: everything except the virtual set. This is what a
    * write is planned over and checked against, and the reason the rule "a
    * virtual node must never reach the store" is enforced by the index rather
@@ -103,6 +110,7 @@ export interface NodeIndex {
   /**
    * Case-insensitive substring search over node text and node title
    * (`nodeTitleOf`: DESIGN.md → Data model → tag behaviours), sorted by id.
+   * What is in Trash ({@link trashed}) is no hit, so it takes no place of `limit`.
    */
   search(text: string, limit?: number): Array<KbNode>;
 
@@ -115,6 +123,10 @@ export interface NodeIndex {
    */
   withVirtual(nodes: ReadonlyArray<KbNode>): void;
 }
+
+/** The stored nodes of `index` that are not in Trash: what a list of nodes read by code is read from. */
+export const liveNodes = (index: NodeIndex): KbNode[] =>
+  index.storedNodes().filter(({ id }) => !index.trashed.has(id));
 
 /**
  * The one owner of "the current graph as something you can ask questions of".
