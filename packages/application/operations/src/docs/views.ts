@@ -16,7 +16,7 @@ export class DocsError extends Error {
   }
 }
 
-/** Every docs view in the session, read by `docsViewsOf` (`@kb/views`). */
+/** Every docs view in the session but those in Trash, read by `docsViewsOf` (`@kb/views`). */
 export const docsViewsEffect = Effect.fn("docs.views")(function* (): Effect.fn.Return<
   DocsViews,
   never,

@@ -15,7 +15,7 @@
  */
 import { Effect, Predicate, Result } from "effect";
 import type { KbContext, ViewDef } from "@kb/contracts";
-import { SYSTEM_IDS, firstStr, hostViewIds, viewOptionOf, type KbNode } from "@kb/model";
+import { SYSTEM_IDS, firstStr, hostViewIds, meantBy, viewOptionOf, type KbNode } from "@kb/model";
 import { issueText, paramsIssues, type ViewCatalogOf, type ViewKey } from "@kb/views";
 
 /** How many of a view's rows its markdown lists. */
@@ -24,7 +24,10 @@ const MAX_ROWS = 100;
 /** The node a view node is shown for: the one asked for, else the one node naming it. */
 export function hostOf(ctx: KbContext, view: KbNode, asked: string | null): KbNode | null {
   if (asked !== null) return ctx.index.getNode(asked) ?? null;
-  const naming = ctx.nodes.filter((node) => hostViewIds(node).includes(view.id));
+  const naming = meantBy(
+    ctx.index.stored,
+    ctx.nodes.filter((node) => hostViewIds(node).includes(view.id)),
+  );
   return naming.length === 1 ? (naming[0] ?? null) : null;
 }
 

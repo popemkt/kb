@@ -1631,6 +1631,20 @@ values.
 
 Deleting a node does not use Trash: `node.delete` removes it from the store.
 
+#### Out of sight
+
+**Trash changes what is shown, never what is meant.** Whatever names a node
+there still finds it.
+
+- **A name means a live node first** (`meantBy`). One in Trash is meant only
+  when nothing else has the name, so a new field, tag or docs view may take
+  the name of one in Trash.
+- **By id it is always found.** `node.get`, a reference and a node's own page
+  read it wherever it is, a view there is drawn when it is opened, and its own
+  backlinks are answered. A tag there still types its nodes and a field there
+  still reads its values, so a node that is not in Trash loses nothing by what
+  is.
+
 ### Kinds, roles and options
 
 **A supertag says what a node _is_. A behaviour is a field. An option set is

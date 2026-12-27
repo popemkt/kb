@@ -6,6 +6,8 @@ import {
   docsViewProps,
   firstStr,
   isDocsView,
+  meantBy,
+  trashRootOf,
   type DocsViewSpec,
   type KbNode,
   type NodeId,
@@ -145,9 +147,9 @@ function docsViewOf(node: KbNode, name: string): Result.Result<DocsView, DocsVie
 }
 
 /** What the docs views of a graph are found by. */
-type DocsGraph = Pick<StoredGraph, "holding">;
+type DocsGraph = Pick<StoredGraph, "holding" | "parentOf">;
 
-/** Every docs view node of `held`: a view node whose view is `docs.markdown`. */
+/** Every docs view node of `held`, one in Trash too: a view node whose view is `docs.markdown`. */
 const docsNodesOf = (held: DocsGraph): KbNode[] =>
   [...held.holding(SYSTEM_IDS.viewField)].filter(isDocsView);
 
@@ -188,22 +190,24 @@ export interface DocsViews {
 }
 
 /**
- * Every docs view of `held`, sorted by name. One that cannot be read is a
- * warning, not a failure: it leaves the rest to `docs.check`, pre-commit and
- * MCP's resource list.
+ * Every docs view of `held` that is not in Trash, sorted by name. One that
+ * cannot be read is a warning, not a failure: it leaves the rest to
+ * `docs.check`, pre-commit and MCP's resource list.
  */
 export function docsViewsOf(held: DocsGraph): DocsViews {
-  const { views, faults } = readDocsViews(docsNodesOf(held));
+  const { views, faults } = readDocsViews(
+    docsNodesOf(held).filter(({ id }) => trashRootOf(held, id) === undefined),
+  );
   return { views, warnings: [...faults.values()].map((fault) => fault.message) };
 }
 
-/** The docs view of `held` that `name` names, or why there is none it can be. */
+/** The docs view of `held` that `name` means (`meantBy`), or why there is none it can be. */
 export function docsViewNamed(
   held: DocsGraph,
   name: string,
 ): Result.Result<DocsView, DocsViewFault> {
   const named = docsNodesOf(held).filter((node) => docsViewNameOf(node) === name);
-  const { views, faults } = readDocsViews(named);
+  const { views, faults } = readDocsViews(meantBy(held, named));
   const [view] = views;
   if (view !== undefined) return Result.succeed(view);
   return Result.fail(

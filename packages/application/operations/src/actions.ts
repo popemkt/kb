@@ -43,6 +43,7 @@ import {
   projectPropEdits,
   nodeTitleOf,
   PropValueSchema,
+  trashRootOf,
 } from "@kb/model";
 import { persistPlannedEffect, type PersistOptions } from "./session.ts";
 import type { AdmitAdd } from "./node-add-matching.ts";
@@ -686,7 +687,10 @@ export const fieldDefinitionInput = Effect.fn("field.define.input")(function* (
   stored: StoredGraph,
   input: z.infer<typeof fieldDefineDef.inputSchema>,
 ): Effect.fn.Return<PlacedAddInput, DomainError> {
-  const existing = stored.typedNamed(SYSTEM_IDS.field, input.name);
+  // One in Trash takes no name: `meantBy` finds the new one before it.
+  const existing = stored
+    .typedNamed(SYSTEM_IDS.field, input.name)
+    .filter(({ id }) => trashRootOf(stored, id) === undefined);
   if (existing.length > 0 && (input.id === undefined || input.id === "")) {
     return yield* domainError("ambiguous", `field already exists: ${input.name}`, {
       ids: existing.map((e) => e.id).toSorted(),

@@ -27,6 +27,8 @@ function problems(props: NodeProps): string[] {
   return Result.isFailure(result) ? result.failure.map(issueText) : [];
 }
 
+const idNamed = (held: StoreState, name: string) => Result.getOrThrow(docsViewNamed(held, name)).id;
+
 describe("docs.markdown", () => {
   test("a docs view node's props read back as its spec", () => {
     const spec = {
@@ -95,5 +97,19 @@ describe("the docs views a graph holds", () => {
       message: "view not found: ghost",
       details: { name: "ghost" },
     });
+  });
+
+  test("one in Trash is not rendered, and has its name when no other docs view does", () => {
+    const trash = (children: string[]) => ({
+      ...viewNode(SYSTEM_IDS.trash, "Trash", {}),
+      children,
+    });
+    const one = StoreState.of([...nodes, trash(["v.a"])]);
+    expect(docsViewsOf(one).views.map((view) => view.name)).toEqual(["b"]);
+    expect(idNamed(one, "a")).toBe("v.a");
+    const again = viewNode("v.a2", "a", docsViewProps(spec));
+    const two = StoreState.of([...nodes, again, trash(["v.a"])]);
+    expect(docsViewsOf(two).views.map((view) => view.id)).toEqual(["v.a2", "v.b"]);
+    expect(idNamed(two, "a")).toBe("v.a2");
   });
 });

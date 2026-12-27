@@ -45,6 +45,20 @@ export function trashedIn(nodes: {
   return rootOf;
 }
 
+/**
+ * Those of `named`, the nodes that carry one name, that the name means: the
+ * ones not in Trash, or all of them when every one is there. So a name a
+ * person types is a live node's first, and still finds one in Trash.
+ */
+export function meantBy<N extends { readonly id: NodeId }>(
+  nodes: Pick<StoredGraph, "parentOf">,
+  named: readonly N[],
+): readonly N[] {
+  if (named.length < 2) return named;
+  const live = named.filter(({ id }) => trashRootOf(nodes, id) === undefined);
+  return live.length === 0 ? named : live;
+}
+
 /** Where a root in Trash came from, and when. */
 export interface TrashProvenance {
   /** The day it was put there, `YYYY-MM-DD`. */
