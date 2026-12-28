@@ -64,6 +64,20 @@ describe("mergeNodeSets merges locks per holder", () => {
     expect(merged.conflicts).toEqual([]);
   });
 
+  test("a one-sided unlock survives a later content change, and competing coverage survives an unlock", () => {
+    const base = node("n", "Note", AT1, lockProps("people", ["node"]));
+    const unlocked = node("n", "Note");
+    const changed = node("n", "Edited", AT2, base.props);
+    const clean = mergeOnDay([base], [unlocked], [changed], TODAY);
+    expect(clean.conflicts).toEqual([]);
+    expect(clean.nodes[0]?.text).toBe("Edited");
+    expect(placedLocksOf(clean.nodes[0])).toEqual([]);
+    const wider = node("n", "Note", AT2, lockProps("people", ["node", "children"]));
+    const conflict = mergeOnDay([base], [unlocked], [wider], TODAY);
+    expect(conflict.conflicts).toEqual([{ id: "n", reason: "modified-both-lock" }]);
+    expect(placedLocksOf(conflict.nodes[0])[0]?.parts).toEqual(["node", "children"]);
+  });
+
   test("one holder changed on two sides protects the union and reports the conflict", () => {
     const base = node("n.lock", "Note", AT1, lockProps(KITTY, ["node"]));
     const ours = node("n.lock", "Note", AT1, lockProps(KITTY, ["node", "values"]));

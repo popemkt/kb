@@ -107,6 +107,10 @@ export function placedLocksOf(node: Pick<NodeLike, "props"> | undefined): Placed
   return entries;
 }
 
+export function placedByHolder(node: Pick<NodeLike, "props"> | undefined) {
+  return new Map(placedLocksOf(node).map((entry) => [entry.holder, entry]));
+}
+
 /** The declaration record of an extension node, or null. */
 export function declaredLocksOf(node: Pick<NodeLike, "props"> | undefined): LockDeclaration | null {
   const raw = node?.props[SYSTEM_IDS.extensionLocksField]?.find((value) => value.t === "str");
