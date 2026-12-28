@@ -100,14 +100,14 @@ function remapText(text: string, to: Replacements): string {
  *   values and child entries are dropped (a mention in text is left, and
  *   shows as missing).
  * - a replacement that still reads a retired label takes the text the seed
- *   writes on it now (`seededText`).
+ *   writes on it now (`seeded`).
  *
  * Returns the ids deleted and whether anything changed.
  */
 export function retireSeeded(
   byId: Map<NodeId, KbNode>,
   rows: readonly SeedRetirement[],
-  seededText: (id: NodeId) => string | undefined,
+  seeded: (id: NodeId) => KbNode | undefined,
 ): { readonly deletes: NodeId[]; readonly changed: boolean } {
   const renames = rows.filter(({ from, to }) => from !== to);
   const to: Replacements = new Map(renames.map(({ from, to: next }) => [from, next ?? null]));
@@ -142,9 +142,9 @@ export function retireSeeded(
   for (const { to: next, text: was } of rows) {
     if (next === undefined || was === undefined) continue;
     const node = byId.get(next);
-    const now = seededText(next);
+    const now = seeded(next);
     if (node === undefined || now === undefined || node.text !== was) continue;
-    byId.set(next, { ...node, text: now });
+    byId.set(next, { ...node, text: now.text });
     changed = true;
   }
   return { deletes, changed };

@@ -874,21 +874,19 @@ export function ensureSystemSeed(
 } {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const seed = fold.nodes;
-  const seededText = new Map(seed.map((node) => [node.id, node.text]));
+  const seedById = new Map(seed.map((node) => [node.id, node]));
 
   // Retire BEFORE seeding defaults, so an edit on an old id is kept, and an
   // unedited label the seed has since changed takes the new one.
   const { deletes, changed: retired } = retireSeeded(
     byId,
     fold.retired.filter(({ after }) => after === undefined),
-    (id) => seededText.get(id),
+    (id) => seedById.get(id),
   );
   let seeded = retired;
   const removed = seedRemovalLookup(byId, fold.retired);
 
-  const seedById = new Map<string, KbNode>();
   for (const node of seed) {
-    seedById.set(node.id, node);
     if (!byId.has(node.id) && !removed(node.id)) {
       byId.set(node.id, node);
       seeded = true;
