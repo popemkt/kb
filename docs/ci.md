@@ -7,7 +7,7 @@ those, one grades the tests, and three release it.
 | Workflow | Trigger | What it answers |
 |---|---|---|
 | `validate.yml` | PR, push to `main` | Is the repo green? |
-| `validate-macs.yml` (Validate Macs) | A nightly was published, manual | Does it build and run on a Mac? |
+| `validate-macs.yml` (Validate Macs) | A nightly was published, manual | Does it build, run and draw on a Mac? |
 | `apps.yml` (Apps) | A nightly was published, manual | Publish the desktop app that carries it, and the Android app when it changed |
 | `rerun.yml` (Rerun lost jobs) | A Validate, Validate Macs or Apps run failed | Did it fail only for want of a runner? Then start those jobs again |
 | `kb-mutation.yml` | Weekly (Mon 04:00 UTC, incremental), monthly (full), manual | Which mutants does the test suite fail to kill? |
@@ -34,14 +34,13 @@ is the exception: it runs only `nix`, so it waits for no dev shell.
   `bun run test:dst`.
 - **`ui`** — `bun run test:ui`, a third of every browser package's files on
   each of three runners.
-- **`render`** — `bun run test:render`, as three Playwright projects of the
-  render config, split into shards by measured duration: `macos` (the specs
-  that need a GPU or macOS's fonts and scrollbars) in two on `macos-15`,
-  `portable` (every other spec) in six on `ubuntu-24.04`, and `webkit` (the
-  tests tagged `@webkit`, once more in Safari's engine) in one on
-  `ubuntu-24.04`. `MACOS_SPECS` in the render config names which specs are
-  `macos`, with the reason for each group; what `webkit` proves is under
-  [Safari](#safari).
+- **`render`** — `bun run test:render`, as two Playwright projects of the
+  render config on `ubuntu-24.04`, split into shards by measured duration:
+  `portable` (every spec that needs no GPU) in six, and `webkit` (the tests
+  tagged `@webkit`, once more in Safari's engine) in one. A third, `macos`,
+  is Validate Macs' to run ([What waits for a Mac](#what-waits-for-a-mac));
+  the render config names its specs, with the reason for each group. What
+  `webkit` proves is under [Safari](#safari).
 - **`android`** — the Android app (`apps/android`, a Gradle project the Bun
   workspace does not see): `gradle testDebugUnitTest assembleDebug` in the
   flake's `android` dev shell, so its JVM unit tests run and the debug APK
@@ -149,37 +148,32 @@ its gate; any other skip fails, as does a job the check maps to no gate.
 
 ### What waits for a Mac
 
-**A change waits for a Mac only for what a person sees in a browser there.**
-Those are the two `macos` render shards, before a merge: the page kb serves is
-drawn on a Mac whatever host serves it. Whether kb builds and runs on a Mac is
-asked of each nightly once it is out (`validate-macs.yml`, one runner for the
-Nix package and the published bundle). The hosts a nightly reaches first run
-Linux, and a Mac takes one only when a person installs it, by which time the
-answer is there. Until 2026-12-27 both came before: a pull request waited for
-the package build and a nightly for the smoke test, and GitHub had no runner
-for 7 of the 17 smoke tests asked for from 12-24 to 12-27, 15 minutes each. A
-stable release still passes on both platforms before it is published, and so
-has a compiled archive for both ([Releases](#releases)): nothing waits for one
-but the person who started it.
+**No change and no nightly waits for a Mac.** Whether kb builds, runs and
+draws on one is asked of each nightly once it is out (`validate-macs.yml`),
+of one runner: the Nix package, the published bundle, and the `macos` render
+project. A nightly the answer is no to is already published, so what it finds
+is the next change to make. The hosts a nightly reaches first run Linux, but
+the page they serve is drawn on a Mac, so a fault only a Mac draws can be
+seen there until that change lands.
 
-**A macOS job is the expensive one, so a run asks for as few as it can.** The
-account runs five at once, and GitHub does not always have one to give: in
-the week to 2026-12-15 a runner came 5 to 13 minutes late for 15 of the 40
-macOS jobs measured, and of the 60 failed runs to 12-24, 10 had failed only
-because none came at all ([Lost jobs](#lost-jobs)). So a spec runs on macOS only for
-something it reads there, and everything else runs on Ubuntu. The two `macos`
-render shards were also the longest jobs of every run, 15 to 16 minutes
-against 6 to 7 for the next. A probe ran that whole project on GPU-less
-Ubuntu runners (run 51637089147): SwiftShader gives Chromium a WebGPU adapter
-there, and `head-band-contrast`, `backdrop-stacking`, `backdrop-width` and
-`gallery` pass, none of their tests skipped, at about macOS's speed, as do
-the graph's 2D renderers. They were 1,000 s of the project's 1,432 s of
-tests. Specs that ran 5 to 8 times slower (`query-builder`, `view-settings`)
-or over the frame limit of the time, 250 ms (`query-budget`), stay on macOS, as does what
-draws a three.js scene or reads the platform's text and scrollbars;
-`--disable-gpu` made no difference to the slow ones. What stays is 430 s of
-tests in two shards. A Linux job is cut until it is shorter than a macOS
-shard, and no further: past that another runner buys nothing. Core passed there in run
+GitHub does not always have a macOS runner, and one that never comes costs 15
+minutes ([Lost jobs](#lost-jobs)). Of the 168 Validate runs that asked for the
+two `macos` render shards from 2026-11-25 to 12-28, 92 lost at least one, and
+in one run a shard failed where no Linux job did. The package
+build and the smoke test had come after the nightly since 2026-12-27, for the
+same reason. A stable release still passes on both platforms before it is
+published, and so has a compiled archive for both ([Releases](#releases)):
+nothing waits for one but the person who started it.
+
+**What a Mac alone answers is kept small**, since no change waits for it. A
+probe ran the specs then on macOS on GPU-less Ubuntu runners (run
+51637089147). SwiftShader gives Chromium a WebGPU adapter there, and what
+failed is what draws a three.js scene. So `portable` is every spec but those
+and the two that ask Metal and a GPU's own frame times of the backdrops, and
+the three that measure the platform's own fonts, scrollbars and colour run in
+both projects.
+
+The account runs five macOS jobs at once. Core passed on Linux in run
 42249947516; UI's first Linux result is recorded in the performance record.
 Each backdrop option is a separate isolated render test. CI assigns whole
 spec files within each project by descending measured duration, placing
@@ -190,7 +184,7 @@ measured duration until a new timing sample is recorded. CI pins
 `workers: 1`; local runs use the default and collect the whole project
 unless a shard is selected. Two
 workers on the three-core macOS runner were tried (run 43371012192): every
-test slowed, shard 2's tests summed 956 s against 396 s at one worker and
+test slowed, a shard's tests summed 956 s against 396 s at one worker and
 the shard took longer, and a frame-time assertion failed under the load.
 Each test still
 gets its own harness process and scratch store; a worker starts the next
@@ -205,11 +199,10 @@ Superseded PR runs cancel; publishing is serialized and never cancelled.
 test logs one `[timing]` line: the wait for its harness, the harness's boot
 (it boots while the test before runs), the first `page.goto`, and the rest.
 The sum of a shard's lines against its test step says what the harness, the
-page load and the specs each cost on the macOS runner, which is where the
-suite's time is spent; read them from the job log before changing the suite's
-shape. The duration ledger starts with Validate run 44377439682. To update
-it, sum `wait + goto + test` from each project's successful shard logs per
-path relative to `tests-render`. The harness boots alongside another test,
+page load and the specs each cost on that runner; read them from the job log
+before changing the suite's shape. The duration ledger is of Validate run 52337872381. To update
+it, sum `wait + goto + test` from a sharded project's successful shard logs
+per path relative to `tests-render`; a project that runs whole needs none. The harness boots alongside another test,
 so the weight includes the wait it caused and excludes the separate
 `boot` measurement.
 

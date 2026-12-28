@@ -81,10 +81,8 @@ jobs:
       - name: Build flake checks
         run: nix flake check -L
 
-  # The toolchain gate. ubuntu, unlike the suites below: it is static analysis
-  # (types, lint, format, the harness, the audits), the pre-commit hook already
-  # runs exactly this on Linux checkouts for every commit, and it keeps
-  # Validate inside the five macOS jobs an account may run at once.
+  # The toolchain gate: static analysis (types, lint, format, the harness, the
+  # audits), which the pre-commit hook already runs for every commit.
   verify:
     needs: scope
     if: needs.scope.outputs.verify == 'true'
@@ -126,7 +124,6 @@ jobs:
       - name: Generated docs match .kb data
         run: bin/kb docs check
 
-  # Core has no browser/GPU requirement. Linux frees a macOS slot for render.
   # Half of the suite's files on each of two runners, and one of the two
   # steps beside the suite on each.
   core:
@@ -201,11 +198,10 @@ jobs:
           SHARD: ${{ matrix.shard }}
         run: bun run test:ui --shard="$SHARD" --passWithNoTests
 
-  # The macos project (a GPU, macOS's fonts and scrollbars) on two macOS
-  # runners, the portable one on six Ubuntu runners, and the webkit one
-  # (Safari's engine) on one; which spec is which is `MACOS_SPECS` and the tag
-  # `@webkit` in the render config. Linux runners never queue behind the
-  # account's five macOS slots. Shard selection is in the render config.
+  # The portable project on six runners, and the webkit one (Safari's engine)
+  # on one; which spec is which is the render config's to say, and so is the
+  # shard selection. The macos project is asked of the nightly
+  # (validate-macs.yml): nothing here waits for a Mac.
   render:
     needs: scope
     if: needs.scope.outputs.runtime == 'true'
@@ -213,19 +209,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-15, project: macos, shard: 1/2 }
-          - { runner: macos-15, project: macos, shard: 2/2 }
-          - { runner: ubuntu-24.04, project: portable, shard: 1/6 }
-          - { runner: ubuntu-24.04, project: portable, shard: 2/6 }
-          - { runner: ubuntu-24.04, project: portable, shard: 3/6 }
-          - { runner: ubuntu-24.04, project: portable, shard: 4/6 }
-          - { runner: ubuntu-24.04, project: portable, shard: 5/6 }
-          - { runner: ubuntu-24.04, project: portable, shard: 6/6 }
-          - { runner: ubuntu-24.04, project: webkit, shard: 1/1 }
-    runs-on: ${{ matrix.runner }}
+          - { project: portable, shard: 1/6 }
+          - { project: portable, shard: 2/6 }
+          - { project: portable, shard: 3/6 }
+          - { project: portable, shard: 4/6 }
+          - { project: portable, shard: 5/6 }
+          - { project: portable, shard: 6/6 }
+          - { project: webkit, shard: 1/1 }
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      BROWSER: ${{ matrix.project == 'webkit' && 'webkit' || 'chromium' }}
     defaults:
       run:
         shell: nix develop -c bash -e {0}
@@ -236,17 +228,10 @@ jobs:
       - name: Set up
         uses: ./.github/actions/setup
 
-      - name: Cache the browser
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - name: Install the browser
+        uses: ./.github/actions/browser
         with:
-          path: ${{ runner.os == 'macOS' && '~/Library/Caches/ms-playwright' || '~/.cache/ms-playwright' }}
-          key: playwright-${{ env.BROWSER }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
-
-      # --with-deps installs the browser's system libraries on Linux; macOS has
-      # none to add.
-      - name: Install the browser for the render suite
-        run: bunx playwright install --with-deps "$BROWSER"
-        working-directory: packages/test-support/render-tests
+          browser: ${{ matrix.project == 'webkit' && 'webkit' || 'chromium' }}
 
       - name: Render suite
         env:
@@ -259,7 +244,7 @@ jobs:
   # see: its JVM unit tests, then the debug APK, in the flake's android dev
   # shell, so the JDK, Gradle and SDK are the ones a person builds with.
   # Linux only; the shell also exists for aarch64-darwin, but the build is
-  # the same and a macOS slot is the account's scarce resource.
+  # the same.
   android:
     needs: scope
     if: needs.scope.outputs.android == 'true'
