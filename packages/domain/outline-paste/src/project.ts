@@ -43,8 +43,13 @@ export interface ProjectOptions {
 /** One item's parts, before its line in tree order is known. */
 type Parts = Pick<OutlineItem, "text" | "document" | "tags" | "fields">;
 
-/** The fields a row is written without: its kinds, written as tags, and where a node in Trash was, which is no copy's. */
-const UNWRITTEN: ReadonlySet<NodeId> = new Set([SYSTEM_IDS.typeField, ...TRASH_FIELDS]);
+/** The fields a row is written without: kinds written as tags, lock records and Trash provenance. */
+const UNWRITTEN: ReadonlySet<NodeId> = new Set([
+  SYSTEM_IDS.typeField,
+  SYSTEM_IDS.lockField,
+  SYSTEM_IDS.extensionLocksField,
+  ...TRASH_FIELDS,
+]);
 
 /** The fields a node holds that a row is written with, in the order fields are listed in. */
 function heldFields(

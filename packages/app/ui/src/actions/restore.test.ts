@@ -39,6 +39,27 @@ function counted(node: WireNode, reads: { n: number }): WireNode {
 const undoing = (from: WireNode[], to: WireNode[]) => requestsOf(restoreInvocations(from, to));
 
 describe("restoreInvocations", () => {
+  it("undoes and redoes only the extra part of a person's lock", () => {
+    const locked = (parts: string[], fields?: string[]): WireNode => ({
+      ...wire("n"),
+      props: {
+        [SYSTEM_IDS.lockField]: [
+          { t: "str", v: JSON.stringify({ holder: "people", parts, fields }) },
+        ],
+      },
+    });
+    const before = [locked(["node"])];
+    const after = [locked(["node", "children"])];
+    expect(undoing(after, before)).toEqual([
+      { id: "node.unlock", input: { id: "n", parts: ["children"] } },
+    ]);
+    expect(undoing(before, after)).toEqual([
+      { id: "node.lock", input: { id: "n", parts: ["children"] } },
+    ]);
+    expect(undoing([locked(["values"], ["a", "b"])], [locked(["values"], ["a"])])).toEqual([
+      { id: "node.unlock", input: { id: "n", parts: ["values"], fields: ["b"] } },
+    ]);
+  });
   it("takes an added node back out", () => {
     const before = [wire("root", ["a"]), wire("a")];
     const after = [wire("root", ["a", "b"]), wire("a"), wire("b")];

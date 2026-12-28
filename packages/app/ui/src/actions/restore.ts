@@ -166,20 +166,38 @@ function lockRestore(
   if (saysSame(from.props[SYSTEM_IDS.lockField], to.props[SYSTEM_IDS.lockField])) {
     return { left: [], actions: [] };
   }
+  const before = fromEntries.find((entry) => entry.holder === LOCK_PEOPLE);
   const target = toEntries.find((entry) => entry.holder === LOCK_PEOPLE);
-  const actions: HistoryAction[] =
-    target === undefined
-      ? [{ id: "node.unlock", input: { id: to.id } }]
-      : [
-          {
-            id: "node.lock",
-            input: {
-              id: to.id,
-              parts: [...target.parts],
-              ...(target.fields.length === 0 ? {} : { fields: [...target.fields] }),
-            },
-          },
-        ];
+  const actions: HistoryAction[] = [];
+  type Entry = (typeof fromEntries)[number];
+  // Named fields can be subtracted individually. Narrowing all values must
+  // release that part first and then restore the named scope.
+  const diff = (
+    id: "node.unlock" | "node.lock",
+    entry: Entry | undefined,
+    other: Entry | undefined,
+  ) => {
+    if (entry === undefined) return;
+    const parts = entry.parts.filter((part) => other?.parts.includes(part) !== true);
+    let fields = entry.fields;
+    if (entry.parts.includes("values") && other?.parts.includes("values") === true) {
+      fields = entry.fields.filter((field) => !other.fields.includes(field));
+      if (entry.fields.length === 0 && other.fields.length > 0) parts.push("values");
+      if (fields.length > 0 && (other.fields.length > 0 || id === "node.lock"))
+        parts.push("values");
+    }
+    if (parts.length > 0)
+      actions.push({
+        id,
+        input: {
+          id: to.id,
+          parts,
+          ...(fields.length > 0 && parts.includes("values") ? { fields: [...fields] } : {}),
+        },
+      });
+  };
+  diff("node.unlock", before, target);
+  diff("node.lock", target, before);
   return { left: [SYSTEM_IDS.lockField], actions };
 }
 

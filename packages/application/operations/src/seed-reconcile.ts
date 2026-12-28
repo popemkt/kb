@@ -18,7 +18,10 @@ import {
   convertLegacyLocks,
   currentIso,
   diffTx,
+  canonicalJson,
   encodeLockDeclaration,
+  declaredLocksOf,
+  joinDeclarations,
   extensionNameOf,
   lockDeclarationIssue,
   migrateDateValues,
@@ -38,24 +41,25 @@ export interface ExtensionLockRecord {
   readonly declaration: LockDeclaration;
 }
 
-function declarationIsEmpty(declaration: LockDeclaration): boolean {
-  return (
-    Object.keys(declaration.tags ?? {}).length === 0 &&
-    Object.keys(declaration.fields ?? {}).length === 0
-  );
-}
-
-function withDeclaredLocks(node: KbNode, declaration: LockDeclaration): KbNode | null {
+/** This is the additive open path. A release requires a deliberate action. */
+function withDeclaredLocks(node: KbNode, declaration: LockDeclaration, warnings: string[]): KbNode {
   const field = SYSTEM_IDS.extensionLocksField;
-  if (declarationIsEmpty(declaration)) {
-    if (!(field in node.props)) return null;
-    const props = { ...node.props };
-    delete props[field];
-    return { ...node, props };
+  const existing = declaredLocksOf(node);
+  const merged = joinDeclarations(existing, declaration, (msg) =>
+    warnings.push(`${node.id}: ${msg}`),
+  );
+  const text = encodeLockDeclaration(merged);
+  if (existing !== null && text !== encodeLockDeclaration(declaration)) {
+    const kept = (["tags", "fields"] as const).flatMap((kind) =>
+      Object.keys(existing[kind] ?? {}).filter(
+        (id) => canonicalJson(merged[kind]?.[id]) !== canonicalJson(declaration[kind]?.[id]),
+      ),
+    );
+    warnings.push(
+      `${node.id} retains stored protection beyond its manifest for ${kept.join(", ")}`,
+    );
   }
-  const text = encodeLockDeclaration(declaration);
-  const held = node.props[field]?.find((value) => value.t === "str");
-  if (held?.t === "str" && held.v === text) return null;
+  if (text === "{}" || (existing !== null && encodeLockDeclaration(existing) === text)) return node;
   return { ...node, props: { ...node.props, [field]: [{ t: "str", v: text }] } };
 }
 
@@ -71,11 +75,11 @@ function seedReconcilePlan(
   at: string,
 ): SeedPlan {
   const converted = convertLegacyLocks(nodes, at);
-  const { nodes: seeded, seeded: didSeed } = ensureSystemSeed([...converted.nodes], seed);
+  const { nodes: seeded } = ensureSystemSeed([...converted.nodes], seed);
   const byId = new Map(seeded.map((node) => [node.id, node] as const));
   const warnings = [...converted.warnings];
   const names = seeded.flatMap(({ id }) => extensionNameOf(id) ?? []);
-  let declarationsChanged = false;
+
   for (const record of manifests) {
     const node = byId.get(record.extensionId);
     if (node === undefined) continue;
@@ -86,25 +90,12 @@ function seedReconcilePlan(
       warnings.push(issue);
       continue;
     }
-    const updated = withDeclaredLocks(node, record.declaration);
-    if (updated === null) continue;
-    byId.set(updated.id, updated);
-    declarationsChanged = true;
+    byId.set(node.id, withDeclaredLocks(node, record.declaration, warnings));
   }
   const withDeclarations = [...byId.values()];
   const typed = migrateFieldTypeValues(withDeclarations);
   const dated = migrateDateValues(typed.nodes);
   const tx = diffTx([...nodes], dated.nodes);
-  if (
-    tx.upserts.length === 0 &&
-    tx.deletes.length === 0 &&
-    !didSeed &&
-    !typed.changed &&
-    !dated.changed &&
-    !declarationsChanged
-  ) {
-    return { tx: null, warnings };
-  }
   return {
     tx: tx.upserts.length === 0 && tx.deletes.length === 0 ? null : tx,
     warnings,

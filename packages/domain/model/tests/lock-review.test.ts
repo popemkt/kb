@@ -77,8 +77,15 @@ describe("removal reads both sides and counts a placed lock on an empty field", 
     expect(
       lockTxRefusal({ upserts: [], removes: [fieldLocked.id] }, nodeOf, PERSON, stored),
     ).toBeNull();
+    const kittyLocked = node("n.kitty-locked", "Kitty locked", lockField(KITTY, ["values"]));
+    const kittyNodes = [...nodes, kittyLocked];
     expect(
-      lockTxRefusal({ upserts: [], removes: [placed.id] }, nodeOf, AS_KITTY, stored),
+      lockTxRefusal(
+        { upserts: [], removes: [kittyLocked.id] },
+        graph(...kittyNodes),
+        AS_KITTY,
+        stateOf(...kittyNodes),
+      ),
     ).toBeNull();
   });
 
@@ -99,7 +106,7 @@ describe("removal reads both sides and counts a placed lock on an empty field", 
     const nodes = [extensionsRoot(KITTY), kitty, folder, note];
     expect(
       lockTxRefusal(
-        { upserts: [moved], removes: [note.id] },
+        { upserts: [moved], deletes: [], removes: [note.id] },
         graph(...nodes),
         PERSON,
         stateOf(...nodes),
@@ -125,7 +132,7 @@ describe("field-definition deletion and retyping follow protected nodes", () => 
     [SYSTEM_IDS.lockField]: [{ t: "str", v: JSON.stringify({ holder: KITTY, parts: ["values"] }) }],
     [amount.id]: [{ t: "str", v: "held" }],
   });
-  const kitty = node(KITTY, "Kitty");
+  const kitty = node(KITTY, "Kitty", declaration({ tags: { [tag.id]: { parts: ["fields"] } } }));
   const nodes = [extensionsRoot(KITTY), kitty, tag, amount, slot, valuesLocked];
   const nodeOf = graph(...nodes);
   const stored = stateOf(...nodes);
@@ -165,7 +172,11 @@ describe("field-definition deletion and retyping follow protected nodes", () => 
     expect(
       lockTxRefusal({ upserts: [retyped], removes: [] }, nodeOf, PERSON, stored),
     ).toMatchObject({ rule: "kept", id: slot.id, part: "fields", field: amount.id });
-    const renamed = { ...amount, text: "amount renamed" };
+    const renamed = {
+      ...amount,
+      text: "amount renamed",
+      props: { ...amount.props, "my.setting": [{ t: "str" as const, v: "own" }] },
+    };
     expect(lockTxRefusal({ upserts: [renamed], removes: [] }, nodeOf, PERSON, stored)).toBeNull();
     const other = node("f.other", "other", {
       [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],

@@ -41,7 +41,7 @@ import {
 } from "./model.ts";
 import { movedIn, sameIds } from "./kept-order.ts";
 import { firstBool } from "./node-config.ts";
-import { typeRefsOf, type NodeLike } from "./node-like.ts";
+import { refValuesOf, typeRefsOf, type NodeLike } from "./node-like.ts";
 import { compareRootOrder, rankOf } from "./order.ts";
 import { carriesLocks, type StoredGraph } from "./store-state.ts";
 import { tagChains, templateFieldsOf, type TagChains } from "./tag-kinds.ts";
@@ -284,7 +284,7 @@ interface GraphDelta {
   readonly afterChains: TagChains;
   readonly beforePolicy: LockPolicy;
   readonly afterPolicy: LockPolicy;
-  readonly schemaChanged: boolean;
+
   readonly beforeLocksCache: Map<NodeId, LockRule[]>;
   readonly afterLocksCache: Map<NodeId, LockRule[]>;
   readonly stored: StoredGraph | undefined;
@@ -295,15 +295,30 @@ interface GraphDelta {
   afterRootIds?: readonly NodeId[];
 }
 
-function touchesLockSchema(tx: GraphDelta["tx"], nodeOf: FullNodeOf): boolean {
-  return (
-    tx.upserts.some((next) => {
-      const before = nodeOf(next.id);
-      return [SYSTEM_IDS.extendsField, SYSTEM_IDS.fieldsField].some(
-        (field) => !sameProps(before?.props[field], next.props[field]),
-      );
-    }) || tx.deletes.some((id) => typeRefsOf(nodeOf(id) ?? { props: {} }).includes(SYSTEM_IDS.tag))
-  );
+/** An additive slot never needs the graph walk. An inherited declaration
+ * can be gained as well as lost, even if no instance was written. */
+function schemaImpact(delta: GraphDelta, removes: readonly NodeId[]) {
+  const fields = new Set<NodeId>();
+  let tags = false;
+  for (const id of removes) {
+    const node = delta.nodeOf(id);
+    if (node === undefined) continue;
+    const kinds = typeRefsOf(node);
+    if (kinds.includes(SYSTEM_IDS.field)) fields.add(id);
+    if (kinds.includes(SYSTEM_IDS.tag)) tags = true;
+  }
+  for (const next of delta.tx.upserts) {
+    const before = delta.nodeOf(next.id);
+    if (before === undefined || before.props === next.props) continue;
+    const { fieldTypeField, fieldsField, extendsField } = SYSTEM_IDS;
+    if (!sameProps(before.props[fieldTypeField], next.props[fieldTypeField])) fields.add(next.id);
+    if (!sameProps(before.props[extendsField], next.props[extendsField])) tags = true;
+    if (before.props[fieldsField] !== undefined) {
+      const after = refValuesOf(next, fieldsField);
+      if (refValuesOf(before, fieldsField).some((id) => !after.includes(id))) tags = true;
+    }
+  }
+  return { tags, fields };
 }
 
 function memoizedNodeOf(nodeOf: FullNodeOf): FullNodeOf {
@@ -588,53 +603,57 @@ function tagTransition(
   );
 }
 
-function schemaNodeRefusal(
-  beforeNode: KbNode,
-  afterNode: KbNode,
+function schemaFieldRefusal(
+  [before, next]: readonly [KbNode, KbNode],
   delta: GraphDelta,
   holds: HoldsLock,
+  locks: readonly LockRule[],
+  fields: ReadonlySet<NodeId>,
 ): LockRefusal | null {
-  const beforeLocks = cachedBeforeLocks(beforeNode, delta);
-  const afterLocks = cachedAfterLocks(afterNode, delta);
-  const fieldsRule = unionRules(beforeLocks, afterLocks).find(
-    (rule) => rule.parts.includes("fields") && !holds(rule.holder),
-  );
-  if (fieldsRule !== undefined) {
-    const beforeCarried = carriedFieldsOf(beforeNode, delta.nodeOf);
-    const afterCarried = carriedFieldsOf(afterNode, delta.afterNodeOf);
-    const lost = [...beforeCarried].find(
-      (field) => !IGNORED_LOCK_FIELDS.has(field) && !afterCarried.has(field),
-    );
-    if (lost !== undefined) {
-      return refusalFor(beforeNode.id, fieldsRule, "fields", delta.nodeOf, lost);
-    }
+  const carried = carriedFieldsOf(before, delta.nodeOf);
+  const fieldRule = locks.find((rule) => rule.parts.includes("fields") && !holds(rule.holder));
+  if (fieldRule !== undefined) {
+    const kept = carriedFieldsOf(next, delta.afterNodeOf);
+    for (const id of carried)
+      if (fields.has(id) || !kept.has(id))
+        return refusalFor(before.id, fieldRule, "fields", delta.nodeOf, id);
   }
-  const changed =
-    tagTransition(beforeNode, beforeLocks, afterLocks, holds) ??
-    tagTransition(afterNode, afterLocks, beforeLocks, holds);
-  return changed === undefined
-    ? null
-    : refusalFor(beforeNode.id, changed, "lock", delta.nodeOf, SYSTEM_IDS.extendsField);
+  for (const id of fields) {
+    const rule = firstFieldLock(locks, id, holds);
+    if (rule !== null && (carried.has(id) || rule.fields.includes(id)))
+      return refusalFor(before.id, rule, "value", delta.nodeOf, id);
+  }
+  return null;
 }
 
-/**
- * Schema changes are checked on every node they affect: a tag's template or
- * inheritance can change what nodes of it (or extending tags) carry and are
- * protected by. Found through the graph's tags, not only the written nodes.
- */
-function schemaRefusal(delta: GraphDelta, holds: HoldsLock): LockRefusal | null {
-  const stored = delta.stored;
-  if (stored === undefined || !delta.schemaChanged) return null;
-  const written = new Set<NodeId>(delta.tx.deletes);
-  for (const node of delta.tx.upserts) written.add(node.id);
-  const beforeNodes = [...stored.values()].toSorted((a, b) =>
-    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
-  );
-  for (const beforeNode of beforeNodes) {
-    if (written.has(beforeNode.id)) continue;
-    const afterNode = delta.afterNodeOf(beforeNode.id);
-    if (afterNode === undefined) continue;
-    const refused = schemaNodeRefusal(beforeNode, afterNode, delta, holds);
+function schemaRefusal(
+  delta: GraphDelta,
+  holds: HoldsLock,
+  removes: readonly NodeId[],
+): LockRefusal | null {
+  if (delta.stored === undefined) return null;
+  const { tags, fields } = schemaImpact(delta, removes);
+  if (!tags && fields.size === 0) return null;
+  for (const before of delta.stored.values()) {
+    if (
+      !carriesLocks(before) &&
+      before.props[SYSTEM_IDS.typeField] === undefined &&
+      delta.beforePolicy.field.size === 0
+    )
+      continue;
+    const next = delta.afterNodeOf(before.id);
+    if (next === undefined) continue;
+    const prior = cachedBeforeLocks(before, delta);
+    const after = cachedAfterLocks(next, delta);
+    if (prior.length + after.length === 0) continue;
+    const locks = unionRules(prior, after);
+    if (tags) {
+      const changed =
+        tagTransition(before, prior, after, holds) ?? tagTransition(next, after, prior, holds);
+      if (changed !== undefined)
+        return refusalFor(before.id, changed, "lock", delta.nodeOf, SYSTEM_IDS.extendsField);
+    }
+    const refused = schemaFieldRefusal([before, next], delta, holds, locks, fields);
     if (refused !== null) return refused;
   }
   return null;
@@ -659,9 +678,16 @@ function removalRefusal(
   for (const id of removes) {
     const before = delta.nodeOf(id);
     if (before === undefined) continue;
-    for (const rule of cachedBeforeLocks(before, delta)) {
+    const after = delta.afterNodeOf(id);
+    const next =
+      after === undefined ? undefined : withCallerProvenance(after, before, delta.authoredUpserts);
+    for (const rule of unionRules(
+      cachedBeforeLocks(before, delta),
+      cachedAfterLocks(next, delta),
+    )) {
       if (holds(rule.holder)) continue;
-      const protectedScope = protectedPart(before, rule);
+      const protectedScope =
+        protectedPart(before, rule) ?? (next === undefined ? null : protectedPart(next, rule));
       if (protectedScope !== null)
         return refusalFor(id, rule, protectedScope.part, delta.nodeOf, protectedScope.field);
     }
@@ -722,7 +748,7 @@ export function lockTxRefusal(
   const upsertsById = new Map(upserts.map((node) => [node.id, node] as const));
   const afterNodeOf: FullNodeOf = (id) =>
     deletedIds.has(id) ? undefined : (upsertsById.get(id) ?? readBefore(id));
-  const schemaChanged = touchesLockSchema(tx, readBefore);
+
   const beforeChains = tagChains(readBefore);
   const afterChains = tagChains(afterNodeOf);
   const delta: GraphDelta = {
@@ -733,7 +759,6 @@ export function lockTxRefusal(
     beforePolicy: lockPolicyOf(readBefore),
     afterPolicy: lockPolicyOf(afterNodeOf),
 
-    schemaChanged,
     beforeLocksCache: new Map(),
     afterLocksCache: new Map(),
     stored,
@@ -776,12 +801,7 @@ export function lockTxRefusal(
     if (placed !== null) return placed;
   }
 
-  if (schemaChanged) {
-    const schema = schemaRefusal(delta, holds);
-    if (schema !== null) return schema;
-  }
-
-  return null;
+  return schemaRefusal(delta, holds, removes);
 }
 
 /** A planned UI gesture checked against the commit's lock rule ({@link lockTxRefusal}). */

@@ -13,7 +13,6 @@
 import { Effect } from "effect";
 import { z } from "zod";
 import {
-  CurrentCall,
   KbCtx,
   type KbStore,
   type ActionDefinition,
@@ -30,6 +29,7 @@ import {
   currentIso,
   domainError,
   encodePlacedLock,
+  joinLocks,
   extensionNodeId,
   isSysPrefixed,
   lockHolderLabel,
@@ -169,19 +169,29 @@ const callerOf = Effect.fnUntraced(function* (
   action: "lock" | "unlock",
 ): Effect.fn.Return<LockCaller, DomainError> {
   const frame = yield* inspectFrame;
-  const extensionFamily = frame.kind === "live" ? frame.state.holder : null;
-  if (extensionFamily !== null) {
-    return { holder: extensionNodeId(extensionFamily), extension: true, person: false };
+  const verb = action === "lock" ? "locking" : "unlocking";
+  if (frame.kind !== "live") {
+    return yield* domainError("forbidden", `${verb} a node needs a live person or holder call`, {
+      rule: "lock-approval",
+    });
   }
-  const call = yield* CurrentCall;
-  const refused = lockCallRefusal(call?.invocation ?? null, false, action);
-  if (refused !== null) {
-    if (refused.kind === "ask") {
-      return yield* domainError("approval_required", refused.message, { rule: "lock-approval" });
-    }
-    return yield* domainError("forbidden", refused.message, { rule: "lock-approval" });
+  const { holder, insideExtension, provenance } = frame.state;
+  if (holder !== null) {
+    return { holder: extensionNodeId(holder), extension: true, person: false };
   }
-  return { holder: LOCK_PEOPLE, extension: false, person: true };
+  if (!insideExtension && provenance === "direct") {
+    return { holder: LOCK_PEOPLE, extension: false, person: true };
+  }
+  if (provenance === "unapproved") {
+    return yield* domainError("approval_required", `${verb} a node needs a person's approval`, {
+      rule: "lock-approval",
+    });
+  }
+  return yield* domainError(
+    "forbidden",
+    `${verb} a node needs a person or the holder's own action`,
+    { rule: "lock-approval" },
+  );
 });
 
 function normalizeParts(
@@ -290,9 +300,10 @@ export const nodeLockEffect = Effect.fn("node.lock")(function* (
         const existing = placedLocksOf(node);
         const entry: PlacedLockEntry = {
           holder: caller.holder,
-          parts,
-          fields: parts.includes("values") ? fields : [],
-          ...(input.edit === undefined ? {} : { edit: input.edit }),
+          ...joinLocks(
+            existing.find((held) => held.holder === caller.holder),
+            { parts, fields, ...(input.edit === undefined ? {} : { edit: input.edit }) },
+          ),
         };
         const entries = [...existing.filter((held) => held.holder !== caller.holder), entry];
         return {
@@ -301,9 +312,9 @@ export const nodeLockEffect = Effect.fn("node.lock")(function* (
           answer: {
             id: node.id,
             holder: caller.holder,
-            parts,
-            ...(fields.length === 0 ? {} : { fields }),
-            ...(input.edit === undefined ? {} : { edit: input.edit }),
+            parts: entry.parts,
+            ...(entry.fields.length === 0 ? {} : { fields: entry.fields }),
+            ...(entry.edit === undefined ? {} : { edit: entry.edit }),
           },
         };
       }),
@@ -331,30 +342,17 @@ function narrowUnlock(
   fields: readonly string[] | undefined,
 ): UnlockedEntry | string {
   if (parts === undefined) return { parts: [], fields: [], changed: true };
-  let remainingParts = [...entry.parts];
-  let remainingFields = [...entry.fields];
-  let changed = false;
-  if (remainingParts.some((part) => parts.includes(part))) {
-    remainingParts = remainingParts.filter((part) => !parts.includes(part));
-    changed = true;
-  }
-  if (!parts.includes("values")) return { parts: remainingParts, fields: remainingFields, changed };
-  if (fields === undefined || fields.length === 0) {
-    return { parts: remainingParts, fields: [], changed };
-  }
-  if (entry.fields.length === 0) {
-    return "this lock's values part covers every field; unlock the values part or scope it with fields";
-  }
-  const remainingScoped = entry.fields.filter((field) => !fields.includes(field));
-  if (remainingScoped.length === entry.fields.length) {
-    return { parts: remainingParts, fields: remainingFields, changed };
-  }
-  remainingFields = remainingScoped;
-  changed = true;
-  if (remainingFields.length === 0) {
-    remainingParts = remainingParts.filter((part) => part !== "values");
-  }
-  return { parts: remainingParts, fields: remainingFields, changed };
+  const scope = fields ?? [];
+  if (parts.some((part) => !entry.parts.includes(part))) return "this lock does not keep that part";
+  if (scope.some((field) => !entry.fields.includes(field)))
+    return "this lock does not name that field";
+  const remainingFields = parts.includes("values")
+    ? entry.fields.filter((field) => scope.length > 0 && !scope.includes(field))
+    : [...entry.fields];
+  const remainingParts = entry.parts.filter(
+    (part) => !parts.includes(part) || (part === "values" && remainingFields.length > 0),
+  );
+  return { parts: remainingParts, fields: remainingFields, changed: true };
 }
 
 function unlockOtherRefusal(
