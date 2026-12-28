@@ -369,9 +369,6 @@ export {
 export {
   chosenPlace,
   NamedNodeSchema,
-  namedPlace,
-  placedGraph,
-  placeOf,
   RestoredSchema,
   sayingRestored,
   type Place,

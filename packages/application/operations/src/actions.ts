@@ -9,10 +9,7 @@ import {
   KbCtx,
   type KbStore,
   CreateFieldsSchema,
-  namedPlace,
   type Place,
-  placedGraph,
-  placeOf,
   RestoredSchema,
   sayingRestored,
   NodeUpdateInputSchema,
@@ -32,7 +29,7 @@ import {
   domainError,
   fieldsInOrder,
   freshId,
-  type IndexedNodes,
+  IndexedNodes,
   isUnder,
   resolveFieldIn,
   resolveTagIn,
@@ -58,6 +55,7 @@ import {
 import { persistPlannedEffect, type PersistOptions } from "./session.ts";
 import type { AdmitAdd } from "./node-add-matching.ts";
 import { InTrashSchema, sayingInTrash } from "./in-trash.ts";
+import { namedPlace, placeOf } from "./place.ts";
 import { datalogRows, trashedAmong, type NodeIndex, type QueryEngineService } from "@kb/query";
 
 type KbWriteEnv = KbCtx | KbStore;
@@ -426,12 +424,12 @@ const planNodeAddEffect = Effect.fn("node.add.plan")(function* (
 > {
   const at = yield* currentIso;
   const id = input.id ?? (yield* freshId);
-  const { nodes: graph, upserts } = placedGraph(stored, made);
+  const graph = IndexedNodes.over(stored, made);
   const defined = yield* planMissingFields(graph, input.createFields, fieldsNamed(input.props), at);
   const { node, written } = yield* syncDomain(() =>
     planNodeAdd(graph, { ...input, parent: input.parent ?? undefined }, id, at),
   );
-  return { id, node, upserts: upserts([...defined, ...written]), graph };
+  return { id, node, upserts: graph.upserts([...defined, ...written]), graph };
 });
 
 /** What one add answers: its node, what a place kb chose for it took out of Trash, and how one a caller named is there. */
@@ -562,12 +560,12 @@ export const planNodeDelete = Effect.fn("node.delete.plan")(function* (
   reads: RemovalReads,
   at: string,
 ): Effect.fn.Return<PlannedNodeWrite & Pick<Removal, "outcome">, DomainError> {
-  const { nodes: graph, upserts } = placedGraph(stored, []);
+  const graph = IndexedNodes.over(stored);
   // A node that is not stored is put, so the commit is what refuses it.
   const node = reads.nodeOf(id);
   if (node !== undefined && !graph.has(id)) graph.put(node);
   const { outcome, written, deletes } = yield* syncDomain(() => planRemoval(graph, id, reads, at));
-  return { outcome, upserts: upserts(written), deletes: [...deletes] };
+  return { outcome, upserts: graph.upserts(written), deletes: [...deletes] };
 });
 
 export const nodeDeleteEffect = Effect.fn("node.delete")(function* (
@@ -609,7 +607,7 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
   if (input.expectedText !== undefined && node.text !== input.expectedText) {
     return yield* domainError("conflict", TEXT_CHANGED, { id: input.id });
   }
-  const { nodes: graph, upserts } = placedGraph(stored, []);
+  const graph = IndexedNodes.over(stored);
   const { createFields } = input;
   const written = yield* planMissingFields(graph, createFields, fieldsNamed(input.setProps), at);
 
@@ -645,7 +643,7 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
   if (placement === undefined) {
     // Nothing is placed, so nothing is asked of where the node stands: it is written as it is.
     const edited = { ...node, updatedAt: at };
-    return { node: edited, upserts: [...upserts(written), edited], deletes: [] };
+    return { node: edited, upserts: [...graph.upserts(written), edited], deletes: [] };
   }
   // A parent that is not stored is put, so the commit is what refuses it.
   const parent = placement === null ? undefined : nodeOf(placement);
@@ -654,7 +652,7 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
   written.push(...(yield* syncDomain(() => planNodeMove(graph, node, place, at))));
   return {
     node: present(graph.get(node.id), "an edited node is in the graph"),
-    upserts: upserts(written),
+    upserts: graph.upserts(written),
     deletes: [],
   };
 });
@@ -694,7 +692,7 @@ const planNodeMerge = Effect.fn("node.merge.plan")(function* (
       { id: input.id, into: input.into },
     );
   }
-  const { nodes: graph, upserts } = placedGraph(stored, []);
+  const graph = IndexedNodes.over(stored);
   const source = yield* syncDomain(() => requireNode(ctx, input.id));
   const target = yield* syncDomain(() => requireNode(ctx, input.into));
   // Its children go to the other, so it is removed without them. One that is
@@ -717,7 +715,7 @@ const planNodeMerge = Effect.fn("node.merge.plan")(function* (
   return {
     node: present(graph.get(input.into), "a merge keeps its target"),
     outcome: removal.outcome,
-    upserts: upserts([input.into, ...placed, ...stays, ...removal.written]),
+    upserts: graph.upserts([input.into, ...placed, ...stays, ...removal.written]),
     deletes: [...removal.deletes],
   };
 });

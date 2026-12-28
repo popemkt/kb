@@ -246,7 +246,7 @@ are its commands.
 
 Moving a node out of Trash by hand (`kb mv`, a drag) is also a restore.
 
-**A place kb chooses.** `placeOf` (`contracts/src/place.ts`) answers for every
+**A place kb chooses.** `placeOf` (`operations/src/place.ts`) answers for every
 add and capture that names no place. When the place it is given is in Trash,
 its root is restored in the same write, and first the root its `from` is in,
 until the place is live. The answer names what was restored (`restored`, with

@@ -14,10 +14,7 @@ import {
   type CaptureTarget,
   KbCtx,
   type KbStore,
-  namedPlace,
   type Place,
-  placedGraph,
-  placeOf,
   RestoredSchema,
   sayingRestored,
 } from "@kb/contracts";
@@ -31,6 +28,7 @@ import {
   type KbNode,
   type NodeId,
   own,
+  IndexedNodes,
   planNodeMove,
   planReturn,
   present,
@@ -42,6 +40,7 @@ import {
   trashRootOf,
 } from "@kb/model";
 import { forcedBy, type PlannedNodeWrite } from "./actions.ts";
+import { namedPlace, placeOf } from "./place.ts";
 import { persistPlannedEffect } from "./session.ts";
 
 export const nodeRestoreDef = {
@@ -98,9 +97,11 @@ const movedTo = Effect.fnUntraced(function* (
   place: Place,
   at: string,
 ): Effect.fn.Return<KbNode[], DomainError> {
-  const { nodes: graph, upserts } = placedGraph(stored, place.upserts);
+  const graph = IndexedNodes.over(stored, place.upserts);
   const node = present(graph.get(id), "a node in Trash is in the graph");
-  return upserts(yield* syncDomain(() => planNodeMove(graph, node, { parent: place.parent }, at)));
+  return graph.upserts(
+    yield* syncDomain(() => planNodeMove(graph, node, { parent: place.parent }, at)),
+  );
 });
 
 /**
@@ -113,7 +114,7 @@ const placeFor = Effect.fnUntraced(function* (
 ): Effect.fn.Return<Place, DomainError, CaptureTarget> {
   const place = yield* placeOf(undefined, stored);
   if (place.parent === null) return place;
-  const { nodes: graph } = placedGraph(stored, place.upserts);
+  const graph = IndexedNodes.over(stored, place.upserts);
   return isUnder(graph, place.parent, root) ? namedPlace(null) : place;
 });
 
@@ -157,11 +158,11 @@ export const planRestore = Effect.fn("node.restore.plan")(function* (
     return yield* refused(said, { id, root: outer });
   }
 
-  const { nodes: graph, upserts } = placedGraph(stored, []);
+  const graph = IndexedNodes.over(stored);
   const back = yield* syncDomain(() => planReturn(graph, id, at));
   return back === null
     ? null
-    : { upserts: upserts(back), deletes: [], answer: { id, parent: from, how: "back" } };
+    : { upserts: graph.upserts(back), deletes: [], answer: { id, parent: from, how: "back" } };
 });
 
 /** A batch's refusal of a restore that would have a place chosen for `id`. */

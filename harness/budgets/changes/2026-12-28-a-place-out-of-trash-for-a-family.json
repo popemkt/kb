@@ -1,7 +1,12 @@
 {
-  "reason": "What brings a place kb chose out of Trash moves from the operations to the contracts, so that a family that finds a place itself can ask for it as an add does: chosenPlace is a step of its own, and the seven names around it (what a place is, how one is named, what an answer says came out, the graph a write is planned in) come with the module. The command adds, so it carried them already; 332 bytes are the new step and its imports.",
+  "reason": "What brings a place kb chose out of Trash moves from the operations to the contracts, so that a family that finds a place itself can ask for it as an add does: chosenPlace is a step of its own, and four names around it (what a place is, how one is named, what an answer says came out) come with the module. The command adds, so it carried them already; 332 bytes are the new step and its imports, and the module more is where an add puts its node, which stays the operations'.",
   "raise": {
-    "surface": { "@kb/contracts": 8 },
-    "cli-closure": { "bytes": 332 }
+    "surface": {
+      "@kb/contracts": 5
+    },
+    "cli-closure": {
+      "bytes": 332,
+      "modules": 1
+    }
   }
 }

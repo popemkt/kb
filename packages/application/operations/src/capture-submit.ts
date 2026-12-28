@@ -6,8 +6,6 @@ import {
   CaptureReceiptSchema,
   CaptureSubmitSchema,
   KbCtx,
-  placedGraph,
-  placeOf,
   type ActionDefinition,
   type CaptureSubmit,
 } from "@kb/contracts";
@@ -19,6 +17,7 @@ import {
   fieldTypeOf,
   freshId,
   mediaKindFromHref,
+  IndexedNodes,
   planNodeAdd,
   present,
   refValuesOf,
@@ -34,6 +33,7 @@ import {
 import { ASSET_MAX_BYTES, prepareAsset, sanitizeExt } from "./assets.ts";
 import { captureCredential, captureStore } from "./capture-devices.ts";
 import { CAPTURE_IDS, captureDigest, digestText, recordsIn } from "./capture-model.ts";
+import { placeOf } from "./place.ts";
 import { persistPlannedEffect } from "./session.ts";
 import { nameIn } from "./trash.ts";
 
@@ -181,7 +181,7 @@ export const captureSubmitEffect = Effect.fn("capture.submit")(function* (input:
     const named = input.target?.parent;
     const parent = typeof named === "string" ? yield* placeNamed(stored, named) : named;
     const place = yield* placeOf(parent, stored);
-    const { nodes: graph, upserts } = placedGraph(stored, place.upserts);
+    const graph = IndexedNodes.over(stored, place.upserts);
     const at = yield* currentIso;
     const nodeId = yield* freshId;
     const props = yield* urlProps(graph, url);
@@ -239,7 +239,7 @@ export const captureSubmitEffect = Effect.fn("capture.submit")(function* (input:
 
     return {
       receipt: { captureId, nodeId, store: store.key },
-      upserts: upserts([...written, ...childIds, ...record.written]),
+      upserts: graph.upserts([...written, ...childIds, ...record.written]),
       deletes: [],
     };
   });

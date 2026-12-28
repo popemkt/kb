@@ -57,7 +57,7 @@ export const planPutBack = Effect.fn("node.putBack.plan")(function* (
   const { back, putBack, written } = yield* syncDomain(() =>
     planNodePutBack(graph, { ...input, parent: input.parent ?? undefined }, at),
   );
-  return { back, upserts: written.flatMap((id) => graph.get(id) ?? []), deletes: [], putBack };
+  return { back, upserts: graph.upserts(written), deletes: [], putBack };
 });
 
 export const nodePutBackEffect = Effect.fn("node.putBack")(function* (

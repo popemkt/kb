@@ -71,8 +71,5 @@ export const planToday = Effect.fn("ext.days.today.plan")(function* (
     graph.put(named);
     written.add(named.id);
   }
-  const upserts = [...written].map((id) =>
-    present(graph.get(id), "a planned node is in the graph"),
-  );
-  return { upserts, id: plan.day, made: plan.make.map((made) => made.id) };
+  return { upserts: graph.upserts(written), id: plan.day, made: plan.make.map((made) => made.id) };
 });
