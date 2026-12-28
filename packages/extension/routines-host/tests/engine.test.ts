@@ -62,6 +62,7 @@ function world(fake = makeFakeCalendar()) {
       runner: "test",
       host: {
         read: Effect.sync(() => new Map(nodes)),
+        removedAccounts: Effect.succeed(new Map()),
         changes: (since) =>
           Effect.sync(() => ({
             head: changes.length,

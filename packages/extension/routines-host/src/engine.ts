@@ -85,8 +85,24 @@ interface State {
 const ENDINGS_AT_ONCE = 5;
 const HELD = "Deletion held: release required";
 
-/** Every calendar whose sync is on and which names its Google calendar, with its events. */
-function boundCalendars(nodes: ReadonlyMap<string, NodeLike>): readonly Bound[] {
+/** What a pass reads of the store: its nodes, and the accounts in Trash (`RoutineHost`). */
+interface Read {
+  readonly nodes: ReadonlyMap<string, NodeLike>;
+  readonly removed: ReadonlyMap<string, NodeLike>;
+}
+
+/** The binding `calendar` sends with: an account in Trash is still the one its events were sent through. */
+function bindingOf(calendar: CalendarConfig, { nodes, removed }: Read): CalendarBinding {
+  const account = nodes.get(calendar.account) ?? removed.get(calendar.account);
+  return { calendar, account: account === undefined ? null : readAccount(account) };
+}
+
+/**
+ * Every calendar whose sync is on and which names its Google calendar, with
+ * its events: none where its account is in Trash, so a pass ends kb's series there.
+ */
+function boundCalendars(read: Read): readonly Bound[] {
+  const { nodes, removed } = read;
   const routines = nodesOfKind(nodes, T.routine);
   const bound: Bound[] = [];
   for (const node of nodesOfKind(nodes, T.calendar)) {
@@ -97,13 +113,14 @@ function boundCalendars(nodes: ReadonlyMap<string, NodeLike>): readonly Bound[] 
       continue;
     }
     if (calendar.mode !== "on" || calendar.calendarId === "") continue;
-    const account = nodes.get(calendar.account);
     bound.push({
       target: { kind: "calendar", calendar: calendar.id },
       key: calendar.id,
       calendar,
-      binding: { calendar, account: account === undefined ? null : readAccount(account) },
-      routines: routines.filter((routine) => firstRef(F.calendar)(routine.props) === node.id),
+      binding: bindingOf(calendar, read),
+      routines: removed.has(calendar.account)
+        ? []
+        : routines.filter((routine) => firstRef(F.calendar)(routine.props) === node.id),
     });
   }
   return bound;
@@ -116,10 +133,8 @@ function boundCalendars(nodes: ReadonlyMap<string, NodeLike>): readonly Bound[] 
  * (docs/research/2026-11-02-kb-routines-gcal.md → Restart, crash and deletion).
  */
 // GAP [[01M7KTB23TP44SDM0D9XY3E5GM]] a former calendar is known only from what this host saw and the store's kept history
-function formerCalendars(
-  named: ReadonlyMap<string, CalendarConfig>,
-  nodes: ReadonlyMap<string, NodeLike>,
-): readonly Bound[] {
+function formerCalendars(named: ReadonlyMap<string, CalendarConfig>, read: Read): readonly Bound[] {
+  const { nodes } = read;
   const now = new Set(
     nodesOfKind(nodes, T.calendar).flatMap((node) =>
       (node.props[F.calendarId] ?? []).map((value) => String(value.v)),
@@ -128,13 +143,12 @@ function formerCalendars(
   const former: Bound[] = [];
   for (const [calendarId, calendar] of named) {
     if (now.has(calendarId) || !sending(nodes.get(calendar.id))) continue;
-    const account = nodes.get(calendar.account);
     const target: CalendarTarget = { kind: "calendar", calendar: calendar.id, former: calendarId };
     former.push({
       target,
       key: calendarKey(target),
       calendar,
-      binding: { calendar, account: account === undefined ? null : readAccount(account) },
+      binding: bindingOf(calendar, read),
       routines: [],
     });
   }
@@ -196,17 +210,14 @@ const failed = (state: State, key: string, error: SyncError, now: number) =>
   Random.next.pipe(Effect.map((jitter) => state.schedule.failed(key, error, now, jitter)));
 
 /** List and plan every calendar this pass reaches; a calendar that cannot be listed says why. */
-const listAndPlan = Effect.fnUntraced(function* (
-  state: State,
-  nodes: ReadonlyMap<string, NodeLike>,
-  now: number,
-) {
+const listAndPlan = Effect.fnUntraced(function* (state: State, read: Read, now: number) {
+  const { nodes } = read;
   const planned: Planned[] = [];
   /** The former calendars this pass could not reach, whose status says why. */
   const unreached: CalendarTarget[] = [];
-  const current = boundCalendars(nodes);
+  const current = boundCalendars(read);
   for (const bound of current) state.named.set(bound.calendar.calendarId, bound.calendar);
-  for (const bound of [...formerCalendars(state.named, nodes), ...current]) {
+  for (const bound of [...formerCalendars(state.named, read), ...current]) {
     const key = bound.key;
     if (!(yield* state.options.host.trusted(yield* calendarBindingDigest(bound.binding)))) {
       // A former calendar's series are kb's to end, so one it cannot reach says so.
@@ -356,17 +367,17 @@ const sendEvent = Effect.fnUntraced(function* (
 /** An edit's waiting writes, planned against each calendar's last list, show pending. */
 const markWaiting = Effect.fnUntraced(function* (
   state: State,
-  nodes: ReadonlyMap<string, NodeLike>,
+  read: Read,
   keys: ReadonlySet<string>,
   now: number,
 ) {
-  for (const bound of boundCalendars(nodes)) {
+  for (const bound of boundCalendars(read)) {
     const list = state.lists.get(bound.key);
     if (list === undefined) continue;
     const routines = bound.routines.filter((routine) => keys.has(routine.id));
     if (routines.length === 0) continue;
     const plan = yield* reconcile(bound.calendar, routines, {
-      nodes,
+      nodes: read.nodes,
       list,
       now,
       origin: state.options.origin,
@@ -444,12 +455,13 @@ export const makeRoutineEngine = Effect.fn("routines.engine.make")(function* (
   let opened = false;
   let wanted = true;
   const lock = yield* Semaphore.make(1);
+  const readStore = Effect.all({ nodes: options.host.read, removed: options.host.removedAccounts });
 
   const pass = Effect.fn("routines.engine.pass")(function* () {
     const now = yield* Clock.currentTimeMillis;
     const due = schedule.dueAt(now);
-    const nodes = yield* options.host.read;
-    const { planned, unreached } = yield* listAndPlan(state, nodes, now);
+    const read = yield* readStore;
+    const { planned, unreached } = yield* listAndPlan(state, read, now);
     holdEndings(state, planned);
     yield* sendEndings(state, planned, now);
     forgetRetired(state, planned);
@@ -468,7 +480,7 @@ export const makeRoutineEngine = Effect.fn("routines.engine.make")(function* (
     );
     schedule.settled(due, now);
     wanted = false;
-    yield* writeStatuses(state, nodes);
+    yield* writeStatuses(state, read.nodes);
   });
   const runPass = lock.withPermit(pass());
 
@@ -484,14 +496,14 @@ export const makeRoutineEngine = Effect.fn("routines.engine.make")(function* (
     remember(state, page);
     if (page.changes.length === 0) return;
     const now = yield* Clock.currentTimeMillis;
-    const nodes = yield* options.host.read;
+    const read = yield* readStore;
     const keys = concerned(
       page.changes.flatMap((change) => change.ids),
-      nodes,
+      read.nodes,
     );
     for (const key of keys) schedule.edited(key, now);
-    yield* markWaiting(state, nodes, keys, now);
-    yield* writeStatuses(state, nodes);
+    yield* markWaiting(state, read, keys, now);
+    yield* writeStatuses(state, read.nodes);
   });
 
   const syncNow = Effect.sync(() => {

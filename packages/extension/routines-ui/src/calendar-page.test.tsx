@@ -645,6 +645,23 @@ describe("sync status", () => {
     ]);
     expect($("[data-sync-summary]").dataset["syncSummary"]).toBe("none");
   });
+  test("a calendar whose account is in Trash sends nothing until it is out", () => {
+    const calendar = { ...CALENDAR, props: { ...CALENDAR.props, [F.account]: [ref("account")] } };
+    const account = outline("account", "Google", { [SYSTEM_IDS.typeField]: [ref(T.account)] });
+    const synced = { ...GYM, props: { ...GYM.props, ...status({ state: "synced", message: "" }) } };
+    const nodes = [calendar, synced, account];
+    const dot = () => chip("gym/2026-11-02").querySelector<HTMLElement>("[data-sync-status]");
+    open("/calendar/week/2026-11-02", [
+      ...nodes,
+      outline(SYSTEM_IDS.trash, "Trash", {}, ["account"]),
+    ]);
+    expect([dot()?.dataset["syncStatus"], dot()?.title]).toEqual([
+      "none",
+      "Not synced: the calendar's account is in Trash",
+    ]);
+    open("/calendar/week/2026-11-02", [...nodes, outline(SYSTEM_IDS.trash, "Trash", {})]);
+    expect(dot()?.dataset["syncStatus"]).toBe("synced");
+  });
 });
 
 describe("a DST week", () => {

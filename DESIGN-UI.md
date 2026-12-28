@@ -6934,14 +6934,16 @@ as they are, since a person's Cloud project registered them.
   Google is not sent. A date UNTIL bounds the day; a UTC UNTIL bounds each
   instance's start. A routine the engine could not send is listed above the
   grid with its reason, and opens in the editor.
-- **Every edit is a node write.** A gesture becomes `node.add`,
-  `node.update` or `node.delete` calls (`calendar-edits.ts`), made in order
+- **Every edit is a node write.** A gesture becomes `node.add`, `node.update`,
+  `node.delete` or `node.restore` calls (`calendar-edits.ts`), made in order
   through the page's invoke path; the engine sees the write and pushes it.
   - Moving one instance of a series writes its `#occurrence` (state moved,
     moved to, at).
   - Taking an instance's tick, skip or move back deletes that fact, saying
     what the calendar wrote in it (`made`, DESIGN.md → Removal), so one a
-    person has added notes to is kept in Trash, where that is on.
+    person has added notes to is kept in Trash, where that is on. Ticking,
+    skipping or moving that day again takes that one out of Trash, with its
+    notes, so an event has one fact for one day (`makeFact`).
   - Moving the series, or a one-off, moves everything by the dragged
     instance's displacement. That covers the routine's start and time, its
     rule's weekdays, each fact's original day, and each moved instance's

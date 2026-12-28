@@ -200,6 +200,18 @@ is sent.
   `calendar.app.created` scope cannot list the calendars kb
   made (`calendarList.list` does not accept it), so Google cannot answer
   this alone.
+- What is in Trash reads as deleted, so its copy in Google goes with the next
+  pass, and a restore publishes it again at the ids it had: an event, a
+  calendar, or anything that holds one. An account in Trash takes what its
+  calendars sent with it, and that is still ended through it
+  (`RoutineHost.removedAccounts`): its binding is the one the person trusts, and
+  its secrets stay where they are until it is deleted for good. A calendar
+  whose account is there says so on the calendar page, and sends again once
+  the account is out.
+- An occurrence with a person's notes goes to Trash when its day is unticked
+  or moved back. Ticking or moving that day again takes the same one out
+  (`makeFact` in `calendar-edits.ts`), so the event is not given a second for
+  one day, which it could be neither shown nor sent with.
 - Two cases stay out of reach (gap `01M7KTB23TP44SDM0D9XY3E5GM`): a
   re-point the host did not see whose write has left the kept tail (more
   than 1,024 transactions committed before the host next starts, or a
