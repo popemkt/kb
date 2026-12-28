@@ -2095,7 +2095,8 @@ hover anywhere else.
   button in a `Reveal`, or in any other group that is `kb-finger-targets` (a
   date picker's months, a chip's remove, a canvas page's way back), takes a
   press 44px wide by its line's height. Neighbours stand that far apart. The
-  view toolbar is all buttons side by side, so its own are drawn that wide.
+  view toolbar is all buttons side by side, so its own are drawn that wide. A
+  button of words (`Button`) is drawn 32px tall there.
 
 **A value's remove and add stand inside its own column** (`.kb-value-actions`),
 at the end of the value's first line, in a row, on a card and in a table's cell
@@ -2461,9 +2462,9 @@ cannot be taken back.
   whichever page shows the node: a canvas or a dashboard has it too. Over a node
   in Trash the bar reads _In Trash_, with Restore and Delete for good. A node
   that went there under another says with which, a link to it, and Restore takes
-  that one out; what is deleted for good is then chosen on its own page or by
-  the node's menu, so the bar never offers to delete one node while it names
-  another. Over Trash itself it holds _Empty Trash_, while anything is in it,
+  that one out, by its name to a finger, which sees no tooltip; what is deleted
+  for good is then chosen on its own page or by the node's menu, so the bar never
+  offers to delete one node while it names another. Over Trash itself it holds _Empty Trash_, while anything is in it,
   which asks about all of it. The page stays open through a restore, and the bar goes.
 
 ### References to what is deleted
@@ -9800,7 +9801,8 @@ only kb knows:
   colours.
 - **A colour that is data keeps its colour**: an empty box painted in place,
   such as a swatch, a legend's dot or a bullet, and a theme's sample, which
-  shows that theme.
+  shows that theme. So does a mark after a name (a link's, and that of a node in
+  Trash), which is cut out of the name's own ink.
 
 ### Enforcement
 

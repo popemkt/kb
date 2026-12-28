@@ -95,6 +95,9 @@ async function centre(locator: Locator): Promise<{ x: number; y: number }> {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+const heightOf = async (locator: Locator): Promise<number> =>
+  present(await locator.boundingBox(), "a box on screen").height;
+
 /** Press the bullet of `id` and carry it to `to`, still pressed. */
 async function carry(page: Page, id: string, to: { x: number; y: number }): Promise<void> {
   const from = await centre(bullet(page, id));
@@ -369,8 +372,43 @@ it("the mark of what is in Trash keeps to the line of the name's last word", asy
   expect(Math.min(...lines)).toBeGreaterThanOrEqual(word);
 });
 
+it("the mark of what is in Trash is drawn in the device's own colours too", async ({
+  page,
+  store,
+}) => {
+  await store.invoke("node.delete", { id: BOOK });
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.goto(`/node/${ROOT}`);
+  const paint = await reference(page).evaluate((name) => ({
+    mark: getComputedStyle(name, "::after").backgroundColor,
+    ground: getComputedStyle(document.body).backgroundColor,
+    ink: getComputedStyle(name).color,
+  }));
+  expect(paint.mark).toBe(paint.ink);
+  expect(paint.mark).not.toBe(paint.ground);
+});
+
 it.describe("with a finger", () => {
   it.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  it("Restore names the node it takes out, and every answer is tall enough to press", async ({
+    page,
+    store,
+  }) => {
+    await store.invoke("node.delete", { id: BOOK });
+    await page.goto(`/node/${BOOK}`);
+    await page.getByRole("button", { name: "Delete for good" }).tap();
+    const question = page.getByRole("dialog");
+    for (const name of ["Cancel", "Delete for good"])
+      expect(await heightOf(question.getByRole("button", { name }))).toBeGreaterThanOrEqual(32);
+    await question.getByRole("button", { name: "Cancel" }).tap();
+
+    await page.goto("/node/render.trash.page");
+    const restore = page.getByRole("button", { name: "Restore A book on type" });
+    expect(await heightOf(restore)).toBeGreaterThanOrEqual(32);
+    await restore.tap();
+    await expect.poll(() => store.childrenOf(trash)).toEqual([]);
+  });
 
   it("the menu says where a row goes, and what was done offers it back", async ({
     page,

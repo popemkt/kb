@@ -17,9 +17,6 @@ import {
   useOpenNode,
 } from "@kb/ui-sdk";
 
-/** As tall as the bar to a finger. */
-const TALL = "pointer-coarse:h-8";
-
 /** Every node that is in Trash by itself, as the page holds it when it is asked. */
 const everyRoot = () => browserHost().schema().get(SYSTEM_IDS.trash)?.children ?? [];
 
@@ -27,7 +24,7 @@ function EmptyTrash() {
   return (
     <Button
       variant="ghost"
-      className={`ml-auto ${TALL}`}
+      className="ml-auto"
       onClick={() => void deleteNodes(browserHost().writes, everyRoot())}
     >
       Empty Trash
@@ -56,10 +53,10 @@ function InTrash({ id, root }: { readonly id: string; readonly root: string }) {
           </button>
         </span>
       )}
-      <span className="ml-auto flex shrink-0 items-center gap-1">
+      <span className="ml-auto flex min-w-0 items-center gap-1">
         <Button
           variant="ghost"
-          className={TALL}
+          className="min-w-0 truncate"
           title={`Restore ${name}`}
           onClick={() => {
             // The page stays, and the button it was pressed on goes with the bar.
@@ -68,13 +65,11 @@ function InTrash({ id, root }: { readonly id: string; readonly root: string }) {
           }}
         >
           Restore
+          {/* A finger sees no tooltip, and it is not the page's node that comes out. */}
+          {id !== root && <span className="hidden pointer-coarse:inline"> {name}</span>}
         </Button>
         {id === root && (
-          <Button
-            variant="ghost"
-            className={TALL}
-            onClick={() => void deleteNodes(browserHost().writes, [root])}
-          >
+          <Button variant="ghost" onClick={() => void deleteNodes(browserHost().writes, [root])}>
             Delete for good
           </Button>
         )}

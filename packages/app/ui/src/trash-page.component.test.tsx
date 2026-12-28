@@ -159,11 +159,11 @@ describe("Trash on the page", () => {
   });
 
   it("names what a node went to Trash with, which is what a restore takes out", async () => {
-    await draw(nodePath("n.south"), () => offers("Restore"));
-    const bar = present(button("Restore").parentElement?.parentElement, "the bar");
-    expect(bar.textContent).toBe("In TrashwithBedsRestore");
-    expect(button("Restore").title).toBe("Restore Beds");
-    await press("Restore");
+    await draw(nodePath("n.south"), () => offers("Restore Beds"));
+    const bar = present(button("Restore Beds").parentElement?.parentElement, "the bar");
+    expect(bar.textContent).toBe("In TrashwithBedsRestore Beds");
+    expect(button("Restore Beds").title).toBe("Restore Beds");
+    await press("Restore Beds");
     expect(inTrash()).toEqual(["n.memo"]);
   });
 
