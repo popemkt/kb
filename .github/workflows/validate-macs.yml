@@ -37,17 +37,17 @@ jobs:
     outputs:
       tag: ${{ steps.newest.outputs.tag }}
     steps:
+      - name: Check out bin/newest-nightly
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - name: Name the newest nightly
         id: newest
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
           SINCE: ${{ github.event.workflow_run.run_started_at }}
         run: |
-          tag=$(gh release list --limit 30 --json tagName,publishedAt,isPrerelease |
-            jq -r --arg since "$SINCE" '
-              map(select(.isPrerelease and (.tagName | startswith("v")))) | max_by(.publishedAt) // empty |
-              select(.publishedAt >= $since) | .tagName')
+          tag=$(bin/newest-nightly "$SINCE")
           echo "${tag:-no nightly since ${SINCE:-ever}}"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
