@@ -1,0 +1,8 @@
+{
+  "reason": "What answers with a node in Trash says that it is there: node.get, node.add and node.addTree how (inTrash), graph.query and graph.search which of their rows (trashed), and graph.search finds them when asked (trashed: true). The page and the command both hold these definitions, and some 570 of the bytes in each are the words that tell an agent what the fields mean; the page's query worker holds the search that is told what to leave out. The lines a person reads load with their command and are not in the eager graph. The command reads five more definitions by their type instead of by hand (nodeAddDef, nodeAddTreeDef, nodeGetDef, graphQueryDef, graphSearchDef), and InTrash and trashedAmong are a name each. 2,717,886 bytes from 2,716,782 in the command's eager graph, 1,978,670 from 1,977,166 in the page and 214,008 from 214,002 in its worker.",
+  "raise": {
+    "surface": { "@kb/model": 1, "@kb/operations": 5, "@kb/query": 1 },
+    "cli-closure": { "bytes": 1104 },
+    "page-eager": { "bytes": 1504, "worker": 6 }
+  }
+}

@@ -2,14 +2,7 @@
 import type { Command } from "commander";
 import { Effect, Predicate } from "effect";
 import { type ActionReceipt, type KbContext, onWire } from "@kb/contracts";
-import {
-  excerptOf,
-  extensionNodeId,
-  type NodeId,
-  refName,
-  SYSTEM_IDS,
-  trashProvenanceOf,
-} from "@kb/model";
+import { excerptOf, extensionNodeId, type NodeId, SYSTEM_IDS, trashProvenanceOf } from "@kb/model";
 import { nodeRestoreDef } from "@kb/operations";
 import { toDays } from "../arguments.ts";
 import {
@@ -21,17 +14,9 @@ import {
   report,
 } from "../command.ts";
 import { aligned, countOf, restoredLines } from "../format.ts";
+import { nameOf, wasIn } from "../in-trash.ts";
 import { UsageError } from "../map.ts";
 import { emptyTrash, referredTo, type TrashList, trashOf } from "../removal.ts";
-
-type TrashItem = TrashList["items"][number];
-
-/** Where an item was, as its row says it. */
-function wasIn({ at, from }: TrashItem): string {
-  if (at === null) return "";
-  if (from === null) return "from the top level";
-  return from.text === null ? "where it was is deleted" : `from ${excerptOf(from.text)}`;
-}
 
 /** The first lines of `kb trash`: how many items there are, and where no delete adds to them, how a person changes that. */
 function howMany({ on, items }: TrashList): string[] {
@@ -137,12 +122,11 @@ export function trashCommands(program: Command): void {
             ctx,
             onWire(ACTION_INVOKE_WIRE, { id: nodeRestoreDef.id, input }),
           );
-          const nameOf = (node: NodeId) => excerptOf(refName(node, (at) => ctx.index.getNode(at)));
           return report(
             globals.json === true ? receipt : withWaysOut(receipt, id),
             globals,
             outputLines(nodeRestoreDef, (out) => [
-              `restored ${nameOf(out.id)}, ${out.parent === null ? "at the top level" : `under ${nameOf(out.parent)}`}` +
+              `restored ${nameOf(ctx, out.id)}, ${out.parent === null ? "at the top level" : `under ${nameOf(ctx, out.parent)}`}` +
                 (out.how === "placed" ? `: ${whyPlaced(ctx, from)}` : ""),
               ...restoredLines(out),
             ]),
