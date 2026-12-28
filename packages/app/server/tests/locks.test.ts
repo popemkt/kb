@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { resetRegistryCache } from "@kb/runtime";
-import { writeTrustedExtension } from "@kb/test-kit";
+import { writeExtension, writeTrustedExtension } from "@kb/test-kit";
 import { startUi } from "../src/index.ts";
 
 const KITTY = `
@@ -36,7 +36,6 @@ export const declaration = defineExtension({
       updatedAt: at,
     },
   ],
-  locks: { expense: { keeps: ["node", "fields", "values"], tags: [EXPENSE] } },
 });
 const any = { parse: (v) => v };
 export default definePlugin({
@@ -74,6 +73,13 @@ describe("HTTP /api/action lock enforcement", () => {
   test("allows holder action, refuses direct HTTP writes from program or page even with forged via", async () => {
     resetRegistryCache();
     const root = await mkdtemp(join(tmpdir(), "kb-http-locks-"));
+    await writeExtension(
+      root,
+      "kitty.manifest.json",
+      JSON.stringify({
+        locks: { tags: { "sys.tag.kitty.expense": { parts: ["node", "fields", "values"] } } },
+      }),
+    );
     await writeTrustedExtension(root, "kitty.ts", KITTY);
     const handle = await Effect.runPromise(startUi({ root, port: 0, openBrowser: false }));
     try {

@@ -176,9 +176,13 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // protocol 16 never calls. `node.add` and `node.addTree` may answer what came
 // out of Trash for them (`restored`), which such a page ignores: no new
 // protocol.
+// `node.lock` and `node.unlock` are new actions a previous page never calls;
+// `node.get` adds an optional `locks` summary a previous page ignores. The
+// lock fields and guard listeners live in the graph and are never sent to a
+// previous page, so the wire stays protocol 16.
 const RECORDED = {
   protocol: 16,
-  fingerprint: "569d3f06c900f19031285084bf16cc7a7fc3c74811d87786b77785aa675d2d07",
+  fingerprint: "011388a82e5195b2a83c407b66659e8ad5a3e52c20f966c834887a0495d45b23",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

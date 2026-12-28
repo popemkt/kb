@@ -11,7 +11,7 @@ import type {
   ChannelPeer,
   Person,
 } from "@kb/contracts";
-import type { Actor, FailureCode, Knob, LockDeclaration, NumberKnob, PersonRef } from "@kb/model";
+import type { Actor, FailureCode, Knob, NumberKnob, PersonRef } from "@kb/model";
 import type { BackdropVariant, SeedBackdrop } from "@kb/appearance";
 import type {
   Plugin,
@@ -66,9 +66,7 @@ const people: [
 void people;
 const modes: Same<Surface.ActionMode, ActionMode> = true;
 const frames: Same<Surface.ActionFrame, ActionFrame> = true;
-const locks: Same<Surface.LockDeclaration, LockDeclaration> = true;
 void frames;
-void locks;
 const callers: Same<Surface.CallerKind, CallerKind> = true;
 void callers;
 const codes: Same<Surface.FailureCode, FailureCode> = true;

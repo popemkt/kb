@@ -751,6 +751,7 @@ export const RESTRICTED_SYMBOLS: Readonly<
       "application/operations/src/capture-submit.ts",
       "application/operations/src/extensions.ts",
       "application/operations/src/graph-writes.ts",
+      "application/operations/src/lock-actions.ts",
       "application/operations/src/migration.ts",
       "application/operations/src/node-add-tree.ts",
       "application/operations/src/node-batch.ts",

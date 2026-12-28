@@ -39,6 +39,10 @@ const COMMANDS: readonly {
     load: () => import("./commands/trash.ts").then((m) => m.trashCommands),
   },
   {
+    names: ["lock", "unlock"],
+    load: () => import("./commands/locks.ts").then((m) => m.lockCommands),
+  },
+  {
     names: ["field", "tag", "ontology"],
     load: () => import("./commands/schema.ts").then((m) => m.schemaCommands),
   },

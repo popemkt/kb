@@ -58,6 +58,7 @@ export { procedureListDef, procedureStatusDef, procedureStepDef } from "./proced
 export { migrationListDef, migrationPlanDef } from "./migration.ts";
 export { storeBackupDef, storeBackupsDef, storeRestoreDef } from "./store-backup.ts";
 export { nodeRestoreDef, trashListDef } from "./trash.ts";
+export { nodeLockDef, nodeUnlockDef, lockApprovalGuards } from "./lock-actions.ts";
 export { isomorphicActions } from "./isomorphic-actions.ts";
 
 export { sandboxTrustDef } from "./trust.ts";

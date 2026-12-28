@@ -341,17 +341,15 @@ export const openLockFixture = Effect.fn("lockContract.openLockFixture")(functio
   const personPlacedId = IdSchema.parse(
     personPlaced.status === "succeeded" ? personPlaced.output : null,
   ).id;
-  const personLocked = unwrapInner(
-    yield* runInProcess(ctx, {
-      id: "node.lock",
-      input: {
-        id: personPlacedId,
-        parts: ["node", "children", "fields", "values"],
-        fields: [AMOUNT_FIELD],
-      },
-    }),
-  );
-  expect(personLocked.status).toBe("succeeded");
+  const personLocked = yield* runInProcess(ctx, {
+    id: "node.lock",
+    input: {
+      id: personPlacedId,
+      parts: ["node", "children", "fields", "values"],
+      fields: [AMOUNT_FIELD],
+    },
+  });
+  expect(personLocked).toMatchObject({ status: "succeeded" });
   return {
     root,
     ctx,

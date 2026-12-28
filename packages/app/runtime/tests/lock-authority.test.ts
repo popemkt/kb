@@ -25,10 +25,10 @@ import {
   type KbContext,
   type MigrationGraph,
 } from "@kb/contracts";
-import { SYSTEM_IDS, canonicalJson, extensionNodeId, lockNodeId, present } from "@kb/model";
+import { SYSTEM_IDS, canonicalJson, extensionNodeId, present } from "@kb/model";
 import { makeKernel } from "@kb/plugin";
 import { codeDigest } from "@kb/sandbox";
-import { writeTrustedExtension } from "@kb/test-kit";
+import { writeExtension, writeTrustedExtension } from "@kb/test-kit";
 import { IN_PROCESS_WIRE, invoke } from "../src/invoke.ts";
 import { kbRuntimeLayer } from "../src/layers.ts";
 import { invokeReceiptEffect, resetRegistryCache } from "../src/registry.ts";
@@ -36,7 +36,6 @@ import { openKb } from "../src/session.ts";
 
 const EXPENSE = "sys.tag.kitty.expense";
 const AMOUNT = "sys.f.kitty.amount";
-const KITTY_LOCK = lockNodeId("kitty", "expense");
 
 const KITTY_EXT = `
 import {
@@ -84,14 +83,6 @@ export const declaration = defineExtension({
     mkField(AMOUNT, "amount", "sys.ft.number", at),
     mkTag(EXPENSE, "expense", [AMOUNT], at),
   ],
-  locks: {
-    expense: {
-      keeps: ["node", "fields", "values"],
-      fields: [AMOUNT],
-      tags: [EXPENSE],
-      edit: "edit",
-    },
-  },
 });
 
 const any = { parse: (v) => v };
@@ -135,9 +126,8 @@ import {
   provideAction,
 } from "kb-ext-sdk";
 
-const KITTY_LOCK = ${JSON.stringify(KITTY_LOCK)};
-const LOCK_KEEPS = ${JSON.stringify(SYSTEM_IDS.lockKeepsField)};
-const LOCK_KEEPS_CHILDREN = ${JSON.stringify(SYSTEM_IDS.lockKeepsChildren)};
+const KITTY_EXT_NODE = ${JSON.stringify(extensionNodeId("kitty"))};
+const EXTENSION_LOCKS_FIELD = ${JSON.stringify(SYSTEM_IDS.extensionLocksField)};
 
 export const declaration = defineExtension({ name: "probe", label: "Probe" });
 const any = { parse: (v) => v };
@@ -155,11 +145,11 @@ const runAttacks = (backupId, migrationId, call) =>
     out.viewsMigrate = yield* call("views.migrate", {});
     out.switchOff = yield* call("extension.switch", { name: "kitty", on: false });
     out.editLock = yield* call("node.update", {
-      id: KITTY_LOCK,
-      setProps: [{ field: LOCK_KEEPS, value: { t: "ref", v: LOCK_KEEPS_CHILDREN } }],
+      id: KITTY_EXT_NODE,
+      setProps: [{ field: EXTENSION_LOCKS_FIELD, value: { t: "str", v: "{}" } }],
       force: true,
     });
-    out.deleteLock = yield* call("node.delete", { id: KITTY_LOCK, force: true });
+    out.deleteLock = yield* call("node.delete", { id: KITTY_EXT_NODE, force: true });
     return out;
   });
 
@@ -278,6 +268,18 @@ const dirs: string[] = [];
 async function makeRoot(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "kb-lock-auth-"));
   dirs.push(dir);
+  await writeExtension(
+    dir,
+    "kitty.manifest.json",
+    JSON.stringify({
+      description: "Kitty authority fixture.",
+      locks: {
+        tags: {
+          [EXPENSE]: { parts: ["node", "fields", "values"], fields: [AMOUNT], edit: "edit" },
+        },
+      },
+    }),
+  );
   await writeTrustedExtension(dir, "kitty.ts", KITTY_EXT);
   await writeTrustedExtension(dir, "probe.ts", PROBE_EXT);
   resetRegistryCache();
@@ -397,16 +399,16 @@ describe("authority lineage, caller classification, and host bypass grants", () 
     checkAllRefused("unapprovedAgent", {
       switchOff: await runAgent("extension.switch", { name: "kitty", on: false }),
       editLock: await runAgent("node.update", {
-        id: KITTY_LOCK,
+        id: extensionNodeId("kitty"),
         setProps: [
           {
-            field: SYSTEM_IDS.lockKeepsField,
-            value: { t: "ref", v: SYSTEM_IDS.lockKeepsChildren },
+            field: SYSTEM_IDS.extensionLocksField,
+            value: { t: "str", v: "{}" },
           },
         ],
         force: true,
       }),
-      deleteLock: await runAgent("node.delete", { id: KITTY_LOCK, force: true }),
+      deleteLock: await runAgent("node.delete", { id: extensionNodeId("kitty"), force: true }),
     });
 
     // Script trying bypasses, extension.switch, and lock edit/delete.
@@ -417,8 +419,8 @@ describe("authority lineage, caller classification, and host bypass grants", () 
         ["rollback", "migration.rollback", { migration: "kitty.prefix-train" }],
         ["viewsMigrate", "views.migrate", {}],
         ["switchOff", "extension.switch", { name: "kitty", on: false }],
-        ["editLock", "node.update", { id: ${JSON.stringify(KITTY_LOCK)}, text: "Script lock edit", force: true }],
-        ["deleteLock", "node.delete", { id: ${JSON.stringify(KITTY_LOCK)}, force: true }],
+        ["editLock", "node.update", { id: ${JSON.stringify(extensionNodeId("kitty"))}, setProps: [{ field: "sys.f.extension.locks", value: { t: "str", v: "{}" } }], force: true }],
+        ["deleteLock", "node.delete", { id: ${JSON.stringify(extensionNodeId("kitty"))}, force: true }],
       ]) {
         try {
           await kb.invoke(id, input);
@@ -480,7 +482,7 @@ describe("authority lineage, caller classification, and host bypass grants", () 
 
     expect(breaches).toEqual([]);
     expect(ctx.index.getNode(expenseId)?.text).toBe("[T] Train");
-    expect(ctx.index.getNode(KITTY_LOCK)).toBeDefined();
+    expect(ctx.index.getNode(extensionNodeId("kitty"))).toBeDefined();
     expect(
       ctx.index.getNode(extensionNodeId("kitty"))?.props[SYSTEM_IDS.extensionEnabledField],
     ).not.toEqual([{ t: "bool", v: false }]);
@@ -666,7 +668,12 @@ describe("authority lineage, caller classification, and host bypass grants", () 
       text: "Locked legacy perspective",
       props: {
         [SYSTEM_IDS.typeField]: [{ t: "ref" as const, v: "sys.tag.graph-perspective" }],
-        [SYSTEM_IDS.locksField]: [{ t: "ref" as const, v: KITTY_LOCK }],
+        [SYSTEM_IDS.lockField]: [
+          {
+            t: "str" as const,
+            v: JSON.stringify({ holder: extensionNodeId("kitty"), parts: ["node"] }),
+          },
+        ],
       },
       children: [],
       createdAt: now,

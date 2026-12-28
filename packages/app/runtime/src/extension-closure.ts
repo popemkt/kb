@@ -1,5 +1,5 @@
 import { realpathSync, statSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { basename, isAbsolute, relative, resolve } from "node:path";
 import type { ExtensionFolder } from "./extension-folder.ts";
 /**
  * A repository extension's closure (DESIGN.md → Core boundary & extensions
@@ -32,6 +32,7 @@ import {
   type ExtensionReach,
 } from "@kb/contracts";
 import { extensionDigest, type ExtensionClosure } from "@kb/sandbox";
+import { lockDeclarationIssue } from "@kb/model";
 
 /** What Bun builds each half for. */
 const TARGETS: Readonly<Record<ExtensionHalf, "bun" | "browser">> = {
@@ -214,6 +215,7 @@ export interface DigestedClosure extends ExtensionClosure {
 const readManifest = Effect.fn("kb.readExtensionManifest")(function* (
   path: string,
   page: boolean,
+  name: string,
 ): Effect.fn.Return<{ readonly text: string; readonly about: ExtensionManifest }, string> {
   const text = yield* Effect.tryPromise({
     try: () => Bun.file(path).text(),
@@ -229,6 +231,10 @@ const readManifest = Effect.fn("kb.readExtensionManifest")(function* (
       .map((issue) => `${issue.path.join(".") || "(manifest)"}: ${issue.message}`)
       .join("; ");
     return yield* Effect.fail(`its manifest does not match the manifest's shape: ${why}`);
+  }
+  if (parsed.data.locks !== undefined) {
+    const issue = lockDeclarationIssue(name, parsed.data.locks);
+    if (issue !== null) return yield* Effect.fail(`its manifest is refused: ${issue}`);
   }
   const tier = parsed.data.capabilities?.page;
   if (tier !== undefined && PAGE_CODE_TIERS.includes(tier) !== page) {
@@ -255,7 +261,8 @@ export const extensionClosure = Effect.fn("kb.extensionClosure")(function* (
 ): Effect.fn.Return<DigestedClosure, string> {
   const serverHalf = yield* bundleHalf(server, "server", folder);
   const pageHalf = page === null ? null : yield* bundleHalf(page, "page", folder);
-  const stated = manifest === null ? null : yield* readManifest(manifest, page !== null);
+  const name = basename(server, ".ts");
+  const stated = manifest === null ? null : yield* readManifest(manifest, page !== null, name);
   const closure: ExtensionClosure = {
     server: serverHalf.code,
     page: pageHalf?.code ?? null,

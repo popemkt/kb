@@ -10,7 +10,16 @@
  * through one index (`IndexedNodes`), never scanned per node it places.
  */
 import type { WireNode } from "@kb/contracts";
-import { IndexedNodes, TRASH_FIELDS, trashRootOf, type NodeGraph, type PropEntry } from "@kb/model";
+import {
+  IndexedNodes,
+  LOCK_PEOPLE,
+  SYSTEM_IDS,
+  TRASH_FIELDS,
+  placedLocksOf,
+  trashRootOf,
+  type NodeGraph,
+  type PropEntry,
+} from "@kb/model";
 import { isSeedChoiceId } from "@kb/seed";
 import type { PropValue } from "@kb/ui-sdk";
 import { placedAmong, type HistoryAction } from "@/lib/history-action";
@@ -132,6 +141,63 @@ function placeKeys(graph: NodeGraph, other: NodeGraph): (id: string) => string {
 }
 
 /**
+ * Lock changes replay as lock actions, never as a raw `sys.f.lock` write:
+ * a person's entry is locked back with `node.lock` or released with
+ * `node.unlock`. A change to an extension-held entry is left to the generic
+ * path so the commit's lock refusal says why undo cannot replay it.
+ */
+function nonPeopleEntries(entries: ReturnType<typeof placedLocksOf>): string {
+  return JSON.stringify(entries.filter((entry) => entry.holder !== LOCK_PEOPLE));
+}
+
+/** What a lock diff replays as: lock actions, and the field the node.update must leave alone. */
+function lockRestore(
+  from: WireNode,
+  to: WireNode,
+): {
+  readonly left: string[];
+  readonly actions: HistoryAction[];
+} {
+  const fromEntries = placedLocksOf(from);
+  const toEntries = placedLocksOf(to);
+  if (nonPeopleEntries(fromEntries) !== nonPeopleEntries(toEntries)) {
+    return { left: [], actions: [] };
+  }
+  if (saysSame(from.props[SYSTEM_IDS.lockField], to.props[SYSTEM_IDS.lockField])) {
+    return { left: [], actions: [] };
+  }
+  const target = toEntries.find((entry) => entry.holder === LOCK_PEOPLE);
+  const actions: HistoryAction[] =
+    target === undefined
+      ? [{ id: "node.unlock", input: { id: to.id } }]
+      : [
+          {
+            id: "node.lock",
+            input: {
+              id: to.id,
+              parts: [...target.parts],
+              ...(target.fields.length === 0 ? {} : { fields: [...target.fields] }),
+            },
+          },
+        ];
+  return { left: [SYSTEM_IDS.lockField], actions };
+}
+
+function restoreInput(
+  current: WireNode,
+  target: WireNode,
+  removedIds: ReadonlySet<string>,
+  left: readonly string[],
+  place: { readonly parent?: string | null; readonly position?: number } | undefined,
+): Record<string, unknown> {
+  return {
+    ...(current.text === target.text ? {} : { text: target.text, expectedText: current.text }),
+    ...propEdits(current, target, removedIds, left),
+    ...place,
+  };
+}
+
+/**
  * Build inverse invocations from two graph states; actions remain the one
  * writer. Each says only what differs, a node's text, its props or its place,
  * so what someone else has changed of it since stays; a node that went is put
@@ -205,12 +271,15 @@ export function restoreInvocations(from: WireNode[], to: WireNode[]): HistoryAct
     if (!current) continue;
     const moved = placeInFrom(target.id) !== placeInTo(target.id) && !passed(current, target);
     const { place, among } = moved ? placementIn(target.id) : UNMOVED;
-    const input = {
-      // A text is given back over the text the write left, never over one written since.
-      ...(current.text === target.text ? {} : { text: target.text, expectedText: current.text }),
-      ...propEdits(current, target, removedIds, crossed(target.id) ? TRASH_FIELDS : []),
-      ...place,
-    };
+    const lockReplay = lockRestore(current, target);
+    const input = restoreInput(
+      current,
+      target,
+      removedIds,
+      [...(crossed(target.id) ? TRASH_FIELDS : []), ...lockReplay.left],
+      place,
+    );
+    for (const action of lockReplay.actions) actions.push(placedAmong(action, among));
     if (Object.keys(input).length === 0) continue;
     // One node.update, which removes before it adds: a restore is one
     // transaction, like every other replacement.

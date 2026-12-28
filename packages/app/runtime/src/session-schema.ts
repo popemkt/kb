@@ -1,6 +1,13 @@
 /** The runtime owns reconciling a session with its families' folded schema. */
 import { Effect, Semaphore } from "effect";
-import { currentIso, present, type DomainError } from "@kb/model";
+import {
+  currentIso,
+  extensionNodeId,
+  present,
+  type DomainError,
+  type LockDeclaration,
+  type NodeId,
+} from "@kb/model";
 import { foldSeed, type FoldedSeed } from "@kb/seed";
 import { KbStore, type KbContext, type ExtensionDeclaration } from "@kb/contracts";
 import type { FileSystem } from "effect/FileSystem";
@@ -8,11 +15,32 @@ import { derivedOf } from "@kb/bundled";
 import { reconcileSeedEffect, reloadEffect } from "@kb/operations";
 import { rootFamilies, type RootFamilies } from "./families.ts";
 
+/** Each installed extension's declared locks, read from its manifest without loading its code. */
+function manifestLockRecords(
+  families: RootFamilies,
+): readonly { readonly extensionId: NodeId; readonly declaration: LockDeclaration }[] {
+  const records = new Map<NodeId, LockDeclaration>();
+  for (const declaration of families.declarations) {
+    const locks = declaration.manifest?.locks;
+    if (locks !== undefined) records.set(extensionNodeId(declaration.name), locks);
+  }
+  for (const row of families.inventory) {
+    if (row.shadowed !== undefined) continue;
+    const locks = row.manifest?.locks;
+    if (locks !== undefined) records.set(extensionNodeId(row.name), locks);
+  }
+  return [...records.entries()].map(([extensionId, declaration]) => ({
+    extensionId,
+    declaration,
+  }));
+}
+
 const applySessionSeed = Effect.fn("kb.applySessionSeed")(function* (
   ctx: KbContext,
   seed: FoldedSeed,
+  manifests: readonly { readonly extensionId: NodeId; readonly declaration: LockDeclaration }[],
 ): Effect.fn.Return<void, DomainError> {
-  yield* reconcileSeedEffect(ctx, seed);
+  yield* reconcileSeedEffect(ctx, seed, manifests);
 });
 
 /** Serialize schema transitions for a session; a waiting refresh resolves the latest families. */
@@ -39,7 +67,7 @@ export const reconcileSessionSchema = Effect.fn("kb.reconcileSessionSchema")(fun
       if (held.current?.declarations === declarations) return families;
       yield* reloadEffect(ctx).pipe(Effect.provideService(KbStore, ctx.store));
       const fold = foldSeed(declarations, yield* currentIso);
-      yield* applySessionSeed(ctx, fold);
+      yield* applySessionSeed(ctx, fold, manifestLockRecords(families));
       ctx.index.setDerived(derivedOf(declarations, fold));
       held.current = { declarations, fold };
       return families;

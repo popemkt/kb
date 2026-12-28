@@ -90,6 +90,44 @@ function formatNodeUpdate(output: unknown): string {
   return `updated ${asString(asObject(output)?.id)}`;
 }
 
+function lockSummary(locks: unknown): string {
+  if (!Array.isArray(locks) || locks.length === 0) return "";
+  const parts = locks.map((raw) => {
+    const lock = asObject(raw);
+    const bits = Array.isArray(lock?.parts)
+      ? lock.parts.map((part) => asString(part)).join(", ")
+      : "";
+    const fields =
+      Array.isArray(lock?.fields) && lock.fields.length > 0
+        ? ` of ${lock.fields.map((field) => asString(field)).join(", ")}`
+        : "";
+    return `${bits}${fields} by ${asString(lock?.by, asString(lock?.holder))}`;
+  });
+  return `  [locked: ${parts.join("; ")}]`;
+}
+
+function formatNodeLock(output: unknown): string {
+  const o = asObject(output);
+  const id = asString(o?.id);
+  const parts = Array.isArray(o?.parts) ? o.parts.map((part) => asString(part)).join(", ") : "";
+  const fields =
+    Array.isArray(o?.fields) && o.fields.length > 0
+      ? ` of ${o.fields.map((field) => asString(field)).join(", ")}`
+      : "";
+  return `locked ${id} (${parts}${fields}) by ${asString(o?.holder)}`;
+}
+
+function formatNodeUnlock(output: unknown): string {
+  const o = asObject(output);
+  const id = asString(o?.id);
+  if (o?.released !== true) return `${id} has no lock held by ${asString(o?.holder)} to release`;
+  const parts =
+    Array.isArray(o.parts) && o.parts.length > 0
+      ? ` (${o.parts.map((part) => asString(part)).join(", ")})`
+      : "";
+  return `unlocked ${id}${parts}`;
+}
+
 function formatNodeDelete(output: unknown): string {
   const o = asObject(output);
   const id = asString(o?.id);
@@ -114,6 +152,8 @@ function formatSuccess(actionId: string, output: unknown, command?: string): str
   if (actionId === "node.addTree") return formatNodeAddTree(output);
   if (actionId === "node.export") return asString(asObject(output)?.text);
   if (actionId === "node.update") return formatNodeUpdate(output);
+  if (actionId === "node.lock") return formatNodeLock(output);
+  if (actionId === "node.unlock") return formatNodeUnlock(output);
   if (actionId === "node.delete") return formatNodeDelete(output);
   if (actionId === "field.define" || actionId === "tag.define")
     return formatDefine(actionId, output);
@@ -128,11 +168,13 @@ function formatOutline(node: unknown, depth: number): string {
     missing?: boolean;
     children?: unknown[];
     props?: Record<string, unknown>;
+    locks?: unknown;
   };
   if (n.missing === true) return `${"  ".repeat(depth)}- [${n.id}] (missing)`;
   const props =
     n.props !== undefined && Object.keys(n.props).length > 0 ? `  ${compactProps(n.props)}` : "";
-  const lines = [`${"  ".repeat(depth)}- ${n.text ?? ""}  [${n.id ?? "?"}]${props}`];
+  const locked = lockSummary(n.locks);
+  const lines = [`${"  ".repeat(depth)}- ${n.text ?? ""}  [${n.id ?? "?"}]${props}${locked}`];
   if (Array.isArray(n.children)) {
     for (const c of n.children) {
       lines.push(formatOutline(c, depth + 1));
@@ -149,7 +191,10 @@ function formatOutlineChildren(node: Record<string, unknown>): string {
   for (const child of kids) {
     if (!Predicate.isObject(child)) continue;
     if (child.missing === true) lines.push(`  - [${asString(child.id)}] (missing)`);
-    else lines.push(`  - ${asString(child.text)}  [${asString(child.id, "?")}]`);
+    else {
+      const locked = lockSummary(child.locks);
+      lines.push(`  - ${asString(child.text)}  [${asString(child.id, "?")}]${locked}`);
+    }
   }
   if (kids.length === 0) lines.push("  (no children)");
   return lines.join("\n");

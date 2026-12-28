@@ -1,247 +1,579 @@
 /**
  * Locks (DESIGN.md → Data model → Locks; AGENTS.md → Data-plane freedom).
  *
- * A lock is an ordinary node of `sys.tag.lock` with four fields:
- * - `sys.f.lock.holder` (ref, one): who holds it — today an extension's node
- *   `sys.extension.<name>`, leaving room for a person or a role later.
- * - `sys.f.lock.keeps` (refs, many): which aspects it keeps, from
- *   {@link LOCK_KEEPS}:
- *   - `node`: text, tags (`sys.f.type`), own `order`, deletion, and place
- *     among siblings (`movedIn`).
- *   - `children`: the node's children list may not change at all. Leaving it
- *     out allows adding or editing children that no lock keeps under a locked
- *     node.
- *   - `fields`: the set of fields the node carries (keys with values ∪
- *     `templateFieldsOf(tags)`). Filling or clearing a templated slot is not
- *     a change.
- *   - `values`: the values of the covered fields (`sys.f.lock.fields`; absent
- *     means every field).
- * - `sys.f.lock.fields` (refs, many): scopes `values` to these fields; empty
- *   means every field.
- * - `sys.f.lock.edit` (text, one): the holder's action id a surface invokes
- *   with `{ id }` for an edit gesture on a locked row.
+ * Two records, both ordinary graph data read by this one evaluator:
+ * - A placed lock is an entry in `sys.f.lock` on the locked node (text,
+ *   many, one JSON entry per holder): `{ holder, parts, fields?, edit? }`.
+ * - A declared lock is one JSON record in `sys.f.extension.locks` on the
+ *   extension's own node: `{ tags: { tagId: { parts, fields?, edit? } },
+ *   fields: { fieldId: { edit? } } }`. The host writes it from the
+ *   extension's manifest (`<name>.manifest.json`) when a store opens; ids
+ *   outside the extension's namespace are refused there.
  *
- * A lock applies through three attachment fields:
- * - `sys.f.locks` on any node: applies to that node.
- * - `sys.f.locks.tagged` on a tag node: applies to every node of that tag
- *   (through `tagChains(nodeOf).kindsOf`, so extending tags inherit it).
- * - `sys.f.locks.values` on a field node: keeps that field's values on every
- *   node when the lock keeps `values`.
+ * The four parts (`LOCK_PARTS`) and what each covers are stated once in
+ * DESIGN.md; `locksOn` below answers, for a node and a graph, every active
+ * lock rule that applies to it, by whom and why. Every surface (the commit
+ * gate, `lockGestureRefusal`, the CLI's lock summary, the page) reads that
+ * one answer; no surface keeps a second rule.
  *
- * Attaching or detaching a lock in any of those three fields is itself
- * holder-only, and every aspect ignores `updatedAt`, `sys.f.type` (which
- * belongs to `node`), and the three attachment fields.
- *
- * Switching the holding extension off (`sys.f.extension.enabled = false` on
- * its node) releases its locks so the owner can always reach their data by a
- * deliberate, visible step, and switching it back on re-engages them.
+ * A holder is `"people"` (a person's lock, held by people together) or an
+ * extension node id (`sys.extension.<name>`). A person's lock stops the
+ * person too until they release it; only the holder changes what it keeps,
+ * except that any person may release a person's lock. Switching an
+ * extension off (`sys.f.extension.enabled = false`) releases its locks so
+ * the owner can always reach their data by a deliberate step; switching it
+ * back on re-engages them.
  */
+import { canonicalJson } from "./canonical.ts";
 import {
   SYSTEM_IDS,
   extensionNameOf,
+  extensionNodeId,
   isExtensionNodeId,
   type KbNode,
   type NodeId,
 } from "./model.ts";
 import { keepsOrder, sameIds } from "./kept-order.ts";
-import { firstBool, firstRef, firstStr } from "./node-config.ts";
-import { refValuesOf, typeRefsOf, type NodeLike } from "./node-like.ts";
+import { firstBool } from "./node-config.ts";
+import { typeRefsOf, type NodeLike } from "./node-like.ts";
 import { compareRootOrder, rankOf } from "./order.ts";
 import type { StoredGraph } from "./store-state.ts";
-import type { NodeOf } from "./system-write.ts";
-import { tagChains, templateFieldsOf } from "./tag-kinds.ts";
+import { tagChains, templateFieldsOf, type TagChains } from "./tag-kinds.ts";
 import { TRASH_FIELDS } from "./trash.ts";
 import type { JudgedWrite } from "./trash-write.ts";
 import { changedFields } from "./tx.ts";
 import { TxOver } from "./tx-over.ts";
 import type { LockRefusal, LockRefusalPart } from "./write-refusal.ts";
 
-/** Every aspect a lock may keep, in canonical order. */
-export const LOCK_KEEPS = ["node", "children", "fields", "values"] as const;
-export type LockAspect = (typeof LOCK_KEEPS)[number];
+/** Every part a lock may protect, in canonical order. */
+export const LOCK_PARTS = ["node", "children", "fields", "values"] as const;
+export type LockPart = (typeof LOCK_PARTS)[number];
 
-/** The option node id under `sys.f.lock.keeps` for each aspect. */
-export const LOCK_KEEPS_OPTION_IDS: Readonly<Record<LockAspect, NodeId>> = {
-  node: SYSTEM_IDS.lockKeepsNode,
-  children: SYSTEM_IDS.lockKeepsChildren,
-  fields: SYSTEM_IDS.lockKeepsFields,
-  values: SYSTEM_IDS.lockKeepsValues,
+/** The holder id of a person's own lock (DECISIONS.md: held by people). */
+export const LOCK_PEOPLE = "people";
+
+/** The retired #311 aspect option ids, mapped back for legacy conversion. */
+export const LOCK_KEEPS_OPTION_IDS: Readonly<Record<LockPart, NodeId>> = {
+  node: "sys.lock.keeps.node",
+  children: "sys.lock.keeps.children",
+  fields: "sys.lock.keeps.fields",
+  values: "sys.lock.keeps.values",
 };
 
-const LOCK_ASPECT_BY_OPTION = new Map<NodeId, LockAspect>(
-  LOCK_KEEPS.map((aspect) => [LOCK_KEEPS_OPTION_IDS[aspect], aspect] as const),
-);
+/** A placed lock entry stored in `sys.f.lock` on one node. */
+export interface PlacedLockEntry {
+  readonly holder: string;
+  readonly parts: readonly LockPart[];
+  /** Which fields' values `values` is scoped to; empty means every field. */
+  readonly fields: readonly NodeId[];
+  /** The holder's local or full action id a surface invokes with `{ id }`. */
+  readonly edit?: string;
+}
 
-/** The three fields that attach a lock to a node, a tag, or a field. */
-const LOCK_ATTACHMENT_FIELDS: readonly NodeId[] = [
-  SYSTEM_IDS.locksField,
-  SYSTEM_IDS.locksTaggedField,
-  SYSTEM_IDS.locksValuesField,
-];
+/** One tag entry of a declared lock, as the manifest names it. */
+export interface LockTagDeclaration {
+  readonly parts: readonly LockPart[];
+  /** Which field values the `values` part keeps; absent means every field. */
+  readonly fields?: readonly NodeId[];
+  /** A local action id of the holder (`ext.<family>.<edit>` on the surface). */
+  readonly edit?: string;
+}
 
-/** Fields every aspect ignores as field/value changes (`type` belongs to `node`; attachments are checked on their own). */
+/** One field entry of a declared lock: that field's value on every node. */
+export interface LockFieldDeclaration {
+  readonly edit?: string;
+}
+
+/** A declaration record, stored on the extension node from its manifest. */
+export interface LockDeclaration {
+  readonly tags?: Readonly<Record<NodeId, LockTagDeclaration>>;
+  readonly fields?: Readonly<Record<NodeId, LockFieldDeclaration>>;
+}
+
+/** A resolved, active lock rule that applies to a node. */
+export interface LockRule {
+  readonly holder: string;
+  readonly parts: readonly LockPart[];
+  /** Which fields' values `values` covers; empty means every field. */
+  readonly fields: readonly NodeId[];
+  /** The holder's fully-qualified edit action, or null. */
+  readonly edit: string | null;
+  /** Where the rule came from, for "why" in a refusal or a surface. */
+  readonly source: "placed" | "tag" | "field";
+  /** The record or tag/field id that carries the rule. */
+  readonly target: NodeId;
+}
+
+type LockLookup = (
+  id: NodeId,
+) => (Pick<NodeLike, "props"> & { readonly children?: readonly NodeId[] }) | undefined;
+
+/** Whether a caller holds the lock held by `holder`. */
+export type HoldsLock = (holder: string) => boolean;
+
+/** A node reader that carries text too, so refusals can label the holder. */
+type LockNodeOf = (id: NodeId) => Pick<NodeLike, "text" | "props"> | undefined;
+
+/** Fields every aspect ignores as content changes. */
 const IGNORED_LOCK_FIELDS: ReadonlySet<NodeId> = new Set([
   SYSTEM_IDS.typeField,
-  ...LOCK_ATTACHMENT_FIELDS,
+  SYSTEM_IDS.lockField,
+  SYSTEM_IDS.extensionLocksField,
   // What the commit says of where a node was in Trash is not the caller's change
   // (DECISIONS.md → Four things a lock can protect).
   ...TRASH_FIELDS,
 ]);
 
-/** A lock declared by an extension family (`ExtensionDeclaration.locks`). */
-export interface LockDeclaration {
-  readonly keeps: readonly LockAspect[];
-  /** Which fields' values `values` keeps; absent means every field. */
-  readonly fields?: readonly NodeId[];
-  /** This family's own tags whose nodes this lock keeps (`sys.f.locks.tagged`). */
-  readonly tags?: readonly NodeId[];
-  /** This family's own fields whose values this lock keeps on every node (`sys.f.locks.values`). */
-  readonly values?: readonly NodeId[];
-  /** Local action id in this family (`ext.<family>.<edit>`) invoked with `{ id }` on edit gestures. */
-  readonly edit?: string;
+/** Whether `id` is in extension `family`'s own namespace. */
+export function lockIdNamespaceIssue(
+  id: NodeId,
+  family: string,
+  kind: "tag" | "field",
+): string | null {
+  const sysPrefix = kind === "tag" ? `sys.tag.${family}` : `sys.f.${family}`;
+  const accepted =
+    id === sysPrefix || id.startsWith(`${sysPrefix}.`) || id.startsWith(`${family}.`);
+  return accepted ? null : `${id} is not in ${family}'s namespace`;
 }
 
-/** A resolved lock node read from the graph. */
-export interface Lock {
-  readonly id: NodeId;
+function lockIssue(message: string): string {
+  return `locks: ${message}`;
+}
+
+/** Check a manifest's lock declaration for shape and namespacing; null when valid. */
+export function lockDeclarationIssue(family: string, declaration: LockDeclaration): string | null {
+  const issue = lockIssue;
+  const validateTag = (tagId: NodeId, entry: LockTagDeclaration): string | null => {
+    const namespace = lockIdNamespaceIssue(tagId, family, "tag");
+    if (namespace !== null) return issue(namespace);
+    if (entry.parts.length === 0) return issue(`tag ${tagId} names no parts`);
+    if (new Set(entry.parts).size !== entry.parts.length)
+      return issue(`tag ${tagId} names a part twice`);
+    if (entry.parts.some((part) => !LOCK_PARTS.includes(part)))
+      return issue(`tag ${tagId} names an unknown part`);
+    if (entry.fields !== undefined && entry.fields.length > 0 && !entry.parts.includes("values"))
+      return issue(`tag ${tagId} scopes fields without the values part`);
+    for (const field of entry.fields ?? []) {
+      const fieldNamespace = lockIdNamespaceIssue(field, family, "field");
+      if (fieldNamespace !== null) return issue(fieldNamespace);
+    }
+    if (entry.edit !== undefined && (entry.edit.trim() === "" || entry.edit.startsWith("ext.")))
+      return issue(`tag ${tagId} edit must be a local action id of ${family}`);
+    return null;
+  };
+  for (const [tagId, entry] of Object.entries(declaration.tags ?? {})) {
+    const bad = validateTag(tagId, entry);
+    if (bad !== null) return bad;
+  }
+  for (const [fieldId, entry] of Object.entries(declaration.fields ?? {})) {
+    const namespace = lockIdNamespaceIssue(fieldId, family, "field");
+    if (namespace !== null) return issue(namespace);
+    if (entry.edit !== undefined && (entry.edit.trim() === "" || entry.edit.startsWith("ext.")))
+      return issue(`field ${fieldId} edit must be a local action id of ${family}`);
+  }
+  return null;
+}
+
+function isPart(value: unknown): value is LockPart {
+  return typeof value === "string" && (LOCK_PARTS as readonly string[]).includes(value);
+}
+
+function partsOf(raw: unknown): LockPart[] {
+  if (!Array.isArray(raw)) return [];
+  const named = new Set(raw.filter(isPart));
+  return LOCK_PARTS.filter((part) => named.has(part));
+}
+
+function fieldIdsOf(raw: unknown): NodeId[] {
+  if (!Array.isArray(raw)) return [];
+  return [
+    ...new Set(raw.filter((value): value is string => typeof value === "string" && value !== "")),
+  ];
+}
+
+function objectOf(raw: unknown): Record<string, unknown> | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const object: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(raw)) object[key] = value;
+  return object;
+}
+
+/** Decode one placed entry from its JSON record, or null when it is not one. */
+export function parsePlacedLock(value: unknown): PlacedLockEntry | null {
+  const object = typeof value === "string" ? objectOf(parseJson(value)) : objectOf(value);
+  if (object === null) return null;
+  const holder = object["holder"];
+  if (typeof holder !== "string" || holder === "") return null;
+  const parts = partsOf(object["parts"]);
+  if (parts.length === 0) return null;
+  const edit =
+    typeof object["edit"] === "string" && object["edit"] !== "" ? object["edit"] : undefined;
+  return {
+    holder,
+    parts,
+    fields: fieldIdsOf(object["fields"]),
+    ...(edit === undefined ? {} : { edit }),
+  };
+}
+
+/** Decode every placed entry a node holds in `sys.f.lock`. */
+export function placedLocksOf(node: Pick<NodeLike, "props"> | undefined): PlacedLockEntry[] {
+  const entries: PlacedLockEntry[] = [];
+  for (const value of node?.props[SYSTEM_IDS.lockField] ?? []) {
+    const entry = value.t === "str" ? parsePlacedLock(value.v) : null;
+    if (entry !== null) entries.push(entry);
+  }
+  return entries;
+}
+
+/** Encode one placed entry as the canonical JSON text stored in `sys.f.lock`. */
+export function encodePlacedLock(entry: PlacedLockEntry): string {
+  const parts = partsOf(entry.parts);
+  return canonicalJson({
+    holder: entry.holder,
+    parts,
+    ...(entry.fields.length === 0 ? {} : { fields: [...entry.fields] }),
+    ...(entry.edit === undefined ? {} : { edit: entry.edit }),
+  });
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+/** Decode a stored declaration record, or null when absent or malformed. */
+export function parseLockDeclaration(text: string | undefined): LockDeclaration | null {
+  if (text === undefined) return null;
+  const object = objectOf(parseJson(text));
+  if (object === null) return null;
+  const tags: Record<NodeId, LockTagDeclaration> = {};
+  const fields: Record<NodeId, LockFieldDeclaration> = {};
+  for (const [tagId, raw] of Object.entries(objectOf(object["tags"]) ?? {})) {
+    const entry = objectOf(raw);
+    if (entry === null) continue;
+    const parts = partsOf(entry["parts"]);
+    if (parts.length === 0) continue;
+    const scope = fieldIdsOf(entry["fields"]);
+    const edit =
+      typeof entry["edit"] === "string" && entry["edit"] !== "" ? entry["edit"] : undefined;
+    tags[tagId] = { parts, fields: scope, ...(edit === undefined ? {} : { edit }) };
+  }
+  for (const [fieldId, raw] of Object.entries(objectOf(object["fields"]) ?? {})) {
+    const entry = objectOf(raw);
+    if (entry === null) continue;
+    const edit =
+      typeof entry["edit"] === "string" && entry["edit"] !== "" ? entry["edit"] : undefined;
+    fields[fieldId] = edit === undefined ? {} : { edit };
+  }
+  if (Object.keys(tags).length === 0 && Object.keys(fields).length === 0) return null;
+  return { tags, fields };
+}
+
+/** The declaration record of an extension node, or null. */
+export function declaredLocksOf(node: Pick<NodeLike, "props"> | undefined): LockDeclaration | null {
+  const raw = node?.props[SYSTEM_IDS.extensionLocksField]?.find((value) => value.t === "str");
+  return raw?.t === "str" ? parseLockDeclaration(raw.v) : null;
+}
+
+/** Encode a declaration record as the canonical JSON text stored on its node. */
+export function encodeLockDeclaration(declaration: LockDeclaration): string {
+  const tags: Record<NodeId, LockTagDeclaration> = {};
+  for (const tagId of Object.keys(declaration.tags ?? {}).toSorted()) {
+    const entry = declaration.tags?.[tagId];
+    if (entry === undefined) continue;
+    const scope = entry.fields ?? [];
+    tags[tagId] = {
+      parts: partsOf(entry.parts),
+      ...(scope.length === 0 ? {} : { fields: [...scope] }),
+      ...(entry.edit === undefined ? {} : { edit: entry.edit }),
+    };
+  }
+  const fields: Record<NodeId, LockFieldDeclaration> = {};
+  for (const fieldId of Object.keys(declaration.fields ?? {}).toSorted()) {
+    const entry = declaration.fields?.[fieldId];
+    if (entry === undefined) continue;
+    fields[fieldId] = entry.edit === undefined ? {} : { edit: entry.edit };
+  }
+  return canonicalJson({
+    ...(Object.keys(tags).length === 0 ? {} : { tags }),
+    ...(Object.keys(fields).length === 0 ? {} : { fields }),
+  });
+}
+
+/** The family a tag/field id names by its namespace prefix, or null. */
+function familyFromLockId(id: NodeId, kind: "tag" | "field"): string | null {
+  const sysPrefix = kind === "tag" ? "sys.tag." : "sys.f.";
+  const rest = id.startsWith(sysPrefix) ? id.slice(sysPrefix.length) : id;
+  const dot = rest.indexOf(".");
+  if (dot <= 0) return rest === id || rest === "" ? null : rest;
+  return rest.slice(0, dot);
+}
+
+interface DeclaredRule {
   readonly holder: NodeId;
-  readonly keeps: readonly LockAspect[];
-  /** Empty means every field when `values` is kept; otherwise only these field ids. */
+  readonly parts: readonly LockPart[];
   readonly fields: readonly NodeId[];
-  /** The holder's action id a surface invokes with `{ id }`, or null. */
   readonly edit: string | null;
+  readonly source: "tag" | "field";
+  readonly target: NodeId;
 }
 
-/** Whether a caller holds the lock held by `holder`. */
-export type HoldsLock = (holder: NodeId) => boolean;
-
-/** A node reader that carries text too, so refusals can label the holder. */
-type LockNodeOf = (id: NodeId) => Pick<NodeLike, "text" | "props"> | undefined;
-
-/** The frozen system id of the lock `name` declared by `family`. */
-export function lockNodeId(family: string, name: string): NodeId {
-  return `sys.lock.${family}.${name}`;
+interface LockPolicy {
+  readonly nodeOf: LockLookup;
+  readonly tagRules: Map<NodeId, DeclaredRule[]>;
+  readonly fieldRules: Map<NodeId, DeclaredRule[]>;
+  readonly fallbackTags: Map<NodeId, DeclaredRule[]>;
+  readonly parsedExtensions: Map<NodeId, LockDeclaration | null>;
 }
 
-/**
- * Whether `holder`'s locks are active: an extension node explicitly switched
- * off (`sys.f.extension.enabled = false`) releases its locks until switched
- * back on. Holders of other kinds are always active.
- */
-function isLockHolderActive(holder: NodeId, nodeOf: NodeOf): boolean {
+function resolvedEdit(holder: NodeId, edit: string | undefined): string | null {
+  if (edit === undefined || edit === "") return null;
+  if (edit.startsWith("ext.")) return edit;
+  const family = extensionNameOf(holder);
+  return family === undefined ? edit : `ext.${family}.${edit}`;
+}
+
+function declarationFor(policy: LockPolicy, extensionId: NodeId): LockDeclaration | null {
+  const held = policy.parsedExtensions.get(extensionId);
+  if (held !== undefined) return held;
+  const parsed = declaredLocksOf(policy.nodeOf(extensionId) ?? undefined);
+  policy.parsedExtensions.set(extensionId, parsed);
+  return parsed;
+}
+
+function addDeclarationRules(
+  policy: LockPolicy,
+  extensionId: NodeId,
+  declaration: LockDeclaration,
+): void {
+  for (const [tagId, entry] of Object.entries(declaration.tags ?? {})) {
+    const list = policy.tagRules.get(tagId) ?? [];
+    list.push({
+      holder: extensionId,
+      parts: entry.parts,
+      fields: entry.fields ?? [],
+      edit: resolvedEdit(extensionId, entry.edit),
+      source: "tag",
+      target: tagId,
+    });
+    policy.tagRules.set(tagId, list);
+  }
+  for (const fieldId of Object.keys(declaration.fields ?? {})) {
+    const entry = declaration.fields?.[fieldId];
+    const list = policy.fieldRules.get(fieldId) ?? [];
+    list.push({
+      holder: extensionId,
+      parts: ["values"],
+      fields: [fieldId],
+      edit: resolvedEdit(extensionId, entry?.edit),
+      source: "field",
+      target: fieldId,
+    });
+    policy.fieldRules.set(fieldId, list);
+  }
+}
+
+function lockPolicyOf(nodeOf: LockLookup): LockPolicy {
+  const policy: LockPolicy = {
+    nodeOf,
+    tagRules: new Map(),
+    fieldRules: new Map(),
+    fallbackTags: new Map(),
+    parsedExtensions: new Map(),
+  };
+  const root = nodeOf(SYSTEM_IDS.extensionsRoot);
+  for (const extensionId of root?.children ?? []) {
+    if (!isExtensionNodeId(extensionId)) continue;
+    const declaration = declarationFor(policy, extensionId);
+    if (declaration !== null) addDeclarationRules(policy, extensionId, declaration);
+  }
+  return policy;
+}
+
+function fallbackTagRules(policy: LockPolicy, tagId: NodeId): readonly DeclaredRule[] {
+  const cached = policy.fallbackTags.get(tagId);
+  if (cached !== undefined) return cached;
+  const family = familyFromLockId(tagId, "tag");
+  const rules: DeclaredRule[] = [];
+  if (family !== null) {
+    const extensionId = extensionNodeId(family);
+    if (!policy.tagRules.has(tagId)) {
+      const declaration = declarationFor(policy, extensionId);
+      const entry = declaration?.tags?.[tagId];
+      if (entry !== undefined) {
+        rules.push({
+          holder: extensionId,
+          parts: entry.parts,
+          fields: entry.fields ?? [],
+          edit: resolvedEdit(extensionId, entry.edit),
+          source: "tag",
+          target: tagId,
+        });
+      }
+    }
+  }
+  policy.fallbackTags.set(tagId, rules);
+  return rules;
+}
+
+function fallbackFieldRules(policy: LockPolicy, fieldId: NodeId): readonly DeclaredRule[] {
+  const family = familyFromLockId(fieldId, "field");
+  if (family === null) return [];
+  const extensionId = extensionNodeId(family);
+  const declaration = declarationFor(policy, extensionId);
+  const entry = declaration?.fields?.[fieldId];
+  if (entry === undefined) return [];
+  return [
+    {
+      holder: extensionId,
+      parts: ["values"],
+      fields: [fieldId],
+      edit: resolvedEdit(extensionId, entry.edit),
+      source: "field",
+      target: fieldId,
+    },
+  ];
+}
+
+function tagDeclaredRules(policy: LockPolicy, tagId: NodeId): readonly DeclaredRule[] {
+  const direct = policy.tagRules.get(tagId) ?? [];
+  const fallback = fallbackTagRules(policy, tagId);
+  return fallback.length === 0 ? direct : [...direct, ...fallback];
+}
+
+function fieldDeclaredRules(policy: LockPolicy, fieldId: NodeId): readonly DeclaredRule[] {
+  const direct = policy.fieldRules.get(fieldId) ?? [];
+  return direct.length === 0 ? fallbackFieldRules(policy, fieldId) : direct;
+}
+
+/** Whether `holder`'s locks are active: an extension switched off releases its locks. */
+function isHolderActive(holder: string, nodeOf: LockLookup): boolean {
   if (!isExtensionNodeId(holder)) return true;
   const props = nodeOf(holder)?.props;
   return props === undefined || firstBool(SYSTEM_IDS.extensionEnabledField)(props) !== false;
 }
 
-/** Read the lock described by node `id`, or null when `id` is absent or names no holder. */
-export function lockOf(id: NodeId, nodeOf: NodeOf): Lock | null {
-  const node = nodeOf(id);
-  if (node === undefined) return null;
-  const holder = firstRef(SYSTEM_IDS.lockHolderField)(node.props);
-  if (holder === undefined) return null;
-  const keeps: LockAspect[] = [];
-  for (const optionId of refValuesOf(node, SYSTEM_IDS.lockKeepsField)) {
-    const aspect = LOCK_ASPECT_BY_OPTION.get(optionId);
-    if (aspect !== undefined && !keeps.includes(aspect)) keeps.push(aspect);
-  }
+function placedRule(entry: PlacedLockEntry): LockRule {
   return {
-    id,
-    holder,
-    keeps,
-    fields: refValuesOf(node, SYSTEM_IDS.lockFieldsField),
-    edit: firstStr(SYSTEM_IDS.lockEditField)(node.props) ?? null,
+    holder: entry.holder,
+    parts: entry.parts,
+    fields: entry.fields,
+    edit: resolvedEdit(entry.holder, entry.edit),
+    source: "placed",
+    target: SYSTEM_IDS.lockField,
   };
 }
 
-/** Deduplicate lock ids and resolve the active ones in order. */
-function resolveActiveLocks(ids: Iterable<NodeId>, nodeOf: NodeOf): Lock[] {
-  const seen = new Set<NodeId>();
-  const locks: Lock[] = [];
-  for (const id of ids) {
-    if (seen.has(id)) continue;
-    seen.add(id);
-    const lock = lockOf(id, nodeOf);
-    if (lock !== null && isLockHolderActive(lock.holder, nodeOf)) locks.push(lock);
+function declaredRule(declared: DeclaredRule): LockRule {
+  return {
+    holder: declared.holder,
+    parts: declared.parts,
+    fields: declared.fields,
+    edit: declared.edit,
+    source: declared.source,
+    target: declared.target,
+  };
+}
+
+function effectiveLocks(
+  node: Pick<NodeLike, "props"> | undefined,
+  nodeOf: LockLookup,
+  chains: TagChains,
+  policy: LockPolicy,
+): LockRule[] {
+  if (node === undefined) return [];
+  const rules: LockRule[] = [];
+  for (const entry of placedLocksOf(node)) {
+    const rule = placedRule(entry);
+    if (isHolderActive(rule.holder, nodeOf)) rules.push(rule);
   }
-  return locks;
+  for (const kind of chains.kindsOf(node)) {
+    for (const declared of tagDeclaredRules(policy, kind)) {
+      if (!isHolderActive(declared.holder, nodeOf)) continue;
+      rules.push(declaredRule(declared));
+    }
+  }
+  for (const field of Object.keys(node.props)) {
+    if (IGNORED_LOCK_FIELDS.has(field) || (node.props[field]?.length ?? 0) === 0) continue;
+    for (const declared of fieldDeclaredRules(policy, field)) {
+      if (!isHolderActive(declared.holder, nodeOf)) continue;
+      rules.push(declaredRule(declared));
+    }
+  }
+  return rules;
 }
 
 /**
- * Every active lock that applies to `node`: its own `sys.f.locks` first, then
- * `sys.f.locks.tagged` from every tag kind it is (`tagChains(nodeOf).kindsOf`).
+ * Every active lock rule that applies to `node` in the graph `nodeOf`: its
+ * placed entries, its tags' declared rules (through extending tags), and
+ * declared field rules for the fields it carries values in.
  */
 export function locksOn(
   node: Pick<NodeLike, "props"> | undefined,
-  nodeOf: NodeOf,
-  chains: ReturnType<typeof tagChains> = tagChains(nodeOf),
-): Lock[] {
-  if (node === undefined) return [];
-  const ids = [...refValuesOf(node, SYSTEM_IDS.locksField)];
-  for (const kind of chains.kindsOf(node)) {
-    ids.push(...refValuesOf(nodeOf(kind), SYSTEM_IDS.locksTaggedField));
-  }
-  return resolveActiveLocks(ids, nodeOf);
-}
-
-/**
- * Every active lock attached to field `fieldId` via `sys.f.locks.values`
- * that keeps values (applies to that field's values on every node).
- */
-export function valueLocksOf(fieldId: NodeId, nodeOf: NodeOf): Lock[] {
-  return resolveActiveLocks(
-    refValuesOf(nodeOf(fieldId), SYSTEM_IDS.locksValuesField),
-    nodeOf,
-  ).filter((lock) => lock.keeps.includes("values"));
-}
-
-/**
- * The first active lock on `node` that keeps `aspect` and is not held by
- * `holds` (defaults to a person, who holds no lock), or null.
- */
-export function nodeLockOf(
-  node: Pick<NodeLike, "props"> | undefined,
-  nodeOf: NodeOf,
-  aspect: LockAspect,
-  holds: HoldsLock = () => false,
-): Lock | null {
-  return (
-    locksOn(node, nodeOf).find((lock) => lock.keeps.includes(aspect) && !holds(lock.holder)) ?? null
-  );
-}
-
-/**
- * The first active lock that keeps `fieldId`'s values on `node` and is not
- * held by `holds`, or null: checks node/tag value locks first, then field-level
- * `sys.f.locks.values` locks.
- */
-export function fieldValueLockOf(
-  node: Pick<NodeLike, "props"> | undefined,
-  fieldId: NodeId,
-  nodeOf: NodeOf,
-  holds: HoldsLock = () => false,
-): Lock | null {
-  if (IGNORED_LOCK_FIELDS.has(fieldId)) return null;
-  const onNode = locksOn(node, nodeOf).find(
-    (lock) =>
-      lock.keeps.includes("values") &&
-      (lock.fields.length === 0 || lock.fields.includes(fieldId)) &&
-      !holds(lock.holder),
-  );
-  if (onNode !== undefined) return onNode;
-  return valueLocksOf(fieldId, nodeOf).find((lock) => !holds(lock.holder)) ?? null;
+  nodeOf: LockLookup,
+  chains: TagChains = tagChains(nodeOf),
+): LockRule[] {
+  return effectiveLocks(node, nodeOf, chains, lockPolicyOf(nodeOf));
 }
 
 /** Human-readable label of a lock's holder, from the graph. */
-export function lockHolderLabel(holder: NodeId, nodeOf: LockNodeOf): string {
+export function lockHolderLabel(holder: string, nodeOf: LockNodeOf): string {
+  if (holder === LOCK_PEOPLE) return LOCK_PEOPLE;
   const text = nodeOf(holder)?.text.trim();
   if (text !== undefined && text !== "") return text;
   return extensionNameOf(holder) ?? holder;
 }
 
+/**
+ * The first active rule on `node` that keeps `part` and is not held by
+ * `holds` (defaults to a person, who holds no lock), or null.
+ */
+export function nodeLockOf(
+  node: Pick<NodeLike, "props"> | undefined,
+  nodeOf: LockLookup,
+  part: LockPart,
+  holds: HoldsLock = () => false,
+): LockRule | null {
+  return (
+    locksOn(node, nodeOf).find((rule) => rule.parts.includes(part) && !holds(rule.holder)) ?? null
+  );
+}
+
+/**
+ * The first active rule that keeps `fieldId`'s values on `node` and is not
+ * held by `holds`: node/tag value rules first, then declared field rules.
+ */
+export function fieldValueLockOf(
+  node: Pick<NodeLike, "props"> | undefined,
+  fieldId: NodeId,
+  nodeOf: LockLookup,
+  holds: HoldsLock = () => false,
+): LockRule | null {
+  if (IGNORED_LOCK_FIELDS.has(fieldId)) return null;
+  const policy = lockPolicyOf(nodeOf);
+  const chains = tagChains(nodeOf);
+  const onNode = effectiveLocks(node, nodeOf, chains, policy).find(
+    (rule) =>
+      rule.source !== "field" &&
+      rule.parts.includes("values") &&
+      (rule.fields.length === 0 || rule.fields.includes(fieldId)) &&
+      !holds(rule.holder),
+  );
+  if (onNode !== undefined) return onNode;
+  return (
+    fieldDeclaredRules(policy, fieldId)
+      .filter((rule) => isHolderActive(rule.holder, nodeOf) && !holds(rule.holder))
+      .map((rule) => declaredRule(rule))[0] ?? null
+  );
+}
+
 function refusalFor(
   id: NodeId,
-  lock: Lock,
+  rule: LockRule,
   part: LockRefusalPart,
   nodeOf: LockNodeOf,
   field?: NodeId,
@@ -249,12 +581,12 @@ function refusalFor(
   return {
     rule: "kept",
     id,
-    lock: lock.id,
-    holder: lock.holder,
-    by: lockHolderLabel(lock.holder, nodeOf),
+    lock: rule.target,
+    holder: rule.holder,
+    by: lockHolderLabel(rule.holder, nodeOf),
     part,
     ...(field === undefined ? {} : { field }),
-    ...(lock.edit === null ? {} : { edit: lock.edit }),
+    ...(rule.edit === null ? {} : { edit: rule.edit }),
   };
 }
 
@@ -265,8 +597,8 @@ function sameProps(
   return JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
 }
 
-/** The set of fields `node` carries: non-empty prop keys ∪ template fields of its tags, minus ignored lock/type fields. */
-function carriedFieldsOf(node: Pick<NodeLike, "props">, nodeOf: NodeOf): Set<NodeId> {
+/** The set of fields `node` carries: non-empty prop keys ∪ template fields of its tags, minus ignored fields. */
+function carriedFieldsOf(node: Pick<NodeLike, "props">, nodeOf: LockLookup): Set<NodeId> {
   const fields = new Set<NodeId>();
   for (const [field, values] of Object.entries(node.props)) {
     if (!IGNORED_LOCK_FIELDS.has(field) && values.length > 0) fields.add(field);
@@ -284,21 +616,21 @@ function changedFieldSet(before: ReadonlySet<NodeId>, next: ReadonlySet<NodeId>)
   return null;
 }
 
-function lockPolicyKey(lock: Lock): string {
-  return `${lock.id}\0${lock.holder}\0${lock.keeps.join(",")}\0${lock.fields.join(",")}`;
+function ruleKey(rule: LockRule): string {
+  return `${rule.holder}\0${rule.source}\0${rule.target}\0${rule.parts.join(",")}\0${rule.fields.join(",")}\0${rule.edit ?? ""}`;
 }
 
-/** Combine two lock lists without exact-policy duplicates, preserving order. */
-function unionLocks(first: readonly Lock[], second: readonly Lock[]): Lock[] {
+/** Combine two lock lists without exact-rule duplicates, preserving order. */
+function unionRules(first: readonly LockRule[], second: readonly LockRule[]): LockRule[] {
   if (second.length === 0) return [...first];
   if (first.length === 0) return [...second];
-  const seen = new Set(first.map(lockPolicyKey));
+  const seen = new Set(first.map(ruleKey));
   const out = [...first];
-  for (const lock of second) {
-    const key = lockPolicyKey(lock);
+  for (const rule of second) {
+    const key = ruleKey(rule);
     if (!seen.has(key)) {
       seen.add(key);
-      out.push(lock);
+      out.push(rule);
     }
   }
   return out;
@@ -306,17 +638,17 @@ function unionLocks(first: readonly Lock[], second: readonly Lock[]): Lock[] {
 
 type FullNodeOf = (id: NodeId) => KbNode | undefined;
 
-/** Both sides of a transaction: the stored graph before it and the prospective graph after it. */
 interface GraphDelta {
   readonly nodeOf: FullNodeOf;
   readonly afterNodeOf: FullNodeOf;
-  readonly beforeChains: ReturnType<typeof tagChains>;
-  readonly afterChains: ReturnType<typeof tagChains>;
-  readonly schemaUnchanged: boolean;
-  readonly beforeLocksCache: Map<NodeId, Lock[]>;
-  readonly afterLocksCache: Map<NodeId, Lock[]>;
-  readonly beforeValueLocksCache: Map<NodeId, Lock[]>;
-  readonly afterValueLocksCache: Map<NodeId, Lock[]>;
+  readonly beforeChains: TagChains;
+  readonly afterChains: TagChains;
+  readonly beforePolicy: LockPolicy;
+  readonly afterPolicy: LockPolicy;
+  readonly policyChanged: boolean;
+  readonly schemaChanged: boolean;
+  readonly beforeLocksCache: Map<NodeId, LockRule[]>;
+  readonly afterLocksCache: Map<NodeId, LockRule[]>;
   readonly stored: StoredGraph | undefined;
   readonly tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] };
   readonly authoredUpserts: ReadonlyMap<NodeId, KbNode> | undefined;
@@ -328,36 +660,87 @@ interface GraphDelta {
 const LOCK_SCHEMA_FIELDS: ReadonlySet<NodeId> = new Set([
   SYSTEM_IDS.extendsField,
   SYSTEM_IDS.fieldsField,
-  SYSTEM_IDS.locksTaggedField,
-  SYSTEM_IDS.locksValuesField,
+  SYSTEM_IDS.extensionLocksField,
   SYSTEM_IDS.extensionEnabledField,
-  SYSTEM_IDS.lockHolderField,
-  SYSTEM_IDS.lockKeepsField,
-  SYSTEM_IDS.lockFieldsField,
-  SYSTEM_IDS.lockEditField,
 ]);
 
 function touchesLockSchema(
   tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] },
   nodeOf: FullNodeOf,
+): { readonly policyChanged: boolean; readonly schemaChanged: boolean } {
+  let policyChanged = false;
+  let schemaChanged = false;
+  for (const next of tx.upserts) {
+    const before = nodeOf(next.id);
+    if (before === undefined) {
+      if (Object.keys(next.props).some((field) => LOCK_SCHEMA_FIELDS.has(field))) {
+        policyChanged = true;
+        if (
+          next.props[SYSTEM_IDS.fieldsField] !== undefined ||
+          next.props[SYSTEM_IDS.extendsField] !== undefined
+        ) {
+          schemaChanged = true;
+        }
+      }
+      continue;
+    }
+    if (before.props === next.props) continue;
+    const changed = changedFields(before, next);
+    if (changed.some((field) => LOCK_SCHEMA_FIELDS.has(field))) {
+      policyChanged = true;
+      if (changed.includes(SYSTEM_IDS.fieldsField) || changed.includes(SYSTEM_IDS.extendsField)) {
+        schemaChanged = true;
+      }
+    }
+  }
+  for (const id of tx.deletes) {
+    const before = nodeOf(id);
+    if (before === undefined) continue;
+    if (typeRefsOf(before).includes(SYSTEM_IDS.tag)) {
+      policyChanged = true;
+      schemaChanged = true;
+    } else if (
+      isExtensionNodeId(id) ||
+      declaredLocksOf(before) !== null ||
+      placedLocksOf(before).length > 0
+    ) {
+      policyChanged = true;
+    }
+  }
+  return { policyChanged, schemaChanged };
+}
+
+function txTouchesLockData(
+  tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] },
+  nodeOf: FullNodeOf,
 ): boolean {
-  if (tx.deletes.length > 0) return true;
   for (const next of tx.upserts) {
     const before = nodeOf(next.id);
     if (before === undefined) {
       if (
-        typeRefsOf(next).includes(SYSTEM_IDS.lockTag) ||
-        Object.keys(next.props).some((f) => LOCK_SCHEMA_FIELDS.has(f))
+        (next.props[SYSTEM_IDS.lockField]?.length ?? 0) > 0 ||
+        (next.props[SYSTEM_IDS.extensionLocksField]?.length ?? 0) > 0
       ) {
         return true;
       }
       continue;
     }
-    if (before.props === next.props) continue;
     if (
-      typeRefsOf(before).includes(SYSTEM_IDS.lockTag) ||
-      typeRefsOf(next).includes(SYSTEM_IDS.lockTag) ||
-      changedFields(before, next).some((f) => LOCK_SCHEMA_FIELDS.has(f))
+      !sameProps(before.props[SYSTEM_IDS.lockField], next.props[SYSTEM_IDS.lockField]) ||
+      !sameProps(
+        before.props[SYSTEM_IDS.extensionLocksField],
+        next.props[SYSTEM_IDS.extensionLocksField],
+      )
+    ) {
+      return true;
+    }
+  }
+  for (const id of tx.deletes) {
+    const before = nodeOf(id);
+    if (
+      before !== undefined &&
+      ((before.props[SYSTEM_IDS.lockField]?.length ?? 0) > 0 ||
+        (before.props[SYSTEM_IDS.extensionLocksField]?.length ?? 0) > 0)
     ) {
       return true;
     }
@@ -375,11 +758,11 @@ function memoizedNodeOf(nodeOf: FullNodeOf): FullNodeOf {
   };
 }
 
-function cachedBeforeLocks(node: KbNode | undefined, delta: GraphDelta): Lock[] {
+function cachedBeforeLocks(node: KbNode | undefined, delta: GraphDelta): LockRule[] {
   if (node === undefined) return [];
   const hit = delta.beforeLocksCache.get(node.id);
   if (hit !== undefined) return hit;
-  const computed = locksOn(node, delta.nodeOf, delta.beforeChains);
+  const computed = effectiveLocks(node, delta.nodeOf, delta.beforeChains, delta.beforePolicy);
   delta.beforeLocksCache.set(node.id, computed);
   return computed;
 }
@@ -388,38 +771,23 @@ function cachedAfterLocks(
   before: KbNode | undefined,
   next: KbNode | undefined,
   delta: GraphDelta,
-): Lock[] {
+): LockRule[] {
   if (next === undefined) return [];
   const hit = delta.afterLocksCache.get(next.id);
   if (hit !== undefined) return hit;
   if (
-    delta.schemaUnchanged &&
+    !delta.policyChanged &&
     before !== undefined &&
-    sameProps(before.props[SYSTEM_IDS.locksField], next.props[SYSTEM_IDS.locksField]) &&
+    sameProps(before.props[SYSTEM_IDS.lockField], next.props[SYSTEM_IDS.lockField]) &&
     sameProps(before.props[SYSTEM_IDS.typeField], next.props[SYSTEM_IDS.typeField])
   ) {
     const reused = cachedBeforeLocks(before, delta);
     delta.afterLocksCache.set(next.id, reused);
     return reused;
   }
-  const computed = locksOn(next, delta.afterNodeOf, delta.afterChains);
+  const computed = effectiveLocks(next, delta.afterNodeOf, delta.afterChains, delta.afterPolicy);
   delta.afterLocksCache.set(next.id, computed);
   return computed;
-}
-
-function cachedValueLocks(field: NodeId, delta: GraphDelta): Lock[] {
-  let before = delta.beforeValueLocksCache.get(field);
-  if (before === undefined) {
-    before = valueLocksOf(field, delta.nodeOf);
-    delta.beforeValueLocksCache.set(field, before);
-  }
-  if (delta.schemaUnchanged) return before;
-  let after = delta.afterValueLocksCache.get(field);
-  if (after === undefined) {
-    after = valueLocksOf(field, delta.afterNodeOf);
-    delta.afterValueLocksCache.set(field, after);
-  }
-  return unionLocks(before, after);
 }
 
 function afterGraphOf(delta: GraphDelta): TxOver | undefined {
@@ -452,8 +820,8 @@ function afterRootIdsOf(after: TxOver, delta: GraphDelta): readonly NodeId[] {
 function isNodeLockedFor(id: NodeId, delta: GraphDelta, holds: HoldsLock): boolean {
   const before = delta.nodeOf(id);
   const next = delta.afterNodeOf(id);
-  return unionLocks(cachedBeforeLocks(before, delta), cachedAfterLocks(before, next, delta)).some(
-    (lock) => lock.keeps.includes("node") && !holds(lock.holder),
+  return unionRules(cachedBeforeLocks(before, delta), cachedAfterLocks(before, next, delta)).some(
+    (rule) => rule.parts.includes("node") && !holds(rule.holder),
   );
 }
 
@@ -498,16 +866,6 @@ function onlyUnlockedSiblingsCrossed(
   );
 }
 
-/**
- * Whether changing `before.order` → `next.order` moves a `node`-locked node
- * against its siblings (DECISIONS.md → Four things a lock can protect).
- * One rule covers both roots and children: compare the node's place among
- * surviving siblings before and after. An order-preserving rank repair keeps
- * that place and is allowed; moving an unlocked sibling past it is allowed
- * even when missing or tied ranks cause `rankTx` to repair the locked node's
- * rank in the same write; moving the locked node itself, or pushing it via a
- * rank tie, is refused.
- */
 function orderMovedAgainstSiblings(
   before: KbNode,
   next: KbNode,
@@ -546,98 +904,6 @@ function orderMovedAgainstSiblings(
   );
 }
 
-/** Active tag locks carried directly by `tagId` or inherited through its `sys.f.extends` ancestors. */
-function tagLocksOf(tagId: NodeId, read: LockNodeOf, chains: ReturnType<typeof tagChains>): Lock[] {
-  return resolveActiveLocks(
-    chains
-      .ancestors(tagId)
-      .flatMap((ancestor) => refValuesOf(read(ancestor), SYSTEM_IDS.locksTaggedField)),
-    read,
-  );
-}
-
-/** Deleting a tag (including an intermediate subtag) or field node carrying active locks detaches them. */
-function carrierDeleteRefusal(
-  before: KbNode,
-  delta: GraphDelta,
-  holds: HoldsLock,
-): LockRefusal | null {
-  const inherited = tagLocksOf(before.id, delta.nodeOf, delta.beforeChains).find(
-    (entry) => !holds(entry.holder),
-  );
-  if (inherited !== undefined) {
-    return refusalFor(before.id, inherited, "lock", delta.nodeOf, SYSTEM_IDS.locksTaggedField);
-  }
-  const valueLock = resolveActiveLocks(
-    refValuesOf(before, SYSTEM_IDS.locksValuesField),
-    delta.nodeOf,
-  ).find((entry) => !holds(entry.holder));
-  return valueLock === undefined
-    ? null
-    : refusalFor(before.id, valueLock, "lock", delta.nodeOf, SYSTEM_IDS.locksValuesField);
-}
-
-/**
- * Editing a tag's inheritance (`sys.f.extends`) or template (`sys.f.fields`)
- * must not drop an inherited active lock or shrink a `fields`-locked tag's
- * effective template (adding a template slot stays allowed: additive schema).
- */
-function tagChangeRefusal(
-  before: KbNode | undefined,
-  next: KbNode,
-  delta: GraphDelta,
-  holds: HoldsLock,
-): LockRefusal | null {
-  if (before === undefined) return null;
-  const beforeTagLocks = tagLocksOf(before.id, delta.nodeOf, delta.beforeChains);
-  const afterTagLocks = tagLocksOf(next.id, delta.afterNodeOf, delta.afterChains);
-  const lost = beforeTagLocks.find(
-    (entry) => !holds(entry.holder) && !afterTagLocks.some((after) => after.id === entry.id),
-  );
-  if (lost !== undefined)
-    return refusalFor(next.id, lost, "lock", delta.nodeOf, SYSTEM_IDS.extendsField);
-
-  const fieldsLock = unionLocks(beforeTagLocks, afterTagLocks).find(
-    (entry) => entry.keeps.includes("fields") && !holds(entry.holder),
-  );
-  if (fieldsLock === undefined) return null;
-  const afterTemplate = new Set(templateFieldsOf([next.id], delta.afterNodeOf));
-  for (const field of templateFieldsOf([before.id], delta.nodeOf)) {
-    if (!IGNORED_LOCK_FIELDS.has(field) && !afterTemplate.has(field)) {
-      return refusalFor(next.id, fieldsLock, "fields", delta.nodeOf, field);
-    }
-  }
-  return null;
-}
-
-/** Check whether any lock id was added to or removed from an attachment field by a non-holder. */
-function attachmentRefusal(
-  before: KbNode | undefined,
-  next: KbNode,
-  delta: GraphDelta,
-  holds: HoldsLock,
-): LockRefusal | null {
-  for (const attachField of LOCK_ATTACHMENT_FIELDS) {
-    const beforeIds = new Set(refValuesOf(before, attachField));
-    const nextIds = new Set(refValuesOf(next, attachField));
-    const touched = [
-      ...[...nextIds].filter((id) => !beforeIds.has(id)),
-      ...[...beforeIds].filter((id) => !nextIds.has(id)),
-    ];
-    for (const lockId of touched) {
-      const lock = lockOf(lockId, delta.nodeOf) ?? lockOf(lockId, delta.afterNodeOf);
-      const active =
-        lock !== null &&
-        (isLockHolderActive(lock.holder, delta.nodeOf) ||
-          isLockHolderActive(lock.holder, delta.afterNodeOf));
-      if (active && !holds(lock.holder)) {
-        return refusalFor(next.id, lock, "lock", delta.nodeOf, attachField);
-      }
-    }
-  }
-  return null;
-}
-
 function isSubsequence(before: readonly NodeId[], next: readonly NodeId[]): boolean {
   let i = 0;
   for (const id of next) {
@@ -654,15 +920,12 @@ function childPlacementRefusal(
   holds: HoldsLock,
 ): LockRefusal | null {
   if (sameIds(beforeChildren, nextChildren)) return null;
-  const lockedChild = (childId: NodeId): Lock | null => {
+  const lockedChild = (childId: NodeId): LockRule | null => {
     const before = delta.nodeOf(childId);
     const next = delta.afterNodeOf(childId);
-    const all = unionLocks(cachedBeforeLocks(before, delta), cachedAfterLocks(before, next, delta));
-    return all.find((lock) => lock.keeps.includes("node") && !holds(lock.holder)) ?? null;
+    const all = unionRules(cachedBeforeLocks(before, delta), cachedAfterLocks(before, next, delta));
+    return all.find((rule) => rule.parts.includes("node") && !holds(rule.holder)) ?? null;
   };
-  // Fast path: when every existing child stays in the same relative order (e.g.
-  // appending a child), only newly added child ids can introduce a placement
-  // violation — never scan untouched siblings.
   if (isSubsequence(beforeChildren, nextChildren)) {
     const beforeSet = new Set(beforeChildren);
     for (const id of nextChildren) {
@@ -686,36 +949,63 @@ function childPlacementRefusal(
   return lock === null ? null : refusalFor(offender, lock, "place", delta.nodeOf);
 }
 
-/** First unheld lock in `locks` or `valueLocksOf(field)` (before or after) that keeps `field`'s values. */
+function coversField(rule: LockRule, field: NodeId): boolean {
+  return rule.fields.length === 0 || rule.fields.includes(field);
+}
+
+function fieldRuleRefusal(
+  id: NodeId,
+  field: NodeId,
+  delta: GraphDelta,
+  holds: HoldsLock,
+): LockRefusal | null {
+  for (const rule of fieldDeclaredRules(delta.beforePolicy, field)) {
+    if (!isHolderActive(rule.holder, delta.nodeOf) || holds(rule.holder)) continue;
+    return refusalFor(id, declaredRule(rule), "value", delta.nodeOf, field);
+  }
+  for (const rule of fieldDeclaredRules(delta.afterPolicy, field)) {
+    if (!isHolderActive(rule.holder, delta.afterNodeOf) || holds(rule.holder)) continue;
+    return refusalFor(id, declaredRule(rule), "value", delta.nodeOf, field);
+  }
+  return null;
+}
+
+/** First unheld lock in `locks` or declared field rules that keeps `field`'s values. */
 function valueRefusalFor(
   id: NodeId,
   field: NodeId,
-  locks: readonly Lock[],
+  locks: readonly LockRule[],
   delta: GraphDelta,
   holds: HoldsLock,
 ): LockRefusal | null {
   if (IGNORED_LOCK_FIELDS.has(field)) return null;
-  const lock =
-    locks.find(
-      (entry) =>
-        entry.keeps.includes("values") &&
-        (entry.fields.length === 0 || entry.fields.includes(field)) &&
-        !holds(entry.holder),
-    ) ?? cachedValueLocks(field, delta).find((entry) => !holds(entry.holder));
-  return lock === undefined ? null : refusalFor(id, lock, "value", delta.nodeOf, field);
+  const lock = locks.find(
+    (entry) =>
+      entry.source !== "field" &&
+      entry.parts.includes("values") &&
+      coversField(entry, field) &&
+      !holds(entry.holder),
+  );
+  if (lock !== undefined) return refusalFor(id, lock, "value", delta.nodeOf, field);
+  return fieldRuleRefusal(id, field, delta, holds);
 }
 
-/** Check lock rules for a brand-new node (`before === undefined`) against the resulting graph. */
 function newNodeRefusal(
   next: KbNode,
-  nextLocks: readonly Lock[],
+  nextLocks: readonly LockRule[],
   delta: GraphDelta,
   holds: HoldsLock,
 ): LockRefusal | null {
-  const nodeLock = nextLocks.find((lock) => lock.keeps.includes("node") && !holds(lock.holder));
+  const nodeLock = nextLocks.find((rule) => rule.parts.includes("node") && !holds(rule.holder));
   if (nodeLock !== undefined) return refusalFor(next.id, nodeLock, "tags", delta.nodeOf);
 
-  const fieldsLock = nextLocks.find((lock) => lock.keeps.includes("fields") && !holds(lock.holder));
+  const childrenLock = nextLocks.find(
+    (rule) => rule.parts.includes("children") && !holds(rule.holder),
+  );
+  if (childrenLock !== undefined && next.children.length > 0)
+    return refusalFor(next.id, childrenLock, "children", delta.nodeOf);
+
+  const fieldsLock = nextLocks.find((rule) => rule.parts.includes("fields") && !holds(rule.holder));
   if (fieldsLock !== undefined) {
     const templated = new Set(templateFieldsOf(typeRefsOf(next), delta.afterNodeOf));
     const extra = changedFieldSet(templated, carriedFieldsOf(next, delta.afterNodeOf));
@@ -730,48 +1020,33 @@ function newNodeRefusal(
   return null;
 }
 
-/** Check `node` aspect changes (text, tags, visible sibling place) on an existing node. */
-function existingNodeAspectRefusal(
-  before: KbNode,
-  next: KbNode,
-  allLocks: readonly Lock[],
-  delta: GraphDelta,
-  holds: HoldsLock,
-): LockRefusal | null {
-  const nodeLock = allLocks.find((lock) => lock.keeps.includes("node") && !holds(lock.holder));
-  if (nodeLock === undefined) return null;
-  if (before.text !== next.text) return refusalFor(next.id, nodeLock, "text", delta.nodeOf);
-  if (!sameProps(before.props[SYSTEM_IDS.typeField], next.props[SYSTEM_IDS.typeField])) {
-    return refusalFor(next.id, nodeLock, "tags", delta.nodeOf);
-  }
-  if (before.order !== next.order && orderMovedAgainstSiblings(before, next, delta, holds)) {
-    return refusalFor(next.id, nodeLock, "place", delta.nodeOf);
-  }
-  return null;
-}
-
-/** Check lock rules for an existing node (`before !== undefined`) across before and after graphs. */
 function existingNodeRefusal(
   before: KbNode,
   next: KbNode,
-  allLocks: readonly Lock[],
+  allLocks: readonly LockRule[],
   delta: GraphDelta,
   holds: HoldsLock,
 ): LockRefusal | null {
-  const nodeRefused = existingNodeAspectRefusal(before, next, allLocks, delta, holds);
-  if (nodeRefused !== null) return nodeRefused;
+  const nodeLock = allLocks.find((rule) => rule.parts.includes("node") && !holds(rule.holder));
+  if (nodeLock !== undefined) {
+    if (before.text !== next.text) return refusalFor(next.id, nodeLock, "text", delta.nodeOf);
+    if (!sameProps(before.props[SYSTEM_IDS.typeField], next.props[SYSTEM_IDS.typeField])) {
+      return refusalFor(next.id, nodeLock, "tags", delta.nodeOf);
+    }
+    if (before.order !== next.order && orderMovedAgainstSiblings(before, next, delta, holds)) {
+      return refusalFor(next.id, nodeLock, "place", delta.nodeOf);
+    }
+  }
 
   const childrenLock = allLocks.find(
-    (lock) => lock.keeps.includes("children") && !holds(lock.holder),
+    (rule) => rule.parts.includes("children") && !holds(rule.holder),
   );
   if (childrenLock !== undefined && !sameIds(before.children, next.children)) {
     return refusalFor(next.id, childrenLock, "children", delta.nodeOf);
   }
 
-  const fieldsLock = allLocks.find((lock) => lock.keeps.includes("fields") && !holds(lock.holder));
+  const fieldsLock = allLocks.find((rule) => rule.parts.includes("fields") && !holds(rule.holder));
   if (fieldsLock !== undefined) {
-    // Additive template slots added to `before`'s existing tags in this same
-    // transaction are allowed schema growth, not an instance field-set edit.
     const beforeCarried = carriedFieldsOf(before, delta.nodeOf);
     for (const field of templateFieldsOf(typeRefsOf(before), delta.afterNodeOf)) {
       if (!IGNORED_LOCK_FIELDS.has(field)) beforeCarried.add(field);
@@ -787,15 +1062,169 @@ function existingNodeRefusal(
   return null;
 }
 
+function tagScopeRules(
+  tagId: NodeId,
+  chains: TagChains,
+  policy: LockPolicy,
+  nodeOf: FullNodeOf,
+  holds: HoldsLock,
+): LockRule[] {
+  const rules: LockRule[] = [];
+  for (const ancestor of chains.ancestors(tagId)) {
+    for (const declared of tagDeclaredRules(policy, ancestor)) {
+      if (!isHolderActive(declared.holder, nodeOf) || holds(declared.holder)) continue;
+      rules.push(declaredRule(declared));
+    }
+  }
+  return rules;
+}
+
+function schemaNodeRefusal(
+  beforeNode: KbNode,
+  afterNode: KbNode,
+  delta: GraphDelta,
+  holds: HoldsLock,
+): LockRefusal | null {
+  const beforeLocks = cachedBeforeLocks(beforeNode, delta);
+  const afterLocks = cachedAfterLocks(beforeNode, afterNode, delta);
+  const fieldsRule = unionRules(beforeLocks, afterLocks).find(
+    (rule) => rule.parts.includes("fields") && !holds(rule.holder),
+  );
+  if (fieldsRule !== undefined) {
+    const beforeCarried = carriedFieldsOf(beforeNode, delta.nodeOf);
+    const afterCarried = carriedFieldsOf(afterNode, delta.afterNodeOf);
+    const lost = [...beforeCarried].find(
+      (field) => !IGNORED_LOCK_FIELDS.has(field) && !afterCarried.has(field),
+    );
+    if (lost !== undefined) {
+      return refusalFor(beforeNode.id, fieldsRule, "fields", delta.nodeOf, lost);
+    }
+  }
+  const lostRule = beforeLocks.find(
+    (rule) => !holds(rule.holder) && !afterLocks.some((after) => ruleKey(after) === ruleKey(rule)),
+  );
+  return lostRule === undefined
+    ? null
+    : refusalFor(beforeNode.id, lostRule, "lock", delta.nodeOf, SYSTEM_IDS.extendsField);
+}
+
+function schemaTagRefusal(tagId: NodeId, delta: GraphDelta, holds: HoldsLock): LockRefusal | null {
+  const beforeTemplate = templateFieldsOf([tagId], delta.nodeOf);
+  const afterTemplate = templateFieldsOf([tagId], delta.afterNodeOf);
+  const beforeRules = tagScopeRules(
+    tagId,
+    delta.beforeChains,
+    delta.beforePolicy,
+    delta.nodeOf,
+    holds,
+  );
+  const afterRules = tagScopeRules(
+    tagId,
+    delta.afterChains,
+    delta.afterPolicy,
+    delta.afterNodeOf,
+    holds,
+  );
+  const lostRule = beforeRules.find(
+    (rule) => !afterRules.some((after) => ruleKey(after) === ruleKey(rule)),
+  );
+  if (lostRule !== undefined) {
+    return refusalFor(tagId, lostRule, "lock", delta.nodeOf, SYSTEM_IDS.extendsField);
+  }
+  const fieldsRule = unionRules(beforeRules, afterRules).find((rule) =>
+    rule.parts.includes("fields"),
+  );
+  if (fieldsRule === undefined) return null;
+  const afterSet = new Set(afterTemplate);
+  const lost = beforeTemplate.find(
+    (field) => !afterSet.has(field) && !IGNORED_LOCK_FIELDS.has(field),
+  );
+  return lost === undefined ? null : refusalFor(tagId, fieldsRule, "fields", delta.nodeOf, lost);
+}
+
+/**
+ * Schema changes are checked on every node they affect: a tag's template or
+ * inheritance can change what nodes of it (or extending tags) carry and are
+ * protected by. Found through the graph's tags, not only the written nodes.
+ */
+function schemaRefusal(delta: GraphDelta, holds: HoldsLock): LockRefusal | null {
+  const stored = delta.stored;
+  if (stored === undefined || !delta.schemaChanged) return null;
+  const written = new Set<NodeId>(delta.tx.deletes);
+  for (const node of delta.tx.upserts) written.add(node.id);
+  const beforeNodes = [...stored.values()].toSorted((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  );
+  for (const beforeNode of beforeNodes) {
+    if (written.has(beforeNode.id)) continue;
+    const afterNode = delta.afterNodeOf(beforeNode.id);
+    if (afterNode === undefined) continue;
+    const refused = schemaNodeRefusal(beforeNode, afterNode, delta, holds);
+    if (refused !== null) return refused;
+  }
+  const tagIds = new Set<NodeId>();
+  for (const node of beforeNodes) {
+    if (typeRefsOf(node).includes(SYSTEM_IDS.tag)) tagIds.add(node.id);
+  }
+  for (const node of delta.tx.upserts) {
+    if (typeRefsOf(node).includes(SYSTEM_IDS.tag)) tagIds.add(node.id);
+  }
+  for (const id of delta.tx.deletes) {
+    if (typeRefsOf(delta.nodeOf(id) ?? { props: {} }).includes(SYSTEM_IDS.tag)) tagIds.add(id);
+  }
+  for (const tagId of [...tagIds].toSorted()) {
+    const refused = schemaTagRefusal(tagId, delta, holds);
+    if (refused !== null) return refused;
+  }
+  return null;
+}
+
+function removalRefusal(
+  removes: readonly NodeId[],
+  delta: GraphDelta,
+  holds: HoldsLock,
+): LockRefusal | null {
+  for (const id of removes) {
+    const before = delta.nodeOf(id);
+    if (before === undefined) continue;
+    const lock = cachedBeforeLocks(before, delta).find(
+      (entry) => entry.parts.length > 0 && !holds(entry.holder),
+    );
+    if (lock !== undefined) return refusalFor(id, lock, "delete", delta.nodeOf);
+    if (typeRefsOf(before).includes(SYSTEM_IDS.tag)) {
+      const declared = tagScopeRules(
+        id,
+        delta.beforeChains,
+        delta.beforePolicy,
+        delta.nodeOf,
+        holds,
+      )[0];
+      if (declared !== undefined) {
+        return refusalFor(id, declared, "lock", delta.nodeOf, SYSTEM_IDS.extensionLocksField);
+      }
+    }
+    const fieldRule = fieldDeclaredRules(delta.beforePolicy, id).find(
+      (rule) => isHolderActive(rule.holder, delta.nodeOf) && !holds(rule.holder),
+    );
+    if (fieldRule !== undefined) {
+      return refusalFor(
+        id,
+        declaredRule(fieldRule),
+        "lock",
+        delta.nodeOf,
+        SYSTEM_IDS.extensionLocksField,
+      );
+    }
+  }
+  return null;
+}
+
 /**
  * Why committing `write` over the graph `nodeOf` reads is refused by a lock
- * that `holds` does not hold, or null when every lock admits it.
- *
- * Evaluates both the graph before the write and the prospective graph after it
- * (including its deletes and upserts), so deleting an intermediate tag,
- * editing a tag template, or changing inheritance cannot drop or evade a lock.
- * Removals are checked first, so a refused removal names the node removed
- * rather than its parent's children list.
+ * that `holds` does not hold, or null when every lock admits it. Evaluates
+ * both the graph before the write and the graph after it, and both policies
+ * when the write changes one; schema changes are checked on every node they
+ * affect.
  */
 export function lockTxRefusal(
   write: JudgedWrite,
@@ -810,21 +1239,25 @@ export function lockTxRefusal(
     deletes: write.deletes ?? removes,
   };
   const readBefore = memoizedNodeOf(nodeOf);
+  if (stored !== undefined && !stored.hasLocks && !txTouchesLockData(tx, readBefore)) return null;
   const deletedIds = new Set(tx.deletes);
   const upsertsById = new Map(upserts.map((node) => [node.id, node] as const));
   const afterNodeOf: FullNodeOf = (id) =>
     deletedIds.has(id) ? undefined : (upsertsById.get(id) ?? readBefore(id));
-  const schemaUnchanged = !touchesLockSchema(tx, readBefore);
+  const { policyChanged, schemaChanged } = touchesLockSchema(tx, readBefore);
+  const beforeChains = tagChains(readBefore);
+  const afterChains = tagChains(afterNodeOf);
   const delta: GraphDelta = {
     nodeOf: readBefore,
     afterNodeOf,
-    beforeChains: tagChains(readBefore),
-    afterChains: tagChains(afterNodeOf),
-    schemaUnchanged,
+    beforeChains,
+    afterChains,
+    beforePolicy: lockPolicyOf(readBefore),
+    afterPolicy: lockPolicyOf(afterNodeOf),
+    policyChanged: policyChanged || schemaChanged,
+    schemaChanged,
     beforeLocksCache: new Map(),
     afterLocksCache: new Map(),
-    beforeValueLocksCache: new Map(),
-    afterValueLocksCache: new Map(),
     stored,
     tx,
     authoredUpserts:
@@ -833,38 +1266,26 @@ export function lockTxRefusal(
         : new Map(authored.upserts.map((node) => [node.id, node] as const)),
   };
 
-  // 1. Removals first: removing a `node`-locked node or an active lock carrier (direct or inherited) is refused.
-  for (const id of removes) {
-    const before = readBefore(id);
-    if (before === undefined) continue;
-    const lock = cachedBeforeLocks(before, delta).find(
-      (entry) => entry.keeps.includes("node") && !holds(entry.holder),
-    );
-    if (lock !== undefined) return refusalFor(id, lock, "delete", readBefore);
-    const carrier = carrierDeleteRefusal(before, delta, holds);
-    if (carrier !== null) return carrier;
-  }
+  const removal = removalRefusal(removes, delta, holds);
+  if (removal !== null) return removal;
 
-  // 2. Upserts: attachment changes, tag inheritance/template changes, aspects, and placement.
   for (const next of upserts) {
     const before = readBefore(next.id);
-    const attached = attachmentRefusal(before, next, delta, holds);
-    if (attached !== null) return attached;
-    if (!schemaUnchanged) {
-      const tagChanged = tagChangeRefusal(before, next, delta, holds);
-      if (tagChanged !== null) return tagChanged;
-    }
-
     const beforeLocks = cachedBeforeLocks(before, delta);
     const nextLocks = cachedAfterLocks(before, next, delta);
     const nodeRefused =
       before === undefined
         ? newNodeRefusal(next, nextLocks, delta, holds)
-        : existingNodeRefusal(before, next, unionLocks(beforeLocks, nextLocks), delta, holds);
+        : existingNodeRefusal(before, next, unionRules(beforeLocks, nextLocks), delta, holds);
     if (nodeRefused !== null) return nodeRefused;
 
     const placed = childPlacementRefusal(before?.children ?? [], next.children, delta, holds);
     if (placed !== null) return placed;
+  }
+
+  if (schemaChanged) {
+    const schema = schemaRefusal(delta, holds);
+    if (schema !== null) return schema;
   }
 
   return null;

@@ -7,7 +7,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Window } from "happy-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { LOCK_KEEPS_OPTION_IDS, SYSTEM_IDS, extensionNodeId } from "@kb/model";
+import { SYSTEM_IDS, extensionNodeId } from "@kb/model";
 import { schemaOfGraph, type SchemaIndex } from "../lib/schema";
 import type { OutlineNode } from "../lib/types";
 import { useFieldWrite } from "../lib/field-write";
@@ -34,18 +34,19 @@ const schema: SchemaIndex = schemaOfGraph(
     [
       node("fam.days", "Days"),
       node(KITTY, "Kitty"),
-      node("sys.lock.kitty.amount", "Kitty: amount", {
-        [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
-        [SYSTEM_IDS.lockHolderField]: [{ t: "ref", v: KITTY }],
-        [SYSTEM_IDS.lockKeepsField]: [{ t: "ref", v: LOCK_KEEPS_OPTION_IDS.values }],
-      }),
       node("f.key", "period", { [SYSTEM_IDS.managedByField]: [{ t: "ref", v: "fam.days" }] }),
       node("f.locked", "amount", {
         [SYSTEM_IDS.managedByField]: [{ t: "ref", v: KITTY }],
-        [SYSTEM_IDS.locksValuesField]: [{ t: "ref", v: "sys.lock.kitty.amount" }],
       }),
       node("f.note", "note"),
-      node("day", "Wed, Nov 11"),
+      node("day", "Wed, Nov 11", {
+        [SYSTEM_IDS.lockField]: [
+          {
+            t: "str",
+            v: JSON.stringify({ holder: KITTY, parts: ["values"], fields: ["f.locked"] }),
+          },
+        ],
+      }),
     ].map((n) => [n.id, n]),
   ),
 );

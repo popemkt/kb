@@ -11,15 +11,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  LOCK_KEEPS_OPTION_IDS,
-  SYSTEM_IDS,
-  extensionNodeId,
-  lockNodeId,
-  present,
-  seededField,
-  type LockAspect,
-} from "@kb/model";
+import { SYSTEM_IDS, extensionNodeId, present, seededField } from "@kb/model";
 import { bundledSeed } from "@kb/bundled";
 import type { WireNode } from "@kb/contracts";
 import { NodeTextHost, rowTextReadOnlyReason, schemaOf, type CommandContext } from "@kb/ui-sdk";
@@ -42,7 +34,6 @@ const TAG_EXPENSE = "sys.tag.kitty.expense";
 const FIELD_AMOUNT = "sys.f.kitty.amount";
 const FIELD_NOTE = "sys.f.kitty.note";
 const FIELD_EXTRA = "f.user.extra";
-const LOCK_EXPENSE = lockNodeId("kitty", "expense");
 
 const wire = (
   id: string,
@@ -51,41 +42,37 @@ const wire = (
   children: string[] = [],
 ): WireNode => ({ id, text, props, children, createdAt: AT, updatedAt: AT });
 
-const lockWire = (
-  id: string,
-  keeps: readonly LockAspect[],
-  opts: { fields?: readonly string[]; edit?: string } = {},
-): WireNode =>
-  wire(id, id, {
-    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
-    [SYSTEM_IDS.lockHolderField]: [{ t: "ref", v: KITTY }],
-    [SYSTEM_IDS.lockKeepsField]: keeps.map((a) => ({ t: "ref", v: LOCK_KEEPS_OPTION_IDS[a] })),
-    ...(opts.fields
-      ? { [SYSTEM_IDS.lockFieldsField]: opts.fields.map((f) => ({ t: "ref", v: f })) }
-      : {}),
-    ...(opts.edit !== undefined
-      ? { [SYSTEM_IDS.lockEditField]: [{ t: "str", v: opts.edit }] }
-      : {}),
+const kittyWithLocks = (): WireNode =>
+  wire(KITTY, "Kitty", {
+    [SYSTEM_IDS.extensionLocksField]: [
+      {
+        t: "str",
+        v: JSON.stringify({
+          tags: {
+            [TAG_EXPENSE]: {
+              parts: ["node", "fields", "values"],
+              fields: [FIELD_AMOUNT],
+              edit: "edit",
+            },
+          },
+        }),
+      },
+    ],
   });
 
 function hydrateLocks(extra: WireNode[] = []): void {
   const seeded = bundledSeed(AT).map((n) => ({ ...n }));
   const nodes: WireNode[] = [
-    wire(KITTY, "Kitty"),
+    kittyWithLocks(),
     seededField(FIELD_AMOUNT, "amount", "number", AT, { one: true }),
     seededField(FIELD_NOTE, "note", "text", AT, { one: true }),
     seededField(FIELD_EXTRA, "extra", "text", AT),
-    lockWire(LOCK_EXPENSE, ["node", "fields", "values"], {
-      fields: [FIELD_AMOUNT],
-      edit: "ext.kitty.edit",
-    }),
     wire(TAG_EXPENSE, "expense", {
       [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
       [SYSTEM_IDS.fieldsField]: [
         { t: "ref", v: FIELD_AMOUNT },
         { t: "ref", v: FIELD_NOTE },
       ],
-      [SYSTEM_IDS.locksTaggedField]: [{ t: "ref", v: LOCK_EXPENSE }],
     }),
     wire(
       "n.exp",

@@ -95,6 +95,20 @@ export const coreExtension = defineExtension({
     { from: SYSTEM_IDS.cmdExtensions, to: SYSTEM_IDS.cmdExtensions, text: "Extensions" },
     // ⌘K's "Add tag" makes a new tag; the node menu's adds one to a node.
     { from: SYSTEM_IDS.cmdAddTag, to: SYSTEM_IDS.cmdAddTag, text: "Add tag" },
+    // #311's lock model: its tag, fields, options and attachment fields go
+    // away; conversion runs before these retirements on the same open.
+    { from: SYSTEM_IDS.lockTag },
+    { from: SYSTEM_IDS.lockHolderField },
+    { from: SYSTEM_IDS.lockKeepsField },
+    { from: SYSTEM_IDS.lockKeepsNode },
+    { from: SYSTEM_IDS.lockKeepsChildren },
+    { from: SYSTEM_IDS.lockKeepsFields },
+    { from: SYSTEM_IDS.lockKeepsValues },
+    { from: SYSTEM_IDS.lockFieldsField },
+    { from: SYSTEM_IDS.lockEditField },
+    { from: SYSTEM_IDS.locksField },
+    { from: SYSTEM_IDS.locksTaggedField },
+    { from: SYSTEM_IDS.locksValuesField },
   ],
   context: CORE_CONTEXT_REFERENCES,
   // What core migrates of a person's data: line breaks an earlier editor

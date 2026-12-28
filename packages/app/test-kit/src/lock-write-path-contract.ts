@@ -322,7 +322,7 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
         const { code, deviceId } = PairCodeSchema.parse(
           issued.status === "succeeded" ? issued.output : null,
         );
-        yield* placeLockInStore(ctx, deviceId, lockEntry(PEOPLE, ["node"]));
+        yield* placeLockInStore(ctx, deviceId, lockEntry(PEOPLE, ["node", "fields", "values"]));
         yield* placeLockInStore(ctx, "sys.capture.devices", lockEntry(PEOPLE, ["children"]));
         const beforeDevice = yield* snapshotOf(ctx);
         for (const [req, id] of [

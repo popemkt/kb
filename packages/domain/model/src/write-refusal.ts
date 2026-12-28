@@ -37,6 +37,7 @@
  * ({@link writeRefusalOf}).
  */
 import { Schema } from "effect";
+import { SYSTEM_IDS } from "./model.ts";
 
 const LOCK_REFUSAL_PARTS = [
   "text",
@@ -92,6 +93,11 @@ export function writeRefusalMessage(refusal: WriteRefusal): string {
   const { id } = refusal;
   switch (refusal.rule) {
     case "kept":
+      if (refusal.part === "lock" && refusal.field === SYSTEM_IDS.extensionLocksField)
+        return `${id}: the lock declaration comes from the extension's manifest; only the host writes it`;
+      if (refusal.part === "lock")
+        return `${id}: kept by ${refusal.by} — change lock state with node.lock or node.unlock`;
+      if (refusal.by === "people") return `${id}: kept by people — unlock it first`;
       return `${id}: kept by ${refusal.by} — change it in ${refusal.by}`;
     case "virtual":
       return `${id} is read from its source file, not the store; change it there`;

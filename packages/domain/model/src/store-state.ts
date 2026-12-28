@@ -1,6 +1,6 @@
 import { keepsForest, rootsReachAll } from "./forest.ts";
 import { sameIds } from "./kept-order.ts";
-import type { KbNode, NodeId } from "./model.ts";
+import { SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
 import { typeRefsOf } from "./node-like.ts";
 import { compareRootOrder, isWellRanked, type Slots } from "./order.ts";
 import { own } from "./own.ts";
@@ -41,6 +41,8 @@ interface Places {
  */
 export class StoreState {
   readonly #nodes = new Map<NodeId, KbNode>();
+  /** How many nodes carry placed locks or a lock declaration: the one cheap look. */
+  #locks = 0;
   #places: Places | null = null;
   /** For each type asked about by name, the ids of its nodes by their text. */
   readonly #named = new Map<NodeId, Map<string, Set<NodeId>>>();
@@ -50,7 +52,10 @@ export class StoreState {
 
   static of(nodes: Iterable<KbNode>): StoreState {
     const state = new StoreState();
-    for (const node of nodes) state.#nodes.set(node.id, node);
+    for (const node of nodes) {
+      state.#nodes.set(node.id, node);
+      if (carriesLocks(node)) state.#locks += 1;
+    }
     return state;
   }
 
@@ -61,6 +66,11 @@ export class StoreState {
 
   get size(): number {
     return this.#nodes.size;
+  }
+
+  /** Whether any node in the store carries a lock entry or declaration. */
+  get hasLocks(): boolean {
+    return this.#locks > 0;
   }
 
   get(id: NodeId): KbNode | undefined {
@@ -239,6 +249,8 @@ export class StoreState {
 
   #put(node: KbNode): void {
     const old = this.#nodes.get(node.id);
+    if (old !== undefined && carriesLocks(old)) this.#locks -= 1;
+    if (carriesLocks(node)) this.#locks += 1;
     this.#nodes.set(node.id, node);
     this.#refile(old, node);
     const places = this.#places;
@@ -268,6 +280,7 @@ export class StoreState {
   #delete(id: NodeId): void {
     const old = this.#nodes.get(id);
     if (old === undefined) return;
+    if (carriesLocks(old)) this.#locks -= 1;
     this.#nodes.delete(id);
     this.#refile(old, undefined);
     const places = this.#places;
@@ -291,6 +304,14 @@ export class StoreState {
 /** Whether `node` has `field` among its props. */
 function holds(node: KbNode | undefined, field: NodeId): node is KbNode {
   return own(node?.props, field) !== undefined;
+}
+
+/** Whether `node` holds a placed lock entry or a lock declaration. */
+function carriesLocks(node: KbNode): boolean {
+  return (
+    (node.props[SYSTEM_IDS.lockField]?.length ?? 0) > 0 ||
+    (node.props[SYSTEM_IDS.extensionLocksField]?.length ?? 0) > 0
+  );
 }
 
 /** File `node` in `named` under its text. */

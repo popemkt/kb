@@ -20,6 +20,7 @@ import {
   TemplatePoint,
   ViewKeyPoint,
   declarationPlugin,
+  guardAction,
   actionToManifestEntry,
   extensionPagePath,
   extensionRow,
@@ -52,6 +53,7 @@ import {
   reactionsFrom,
   invokeReceiptWith,
   invokeWith,
+  lockApprovalGuards,
   type RegisteredAction,
 } from "@kb/operations";
 
@@ -190,6 +192,12 @@ const corePlugin = bundledPlugin(
                 aliases: action.aliases,
                 value: { ...action.def, effect: action.effect, handler: action.handler },
               }),
+            { discard: true },
+          ),
+          Effect.forEach(
+            lockApprovalGuards,
+            (guard) =>
+              guardAction(ctx, guard.match, { before: guard.before }, `${guard.match}-approval`),
             { discard: true },
           ),
           ctx.plugin(declarationPlugin(coreExtension)),

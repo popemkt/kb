@@ -10,7 +10,7 @@
  * "nothing", an absent one says nothing at all.
  */
 import { z } from "zod";
-import { parseSecretRef, secretRefLabel } from "@kb/model";
+import { LOCK_PARTS, parseSecretRef, secretRefLabel } from "@kb/model";
 import { KERNEL_HOSTS } from "@kb/plugin";
 import { PointNameSchema, RoleNameSchema } from "./point-names.ts";
 import { TxMatchSchema, describeTxMatch } from "./tx-match.ts";
@@ -88,6 +88,47 @@ const PointUseSchema = z.strictObject({
 });
 export type PointUse = z.infer<typeof PointUseSchema>;
 
+const LockPartsSchema = z
+  .array(z.enum(LOCK_PARTS))
+  .min(1)
+  .refine((parts) => new Set(parts).size === parts.length, {
+    message: "a lock part may not be named twice",
+  });
+
+const LockTagDeclarationSchema = z
+  .strictObject({
+    /** Which parts of a node of this tag are kept. */
+    parts: LockPartsSchema,
+    /** Which fields' values `values` keeps; absent keeps every field's values. */
+    fields: z.array(Words).optional(),
+    /** Local action id in this extension, invoked with `{ id }` on edit gestures. */
+    edit: Words.optional(),
+  })
+  .refine(
+    (entry) =>
+      entry.fields === undefined || entry.fields.length === 0 || entry.parts.includes("values"),
+    { message: "fields scope the values part; add values to parts" },
+  )
+  .refine((entry) => entry.edit === undefined || !entry.edit.startsWith("ext."), {
+    message: "edit must be a local action id, not an ext.* id",
+  });
+
+const LockFieldDeclarationSchema = z
+  .strictObject({
+    /** Local action id in this extension, invoked with `{ id }` on edit gestures. */
+    edit: Words.optional(),
+  })
+  .refine((entry) => entry.edit === undefined || !entry.edit.startsWith("ext."), {
+    message: "edit must be a local action id, not an ext.* id",
+  });
+
+const LockDeclarationSchema = z.strictObject({
+  /** This extension's own tags and which parts of their nodes are kept. */
+  tags: z.record(z.string(), LockTagDeclarationSchema).optional(),
+  /** This extension's own fields, whose value is kept on every node. */
+  fields: z.record(z.string(), LockFieldDeclarationSchema).optional(),
+});
+
 const PointUsesSchema = z
   .array(PointUseSchema)
   .refine(
@@ -111,6 +152,13 @@ export const ExtensionManifestSchema = z.strictObject({
   uses: PointUsesSchema.optional(),
   /** Local transaction matches; requires the registry after-commit capability. */
   reacts: z.array(TxMatchSchema).optional(),
+  /**
+   * What this extension protects (DESIGN.md → Data model → Locks): its own
+   * tags (parts, and optionally which field values) and its own fields (their
+   * value on every node). Ids must be in its namespace. Readable before its
+   * code is trusted; the host writes it as one record on the extension node.
+   */
+  locks: LockDeclarationSchema.optional(),
 });
 export type ExtensionManifest = z.infer<typeof ExtensionManifestSchema>;
 
