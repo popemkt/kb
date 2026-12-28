@@ -330,6 +330,7 @@ export {
 } from "./lib/frame-view";
 export {
   applyViewFilters,
+  type FieldValuesOf,
   fieldValuesOf,
   flattenBoardOrder,
   groupChildrenForBoard,

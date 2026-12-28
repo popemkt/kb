@@ -5,7 +5,7 @@
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { bundledSeed } from "@kb/bundled";
 import { collectionsUiPlugin } from "@kb/collections-ui";
 import type { WireNode } from "@kb/contracts";
@@ -130,6 +130,19 @@ describe("Trash on the page", () => {
     expect(cells[3]).toContain("Talk to Beds");
     // What is in it was put there.
     expect(container.querySelector("[data-add-row]")).toBeNull();
+  });
+
+  it("looks for who refers to the rows it draws, once, and not to one it does not", async () => {
+    await mutations.addChildNode("n.garden", "Late", "n.late");
+    await mutations.deleteNode("n.late");
+    await mutations.setFrameSetting(SYSTEM_IDS.trash, "pagesize", 2);
+    const look = vi.spyOn(present(useGraphStore.getState().index, "the index"), "referrersOf");
+    await draw(TRASH, () => row("n.late") !== null);
+    const drawn = [...container.querySelectorAll("tr[data-node-id]")].map((each) =>
+      each.getAttribute("data-node-id"),
+    );
+    expect(drawn).toEqual(["n.late", "n.beds"]);
+    expect(look.mock.calls.map(([ids]) => [...ids])).toEqual([["n.late", "n.beds", "n.south"]]);
   });
 
   it("offers its own columns where columns are chosen, and gives them back", async () => {

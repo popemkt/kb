@@ -43,7 +43,7 @@ function snapshots(first: KbNode[]) {
     queries: () => null,
     isVirtual: () => false,
     ownerOf: () => null,
-    referrersInto: () => [],
+    referrersInto: () => new Map(),
   };
   const move = (next: KbNode[]) =>
     act(() => {
@@ -121,7 +121,7 @@ describe("a graph view's query reads (component)", () => {
       queries: () => queries,
       isVirtual: () => false,
       ownerOf: () => null,
-      referrersInto: () => [],
+      referrersInto: () => new Map(),
     };
     function Ids() {
       const graph = useGraphReadThrough(source);
@@ -204,6 +204,31 @@ describe("a graph view's query reads (component)", () => {
     expect(container.textContent).toBe("c");
     move([node("b"), node("c")]);
     expect(container.textContent).toBe("undefined");
+  });
+
+  it("asks who refers to the nodes it read all at once, and depends on those answers", () => {
+    const { source, move } = snapshots([node("a")]);
+    let by: Record<string, string[]> = { a: ["x"], b: [] };
+    const referrersInto = vi.fn(() => new Map(Object.entries(by)));
+    const asking: GraphSource = { ...source, referrersInto };
+    const rendered = vi.fn();
+    function Referred() {
+      rendered();
+      const { referrersInto: into } = useGraphReadThrough(asking);
+      const said = ["a", "b"].map((id) => into([id]).get(id)?.join("+"));
+      return createElement("p", null, said.join(","));
+    }
+    act(() => root.render(createElement(Referred)));
+    expect(container.textContent).toBe("x,");
+    rendered.mockClear();
+    referrersInto.mockClear();
+    by = { a: ["x"], b: [], c: ["y"] };
+    move([node("a"), node("c")]);
+    expect(rendered).not.toHaveBeenCalled();
+    expect(referrersInto.mock.calls).toEqual([[["a", "b"]]]);
+    by = { a: ["x", "z"], b: [] };
+    move([node("a")]);
+    expect(container.textContent).toBe("x+z,");
   });
 
   it("depends on whether one row is in Trash, and on no other's", () => {

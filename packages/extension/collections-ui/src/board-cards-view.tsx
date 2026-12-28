@@ -9,11 +9,11 @@ import {
   cn,
   type FieldContext,
   type FieldEditorProps,
+  type FieldValuesOf,
   fieldValuesOf,
   frameRows,
   groupWhere,
   type FrameSubject,
-  type GraphRead,
   isProjectedRow,
   isReferenceRow,
   type NodeMap,
@@ -108,6 +108,15 @@ export function BoardCardsView({
     [view.params, sorted, schema, debugColumns],
   );
 
+  const valuesOf = useMemo(() => {
+    const drawn = columns.flatMap((column) => (column.collapsed ? [] : column.nodes));
+    return fieldValuesOf(
+      drawn.map((row) => shownNode(row, schema)),
+      displayCols,
+      graph,
+    );
+  }, [columns, displayCols, schema, graph]);
+
   const [dragNodeId, setDragNodeId] = useState<string | null>(null);
   const handleCardDragStart = useCallback((id: string) => {
     setDragNodeId(id);
@@ -188,7 +197,7 @@ export function BoardCardsView({
               instanceKey={instanceKeyFor(child.id)}
               displayCols={displayCols}
               context={context}
-              graph={graph}
+              valuesOf={valuesOf}
               RowText={RowText}
               bulletPress={bulletPress}
               Field={Field}
@@ -236,7 +245,7 @@ export function BoardCardsView({
                       instanceKey={instanceKeyFor(child.id)}
                       displayCols={displayCols}
                       context={context}
-                      graph={graph}
+                      valuesOf={valuesOf}
                       RowText={RowText}
                       bulletPress={bulletPress}
                       Field={Field}
@@ -430,7 +439,7 @@ const ViewCard = memo(function ViewCard({
   instanceKey,
   displayCols,
   context,
-  graph,
+  valuesOf,
   RowText,
   bulletPress,
   Field,
@@ -443,8 +452,7 @@ const ViewCard = memo(function ViewCard({
   displayCols: Array<{ fieldId: string; label: string }>;
   /** What the card's field values resolve against (`fieldContextOf`). */
   context: FieldContext;
-  /** What a field read off the graph is read from (`fieldValuesOf`). */
-  graph: GraphRead;
+  valuesOf: FieldValuesOf;
   RowText: FrameSubject["RowText"];
   bulletPress: FrameSubject["bulletPress"];
   Field: ComponentType<FieldEditorProps>;
@@ -523,7 +531,7 @@ const ViewCard = memo(function ViewCard({
               nodeId={shown.id}
               fieldId={col.fieldId}
               label={col.label}
-              values={fieldValuesOf(shown, col.fieldId, graph)}
+              values={valuesOf(shown, col.fieldId)}
               context={context}
             />
           ))}

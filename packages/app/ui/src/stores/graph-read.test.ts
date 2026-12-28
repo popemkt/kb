@@ -1,7 +1,7 @@
 /**
- * Who refers to a node, as the page's rows ask it (`pageGraph.referrersInto`):
- * right in each state of the graph, and without a look at the whole graph for
- * each row (`NodeIndex.referrersOf`), since a view asks for every row it draws.
+ * Who refers to each of some nodes, as a view asks it of the page
+ * (`pageGraph.referrersInto`): right in each state of the graph, with one walk
+ * of it (`NodeIndex.referrersOf`) for all that are asked about together.
  */
 import { beforeEach, expect, it, vi } from "vitest";
 import type { WireNode } from "@kb/contracts";
@@ -39,18 +39,21 @@ beforeEach(() => {
 
 const looks = () => vi.spyOn(present(useGraphStore.getState().index, "the index"), "referrersOf");
 
-it("looks once for the rows of a list, and once more for those of every other", () => {
-  const { referrersInto } = pageGraph;
+it("looks once for those asked about together, for no others, and not again", () => {
   const look = looks();
-  // What is under a row counts for it, and refers to nothing from outside.
-  expect([referrersInto("n.a"), referrersInto("n.b")]).toEqual([["n.b", "n.top"], ["n.c"]]);
+  const into = pageGraph.referrersInto(["n.a", "n.b"]);
+  // What is under a node counts for it, and refers to nothing from outside.
+  expect([into.get("n.a"), into.get("n.b")]).toEqual([["n.b", "n.top"], ["n.c"]]);
+  expect(look.mock.calls.map(([ids]) => [...ids])).toEqual([["n.a", "n.b", "n.a1"]]);
+  expect(pageGraph.referrersInto(["n.b"]).get("n.b")).toEqual(["n.c"]);
   expect(look).toHaveBeenCalledTimes(1);
-  expect([referrersInto("n.c"), referrersInto("n.top"), referrersInto("n.other")]).toEqual([
+  const others = pageGraph.referrersInto(["n.b", "n.c", "n.top"]);
+  expect([others.get("n.b"), others.get("n.c"), others.get("n.top")]).toEqual([
+    ["n.c"],
     ["n.top"],
     [],
-    ["n.top"],
   ]);
-  expect(look).toHaveBeenCalledTimes(2);
+  expect(look.mock.calls.slice(1).map(([ids]) => [...ids])).toEqual([["n.c", "n.top"]]);
 });
 
 it("does not count a pin, which goes with its node, but one that says something", () => {
@@ -66,12 +69,12 @@ it("does not count a pin, which goes with its node, but one that says something"
     pins.map(({ id }) => id),
   );
   refreshFromWire([...wireNodes, list, ...pins], 2);
-  expect(pageGraph.referrersInto("n.a")).toEqual(["n.b", "n.said", "n.top"]);
+  expect(pageGraph.referrersInto(["n.a"]).get("n.a")).toEqual(["n.b", "n.said", "n.top"]);
 });
 
 it("looks again once the graph has moved", async () => {
-  expect(pageGraph.referrersInto("n.b")).toEqual(["n.c"]);
+  expect(pageGraph.referrersInto(["n.b"]).get("n.b")).toEqual(["n.c"]);
   await invokeLocal({ id: "node.update", input: { id: "n.top", text: "[[n.b]] now" } });
-  expect(pageGraph.referrersInto("n.b")).toEqual(["n.c", "n.top"]);
-  expect(pageGraph.referrersInto("n.a")).toEqual(["n.b"]);
+  const into = pageGraph.referrersInto(["n.b", "n.a"]);
+  expect([into.get("n.b"), into.get("n.a")]).toEqual([["n.c", "n.top"], ["n.b"]]);
 });

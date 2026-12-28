@@ -72,23 +72,75 @@ export interface TableColumnSpec {
 type GraphValues = Pick<GraphRead, "referrersInto">;
 
 /**
- * The fields no node holds a value of, each read off the graph: who refers to
- * a node or to one under it. The answer is the graph's and not the row's, so a
- * view shows it and counts it, and does not order rows by it.
+ * Where the values of a field no node holds are read from: the node itself,
+ * or the graph it is in, which is asked for all the nodes a view draws at once.
  */
-const READ_OFF_GRAPH: Readonly<Record<string, (id: string, reads: GraphValues) => PropValue[]>> = {
-  [SYSTEM_IDS.nodeReferrersField]: (id, { referrersInto }) =>
-    referrersInto(id).map((v) => ({ t: "ref", v })),
+type UnheldField =
+  | { readonly ofNode: (node: OutlineNode) => PropValue[] }
+  | {
+      readonly ofGraph: (
+        ids: readonly string[],
+        reads: GraphValues,
+      ) => ReadonlyMap<string, PropValue[]>;
+    };
+
+/**
+ * The fields no node holds a value of. A node's text is one, read off the
+ * node, so it shows, orders and counts as any other value does, and is never
+ * missing. Who refers to a node or to one under it is another; that answer is
+ * the graph's and not the row's, so a view shows it and counts it, and does
+ * not order rows by it.
+ */
+const UNHELD_FIELDS: Readonly<Record<string, UnheldField>> = {
+  [SYSTEM_IDS.nodeTextField]: { ofNode: (node) => [{ t: "str", v: node.text }] },
+  [SYSTEM_IDS.nodeReferrersField]: {
+    ofGraph: (ids, { referrersInto }) => {
+      const into = referrersInto(ids);
+      return new Map(ids.map((id) => [id, (into.get(id) ?? []).map((v) => ({ t: "ref", v }))]));
+    },
+  },
+};
+
+/** How `fieldId`'s values are read off the graph, or undefined for a field that is read off its node. */
+const graphReadOf = (fieldId: string) => {
+  const unheld = UNHELD_FIELDS[fieldId];
+  return unheld !== undefined && "ofGraph" in unheld ? unheld.ofGraph : undefined;
 };
 
 /** Whether `fieldId`'s values are read off the graph, no node holding one. */
 export function isReadOffGraph(fieldId: string): boolean {
-  return Object.hasOwn(READ_OFF_GRAPH, fieldId);
+  return graphReadOf(fieldId) !== undefined;
 }
 
-/** What `node` shows in `fieldId`: the values it holds, or those read off the graph for it. */
-export function fieldValuesOf(node: OutlineNode, fieldId: string, reads: GraphValues): PropValue[] {
-  return READ_OFF_GRAPH[fieldId]?.(node.id, reads) ?? node.props[fieldId] ?? [];
+/** What `node` shows in `fieldId` where the graph is not asked: its own values, or those read off it. */
+function ownValuesOf(node: OutlineNode, fieldId: string): PropValue[] {
+  const unheld = UNHELD_FIELDS[fieldId];
+  return unheld !== undefined && "ofNode" in unheld
+    ? unheld.ofNode(node)
+    : (node.props[fieldId] ?? []);
+}
+
+/** What a node a view draws shows in one of its fields ({@link fieldValuesOf}). */
+export type FieldValuesOf = (node: OutlineNode, fieldId: string) => PropValue[];
+
+/**
+ * What each of `nodes` shows in the fields of `columns`: its own values, or
+ * those read off the graph for it. A view makes it of the rows it draws, and
+ * hands it to each: the graph is asked once, about those rows and no other,
+ * and only when a column needs it.
+ */
+export function fieldValuesOf(
+  nodes: readonly OutlineNode[],
+  columns: readonly TableColumnSpec[],
+  reads: GraphValues,
+): FieldValuesOf {
+  const ids = nodes.map(({ id }) => id);
+  const read = new Map<string, ReadonlyMap<string, PropValue[]>>();
+  for (const { fieldId } of columns) {
+    const values = graphReadOf(fieldId)?.(ids, reads);
+    if (values !== undefined) read.set(fieldId, values);
+  }
+  return (node, fieldId) => read.get(fieldId)?.get(node.id) ?? ownValuesOf(node, fieldId);
 }
 
 /** A field id paired with the label a column header shows. */
@@ -170,25 +222,6 @@ export function resolveTableColumns(
   );
 }
 
-/**
- * Reading one sort key off a row.
- *
- * The node's text is a field (`sys.f.node.text`) whose value is read off the
- * node rather than its props — not a branch in the comparator: once it
- * resolves to a `PropValue` like any other key, one ordering rule serves both,
- * and "the name is never missing" stops being a special case.
- */
-const PSEUDO_FIELDS: Readonly<Record<string, (node: OutlineNode) => PropValue>> = {
-  [SYSTEM_IDS.nodeTextField]: (node) => ({ t: "str", v: node.text }),
-};
-
-function sortValueOf(node: OutlineNode, fieldId: string): PropValue | undefined {
-  const pseudo = PSEUDO_FIELDS[fieldId];
-  if (pseudo) return pseudo(node);
-  // Display and drag both take the first value; so does ordering.
-  return node.props[fieldId]?.[0];
-}
-
 function byLowerString(a: string, b: string): number {
   const x = a.toLowerCase();
   const y = b.toLowerCase();
@@ -240,9 +273,9 @@ function compareValues(
 
 type RowComparator = (a: OutlineNode, b: OutlineNode) => number;
 
-/** One sort key, in one direction. */
+/** One sort key, in one direction: by a row's first value, the one its display and a drag take. */
 function compareByField(spec: SortSpec, schema: SchemaIndex): RowComparator {
-  const valueOf = (row: OutlineNode) => sortValueOf(shownNode(row, schema), spec.fieldId);
+  const valueOf = (row: OutlineNode) => ownValuesOf(shownNode(row, schema), spec.fieldId)[0];
   return (a, b) => {
     const cmp = compareValues(valueOf(a), valueOf(b), schema);
     return spec.dir === "asc" ? cmp : -cmp;

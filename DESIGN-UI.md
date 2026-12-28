@@ -1951,7 +1951,9 @@ any, take that depth's columns.
   (`sys.f.node.referrers`, DESIGN.md → Data model) holds no values: a table's
   cell or a card draws who refers to the row or to one under it, the first
   three and the count of the rest ("+12"), and none of them is edited there.
-  What it says is not the row's own, so its head sorts nothing.
+  What it says is not the row's own, so its head sorts nothing. The index walks
+  the whole graph to answer, once for any number of rows, so a view asks for the
+  rows it draws, all of them together, and for no other (`fieldValuesOf`).
 - **A calendar's chip has no columns.** Its inked edge is its mark, so its
   line sets both widths to nothing and its words have the chip's whole width.
 
