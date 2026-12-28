@@ -9,6 +9,7 @@ import {
   present,
   SYSTEM_IDS,
   tagChains,
+  trashedIn,
   type TagChains,
   type NodeLike,
 } from "@kb/model";
@@ -395,7 +396,11 @@ function lowerKeyComponents(
   return { components, prepared };
 }
 
-/** Read one row per action, then lower its alternate keys through ordinary atomic admission. */
+/**
+ * Read one row per action, then lower its alternate keys through ordinary
+ * atomic admission. A row in Trash is no shortcut: it holds no key, and one it
+ * replaced has its key back.
+ */
 export function storedKeybindings(
   nodes: readonly NodeLike[],
   registrations: KeyboardRegistrations,
@@ -417,10 +422,11 @@ export function storedKeybindings(
     ),
   );
   const defaults = new Map(registrations.bindings.map((binding) => [binding.id, binding]));
+  const trashed = trashedIn(nodesById);
   const enabled = new Map<string, NodeLike>();
   const refused: RefusedBinding[] = [];
   for (const row of saying) {
-    if (!kinds.isA(row, SHORTCUT_IDS.tag)) continue;
+    if (trashed.has(row.id) || !kinds.isA(row, SHORTCUT_IDS.tag)) continue;
     try {
       if (readEnabled(row.props[SHORTCUT_IDS.enabled] ?? [])[0]?.v === true)
         enabled.set(row.id, row);

@@ -997,7 +997,9 @@ separate from reading definitions.
 
 Stored shortcuts use the existing admission and normal command/action runners.
 A binding on a free chord needs no replacement confirmation; reserved typing,
-Escape and palette keys remain protected by that admission. Taking a shipped
+Escape and palette keys remain protected by that admission. A shortcut in Trash
+is none: it holds no key, one it replaced has its own back, and restoring it
+takes the key again. Taking a shipped
 or another family's held binding requires one explicit confirmation from the
 person in the UI, whoever wrote the shortcut node. Until then the override is
 pending and inactive, including untouched and ambiguous legacy rows.
