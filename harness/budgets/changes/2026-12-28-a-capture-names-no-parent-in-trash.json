@@ -1,0 +1,9 @@
+{
+  "reason": "A capture whose named parent is in Trash is refused by its name, with how it is there, and one given Trash itself is refused as what it is. capture.submit is one of the actions every command registers. How an answer says a node is in Trash is a module of its own, which node.get, node.add and node.addTree share.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 487,
+      "modules": 1
+    }
+  }
+}

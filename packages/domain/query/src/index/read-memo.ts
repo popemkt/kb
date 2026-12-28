@@ -1,4 +1,5 @@
 import type { KbNode, NodeId } from "@kb/model";
+import { Pointers } from "./pointers.ts";
 
 /** How a memo looks a node up, and how the reading it remembers does too. */
 type NodeOf = (id: NodeId) => KbNode | undefined;
@@ -16,9 +17,9 @@ export class ReadMemo<V> {
   readonly #read: (key: NodeId, nodeOf: NodeOf) => V;
   readonly #nodeOf: NodeOf;
   readonly #same: (a: V, b: V) => boolean;
-  #known = new Map<NodeId, { readonly value: V; readonly reads: ReadonlySet<NodeId> }>();
-  /** id → the keys whose reading looked it up (the reverse of each key's reads). */
-  #readers = new Map<NodeId, Set<NodeId>>();
+  #known = new Map<NodeId, { readonly value: V }>();
+  /** Each key, and the ids its reading looked up. */
+  #reads = new Pointers();
 
   constructor(
     read: (key: NodeId, nodeOf: NodeOf) => V,
@@ -34,17 +35,11 @@ export class ReadMemo<V> {
   get(key: NodeId): V {
     const known = this.#known.get(key);
     if (known !== undefined) return known.value;
-    const reads = new Set<NodeId>();
     const value = this.#read(key, (id) => {
-      reads.add(id);
+      this.#reads.add(key, id);
       return this.#nodeOf(id);
     });
-    this.#known.set(key, { value, reads });
-    for (const id of reads) {
-      const readers = this.#readers.get(id);
-      if (readers === undefined) this.#readers.set(id, new Set([key]));
-      else readers.add(key);
-    }
+    this.#known.set(key, { value });
     return value;
   }
 
@@ -52,17 +47,11 @@ export class ReadMemo<V> {
   forget(ids: Iterable<NodeId>): Map<NodeId, V> {
     const was = new Map<NodeId, V>();
     for (const id of ids) {
-      // Deleting the key being visited from the set is safe while iterating it.
-      for (const key of this.#readers.get(id) ?? []) {
+      for (const key of this.#reads.at(id)) {
         const known = this.#known.get(key);
-        if (known === undefined) continue;
-        was.set(key, known.value);
+        if (known !== undefined) was.set(key, known.value);
         this.#known.delete(key);
-        for (const read of known.reads) {
-          const readers = this.#readers.get(read);
-          readers?.delete(key);
-          if (readers?.size === 0) this.#readers.delete(read);
-        }
+        this.#reads.drop(key);
       }
     }
     return was;
@@ -76,6 +65,6 @@ export class ReadMemo<V> {
   /** Forget everything: the graph it read was replaced. */
   clear(): void {
     this.#known = new Map();
-    this.#readers = new Map();
+    this.#reads = new Pointers();
   }
 }

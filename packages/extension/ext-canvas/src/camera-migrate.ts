@@ -14,7 +14,16 @@
 import type { NodeIndex } from "@kb/query";
 import { Effect } from "effect";
 import { z } from "zod";
-import { GraphWrites, KbCtx, type ExtensionAction, type KbContext } from "@kb/contracts";
+import {
+  chosenPlace,
+  GraphWrites,
+  KbCtx,
+  RestoredSchema,
+  sayingRestored,
+  type ExtensionAction,
+  type KbContext,
+  type Place,
+} from "@kb/contracts";
 import {
   CANVAS_IDS,
   CanvasView,
@@ -29,14 +38,22 @@ import {
   type CanvasCamera,
   type CanvasDoc,
 } from "@kb/canvas";
-import { currentIso, IndexedNodes, type DomainError, type KbNode, type NodeId } from "@kb/model";
-import { planViewProposal } from "@kb/views";
+import {
+  currentIso,
+  IndexedNodes,
+  type DomainError,
+  type KbNode,
+  type NodeId,
+  type StoredGraph,
+} from "@kb/model";
+import { planViewProposal, viewsPlaceIn } from "@kb/views";
 
 const migrateOutput = z.object({
   /** The canvases whose camera moved onto a view node. */
   moved: z.array(z.string()),
   /** The canvases whose document holds a camera kb cannot read, left as it is. */
   unread: z.array(z.string()),
+  restored: RestoredSchema,
 });
 type MigrateOutput = z.infer<typeof migrateOutput>;
 
@@ -68,42 +85,44 @@ function withoutCamera(canvas: KbNode, doc: CanvasDoc, at: string): KbNode {
   };
 }
 
-/** The write that moves `camera` onto the view node `canvas` is looked at through. */
+/** What moving one camera writes, and what came out of Trash for its view node. */
+interface PlannedMove extends Pick<Place, "restored"> {
+  readonly upserts: readonly KbNode[];
+  readonly deletes: readonly NodeId[];
+}
+
+/** The write that moves `camera` onto the view node `canvas` is looked at through, over `stored`. */
 const planMove = Effect.fn("ext.canvas.camera.migrate.plan")(function* (
   ctx: KbContext<NodeIndex>,
+  stored: StoredGraph,
   canvas: KbNode,
-  doc: CanvasDoc,
-  camera: CanvasCamera,
-): Effect.fn.Return<{ upserts: KbNode[]; deletes: NodeId[] }, DomainError> {
+  { doc, camera }: { readonly doc: CanvasDoc; readonly camera: CanvasCamera },
+): Effect.fn.Return<PlannedMove, DomainError> {
   const at = yield* currentIso;
   const moved = withoutCamera(canvas, doc, at);
   const viewId = canvasViewIdOf(canvas, (id) => ctx.index.getNode(id));
   const view = viewId === null ? undefined : ctx.index.getNode(viewId);
   if (view !== undefined) {
     // A view node that looks through a camera of its own keeps it.
-    if (readCanvasCamera(view.props) !== undefined) return { upserts: [moved], deletes: [] };
+    if (readCanvasCamera(view.props) !== undefined)
+      return { upserts: [moved], deletes: [], restored: [] };
     const looking = {
       ...view,
       props: { ...view.props, ...canvasCameraProps(camera) },
       updatedAt: at,
     };
-    return { upserts: [moved, looking], deletes: [] };
+    return { upserts: [moved, looking], deletes: [], restored: [] };
   }
-  const planned = yield* planViewProposal(
-    (id) => ctx.index.getNode(id),
-    IndexedNodes.over(ctx.index.stored),
-    CanvasView,
-    {
-      params: { id: canvas.id, ...camera },
-      host: canvas.id,
-      text: "",
-      default: false,
-    },
-  );
-  const upserts = planned.upserts.map((node) =>
-    node.id === canvas.id ? withoutCamera(node, doc, at) : node,
-  );
-  return { upserts, deletes: [] };
+  const place = yield* chosenPlace({ parent: viewsPlaceIn(stored), upserts: [] }, stored);
+  const nodes = IndexedNodes.over(stored, place.upserts);
+  nodes.put(moved);
+  const { written } = yield* planViewProposal(nodes, place.parent, CanvasView, {
+    params: { id: canvas.id, ...camera },
+    host: canvas.id,
+    text: "",
+    default: false,
+  });
+  return { upserts: nodes.upserts(written), deletes: [], restored: place.restored };
 });
 
 const cameraMigrateEffect = Effect.fn("ext.canvas.camera.migrate")(function* (): Effect.fn.Return<
@@ -115,9 +134,10 @@ const cameraMigrateEffect = Effect.fn("ext.canvas.camera.migrate")(function* ():
   const writes = yield* GraphWrites;
   const moved: string[] = [];
   const unread = new Set<string>();
+  const restored: Place["restored"][number][] = [];
   for (const id of ctx.nodes.filter(isCanvasNode).map((node) => node.id)) {
-    const written = yield* writes.commit(() =>
-      Effect.gen(function* () {
+    const written = yield* writes.commit(
+      Effect.fnUntraced(function* (stored) {
         const canvas = ctx.index.getNode(id);
         const held = canvas === undefined ? undefined : legacyCameraOf(canvas);
         if (canvas === undefined || held === undefined) return null;
@@ -126,12 +146,14 @@ const cameraMigrateEffect = Effect.fn("ext.canvas.camera.migrate")(function* ():
           unread.add(id);
           return null;
         }
-        return yield* planMove(ctx, canvas, held.doc, camera);
+        return yield* planMove(ctx, stored, canvas, { doc: held.doc, camera });
       }),
     );
-    if (written !== null) moved.push(id);
+    if (written === null) continue;
+    moved.push(id);
+    restored.push(...written.restored);
   }
-  return { moved, unread: [...unread] };
+  return { moved, unread: [...unread], ...sayingRestored({ restored }) };
 });
 
 export const canvasCameraMigrate: ExtensionAction = {

@@ -116,6 +116,7 @@ const host: BrowserHost = {
   viewCatalog: pageCatalog,
   replacementApproved,
   writes: mutations,
+  askPurge: (ids) => useUiStore.getState().askPurge(ids),
   invoke,
   runCommand: runKeyCommand,
   subscribeManifest,

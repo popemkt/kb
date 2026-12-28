@@ -6,14 +6,20 @@ import { SYSTEM_IDS, viewHostsOf, type ViewHostOf } from "@kb/model";
 import type { SchemaIndex } from "./schema";
 import type { OutlineNode } from "./types";
 
-const hostsByRows = new WeakMap<readonly OutlineNode[], ViewHostOf>();
+type Trashed = ReturnType<SchemaIndex["trashed"]>;
 
-/** Who names each view node, read of the rows that name any, once while they stand. */
-function hostsAmong(rows: readonly OutlineNode[]): ViewHostOf {
+const hostsByRows = new WeakMap<
+  readonly OutlineNode[],
+  { readonly trashed: Trashed; readonly hosts: ViewHostOf }
+>();
+
+/** Who names each view node, one in Trash only where no other does, read of the rows that name any once while they stand. */
+function hostsAmong(rows: readonly OutlineNode[], trashed: Trashed): ViewHostOf {
   const kept = hostsByRows.get(rows);
-  if (kept !== undefined) return kept;
-  const hosts = viewHostsOf(rows);
-  hostsByRows.set(rows, hosts);
+  if (kept?.trashed === trashed) return kept.hosts;
+  const live = rows.filter(({ id }) => !trashed.has(id));
+  const hosts = viewHostsOf([...live, ...rows]);
+  hostsByRows.set(rows, { trashed, hosts });
   return hosts;
 }
 
@@ -24,5 +30,5 @@ function hostsAmong(rows: readonly OutlineNode[]): ViewHostOf {
  * title, so a view node reads as what it is a view of.
  */
 export function viewHostsIn(schema: SchemaIndex): ViewHostOf {
-  return (view) => hostsAmong(schema.naming(SYSTEM_IDS.viewsField))(view);
+  return (view) => hostsAmong(schema.naming(SYSTEM_IDS.viewsField), schema.trashed())(view);
 }

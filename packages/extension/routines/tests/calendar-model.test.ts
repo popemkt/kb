@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { SYSTEM_IDS, type NodeLike, type PropValue } from "@kb/model";
+import { isEmptyRow, type Made, SYSTEM_IDS, type NodeLike, type PropValue } from "@kb/model";
 import {
   addRoutine,
   calendarEntries,
@@ -40,6 +40,13 @@ function must<T>(value: T | null | undefined): T {
 }
 const str = (v: string): PropValue => ({ t: "str", v });
 const ref = (v: string): PropValue => ({ t: "ref", v });
+
+/** Every list lets go of `id`. */
+function letGo(graph: Map<string, NodeLike>, id: string): void {
+  for (const [key, node] of graph)
+    if (node.children.includes(id))
+      graph.set(key, { ...node, children: node.children.filter((child) => child !== id) });
+}
 
 /** The node calls a gesture makes, applied as the store applies them. */
 function apply(graph: Graph, calls: readonly NodeCall[]): Graph {
@@ -82,10 +89,12 @@ function apply(graph: Graph, calls: readonly NodeCall[]): Graph {
       next.set(change.id, { ...node, text: change.text ?? node.text, props });
     } else {
       const doomed = String(input["id"]);
-      next.delete(doomed);
-      for (const [key, node] of next)
-        if (node.children.includes(doomed))
-          next.set(key, { ...node, children: node.children.filter((child) => child !== doomed) });
+      if (id === "node.delete") next.delete(doomed);
+      letGo(next, doomed);
+      if (id === "node.restore") {
+        const to = must(next.get(String(input["to"])));
+        next.set(to.id, { ...to, children: [...to.children, doomed] });
+      }
     }
   }
   return next;
@@ -515,6 +524,62 @@ describe("gestures", () => {
     ]);
     const undone = apply(done, setEntryState(only(done, "2026-11-03"), done, null, mint));
     expect(only(undone, "2026-11-03").state).toBe("moved");
+  });
+  test("a day whose fact is in Trash takes that one back, and is never given a second", () => {
+    const gone = (id: string, on: string, from = "r"): NodeLike => ({
+      id,
+      text: `${on}, with a note`,
+      children: [],
+      props: {
+        [SYSTEM_IDS.typeField]: [ref(T.occurrence)],
+        [F.on]: [str(on)],
+        [F.state]: [ref(routineOption("state", "moved"))],
+        [F.movedTo]: [str("2026-11-06")],
+        [SYSTEM_IDS.trashAtField]: [str("2026-11-01")],
+        [SYSTEM_IDS.trashFromField]: [ref(from)],
+      },
+    });
+    const facts = [gone("mine", "2026-11-02"), gone("other", "2026-11-02", "elsewhere")];
+    const trash = { id: SYSTEM_IDS.trash, text: "Trash", props: {}, children: ["other", "mine"] };
+    const graph = new Map([...start, ...graphOf(...facts, trash)]);
+    const monday = only(graph, "2026-11-02");
+    const ticked = apply(graph, setEntryState(monday, graph, "done", mint));
+    expect(must(ticked.get("r")).children).toEqual(["mine"]);
+    expect(must(ticked.get("mine")).text).toBe("2026-11-02, with a note");
+    // It is done where the series has it: what it said before it went is over.
+    expect(only(ticked, "2026-11-02")).toMatchObject({ state: "done", on: "2026-11-02" });
+    const place = { day: "2026-11-03", at: "07:00" };
+    const moved = apply(graph, planned(moveEntry(monday, graph, place, "one", mint)));
+    expect(must(moved.get("r")).children).toEqual(["mine"]);
+    expect(only(moved, "2026-11-03")).toMatchObject({ state: "moved", on: "2026-11-02" });
+    // Another day has none in Trash, and gets its own.
+    const wednesday = only(graph, "2026-11-04");
+    const [added] = setEntryState(wednesday, graph, "done", mint);
+    expect(must(added).id).toBe("node.add");
+  });
+  test("a fact taken back says all the calendar wrote in it, and nothing a person did", () => {
+    const monday = only(start, "2026-11-02");
+    const away = { day: "2026-11-03", at: "08:00" };
+    const ticked = apply(start, setEntryState(monday, start, "done", mint));
+    const skipped = apply(
+      ticked,
+      setEntryState(only(ticked, "2026-11-02"), ticked, "skipped", mint),
+    );
+    const moved = apply(start, planned(moveEntry(monday, start, away, "one", mint)));
+    const home = { day: "2026-11-02", at: "07:00" };
+    const taken: [Graph, readonly NodeCall[]][] = [
+      [ticked, setEntryState(only(ticked, "2026-11-02"), ticked, null, mint)],
+      [skipped, setEntryState(only(skipped, "2026-11-02"), skipped, null, mint)],
+      [moved, planned(moveEntry(only(moved, "2026-11-03"), moved, home, "one", mint))],
+    ];
+    for (const [graph, calls] of taken) {
+      const [call] = calls;
+      const { id, made } = must(call).input as { id: string; made: Made };
+      const fact = must(graph.get(id));
+      expect([must(call).id, isEmptyRow(fact, made)]).toEqual(["node.delete", true]);
+      expect(isEmptyRow({ ...fact, text: `${fact.text}, late` }, made)).toBe(false);
+      expect(isEmptyRow({ ...fact, children: ["note"] }, made)).toBe(false);
+    }
   });
   test("an edit writes only the fields that changed", () => {
     const before = { title: "r", settings: routineSettings(must(start.get("r"))).settings };

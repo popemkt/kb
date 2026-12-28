@@ -23,6 +23,15 @@ export function isTagged(node: GraphNode, tagId: string): boolean {
   return node.props[SYSTEM_IDS.typeField]?.some((v) => v.t === "ref" && v.v === tagId) ?? false;
 }
 
+/**
+ * Where the gallery files what it keeps: its `save into` setting, read from
+ * the gallery's own node, or null for the top level. It may be in Trash: who
+ * files something there brings it out (DESIGN.md → Removal).
+ */
+export function saveIntoOf(gallery: Pick<GraphNode, "props"> | undefined): string | null {
+  return gallery?.props[GALLERY_IDS.saveIntoField]?.find((v) => v.t === "ref")?.v ?? null;
+}
+
 function strings(node: GraphNode, fieldId: string): readonly string[] {
   return (node.props[fieldId] ?? []).flatMap((v) => (v.t === "str" ? [v.v] : []));
 }

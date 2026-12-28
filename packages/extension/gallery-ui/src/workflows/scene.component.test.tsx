@@ -43,10 +43,10 @@ const NODES = [
 ];
 const byId = new Map(NODES.map((node) => [node.id, node]));
 const FRAME: ComposerFrame = {
+  listed: NODES,
   library: libraryOf(NODES),
   node: (id) => byId.get(id),
   sources: [],
-  saveInto: null,
   model: null,
   board: null,
   open: () => {},

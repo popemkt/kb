@@ -135,6 +135,19 @@
   pointer-events: auto;
 }
 
+/* What is seen only if it is still there after a moment, as the word that
+ * something is being read is: most are read before it, and what would flash is
+ * then never drawn. It holds the keyboard meanwhile, which what is hidden
+ * cannot. */
+@utility kb-late {
+  animation: kb-late 1ms 200ms backwards;
+}
+@keyframes kb-late {
+  from {
+    opacity: 0;
+  }
+}
+
 /* What cannot act now (DESIGN-UI.md → Design tokens → Inks): it keeps its ink
  * and fades whole, always by this much, so no two of them look nearer to
  * working than each other. Worn under the condition that says so

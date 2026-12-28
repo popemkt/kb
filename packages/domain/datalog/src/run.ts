@@ -1,13 +1,15 @@
-/** A program run over a graph: its inputs bound, and its bindings found, each once (`rows.ts` makes them the answer). */
+/** A program run over a graph: its inputs bound, and its bindings found, each once (`rows.ts` makes them the answer); and what it read. */
 import { own } from "./own.ts";
 import type { Host } from "./functions.ts";
-import { resolved, type Facts } from "./facts.ts";
+import { endsIn, entityOf, resolved, type Facts } from "./facts.ts";
 import { boundBy, canRepeat, chainOf, once, Scope, type Step, type World } from "./plan.ts";
 import { bindsMany, callsOf, namesIn, type Binding, type Program } from "./program.ts";
+import { KeptWalks, Walks } from "./reach.ts";
+import { readSetOf, type ReadSet } from "./read-set.ts";
 import { rowsOf } from "./rows.ts";
 import { RuleTables } from "./rules.ts";
 import { TupleSet } from "./tuples.ts";
-import { itemsOf, type Value } from "./values.ts";
+import { itemsOf, type Entity, type Value } from "./values.ts";
 
 /** A query's rows, and until when (epoch ms) they hold; null until the graph moves. */
 export interface DatalogAnswer {
@@ -15,8 +17,13 @@ export interface DatalogAnswer {
   readonly holdsUntilMs: number | null;
 }
 
-/** What `program` answers, run on `host`. */
-export function answerProgram(program: Program, host: Host): DatalogAnswer {
+/** A run: its answer, and what a change has to touch for it to be another (`touches`). */
+export interface Run {
+  readonly answer: DatalogAnswer;
+  readonly reads: ReadSet;
+}
+
+export function runProgram(program: Program, host: Host): Run {
   const { rules } = program;
   const called = new Set([
     ...callsOf(program.where),
@@ -24,13 +31,24 @@ export function answerProgram(program: Program, host: Host): DatalogAnswer {
   ]);
   // Asked before the run, so a function that cannot tell its time is what the query is refused for.
   const soonest = heldUntil(called, host);
-  const asked = { ...host, rules };
+  const walks = new Walks(host.facts, host.keptWalks ?? new KeptWalks());
+  const leftOut = leftOutOf(program, host.facts, walks);
+  const asked = { ...host, rules, walks, leftOut, ends: endsIn(host.facts, leftOut) };
   const { whole } = new RuleTables(asked);
   const world: World = { ...asked, rule: whole, whole };
-  return {
+  const answer = {
     rows: rowsFound(program, world),
     holdsUntilMs: soonest === Infinity ? null : soonest,
   };
+  return { answer, reads: readSetOf(program, world) };
+}
+
+/** The nodes `program` leaves out: what is met from the one they are under. */
+function leftOutOf({ leftOut }: Program, facts: Facts, walks: Walks): ReadonlySet<Entity> {
+  const top = leftOut === null ? undefined : entityOf(leftOut.top, facts);
+  return leftOut === null || top === undefined
+    ? new Set()
+    : walks.named(leftOut.member, Infinity, "from", top);
 }
 
 /** Until when every answer of the functions `called` holds: for good, where none of them says. */
@@ -58,7 +76,7 @@ function rowsFound(program: Program, world: World): unknown[][] {
   const repeats = (wanted: ReadonlySet<number>): boolean =>
     inputs.some(({ binding }) => bindsMany(binding)) ||
     canRepeat(program.where, scope, world, { bound: given, wanted });
-  const { wanted, take, rows } = rowsOf(program, scope, world.facts, repeats);
+  const { wanted, take, rows } = rowsOf(program, scope, world, repeats);
   let next: Step = chainOf(program.where, scope, world, {
     bound: given,
     wanted,

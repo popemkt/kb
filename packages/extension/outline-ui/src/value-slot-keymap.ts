@@ -49,6 +49,8 @@ export type ValueSlotIntent =
 
 export interface ValueSlotKeyState {
   readonly editing: boolean;
+  /** The field may not be written here: a key that would write it does nothing. */
+  readonly readOnly: boolean;
   /** Whose keys an editing slot's are (`EDITOR_MODES[…].keys`). */
   readonly keys: "slot" | "editor";
   /** An IME composition is in progress: its Enter confirms the composition. */
@@ -135,8 +137,21 @@ function arrowOff(event: KeyChordEvent, state: ValueSlotKeyState): ValueSlotInte
   return null;
 }
 
-/** At rest: the slot's own keys, or a printable key to start typing where there is an editor. */
+/** What an intent at rest writes, or opens an editor to write. */
+const WRITES: ReadonlySet<ValueSlotIntent> = new Set(["edit", "toggle", "type", "remove"]);
+
+/**
+ * At rest: what the key asks for (`askedAtRest`), but for one that would
+ * write a read-only field. That stays inside the slot, so the row behind it
+ * does not take it as its own: Backspace on such a value deletes no row.
+ */
 function restIntent(event: KeyChordEvent, state: ValueSlotKeyState): ValueSlotIntent | null {
+  const asked = askedAtRest(event, state);
+  return state.readOnly && asked !== null && WRITES.has(asked) ? "contain" : asked;
+}
+
+/** The slot's own keys, or a printable key to start typing where there is an editor. */
+function askedAtRest(event: KeyChordEvent, state: ValueSlotKeyState): ValueSlotIntent | null {
   const accepts = (binding: SlotBinding) => NEEDS[binding.intent]?.(state) ?? true;
   const rest = lookupChord(event, REST_KEYS, accepts)?.intent;
   if (rest === "contain") return null;

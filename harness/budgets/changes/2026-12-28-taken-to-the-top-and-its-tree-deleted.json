@@ -1,0 +1,4 @@
+{
+  "reason": "One write may take a row to the top level and delete the tree it was in, so the check that no node outlives its tree leaves out what the write itself places (underDeleted). It fitted the slack of the branch it was made on, which the page for Trash, beside it, had spent.",
+  "raise": { "cli-closure": { "bytes": 28 } }
+}

@@ -8,7 +8,6 @@ import {
   auditOutput,
   buildCheckModel,
   derivedEnforcement,
-  isCheck,
   propRefs,
   propText,
   propValues,
@@ -69,15 +68,16 @@ const homeIsValid = Effect.fn("ext.check.homeIsValid")(function* (
 });
 
 function findCheckMissing(model: CheckModel): Finding[] {
+  const checks = new Set(model.checks.map(({ id }) => id));
   const checkMissing: Finding[] = [];
   for (const rule of model.rules) {
     for (const check of propRefs(model, rule, "check")) {
-      if (!isCheck(model, check)) {
+      if (!checks.has(check)) {
         checkMissing.push({
           kind: "check-missing",
           rule: rule.id,
           check,
-          message: `rule ${rule.id} references ${check}, which is not tagged check`,
+          message: `rule ${rule.id} references ${check}, which is not tagged check, or is in Trash`,
         });
       }
     }
@@ -195,14 +195,16 @@ function filterTextRef(nodesById: ReadonlyMap<NodeId, KbNode>, edn: string): str
 
 /**
  * Every stored reference that names a node by its text: a query held in any
- * node's value (a query node's, a lens's, an ontology's, a check's — a value
+ * live node's value (a query node's, a lens's, an ontology's, a check's — a value
  * that reads as one datalog query is one, whichever field holds it), a saved
  * query, and a view's filter.
  */
-const findRefByText = Effect.fn("ext.check.findRefByText")(function* (nodes: readonly KbNode[]) {
-  const nodesById = new Map(nodes.map((node) => [node.id, node]));
+const findRefByText = Effect.fn("ext.check.findRefByText")(function* ({
+  live,
+  nodesById,
+}: CheckModel) {
   const refByText: Finding[] = [];
-  for (const node of nodes) {
+  for (const node of live) {
     for (const [field, values] of Object.entries(node.props)) {
       for (const value of values) {
         if (value.t !== "str") continue;
@@ -234,14 +236,14 @@ const findRefByText = Effect.fn("ext.check.findRefByText")(function* (nodes: rea
 
 export const checkAuditEffect = Effect.fn("ext.check.audit")(function* (_input: EmptyInput) {
   const ctx = yield* KbCtx;
-  const model = buildCheckModel(ctx.nodes);
+  const model = buildCheckModel(ctx.index.stored);
   const checkMissing = findCheckMissing(model);
   const evidenceMissing = yield* findEvidenceMissing(ctx.root, model);
   const invocationUnwired = yield* findInvocationUnwired(ctx.root, model);
   const enforcementStale = findEnforcementStale(model);
   const gateAndCheck = findGateAndCheck(model);
   const homeBroken = yield* findHomeBroken(ctx.root, model);
-  const refByText = yield* findRefByText(ctx.nodes);
+  const refByText = yield* findRefByText(model);
 
   const findings = [
     ...checkMissing,

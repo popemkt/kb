@@ -13,6 +13,7 @@ import {
   type Follow,
   formatPropValue,
   IconButton,
+  isReadOffGraph,
   isValueMismatch,
   refCreationOf,
   refStateIn,
@@ -90,6 +91,19 @@ export interface FieldValueStackProps {
   instanceKey?: string;
 }
 
+/** How many values of a field read off the graph are drawn before the rest are counted. */
+const READ_DRAWN = 3;
+
+/** How many more values there are than are drawn; nothing when that is none. */
+function MoreValues({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <span className="px-1 text-label text-faint-foreground" data-values-more="true">
+      +{count}
+    </span>
+  );
+}
+
 /**
  * The values of one field, stacked under one label.
  *
@@ -102,6 +116,9 @@ export interface FieldValueStackProps {
  * and removes values, mints picker targets, and — for a many-valued field of
  * picked values — draws the one picker that edits them all, after the values,
  * so toggling a value off never closes the picker it was toggled in.
+ *
+ * Of a field read off the graph (`isReadOffGraph`) it draws the first few and
+ * counts the rest: nobody chose how many there are.
  */
 export function FieldValueStack({
   nodeId,
@@ -121,6 +138,7 @@ export function FieldValueStack({
     fieldId,
     values,
     many,
+    readOnly,
     picks: spec.editor === "picker",
     instanceKey,
   });
@@ -132,10 +150,11 @@ export function FieldValueStack({
     field,
     values,
     many,
-    readOnly,
     closeNew,
   });
   const canAdd = !readOnly && many && values.length > 0 && picker === null;
+  const slot = { fieldType, fieldId, context, field, onFollow };
+  const drawn = isReadOffGraph(fieldId) ? values.slice(0, READ_DRAWN) : values;
 
   return (
     <div
@@ -152,7 +171,7 @@ export function FieldValueStack({
         if (!readOnly) pressBlank(e.currentTarget, e.target);
       }}
     >
-      {valueKeys(values).map(({ key, value }, i) => (
+      {valueKeys(drawn).map(({ key, value }, i) => (
         <ValueItem
           key={key}
           layout={spec.layout}
@@ -162,11 +181,7 @@ export function FieldValueStack({
           <ValueSlot
             value={value}
             display={formatPropValue(value, schema)}
-            fieldType={fieldType}
-            fieldId={fieldId}
-            context={context}
-            field={field}
-            onFollow={onFollow}
+            {...slot}
             onCommit={(next: PropValue) =>
               void browserHost().writes.updateProp(nodeId, fieldId, next, value)
             }
@@ -175,19 +190,13 @@ export function FieldValueStack({
         </ValueItem>
       ))}
 
+      <MoreValues count={values.length - drawn.length} />
+
       {values.length === 0 &&
         pending.length === 0 &&
         picker === null && (
           // The one slot an unset field shows: nobody's gesture, so it opens closed.
-          <ValueSlot
-            value={null}
-            fieldType={fieldType}
-            fieldId={fieldId}
-            context={context}
-            field={field}
-            onFollow={onFollow}
-            onCommit={field.add}
-          />
+          <ValueSlot value={null} {...slot} onCommit={field.add} />
         )}
 
       {pending.map((id) => (
@@ -195,13 +204,9 @@ export function FieldValueStack({
         <ValueSlot
           key={`new-${id}`}
           value={null}
-          fieldType={fieldType}
-          fieldId={fieldId}
+          {...slot}
           autoOpen
           placeholder="Enter to add another · Esc to finish"
-          context={context}
-          field={field}
-          onFollow={onFollow}
           onCommit={(next: PropValue) => {
             drop(id);
             field.add(next);
@@ -297,7 +302,6 @@ function usePasteValues({
   field,
   values,
   many,
-  readOnly,
   closeNew,
 }: {
   nodeId: string;
@@ -307,11 +311,10 @@ function usePasteValues({
   field: FieldHandle;
   values: readonly PropValue[];
   many: boolean;
-  readOnly: boolean;
   closeNew: () => void;
 }) {
   return (e: React.ClipboardEvent) => {
-    if (readOnly || !many) return;
+    if (field.readOnly || !many) return;
     const text = e.clipboardData.getData("text/plain");
     const done = pasteValues(text, { nodeId, fieldId, context, spec, field });
     if (done === null) return;
@@ -380,6 +383,7 @@ function useFieldHandle({
   fieldId,
   values,
   many,
+  readOnly,
   picks,
   instanceKey,
 }: {
@@ -387,6 +391,8 @@ function useFieldHandle({
   fieldId: string;
   values: PropValue[];
   many: boolean;
+  /** It may not be written here (`useFieldWrite`). */
+  readOnly: boolean;
   /** Its values are picked, not typed: the next one is added in its picker. */
   picks: boolean;
   instanceKey: string | undefined;
@@ -424,6 +430,7 @@ function useFieldHandle({
     holder: nodeId,
     values,
     many,
+    readOnly,
     add: (value) => void browserHost().writes.updateProp(nodeId, fieldId, value),
     remove: (value) => void browserHost().writes.removeProp(nodeId, fieldId, value),
     create: (creation, name) => browserHost().writes.createRefTarget(creation, name),
@@ -615,7 +622,7 @@ export function NodeField({
   const fieldType = resolveFieldTypeById(fieldId, context.schema);
   const { icon } = useSlotKind(fieldType, fieldId, context.schema);
   const fieldNode = context.schema.get(fieldId);
-  const { readOnly, managed } = useFieldWrite(nodeId, fieldId, context.schema);
+  const { readOnly, managed } = useFieldWrite(nodeId, fieldId, context.schema, valueOnly);
   // An option field whose kind previews at card size is chosen by sight: its
   // options laid out at once (DESIGN-UI.md → Field values → option galleries).
   const card = useOptionPreview(fieldId, "card");

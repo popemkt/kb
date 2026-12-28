@@ -21,6 +21,7 @@ import {
   type LockAspect,
 } from "@kb/model";
 import { bundledSeed } from "@kb/bundled";
+import { CollectionTableView } from "@kb/collections";
 import type { WireNode } from "@kb/contracts";
 import { NodeTextHost, rowTextReadOnlyReason, schemaOf, type CommandContext } from "@kb/ui-sdk";
 import { outlineNodes, useOutlineStore } from "@kb/outline-ui";
@@ -145,6 +146,17 @@ describe("locks on the browser page", () => {
     container.remove();
     dom.restore();
     vi.restoreAllMocks();
+  });
+
+  it("refuses a view a locked frame cannot name before minting its view node", async () => {
+    hydrateLocks([
+      lockWire("lock.views", ["values"], { fields: [SYSTEM_IDS.viewsField] }),
+      wire("n.shown", "Shown", { [SYSTEM_IDS.locksField]: [{ t: "ref", v: "lock.views" }] }),
+    ]);
+    const count = useGraphStore.getState().wireNodes.length;
+    await mutations.setFrameView("n.shown", CollectionTableView);
+    expect(useGraphStore.getState().wireNodes).toHaveLength(count);
+    expect(toasts()).toEqual(["Kept by Kitty — change it in Kitty."]);
   });
 
   it("refuses page replica writes on locked nodes/values/fields and allows untagged children", async () => {

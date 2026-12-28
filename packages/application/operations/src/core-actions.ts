@@ -60,6 +60,7 @@ import {
   extensionSwitchEffect,
 } from "./extensions.ts";
 import { kbManifestDef, kbManifestEffect } from "./manifest.ts";
+import { nodePurgeDef, nodePurgeEffect } from "./node-purge.ts";
 import { viewsMigrateDef, viewsMigrateEffect } from "./views-migrate.ts";
 import {
   renderViewActionEffect,
@@ -101,6 +102,7 @@ import {
   storeRestoreDef,
   storeRestoreEffect,
 } from "./store-backup.ts";
+import { trashListDef, trashListEffect } from "./trash-list.ts";
 import {
   uiCaptureDef,
   uiCaptureEffect,
@@ -115,7 +117,9 @@ import {
 /**
  * The actions that reach a service only the invoke tip's composition root can
  * provide: a workspace port (saved queries, views, assets, code trust), the registry's
- * own catalogs (actions, views, extensions), or the screens of the UI tabs.
+ * own catalogs (actions, views, extensions), or the screens of the UI tabs;
+ * and what a page asks of the store and not of its own copy: what is in Trash,
+ * and deleting it for good (`trash-list.ts`).
  */
 const portActions: readonly RegisteredAction[] = [
   coreNative(extensionUpdateDef, extensionUpdateEffect),
@@ -145,6 +149,8 @@ const portActions: readonly RegisteredAction[] = [
   coreNative(extensionDiffDef, extensionDiffEffect),
   coreNative(extensionSettingsDef, extensionSettingsEffect),
   coreNative(viewsMigrateDef, viewsMigrateEffect),
+  coreNative(trashListDef, trashListEffect),
+  coreNative(nodePurgeDef, nodePurgeEffect),
   coreNative(storeBackupDef, storeBackupEffect),
   coreNative(storeBackupsDef, storeBackupsEffect),
   coreNative(storeRestoreDef, storeRestoreEffect),

@@ -1,0 +1,7 @@
+{
+  "reason": "Whether a write concerns Trash is asked of every commit, so it passes each node above the ones a write names once, however many are named under it: at 100,000 nodes a write of 20,000 rows elsewhere pays about 25 ms for it, where it paid about 170. That loop, and the page judging a write before it asks the rules about it, are a few lines more than the walk per node they replace, in the command and in the page, which both commit.",
+  "raise": {
+    "cli-closure": { "bytes": 95 },
+    "page-eager": { "bytes": 116 }
+  }
+}

@@ -43,7 +43,7 @@ export function fieldTargetsOf({
   return orderCandidates(nodeCandidates(pool, { allowed }), {
     declared: declaresOptionSet(fieldNode) ? fieldNode?.children : undefined,
     recent: recentPicks(fieldId),
-    uses: refUses(outline.values(), fieldId),
+    uses: refUses(outline, fieldId),
   }).map((candidate) =>
     // Only adding is refused: a value already held stays checked and can be
     // taken back, however the cycle came to be.

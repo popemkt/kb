@@ -1,0 +1,8 @@
+{
+  "reason": "The rules about a removal (the system-write rule, the lock rule, the lock-control rule, the page's lock probe and a script's reach) are asked of what a write removes, which @kb/model says once: removedBy, and judgedWrite with its type, the write as those rules read it. The command and the page both hold these rules, so both carry the two readers.",
+  "raise": {
+    "surface": { "@kb/model": 3 },
+    "cli-closure": { "bytes": 272 },
+    "page-eager": { "bytes": 93 }
+  }
+}

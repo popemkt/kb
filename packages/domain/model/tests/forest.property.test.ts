@@ -73,7 +73,7 @@ function subtree(nodes: ReadonlyMap<NodeId, KbNode>, id: NodeId): NodeId[] {
   return [...found];
 }
 
-/** Every child exists and is listed once, no node is above itself, and none outlives its subtree unasked. */
+/** Every child exists and is listed once, no node is above itself, and none outlives its subtree but one the write writes. */
 function isForest(nodes: ReadonlyMap<NodeId, KbNode>, before: StoreState, tx: StoreTx): boolean {
   const listed = [...nodes.values()].flatMap((n) => n.children);
   if (listed.some((id) => !nodes.has(id)) || new Set(listed).size !== listed.length) return false;
@@ -88,9 +88,10 @@ function isForest(nodes: ReadonlyMap<NodeId, KbNode>, before: StoreState, tx: St
     }
   }
   const held = new Map([...before.values()].map((n) => [n.id, n]));
+  const said = new Set([...tx.deletes, ...tx.upserts.map(({ id }) => id)]);
   return tx.deletes
     .flatMap((id) => subtree(held, id).slice(1))
-    .every((id) => tx.deletes.includes(id) || !nodes.has(id) || parentOf.has(id));
+    .every((id) => said.has(id) || !nodes.has(id) || parentOf.has(id));
 }
 
 /** Commits each write that leaves a forest, and asks about every one over a fresh state and a carried one. */

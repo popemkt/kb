@@ -51,8 +51,8 @@ const schema: SchemaIndex = schemaOfGraph(
 );
 
 /** A row as an editor draws one: its writing, and the note when managed. */
-function Row({ nodeId, fieldId }: { nodeId: string; fieldId: string }) {
-  const { readOnly, managed } = useFieldWrite(nodeId, fieldId, schema);
+function Row(props: { nodeId: string; fieldId: string; valueOnly?: boolean }) {
+  const { readOnly, managed } = useFieldWrite(props.nodeId, props.fieldId, schema, props.valueOnly);
   return createElement(
     "div",
     { "data-read-only": String(readOnly) },
@@ -86,8 +86,8 @@ describe("a managed field's row", () => {
     container.remove();
   });
 
-  const draw = (nodeId: string, fieldId: string) =>
-    act(async () => root.render(createElement(Row, { nodeId, fieldId })));
+  const draw = (nodeId: string, fieldId: string, valueOnly = false) =>
+    act(async () => root.render(createElement(Row, { nodeId, fieldId, valueOnly })));
   const readOnly = () =>
     container.querySelector("[data-read-only]")?.getAttribute("data-read-only");
   const note = () => container.querySelector("[data-managed-note]");
@@ -105,6 +105,15 @@ describe("a managed field's row", () => {
 
     await act(async () => note()?.querySelector("button")?.click());
     expect(readOnly()).toBe("true");
+  });
+
+  it("offers no step where only the values are drawn, as in a table's cell", async () => {
+    await draw("day", "f.key", true);
+    expect(readOnly()).toBe("true");
+    expect(note()).toBeNull();
+
+    await draw("day", "f.note", true);
+    expect(readOnly()).toBe("false");
   });
 
   it("a field nobody manages edits with no note", async () => {

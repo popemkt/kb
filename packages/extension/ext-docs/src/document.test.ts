@@ -39,6 +39,7 @@ const nodes = [
 ];
 const ctx: TemplateContext = {
   nodes: new Map(nodes.map((entry) => [entry.id, entry])),
+  shown: nodes,
   fieldIdByName: () => undefined,
 };
 
@@ -72,6 +73,7 @@ describe("document template over a markdown document", () => {
   const README =
     "---\ntitle: meta\n---\n# Casting\n\nSee [[root|Framework]].\n\n```sh\n[[ -f x ]] && echo ok\n```\n";
   const docCtx: TemplateContext = {
+    shown: [],
     nodes: new Map(
       [
         ...nodes,

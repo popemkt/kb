@@ -261,6 +261,8 @@ export interface NodeCommandListing {
   readonly icon: ReactNode;
   /** It acts on the words typed (`NodeCommand.takesQuery`). */
   readonly takesQuery: boolean;
+  /** It takes the node away, or puts it back: the menu's last group (`NODE_MENU_GROUPS`). */
+  readonly removes: boolean;
   /**
    * Run the command, its writes made through `writes` (a gesture's), else
    * the page's; it answers once the writes it waits for are made.

@@ -1,0 +1,8 @@
+{
+  "reason": "What the commit says of where a node in Trash was (provenancesOf) and writing it into the transaction (withProvenances) are two steps, two names of the model's surface where one was, so that a batch can work out the first for each of its calls. The command and the page both commit.",
+  "raise": {
+    "surface": { "@kb/model": 1 },
+    "page-eager": { "bytes": 125 },
+    "cli-closure": { "bytes": 230 }
+  }
+}

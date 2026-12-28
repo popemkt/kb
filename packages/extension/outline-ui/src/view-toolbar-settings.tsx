@@ -45,10 +45,12 @@ import {
 import { outlineNodes } from "./outline.store";
 import { TOOLBAR_BUTTON } from "./view-toolbar-shown";
 import {
+  defaultDisplay,
   frameColumns,
   frameFieldCandidates,
   frameFieldValues,
   groupFieldSetting,
+  heldFieldCandidates,
   NO_FIELD,
   pageSizeOptions,
 } from "./view-settings-fields";
@@ -61,13 +63,16 @@ export interface ToolbarFrame {
 
 const nameOf = (id: string): string => refNameIn(browserHost().schema(), id);
 
-/** The fields the frame's rows may be sorted, grouped and filtered by, read again as the graph changes. */
-function useFields({ frameId, rowIds }: ToolbarFrame): PickerCandidate[] {
+/** The fields the frame's rows may be sorted, grouped and filtered by unless `read` says otherwise, read again as the graph changes. */
+function useFields(
+  { frameId, rowIds }: ToolbarFrame,
+  read: typeof frameFieldCandidates = heldFieldCandidates,
+): PickerCandidate[] {
   const generation = usePageGraph((s) => s.index?.generation ?? 0);
   return useMemo(
-    () => frameFieldCandidates(frameId, outlineNodes(), browserHost().schema(), rowIds),
+    () => read(frameId, outlineNodes(), browserHost().schema(), rowIds),
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- generation is the reactive invalidation key: the body reads the store imperatively, so generation drives recomputation
-    [frameId, rowIds, generation],
+    [frameId, rowIds, read, generation],
   );
 }
 
@@ -177,20 +182,24 @@ function DateSetting({ frame, chosen }: { frame: ToolbarFrame; chosen: string | 
   );
 }
 
-/** The fields the rows' tags declare, and no others: a view node that names none. */
-const TAGS_FIELDS = "\u0000tags";
+/** The fields the frame is shown with by itself: a view node that names none. */
+const OWN_FIELDS = "\u0000default";
 
 /**
  * The fields a row is shown with, each switched on or off. A view node that
- * names none shows the fields the rows' tags declare, so the last one shown
- * cannot be switched off: naming none would bring them back.
+ * names none shows those the frame's default view names, else those the rows'
+ * tags declare, so the last one shown cannot be switched off: naming none
+ * would bring them back. That is what "Default" does, offered while the view
+ * node names others.
  */
 function FieldsSetting({ frame, display }: { frame: ToolbarFrame; display: readonly string[] }) {
-  const fields = useFields(frame);
+  const fields = useFields(frame, frameFieldCandidates);
+  const schema = browserHost().schema();
+  const chosen = display.join() !== defaultDisplay(frame.frameId, schema).join();
   const shown = frameColumns(
     frame.frameId,
     outlineNodes(),
-    browserHost().schema(),
+    schema,
     { display: [...display] },
     frame.rowIds,
   ).map((c) => c.fieldId);
@@ -199,20 +208,20 @@ function FieldsSetting({ frame, display }: { frame: ToolbarFrame; display: reado
   return (
     <SettingButton
       icon={ListChecksIcon}
-      on={display.length > 0}
+      on={chosen}
       label="Fields"
       stepOf={() => ({
-        items: [...(display.length > 0 ? [{ id: TAGS_FIELDS, label: "Default" }] : []), ...fields],
+        items: [...(chosen ? [{ id: OWN_FIELDS, label: "Default" }] : []), ...fields],
         chosen: shown,
       })}
       onPick={(id) => {
         const next =
-          id === TAGS_FIELDS
+          id === OWN_FIELDS
             ? []
             : shown.includes(id)
               ? named.filter((field) => field !== id)
               : [...named, id];
-        if (id === TAGS_FIELDS || next.length > 0) {
+        if (id === OWN_FIELDS || next.length > 0) {
           void browserHost().writes.setFrameSetting(frame.frameId, "display", next);
         }
         return "stay";

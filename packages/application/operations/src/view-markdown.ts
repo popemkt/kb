@@ -8,14 +8,16 @@
  * view's body is the settings its key reads
  * from the node for the node it is shown for, and the nodes it shows, read
  * the one way every view node can be read: a lens query when the node holds
- * one (empty means every node, as a graph reads it), else the children of the
- * node it is shown for. How such a view would lay them out — filtered,
- * sorted, grouped, a column per field, drawn as a graph — is not drawn here.
+ * one (empty means every node, as a graph reads it), without what is in Trash,
+ * else the children of the node it is shown for. How such a view would lay
+ * them out — filtered, sorted, grouped, a column per field, drawn as a
+ * graph — is not drawn here.
  * GAP [[01M40X30G92A0E57C02JHQ9A1G]]
  */
 import { Effect, Predicate, Result } from "effect";
 import type { KbContext, ViewDef } from "@kb/contracts";
-import { SYSTEM_IDS, firstStr, hostViewIds, viewOptionOf, type KbNode } from "@kb/model";
+import { SYSTEM_IDS, firstStr, hostViewIds, meantBy, viewOptionOf, type KbNode } from "@kb/model";
+import { liveNodes } from "@kb/query";
 import { issueText, paramsIssues, type ViewCatalogOf, type ViewKey } from "@kb/views";
 
 /** How many of a view's rows its markdown lists. */
@@ -24,7 +26,10 @@ const MAX_ROWS = 100;
 /** The node a view node is shown for: the one asked for, else the one node naming it. */
 export function hostOf(ctx: KbContext, view: KbNode, asked: string | null): KbNode | null {
   if (asked !== null) return ctx.index.getNode(asked) ?? null;
-  const naming = ctx.nodes.filter((node) => hostViewIds(node).includes(view.id));
+  const naming = meantBy(
+    ctx.index.stored,
+    ctx.nodes.filter((node) => hostViewIds(node).includes(view.id)),
+  );
   return naming.length === 1 ? (naming[0] ?? null) : null;
 }
 
@@ -48,9 +53,9 @@ function subjectOf(
 ): { heading: string; ids: readonly string[] } | { heading: string; error: string } | null {
   const query = firstStr(SYSTEM_IDS.lensQueryField)(view.props);
   if (query !== undefined) {
-    if (query === "") return { heading: "Nodes", ids: ctx.nodes.map((node) => node.id) };
+    if (query === "") return { heading: "Nodes", ids: liveNodes(ctx.index).map((node) => node.id) };
     try {
-      const rows = ctx.index.runDatalog(query);
+      const rows = ctx.index.showDatalog(query);
       const ids = rows.flatMap((row) =>
         Array.isArray(row) && Predicate.isString(row[0]) ? [row[0]] : [],
       );

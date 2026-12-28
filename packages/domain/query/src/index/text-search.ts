@@ -29,7 +29,6 @@ function byId(a: KbNode, b: KbNode): number {
 export class TextSearch {
   readonly #nodes: () => Iterable<KbNode>;
   readonly #nodeOf: (id: NodeId) => KbNode | undefined;
-
   readonly #candidates: TextCandidates | undefined;
   readonly #documents: ReadMemo<SearchDocument | undefined>;
   #ready = false;
@@ -95,19 +94,24 @@ export class TextSearch {
     );
   }
 
-  search(text: string, limit?: number): KbNode[] {
+  /** The nodes `text` is found in, sorted by id, but those `leaving` holds, which take no place of `limit`. */
+  search(text: string, limit: number | undefined, leaving: Pick<Set<NodeId>, "has">): KbNode[] {
     const needle = text.toLowerCase();
     if (limit === 0) return [];
     const hits: KbNode[] = [];
     const ids = this.#find(needle);
     if (ids === undefined) {
       for (const node of this.#nodes()) {
-        if (this.#matches(node, needle)) hits.push(node);
+        if (this.#matches(node, needle) && !leaving.has(node.id)) hits.push(node);
       }
     } else {
       for (const id of ids) {
         const node = this.#nodeOf(id);
-        if (node !== undefined && this.#matches(node, needle, this.#documents.get(id))) {
+        if (
+          node !== undefined &&
+          this.#matches(node, needle, this.#documents.get(id)) &&
+          !leaving.has(id)
+        ) {
           hits.push(node);
         }
       }

@@ -17,11 +17,13 @@ import {
   fieldTypeOf,
   freshId,
   mediaKindFromHref,
+  IndexedNodes,
   planNodeAdd,
   present,
   refValuesOf,
   strValueOf,
   syncDomain,
+  inTrashOf,
   type DomainError,
   type NodeId,
   type NodeGraph,
@@ -31,8 +33,9 @@ import {
 import { ASSET_MAX_BYTES, prepareAsset, sanitizeExt } from "./assets.ts";
 import { captureCredential, captureStore } from "./capture-devices.ts";
 import { CAPTURE_IDS, captureDigest, digestText, recordsIn } from "./capture-model.ts";
-import { placeOf, placedGraph } from "./place.ts";
+import { placeOf } from "./place.ts";
 import { persistPlannedEffect } from "./session.ts";
+import { nameIn } from "./trash.ts";
 
 export const captureSubmitDef = {
   id: CAPTURE_SUBMIT,
@@ -111,6 +114,28 @@ function attachmentText(name: string, path: string): string {
   return `${prefix}[${label}](${path})`;
 }
 
+/**
+ * `parent`, the place a capture names, refused where it is in Trash. An add
+ * there is made and its answer says so; nobody reads a capture's, so the note
+ * would be lost to view. Refused, the client keeps it.
+ */
+const placeNamed = Effect.fnUntraced(function* (
+  stored: StoredGraph,
+  parent: NodeId,
+): Effect.fn.Return<NodeId, DomainError> {
+  const name = nameIn(stored, parent);
+  if (parent === SYSTEM_IDS.trash)
+    return yield* domainError("invalid_move", `a capture cannot go to ${name}`, { parent });
+  const inTrash = inTrashOf(stored, parent);
+  if (inTrash !== undefined)
+    return yield* domainError(
+      "invalid_move",
+      `a capture cannot go under ${name}, which is in Trash`,
+      { parent, ...inTrash },
+    );
+  return parent;
+});
+
 export const captureSubmitEffect = Effect.fn("capture.submit")(function* (input: CaptureSubmit) {
   const ctx = yield* KbCtx;
   const store = yield* captureStore(ctx.root);
@@ -153,8 +178,10 @@ export const captureSubmitEffect = Effect.fn("capture.submit")(function* (input:
       return { receipt: { captureId, nodeId, store: store.key }, upserts: [], deletes: [] };
     }
 
-    const place = yield* placeOf(input.target?.parent, stored);
-    const { graph, upserts } = placedGraph(stored, place.upserts);
+    const named = input.target?.parent;
+    const parent = typeof named === "string" ? yield* placeNamed(stored, named) : named;
+    const place = yield* placeOf(parent, stored);
+    const graph = IndexedNodes.over(stored, place.upserts);
     const at = yield* currentIso;
     const nodeId = yield* freshId;
     const props = yield* urlProps(graph, url);
@@ -212,7 +239,7 @@ export const captureSubmitEffect = Effect.fn("capture.submit")(function* (input:
 
     return {
       receipt: { captureId, nodeId, store: store.key },
-      upserts: upserts([...written, ...childIds, ...record.written]),
+      upserts: graph.upserts([...written, ...childIds, ...record.written]),
       deletes: [],
     };
   });

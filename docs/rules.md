@@ -501,14 +501,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A touch gesture for a range that does not take the bullet's hold, which is the menu's and the drag's: a hold on the row's text, or a Select command in the row's menu after which a tap on another row moves the range's head (extendSelection).
 - **node** — `01M7CY02KHSSAAENWJ67EA1EPH`
 
-### GAP: a read of a SQLite store can fail with "database is locked" while another process closes it
-
-- **expected** — A read waits out the moment another process opens or closes the store, as a write already waits through takeWriteLock and as the store port promises for every backend.
-- **current** — Every handle uses busy_timeout = 0 and a read does not retry (packages/infrastructure/store-sqlite/src/connection.ts, peek), so a read that meets an exclusive lock fails at once. The likely holder is the last write connection checkpointing its WAL as it closes; that cause is inferred, not traced.
-- **impact** — location.list fails with "home store unreadable" now and then when a kb ui has just started on a SQLite home store. locations-contract.test.ts ("opening a closed root through the real serve") fails for it on a loaded host.
-- **closes** — A bounded wait on open and read in @kb/store-sqlite, held by a property in the store contract suite that reads while another process opens and closes.
-- **node** — `01MANC8A9HRD2JM1WK6EWG4F3J`
-
 ### GAP: a ref value's bullet follows instead of expanding the target inline
 
 - **expected** — A ref value's bullet expands the target's children inline under the field, the way a reference row's bullet expands its target.
@@ -599,15 +591,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A 'save to this layout' gesture when the open workspace came from a layout node, writing its sys.f.layout through view.propose's check.
 - **rule** — Editor first (the editor is the main human editing surface)
 - **node** — `01M5CRYMXMMZC9S8GS00CE6DFB`
-
-### GAP: a saved query file is a node only while a host serves the store
-
-- **expected** — A read answers alike with a host and without one: `kb backlinks`, `kb search` and `kb query` find a saved query file (`.kb/queries/*.edn`), and what it names, in both.
-- **current** — `savedQueryNodes` makes each file a node of the host's index (`sys.query.<name>`). A one-shot command opens the store with no such node, so it lists no saved query file among the references of what the file names.
-- **impact** — A node that only a saved query file names looks unused to a one-shot command, and used to the page. In a store that holds its queries as nodes nothing differs.
-- **closes** — The question of who refers to a node reads the files through the `SavedQueries` service in both modes, and a test asks it with and without a host.
-- **rule** — Hosts are accelerators: the store is the truth
-- **node** — `01MATZCH56CJG7BFFSXRVY3AAA`
 
 ### GAP: a seeded tag or field takes a description only with force
 
@@ -813,6 +796,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Hosts are accelerators: the store is the truth
 - **node** — `01M40WSVNKVH3ZY8QE0GN5DY8X`
 
+### GAP: An agent's approved delete for good can be refused when the person says yes
+
+- **expected** — The card an agent's node.purge waits on carries what the person was shown (seen), as the page's own question does, so a yes deletes that and a change since is shown and asked again.
+- **current** — The card draws what would go from the store as it is, and the call it approves has no seen of its own. node.purge is refused without one that fits, so nothing is deleted that was not shown, and the agent has to ask again.
+- **impact** — A person can say yes and see nothing go. Nothing is lost.
+- **closes** — The approval of a call that must carry seen fills it from what its card showed, in the one place that approves.
+- **node** — `01MAXE6SBX80GB1T15NB72ACA3`
+
 ### GAP: an approval-required action cannot be invoked over MCP
 
 - **expected** — an MCP caller can obtain approval and then invoke an approval-required write
@@ -828,6 +819,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — browser agents cannot use approval-required actions
 - **closes** — an in-page approval prompt shared with the sidebar agent (roadmap step 5)
 - **node** — `01M3S5DDJ7MP2VZ4WJB007RRR5`
+
+### GAP: an event can hold two occurrences for one day
+
+- **expected** — The commit refuses a second occurrence of one event for one day, on every surface, as the days family refuses a second node for one period (uniqueKeyGuard).
+- **current** — The page makes no second one (makeFact takes the one in Trash out), but a command or an agent can, and so can a restore beside one added since. The routines family is hosted by kb ui alone, so it has no part in the registry a one-shot command loads, where a guard would have to stand.
+- **impact** — An event with two occurrences for one day reads as duplicate_occurrence: it is not shown and not sent until one of them is deleted. No data is lost.
+- **closes** — A registry part for a family that kb ui hosts, with a guard like uniqueKeyGuard on every write, held by the store contract over a command and a host.
+- **node** — `01MAXEN1T5X1VQ32H4Z138PKSA`
 
 ### GAP: an event line draws its calendar dot among its words, so the calendar name starts after the text column
 
@@ -1489,6 +1488,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A test that renders each route's sample with a contribution to every page point and names each point no mark was found for, and marks on the ones above.
 - **node** — `01MAMF2JCMYQGV7SQMN8874DSY`
 
+### GAP: nothing on the calendar page releases a held deletion
+
+- **expected** — A calendar whose endings are held says so and offers to end them, each event by name, on the calendar page; the person's yes sends them (ext.routines.release).
+- **current** — More than five endings in one pass wait for ext.routines.release, which only a call of the action makes. The calendar node says 'Deletion held: release required', in Trash too, and the page offers nothing to press.
+- **impact** — A person who puts a calendar with more than five events in Trash keeps every copy in Google Calendar until they restore the calendar, delete fewer at a time, or call the action by hand.
+- **closes** — A held list on the calendar page (ext.routines.status already answers pendingDeletions) with one confirmed release for the events it names.
+- **node** — `01MAXEMZ9DXD5NMKMVWRQEKSR8`
+
 ### GAP: nothing proves a family correct when no host runs
 
 - **expected** — extensionContract (@kb/test-kit) has a hostless property, and every hosted family runs under it: for a family with a host loop, its catch-up action run one-shot after any sequence of writes, deletions included, reaches the store state and remote effects a host running throughout reaches.
@@ -1513,6 +1520,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — If a current writer publishes a node replacement and dies before archival, or archival fails, an older writer can reuse the published revision. Readers can then require a snapshot, and that revision cannot unambiguously identify a write across versions.
 - **closes** — Upgrade the remaining older processes that write the root to a version that recovers the pending record.
 - **node** — `01M7Q21QJJWSB6JBZPW3EWT6K8`
+
+### GAP: On a touch screen a row in Trash shows what it offers only once it is tapped
+
+- **expected** — Restore and Delete for good can be found on a phone without knowing that a row has them.
+- **current** — The row's actions show on hover or focus, which on touch is the first tap; the page over a node in Trash shows both in words.
+- **impact** — A person on a phone may open each node to restore it.
+- **closes** — A decision on what a table row offers on touch, for every view that draws rows, not for Trash alone.
+- **node** — `01MAXE763A2FFWCM60HS9C5FMM`
 
 ### GAP: only BackdropPoint checks what a repository extension contributes; the page's other points trust its types
 
@@ -1650,6 +1665,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — oriented-box and volume tests
 - **node** — `01M42Q9GJKTE064D3SG8JEPA4M`
 
+### GAP: Removing an account in the setup wizard has no undo
+
+- **expected** — Whatever deletes a node on the page goes through the page's delete, which says where the node went and offers Undo.
+- **current** — packages/extension/routines-ui/src/setup-wizard.tsx runs node.delete itself, after it has taken the sign-in back, so the page says nothing of Trash and offers no Undo.
+- **impact** — Where Trash is on, the account's node is in Trash and nothing on the screen says so. Restoring it does not bring the sign-in back.
+- **closes** — Delete the node through the host's delete (deleteOf), with words that say the sign-in is gone either way.
+- **node** — `01MAXE6ZDMVJVWRQJZ6CYKYS34`
+
 ### GAP: replacement approval inspection awaits the keybinding consumer
 
 - **expected** — Every published kernel and native page API has a production consumer.
@@ -1748,6 +1771,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — a 3D workspace step that owns the marquee, picking items by their projected boxes
 - **node** — `01M41AB88FH1G58NR7AZE0SZJF`
 
+### GAP: Some looks of Trash are held by no test
+
+- **expected** — Each look DESIGN-UI.md says of Trash has a check that fails when it is lost.
+- **current** — Checked by eye alone: the look of a reference to what is in Trash on a painted canvas card, the sidebar's Trash row staying lit under a drag, the drop line under the dragged rows, Tab stopping at each row's buttons, and sums, sorts and cards of the referred-to-by field.
+- **impact** — One of them could break and nothing would go red.
+- **closes** — Render specs for them in packages/test-support/render-tests, beside the Trash page's.
+- **node** — `01MAXE7DAGBDWYEQWEGCCBM32A`
+
 ### GAP: stacking on and of tilted solids is approximate
 
 - **expected** — an item stacks on a tilted solid's real surface height, and a tilted item stands on its lowest point
@@ -1806,14 +1837,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A change to one family also recreates unrelated plugin scopes, losing their in-memory state. The current registry lease protects calls already running during replacement.
 - **closes** — Hold the kernel as the session's live registry instead of a derived snapshot: the watcher calls kernel.unload/load, and byId/manifest read the points on demand.
 - **node** — `01M39F3N7TS10VJ881RNC0Z4X3`
-
-### GAP: the action review's answer buttons scroll with its body
-
-- **expected** — Every Dialog's primary action sits in its actions footer, which stays in view while the body scrolls; the action review's Approve and Deny included.
-- **current** — The action review is a Dialog whose body is ActionApproval, and ActionApproval, or a review a family contributes at the ActionReviewPoint, draws its own answer buttons at the end of what it shows, inside the body, so a long review scrolls them out of view on a phone.
-- **impact** — On a small screen a person scrolls a long review to reach Approve or Deny; the header and the scroll region keep the title and the close button in view, so the review is never stuck, only slower.
-- **closes** — The ActionReviewPoint contract splits a review into what it shows and how it is answered: a review returns its body, and the dialog draws the answer buttons in its actions footer from one shared answer (approve, deny, and a review's own extra choices).
-- **node** — `01M7HY51KS03P1CFM90JH4CS8Z`
 
 ### GAP: the agent family offers no model suggestions and no provider check
 
@@ -2607,6 +2630,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — After /indent or /outdent, ⌘Z while still typing in the row does not undo the indent; the person has to leave the row first. Tab-indent while editing has the same limit today.
 - **closes** — The page editor (outline.store.ts, WP-4's file in the 2026-11-20 parity work) keeps the active row's text history across a re-key of its instance, or the text host falls through to PageWrites.undo/redo when its history is empty, with the editor following the row to its new instance.
 - **node** — `01M7X9MKS1DM5JEAR2DRWS7KT6`
+
+### GAP: a saved query file is a node only while a host serves the store
+
+- **expected** — A read answers alike with a host and without one: `kb backlinks`, `kb search` and `kb query` find a saved query file (`.kb/queries/*.edn`), and what it names, in both.
+- **current** — Fixed: opening a session reads the files into its graph (`holdSavedQueries`), a one-shot command included, and `kb mcp` reads them again before each request. The surface contract asks every surface who refers to what a file names.
+- **impact** — A node that only a saved query file names looks unused to a one-shot command, and used to the page. In a store that holds its queries as nodes nothing differs.
+- **closes** — The question of who refers to a node reads the files through the `SavedQueries` service in both modes, and a test asks it with and without a host.
+- **rule** — Hosts are accelerators: the store is the truth
+- **node** — `01MATZCH56CJG7BFFSXRVY3AAA`
 
 ### GAP: a seeded default the owner deletes comes back on the next open
 
@@ -3815,6 +3847,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — The gizmo offers a move that does nothing, which reads as a bug.
 - **closes** — The gizmo choice derived from the selection's locked members, one rule shared with 2D's handles.
 - **node** — `01M53H6ZWR6F960M40021EF9SW`
+
+### GAP: the action review's answer buttons scroll with its body
+
+- **expected** — Every Dialog's primary action sits in its actions footer, which stays in view while the body scrolls; the action review's Approve and Deny included.
+- **current** — The action review is a Dialog whose body is ActionApproval, and ActionApproval, or a review a family contributes at the ActionReviewPoint, draws its own answer buttons at the end of what it shows, inside the body, so a long review scrolls them out of view on a phone.
+- **impact** — On a small screen a person scrolls a long review to reach Approve or Deny; the header and the scroll region keep the title and the close button in view, so the review is never stuck, only slower.
+- **closes** — The ActionReviewPoint contract splits a review into what it shows and how it is answered: a review returns its body, and the dialog draws the answer buttons in its actions footer from one shared answer (approve, deny, and a review's own extra choices).
+- **node** — `01M7HY51KS03P1CFM90JH4CS8Z`
 
 ### GAP: the Android capture app is built and tested by no gate
 

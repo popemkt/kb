@@ -55,6 +55,7 @@ import {
   type RootNotFoundError,
   writeErr,
   bunFileSystemLayer,
+  holdSavedQueries,
 } from "@kb/runtime";
 
 const VIEW_URI_PREFIX = "ui://kb/view/";
@@ -167,6 +168,16 @@ const followedSession = Effect.gen(function* () {
 });
 
 /**
+ * What this process has not seen since its last request, before it answers
+ * the next: what another process wrote to the store, and the saved query
+ * files as they stand. So a call here answers as a command run now would.
+ */
+const catchUp = Effect.fn("mcp.catchUp")(function* (ctx: KbContext) {
+  yield* reloadEffect(ctx);
+  yield* holdSavedQueries(ctx);
+});
+
+/**
  * Effect program for one MCP CallTool request. Failures and Die defects are
  * mapped to {@link CallToolResult} with `isError`. Interrupt-only cancellation
  * is not converted into a tool result (see {@link containToolResult}).
@@ -191,8 +202,7 @@ export function callToolEffect(
         input: args ?? {},
         ...(session === undefined ? {} : { session }),
       });
-      // Long-lived server vs CLI mutators: reload keeps per-invocation freshness.
-      yield* reloadEffect(ctx);
+      yield* catchUp(ctx);
       return mcpToolResult(yield* invokeReceiptEffect(ctx, invocation));
     }).pipe(Effect.provide(kbRuntimeLayer(ctx))),
   );
@@ -212,7 +222,7 @@ function refOfSegment(segment: string, docsNames: readonly string[]): ViewRef {
 const VIEW_UI_META = { ui: { prefersBorder: true } };
 
 const listResourcesEffect = Effect.fn("mcp.listResources")(function* (ctx: KbContext) {
-  yield* reloadEffect(ctx);
+  yield* catchUp(ctx);
   const refs = yield* listViewRefsEffect();
   return {
     resources: refs.map((ref) => ({
@@ -226,7 +236,7 @@ const listResourcesEffect = Effect.fn("mcp.listResources")(function* (ctx: KbCon
 const readResourceEffect = Effect.fn("mcp.readResource")(function* (ctx: KbContext, uri: string) {
   const segment = viewNameOfUri(uri);
   if (segment === null) return yield* domainError("not_found", `unknown resource: ${uri}`);
-  yield* reloadEffect(ctx);
+  yield* catchUp(ctx);
   const ref = refOfSegment(segment, yield* listViewNamesEffect());
   const rendered = yield* renderViewNodeEffect(ref, "html");
   const asOf = yield* currentIso;
@@ -323,7 +333,7 @@ function mcpTool(a: ManifestEntry, sessioned: boolean): Tool {
  * list follows them as they change.
  */
 const listToolsEffect = Effect.fn("mcp.listTools")(function* (ctx: KbContext, options: McpOptions) {
-  yield* reloadEffect(ctx);
+  yield* catchUp(ctx);
   const manifest = yield* invokeReceiptEffect(
     ctx,
     onWire(MCP_WIRE, { id: "kb.manifest", input: {} }),

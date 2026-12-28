@@ -1,0 +1,7 @@
+{
+  "reason": "A name a person types means a node that is not in Trash before one that is (DESIGN.md → Removal → Out of sight): one function the model gives every reader of names (`meantBy`), and its use where a field, a tag, a docs view and a view's host are found by name. The command resolves such names, so its eager graph is 2,496,169 bytes from 2,495,772.",
+  "raise": {
+    "surface": { "@kb/model": 1 },
+    "cli-closure": { "bytes": 380 }
+  }
+}

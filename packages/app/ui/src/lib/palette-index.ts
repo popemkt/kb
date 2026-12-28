@@ -1,19 +1,19 @@
 /**
  * What ⌘K offers, as candidates of the one picker engine (`@kb/ui-sdk`,
  * `lib/picker`), which matches and ranks them. The index is built once per
- * graph snapshot; a tie in the ranking keeps its order: commands, then the
- * nodes last stood at, then the others, the last edited first.
+ * graph snapshot; a tie in the ranking keeps its order: commands, those that
+ * remove a node last, then the nodes last stood at, then the others, the last
+ * edited first.
  */
 import { SHORTCUT_IDS } from "@kb/keybindings";
 import type { WireNode } from "@kb/contracts";
 import {
   descriptionOf,
   isSysPrefixed,
+  isViewNode,
   nodeTitleOf,
   plainWords,
   SYSTEM_IDS,
-  type ViewHostOf,
-  viewHostsOf,
 } from "@kb/model";
 import {
   type NodeMap,
@@ -22,15 +22,23 @@ import {
   type PickerRow,
   pickerRows,
   placeOf,
+  schemaOf,
   schemaZoomKind,
+  trashedOf,
+  viewHostsIn,
 } from "@kb/ui-sdk";
 
-/** What the palette offers: commands, then every other node. */
+/** What the palette offers, which is nothing in Trash: commands, then every other node. */
 export interface PaletteIndex {
   /** The commands of the node the palette acts on, in its menu's order (`withNodeCommands`). */
   readonly nodeCommands: readonly PickerCandidate[];
   /** kb's own, by label. */
   readonly commands: readonly PickerCandidate[];
+  /**
+   * Of the node's commands, those that remove it. They come after kb's own,
+   * so a word that names both (trash) goes there on Enter, and deletes nothing.
+   */
+  readonly removals: readonly PickerCandidate[];
   /**
    * The person's nodes, named the first time they are asked for: naming
    * every node reads the whole graph, and a palette opens on a few.
@@ -38,7 +46,7 @@ export interface PaletteIndex {
   readonly nodes: () => readonly PickerCandidate[];
   /** kb's own nodes (`sys.*`): offered to a query for one, or that nothing else answers. */
   readonly system: () => readonly PickerCandidate[];
-  /** Node `id` as it is offered, or null when the graph holds none. */
+  /** Node `id` as it is offered, or null when the palette offers none. */
   readonly node: (id: string) => PickerCandidate | null;
 }
 
@@ -57,7 +65,8 @@ const lastEditedFirst = (a: WireNode, b: WireNode): number =>
   a.updatedAt === b.updatedAt ? 0 : a.updatedAt < b.updatedAt ? 1 : -1;
 
 /**
- * Global discovery excludes commands that require a surface execution context.
+ * Global discovery excludes commands that require a surface execution context,
+ * and a view node no one named (`isArrangement`).
  * A node is offered by its name, its title read plain, and found by its name
  * or by the text its title is not all of (DESIGN.md → Display text; tag
  * behaviours, title).
@@ -65,16 +74,20 @@ const lastEditedFirst = (a: WireNode, b: WireNode): number =>
 export function buildPaletteIndex(nodes: readonly WireNode[]): PaletteIndex {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const nodeOf = (id: string) => byId.get(id);
+  const schema = schemaOf({ wireNodes: nodes });
+  const trashed = trashedOf(schema);
+  const hostOf = viewHostsIn(schema);
   const commands: WireNode[] = [];
   const own: WireNode[] = [];
   const system: WireNode[] = [];
+  /** A view of a node that names it, with no name of its own: how that node is shown, which is what a person means. */
+  const isArrangement = (node: WireNode) =>
+    isViewNode(node) && node.text === "" && hostOf(node.id) !== undefined;
   for (const node of nodes) {
+    if (trashed.has(node.id) || isArrangement(node)) continue;
     if (!isCommandNode(node)) (isSysPrefixed(node.id) ? system : own).push(node);
     else if (node.props[SHORTCUT_IDS.commandContext] === undefined) commands.push(node);
   }
-  // Who names a view node is read off the whole graph, only when a view node is named by it.
-  const hosts = once(() => viewHostsOf(nodes));
-  const hostOf: ViewHostOf = (view) => hosts()(view);
   const words = (text: string) => plainWords(text, nodeOf);
   const offered = (node: WireNode): PickerCandidate => {
     const title = nodeTitleOf(node.id, node, nodeOf, hostOf);
@@ -89,6 +102,7 @@ export function buildPaletteIndex(nodes: readonly WireNode[]): PaletteIndex {
     once(() => part.toSorted(lastEditedFirst).map(offered));
   return {
     nodeCommands: [],
+    removals: [],
     commands: commands
       .map(offered)
       .toSorted((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id)),
@@ -96,7 +110,7 @@ export function buildPaletteIndex(nodes: readonly WireNode[]): PaletteIndex {
     system: listed(system),
     node: (id) => {
       const node = nodeOf(id);
-      return node === undefined ? null : offered(node);
+      return node === undefined || trashed.has(id) || isArrangement(node) ? null : offered(node);
     },
   };
 }
@@ -131,14 +145,22 @@ export function withNodeCommands(
     readonly id: string;
     readonly label: string;
     readonly faceOf?: string | undefined;
+    readonly removes: boolean;
   }[],
   target: string,
 ): PaletteIndex {
   const faced = new Set(
     commands.flatMap((c) => (c.faceOf === undefined ? [c.id] : [c.id, c.faceOf])),
   );
-  const nodeCommands = commands.map(({ id, label }) => ({ id, label, note: target }));
-  return { ...withoutCommands(index, faced), nodeCommands };
+  const offered = (removes: boolean) =>
+    commands
+      .filter((command) => command.removes === removes)
+      .map(({ id, label }) => ({ id, label, note: target }));
+  return {
+    ...withoutCommands(index, faced),
+    nodeCommands: offered(false),
+    removals: offered(true),
+  };
 }
 
 /** `index` without the commands `ids`: the ones ⌘K does not offer here (`declinedCommands`). */
@@ -147,9 +169,16 @@ export function withoutCommands(index: PaletteIndex, ids: ReadonlySet<string>): 
   return { ...index, commands: index.commands.filter((entry) => !ids.has(entry.id)) };
 }
 
+/** Every command `index` offers, in the order a tie keeps. */
+const commandsIn = (index: PaletteIndex): readonly PickerCandidate[] => [
+  ...index.nodeCommands,
+  ...index.commands,
+  ...index.removals,
+];
+
 /** Whether `id` is a command `index` offers, so picking it runs it; else it is a node to open. */
 export const offersCommand = (index: PaletteIndex, id: string): boolean =>
-  [...index.nodeCommands, ...index.commands].some((command) => command.id === id);
+  commandsIn(index).some((command) => command.id === id);
 
 /** At most this many rows answer a query. */
 const ROW_LIMIT = 20;
@@ -163,7 +192,7 @@ const RECENT_ROWS = 8;
  */
 export function searchPalette(index: PaletteIndex, query: string): readonly PickerRow[] {
   const asked = { query, limit: ROW_LIMIT };
-  const named = [...index.nodeCommands, ...index.commands, ...index.nodes()];
+  const named = [...commandsIn(index), ...index.nodes()];
   if (isSysPrefixed(query.trim().toLowerCase())) {
     return pickerRows([...named, ...index.system()], asked);
   }

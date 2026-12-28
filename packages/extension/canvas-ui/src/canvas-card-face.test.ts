@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { isPictureFile, type CanvasNode } from "@kb/canvas";
+import { SYSTEM_IDS } from "@kb/model";
 import type { OutlineNode } from "@kb/ui-sdk";
 import { cardFaceOf, over, type CardLook } from "./canvas-card-face";
 import type { FacePicture } from "./canvas-face-pictures";
@@ -24,24 +25,32 @@ const at = { x: 0, y: 0, width: 100, height: 50 };
 const loading = (): FacePicture => ({ state: "loading" });
 
 describe("a card's face", () => {
+  const node: OutlineNode = {
+    id: "n",
+    text: "See [[m|the other]]",
+    parentId: null,
+    children: [],
+    collapsed: false,
+    props: {},
+    tags: [{ id: "t", name: "idea", state: "live", color: "#22c55e" }],
+    createdAt: "",
+    updatedAt: "",
+  };
+  const noted: CanvasNode = { id: "c", type: "kb-node", nodeId: "n", ...at };
+
   test("a note card shows its node's text, refs as labels, and its tags", () => {
-    const node: OutlineNode = {
-      id: "n",
-      text: "See [[m|the other]]",
-      parentId: null,
-      children: [],
-      collapsed: false,
-      props: {},
-      tags: [{ id: "t", name: "idea", state: "live", color: "#22c55e" }],
-      createdAt: "",
-      updatedAt: "",
-    };
-    const item: CanvasNode = { id: "c", type: "kb-node", nodeId: "n", ...at };
-    const face = cardFaceOf(item, new Map([["n", node]]), loading);
+    const face = cardFaceOf(noted, new Map([["n", node]]), loading);
     expect(face.kind).toBe("note");
     if (face.kind !== "note") return;
     expect(face.text).not.toContain("[[");
     expect(face.tags).toEqual(node.tags);
+    expect(face.state).toBe("live");
+  });
+
+  test("a card whose node is in Trash still shows it, and says where it is", () => {
+    const trash = { ...node, id: SYSTEM_IDS.trash, children: ["n"] };
+    const nodes = new Map([node, trash].map((row) => [row.id, row]));
+    expect(cardFaceOf(noted, nodes, loading)).toMatchObject({ kind: "note", state: "trashed" });
   });
 
   test("a card whose node is gone says so", () => {

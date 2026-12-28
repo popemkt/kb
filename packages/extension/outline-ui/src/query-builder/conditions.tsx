@@ -32,7 +32,7 @@ import {
   tagColorOf,
   tagPalette,
 } from "@kb/ui-sdk";
-import { nodesOfKind } from "../outline-steps";
+import { kindCandidates } from "../outline-steps";
 import { valueKindOf } from "../value-kind";
 import {
   ATTRIBUTE_LABELS,
@@ -111,14 +111,12 @@ function subjectFromId(id: string): Subject {
  * pinned fields (`pinnedFirst`), the fields of the tags the query already
  * names (`sys.f.fields`), then the vocabulary's own sentences, then every
  * other field. Fields are the
- * add-field step's candidates (`nodesOfKind`); a `sys.*` field is not
+ * add-field step's candidates (`kindCandidates`); a `sys.*` field is not
  * offered, the type field among them: "has tag" is the sentence for it.
  */
 function subjectCandidates(builder: Builder): PickerCandidate[] {
   const { schema } = builder.read;
-  const fields = nodesOfKind(builder.wireNodes, SYSTEM_IDS.field).filter(
-    (f) => !isSysPrefixed(f.id),
-  );
+  const fields = kindCandidates(schema, SYSTEM_IDS.field).filter((f) => !isSysPrefixed(f.id));
   const templated = new Set(templateFieldsOf(tagsOf(builder.tree), (id) => schema.get(id)));
   const attributes = ATTRIBUTES.map((attr) => ({
     id: `${ATTRIBUTE_ID}${attr}`,
@@ -225,6 +223,7 @@ function ValuesShown({
             id={option.id}
             label={refNameIn(read.schema, option.id)}
             color={optionColorOf(option, field)}
+            state={refStateIn(read.schema, option.id)}
           />
         );
       })}
@@ -461,7 +460,7 @@ function viaLabel(read: GraphRead, via: ConditionEdge): string {
 /** What `under` and `above` may walk: the outline, references, or any ref field. */
 function viaCandidates(builder: Builder): PickerCandidate[] {
   const { schema } = builder.read;
-  const refFields = nodesOfKind(builder.wireNodes, SYSTEM_IDS.field)
+  const refFields = kindCandidates(schema, SYSTEM_IDS.field)
     .filter((f) => !isSysPrefixed(f.id) && resolveFieldTypeById(f.id, schema) === "ref")
     .map((f) => ({ id: f.id, label: `via ${f.label}` }));
   return [
@@ -480,7 +479,7 @@ function TagSlot({
   set,
 }: RowAt<Extract<ConditionRow, { kind: "has-tag" | "lacks-tag" }>>) {
   const { read, wireNodes } = builder;
-  const candidates = useMemo(() => nodesOfKind(wireNodes, SYSTEM_IDS.tag), [wireNodes]);
+  const candidates = useMemo(() => kindCandidates(read.schema, SYSTEM_IDS.tag), [read.schema]);
   const name = operandLabel(given, refNameIn(read.schema, row.tag));
   const state = refStateIn(read.schema, row.tag);
   const color = tagColorOf(row.tag, tagPalette(wireNodes));

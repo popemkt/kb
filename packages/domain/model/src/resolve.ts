@@ -1,6 +1,7 @@
 import type { FailureCode } from "./failure.ts";
 import { SYSTEM_IDS, type NodeId } from "./model.ts";
 import { own } from "./own.ts";
+import { meantBy } from "./trash.ts";
 
 /** Resolve failures; codes are the FailureCodeSchema subset used by lookup/move. */
 export type ResolveErrorCode = Extract<
@@ -21,26 +22,28 @@ export class ResolveError extends Error {
 }
 
 /**
- * What name resolution asks of a graph: a node by id, and the nodes of one
- * type that carry one text. A store's state (`StoreState`) and a plan graph
- * (`NodeGraph`) answer it.
+ * What name resolution asks of a graph: a node by id, the nodes of one type
+ * that carry one text, and where a node stands. A store's state
+ * (`StoreState`) and a plan graph (`NodeGraph`) answer it.
  */
 export interface NamedNodes {
   get(id: NodeId): { readonly id: NodeId } | undefined;
   typedNamed(typeId: NodeId, text: string): readonly { readonly id: NodeId }[];
+  parentOf(id: NodeId): NodeId | undefined;
 }
 
 /**
- * Unique-text lookup among nodes typed as `sys.field` or `sys.tag`.
+ * Unique-text lookup among nodes typed as `sys.field` or `sys.tag`, one not
+ * in Trash before one that is (`meantBy`).
  * Accepts an id (sys.* or ULID) as a passthrough when it exists.
  */
-function resolveNamed(graph: NamedNodes, nameOrId: string, kind: "field" | "tag"): NodeId {
+function resolveNamed(nodes: NamedNodes, nameOrId: string, kind: "field" | "tag"): NodeId {
   const typeId = kind === "field" ? SYSTEM_IDS.field : SYSTEM_IDS.tag;
   // An explicit id always wins, typed or not.
-  const byId = graph.get(nameOrId);
+  const byId = nodes.get(nameOrId);
   if (byId) return byId.id;
 
-  const matches = graph.typedNamed(typeId, nameOrId);
+  const matches = meantBy(nodes, nodes.typedNamed(typeId, nameOrId));
   if (matches.length === 0) {
     throw new ResolveError("not_found", `${kind} not found: ${nameOrId}`, { nameOrId, kind });
   }

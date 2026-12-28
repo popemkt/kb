@@ -6,20 +6,20 @@
  * what it resolves.
  */
 import { Result } from "effect";
-import { familyDefaultViewOf, familyViewIdOf, viewOptionOf, type NodeProps } from "@kb/model";
+import { familyDefaultViewOf, familyViewIdOf, type NodeProps } from "@kb/model";
 import {
   decodeFrameConfig,
   FRAME_VIEW_FAMILY,
   type FrameViewKey,
   type FrameViewParams,
   paramsFromProps,
+  projectsRows,
   type ViewConfig,
 } from "@kb/views";
 import { logWarn } from "./log";
 import type { OutlineNode } from "./types";
 import type { SchemaIndex } from "./schema";
 import { viewKeyOfNode } from "./view-node";
-import { nameIn } from "./contextual-ref";
 
 /**
  * A view frame's configuration (`@kb/views`' `decodeFrameConfig`), with what
@@ -71,28 +71,44 @@ export function frameViewNodeOf(
   return (id === null ? undefined : schema.get(id)) ?? null;
 }
 
-/** Every frame setting a frame's view node holds, decoded (the defaults when it has none). */
+/** The view a frame is shown in by default, of those provided: the one that says so of it (`ViewKey.defaultFor`). */
+function frameDefaultOf(
+  frameId: string | undefined,
+  views: readonly FrameViewKey[],
+): FrameViewKey | undefined {
+  return views.find((view) => view.defaultFor[frameId ?? ""] !== undefined);
+}
+
+/** What a frame's settings are read from: what its view node holds, over what its default view shows it with. */
+function frameSettings(
+  frame: ViewCarrier | undefined,
+  node: ViewCarrier | null,
+  views: readonly FrameViewKey[],
+): NodeProps {
+  return { ...frameDefaultOf(frame?.id, views)?.defaultFor[frame?.id ?? ""], ...node?.props };
+}
+
+/** Every setting a frame is shown with, decoded, by the frame views provided. */
 export function frameConfigOf(
-  frame: { readonly props: NodeProps } | undefined,
+  frame: ViewCarrier | undefined,
   schema: SchemaIndex,
+  views: readonly FrameViewKey[],
 ): ViewConfig {
-  return getViewConfig(frameViewNodeOf(frame, schema)?.props);
+  return getViewConfig(frameSettings(frame, frameViewNodeOf(frame, schema), views));
 }
 
 /**
  * The view a frame shows its children in, among the frame views provided
- * (`views`, as `ViewPoint` lists them), with the view node's props decoded
- * through that view's params for the frame, so it carries exactly the
- * settings the view reads. Two cases differ:
+ * (`views`, as `ViewPoint` lists them), by the chain a node opens by
+ * (DESIGN.md → View nodes): the one its frame view node names
+ * ({@link frameViewNodeOf}), the one that is its by default
+ * ({@link frameDefaultOf}), the family's, and the list the outline has of
+ * itself. One that is not provided, its family switched off, is passed over,
+ * so a frame always shows its rows. The settings are the frame's
+ * ({@link frameSettings}) whichever view reads them, decoded through that
+ * view's params, so it carries exactly those it reads.
  *
- * - A frame with no frame view node ({@link frameViewNodeOf}: it names
- *   none, or only nodes that name no frame view) uses the view family's default.
- * - A frame whose view node names a frame view that is not provided (its
- *   family switched off, or its plugin not loaded) resolves to null: the
- *   frame shows that it cannot be shown here, and offers no rows, rather
- *   than another view.
- *
- * Null too when the family has no default provided here.
+ * Null only where no view of rows is provided at all.
  */
 export function frameViewOf(
   frame: ViewCarrier | undefined,
@@ -114,30 +130,20 @@ export function frameViewThrough(
   views: readonly FrameViewKey[],
   defaultOption: string | null,
 ): FrameView | null {
-  const asked = viewKeyOfNode(node ?? undefined, views);
-  if (node !== null && asked === null) {
-    logWarn(`[view-config] ${node.id}: ${viewOptionOf(node)} is no frame view provided here`);
-    return null;
-  }
-  const key = asked ?? views.find((view) => view.option === defaultOption);
+  const key =
+    viewKeyOfNode(node ?? undefined, views) ??
+    frameDefaultOf(frame?.id, views) ??
+    views.find((view) => view.option === defaultOption) ??
+    views.find((view) => !projectsRows(view));
   if (key === undefined) return null;
-  const params = paramsFromProps(key, node?.props ?? {}, frame?.id ?? null, frameReport);
+  const params = paramsFromProps(
+    key,
+    frameSettings(frame, node, views),
+    frame?.id ?? null,
+    frameReport,
+  );
   if (Result.isSuccess(params)) return { key, params: params.success };
   // Unreachable while every setting is decoded by the schema the params are made of.
   logWarn(`[view-config] ${key.id} cannot read this frame: ${params.failure}`);
   return null;
-}
-
-/**
- * The label of the view a frame's view node names, read from that view's
- * option node, which the seed names every view by whether or not its plugin
- * is loaded: how a frame says which view it cannot show here. Null when the
- * node names no option the graph holds.
- */
-export function frameViewLabelOf(
-  node: ViewCarrier | undefined,
-  schema: SchemaIndex,
-): string | null {
-  const option = viewOptionOf(node);
-  return option === null || schema.get(option) === undefined ? null : nameIn(schema, option);
 }

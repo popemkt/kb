@@ -15,6 +15,7 @@
 import { createContext, useContext, type ComponentType } from "react";
 import type { Condition } from "@kb/query";
 import type { ViewFilter } from "@kb/views";
+import type { BulletPress } from "../components/bullet";
 import type { FrameRowsInput } from "./frame-rows";
 import type { OutlineNode, TagBadge } from "./types";
 
@@ -79,6 +80,12 @@ export interface FrameSubject {
   readonly showDay: (day: string) => void;
   readonly RowText: ComponentType<FrameRowTextProps>;
   /**
+   * What the host hears on the bullet of the row `nodeId` at `instanceKey`:
+   * the press that opens its menu, and the one that carries it elsewhere. The
+   * one way a view gives its rows both.
+   */
+  readonly bulletPress: (nodeId: string, instanceKey: string) => BulletPress;
+  /**
    * The children a row shows, in their own frame view, as the host draws
    * them under a row in a list (DESIGN-UI.md → Frame views): the one way a
    * view asks its host for a row's children.
@@ -88,9 +95,10 @@ export interface FrameSubject {
    * Add a row where the view asks for one, holding `where` (DESIGN-UI.md →
    * Adding to a frame): the host adds the frame's own part, the query it
    * matches or the frame as parent, and opens the row's text. The one way a
-   * view asks its host for a new row.
+   * view asks its host for a new row; null where the frame takes none, and
+   * the view then offers none.
    */
-  readonly addRow: (where: readonly RowCondition[]) => void;
+  readonly addRow: ((where: readonly RowCondition[]) => void) | null;
 }
 
 /** Only a frame's host provides it; a frame view outside one has no frame to show. */

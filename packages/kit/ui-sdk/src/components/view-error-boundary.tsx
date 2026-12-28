@@ -63,6 +63,8 @@ interface ViewErrorBoundaryProps {
   fallback?: ReactNode;
   /** A provider failure is reported by its role consumer. */
   onError?: (error: Error) => void;
+  /** Hear that the server was not there to send the view's chunk, for who would not wait until it is. */
+  onAway?: (() => void) | undefined;
 }
 
 interface ViewErrorBoundaryState {
@@ -131,6 +133,7 @@ export class ViewErrorBoundary extends Component<ViewErrorBoundaryProps, ViewErr
       if (chunk === "unreachable" && error instanceof RetryableError) error.retry();
       if (this.state.error !== error) return;
       this.setState({ chunk });
+      if (chunk === "unreachable") this.props.onAway?.();
       if (chunk === "failed") report();
     });
   }

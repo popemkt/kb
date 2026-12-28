@@ -32,7 +32,11 @@ export function captureSeed(at: string): KbNode[] {
     field(CAPTURE_IDS.expiry, "Pairing expiry"),
     field(CAPTURE_IDS.capturedAt, "Captured at"),
     field(CAPTURE_IDS.source, "Capture source app"),
-    seededField(CAPTURE_IDS.result, "Captured node", "ref", at, { one: true }),
+    // A receipt says what was captured; it does not keep it.
+    seededField(CAPTURE_IDS.result, "Captured node", "ref", at, {
+      one: true,
+      props: { [SYSTEM_IDS.weakField]: [{ t: "bool", v: true }] },
+    }),
     ...(
       [
         [CAPTURE_IDS.receipts, "Capture receipts"],

@@ -1,232 +1,424 @@
 /**
- * Floating geometry's glass, as the CPU holds it: three sheets of low-poly
- * facets, each a lattice of jittered triangles that the shader solves per
- * pixel (`floating-geometry-shader.ts`). The near sheet is the glass piece
- * floating above the field: only its facets round the knots, each whole;
- * the two behind it are the web, every facet, part of the field, the
- * farther one larger and hazier, so the field has depth. What is
- * the seed's is here: each sheet's cell (how large its facets are), its
- * turn, where it lies, how crumpled it is and how far back, and the knots
- * where the glass gathers and the light with it, behind which the lamps
- * stand.
- *
- * Each sheet slides a little about its rest on a slow clock of its own and
- * against the eye's lean, the near one further (parallax); the shader folds
- * every vertex in depth on a clock of its own, so facets tilt into and out
- * of the light. Nothing travels far, so the composition the seed laid out
- * holds.
- *
- * Pure, so the layout and the motion are tested without a GPU.
+ * Glass surfaces in a HEAD_HEIGHT unit frame, y down and z towards the eye.
+ * The origin is the centre of the head. A corner has
+ * one trajectory and one light value however many planes or rims meet it.
  */
-import { GEOMETRY_CRUMPLE_KNOB, GEOMETRY_GOLD_KNOB, GEOMETRY_SWEEP_KNOB } from "@kb/backdrops";
-import { knobValue, type KnobValues } from "@kb/model";
+import { Vector3 } from "three/webgpu";
+import { GEOMETRY_SHARDS_KNOB } from "@kb/backdrops";
+import {
+  cascade,
+  distant,
+  spindle,
+  shardLevel,
+  waistScale,
+  tumbling,
+  type Attitude,
+  type Motion,
+  type Suspension,
+} from "./motion";
+import { TAU, clamp01 } from "../scene/math";
 import type { Rng } from "../scene/rng";
-import { TAU } from "../scene/math";
+import type { Variation } from "../scene/seed";
+import type { Anchor } from "../gpu/framing";
+import { HEAD_HEIGHT } from "../gpu/head";
 
-/** How many sheets the shader reads. */
-export const SHEETS = 3;
-/** How far a vertex strays from its lattice point (across the jitter's whole span), and how far it sways, shares of a cell. */
-export const JITTER = 0.45;
-export const SWAY = 0.04;
+interface Corner {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly heat: number;
+}
 
-/** One sheet of the web, at full scale. */
-export interface Sheet {
-  /** A cell's side, frame units: a facet is about this large. */
-  readonly cell: number;
-  /** How its lattice is turned (radians). */
-  readonly angle: number;
-  /** Where its lattice's origin rests, frame units from the main knot: the near sheet's on it. */
-  readonly offset: readonly [number, number];
-  /** Which lattice it is: the shader hashes its vertices by this. */
-  readonly seed: number;
-  /** How far its vertices fold in depth, shares of a cell. */
-  readonly crumple: number;
-  /** 0 nearest to 1 farthest: a far sheet is dimmer and bluer, and slides less. */
-  readonly depth: number;
-  /** How far it slides about its rest (frame units), on what period (s), from what phase. */
-  readonly drift: number;
-  readonly period: number;
+interface Joint extends Corner {
   readonly phase: number;
+  readonly neighbours: Set<Joint>;
+  readonly pose: { x: number; y: number; z: number; heat: number };
+  hops: number;
 }
 
-export interface WebLayout {
-  /** The near sheet first. */
-  readonly sheets: readonly Sheet[];
-  /**
-   * Where the glass and the light gather: x and y, frame units from the
-   * main knot (the first, at the origin), and how far the piece reaches
-   * round it, at full scale.
-   */
-  readonly knots: readonly (readonly [number, number, number])[];
+interface Strip {
+  readonly a: Corner;
+  readonly b: Corner;
+  readonly c?: Corner;
+  readonly d?: Corner;
+  readonly light: number;
+  readonly phase: number;
+  cut: number;
 }
 
-/**
- * The seed's glass: a near sheet of large facets, and behind it a middle
- * one and a far one of larger facets, each turned against the others; the
- * main knot at the origin (the composition places it), where the light
- * gathers, and two either side of it, a little above at the right and a
- * little below at the left: one mass spread across the frame, wider than
- * tall, so it sits whole in the head's band as a title screen sets its hero
- * opposite its words.
- */
-export function layoutWeb(rng: Rng): WebLayout {
-  // The near sheet has a corner at the main knot, so the light gathers on one; the far one lies anywhere.
-  const sheet = (cell: number, depth: number): Sheet => ({
-    cell,
-    angle: rng.range(-0.5, 0.5),
-    offset: [rng.range(-0.5, 0.5) * cell * depth, rng.range(-0.5, 0.5) * cell * depth],
-    seed: rng.range(10, 900),
-    crumple: rng.range(0.55, 0.8),
-    depth,
-    drift: rng.range(0.02, 0.04) * (1 - 0.5 * depth),
-    period: rng.range(30, 50),
-    phase: rng.range(0, TAU),
-  });
-  const near = sheet(rng.range(0.24, 0.28), 0);
-  const far = sheet(rng.range(0.5, 0.6), 1);
-  const knots: WebLayout["knots"] = [
-    [0, 0, rng.range(0.38, 0.42)],
-    [rng.range(0.5, 0.58), rng.range(0.03, 0.08), rng.range(0.32, 0.36)],
-    [rng.range(-0.56, -0.48), rng.range(-0.05, -0.01), rng.range(0.28, 0.32)],
-  ];
-  // The middle sheet is drawn last, so a seed's piece and far web are what they were without it.
-  const middle = sheet(rng.range(0.34, 0.4), 0.5);
-  return { sheets: [near, middle, far], knots };
-}
-
-/**
- * How far the piece stands past its knots' reach: a facet is the piece's
- * when its corners, strayed as they rest, lie within reach, so only the
- * sway takes one past it (shares of a cell); the near sheet's slide and the
- * eye's lean move it a little more (frame units).
- */
-const OVERHANG = SWAY;
-const SLIDE_ROOM = 0.06;
-
-/** Where the piece can reach about its main knot at full scale: frame units, left and bottom negative. */
-export interface PieceBounds {
-  readonly left: number;
-  readonly right: number;
-  readonly top: number;
-  readonly bottom: number;
-}
-
-export function pieceBounds({ sheets, knots }: WebLayout): PieceBounds {
-  const over = OVERHANG * (sheets[0]?.cell ?? 0) + SLIDE_ROOM;
-  const along = (pick: (k: readonly [number, number, number]) => number) => knots.map(pick);
-  return {
-    left: Math.min(...along(([x, , r]) => x - r)) - over,
-    right: Math.max(...along(([x, , r]) => x + r)) + over,
-    top: Math.max(...along(([, y, r]) => y + r)) + over,
-    bottom: Math.min(...along(([, y, r]) => y - r)) - over,
-  };
-}
-
-/** How far inside the frame's edges the piece keeps (frame units). */
-export interface PieceMargin {
-  readonly sides: number;
-  readonly top: number;
-  readonly bottom: number;
-}
-
-/**
- * Where the main knot stands and how large the piece is in a frame `aspect`
- * wide and 1 high (origin at its centre, y up): at `at` and `scale`, slid in
- * and then shrunk only as far as keeps every facet inside the frame by its
- * margins (frame units), so the whole cluster sits in the head's band.
- */
-export function fitPiece(
-  bounds: PieceBounds,
-  at: { readonly x: number; readonly y: number; readonly scale: number },
-  aspect: number,
-  margin: PieceMargin,
-): { readonly x: number; readonly y: number; readonly scale: number } {
-  const half = Math.max(0.05, aspect / 2 - margin.sides);
-  const tall = Math.max(0.05, 1 - margin.top - margin.bottom);
-  const scale = Math.min(
-    at.scale,
-    (2 * half) / (bounds.right - bounds.left),
-    tall / (bounds.top - bounds.bottom),
-  );
-  const x = Math.min(half - bounds.right * scale, Math.max(-half - bounds.left * scale, at.x));
-  const y = Math.min(
-    0.5 - margin.top - bounds.top * scale,
-    Math.max(-0.5 + margin.bottom - bounds.bottom * scale, at.y),
-  );
-  return { x, y, scale };
-}
-
-/** Where the composition puts the main knot, how large the whole is, and how far the eye has moved off it. */
-export interface WebFrame {
-  readonly x: number;
-  readonly y: number;
-  readonly scale: number;
-  /** The eye's offset (frame units): the near sheet slides against it, the far one barely. */
-  readonly lean: readonly [number, number];
-}
-
-/** A sheet at `t`, as the shader reads it: its lattice's origin and cell in frame units, its turn, seed, fold and depth, and how far it has slid from its rest. */
-export interface PlacedSheet {
-  readonly slid: readonly [number, number];
-  readonly x: number;
-  readonly y: number;
-  readonly cell: number;
-  readonly angle: number;
-  readonly seed: number;
-  readonly crumple: number;
+export interface Sheet {
+  readonly faces: readonly Strip[];
+  readonly rims: readonly Strip[];
+  readonly source: Corner;
   readonly depth: number;
+  readonly lastHop: number;
+  readonly pose: (motion: Motion) => void;
 }
 
-/** How far the near sheet slides for a unit of `lean`. */
-const PARALLAX = 0.06;
+/** Distance in creases from a light, shared by every facet at a junction. */
+function propagate(source: Joint, start: number) {
+  const queue = [source];
+  source.hops = start;
+  for (const joint of queue) {
+    for (const next of joint.neighbours) {
+      if (next.hops !== Infinity) continue;
+      next.hops = joint.hops + 1;
+      queue.push(next);
+    }
+  }
+}
 
-/** Every sheet at time `t` (s): slid about its rest, against the eye, and set about the main knot at `frame`. */
-export function placeSheets(sheets: readonly Sheet[], t: number, frame: WebFrame): PlacedSheet[] {
-  return sheets.map((sheet) => {
-    const turn = (TAU * t) / sheet.period + sheet.phase;
-    const slide = (1 - 0.7 * sheet.depth) * PARALLAX;
-    const x = sheet.offset[0] + sheet.drift * Math.sin(turn) - frame.lean[0] * slide;
-    const y = sheet.offset[1] + sheet.drift * 0.7 * Math.cos(turn * 0.8) - frame.lean[1] * slide;
-    return {
-      slid: [(x - sheet.offset[0]) * frame.scale, (y - sheet.offset[1]) * frame.scale],
-      x: frame.x + x * frame.scale,
-      y: frame.y + y * frame.scale,
-      cell: sheet.cell * frame.scale,
-      angle: sheet.angle,
-      seed: sheet.seed,
-      crumple: sheet.crumple,
-      depth: sheet.depth,
+const sideLength = (p: Joint, q: Joint) => Math.hypot(p.x - q.x, p.y - q.y);
+
+function sheet(rng: Rng, depth: number, attitude: Attitude) {
+  const joints: Joint[] = [];
+  const faces: Strip[] = [];
+  const rims: Strip[] = [];
+  const point = (x: number, y: number, z: number, heat = 0): Joint => {
+    const joint: Joint = {
+      x,
+      y,
+      z,
+      heat,
+      phase: rng.range(0, TAU),
+      neighbours: new Set(),
+      pose: { x, y, z, heat },
+      hops: Infinity,
     };
+    joints.push(joint);
+    return joint;
+  };
+  function connect(a: Joint, b: Joint) {
+    if (a.neighbours.has(b)) return;
+    a.neighbours.add(b);
+    b.neighbours.add(a);
+    rims.push({
+      a: a.pose,
+      b: b.pose,
+      cut: 0,
+      light: rng.range(0.35, 1),
+      phase: rng.range(0, TAU),
+    });
+  }
+  function fold(a: Joint, b: Joint, c: Joint, light: number, d?: Joint) {
+    connect(a, b);
+    connect(b, c);
+    if (d) {
+      connect(c, d);
+      connect(d, a);
+    } else connect(c, a);
+    // Orient the bounding strip along the longest side. A nearly
+    // edge-on fold still has a well-conditioned basis.
+    const ab = sideLength(a, b),
+      bc = sideLength(b, c),
+      ca = sideLength(c, a);
+    const [u, v, w] = d || (ab >= bc && ab >= ca) ? [a, b, c] : bc >= ca ? [b, c, a] : [c, a, b];
+    const phase = rng.range(0, TAU);
+
+    faces.push({
+      a: u.pose,
+      b: v.pose,
+      c: w.pose,
+      ...(d ? { d: d.pose } : {}),
+      light: light * (1 + 0.13 * Math.cos(phase)),
+      cut: 0,
+      phase,
+    });
+  }
+  function suspend(source: Joint) {
+    const phase = rng.range(0, TAU);
+    const local = new Vector3();
+    const pose = (motion: Motion) => {
+      const t = motion.time * (0.186 + depth * 0.07) + phase;
+      const { rotation, dx, dy, radius, height, thickness, bend } = attitude(motion, t);
+      for (const j of joints) {
+        local
+          .set(j.x * radius, j.y * height, (j.z + bend * Math.sin(t * 1.37 + j.phase)) * thickness)
+          .applyQuaternion(rotation);
+        j.pose.x = dx + local.x;
+        j.pose.y = dy + local.y;
+        j.pose.z = local.z;
+        j.pose.heat =
+          j.heat * (0.91 + 0.09 * Math.cos(t * 1.83 + j.phase)) + (motion.wave[j.hops] ?? 0) * 1.85;
+      }
+    };
+    const lastHop = joints.reduce(
+      (last, j) => (Number.isFinite(j.hops) ? Math.max(last, j.hops) : last),
+      0,
+    );
+    return { faces, rims, depth, lastHop, pose, source: source.pose };
+  }
+  return { point, fold, suspend };
+}
+
+function broken(rng: Rng, depth: number, origin: number) {
+  const { point, fold, suspend } = sheet(rng, depth, distant(depth, origin));
+  const chip = (x: number, y: number, z: number, heat = 0) =>
+    point(x + rng.range(-5, 5), y + rng.range(-4, 4), z + rng.range(-7, 7), heat);
+  return { point: chip, fold, suspend };
+}
+
+// Counterclockwise from outside. Sort transmitted planes before the
+// near cuts each frame, even when an edge passes across the silhouette.
+function prism(vary: Variation) {
+  const { point, fold, suspend } = sheet(vary.stream("prism"), 0.81, spindle(vary));
+  const radius = vary.range("waist", 70, 80);
+  const top = point(0, -148, 0, 0.175),
+    foot = point(0, 148, 0, 0.14);
+  const back = point(0, 0, -radius),
+    left = point(-radius, 0, 0),
+    right = point(radius, 0, 0),
+    front = point(0, 0, radius);
+  const waist = [back, left, right, front];
+  fold(top, left, back, 0.54);
+  fold(top, back, right, 1.09);
+  fold(foot, back, left, 0.86);
+  fold(foot, right, back, 0.32);
+  fold(top, front, left, 1.28);
+  fold(top, right, front, 0.46);
+  fold(foot, left, front, 0.205);
+  fold(foot, front, right, 0.94);
+  propagate(front, 0);
+  const body = suspend(front);
+  const source = { x: 0, y: 0, z: 0, heat: 0, inner: 0 };
+  const pose = (m: Motion) => {
+    body.pose(m);
+    const r = radius * waistScale(m.look.cut);
+    let weight = 0;
+    source.x = 0;
+    source.y = 0;
+    source.z = 0;
+    source.heat = 0;
+    for (const j of waist) {
+      const p = j.pose;
+      const z = p.z / r;
+      const near = Math.max(0, z) ** 6;
+      const heat = 0.18 + 0.16 * z + 0.85 * Math.sqrt(near);
+      p.heat = heat + 1.85 * (near * (m.wave[0] ?? 0) + (1 - near) * (m.wave[2] ?? 0));
+      weight += near;
+      source.x += near * p.x;
+      source.y += near * p.y;
+      source.z += near * p.z;
+      source.heat += near * p.heat;
+    }
+    source.x /= weight;
+    source.y /= weight;
+    source.z /= weight;
+    source.heat /= weight;
+    source.inner = clamp01(1.33 - 2.1 * weight);
+    for (const f of body.faces) {
+      const { a, b, c } = f;
+      if (c) f.cut = (b.x - a.x) * (c.y - a.y) > (b.y - a.y) * (c.x - a.x) ? 1 : -1;
+    }
+    body.faces.sort((a, b) => a.cut - b.cut);
+    const isTip = (p: Corner) => p === top.pose || p === foot.pose;
+
+    for (const edge of body.rims) {
+      const { a, b } = edge;
+      const belt = !isTip(a) && !isTip(b);
+      const z = (belt ? (a.z + b.z) * 0.5 : isTip(a) ? b.z : a.z) / r;
+      edge.cut = belt
+        ? 2 * clamp01(3 * z + 0.5) - 1
+        : 2 * clamp01(2 * z + 1) - 1 + clamp01((z - 0.5) * 2.3);
+    }
+  };
+  return { ...body, pose, source };
+}
+
+function shard(rng: Rng, body: Suspension, hop: number) {
+  const { point, fold, suspend } = sheet(rng, body.depth, tumbling(body));
+  const at = (x: number, y: number, z: number, heat: number) =>
+    point(x * body.span, y * body.span, z, heat);
+  const pin = at(-0.21, 0, 18, 0.51);
+  const low = at(-0.48, 0.21, -19, 0.08);
+  const high = at(-0.34, -0.21, -8, 0.1);
+  const edge = at(0.16, -0.14, -24, 0.02);
+  const tip = at(0.58, 0.056, 4, 0.13);
+  fold(low, pin, high, 0.67);
+  fold(high, pin, edge, 0.25);
+  fold(edge, pin, tip, 0.99);
+  fold(low, pin, tip, 0.38);
+  propagate(pin, hop);
+  return suspend(pin);
+}
+
+function splinter(rng: Rng, body: Suspension, hop: number) {
+  const { point, fold, suspend } = sheet(rng, body.depth, tumbling(body));
+  const w = body.span;
+  const h = w * rng.range(0.12, 0.57);
+  const pin = point(-0.49 * w, 0, 0, rng.range(0.14, 0.34));
+  const tip = point(0.51 * w, 0.1 * h, 0, 0.035);
+  const lip = point(w * rng.range(-0.38, 0.18), h * 0.59, 0, 0.07);
+  const corner = rng.chance(0.44)
+    ? point(w * rng.range(-0.38, 0.22), -h * 0.41, 0, 0.08)
+    : undefined;
+  fold(pin, lip, tip, rng.range(0.44, 1.1), corner);
+  propagate(pin, hop);
+  return suspend(pin);
+}
+
+/** Long glass receding into the smoke, across the width of the region. */
+function distantFold(rng: Rng, origin: number) {
+  const { point, fold, suspend } = broken(rng, 0.17, origin);
+  const pin = point(rng.range(-95, 95), rng.range(-121, 42), 0, rng.range(0.03, 0.19));
+  const high = point(rng.range(-244, -120), rng.range(-352, -237), 35);
+  const left = point(-335, rng.range(-99, 72), -27);
+  const right = point(332, rng.range(-121, 53), 22);
+  const ridge = point(rng.range(124, 203), rng.range(-368, -162), -51);
+  const base = point(rng.range(-70, 80), rng.range(83, 181), -16);
+  fold(high, pin, left, 0.57);
+  fold(high, ridge, pin, 0.08);
+  fold(ridge, pin, right, 0.78);
+  fold(pin, right, base, 0.29);
+  fold(base, left, pin, 0.12);
+  return suspend(pin);
+}
+
+/** Long returns entering from beyond the field of view. */
+function canopy(rng: Rng, x: number, scale: number) {
+  const { point, fold, suspend } = broken(rng, 0.42, x);
+  const across = (offset: number) => offset * scale;
+  const foot = point(across(-43), -92, 21, 0.02);
+  const elbow = point(across(24), -129, 0, 0.19);
+  const high = point(across(201), -250, -34);
+  const outer = point(across(480), rng.range(-76, 38), -52);
+  const top = point(across(-145), -278, -12);
+  fold(foot, elbow, top, 0.72);
+  fold(top, elbow, high, 1.07);
+  fold(elbow, outer, high, 1.15);
+  fold(foot, elbow, outer, 0.34);
+  return suspend(elbow);
+}
+
+const STRIDE = 515;
+export function fieldRadius(span: number) {
+  return Math.ceil((span + 397) / STRIDE);
+}
+
+export function layoutField(vary: Variation, count: number) {
+  return Array.from({ length: 2 * count + 1 }, (_, i) => {
+    const at = i - count;
+    return distantFold(vary.stream("field." + at), at * STRIDE + 46);
+  }).concat([canopy(vary.stream("right"), 142, 1.32), canopy(vary.stream("left"), -321, -1.34)]);
+}
+
+// Reserve space around the axis and maximise separation in both a
+// compact and a wide head. The next chip cannot move any earlier chip.
+const backgroundCount = (count: number) => Math.floor(count / 2);
+
+function scatter(vary: Variation) {
+  const supports: Suspension[] = [];
+  const side = vary.sign("near side");
+  const lift = vary.sign("upper");
+  const primary = vary.sign("primary");
+  const mid = (sign: number, span: number, seed: string) => {
+    const offset = vary.range(seed + " offset", 130 + span * 0.6, sign < 0 ? 254 : 306);
+    const tilt = sign < 0 ? 0.39 : 1.43;
+    return {
+      span,
+      depth: vary.range(seed + " depth", 0.64, 0.89),
+      x: (half: number) => sign * Math.min(offset, Math.max(176, half - 38)),
+      y: lift * sign * vary.range(seed + " level", 65, 109),
+      roll: vary.range(seed + " bearing", -tilt, tilt) + (sign === 1 ? Math.PI : 0),
+    };
+  };
+  const near = (sign: number, span: number, depth: number) => {
+    const offset = vary.range("margin" + sign, sign < 0 ? 368 + 0.56 * span : 365, 505);
+    return {
+      span,
+      depth,
+      x: (half: number) => sign * Math.min(offset, half + 0.13 * span),
+      y: -lift * sign * vary.range("height" + sign, 44, 102),
+      roll: vary.range("slope" + sign, -0.58, 0.58) + (sign === 1 ? Math.PI : 0),
+    };
+  };
+  const anchors = [
+    mid(primary, vary.range("first", 93, 139), "first"),
+    mid(-primary, vary.range("second", 60, 97), "second"),
+    near(side, vary.range("near", 165, 218), 1.37),
+    near(-side, vary.range("other", 111, 175), 1.13),
+  ];
+  const limit = GEOMETRY_SHARDS_KNOB.max;
+  const pieces = Array.from({ length: limit + backgroundCount(limit) }, (_, i) => {
+    const rng = vary.stream("scatter." + i);
+    const attitude = {
+      yaw: rng.range(-0.48, 0.48),
+      pitch: rng.range(-0.42, 0.42),
+      inertia: rng.range(0.78, 1.26),
+    };
+    const anchor = anchors[i];
+    if (anchor) {
+      const body = { ...attitude, ...anchor };
+      supports.push(body);
+      return shard(rng, body, i < 2 ? 2 : 4);
+    }
+    const far = i >= limit;
+    const size = rng.next() ** 1.8;
+    const depth = far ? rng.range(0.32, 0.38) : 0.48 + size * 0.34 + rng.range(0, 0.18);
+    const span = far ? rng.range(32, 79) : 13 + size * (i < GEOMETRY_SHARDS_KNOB.default ? 87 : 60);
+    const body = { ...attitude, depth, span, ...opening(rng, supports, span) };
+    supports.push(body);
+    return splinter(rng, body, far ? 6 : rng.int(2, 5));
   });
+  return (count: number) =>
+    pieces.slice(0, count).concat(pieces.slice(limit, limit + backgroundCount(count)));
 }
 
-/**
- * What the owner's knobs set (DESIGN-UI.md → Page-head backdrops → Knobs):
- * how far the glass folds against its layout's crumple, how hot its lamps
- * burn against their own (`lampStrengths`), and how brightly the sweeping
- * band glints in its seams.
- */
-export interface GlassLook {
-  readonly crumple: number;
-  readonly gold: number;
-  readonly sweep: number;
+function opening(rng: Rng, occupied: Suspension[], span: number) {
+  const origin = 122 + span * 0.57;
+  const roll = rng.range(0, TAU);
+  let best = -1,
+    x: Suspension["x"] = () => origin,
+    y = 0;
+  for (let i = 0; i < 18; i++) {
+    const side = rng.chance(0.5) ? 1 : -1;
+    const u = rng.next();
+    const across = (h: number) => side * (origin + u * Math.max(44, h - origin - 12));
+    const down = rng.range(-133, 117);
+    let score = Infinity;
+    for (const other of occupied) {
+      for (const h of [248, 530, 1040]) {
+        const x1 = across(h);
+        const x2 = other.x(h);
+        const gap = Math.hypot(
+          x1 - x2,
+          shardLevel(x1, down, span) - shardLevel(x2, other.y, other.span),
+        );
+        const scale = (span + other.span) * 0.5 + 15;
+        score = Math.min(score, (gap / scale) * (h < 300 ? 1.6 : 1));
+      }
+    }
+    if (side < 0) score *= 1.18;
+    if (score > best) {
+      x = across;
+      y = down;
+      best = score;
+    }
+  }
+  return { x, y, roll };
 }
 
-export function glassLook(knobs: KnobValues): GlassLook {
+export function layoutWeb(vary: Variation) {
+  const piece = prism(vary);
+  const shards = scatter(vary);
+  const all = shards(GEOMETRY_SHARDS_KNOB.max);
+  const active = (count: number) => [piece, ...shards(count)].toSorted((a, b) => a.depth - b.depth);
   return {
-    crumple: knobValue(knobs, GEOMETRY_CRUMPLE_KNOB),
-    gold: knobValue(knobs, GEOMETRY_GOLD_KNOB),
-    sweep: knobValue(knobs, GEOMETRY_SWEEP_KNOB),
+    piece,
+    active,
+    cascade: cascade(Math.max(...all.map((s) => s.lastHop))),
+    key: piece.source,
+    fill: all[0]?.source ?? piece.source,
   };
 }
 
-/** Each lamp's strength: the main one, the hot point; a second behind the next knot, nearly as hot, a second warm core; a quieter third, a glint. */
-export const LAMP_STRENGTH = [1, 0.85, 0.42] as const;
-export type LampStrengths = readonly [number, number, number];
+export const GLASS_PANEL = { x: 0, y: 0.5, scale: 0.78, presence: 0.95 };
+export const GLASS_WIDE = { x: 0, y: 0.5, scale: 1, presence: 1 };
 
-/** The lamps' strengths at the owner's `gold`: every one hotter or cooler alike, so the main one stays the hot point. */
-export const lampStrengths = (gold: number): LampStrengths => [
-  LAMP_STRENGTH[0] * gold,
-  LAMP_STRENGTH[1] * gold,
-  LAMP_STRENGTH[2] * gold,
-];
+export function placeGlass(anchor: Anchor, aspect: number, vary: Variation): Anchor {
+  return {
+    x: 0,
+    y: 0,
+    scale: Math.min(anchor.scale * vary.range("size", 0.97, 1.018), (aspect * HEAD_HEIGHT) / 450),
+  };
+}

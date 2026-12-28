@@ -4,15 +4,19 @@ import { Effect } from "effect";
 import type { KbContext } from "@kb/contracts";
 import type { ActionHandlerEnv } from "@kb/runtime";
 import { currentLocalDate } from "@kb/model";
+import { nodeAddDef, nodeAddTreeDef, nodeGetDef } from "@kb/operations";
 import { toInt } from "../arguments.ts";
 import {
   collect,
   kbAction,
+  outputLines,
   runPlanEffect,
   type ForceOpts,
   type GlobalOpts,
   type IdOpts,
 } from "../command.ts";
+import { formatOutput } from "../format.ts";
+import { inTrashLines } from "../in-trash.ts";
 import {
   declaredTypes,
   mapAdd,
@@ -20,7 +24,6 @@ import {
   mapExport,
   mapGet,
   mapMv,
-  mapRm,
   mapSet,
   mapUnset,
   parseFieldValue,
@@ -28,6 +31,7 @@ import {
   UsageError,
 } from "../map.ts";
 import { readTextArgEffect } from "../input.ts";
+import { removeNode, type RmOpts } from "../removal.ts";
 
 interface AddOpts extends IdOpts, ForceOpts {
   parent?: string;
@@ -78,7 +82,15 @@ function addEffect(
         createFields: opts.create === true,
         force: opts.force === true,
       });
-      return yield* runPlanEffect(ctx, plan, globals);
+      return yield* runPlanEffect(
+        ctx,
+        plan,
+        globals,
+        outputLines(nodeAddDef, (out) => [
+          formatOutput(plan.id, out),
+          ...inTrashLines(ctx, out.id, out.inTrash),
+        ]),
+      );
     }
     if (
       text !== undefined ||
@@ -101,7 +113,15 @@ function addEffect(
       createFields: opts.create === true,
       force: opts.force === true,
     });
-    return yield* runPlanEffect(ctx, plan, globals);
+    return yield* runPlanEffect(
+      ctx,
+      plan,
+      globals,
+      outputLines(nodeAddTreeDef, (out) => [
+        formatOutput(plan.id, out),
+        ...out.ids.slice(0, 1).flatMap((first) => inTrashLines(ctx, first, out.inTrash)),
+      ]),
+    );
   });
 }
 interface SetOpts extends ForceOpts {
@@ -202,7 +222,15 @@ export function nodeCommands(program: Command): void {
     .option("--depth <n>", "pull depth", toInt, 1)
     .action(
       kbAction((ctx, globals, [id, opts]: [string, { depth: number }]) =>
-        runPlanEffect(ctx, mapGet({ id, depth: opts.depth }), globals),
+        runPlanEffect(
+          ctx,
+          mapGet({ id, depth: opts.depth }),
+          globals,
+          outputLines(nodeGetDef, (out) => [
+            formatOutput(nodeGetDef.id, out),
+            ...inTrashLines(ctx, id, out.inTrash),
+          ]),
+        ),
       ),
     );
 
@@ -230,13 +258,12 @@ export function nodeCommands(program: Command): void {
 
   program
     .command("rm")
-    .description("Delete a node, with everything under it")
+    .description("Put a node in Trash with everything under it, or delete it where Trash is off")
     .argument("<id>", "node id")
+    .option("--purge", "where Trash is on, then ask to delete it for good", false)
     .option("--force", "allow deleting sys.* nodes", false)
     .action(
-      kbAction((ctx, globals, [id, opts]: [string, ForceOpts]) =>
-        runPlanEffect(ctx, mapRm({ id, force: opts.force === true }), globals),
-      ),
+      kbAction((ctx, globals, [id, opts]: [string, RmOpts]) => removeNode(ctx, globals, id, opts)),
     );
 
   program

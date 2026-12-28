@@ -3,7 +3,7 @@
  * name, and by what changed from one snapshot's to a later one's.
  */
 import type { WireNode } from "@kb/contracts";
-import { typeRefsOf } from "@kb/model";
+import { trashedIn, typeRefsOf } from "@kb/model";
 import { shownNodeId } from "./contextual-ref";
 import { sameIds } from "./graph-view";
 import { type NodeMap, type OutlineNode, WORKSPACE_ROOT_ID } from "./types";
@@ -38,6 +38,10 @@ export interface GraphRows extends NodeMap {
    * children included.
    */
   shownIdOf(id: string): string | undefined;
+  /** The rows in Trash, each with its root (`trashedIn`): one map until one goes in or comes out. */
+  trashed(): ReadonlyMap<string, string>;
+  /** The root row `id` is in Trash by, or undefined for one that is not there: a reader of one row asks this. */
+  trashRootOf(id: string): string | undefined;
 }
 
 /**
@@ -71,15 +75,19 @@ export class RowMap implements GraphRows {
   readonly #at: Point = { next: null };
   /** The lists asked for so far, by definition. */
   readonly #naming = new Map<string, readonly OutlineNode[]>();
+  /** What is in Trash: what the graph said when these were made of one, else read once asked. */
+  #trashed: ReadonlyMap<string, string> | null;
 
   constructor(
     table: Map<string, OutlineNode> = new Map(),
     wire: readonly WireNode[] = [],
     moves = 0,
+    trashed: ReadonlyMap<string, string> | null = null,
   ) {
     this.#table = table;
     this.#wire = wire;
     this.#moves = moves;
+    this.#trashed = trashed;
   }
 
   /** Whether `rows` is a version, and not a view over one (`lib/graph-read.ts`). */
@@ -137,6 +145,14 @@ export class RowMap implements GraphRows {
     return row === undefined ? undefined : shownNodeId(row);
   }
 
+  trashed(): ReadonlyMap<string, string> {
+    return (this.#trashed ??= trashedIn(this));
+  }
+
+  trashRootOf(id: string): string | undefined {
+    return this.trashed().get(id);
+  }
+
   /** The rows of `to` that are not `from`'s objects, or null when no moves lead from one to the other. */
   static changed(from: RowMap, to: RowMap): readonly OutlineNode[] | null {
     const ids = new Set<string>();
@@ -149,14 +165,16 @@ export class RowMap implements GraphRows {
 
   /**
    * The version after this, the newest one: the rows of `wire`, which are
-   * these but for `rows`, undefined for one that is gone. It keeps the lists
-   * this one was asked for: a list no changed row is in is the same list, one
-   * whose rows only changed holds them as they are, and one that gained or
-   * lost a row is read again when it is asked for.
+   * these but for `rows`, undefined for one that is gone, with `trashed` of
+   * them in Trash. It keeps the lists this one was asked for: a list no
+   * changed row is in is the same list, one whose rows only changed holds them
+   * as they are, and one that gained or lost a row is read again when it is
+   * asked for.
    */
   followedBy(
     rows: ReadonlyMap<string, OutlineNode | undefined>,
     wire: readonly WireNode[],
+    trashed: ReadonlyMap<string, string>,
   ): RowMap {
     const full = this.#moves === TABLE_MOVES;
     const table = full ? new Map(this.#table) : this.#table;
@@ -168,7 +186,7 @@ export class RowMap implements GraphRows {
       if (row === undefined) table.delete(id);
       else table.set(id, row);
     }
-    const next = new RowMap(table, wire, full ? 0 : this.#moves + 1);
+    const next = new RowMap(table, wire, full ? 0 : this.#moves + 1, trashed);
     if (!full) this.#at.next = { was, to: next.#at };
     for (const [definition, listed] of this.#naming) {
       const one = new Set([definition]);

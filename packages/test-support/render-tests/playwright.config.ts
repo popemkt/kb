@@ -61,7 +61,8 @@ const WEBKIT: Use = {
  *   it, so a shader Metal refuses fails there. The other backdrop specs
  *   measure what the page does with a backdrop that already draws, which is
  *   the same on any adapter, so only `backdrop-navigation`, whose frames are
- *   timed, is listed with it;
+ *   timed, is listed with it. A backdrop stands still where the processor
+ *   draws it: `backdrop-rest` holds it to whichever of the two it runs on;
  * - a GPU at all: `canvas3d`, `lab`, `render-force3d` and
  *   `unicorn-cold-start` take SwiftShader's GPU process down, and
  *   `canvas3d-webgl2` and `query-budget` run past their time limits on it (CI

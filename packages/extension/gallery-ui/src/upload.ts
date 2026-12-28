@@ -7,6 +7,7 @@
 import { GALLERY_IDS } from "@kb/gallery";
 import { browserHost, toast, failureText } from "@kb/ui-sdk";
 import { addNode } from "./add-node";
+import { savePlace } from "./save-place";
 
 /** A picture written as an asset: its path, and its pixel size when it could be read. */
 export interface Uploaded {
@@ -62,12 +63,9 @@ export async function uploadPicture(file: File): Promise<Uploaded | null> {
 const num = (field: string, v: number | null) =>
   v === null ? [] : [{ field, value: { t: "num", v } }];
 
-/** Make `picture` a visual named `text` under `parent`; its id, or null after saying why not. */
-export async function addVisual(
-  picture: Uploaded,
-  text: string,
-  parent: string | null,
-): Promise<string | null> {
+/** Make `picture` a visual named `text` where the gallery files; its id, or null after saying why not. */
+export async function addVisual(picture: Uploaded, text: string): Promise<string | null> {
+  const parent = await savePlace();
   return addNode(
     {
       text,

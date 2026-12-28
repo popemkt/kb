@@ -199,7 +199,9 @@ describe("ext.canvas.diagram", () => {
     const typed = doc.edges.find((e) => e.kbLink?.mode === "native");
     expect([typed?.label, typed?.kbLink?.fieldId]).toEqual(["related", "f.related"]);
     // The field is scaffolding: the graph elides it, and the answer says so.
-    expect(out.reported).toEqual(["f.related is scaffolding the graph elides: not drawn"]);
+    expect(out.reported).toEqual([
+      "f.related is scaffolding or in Trash, which the graph elides: not drawn",
+    ]);
     expect([out.items, out.edges]).toEqual([3, 3]);
   });
 

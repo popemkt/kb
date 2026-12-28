@@ -58,6 +58,13 @@ export function journalOf(
 }
 
 /**
+ * The node `plan` stands on: the day's own, or what it makes the day under,
+ * at whatever depth. Null when nothing it needs is there, the journal included.
+ */
+export const standsOn = ({ day, make: [first] }: DayPlan): string | null =>
+  first === undefined ? day : first.parent;
+
+/**
  * The plan for `day`'s node. Its year goes under the journal root, its week
  * under its year, the day under its week; a period that exists anywhere is
  * reused where it is, so a week a person moved keeps its new days. What it

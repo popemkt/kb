@@ -1,0 +1,8 @@
+{
+  "reason": "An index is asked one request (`AskedQuery`, @kb/query), so that its answers are kept by whether they are shown, and `graph.query` takes `shown` and says what it does. The command's eager graph is 2,675,346 bytes from 2,675,242, the page 1,958,267 from 1,958,192, and its worker, which now remembers under both keys, 209,788 from 209,724. `shownQuery` is no longer exported.",
+  "raise": {
+    "surface": { "@kb/query": -1 },
+    "cli-closure": { "bytes": 104 },
+    "page-eager": { "bytes": 75, "worker": 64 }
+  }
+}

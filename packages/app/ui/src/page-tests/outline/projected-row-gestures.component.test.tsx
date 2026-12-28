@@ -11,10 +11,17 @@ import type { Window } from "happy-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { present } from "@kb/model";
 import { fixtureGraph } from "@/api/fixture-graph";
-import { fieldContextOf, frameConfigOf, projectedRowKey, schemaOf } from "@kb/ui-sdk";
+import {
+  fieldContextOf,
+  frameConfigOf,
+  projectedRowKey,
+  providedFrameViews,
+  schemaOf,
+} from "@kb/ui-sdk";
 import { paramsFrom } from "@kb/views";
 import { Result } from "effect";
 import { useGraphStore } from "@/stores/graph.store";
+import { useUiStore } from "@/stores/ui.store";
 import { installDomGlobals } from "@kb/ui-test-kit";
 import { resetOutlineStore, rowClosed } from "@/test-support/outline-store";
 import { framedAs } from "@/fixtures/view-fields";
@@ -31,7 +38,8 @@ const RESULTS = ["n.root-b", "n.root-c"];
 function settingsOf<P>(key: Parameters<typeof paramsFrom<P>>[0]): P {
   const nodes = outlineNodes();
   const schema = schemaOf(useGraphStore.getState());
-  return Result.getOrThrow(paramsFrom(key, frameConfigOf(nodes.get("n.root-a"), schema)));
+  const views = providedFrameViews().map((view) => view.key);
+  return Result.getOrThrow(paramsFrom(key, frameConfigOf(nodes.get("n.root-a"), schema, views)));
 }
 
 describe("projected query-result rows behave like owned rows", () => {
@@ -116,6 +124,18 @@ describe("projected query-result rows behave like owned rows", () => {
     expect(rowClosed("n.root-b", key)).toBe(!collapsed);
     await act(async () => click(bullet(), { metaKey: true }));
     expect(useGraphStore.getState().rootNodeId).toBe("n.root-b");
+  });
+
+  it("table: a right click on the bullet opens the node menu on its row", async () => {
+    await renderTable();
+    await act(async () => {
+      bullet().dispatchEvent(
+        new dom.MouseEvent("contextmenu", { bubbles: true, cancelable: true }) as unknown as Event,
+      );
+    });
+    expect(useOutlineStore.getState().selectedInstanceKey).toBe(key);
+    expect(useUiStore.getState().nodePaletteOpen).toBe(true);
+    useUiStore.getState().setNodePaletteOpen(false);
   });
 
   it("cards: a row click selects the result, the bullet opens it", async () => {

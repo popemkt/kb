@@ -1,6 +1,6 @@
 /** The functions a host lends: called as the language's own are, and saying until when an answer holds. */
 import { describe, expect, test } from "bun:test";
-import { DatalogError, programOf, answerProgram, takes } from "@kb/datalog";
+import { DatalogError, programOf, runProgram, takes } from "@kb/datalog";
 import { answered, DIALECT, FUNCTIONS, NOW, parse, rowsOf } from "./host.ts";
 import { node, outline } from "./outline.ts";
 
@@ -25,7 +25,7 @@ describe("a function a host lends", () => {
       "'my/includes-ci?' is written (my/includes-ci? s sub), and got 1 argument",
     );
     const edn = '[:find ?x :where [(my/includes-ci? "ab" "a") ?x]]';
-    const run = () => answerProgram(programOf(parse(edn), DIALECT), { facts, functions: {} });
+    const run = () => runProgram(programOf(parse(edn), DIALECT), { facts, functions: {} });
     expect(run).toThrow(DatalogError);
     expect(run).toThrow("Unknown function 'my/includes-ci?'");
   });
@@ -47,7 +47,7 @@ describe("until when an answer holds", () => {
     let asked = 0;
     const lent = { ...FUNCTIONS, "my/now": { ...takes("", () => ""), until: () => (asked += 1) } };
     const program = programOf(parse("[:find ?n :where [?n :node/id _]]"), DIALECT);
-    expect(answerProgram(program, { facts, functions: lent }).holdsUntilMs).toBeNull();
+    expect(runProgram(program, { facts, functions: lent }).answer.holdsUntilMs).toBeNull();
     expect(asked).toBe(0);
   });
 });

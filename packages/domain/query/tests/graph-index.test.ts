@@ -59,19 +59,19 @@ describe("GraphIndex", () => {
     const index = new GraphIndex([node("a"), node("b")], { derived: derivedWith({}) });
     const query = '[:find ?text :where [?n :node/id "a"] [?n :node/text ?text]]';
     const release = index.retainDatalog(query);
-    const answer = index.answerDatalog(query);
+    const answer = index.answerDatalog({ edn: query });
     for (let i = 0; i < 300; i += 1) {
       index.runDatalog(`[:find ?id :where [?n :node/id ?id] [(= ?id "absent-${i}")]]`);
     }
 
     index.applyTx({ upserts: [node("b", { text: "unrelated" })], deletes: [] });
-    expect(index.answerDatalog(query)).toBe(answer);
+    expect(index.answerDatalog({ edn: query })).toBe(answer);
     index.applyTx({ upserts: [], deletes: ["a"] });
-    expect(index.answerDatalog(query).rows).toEqual([]);
+    expect(index.answerDatalog({ edn: query }).rows).toEqual([]);
 
-    const held = index.answerDatalog(query);
+    const held = index.answerDatalog({ edn: query });
     release();
-    expect(index.answerDatalog(query)).not.toBe(held);
+    expect(index.answerDatalog({ edn: query })).not.toBe(held);
   });
 
   test("rebuild answers datalog and owns the node lookup", () => {
@@ -338,16 +338,16 @@ describe("GraphIndex", () => {
   test("a virtual set change keeps the answers that do not read what it moved", () => {
     const index = built(new GraphIndex([node("a")], { derived: derivedWith({}) }));
     index.withVirtual([node("sys.query.v", { text: "saved" }), node("sys.query.w")]);
-    const stored = index.answerDatalog(textOf("a"));
-    const untouched = index.answerDatalog(textOf("sys.query.w"));
-    expect(index.answerDatalog(textOf("sys.query.v")).rows).toEqual([["saved"]]);
+    const stored = index.answerDatalog({ edn: textOf("a") });
+    const untouched = index.answerDatalog({ edn: textOf("sys.query.w") });
+    expect(index.answerDatalog({ edn: textOf("sys.query.v") }).rows).toEqual([["saved"]]);
     const builds = index.rebuilds;
 
     index.withVirtual([node("sys.query.v", { text: "edited" }), node("sys.query.w")]);
     expect(index.rebuilds).toBe(builds);
-    expect(index.answerDatalog(textOf("a"))).toBe(stored);
-    expect(index.answerDatalog(textOf("sys.query.w"))).toBe(untouched);
-    expect(index.answerDatalog(textOf("sys.query.v")).rows).toEqual([["edited"]]);
+    expect(index.answerDatalog({ edn: textOf("a") })).toBe(stored);
+    expect(index.answerDatalog({ edn: textOf("sys.query.w") })).toBe(untouched);
+    expect(index.answerDatalog({ edn: textOf("sys.query.v") }).rows).toEqual([["edited"]]);
     expect(rows(index, TEXT_QUERY)).toEqual(
       fresh([node("a"), node("sys.query.v", { text: "edited" }), node("sys.query.w")], TEXT_QUERY),
     );
@@ -355,8 +355,8 @@ describe("GraphIndex", () => {
     // A virtual node the set drops leaves, and one it adds arrives, without a rebuild.
     index.withVirtual([node("sys.query.v", { text: "edited" }), node("sys.query.x")]);
     expect(index.rebuilds).toBe(builds);
-    expect(index.answerDatalog(textOf("a"))).toBe(stored);
-    expect(index.answerDatalog(textOf("sys.query.w")).rows).toEqual([]);
+    expect(index.answerDatalog({ edn: textOf("a") })).toBe(stored);
+    expect(index.answerDatalog({ edn: textOf("sys.query.w") }).rows).toEqual([]);
     expect(rows(index, TEXT_QUERY)).toEqual(
       fresh([node("a"), node("sys.query.v", { text: "edited" }), node("sys.query.x")], TEXT_QUERY),
     );
@@ -369,10 +369,10 @@ describe("GraphIndex", () => {
       }),
     );
     const generation = index.generation;
-    const answer = index.answerDatalog(TEXT_QUERY);
+    const answer = index.answerDatalog({ edn: TEXT_QUERY });
     index.withVirtual([node("sys.query.v", { text: "from the file" })]);
     expect(index.generation).toBe(generation);
-    expect(index.answerDatalog(TEXT_QUERY)).toBe(answer);
+    expect(index.answerDatalog({ edn: TEXT_QUERY })).toBe(answer);
     expect(index.isVirtual("sys.query.v")).toBe(false);
   });
 

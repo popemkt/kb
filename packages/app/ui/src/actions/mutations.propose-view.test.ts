@@ -20,6 +20,7 @@ vi.mock("@/session/runtime", () => ({
   }),
   invokeCoalesced: () => Promise.reject(new Error("no text writes here")),
   invokeSettled: () => Promise.reject(new Error("no settled writes here")),
+  sayRestored: () => {},
 }));
 
 const { mutations } = await import("./mutations");

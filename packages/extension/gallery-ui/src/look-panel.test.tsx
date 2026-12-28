@@ -61,10 +61,10 @@ const LIBRARY: Library = {
   stylesOf: new Map(),
 };
 const FRAME: ComposerFrame = {
+  listed: [],
   library: LIBRARY,
   node: () => undefined,
   sources: [],
-  saveInto: null,
   model: null,
   board: null,
   open: () => {},

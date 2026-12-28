@@ -102,6 +102,7 @@ describe("templates", () => {
     ];
     const tctx: TemplateContext = {
       nodes: new Map(nodes.map((n) => [n.id, n])),
+      shown: nodes,
       fieldIdByName: (name) => (name === "status" ? FIELD_ID : undefined),
     };
     // reversed row order must not change output
@@ -129,6 +130,7 @@ describe("templates", () => {
   test("todos renders empty state", () => {
     const tctx: TemplateContext = {
       nodes: new Map(),
+      shown: [],
       fieldIdByName: () => undefined,
     };
     expect(todos([], tctx)).toBe("# Todos\n\n_No todos._");
@@ -172,6 +174,7 @@ describe("templates", () => {
     ];
     const tctx: TemplateContext = {
       nodes: new Map(nodes.map((n) => [n.id, n])),
+      shown: nodes,
       fieldIdByName: (name) => (name === "status" ? FIELD_ID : undefined),
     };
     const rows = [[C_ID], [B_ID], [A_ID]];

@@ -154,7 +154,7 @@ export function NodeRow({
       lead={lead}
       text={
         <>
-          <div className="node-content flex min-h-6 items-start gap-1.5 rounded-sm pr-1">
+          <div className="node-content relative flex min-h-6 items-start gap-1.5 rounded-sm pr-1">
             {content}
           </div>
           {subtitle}

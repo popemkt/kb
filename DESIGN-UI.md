@@ -72,6 +72,10 @@ implementation modules under `packages/app/server/src/` split by concern:
   When an action declares `mints`, the page takes the final id or ids from
   that key in the local receipt and sends them in the same input key. The
   server therefore commits the identities the page already shows.
+  When it declares `places`, the input that names where a node goes, and a
+  call omits it, the page sends the place its capture target answered there,
+  so the server puts the node where the page shows it
+  ([Days](./DESIGN.md#days)).
 - **Change flow**: server fs-watches `.kb/` (catches CLI/MCP/agent writes
   too) → reloads nodes → applies what moved to its index → broadcasts node-level
   deltas on WS → the client applies deltas → open queries re-run.
@@ -364,9 +368,14 @@ query text, each as of a generation of the replica.
   asks again too. A reader with no such place throws the same
   `QueryFailure` to the error boundary around it, whose **Try again** asks
   the query again.
+- **An answer is one a person is shown**, so
+  [what is in Trash](DESIGN.md#out-of-sight) is in none of them. The page says
+  so with the query (`QueryRequest.shown`) and the engine leaves it out, so
+  the page's own bundle does not carry the code that does.
 - **Actions.** An isomorphic action that runs on the page asks datalog of
   `QueryEngineService`, which the page binds to the same engine, one query
-  at a time, outside the shared answers (its query may carry inputs).
+  at a time, outside the shared answers (its query may carry inputs). It says
+  itself whether its rows are shown, as it does on the server.
 
 ### Delivery
 
@@ -478,7 +487,9 @@ be kept, never how it is sent.
     which does not. Only a view has the place to say what is missing. A part
     of a page (`LazyPart`, or `deferred`: a dialog, a section under a row,
     the grid a second pane opens, a theme's art) keeps what stands there
-    while it loads, and leaves the page around it as it is; a part that
+    while it loads, and leaves the page around it as it is. One a person
+    asked for with a press is not to appear by itself later, so who opened it
+    hears that kb is away (`onAway`), lets it go and says so. A part that
     crashes is still its view's crash (`tests-render/server-away.e2e.ts`).
   - _A page holds kb's graph, or it has not loaded._ Nothing stands in for a
     person's graph. When the first `GET /api/graph` gets no answer, the
@@ -651,11 +662,13 @@ handoff with the honest cut list.
 
 Pruning an empty session-transient invokes `node.delete` through the ordered
 write lane after its `node.add`, without adding an undo entry
-(`PageGraphPort.drop`). The deletion detaches it from its parent locally and
+(`PageGraphPort.drop`), and says what the row was made with (`made`), so it is
+not kept in Trash. The deletion detaches it from its parent locally and
 on the server; it is never a local-only removal, on a page change included.
 It takes the row only while it is empty: when another writer has put
 something in it or under it by the time the server has the call, the row
-stays, and nothing is said, since nobody asked for it to go.
+stays, and nothing is said, since nobody asked for it to go. It is not put in
+Trash then either (DESIGN.md → What a call saw).
 The page's history then says nothing of the node (`forgetNode`): undoing the
 Enter that made it does the rest of what Enter did, if anything, and never
 fails. A redo that would put words or rows in the node again is not made at
@@ -674,7 +687,8 @@ is made at the top level, appears there. The graph, a day's touched
 nodes, a canvas's node picker and unlinked mentions read the same
 predicate, and search, ⌘K (but where [its own rule](#the-node-menu) shows
 them) and the `[[` picker leave out only `sys.*` nodes, so a tag is found
-wherever a node is. Showing fields too is taking
+wherever a node is. All of them leave out
+[what is in Trash](DESIGN.md#out-of-sight). Showing fields too is taking
 the field kind out of `isScaffolding`'s kinds, in one line.
 
 **Transient nodes replace ghost rows.** There is no permanent phantom bullet at
@@ -689,9 +703,11 @@ row that has no rows yet ([Outline layout](#a-ghost-row-is-an-add-row)).
 
 **A row left empty goes.** An empty row has no text but spaces, no children
 and no value but its tags and those it was made with: the value of the group,
-or what the query asks, that an add row or Enter gave it (`@kb/model`'s
-`isEmptyRow`). Every empty row the session makes is marked, however it is
-made: New node, `o`, `Shift+O`, a view's add row, ⌘K's Add node, and Enter at
+or what the query asks, that an add row or Enter gave it, and what kb filled a
+field of its tag with (`@kb/model`'s `isEmptyRow`). What it was made with is read
+off the row once the write that made it is in the page's graph
+(`markTransient`), so nothing has to tell it. Every empty row the session makes
+is marked, however it is made: New node, `o`, `Shift+O`, a view's add row, ⌘K's Add node, and Enter at
 either end of a text. When the caret or the selection moves to another row,
 when Escape leaves its text, when the selection is cleared, or when the page
 changes, `pruneLeft` takes away every marked row that is empty then, whatever
@@ -859,12 +875,15 @@ pressed while focus rests on a dialog is the dialog's. Chrome the
 keyboard skips, such as the bullet, leaves its keys to the selection. Focus hand-offs are specified per operation (split → new
 node at 0; indent/outdent → same offset; merge → the join boundary) and
 tested. A deletion selects the row drawn before the rows it took, else the one
-after (`rowBeside`). The outline does it as it follows the graph, so it is the
+after (`rowBeside`), and so does whatever takes rows into Trash or out of it
+([Trash](#trash)), since they leave the list they were drawn in (`staysAfter`).
+The outline does it as it follows the graph, so it is the
 same for a key, the node menu, the slash menu, another tab and an agent, but
 for the row being written in: when somebody else deletes that one, no row
 takes the caret, so the next letters land in no row they were not meant for.
 The page's column holds the keyboard, and a toast says _The row you were
-writing in was deleted._ and holds its text (_Copy text_). A page
+writing in was deleted._, or _was moved to Trash._, and holds its text
+(_Copy text_). A page
 that goes off screen lets go of its selected row (`leaveOutlinePage`), so no
 key reaches a row that is not drawn. A merge (Backspace at a row's start, Delete at the
 end of the row above) joins two rows that both join (`joins`): each shows
@@ -982,7 +1001,9 @@ separate from reading definitions.
 
 Stored shortcuts use the existing admission and normal command/action runners.
 A binding on a free chord needs no replacement confirmation; reserved typing,
-Escape and palette keys remain protected by that admission. Taking a shipped
+Escape and palette keys remain protected by that admission. A shortcut in Trash
+is none: it holds no key, one it replaced has its own back, and restoring it
+takes the key again. Taking a shipped
 or another family's held binding requires one explicit confirmation from the
 person in the UI, whoever wrote the shortcut node. Until then the override is
 pending and inactive, including untouched and ambiguous legacy rows.
@@ -1226,7 +1247,10 @@ in the same write. The CLI and MCP make the same moves with `node.update`
   the top or bottom of the scroller the page scrolls. Escape puts the rows
   down where they were, and so does the platform taking the touch away. Over
   a row being moved, or one under it, no line is shown and a drop moves
-  nothing. Each drop lands where its line was.
+  nothing. Each drop lands where its line was. A place off the outline can take
+  rows too: it says which node they go under (`dropPlaceProps`), and is lit,
+  with an edge, while a drop on it would land. [Trash's row](#trash) in the
+  sidebar is the one there is.
 - After a move, the rows moved stay selected where they landed when they
   are drawn there, else the selection goes to the row before where they
   were, as after Delete, and a toast says where they went; a move that
@@ -1236,7 +1260,8 @@ in the same write. The CLI and MCP make the same moves with `node.update`
 ⌘Z, and the page shows what a write did, so a toast is only for what it does
 not show (a row moved where it is not drawn). Where nothing hovers
 (`nothingHovers`, `hover: none`) every delete and every move of rows
-anywhere says what it did, with Undo beside it: "Deleted Colophon · Undo",
+anywhere says what it did, with Undo beside it: "Moved to Trash · Undo"
+("Deleted Colophon · Undo" where nothing keeps it, [Trash](#trash)),
 "Moved to Garden plan · Undo". Undo is the page's undo, offered only while
 that write is still the last one the page made, so it never takes back
 another. A caller says what its write did and whether the page shows it
@@ -1396,7 +1421,20 @@ empty row that went when it was left) has nothing left to write, so a press
 goes on past it to the one before.
 What the commit derived for itself is no part of a step: undoing the delete
 of a node kb ships brings it back and leaves its seed choice (DESIGN.md →
-Extension families).
+Extension families). Undoing a move into Trash is a move back to the place the
+row had, and a redo one into Trash again: where the row was is left out of both,
+since the commit clears it as the row leaves and says it anew as it goes in
+(DESIGN.md → Removal). So of rows that go in at once, one that was under
+another goes before it (`inPlacingOrder`): taken in with it, the row would
+have come from inside. Every other row is placed left to right, whatever
+order the store holds them in.
+What the step made goes for good, also where deletes go to Trash: an undo
+deletes each row saying what it was made with (`made`, DESIGN.md → Removal),
+what is under it first, and what names it before it. One that someone has
+written in, filed something under, tagged or referred to since is kept in
+Trash. A redo says nothing of the kind: what the gesture deleted goes where a
+delete goes by now, so a delete made while Trash was off goes there once it is
+on. The row a merge took in goes there too, with its text.
 
 A write the server refuses is no step. It is one from when the page shows it,
 and leaves the history once it is refused, wherever it stands there by then,
@@ -1819,9 +1857,10 @@ with neither, the page's title. It opens the description where the command's
 node is drawn in the focused pane (`describe`): the row selected or edited
 on it there, else that pane's title; a selection left in another pane is
 not where the person is (`mayBeInHost`). On a node with none it opens an empty slot there, editing,
-which leaves nothing behind when it is left empty. A description no one
-may write without force (a system node's) is drawn as words, and the
-command is not offered there.
+which leaves nothing behind when it is left empty. A description that may
+not be written there (a system node's) is a read-only field's value
+([Field values](#field-values-one-slot-grammar)), and the command is not
+offered.
 
 ### Outline layout
 
@@ -1912,6 +1951,13 @@ any, take that depth's columns.
 - **A table's head stands in its cells' columns.** The Name column's rows
   are lines, so its head is one too (`OutlineLine`), after an empty glyph
   column. Every other head starts where its column's values start.
+- **A column may be read off the graph.** _Referred to by_
+  (`sys.f.node.referrers`, DESIGN.md → Data model) holds no values: a table's
+  cell or a card draws who refers to the row or to one under it, the first
+  three and the count of the rest ("+12"), and none of them is edited there.
+  What it says is not the row's own, so its head sorts nothing. The index walks
+  the whole graph to answer, once for any number of rows, so a view asks for the
+  rows it draws, all of them together, and for no other (`fieldValuesOf`).
 - **A calendar's chip has no columns.** Its inked edge is its mark, so its
   line sets both widths to nothing and its words have the chip's whole width.
 
@@ -2055,7 +2101,8 @@ hover anywhere else.
   button in a `Reveal`, or in any other group that is `kb-finger-targets` (a
   date picker's months, a chip's remove, a canvas page's way back), takes a
   press 44px wide by its line's height. Neighbours stand that far apart. The
-  view toolbar is all buttons side by side, so its own are drawn that wide.
+  view toolbar is all buttons side by side, so its own are drawn that wide. A
+  button of words (`Button`) is drawn 32px tall there.
 
 **A value's remove and add stand inside its own column** (`.kb-value-actions`),
 at the end of the value's first line, in a row, on a card and in a table's cell
@@ -2082,7 +2129,9 @@ on the pointer.
   the value out.
 
 **Row actions take no width** (`RowActions`). A row's own actions, such as
-Link on an unlinked mention, are laid over the right end of its first line. They sit on the page's own ground, faded in
+Link on an unlinked mention, are laid over the right end of its first line.
+Where every row of a list has them ([Trash](#trash)) a finger sees them on the
+row it tapped (`touch`), so none covers a row's words at rest. They sit on the page's own ground, faded in
 from the left, so the words under them stay legible up to them; a value's
 actions and a row's draw that ground the same way (`kb-laid-ground`), in forced
 colours too. Showing them never moves or rewraps a word of the row. The fade
@@ -2343,20 +2392,117 @@ opens a sibling, where an expanded ordinary row opens its first child, because
 reference needs both a host row and a target, and the global palette has no
 two-step for that.
 
+### Trash
+
+What is deleted on the page goes where [DESIGN.md → Removal](DESIGN.md#removal)
+says: to Trash in a store that keeps it (`sys.f.trash.enabled`), else for good.
+The page adds no rule of its own. It says which it is, and asks before what
+cannot be taken back.
+
+- **The words say what will happen.** Delete, in the node menu, reads _Move to
+  Trash_ where deletes are kept, _Delete node_ where they are not or of a row
+  that holds nothing to keep (`keepsNothing`, `@kb/model`), and _Delete for
+  good_ on what is in Trash already. It is one command, so its keys do the
+  same: Backspace or Delete on selected rows in Trash asks to delete them for
+  good. What was done is said as
+  ["A delete or a move can be taken back without a key"](#outline-editor-i1)
+  has it: _Moved to Trash_, or _Deleted Colophon_ for a row that is kept
+  nowhere, as an empty one never is (`deleteNodes`, `@kb/ui-sdk`). Rows in Trash
+  selected beside others are left where they are. Every control that
+  deletes a node, or restores one, calls the same two: `deleteOf` or
+  `restoreOf` for its words, `deleteNodes` or `restoreNodes` for the write. So
+  what it does can be undone and is said the same way, and none offers what a
+  lock refuses: the node's menu, the end of a row in Trash, the bar over its
+  page, an event's editor. In the editor only a delete that is final takes
+  another press.
+- **Deleting to Trash asks nothing**, since undo takes it back. **Deleting for
+  good is asked first**, always, whoever on the page wants it
+  (`BrowserHost.askPurge`). The question is the
+  [review of an action](#settings) every approval has
+  (`ActionReviewPoint`, for `node.purge`), over what the server answers of the
+  nodes (`trash.list`, which `kb rm --purge` prints): one by its name with how
+  many nodes it holds, several by how many nodes they are; then who still
+  refers to them (_Still referred to by_); then the names of several (_Goes for
+  good_); and what cannot go, with why (_Stays in Trash_), which the approval
+  leaves out. A call an agent or a script makes is shown the same way and
+  approved as it was made: where one of its nodes cannot go none does, so only
+  those are named and nothing can be approved. Each list is five names and a
+  count of the rest, so none puts the next out of sight. The keyboard opens on
+  Cancel. While kb is away nothing is asked, and a toast says so: the question
+  would open by itself later.
+- **What is approved is what was shown.** The approval carries the server's
+  `seen`, so one that finds something else in Trash by then deletes nothing. The
+  question is then asked again, with what changed or has gone from Trash since
+  first (_Changed since_), which is announced.
+- **Nothing takes it back.** It is no step of the undo history, and the toast
+  that says it is done has no Undo. A step from before, such as the move that put
+  the node in Trash, can no longer be taken back, and says that what it changed
+  is gone. The toast counts every node that went. A pane that showed one of them,
+  whichever it is, goes to Trash.
+- **Restore** (`node.restore`) puts a node back where it was, and says where that
+  is, since the page it left does not show it. It is a node command beside Delete,
+  on what is in Trash by itself: what is under it comes out with it, or alone by
+  Move to…. Several go in one step, which one undo takes back, each after what
+  it was under. One whose place is gone goes where a new node does, in the same
+  step (`node.restore`'s `to`). Where what one was under is in Trash and was not
+  asked for, nothing goes, and the toast that says so offers it as well
+  (_Restore Colophon too_).
+
+- **Trash is a page as any node's is**: `sys.trash`, opened in the table that
+  is its default view (DESIGN.md → [What Trash is](DESIGN.md#what-trash-is)), with where each
+  node was, since when, and who refers to it. Its rows are the outline's, so they
+  are selected, walked, edited and opened as every table's are. Each ends in
+  Restore and Delete for good ([row actions](#a-quiet-action-shows-and-presses-together),
+  `TrashRowActions`): shown while the row is pointed at or has the focus, a finger's
+  tap on it included, and Tab stops only at those of the row the keyboard is on. Once a row is gone the selection is on
+  the one beside it.
+- **What is in Trash keeps its place there.** A delete put it there and wrote
+  down where it was, so no gesture makes a row in Trash or arranges one
+  (`takesNewRows`, `@kb/ui-sdk`'s `lib/takes-rows.ts`, the one reading): it
+  offers no add row, in any view, and no Indent or Outdent; Enter, `o`, a
+  merge and a move past a sibling do nothing on a row there; a list pasted
+  into one is its text. Tab and Shift+Tab are the page's on such a row, so
+  Tab goes on from it to its Restore. What is under one of them is arranged
+  there as anywhere, but never moved out a level into Trash, and a drag drops
+  nothing among what is in Trash or under it but what is there already
+  (`mayDropUnder`): the sidebar's row is the way in.
+- **Its row in the sidebar** stands after the page's other places and before
+  what is pinned, while deletes go to Trash, or while something is in it where
+  they are final. Rows dragged onto it go there, first in it, as a delete puts
+  them, with Trash on or off ([a drag](#outline-editor-i1), `dropPlaceProps`). A row dragged from Trash to an
+  outline in another pane comes out of it where it is dropped. Both are moves, so
+  undo and redo take them as any other. ⌘K goes there too, by _Go to Trash_
+  (`sys.cmd.go-trash`), offered while the row is drawn.
+- **A pane says it over the page** (`PaneTrash`), above the page's scroll, for
+  whichever page shows the node: a canvas or a dashboard has it too. Over a node
+  in Trash the bar reads _In Trash_, with Restore and Delete for good. A node
+  that went there under another says with which, a link to it, and Restore takes
+  that one out, by its name to a finger, which sees no tooltip; what is deleted
+  for good is then chosen on its own page or by the node's menu, so the bar never
+  offers to delete one node while it names another. Over Trash itself it holds _Empty Trash_, while anything is in it,
+  which asks about all of it. The page stays open through a restore, and the bar goes.
+
 ### References to what is deleted
 
 A reference is stored by id, so a node can be deleted while others still
 point at it. Every surface that names what it points at shows that in one
-way: **the last name the reference stores, struck through in the muted ink;
-with no name stored, the word "deleted", drawn the same.** An id is never
-shown, in the words, a tooltip or an accessible name, and nothing is left
-out: a value, a tag or a pin that is there is drawn.
+way, struck through:
 
-- **The state is `RefState`** (`@kb/model`'s `display-text.ts`): `live` or
-  `gone`, asked of the graph by id (`refStateOf`) at the one place that reads
-  it for a surface (`refStateIn`, a `TagBadge`'s, a pin's, a board
-  column's, a graph node's cluster). A surface is handed the state and tests
-  it for `gone`; it never looks the node up to decide. The words are
+- **A node in Trash keeps its name and its ink**, with a small trash mark
+  after it, whose tooltip says _In Trash_. It still opens, on the node where
+  it is.
+- **A node that is gone** reads as the last name the reference stores, in the
+  muted ink; with no name stored, as the word "deleted", drawn the same.
+
+An id is never shown, in the words, a tooltip or an accessible name, and
+nothing is left out: a value, a tag or a pin that is there is drawn.
+
+- **The state is `RefState`** (`@kb/model`'s `display-text.ts`): `live`,
+  `trashed` or `gone`, asked of the graph by id (`refStateOf`) at the one
+  place that reads it for a surface (`refStateIn`, a `TagBadge`'s, a pin's, a
+  board column's, a graph node's cluster, `rowState` for a row that shows
+  another node). A surface is handed the state, and tests it for `gone` where
+  it would open the node; it never looks the node up to decide. The words are
   `refName`'s, or `mentionReading`'s for one written in text (DESIGN.md → Display text).
 - **The look is one function**, `refStateLook` (`lib/ref-state.ts`). The
   inline tree draws a pill with it, and every surface that draws a name
@@ -2365,18 +2511,23 @@ out: a value, a tag or a pin that is there is drawn.
   row, a query's slots, a view's filter, the field a References heading names,
   a chart's heading, an ontology's chips, a graph's legend. It sets
   `data-ref-state`, which `tokens.css` styles.
-- **It is heard as well as seen.** After a last known name a screen reader
-  is given ", deleted" as text (`.sr-only`, left out of a copy), and the
-  pointer's tooltip says _Deleted_. It is text and not an `aria-label`,
+- **It is heard as well as seen.** After a name a screen reader is given
+  ", In Trash" or ", deleted" as text (`.sr-only`, left out of a copy), and
+  the pointer's tooltip says the same. It is text and not an `aria-label`,
   because a name inside a line, a button or a chip is part of what that
   says. The bare word needs neither.
-- **It opens nothing.** A pill is no link, in its ink or its element (a
+- **One that is gone opens nothing.** A pill is no link, in its ink or its element (a
   `span`, never an `a`), so a click on it is a click on the text around it. A chip does not navigate; it is
   still taken off the node. A chip or a bullet takes no colour from a tag
   that is gone, which the workspace's palette does not hold (`tagColorOf`).
   A pinned row opens the Pinned list, where the pin can be removed.
-- **Painted surfaces say it with their own strike.** A canvas card stores no
-  name, so it reads "deleted": `barePaint` (`@kb/canvas`) gives its words,
+- **A row or a card that shows the node wears the state on its words.** A
+  contextual reference to a node in Trash, and a canvas card of one, show the
+  node as they did, so its words are struck and marked while no one edits
+  them. A pin is left out while its node is in Trash, and is back with it.
+- **Painted surfaces say it with their own strike**, without the mark: the
+  words tell the two apart. A canvas card stores no
+  name, so one whose node is gone reads "deleted": `barePaint` (`@kb/canvas`) gives its words,
   their ink and the state, and the 2D stage, the 3D texture and the SVG
   export draw from it. A graph draws no node or edge for a target that is
   gone; a cluster of nodes that share one is labelled "deleted". Grouped by
@@ -2384,7 +2535,7 @@ out: a value, a tag or a pin that is there is drawn.
   only when it has no other.
 
 `packages/app/ui/src/gone-reference.contract.test.tsx` holds each of these to
-this with one check. A surface that joins them joins it by a row of its own.
+this with one check for each state. A surface that joins them joins it by a row of its own.
 The canvas look contract holds the three painters.
 
 ### Lists in steps
@@ -2606,6 +2757,17 @@ opens with the caret at its end, a picked one opens its picker, and a checkbox
 is only focused, since its box alone flips it; flipped, the value keeps the
 keyboard. Blank space under a field's values is its last value's. A drag over
 the words that ends there selects them (`pressBlank`).
+
+**Where a field may not be written, its values are read and followed.** A
+managed field at rest, a locked one and one of a node kb owns
+(`useFieldWrite`, [Node-scoped commands](#node-scoped-commands-debug-fields-pin))
+draw their values in the same slots, and the field says so to each
+(`FieldHandle.readOnly`): a press lands on the value, a pointer segment and
+⌘Enter follow it, and the arrows, Tab and Escape go on from it, but nothing
+opens, flips or takes a value out, and an empty one asks for nothing. A key
+that would have written stays in the slot, so the row behind does not act on
+it. It holds on every surface, since they all draw the one slot: a table's
+cell, a card, a field row, a description.
 
 **Add value…** is the Add verb reached from the row's ⌘K menu, for a field
 whose row is off screen or collapsed. It lists the fields the row draws as
@@ -3003,7 +3165,9 @@ members only, and resolves its rows' tag chips against the full snapshot.
 Pinned, Canvases and Recent hold inside a scope what they hold outside it,
 and the hint to pin a node shows only when nothing is pinned anywhere. A pin
 that is no member leaves the scope as any navigation to a non-member does,
-and a canvas is a page of its own, outside every scope.
+and a canvas is a page of its own, outside every scope. A pin whose node is
+[in Trash](DESIGN.md#out-of-sight) has no row there and stays in the list, so
+it is back when the node is.
 
 **Scope never dead-ends.** Navigating to a non-member leaves the scope with a
 toast rather than silently doing nothing, and the scope chip
@@ -4320,9 +4484,18 @@ The rules that hold everywhere, so no surface re-invents them:
   bottom on a phone, of what the person sees (`useVisibleFrame`), so it stands
   above the keyboard on the screen. Its header and its `actions` (the buttons
   it is for) stay in view and only its body scrolls, so a dialog's primary
-  action is never below the fold; the action review still draws its answer
-  buttons in its body (GAP [[01M7HY51KS03P1CFM90JH4CS8Z]]). It is not the
-  native `<dialog>`, whose top layer would leave the popovers and pickers a
+  action is never below the fold. As it closes, the keyboard goes back to
+  what had it as it opened. A review of a call (`useActionReview`) is what it
+  shows and the answer to it, in two parts: a dialog, for a call the person
+  makes, puts the answer in its actions, and the card that asks for someone
+  else's call puts it under the evidence. Nothing is approved before it is
+  read, so the approving button is drawn once it is, at the other end from the
+  declining one: neither ever stands where the other was. An answer that
+  leaves the question open, refused or asked again, puts the keyboard on the
+  declining button (`ApprovalDecision`). The dialog is seen at the size of
+  what it shows, or after a moment that says it is still being read
+  (`kb-late`), and asked again it keeps what it shows until that is read anew.
+  A modal is not the native `<dialog>`, whose top layer would leave the popovers and pickers a
   modal opens, which render outside it, inert behind it. The routines'
   editors, the action review, an extension's removal confirmation and Copy
   as… are all it.
@@ -4500,7 +4673,12 @@ both are answered from the node ⌘K menu rather than from a device switch.
   its values at rest with a note under them, "managed by Days", and an
   **Edit** that makes that row editable until **Done**. It is friction, not
   a lock: the family's constraints judge the write when it commits, and a
-  refusal is worded for the person like any other. `useFieldWrite`
+  refusal is worded for the person like any other. Where only the values are
+  drawn, in a table's cell, there is no place for the note: the
+  field stays at rest there, and the step is on the node's own page. At
+  rest its values are read and followed, and nothing edits them
+  ([Field values](#field-values-one-slot-grammar)).
+  `useFieldWrite`
   (`@kb/ui-sdk`) is the one reading of the write rule on the page, and its
   `ManagedNote` is drawn by the outline's field editor and, under a
   family's own row, by `provideFieldEditor`, so a family's row never has to
@@ -4509,7 +4687,10 @@ both are answered from the node ⌘K menu rather than from a device switch.
   seeded `pinned` node's **children** are contextual references (`sys.f.ref.target`) to the pinned
   nodes, and that list _is_ the sidebar section. `mutations.togglePins`
   appends such children or deletes them, and nothing else. A list the person
-  deleted is made again by the next pin, in the pin's own write. What
+  put in Trash is no section, and the next pin brings it back with the pins it
+  held; one deleted for good is made again. Either is in the pin's own write
+  (DESIGN.md → [A place kb chooses is never in
+  Trash](./DESIGN.md#a-place-kb-chooses-is-never-in-trash)). What
   follows is what a `pinned` supertag could not give (DESIGN.md →
   [Kinds, roles and options](./DESIGN.md#kinds-roles-and-options)):
   - **Order is data.** A tag is a set, so the sidebar had to invent an order
@@ -4518,9 +4699,11 @@ both are answered from the node ⌘K menu rather than from a device switch.
     dragging, because `pinned` is an ordinary node you can open and rearrange.
   - **One node kind, reused.** A pin _is_ a contextual reference: the row the
     outline already renders, backlinks already count, and ⌘K already mints.
-  - **A pin outlives its node.** The list keeps the reference, so the section
-    keeps its row
-    ([References to what is deleted](#references-to-what-is-deleted)).
+  - **A pin goes with its node.** It is there while the node is, and is left
+    out while that is in Trash, where the node menu offers no Pin. Once the node is deleted for good, the pin goes
+    too, but one a person wrote in or filed something under stays a row
+    ([Removal](DESIGN.md#removal),
+    [References to what is deleted](#references-to-what-is-deleted)).
   - **Nothing is written to the pinned node.** That is why the toggle no
     longer refuses `sys.*` targets — tagging edited the node's kind slot, so
     pinning `sys.queries` was a write to it; pointing at a node is not.
@@ -4536,9 +4719,12 @@ both are answered from the node ⌘K menu rather than from a device switch.
   and the zoom are: kept in `localStorage` (`kb-recent`, in the
   `loadIdSet` encoding, in order), never written to the store, so the CLI
   and MCP never read it and viewing a node writes nothing to the graph. An
-  id the graph no longer holds is not drawn, and the next visit drops it.
-  The pickers that make a reference lead with it (The one node picker), and
-  so does ⌘K ([The node menu](#the-node-menu)).
+  id the graph no longer holds is not drawn, and the next visit drops it;
+  a node whose page a section of the sidebar is the way to (`SidebarSection.node`:
+  Trash) is no visit, as the home is none, since its row is always there;
+  one [in Trash](DESIGN.md#out-of-sight) is not drawn either, and is back
+  when the node is. The pickers that make a reference lead with it (The one
+  node picker), and so does ⌘K ([The node menu](#the-node-menu)).
   Recents do not follow a person to another device
   (GAP [[01M7D6DPTPPKEY515V7J3FJDM4]]).
 
@@ -4596,7 +4782,7 @@ The groups, in the menu's order (`NODE_MENU_GROUPS`):
 | `arrange` | where it sits                       | Indent, Outdent, Move to…, Move and leave reference…                                                                                                                                                                                                          |
 | `mark`    | what marks it                       | Pin / Unpin, Show / Hide debug fields                                                                                                                                                                                                                         |
 | `view`    | how its views show it               | View as: …, Make default view: …, Edit query, Add chart, Filter…, Group by…, Sort by…, Expand reference…, Count words                                                                                                                                         |
-| `remove`  | removing it                         | Delete node                                                                                                                                                                                                                                                   |
+| `remove`  | removing it                         | Restore, Delete ([Trash](#trash) has its words)                                                                                                                                                                                                                                                   |
 
 “Group by…” and “Sort by…” open field pickers on frames whose views
 declare those settings. Each pick writes the
@@ -4620,7 +4806,12 @@ With nothing typed it leads with the nodes the person was last at
 …", which opens the node menu of the node it acts on, then every command of
 kb's own. With words typed its rows are the one picker engine's, over every
 node: kb's own `sys.*` nodes only for a query that starts with `sys.`, or
-when nothing else answers. A row starts with the node's bullet, and at its
+when nothing else answers, and never a view node with no name of its own
+that a node names, which is only how that node is shown (_Table · Books_
+beside _Books_). Two that answer as well keep their order: the node's
+commands, kb's own, then the node's commands that remove it, so a word that
+names both, _trash_, goes to Trash on Enter and deletes nothing. A row
+starts with the node's bullet, and at its
 end says what the node is, a tag or a field, or else where it lives
 (`placeOf`); two rows that would still read alike add when they were last
 edited. No row shows an id. A command starts with a prompt sign, and one
@@ -4993,14 +5184,13 @@ how the stored name resolves to the key among them.
   names the view, and `frameViewOf` (`@kb/ui-sdk`'s `lib/frame-view.ts`)
   looks that node up in the schema (`frameViewNodeOf`, the one test of what
   a frame's view node is, which every reader shares), resolves its view
-  among the frame views provided, the group's default (DESIGN.md → View nodes) when the frame has no frame
-  view node (it names none, or only nodes that name no frame view), and
+  among the frame views provided, or the next of the chain that can be shown
+  (DESIGN.md → View nodes) when there is none, and
   decodes the view
-  node's props through that view's params, so the view gets exactly the
-  settings it reads. A frame whose view node names a view not provided here
-  (its family switched off) shows the kit's one "cannot be shown here" state
-  (`ViewNotLoaded`, drawn inline), named by its option node, and offers the
-  row walk no rows; its view node stays. A host
+  node's props, over what its default view says, through that view's params,
+  so the view gets exactly the
+  settings it reads. So a frame whose view's family is switched off is a list,
+  with a list's rows and keys, and its view node stays. A host
   that already selected the view node from the store (`useFrameView`) hands
   it to `frameViewThrough`, the same resolution without the lookup. What
   `frameRows` does with the rows follows from the params: every view
@@ -5015,9 +5205,13 @@ how the stored name resolves to the key among them.
   model → field visibility), since the toolbar draws and writes them; its
   debug fields show them where it is filed. What the toolbar offers, and
   where it stands, is [The view toolbar](#the-view-toolbar). A field is
-  picked from the rows' fields, those their tags template first; a view
-  naming no fields shows those the rows' tags declare, and "Default" names
-  none again. A board with no group
+  picked from those the frame's default view names (DESIGN.md → View nodes),
+  then the rows' own, those their tags template first; one that is read off
+  the graph, such as who refers to a row, is only shown, since no row holds a
+  value to sort, group or filter by. A view
+  naming no fields shows its default view's, else those the rows' tags
+  declare, and "Default", offered while it names others, names none again. A
+  board with no group
   field lays its rows out as lanes (_Lanes_, below). A view node is
   one node however many hosts name it, so editing it — from any host's
   toolbar or its own row — edits it for every host that names it; a host
@@ -5536,7 +5730,9 @@ until "Save workspace".
   Outline layout). It is a button, so Tab reaches it. A click on the bullet stays as resolved.
 - **The bullet's menu.** A right click on a row's bullet, or a finger held on
   it for `LONG_PRESS_MS` (`usePressGesture`, `@kb/ui-sdk`), opens the node
-  menu on it, as ⌘K does. A row that is not being edited is selected first. A
+  menu on it, as ⌘K does, wherever the row is drawn: a list, a table, a card
+  or a lane (`FrameSubject.bulletPress`). A row that is not being edited is
+  selected first. A
   long press opens it under the finger, so the rest of that touch is the
   hold's: moving drags the row ("A drag", Outline editor), and the click the
   finger lifts with lands nowhere, on the bullet or on the menu opened over
@@ -5849,8 +6045,8 @@ There is one mechanism, not a second path beside the core plugins:
   without a reload. A slot that embedded one of its views shows its fallback. A path the plugin owned then resolves like any unmatched path: it
   is not found (`components/ui/not-found.tsx`).
 - A family the server reports that the page has no entry for is inert: its
-  views are listed by the server's entries and open as "cannot be shown
-  here". An entry the server does not report is never loaded.
+  views are listed by the server's entries, and a location that asks for one
+  opens as "cannot be shown here". An entry the server does not report is never loaded.
 
 ### Settings
 
@@ -6081,8 +6277,12 @@ Action-specific evidence comes from `ui.action-reviews`: the contribution names
 its action and asynchronously reads its review. While evidence is loading, has
 failed, or belongs to an older invocation, approval is disabled; decline stays
 available. A contribution may return null for an input it does not describe,
-which retains the default action review. Core Settings contributes the extension
+which retains the default action review. A review of the person's own call may
+also say what of it can be done: the approval then makes the call as it was
+shown (`ApprovalView.invocation`), and there is no button to approve one with
+nothing left to do. Core Settings contributes the extension
 review for `sandbox.trust`; its diff must match the reviewed file-set digest.
+[Trash](#trash) contributes the one for `node.purge`.
 
 ### Procedure page
 
@@ -6300,7 +6500,9 @@ that keeps a scene in step with its element and disposes one whose mount
 lands after the element has gone; a surface whose scene pauses for more
 than a hidden tab hands it the watch that says so, as a page head's
 backdrop does (`watchPlayback`); each surface wraps it in a thin React host
-of its own, so the kit holds no React), `palette` (the five palette
+of its own, so the kit holds no React), `backend` (which path draws a scene,
+and whether the processor draws it for want of a graphics card,
+`drawnInSoftware`, by the name its own context gives), `palette` (the five palette
 roles, filled from whichever tokens the caller names), `sphere` (seeded
 places on a sphere) and `shade-ops` (the arithmetic a shading formula is
 written over once, run as TSL nodes through `@kb/scene-gpu`'s `NODE_OPS` and
@@ -6379,13 +6581,24 @@ every registered scene — each study in `LAB_STUDIES`, the 3D graph and the
 3D canvas, and `@kb/backdrops-ui` runs it over the GPU backdrops:
 disposing leaves no live renderer, loop or canvas; a hidden scene draws
 nothing and asks for no frames; under reduced motion no animation loop runs,
-and a change draws one still frame (M7); the device pixel ratio never exceeds
+and a change draws one still frame (M7), where the size or the motion it
+already has is no change; drawn by the processor, a backdrop stands still
+just so, and a view somebody opened moves as it does on a graphics card; the
+device pixel ratio never exceeds
 2 (P3); a scene whose build or reveal fails gives its stage back. The loop
-that keeps these is the stage's: it runs while the scene is visible, motion is
-not reduced, and the scene's frame reports that something still moves, so a
+that keeps these is the stage's: it runs while the scene is visible, does not
+stand still, and the scene's frame reports that something still moves, so a
 study (always moving) and the graph (moving while it lays out, flies or fades)
 share one rule. three counts frames on a loop of its own, drawn or not; the
 stage runs that count with its loop and stops it too.
+A scene stands still when reduced motion is asked for, unless its view hands
+the stage a rule of its own (`StageOptions.still`), which is told whether the
+processor draws the view: the stage reads that once, from the device or the
+context three made, before the first frame. Every GPU backdrop hands over the
+rule of all backdrops (Page-head backdrops → **Drawn by the processor**). The
+studies, the 3D graph and the 3D canvas hand over none: a person opened them
+to see them move, and the graph and the canvas come to rest by themselves and
+then ask for no frame.
 Shadows (`StageOptions.shadows`) and ambient occlusion (`ao`) are decided
 once, when the stage is built; the rig casts shadows exactly on a stage that
 has them. Under occlusion the scene pass is single-sampled: three r186's GTAO
@@ -6551,9 +6764,10 @@ which also lists the workflows judged and not built.
   workflows provided (`familyViews`), in their pickers' order, and draws
   the chosen one through a `<ViewSlot>`; another family adds a workflow by
   providing a view of the family from its own UI half. What a workflow
-  works on is the host's, not config: the library, the look being made
-  and the services the page has travel in the `ComposerFrame` context, as
-  a graph renderer's frame does. A workflow's params name what it starts
+  works on is the host's, not config: the nodes it may list, the library
+  read from them, the look being made and the services the page has travel
+  in the `ComposerFrame` context, as a graph renderer's frame does. A
+  workflow's params name what it starts
   from (`from`, a node id), so `/gallery/<workflow>/<id>` opens a
   workflow on a visual, a look or any node.
 - **Opening `/gallery` asks where the person is starting from.** The
@@ -6621,7 +6835,8 @@ which also lists the workflows judged and not built.
   sources, image and 3D; the page offers a starter, which the server adds
   (`ext.gallery.starter`; `starter.ts` in the server half: facets of
   styles, and a `Library` that becomes where saves go, the gallery's
-  `save into` setting), so its vocabulary is never in a page's download.
+  `save into` setting, brought out of Trash by the next picture that is kept),
+  so its vocabulary is never in a page's download.
   The library starts with a dozen
   public-domain works (`starter-visuals.ts`, beside it: Hokusai to
   Dorothea Lange, from Wikimedia Commons, credited with their pages) and
@@ -6793,11 +7008,16 @@ as they are, since a person's Cloud project registered them.
   Google is not sent. A date UNTIL bounds the day; a UTC UNTIL bounds each
   instance's start. A routine the engine could not send is listed above the
   grid with its reason, and opens in the editor.
-- **Every edit is a node write.** A gesture becomes `node.add`,
-  `node.update` or `node.delete` calls (`calendar-edits.ts`), made in order
+- **Every edit is a node write.** A gesture becomes `node.add`, `node.update`,
+  `node.delete` or `node.restore` calls (`calendar-edits.ts`), made in order
   through the page's invoke path; the engine sees the write and pushes it.
   - Moving one instance of a series writes its `#occurrence` (state moved,
     moved to, at).
+  - Taking an instance's tick, skip or move back deletes that fact, saying
+    what the calendar wrote in it (`made`, DESIGN.md → Removal), so one a
+    person has added notes to is kept in Trash, where that is on. Ticking,
+    skipping or moving that day again takes that one out of Trash, with its
+    notes, so an event has one fact for one day (`makeFact`).
   - Moving the series, or a one-off, moves everything by the dragged
     instance's displacement. That covers the routine's start and time, its
     rule's weekdays, each fact's original day, and each moved instance's
@@ -7072,12 +7292,20 @@ edited` (`sys.f.days.touched`: `hidden` or `shown`; empty reads
   following a date value opens that day's node, made if need be through
   `ext.days.today`. If days fails, the role's recovery
   demotes it and core's default leads nowhere.
-- **A day the page holds opens from the page.** Only a day it does not hold
-  is asked of the server, so today opens with kb away too, once it has been
-  made. A day that is refused, or that kb is not there to make, does not
-  open, and a toast says why in the refusal's own words ("Today did not
-  open: kb is not reachable. Try again when it is back."), from the Today
-  row, its command, the day steps, a followed date and `@` alike.
+- **A day the page holds opens from the page.** Only a day it does not hold,
+  or holds in Trash, is asked of the server, so today opens with kb away too,
+  once it has been made. A day that is refused, or that kb is not there to
+  make, does not open, and a toast says why in the refusal's own words ("Today
+  did not open: kb is not reachable. Try again when it is back."), from the
+  Today row, its command, the day steps, a followed date and `@` alike.
+- **A day in Trash comes out for whoever asks for it.** The Today row, its
+  command, a day step, a followed date, a picked `@` date and a capture bring it
+  out, with what holds it there: the week, the year or the journal
+  (DESIGN.md → [A place kb chooses is never in
+  Trash](./DESIGN.md#a-place-kb-chooses-is-never-in-trash)). The page names what
+  came out in a toast (_Restored Daily notes from Trash_), as it does for every
+  action that answers it, and opens the day once it holds it out of Trash. A page
+  that loads asks for nothing in Trash (`todayInTrash`): it stays home.
 - **The Today row** sits under Home in the sidebar (`order: 5`) and opens
   today's node, making it if need be. It is the active row while today's
   node is open.
@@ -7094,11 +7322,13 @@ edited` (`sys.f.days.touched`: `hidden` or `shown`; empty reads
   Core owns it and stays home, and days replaces it. Days answers today's
   node, making it if need be, unless the family's setting `open on`
   (`sys.f.days.openOn`: `today` or `home`; empty reads as `today`) says
-  home. The shell asks once per page load, when the graph and the
-  families' plugins are first in (`landOnce`), so switching days on later,
-  or reloading a plugin, never moves the page. The shell asks only while
-  the page is at `/` with nothing in its URL, and moves only if the page
-  has not moved by the time the answer comes. Until the answer settles the
+  home, or today is in Trash. The shell asks once per page load, when the graph
+  and the families' plugins are first in (`landOnce`), so switching days on
+  later, or reloading a plugin, never moves the page. The shell asks only for a
+  page that has stood at `/` since its load began, with nothing in its URL,
+  and moves only if the page has not moved by the time the answer comes.
+  The sidebar is drawn before the load is done, so Home, pressed there on
+  a page still loading somewhere else, opens Home. Until the answer settles the
   workspace shows its neutral "Opening your workspace…" state, never the
   root, so a load that opens on today paints today first; a navigation
   while it is asked (a sidebar row, Back) ends the wait where the person
@@ -7729,6 +7959,12 @@ A PR for a backdrop reports a score against each criterion.
     (`trackPointerOver`). The slot hands the hook's callback ref to its
     frame (`usePointerOver`'s `attach`), so a frame that mounts late is
     followed from the moment it attaches.
+    A scene may also subscribe to `pointer.onPress` where available. A
+    single unmodified primary click or tap on blank space reaches it in
+    the same coordinates, after a short interval for a double-click.
+    The target must contain the inert frame itself. Presses on content,
+    controls or a Studio panel stay with the page. Studio gates both inputs
+    with Interact. A scene never takes focus or cancels a gesture.
 - **One slot.** `PageBackdrop` (`@kb/ui-sdk`) is the one page-head slot:
   the head's space, at the top of the page, as tall as the chosen
   backdrop's presentation asks (`space`, at most 24vw, at least its
@@ -7910,10 +8146,16 @@ A PR for a backdrop reports a score against each criterion.
     bioluminescent wakes;
   - `backdrops.silk` is silk ribbons in three depths, lit on a stage that
     opens onto a faint cosmos;
-  - `backdrops.floating-geometry` is a web of low-poly glass facets on a
-    deep navy field, gold light gathering where they meet;
-  - `backdrops.gradient-orbs` is two great orbs floating in front of a
-    deep blue field, lit from the upper right in violet, pink and cream;
+  - `backdrops.floating-geometry` suspends a long glass octahedron among
+    shards in midnight blue. Gold gathers at its waist.
+  - `backdrops.gradient-orbs` is two great, internally lit spheres passing
+    diagonally through blue air;
+  - `backdrops.glasshouse` is a blue door standing in shallow water.
+    Its brass latch stirs near the pointer. A press swings the door to
+    reveal a different sky and a second press closes it. Door opening
+    sets the hinge directly, including under reduced motion.
+  - `backdrops.red-string` suspends braided silk above a valley in Twilight Knot
+    and over starlit water in Celestial Loom. See the [motion and layer guide](packages/extension/backdrops-ui/src/red-string/README.md).
   - `backdrops.wolf-medallion` is kb's own steel wolf medallion over smoke
     and rising embers, a faint circle of five glyphs turning behind it; its
     eyes flare when something happens on the page;
@@ -8133,13 +8375,15 @@ sys.backdrop-variant.backdrops.astral.orrery`; `set` appends, so
     composition in `configure` (`SceneConfig.knobs`, the backdrop's values
     but speed and seed, which the stage keeps), so a change lays the scene
     out again as a resize does and a look equal to the one drawn does not.
-- **A page at rest.** A moving backdrop pauses for four reasons: the owner
-  asked for reduced motion, the tab is hidden, the frame is scrolled out of
-  view, or the page rests. One watch states them (`watchPlayback`,
-  `@kb/appearance-kit`) and every backdrop moves by it: the 2D stage, the GPU
-  host, the Unicorn scene and YoRHa's Arena ask it, and a loop a sheet runs
-  plays on `--kb-ambient-play`, which the watch sets on the backdrop's frame
-  and on a theme's planes (`holdAmbient`).
+- **A page at rest.** A moving backdrop pauses while the tab is hidden, the
+  frame is scrolled out of view, or the page rests, and never moves while it
+  stands still: the owner asked for reduced motion, or the processor draws it
+  (`standsStill`; **Drawn by the processor**, below). One file states these
+  reasons (`playback.ts`, `@kb/appearance-kit`) and every backdrop moves by
+  its watch (`watchPlayback`): the 2D stage, the GPU host, the Unicorn scene
+  and YoRHa's Arena ask it, and a loop a sheet runs plays on
+  `--kb-ambient-play`, which the watch sets on the backdrop's frame and on a
+  theme's planes (`holdAmbient`).
   - The page rests 30 seconds after anything last stirred it
     (`REST_AFTER_MS`, `page-rest.ts`). A person stirs it by a move or a press
     of the pointer, a key, the wheel, a finger's drag or a scroll.
@@ -8165,6 +8409,22 @@ sys.backdrop-variant.backdrops.astral.orrery`; `set` appends, so
     drawn.
   - A repository extension's backdrop has the CSS half of this only
     (GAP [[01MATT9XHR6FSBC687V0AZSQ7M]]).
+- **Drawn by the processor.** With no graphics card (a virtual machine, a
+  remote desktop, a CI runner, a driver the browser refuses) the browser draws
+  WebGL and WebGPU on the processor. A shader over a page's head then takes
+  all of it, every frame, and the page answers a key seconds late. So a
+  backdrop drawn that way (a GPU scene, the Unicorn scene, YoRHa's Arena)
+  stands still, as under reduced motion: one good frame, and another when its
+  size, its look or its content changes.
+  - Who draws is read once, before the first loop, from what the scene
+    already draws on, so no context is made to ask: a WebGPU device whose
+    adapter says it is a fallback, or a WebGL context whose renderer goes by
+    a name that is no card's (`drawnInSoftware`, `@kb/scene`). A browser that
+    hides the name is taken to have a card.
+  - The 2D scenes and the loops a sheet runs go on moving. They cost a tenth
+    to two thirds of one processor (Chromium with no card), but a key is
+    answered within about a tenth of a second of how soon it is over a
+    still, and nothing blocks the page's thread for long.
 - **Its actions.** A double-click on the backdrop's own area shows what
   it offers, in a small corner of the head (`BackdropCorner`, top right):
   each action contributed to `BackdropActionPoint` (a label, an icon, and
@@ -8261,7 +8521,11 @@ sys.backdrop-variant.backdrops.astral.orrery`; `set` appends, so
   family is unloaded on the way; reducing motion during a crossfade or a
   hold cuts it, and the next page swaps without a fade. On a page at rest
   each asks for no frame, and goes on from its picture on the same clock at
-  a move and at a write.
+  a move and at a write. One on the scene kit's stage that stands still
+  is drawn once, and not again for typing, a move to another page or a change
+  from elsewhere (but the medallion, whose eyes light for one). Where the
+  processor draws it (each backdrop that has a GPU context) it asks for no
+  frame from the start, and neither typing nor the pointer has it drawn again.
 
 #### Variation
 
@@ -8276,7 +8540,8 @@ picture.
   draws the variant, and the scenes their variation (`scene/seed.ts`,
   `useBackdropSeed`), the 2D stage and the GPU one alike: a backdrop
   mounted again in the same load (Settings' cards, the head) shows the same
-  variant and variation. Reduced motion shows the one curated still.
+  variant and variation. A backdrop that stands still shows the one curated
+  still.
 - **Draws by name** (`variation(seed)`): `range`, `pick`, `sign`, `phase`,
   and a `stream` for a layout that draws many. Each name has a stream of its
   own, so adding a draw never moves another, and a fixed seed draws the same
@@ -8359,10 +8624,13 @@ The canvas retains the reference scene's aspect ratio. Dark pages blend its
 light with screen. Light pages turn the flowing rays into warm sunlight, with a
 soft solar core and halo painted by `--header-sun`; multiply blending keeps the
 canvas ground transparent on the page. It has no pointer targets,
-pauses as every backdrop does (**A page at rest**, above), and is released
-when the header unmounts or the choice changes. A paused scene asks for no
+pauses and stands still as every backdrop does (**A page at rest**, above),
+and is released when the header unmounts or the choice changes. A paused scene asks for no
 frames: the runtime draws every scene from one loop, which ends when none
-plays (`playScene`). A scene is handed over only once
+plays (`playScene`). One that stands still is drawn once when it has started
+and once at each new size, where the runtime would draw it four times over
+(`drawOnce`): on a processor each of those is a second in which the page
+answers nothing. A scene is handed over only once
 the runtime has started it: `addScene` resolves before the scene's planes are
 made, and a scene destroyed sooner leaves the rest of its start reading what
 `destroy` took. So a scene whose header goes while it starts cold is destroyed
@@ -8423,7 +8691,7 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     Every pixel of a field dissolves by the ragged rim (`dissolve`). A scene
     that does so asks the stage for only a thin feather, as a last guard.
   - **A far layer across the region** (`farField`). A frame that spans the
-    scroll region carries its far layers (distant shards, far orbs, plumes of
+    scroll region carries its far layers (distant shards, plumes of
     smoke, sparks, glyph haze) across its whole width, seeded one to a cell
     in heights, so a wider frame adds more of the same. A far shape is never
     cut by a reach: it fades whole by where its centre stands, toward the
@@ -8431,10 +8699,11 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     field), toward its bottom and under the head's text, each a little sooner
     or later by its own draw, so the layer thins out shape by shape and no
     line marks where.
-  - **Objects stand in front of their field.** Where a scene has objects
-    (orbs, glass, a medallion), only the field behind them dissolves; the
+  - **Objects stand in front of their field.** Where a scene has whole objects
+    (glass, a medallion), only the field behind them dissolves; the
     objects are whole and in focus, kept inside the frame by their
-    composition or cut only by its top. What sets them in front is the
+    composition or cut only by its top. In **Gradient orbs** the rising
+    sphere emerges partway through mist. What sets them in front is the
     scene's: a back light on their edges, a shadow they cast on the field,
     parallax against it, and the farther ones hazier. The text scrim quiets
     the field under the head's text, never an object.
@@ -8500,7 +8769,9 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
   canvas is never replaced and no frame is blank; on a phone it is drawn
   in its panel composition. Below a frame about 1000px wide the glass is
   slid in and made smaller to stay whole.
-- **Cost.** It pauses as every backdrop does (**A page at rest**, above).
+- **Cost.** It pauses as every backdrop does (**A page at rest**, above), and
+  where the processor would draw it, it stands still (**Drawn by the
+  processor**).
   Each frame's GPU time is metered against its budget
   (`Backdrop.budget`, 6 ms for every GPU backdrop kb ships); while it
   runs over, the backdrop steps its quality down (the offscreen pass's
@@ -8509,7 +8780,15 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
   WebGL2 it reads the frame interval. The meter is the kit's frame meter
   (`meterFrames`, floor 0.4), so the canvas carries `data-quality` and
   `data-gpu-ms`.
-- **Reduced motion** shows one still frame, of the curated seed (**Variation**).
+- **Standing still**, for reduced motion or because the processor draws it, a
+  scene shows one frame, of the curated seed (**Variation**).
+  A still is drawn once, and again only for what changes its picture: its
+  size, its look (each part of its art as that arrives), its knobs and where
+  the content lies. What passes, a keystroke, a write, a move to another page
+  or something that happens on it, shows only in the frames a moving scene goes
+  on drawing, so it costs a still nothing. A scene whose still does show what
+  happened asks for that frame itself (`BackdropParts.noticed`): the medallion,
+  whose eyes light.
 - **One scene for the life of the head.** The host mounts a scene once for
   its head: an edit, a keystroke, a new colour or theme reaches it as a
   call (`setLook`, `write`, `setEditing`), never as a remount, and its
@@ -8650,187 +8929,99 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
   - The same scrim sits under the head's text, the cosmos keeps clear of
     it, and in a panel the ribbons rise above the title.
   - A light page is the paper itself, with a pastel breath of gas.
-- **Floating geometry.** A crumpled piece of low-poly glass floating in
-  front of deep navy air, gold light gathering where its facets meet (the
-  owner's reference: crumpled, gold-lit glass). Each load lays out its own
-  glass (`web.ts`): three sheets of facets, each a lattice of jittered
-  triangles solved per pixel, so shared corners and seams are one, never
-  pieces apart. Its frame spans the scroll region (**A frame that spans the
-  region**): the piece is placed from the content, and the field behind it
-  reaches the region's sides. Each load also moves the main knot a little, sizes the
-  glass within a tenth, and turns the light's hue a few degrees
-  (**Variation**).
-  - **Two layers.** The near sheet is the piece: the facets whose three
-    corners, strayed as they rest (`restingAt`), lie within reach of three
-    knots, the main one, where the light gathers, and one either side of
-    it, a little above at the right and a little below at the left, so the
-    piece is one mass wider than tall. Each facet is whole, so the piece's
-    edge is its own seams. It never fades and is never cut: the
-    composition places it right of the title and fits the whole cluster
-    inside the frame, clear of its sides, of the strip under the app's bar
-    and a little of its bottom (`fitPiece`, from the reach of its knots,
-    how far a corner sways and how far the sheet slides; a corner judged
-    where it rests needs no room for its stray, so the bound is tight and
-    the piece fills the head's height), sliding it in before it shrinks
-    it. The wide composition leaves room at a desktop head's right, so
-    at 1280 the piece seldom needs to slide and the hero holds whatever the
-    width. In a panel or on a phone, where the
-    title and the rows cross the frame, it is small and sits above the
-    title's row. Between the piece and the web hang a few **great
-    shards** (`shards.ts`), one to a cell of the frame's width in heights
-    (so a wider frame has more): long planes of clear glass crossing the
-    head, hazed inside and brighter toward the lamp, their edges glowing,
-    warm near the lamp and cool far from it, each fading whole by where it
-    stands and thinning where it crosses the text or nears the frame's
-    bottom, its lowest corner kept clear of it, so they fill the head as
-    the reference's sweep of big shards does. Behind them, a middle and a far sheet, larger facets turned against
-    it, are part of the field: every facet, out of focus (each pane's edges
-    soft, the farther the softer), barely warmed by the lamps, a few of its
-    planes catching the light, in broad slow pools of light across the
-    frame with the web dark between them, all half lost in the haze.
-    **Far glints** burn in it: one to a cell of the frame's width in heights
-    (so a wider frame has more), above the title's line and clear of the
-    piece, each heating the vertices of the sheets behind near it as the
-    lamps heat the piece's, so a corner there burns and light runs along
-    its creases, smaller and hazier than the piece's. The frame has two or
-    three lights, never one, and the field round the title has a focus.
-    Each pane, seam and corner of theirs fades whole by where it stands
-    (`farField`), a seam or corner by itself so the facets either side of
-    it agree, thinning out toward the frame's sides, low under the head's
-    rows and under the title (over a little of the frame at either side, so
-    the field and its glints reach the title's side), and a long seam thins
-    along its own length too, so none runs on to the frame's bottom. The
-    field is a dark, contrasty navy air lit by the lamps and the
-    piece, brightest about the piece and falling away from it by its own
-    light within a round glow about it (`glowAbout`), over a haze that is
-    the piece's light in the air, dimmer away from it in heights, lit by
-    the pools, its lower edge softened by its smoke and spread over half
-    the frame's height, gone before its bottom, so no level line marks it.
-    The frame has no side feather: the haze meets the region's own sides.
-  - **In front of the field**: the piece is translucent, hiding a little of
-    the air behind it, so the warm air the lamps light shows through its
-    faces; its outline is lit from behind, cool, warming where light runs along
-    it; it casts a soft shadow on the field below it; and the near sheet
-    slides further than the far one and the field as the eye leans
-    (parallax).
-  - **The light**: three lamps stand behind the knots, the main one
-    brightest, the second nearly as hot, a second warm core, and the third
-    a glint of its own; a corner's heat is
-    the lamps near it, squared, so a few points burn and the rest barely
-    warm. The near sheet has a
-    corner on the main knot and the main lamp rests on it: a warm-white core
-    with a long soft amber bloom. Light runs along a crease from a hot
-    corner and dies out within a quarter of the piece, a fine stroke turning
-    white-hot where it is hottest with a soft spill and a broad bloom into
-    both facets (the caustic where they fold), so the light, not the line,
-    carries the edges that meet at a hot point; each crease is as sharp as
-    its own hash, and most seams fall to a hair of steel. A hot corner pours a fan of light into
-    each facet that meets there, hugging the seams that leave it, as much as
-    the facet passes of the lamp behind (transmission; a sheet behind passes
-    little, so a far glint is a point and its creases, never a muddy pane).
-    Each facet's body is
-    dark slate glass, lighter as it faces the key and toward the lamp's side
-    of the facet, so every plane reads by its turn, and it holds light as
-    glass does, never a wireframe: its edges glow from within, where the
-    glass is thickest, a haze fills it, and the core's light sweeps through
-    it, warm near the core and cooling to a blue-violet across the piece.
-    Where light piles up it rolls off softly, keeping its hue.
-  - Every vertex folds in depth on a clock of its own (9 to 17 s) and
-    sways a little; each sheet slides slowly about its rest, and the
-    piece's knots slide with it, so its facets never change. The glass is
-    drawn offscreen at up to 1.5 texels a CSS pixel, fewer as quality
-    steps down; the field (the sheets behind it, the air and the haze) is a
-    pass of its own at half a texel a CSS pixel, so it is cheap however wide
-    the frame, and as out of focus as a far layer; a pixel spends nothing on
-    the piece where it cannot be.
-  - A band of light sweeps across every 11 seconds (typing rests it), so
-    seam after seam of the piece glints, the sheets behind barely; a still
-    rests with it through the main knot.
-  - The main lamp follows the pointer on a soft spring (about two
-    seconds) and wanders a little about its corner without one; the other
-    two breathe on their own clocks. Typing slows the drift. Writes swell
-    the lamps (`impulse`), and a write outside typing (`stir`) or a new
-    page (`ripple`) folds the glass a little further, which eases back.
-  - A light page is the glass as an engraving on the paper: a periwinkle
-    wash for the air, each facet a frost, deeper as it turns from the key
-    and peach where light passes it, its edges deepening inward to a
-    periwinkle the glass holds, so each plane has body, its seams fine
-    periwinkle ink turning apricot where light runs along them, the hot
-    point an apricot bloom, and the piece's lilac shadow; the shards in
-    periwinkle and apricot ink, and the web behind in fainter ink over the
-    wash, its panes fainter still. The text scrim keeps the field quiet under the head's text in
-    both, never the piece.
-- **Gradient orbs.** Two great orbs floating in front of a deep blue field,
-  after the owner's reference: a great orb right of the title, half again
-  as wide as the frame is tall, cut by the frame's top and lit on its
-  right; a second, two thirds its size, high at the left above the title,
-  only its lower cap showing under the frame's top, lit on its lower right;
-  and a dim one far behind between them, part of the field. In a panel or
-  on a phone, where the title and the first rows cross the whole frame,
-  they stand small and high, off the text, the great orb whole in the top
-  right corner. Each load varies
-  that composition a little and turns the whole hue a few degrees
-  (`orbs.ts`, **Variation**). Its frame spans the scroll region
-  (**A frame that spans the region**): the field is full-bleed to the
-  region's sides at every width, a phone's too, and the orbs are placed
-  from the content, so they hold their place and size whatever the width.
-  - One pass, no offscreen picture: each orb is a circle's distance field
-    shaded as a sphere and laid over the ones behind it. One key, high
-    toward the side its lit limb faces, lights it (where the composition
-    turns it, the lamp leaning it, `litToward`), wrapped, so the light
-    falls off smoothly across the whole face: deep blue in shadow through
-    periwinkle and rose to a cream crescent on the lit side. No gloss, no
-    hot spot, no bands; a limb softened as a lens's depth of field softens a
-    large near shape, a little for the great orb, more the farther. Where
-    the light turns away, the face runs through a richer, darker violet
-    terminator before the shadow, as light scattered just under a soft
-    surface does.
-  - **Two layers.** The field is deep blue air, royal toward the top and
-    the lamp, lit by the orbs' glows, with the far orb far out of focus in
-    it. Behind the great orbs, far orbs are seeded one to a broad cell in
-    heights, few and large and far out of focus (no speckle of small ones),
-    under half the cells showing a soft, dim disc lit toward the lamp, each
-    fading whole by where it stands (`farField`). Every cell's orb lights the
-    field about it with a glow much wider than tall, shrunk until it clears
-    the frame's bottom, and the field is the union of those glows and the
-    great orbs' own (`glowAbout`), each whole out to its orb's limb, so an
-    orb always sits in its own light, and easing smoothly to nothing past
-    it: full-bleed across the frame, its lower edge their round glows, wide
-    and gone well above the frame's bottom, so it falls away as a few long,
-    smooth curves, never a ragged bank, a band, a scallop, an ellipse or a
-    side feather (the frame has none). Where it thins out it is a lit haze
-    thinning, never a dark bank. Its light falls away from the great orbs
-    in heights, so a wider frame adds a dimmer field, graded by broad, slow
-    banks of violet haze so it has depth, never a flat indigo. The two great
-    orbs are never faded, the text scrim included, and stay clear of the
-    frame's bottom wherever they drift; only its top cuts them.
-  - **In front of the field**: Fresnel on the lit side only, the face
-    brightening toward its limb where the light wraps it, the shadowed limb
-    left dark, so no line outlines an orb; its light spilling off the lit
-    limb, a tight glow hugging it and a deep bloom past it, broad and soft
-    out into the field, and a faint cool glow all round, the shadowed limb
-    too, each falling away from the limb, never a ring, dissolving with the
-    field; a soft shadow each casts on the field away from the lamp and a
-    little below, wider than itself and deep, as it hangs over the field,
-    and a darker contact close round each near orb where it crosses what is
-    behind it, deepest on its shadowed side; the second orb a little hazier and bluer
-    than the first, the far one far out of focus; and parallax, the near
-    orb sliding further than the far one as the eye leans with the pointer
-    (idly without one).
-  - Each orb drifts about its rest on paths of its own (twenty to forty
-    seconds round), and breathes; the hue leans from periwinkle, rose and
-    cream toward indigo, magenta and amber and back over 48 seconds. The
-    lamp follows the pointer on a slow spring, so the orbs turn their lit
-    sides toward it, and wanders at the upper right without one. Typing
-    slows the drift; writes (`impulse`) swell the orbs a little and lift
-    their glow, and they ease back.
-  - A light page paints the pastel pair on the paper: lilac and periwinkle
-    shadow, blush and cream toward the lamp, each in a lilac glow of its own
-    over a periwinkle wash that is the field's light version, full-bleed
-    and paling away from the orbs, the far orbs pastel in it, their shadows
-    lilac on it. On paper an orb's limb is softer than on a dark page and
-    its shadowed limb pales toward the wash, as haze would take it, so a
-    pastel orb never sits on the white as a cut-out.
+- **Floating geometry.** One elongated glass octahedron hangs at the
+  centre of the head. Four vertices at its waist meet the two tips in
+  eight triangular faces. A narrow champagne reflection catches the
+  front ridge. The back facets show through the smoky sapphire. On
+  paper the glass casts blue and lavender shadows with copper along
+  the cuts. Single panes of triangular and four-sided glass float
+  among larger folded shards, the nearest pieces soft at the margins.
+  Smaller, softly defocused fragments turn more slowly behind the
+  crystal, in front of the long planes that recede into the smoke.
+  Both tips stay in frame on a
+  phone and a wider head reveals more of the field. The seed sets the
+  pose, cut, positions, shard shapes, light and colour.
+  - All the glass in `web.ts` shares one projection. Each corner moves
+    once, each pair of adjacent faces shares one rim. A pointer passing
+    across the octahedron spins it about the line joining its tips. It
+    can turn through full revolutions. A brush near a loose shard turns
+    it about an axis set by the direction and offset of the stroke.
+    Speed sets the impulse. Each piece coasts under its own drag, keeps
+    its orientation and tumbles slowly at rest. A counterstroke brakes
+    and reverses the spin. Typing slows motion and quiets reflections.
+  - A write sends a brief gold pulse from the front of the waist to
+    adjacent corners, then out through the shards, delayed by 110 ms per
+    step at normal speed. Navigation lifts the amber light.
+  - **Shard count** sets the number of near and in-focus pieces.
+    Each pair adds one distant fragment. Changing the count keeps
+    the position, orientation and momentum of the pieces that remain.
+    **Camera sway** sets the pointer parallax, strongest on near shards.
+    At zero the camera stays still and the brush still spins the glass.
+    **Cut depth** sets the radius at the waist and the depth of the
+    broken glass. **Drift** sets idle motion, **Gold light** the warmth
+    and **Sweep** the strength of travelling reflections. **Speed**
+    controls scene time.
+  - Draw the field and foreground in depth order, each in two instanced
+    draws, faces then seams. The back cuts of the crystal draw first
+    through every turn. Each face refracts the smoky ground along
+    its normal. Bands of reflected sky cross it at different angles and
+    the warm light pools at corners and along selected bevels. The text
+    scrim holds the picture back behind the words. Only the smoke pass
+    runs at reduced resolution as the meter steps down.
+  - Faces and hairlines use the actual drawing buffer's pixel footprint.
+    Padded strips leave room for the filter even beyond a sharp tip.
+    Each face combines the coverage of the sides meeting at a corner.
+    As a face turns edge on, subtract the outside fractions so a thin
+    wedge disappears continuously. Integrate a
+    Gaussian along each finite rim with a smooth falloff at both ends.
+    Its area per unit length is independent of slope and subpixel phase.
+    A broader footprint softens glass outside the focal plane. Moving
+    reflections change the brightness of the cuts at constant width.
+- **Gradient orbs.** A great orb rises from below the right of the head.
+  The other leaves through the top left. Open blue air runs diagonally
+  between them. Both follow the content centre in frame heights. In a
+  panel the same arc fits higher and the pair draws together. On wider
+  heads one distant, deeply defocused orb passes slowly behind them,
+  farther out on the flank as the scroll region opens up.
+  - **Light.** Each sphere carries its own source. Distance along and
+    across the light sets the gradient from indigo through violet and
+    coral to cream. Blue returns below the warm limb. Light grazes the
+    departing orb from underneath. A close glow and a longer diagonal
+    plume scatter into the air. On paper the shadows are periwinkle and
+    the light runs through peach into the page's own white. Hue turns
+    the air and both bodies, with a smaller turn in the coral and none
+    at the cream source.
+  - **Depth.** The air spans the scroll region. Its currents drift at
+    two scales. A broad, gently inclined bank of mist softens the lower
+    arc into the page independently of the moving light. The scene kit draws the
+    soft light into one filtered half-float picture, at a texel per CSS
+    pixel or less as the frame meter lowers quality. The stage composites
+    it over the page with grain and dither at device resolution.
+  - **Surface.** Short, curled tufts catch the light along each limb
+    and thin out across the face and into the mist. The fibres move
+    with the sphere and soften as their spacing approaches a texel.
+    Brushing either face or tapping blank space over it compresses the
+    down under the pointer. A shadow faces the source and the opposite
+    side catches light. Towards the edge the hollow turns into a dent
+    in the silhouette, displacing material to either side. On release
+    the patch springs back, with its neighbours following a little later.
+  - **Motion.** A seed sets separate paths (20–28 seconds), breaths
+    (about 3% over 8–14 seconds) and travelling light on each sphere.
+    A smaller rise on a shorter cycle gives each path a second rhythm.
+    A longer arc draws them together on wider heads. Two slower colour
+    cycles overlap. As the gap closes, light crosses
+    it and the facing surfaces pull gently toward each other, relaxing
+    as they part. Pointer motion bends the light and shifts the nearer
+    layers farther. Typing slows the clocks and eases out the pull and pressure.
+    A write warms the rising source, spreads through the air and reaches
+    the departing orb last. Reduced motion holds the composition still.
+  - **Knobs.** Alongside Speed and Seed, the scene exposes Hue, Orb size
+    and Glow. Motion groups Drift, Breathing, Colour shift, Light flow
+    and Atmosphere. Interaction groups Light bridge, Pointer pull and
+    Write pulse. Surface groups Fluff (depth of the down), Squish
+    (compression) and Rebound (spring overshoot). Each amount in these
+    groups runs from zero to 2× with a default of 1×. Zero Rebound
+    gives a smooth return without overshoot.
 - **Wolf medallion.** kb's own sigil, never another work's emblem: a round
   steel disk with a raised, notched rim, and on it a front-facing wolf mask
   cut in straight planes (pointed ears, a ruff in two steps, a long closed
@@ -9215,8 +9406,7 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     composite (feather, tone, dither, a little grain); no bloom.
 - **Painted scenes keep their colour.** Toon sea, Silk and Disc field were drawn as
   high-key pictures, and the page must show them as drawn (Gradient orbs
-  takes the frame and the fade too; it is drawn for the dark page, so it
-  needs no grade):
+  takes the frame and the fade too, with its own palette for each page):
   - a strength barely veils them (`sceneFrame`: 0.95, 0.98, 1), since a
     veil toward a light page is a wash;
   - they fade into the page in display values (`fadeSpace: "display"`), as
@@ -9643,7 +9833,8 @@ only kb knows:
   colours.
 - **A colour that is data keeps its colour**: an empty box painted in place,
   such as a swatch, a legend's dot or a bullet, and a theme's sample, which
-  shows that theme.
+  shows that theme. So does a mark after a name (a link's, and that of a node in
+  Trash), which is cut out of the name's own ink.
 
 ### Enforcement
 

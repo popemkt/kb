@@ -7,7 +7,7 @@
  * before its first lands.
  */
 import { beforeEach, describe, expect, it } from "vitest";
-import { extensionNodeId, present, SYSTEM_IDS } from "@kb/model";
+import { extensionNodeId, hostViewIds, present, SYSTEM_IDS, viewOptionOf } from "@kb/model";
 import { mutations } from "@/actions/mutations";
 import { fixtureGraph } from "@/api/fixture-graph";
 import type { WireNode } from "@kb/contracts";
@@ -35,9 +35,6 @@ const CORE = wireNode(extensionNodeId("core"), "Core");
 /** Whether a toast said `words`, and none named the override, which is the owner's. */
 const toasted = (words: string) =>
   toasts().some((text) => text.includes(words)) && !toasts().some((text) => text.includes("force"));
-
-/** The text of the node the merge regression merges into. */
-const reviewTargetText = () => present(outlineNodes().get("review.target"), "review.target").text;
 
 /** The fixture with Core's node and `nodes` in it, each replacing the fixture's node of its id. */
 function hydrateWith(...extra: WireNode[]): void {
@@ -100,56 +97,39 @@ describe("the page writes a system node through the commit", () => {
     expect(toasted("comes with Core, so it can't be deleted")).toBe(true);
   });
 
-  it("merges a person's node holding a system node whole, or refuses it whole", async () => {
+  it("refuses a merge that would move a system node whole: none of it lands", async () => {
     // A system node under a person's node, as only its owner's force puts it
     // (its seeded parent's edge removed, so the tree stays one tree), at a
-    // rank of its own.
-    const arrange = (targetChildren: WireNode[]) => {
-      const field = {
-        ...structuredClone(present(outlineNodes().get("sys.field"), "sys.field")),
-        order: "m",
-      };
-      const parents = fixtureGraph.nodes
-        .filter((node) => node.children.includes(field.id))
-        .map((node) => ({
-          ...structuredClone(node),
-          children: node.children.filter((id) => id !== field.id),
-        }));
-      const source = { ...wireNode("review.source", " source"), children: [field.id] };
-      const target = {
-        ...wireNode("review.target", "target"),
-        children: targetChildren.map((child) => child.id),
-      };
-      hydrateWith(...parents, field, source, target, ...targetChildren);
+    // rank that fits where the merge would put it: its place is kept still.
+    const field = {
+      ...structuredClone(present(outlineNodes().get("sys.field"), "sys.field")),
+      order: "m",
     };
+    const parents = fixtureGraph.nodes
+      .filter((node) => node.children.includes(field.id))
+      .map((node) => ({
+        ...structuredClone(node),
+        children: node.children.filter((id) => id !== field.id),
+      }));
+    const source = { ...wireNode("review.source", " source"), children: [field.id] };
+    hydrateWith(...parents, field, source, wireNode("review.target", "target"));
 
-    // Its rank fits after the other's children, so the commit takes all of it.
-    arrange([]);
     await mutations.mergeNextIntoThis("review.target", "review.source");
-    expect(reviewTargetText()).toBe("target source");
-    expect(outlineNodes().has("review.source")).toBe(false);
-    expect(present(outlineNodes().get("review.target"), "review.target").children).toEqual([
+    expect(present(outlineNodes().get("review.target"), "review.target").text).toBe("target");
+    expect(present(outlineNodes().get("review.source"), "review.source").children).toEqual([
       "sys.field",
     ]);
-
-    // Its rank would have to change to follow them, so the commit refuses all of it.
-    arrange([{ ...wireNode("review.after", "after"), order: "t" }]);
-    useUiStore.setState({ toasts: [] });
-    await mutations.mergeNextIntoThis("review.target", "review.source");
-    expect(reviewTargetText()).toBe("target");
-    expect(outlineNodes().has("review.source")).toBe(true);
     expect(toasted("stays where Core put it")).toBe(true);
   });
 
-  it("refuses a view a system frame cannot name before minting its view node", async () => {
+  it("shows a system node in the view a person picks, as a node of theirs", async () => {
     hydrateWith(wireNode(SYSTEM_IDS.viewsList, "Views"));
-    const count = useGraphStore.getState().wireNodes.length;
-    await mutations.setFrameView("sys.tag", CollectionTableView);
-    expect(useGraphStore.getState().wireNodes).toHaveLength(count);
-    expect(toasted("Core sets the")).toBe(true);
-    // A person's frame names its new view node as it always has.
-    await mutations.setFrameView("n.root-a", CollectionTableView);
-    expect(useGraphStore.getState().wireNodes).toHaveLength(count + 1);
+    for (const id of ["sys.tag", "n.root-a"]) {
+      await mutations.setFrameView(id, CollectionTableView);
+      const [view] = hostViewIds(outlineNodes().get(id));
+      expect(viewOptionOf(outlineNodes().get(view ?? "")), id).toBe(CollectionTableView.option);
+    }
+    expect(toasts()).toEqual([]);
   });
 
   it("writes a person's node as it always has", async () => {

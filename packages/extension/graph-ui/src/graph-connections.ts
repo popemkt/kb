@@ -11,6 +11,7 @@ import {
   type EdgeKind,
   type LensPerspective,
 } from "@kb/graph";
+import { schemaOf, trashedOf } from "@kb/ui-sdk";
 
 /** What counts as connecting two nodes in a view: every relationship a graph draws by default, and what this one draws beside them. */
 export function connectionKinds({
@@ -19,12 +20,20 @@ export function connectionKinds({
   return [...new Set([...DEFAULT_EDGE_KINDS, ...edgeKinds])];
 }
 
+/** Of `nodes`, the page's snapshot, those a graph draws where no query says which (`visibleNodes`). */
+export function drawable(nodes: readonly WireNode[], includeSystem = false): readonly WireNode[] {
+  return visibleNodes(nodes, {
+    trashed: trashedOf(schemaOf({ wireNodes: nodes })),
+    includeSystem,
+  });
+}
+
 /** The nodes a read past the drawn ones walks: every node the graph shows, and those `drawn` (scaffolding a view chose to draw). */
 export function shownNodes(
   nodes: readonly WireNode[],
   drawn: ReadonlySet<string>,
 ): ReadonlySet<string> {
-  return new Set([...visibleNodes(nodes).map((node) => node.id), ...drawn]);
+  return new Set([...drawable(nodes).map((node) => node.id), ...drawn]);
 }
 
 /** How many connections `id` has among the nodes the graph shows, drawn or not. */

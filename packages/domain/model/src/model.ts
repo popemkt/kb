@@ -160,6 +160,7 @@ export const SYSTEM_IDS = {
   cmdAddTag: "sys.cmd.add-tag",
   cmdDefineField: "sys.cmd.define-field",
   cmdGoQuery: "sys.cmd.go-query",
+  cmdGoTrash: "sys.cmd.go-trash",
   cmdNewQuery: "sys.cmd.new-query",
   /** Device prefs + shell commands (DESIGN-RESKIN §1.7 W8a). */
   cmdSettings: "sys.cmd.settings",
@@ -219,6 +220,12 @@ export const SYSTEM_IDS = {
    * a node, the way every other sort key does.
    */
   nodeTextField: "sys.f.node.text",
+  /**
+   * Who refers to a node or to one under it, as a field a view can name. It
+   * holds no values either: the answer is the graph's (`referrersInto` in
+   * `@kb/query`), read where the field is shown.
+   */
+  nodeReferrersField: "sys.f.node.referrers",
   /**
    * View nodes (`view-node.ts`; DESIGN → Kinds, roles and options → View
    * nodes). A node carrying `sys.f.view` — a ref to one of `sys.views`'
@@ -339,6 +346,29 @@ export const SYSTEM_IDS = {
    * freedom, "Constrain before you lock").
    */
   managedByField: "sys.f.managedBy",
+  /**
+   * On a field node: its values do not keep what they name (checkbox, one).
+   * A value of a field marked so is no reference that holds a node back
+   * (DESIGN.md → Removal; `isWeakField`), such as where a node in Trash came
+   * from. It is the field's to declare, so no code lists the fields.
+   */
+  weakField: "sys.f.weak",
+  /**
+   * Trash (DESIGN.md → Removal, `trash.ts`): the node whose children are what
+   * was put there, and what each of them says of where it was: the day it
+   * went in (date), the parent it left (ref; none for the top level) and its
+   * rank there (text).
+   */
+  trash: "sys.trash",
+  trashAtField: "sys.f.trash.at",
+  trashFromField: "sys.f.trash.from",
+  trashRankField: "sys.f.trash.rank",
+  /**
+   * Whether a delete goes to Trash in this store (checkbox, one): a setting
+   * of core's node, read by `isTrashOn`, which says what a store that does
+   * not say means. Only a person changes it (DESIGN.md → Removal).
+   */
+  trashEnabledField: "sys.f.trash.enabled",
   /**
    * Locks (DESIGN.md → Data model → Locks, `lock.ts`). A lock is a node of
    * `sys.tag.lock`: its holder (ref, one: an extension's node), what it

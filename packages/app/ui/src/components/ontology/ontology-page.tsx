@@ -1,18 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { XIcon } from "@phosphor-icons/react";
-import type { WireNode } from "@kb/contracts";
 import {
   closesCycle,
-  isOntologyNode,
   refValuesOf,
   resolveOntology,
   strValueOf,
-  typeRefsOf,
   SYSTEM_IDS,
   nodeName,
   plainWords,
   refName,
-  refStateOf,
   type RefState,
 } from "@kb/model";
 import {
@@ -24,6 +20,8 @@ import {
   NotFound,
   RefName,
   refLookOf,
+  refStateIn,
+  rowsOfKind,
   tagChipColors,
   tagColorOf,
   tagPalette,
@@ -59,7 +57,7 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
   const labelFor = useCallback((id: string): string => refName(id, (ref) => byId.get(ref)), [byId]);
   const follow = useFollow();
   const schema = useSchema();
-  const stateOf = (id: string): RefState => refStateOf(id, (ref) => byId.get(ref));
+  const stateOf = (id: string): RefState => refStateIn(schema, id);
 
   // The scope's query is answered by the replica's engine; until it is, the
   // members read as those the tags, extends and pins give.
@@ -86,8 +84,7 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
 
   const tagCandidates = useMemo(() => {
     const taken = new Set(includeTags);
-    return wireNodes
-      .filter((n) => isTagNode(n))
+    return rowsOfKind(schema, SYSTEM_IDS.tag)
       .map((n) => ({
         id: n.id,
         label: nodeName(n.id, (ref) => byId.get(ref)),
@@ -96,12 +93,12 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
       }))
       .toSorted((a, b) => a.label.localeCompare(b.label));
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- joined-key is a stable primitive dep for a fresh-array input; depends on the array's contents, not its identity
-  }, [wireNodes, includeTags.join(",")]);
+  }, [schema, includeTags.join(",")]);
 
   const ontologyCandidates = useMemo(() => {
     const taken = new Set(extendsIds);
-    return wireNodes
-      .filter((n) => n.id !== ontologyId && isOntologyNode(n))
+    return rowsOfKind(schema, SYSTEM_IDS.ontologyTag)
+      .filter((n) => n.id !== ontologyId)
       .map((n) => {
         const cycles = closesCycle(
           (id) => byId.get(id),
@@ -118,7 +115,7 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
       })
       .toSorted((a, b) => a.label.localeCompare(b.label));
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- joined-key is a stable primitive dep for a fresh-array input; depends on the array's contents, not its identity
-  }, [wireNodes, byId, ontologyId, extendsIds.join(",")]);
+  }, [schema, byId, ontologyId, extendsIds.join(",")]);
 
   if (!onto) {
     return (
@@ -312,10 +309,6 @@ function OntologyTitle({ id, text }: { id: string; text: string }) {
       />
     </div>
   );
-}
-
-function isTagNode(node: WireNode): boolean {
-  return typeRefsOf(node).includes(SYSTEM_IDS.tag);
 }
 
 function DefinitionRow({

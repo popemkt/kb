@@ -9,7 +9,7 @@ import type { ViewFilter } from "@kb/views";
 /** No conditions beyond the view's filter. */
 const NOTHING: readonly RowCondition[] = [];
 
-/** The add row (`AddRow`), named for where it adds ("Add to Doing"). */
+/** The add row (`AddRow`), named for where it adds ("Add to Doing"); none in a frame that takes no rows. */
 export function FrameAddRow({
   frame,
   filters,
@@ -22,11 +22,12 @@ export function FrameAddRow({
   readonly where?: readonly RowCondition[];
   readonly label: string;
 }) {
-  return (
+  const { addRow } = frame;
+  return addRow === null ? null : (
     <AddRow
       label={label}
       data-add-row={frame.frameId}
-      onAdd={() => frame.addRow([...filters, ...where])}
+      onAdd={() => addRow([...filters, ...where])}
     />
   );
 }
