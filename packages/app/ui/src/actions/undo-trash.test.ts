@@ -6,7 +6,7 @@
  * What the page made and takes back is not kept there (DESIGN.md → Removal).
  */
 import fc from "fast-check";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   extensionNodeId,
   isSysPrefixed,
@@ -18,11 +18,12 @@ import {
   trashRootOf,
   type KbNode,
 } from "@kb/model";
-import { restoreNodes, setToastSink } from "@kb/ui-sdk";
+import { restoreNodes, setToastSink, syncUiPlugins } from "@kb/ui-sdk";
 import { dropEmptyRow, mutations } from "@/actions/mutations";
 import { invokeLocal } from "@/session/runtime";
 import { useGraphStore } from "@/stores/graph.store";
 import { resetOutlineStore } from "@/test-support/outline-store";
+import { syncPagePlugins } from "@/test-support/page-plugins";
 import { trashNodes } from "@/test-support/trash-nodes";
 
 const AT = "2026-01-01T00:00:00.000Z";
@@ -77,6 +78,10 @@ const besidesPlaces = () => {
     })),
   };
 };
+
+// Core's page half says where a node with no place of its own goes.
+beforeAll(() => syncPagePlugins([]));
+afterAll(() => syncUiPlugins([]));
 
 const told: string[] = [];
 beforeEach(() => {
@@ -383,6 +388,43 @@ it("restores several in whatever order a view lists them, and takes that back", 
     { numRuns: 60 },
   );
   expect(nested).toBeGreaterThan(5);
+}, 60_000);
+
+it("restores all that is in Trash in one step, also what has no place left there", async () => {
+  let lost = 0;
+  await fc.assert(
+    fc.asyncProperty(forest, fc.nat(), async (rows_, which) => {
+      openForest(rows_);
+      for (const i of rows_.deleted)
+        if (rootOf(`r${i}`) === undefined) await mutations.deleteNode(`r${i}`);
+      const roots = present(nodeOf(trash), "Trash").children;
+      const from = new Set(roots.map((id) => trashProvenanceOf(nodeOf(id))?.from ?? ""));
+      // One place, of those with nothing under them now, is gone for good since.
+      const places = rows_.above
+        .map((_, i) => `r${i}`)
+        .filter(
+          (id) => from.has(id) && rootOf(id) === undefined && nodeOf(id)?.children.length === 0,
+        );
+      const gone = places[which % Math.max(1, places.length)];
+      if (gone !== undefined) {
+        lost += 1;
+        const nodes = useGraphStore.getState().wireNodes.filter(({ id }) => id !== gone);
+        useGraphStore.getState().hydrateFromWire(
+          nodes.map((node) => ({ ...node, children: node.children.filter((id) => id !== gone) })),
+          1,
+          "fixtures",
+        );
+      }
+      const before = besidesPlaces();
+      expect(await restoreNodes(mutations, roots)).toBe(true);
+      expect(present(nodeOf(trash), "Trash").children).toEqual([]);
+      expect(await mutations.undo()).toBe(true);
+      // What had no place says now that it was where the restore put it.
+      expect(besidesPlaces()).toEqual(before);
+    }),
+    { numRuns: 60 },
+  );
+  expect(lost).toBeGreaterThan(5);
 }, 60_000);
 
 it("takes back one move of several rows, whatever order they are written in", async () => {

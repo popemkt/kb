@@ -576,7 +576,8 @@ function treeStructureWrites({ inGesture, applyPlan }: WriteScope) {
       });
     },
 
-    restoreNode: (id: string): Promise<boolean> => applyPlan(planRestore(id)),
+    restoreNode: (id: string, to?: string | null): Promise<boolean> =>
+      applyPlan(planRestore(id, to)),
 
     consumeDraft: (id: string): Promise<boolean> => applyPlan(planConsumeDraft(wire(), id)),
 

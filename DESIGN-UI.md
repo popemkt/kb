@@ -2404,8 +2404,12 @@ cannot be taken back.
   ["A delete or a move can be taken back without a key"](#outline-editor-i1)
   has it: _Moved to Trash_, or _Deleted Colophon_ for a row that is kept
   nowhere, as an empty one never is (`deleteNodes`, `@kb/ui-sdk`). Rows in Trash
-  selected beside others are left where they are. An event's editor
-  says _Move to Trash_ or _Delete_ in the same way, and only the second takes
+  selected beside others are left where they are. Every control that
+  deletes a node, or restores one, calls the same two: `deleteOf` or
+  `restoreOf` for its words, `deleteNodes` or `restoreNodes` for the write. So
+  what it does can be undone and is said the same way, and none offers what a
+  lock refuses: the node's menu, the end of a row in Trash, the bar over its
+  page, an event's editor. In the editor only a delete that is final takes
   another press.
 - **Deleting to Trash asks nothing**, since undo takes it back. **Deleting for
   good is asked first**, always, whoever on the page wants it
@@ -2417,8 +2421,8 @@ cannot be taken back.
   refers to them (_Still referred to by_); then the names of several (_Goes for
   good_); and what cannot go, with why (_Stays in Trash_), which the approval
   leaves out. Each list is five names and a count of the rest, so none puts the
-  next out of sight. The keyboard opens on Cancel. While kb is away nothing is
-  asked, and a toast says so: the question would open by itself later.
+  next out of sight. The keyboard opens on Cancel. While kb is away nothing is asked, and a toast says so: the question
+  would open by itself later.
 - **What is approved is what was shown.** The approval carries the server's
   `seen`, so one that finds something else in Trash by then deletes nothing. The
   question is then asked again, with what changed or has gone from Trash since
@@ -2431,9 +2435,11 @@ cannot be taken back.
 - **Restore** (`node.restore`) puts a node back where it was, and says where that
   is, since the page it left does not show it. It is a node command beside Delete,
   on what is in Trash by itself: what is under it comes out with it, or alone by
-  Move to…. Several go in one step, each after what it was under. Where that is
-  in Trash and was not asked for, nothing goes, and the toast that says so offers
-  it as well (_Restore Colophon too_).
+  Move to…. Several go in one step, which one undo takes back, each after what
+  it was under. One whose place is gone goes where a new node does, in the same
+  step (`node.restore`'s `to`). Where what one was under is in Trash and was not
+  asked for, nothing goes, and the toast that says so offers it as well
+  (_Restore Colophon too_).
 
 - **Trash is a page as any node's is**: `sys.trash`, opened in the table that
   is its default view (DESIGN.md → [What Trash is](DESIGN.md#what-trash-is)), with where each

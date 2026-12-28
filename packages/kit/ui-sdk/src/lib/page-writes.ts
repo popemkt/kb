@@ -199,10 +199,10 @@ export interface PageWrites {
   ) => Promise<boolean>;
   /**
    * Take a node that is in Trash by itself out of it (`node.restore`), back
-   * where it was, or where a new node goes when that is gone. Answers whether
-   * it landed.
+   * where it was, or under `to` (null: the top level). One with no place to go
+   * back to is given one (`restoreNodes`). Answers whether it landed.
    */
-  readonly restoreNode: (id: string) => Promise<boolean>;
+  readonly restoreNode: (id: string, to?: string | null) => Promise<boolean>;
   /**
    * Delete a line whose text was a gesture's draft (`>` and a field's name),
    * which its undo brings back empty. The write is done, and is a step, once

@@ -97,7 +97,7 @@ describe("a pick of the create row", () => {
     capturesTo(() => Promise.reject(new Error("no day")));
     expect(await pickAlice()).toBeNull();
     expect(told).toHaveBeenCalledExactlyOnceWith(
-      "Nothing answered where a new node goes, so it was not made",
+      "Nothing answered where a new node goes, so nothing was written",
       "error",
       undefined,
     );

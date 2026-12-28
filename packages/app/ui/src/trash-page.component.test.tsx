@@ -9,9 +9,16 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { bundledSeed } from "@kb/bundled";
 import { collectionsUiPlugin } from "@kb/collections-ui";
 import type { WireNode } from "@kb/contracts";
-import { extensionNodeId, present, type PropValue, SYSTEM_IDS } from "@kb/model";
+import {
+  extensionNodeId,
+  LOCK_KEEPS_OPTION_IDS,
+  lockNodeId,
+  present,
+  type PropValue,
+  SYSTEM_IDS,
+} from "@kb/model";
 import { useOutlineStore } from "@kb/outline-ui";
-import { syncUiPlugins } from "@kb/ui-sdk";
+import { browserHost, syncUiPlugins } from "@kb/ui-sdk";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import { nodePath } from "@kb/views";
 import { mutations } from "@/actions/mutations";
@@ -39,6 +46,14 @@ const wire = (id: string, text: string, order: string, children: string[] = []):
 
 const nameOf = (each: Element) => each.getAttribute("aria-label") ?? each.textContent;
 const asked = () => useUiStore.getState().purgeAsked;
+
+const ref = (v: string): PropValue[] => [{ t: "ref", v }];
+/** What the menu of row `id` lists last: what takes it away or puts it back. */
+const offered = (id: string) =>
+  browserHost()
+    .nodeCommands({ nodeId: id, frameId: null, nodeIds: [id] }, { close() {}, openStep() {} })
+    .filter(({ removes }) => removes)
+    .map(({ label }) => label);
 
 describe("Trash on the page", () => {
   let dom: InstalledDom;
@@ -212,6 +227,35 @@ describe("Trash on the page", () => {
     expect(inTrash()).toEqual(["n.memo"]);
     expect(useOutlineStore.getState().selectedNodeId).toBe("n.memo");
     expect(useUiStore.getState().toasts).toMatchObject([{ text: "Restored to Garden plan" }]);
+  });
+
+  it("offers neither for a row a lock keeps, on the row, in its menu or over its page", async () => {
+    const { wireNodes, refreshFromWire } = useGraphStore.getState();
+    const [holder, lock] = [extensionNodeId("kitty"), lockNodeId("kitty", "kept")];
+    const kept: WireNode = {
+      ...wire(lock, "kept", "x"),
+      props: {
+        [SYSTEM_IDS.typeField]: ref(SYSTEM_IDS.lockTag),
+        [SYSTEM_IDS.lockHolderField]: ref(holder),
+        [SYSTEM_IDS.lockKeepsField]: ref(LOCK_KEEPS_OPTION_IDS.node),
+      },
+    };
+    const locked = wireNodes.map((node) =>
+      node.id === "n.memo"
+        ? { ...node, props: { ...node.props, [SYSTEM_IDS.locksField]: ref(lock) } }
+        : node,
+    );
+    refreshFromWire([...locked, wire(holder, "Kitty", "x"), kept], 2);
+    const both = ["Restore", "Delete for good"];
+    expect([offered("n.beds"), offered("n.memo")]).toEqual([both, []]);
+    await draw(TRASH, () => offers("Restore"));
+    const named = (id: string) =>
+      [...drawnRow(id).querySelectorAll("button")]
+        .map(nameOf)
+        .filter((name) => both.includes(name));
+    expect([named("n.beds"), named("n.memo")]).toEqual([both, []]);
+    await draw(nodePath("n.memo"), () => container.textContent.includes("In Trash"));
+    expect(both.some(offers)).toBe(false);
   });
 
   it("asks before a row is deleted for good, and before all of it is", async () => {

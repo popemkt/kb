@@ -9,9 +9,11 @@ import {
   browserHost,
   Button,
   deleteNodes,
+  deleteOf,
   followToPage,
   nameIn,
   restoreNodes,
+  restoreOf,
   textOr,
   useGraphRead,
   useOpenNode,
@@ -37,6 +39,9 @@ function InTrash({ id, root }: { readonly id: string; readonly root: string }) {
   const { schema } = useGraphRead();
   const open = useOpenNode();
   const name = textOr(nameIn(schema, root), "(empty)");
+  const restores = restoreOf([root], schema);
+  // It names one node, so it offers to delete that one and no other.
+  const deletes = id === root ? deleteOf([root], schema) : null;
   return (
     <>
       <TrashIcon size={13} weight="bold" className="shrink-0 text-muted-foreground" aria-hidden />
@@ -54,23 +59,25 @@ function InTrash({ id, root }: { readonly id: string; readonly root: string }) {
         </span>
       )}
       <span className="ml-auto flex min-w-0 items-center gap-1">
-        <Button
-          variant="ghost"
-          className="min-w-0 truncate"
-          title={`Restore ${name}`}
-          onClick={() => {
-            // The page stays, and the button it was pressed on goes with the bar.
-            followToPage();
-            void restoreNodes(browserHost().writes, [root]);
-          }}
-        >
-          Restore
-          {/* A finger sees no tooltip, and it is not the page's node that comes out. */}
-          {id !== root && <span className="hidden pointer-coarse:inline"> {name}</span>}
-        </Button>
-        {id === root && (
+        {restores !== null && (
+          <Button
+            variant="ghost"
+            className="min-w-0 truncate"
+            title={`${restores.label} ${name}`}
+            onClick={() => {
+              // The page stays, and the button it was pressed on goes with the bar.
+              followToPage();
+              void restoreNodes(browserHost().writes, [root]);
+            }}
+          >
+            {restores.label}
+            {/* A finger sees no tooltip, and it is not the page's node that comes out. */}
+            {id !== root && <span className="hidden pointer-coarse:inline"> {name}</span>}
+          </Button>
+        )}
+        {deletes !== null && (
           <Button variant="ghost" onClick={() => void deleteNodes(browserHost().writes, [root])}>
-            Delete for good
+            {deletes.label}
           </Button>
         )}
       </span>

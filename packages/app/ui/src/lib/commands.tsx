@@ -31,7 +31,6 @@ import {
   ArrowRightIcon,
   ArrowsOutLineVerticalIcon,
   ArrowSquareOutIcon,
-  ArrowUUpLeftIcon,
   CheckSquareIcon,
   EyeIcon,
   EyeSlashIcon,
@@ -61,9 +60,7 @@ import {
   hostViewIds,
   isContextualRef,
   isQueryNode,
-  isTrashOn,
   isViewNode,
-  keepsNothing,
   lockGestureRefusal,
   present,
   selectionRoots,
@@ -82,6 +79,7 @@ import {
   copyText,
   currentContributions,
   deleteNodes,
+  deleteOf,
   frameViewOf,
   type FrameView,
   isPinned,
@@ -101,6 +99,7 @@ import {
   type ProvidedView,
   resolveVisibleProps,
   restoreNodes,
+  restoreOf,
   schemaOf,
   trashedOf,
   ViewPoint,
@@ -424,12 +423,12 @@ function graphLookup() {
 function allowsForTargets(
   ctx: CommandContext,
   ids: readonly string[],
-  kind: "delete" | "move" | "addTag" | "addField",
+  kind: "move" | "addTag" | "addField",
 ): boolean {
   if (ids.length === 0) return false;
   const nodeOf = graphLookup();
   return ids.every((id) => {
-    if (kind === "delete" || kind === "move") {
+    if (kind === "move") {
       return (
         lockGestureRefusal({ kind, id, parentId: ctx.outline.nodes.get(id)?.parentId }, nodeOf) ===
         null
@@ -443,25 +442,12 @@ function allowsForTargets(
 const targetRoots = (ctx: CommandContext): readonly string[] =>
   selectionRoots(ctx.target.nodeIds, (id) => ctx.outline.nodes.get(id)?.parentId);
 
+/** What `of` says of doing to those rows, or null where it cannot be done. */
+const removalOf = (of: typeof deleteOf | typeof restoreOf, ctx: CommandContext) =>
+  of(targetRoots(ctx), browserHost().schema());
+
 /** Whether `id` is in Trash, by itself or with what it is under. */
 const inTrash = (id: string): boolean => browserHost().schema().trashRootOf(id) !== undefined;
-
-/** Whether nothing of `roots` is lost when they are deleted together, so Trash gets none of them (DESIGN.md → Removal). */
-function areEmpty(roots: readonly string[]): boolean {
-  const { index } = browserHost().graph.state();
-  if (index === null) return false;
-  const going = new Map(roots.map((id) => [id, undefined]));
-  const referrersOf = (id: string) => index.referrersOf([id]).get(id) ?? [];
-  return roots.every((id) => keepsNothing(index.stored, id, { going, referrersOf }));
-}
-
-/** What Delete does with the rows it is about, as it is named (DESIGN-UI.md → Trash). */
-function deleteLabel(ctx: CommandContext): string {
-  const roots = targetRoots(ctx);
-  if (roots.every(inTrash)) return "Delete for good";
-  if (isTrashOn(browserHost().schema()) && !areEmpty(roots)) return "Move to Trash";
-  return ctx.target.nodeIds.length > 1 ? "Delete nodes" : "Delete node";
-}
 
 /** Whether at least one target node carries a tag that can be removed without hitting a lock. */
 function canRemoveAnyTag(ctx: CommandContext): boolean {
@@ -754,14 +740,11 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     id: "restore",
     menu: nodeMenu("remove", 5),
     many: true,
-    chrome: () => ({ label: "Restore", icon: <ArrowUUpLeftIcon size={14} /> }),
-    when: (ctx) => {
-      const schema = browserHost().schema();
-      const roots = targetRoots(ctx);
-      return (
-        roots.every((id) => schema.trashRootOf(id) === id) && allowsForTargets(ctx, roots, "move")
-      );
-    },
+    chrome: (ctx) => ({
+      label: removalOf(restoreOf, ctx)?.label ?? "",
+      icon: <ArrowBendUpLeftIcon size={14} />,
+    }),
+    when: (ctx) => removalOf(restoreOf, ctx) !== null,
     run: async (ctx) => {
       const restored = restoreNodes(ctx.writes, targetRoots(ctx));
       ctx.palette.close();
@@ -772,8 +755,11 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     id: "delete",
     menu: nodeMenu("remove", 10),
     many: true,
-    chrome: (ctx) => ({ label: deleteLabel(ctx), icon: <TrashIcon size={14} /> }),
-    when: (ctx) => allowsForTargets(ctx, targetRoots(ctx), "delete"),
+    chrome: (ctx) => ({
+      label: removalOf(deleteOf, ctx)?.label ?? "",
+      icon: <TrashIcon size={14} />,
+    }),
+    when: (ctx) => removalOf(deleteOf, ctx) !== null,
     run: async (ctx) => {
       const deleted = deleteNodes(ctx.writes, targetRoots(ctx));
       ctx.palette.close();

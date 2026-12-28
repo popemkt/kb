@@ -9,11 +9,22 @@
  * its write did and whether the page shows it, and never asks what is
  * pointing.
  */
-import { comesOutBefore, excerptOf, SYSTEM_IDS, trashProvenanceOf, walkUp } from "@kb/model";
+import {
+  comesOutBefore,
+  excerptOf,
+  isTrashOn,
+  keepsNothing,
+  lockGestureRefusal,
+  SYSTEM_IDS,
+  trashProvenanceOf,
+  walkUp,
+} from "@kb/model";
 import { browserHost } from "../host";
+import { capturePlace } from "./capture-target";
 import { asOneWrite } from "./command-point";
 import { nameIn } from "./contextual-ref";
 import type { PageWrites } from "./page-writes";
+import type { SchemaIndex } from "./schema";
 import { textOr } from "./text";
 import type { CaretSpot } from "./text-history";
 import { toast, type ToastAction } from "./toast";
@@ -53,6 +64,57 @@ export function wentTo(verb: "Moved" | "Restored", count: number, parent: string
   return `${count === 1 ? verb : `${verb} ${count} nodes`} to ${where}`;
 }
 
+/** Whether `id` is in Trash, by itself or with what it is under. */
+const isInTrash = (id: string): boolean => browserHost().schema().trashRootOf(id) !== undefined;
+
+/** Whether nothing of `ids` is lost when they are deleted together, so Trash gets none of them (DESIGN.md → Removal). */
+function areEmpty(ids: readonly string[]): boolean {
+  const { index } = browserHost().graph.state();
+  if (index === null) return false;
+  const going = new Map(ids.map((id) => [id, undefined]));
+  const referrersOf = (id: string) => index.referrersOf([id]).get(id) ?? [];
+  return ids.every((id) => keepsNothing(index.stored, id, { going, referrersOf }));
+}
+
+/** Whether a lock keeps one of `ids` where it is, from a person's `kind`; so it is with none. */
+function isKept(kind: "delete" | "move", ids: readonly string[], schema: SchemaIndex): boolean {
+  const nodeOf = (id: string) => schema.get(id);
+  const isHeld = (id: string) =>
+    lockGestureRefusal({ kind, id, parentId: nodeOf(id)?.parentId }, nodeOf) !== null;
+  return ids.length === 0 || ids.some(isHeld);
+}
+
+/**
+ * What {@link deleteNodes} would do with `ids`: how a control that calls it is
+ * named (DESIGN-UI.md → Trash), and whether what it deletes is gone with no
+ * more asked (`final`), where Trash keeps none of it. Null where a lock keeps
+ * one of them, so no control offers it. A component reads it through its own
+ * `schema` (`useGraphRead`), and follows it.
+ */
+export function deleteOf(
+  ids: readonly string[],
+  schema: SchemaIndex,
+): { readonly label: string; readonly final: boolean } | null {
+  if (isKept("delete", ids, schema)) return null;
+  if (ids.every((id) => schema.trashRootOf(id) !== undefined))
+    return { label: "Delete for good", final: false };
+  if (isTrashOn(schema) && !areEmpty(ids)) return { label: "Move to Trash", final: false };
+  return { label: ids.length > 1 ? "Delete nodes" : "Delete node", final: true };
+}
+
+/**
+ * What {@link restoreNodes} would do with `ids`, as {@link deleteOf} says it of
+ * a delete: null unless each is in Trash by itself and none is kept there by a
+ * lock. One under another comes out with it, or alone by a move.
+ */
+export function restoreOf(
+  ids: readonly string[],
+  schema: SchemaIndex,
+): { readonly label: string } | null {
+  const isRoot = (id: string) => schema.trashRootOf(id) === id;
+  return ids.every(isRoot) && !isKept("move", ids, schema) ? { label: "Restore" } : null;
+}
+
 /**
  * Delete `ids`, none under another, as one write through `writes`, and say
  * what became of them: a store whose Trash is on keeps them there. Answers
@@ -70,8 +132,7 @@ export async function deleteNodes(
   caret?: CaretSpot,
 ): Promise<boolean> {
   const host = browserHost();
-  const inTrash = (id: string) => host.schema().trashRootOf(id) !== undefined;
-  const going = ids.filter((id) => !inTrash(id));
+  const going = ids.filter((id) => !isInTrash(id));
   const [first, ...rest] = going;
   if (first === undefined) {
     if (ids.length > 0) host.askPurge(ids);
@@ -84,17 +145,35 @@ export async function deleteNodes(
   );
   if (landed === null || landed.includes(false)) return false;
   // An empty row is in neither place.
-  const kept = going.filter(inTrash).length;
+  const kept = going.filter(isInTrash).length;
   const gone = rest.length === 0 ? name : `${going.length} nodes`;
   say(kept > 0 ? wentTo("Moved", kept, SYSTEM_IDS.trash) : `Deleted ${gone}`, true);
   return true;
 }
 
-/** Whether a root in Trash has a place to go back to: the top level, or the node it was under, still there. */
+/** Whether a root in Trash has a place to go back to: the top level, or the node it was under, there still and not inside it now. */
 function hasPlaceBack(id: string): boolean {
   const schema = browserHost().schema();
   const said = trashProvenanceOf(schema.get(id));
-  return said !== undefined && (said.from === null || schema.has(said.from));
+  if (said === undefined || said.from === null) return said !== undefined;
+  return schema.has(said.from) && schema.trashRootOf(said.from) !== id;
+}
+
+/**
+ * Where those of `ids` that have no place to go back to go: where a new node
+ * does, or to the top level when that is in Trash itself. It is chosen once and
+ * named for each, as a write of several chooses none (`node.batch`). Null when
+ * nothing answered where, which the person was told.
+ */
+async function placesFor(
+  ids: readonly string[],
+): Promise<ReadonlyMap<string, string | null> | null> {
+  const lost = ids.filter((id) => !hasPlaceBack(id));
+  if (lost.length === 0) return new Map();
+  const place = await capturePlace();
+  if (place === null) return null;
+  const parent = place.parent !== null && isInTrash(place.parent) ? null : place.parent;
+  return new Map(lost.map((id) => [id, parent]));
 }
 
 /** `id`, a root in Trash, after every root that has to come out before it, from the first. */
@@ -126,9 +205,9 @@ function sayHeldBack(
  * Take `asked`, each in Trash by itself, out of it, back where they were, and
  * say where they went, which the page they left does not show. One goes back
  * after what it was under; where that is in Trash and not asked for, nothing
- * goes, and what is said offers it too. They go as one write; where one has no
- * place left to go back to, each is a write of its own, since a place is
- * chosen for one node at a time. Answers whether they went.
+ * goes, and what is said offers it too. They go as one write, so one undo puts
+ * them all back, also where one has no place left to go back to and goes where
+ * a new node does. Answers whether they went.
  */
 export async function restoreNodes(writes: PageWrites, asked: readonly string[]): Promise<boolean> {
   const ids = [...new Set(asked.flatMap(wayOut))];
@@ -138,15 +217,13 @@ export async function restoreNodes(writes: PageWrites, asked: readonly string[])
     sayHeldBack(writes, held, { wanting, whole: ids });
     return false;
   }
+  const places = await placesFor(ids);
+  if (places === null) return false;
   const say = aboutToWrite();
-  if (ids.every(hasPlaceBack)) {
-    const landed = await asOneWrite(writes, ids, (each) =>
-      Promise.all(ids.map((id) => each.restoreNode(id))),
-    );
-    if (landed === null || landed.includes(false)) return false;
-  } else {
-    for (const id of ids) if (!(await writes.restoreNode(id))) return false;
-  }
+  const landed = await asOneWrite(writes, ids, (each) =>
+    Promise.all(ids.map((id) => each.restoreNode(id, places.get(id)))),
+  );
+  if (landed === null || landed.includes(false)) return false;
   const schema = browserHost().schema();
   const [parent = null, ...others] = new Set(ids.map((id) => schema.get(id)?.parentId ?? null));
   const back = `Restored ${ids.length} nodes`;

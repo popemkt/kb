@@ -6,7 +6,15 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { excerptOf, SYSTEM_IDS } from "@kb/model";
-import { aboutToWrite, deleteNodes, restoreNodes, syncUiPlugins } from "@kb/ui-sdk";
+import {
+  aboutToWrite,
+  browserHost,
+  deleteNodes,
+  deleteOf,
+  restoreNodes,
+  restoreOf,
+  syncUiPlugins,
+} from "@kb/ui-sdk";
 import { outlineNodes } from "@kb/outline-ui";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import { mutations } from "@/actions/mutations";
@@ -21,6 +29,23 @@ import { inTrash, withTrash } from "@/test-support/trash-graph";
 
 const toasts = (): Toast[] => useUiStore.getState().toasts;
 const offers = () => toasts().map(({ action }) => action?.stands() === true);
+
+/** `id` goes to Trash, and what it was under is gone for good after it. */
+async function losePlaceOf(id: string): Promise<void> {
+  const place = (await mutations.createEmptyNode("n.root-a", null)) ?? "";
+  await mutations.updateNodeContent(place, "Place");
+  await mutations.moveNodes([id], { parent: place });
+  await deleteNodes(mutations, [id]);
+  const nodes = useGraphStore
+    .getState()
+    .wireNodes.filter((node) => node.id !== place)
+    .map((node) => ({ ...node, children: node.children.filter((child) => child !== place) }));
+  useGraphStore.getState().hydrateFromWire(nodes, fixtureGraph.rev, "fixtures");
+}
+
+/** What the controls that delete and restore `ids` are called; null for one not offered. */
+const labels = (...ids: string[]) =>
+  [deleteOf, restoreOf].map((of) => of(ids, browserHost().schema())?.label ?? null);
 
 describe("what a delete or a move says", () => {
   let dom: InstalledDom;
@@ -128,6 +153,17 @@ describe("what a delete or a move says", () => {
       expect(said()).toEqual(["Deleted an empty node"]);
     });
 
+    it("names what a delete and a restore of rows would do, and neither where it is not done", async () => {
+      const empty = (await mutations.createEmptyNode("n.root-a", null)) ?? "";
+      expect(labels(B)).toEqual(["Move to Trash", null]);
+      expect(labels(empty)).toEqual(["Delete node", null]);
+      expect(labels()).toEqual([null, null]);
+      await deleteNodes(mutations, [B]);
+      expect(labels(B)).toEqual(["Delete for good", "Restore"]);
+      // One of them is not there, and what is done to both is a move.
+      expect(labels(B, "n.root-c")).toEqual(["Move to Trash", null]);
+    });
+
     it("asks before one in Trash goes for good, and writes nothing", async () => {
       await deleteNodes(mutations, [B]);
       const before = useGraphStore.getState().wireNodes;
@@ -176,16 +212,19 @@ describe("what a delete or a move says", () => {
       expect(new Set(inTrash())).toEqual(new Set([B, "n.root-c"]));
     });
 
+    it("restores several in one step, one of them with no place left to go back to", async () => {
+      await losePlaceOf(B);
+      await deleteNodes(mutations, ["n.root-c"]);
+      expect(await restoreNodes(mutations, [B, "n.root-c"])).toBe(true);
+      expect(inTrash()).toEqual([]);
+      expect(said().at(-1)).toMatch(/^Restored 2 nodes/);
+      expect(offers().at(-1)).toBe(true);
+      toasts().at(-1)?.action?.run();
+      await vi.waitFor(() => expect(new Set(inTrash())).toEqual(new Set([B, "n.root-c"])));
+    });
+
     it("restores one whose place is gone where a new node goes", async () => {
-      const place = (await mutations.createEmptyNode("n.root-a", null)) ?? "";
-      await mutations.updateNodeContent(place, "Place");
-      await mutations.moveNodes([B], { parent: place });
-      await deleteNodes(mutations, [B]);
-      const nodes = useGraphStore
-        .getState()
-        .wireNodes.filter(({ id }) => id !== place)
-        .map((node) => ({ ...node, children: node.children.filter((id) => id !== place) }));
-      useGraphStore.getState().hydrateFromWire(nodes, fixtureGraph.rev, "fixtures");
+      await losePlaceOf(B);
       expect(await restoreNodes(mutations, [B])).toBe(true);
       expect(inTrash()).not.toContain(B);
       expect(said().at(-1)).toMatch(/^Restored to /);
