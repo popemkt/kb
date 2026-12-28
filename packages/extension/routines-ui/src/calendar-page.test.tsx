@@ -10,7 +10,7 @@
 import { act, useMemo, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { present, SYSTEM_IDS, type PropValue } from "@kb/model";
+import { extensionNodeId, present, SYSTEM_IDS, type PropValue } from "@kb/model";
 import {
   nextEntry,
   routineOption,
@@ -247,6 +247,9 @@ afterEach(() => {
   document.body.replaceChildren();
   syncUiPlugins([]);
 });
+
+/** The event editor, while it is open. */
+const openEditor = () => document.querySelector('[data-testid="routine-editor"]');
 
 describe("creating", () => {
   test("a click on an empty slot opens a new routine there, and saving makes it", async () => {
@@ -971,6 +974,43 @@ describe("an event on its own", () => {
     await click(button("Edit event"));
     expect(valueOf('input[aria-label="Title"]')).toBe("Gym");
     expect($("[data-repeat-summary]").textContent).toBe("Every week on Mon, Wed");
+  });
+
+  test("the editor says what becomes of an event it deletes, and only what is final takes two presses", async () => {
+    const core = (kept: boolean) =>
+      outline(extensionNodeId("core"), "core", {
+        [SYSTEM_IDS.trashEnabledField]: [{ t: "bool", v: kept }],
+      });
+    // The page's own delete, which can be undone and says what it did: never a call of the editor's.
+    const deleted: string[] = [];
+    let lands = true;
+    host = testBrowserHost({
+      writes: {
+        ...host.writes,
+        deleteNode: async (id) => {
+          deleted.push(id);
+          return lands;
+        },
+      },
+    });
+    act(() => syncUiPlugins([testHostPlugin(host)]));
+    openEvent("gym", [CALENDAR, GYM, core(false)]);
+    await click(button("Edit event"));
+    await click(button("Delete node"));
+    expect(deleted).toEqual([]);
+    await click(button("Delete it and its history"));
+    expect(deleted).toEqual(["gym"]);
+    expect(openEditor()).toBeNull();
+
+    openEvent("gym", [CALENDAR, GYM, core(true)]);
+    await click(button("Edit event"));
+    lands = false;
+    await click(button("Move to Trash"));
+    expect(openEditor()).not.toBeNull();
+    lands = true;
+    await click(button("Move to Trash"));
+    expect(deleted).toEqual(["gym", "gym", "gym"]);
+    expect(openEditor()).toBeNull();
   });
 
   test("a series that has ended says it has no instance, and can still be edited", async () => {

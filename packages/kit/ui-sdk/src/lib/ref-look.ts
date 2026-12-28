@@ -1,11 +1,12 @@
 /**
  * How references written in text read in a schema (`RefLook`): their name
- * and the state of what they name (`mentionReading`, DESIGN.md → Display
- * text), and the ink the tag colours give them (`refInkIn`). One look per
+ * (`mentionReading`, DESIGN.md → Display text), the state of what they name
+ * (`refStateIn`), and the ink the tag colours give them (`refInkIn`). One look per
  * schema, so a memo keyed on it survives until the graph changes.
  */
 import { mentionReading } from "@kb/model";
 import type { RefLook } from "./md-edit";
+import { refStateIn } from "./contextual-ref";
 import type { SchemaIndex } from "./schema";
 import { refInkIn } from "./tag-color";
 
@@ -17,7 +18,10 @@ export function refLookOf(schema: SchemaIndex): RefLook {
   if (cached !== undefined) return cached;
   const nodeOf = (id: string) => schema.get(id);
   const look: RefLook = {
-    read: (mention) => mentionReading(mention, nodeOf),
+    read: (mention) => {
+      const { name, words } = mentionReading(mention, nodeOf);
+      return { name, state: words ? "words" : refStateIn(schema, mention.id) };
+    },
     ink: (id) => refInkIn(schema, id),
   };
   looks.set(schema, look);

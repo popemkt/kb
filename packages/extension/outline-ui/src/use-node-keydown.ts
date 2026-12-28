@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { definesKind } from "@kb/model";
 import {
+  arrangesRow,
   browserHost,
   currentKeymap,
   keyChordEvent,
@@ -8,6 +9,7 @@ import {
   isProjectedRow,
   nodeOfInstance,
   type OutlineNode,
+  outdentsRow,
   parentInstanceKey,
   readCaretGeometry,
   rowTextOf,
@@ -65,6 +67,8 @@ function readEditingContext(args: {
   const parent = parentId === null ? undefined : outlineNodes().get(parentId);
   return {
     projectedRow: isProjectedRow(instanceKey),
+    arranges: arrangesRow(outlineNodes(), nodeId),
+    outdents: outdentsRow(outlineNodes(), nodeId),
     nodeId,
     instanceKey,
     host,
@@ -84,7 +88,10 @@ function readEditingContext(args: {
     sectionLineBeside,
     textLengthOf: (id) => rowTextOf(outlineSource(), id).text.length,
     ownsText,
-    joins: (id) => ownsText(id) && !definesKind(browserHost().schema().get(id)),
+    joins: (id) =>
+      ownsText(id) &&
+      arrangesRow(outlineNodes(), id) &&
+      !definesKind(browserHost().schema().get(id)),
     readVerticalDecision: (key): VerticalNavDecision =>
       verticalArrowDecision({
         key: key === "ArrowUp" ? "ArrowUp" : "ArrowDown",

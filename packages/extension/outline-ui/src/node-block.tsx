@@ -1,13 +1,10 @@
-import { memo, useCallback } from "react";
+import { memo, useCallback, useMemo } from "react";
 import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 import {
-  browserHost,
   Bullet,
   bulletClickIntent,
-  type CarryPress,
   cn,
   guideLineStyle,
-  isProjectedRow,
   isRowOpen,
   NodeRow,
   nodeTarget,
@@ -31,7 +28,7 @@ import {
 import { extensionNodeId } from "@kb/model";
 import { showsChildCounts } from "@kb/outline";
 import { useOutlineStore } from "./outline.store";
-import { carryRow } from "./row-drag";
+import { bulletPress } from "./bullet-press";
 
 import { FieldsSection } from "./fields-section";
 import { RowChildren } from "./frame-view-slot";
@@ -131,18 +128,7 @@ export const NodeBlock = memo(function NodeBlock({
     [toggleCollapse, follow, shownId, instanceKey],
   );
 
-  // The bullet's menu gesture (a right click, a held finger) opens the node
-  // menu on this row, as ⌘K does on a selected or an edited one.
-  const handleBulletMenu = useCallback(() => {
-    if (!isActive) selectNode(nodeId, instanceKey);
-    browserHost().setNodePaletteOpen(true);
-  }, [isActive, selectNode, nodeId, instanceKey]);
-
-  // The bullet carries its row (`row-drag`); a projected row has no place of its own to leave.
-  const handleBulletCarry = useCallback(
-    (press: CarryPress) => carryRow(press, nodeId, instanceKey),
-    [nodeId, instanceKey],
-  );
+  const press = useMemo(() => bulletPress(nodeId, instanceKey), [nodeId, instanceKey]);
 
   const handleActivate = useCallback(
     (cursorPos?: number) => {
@@ -233,8 +219,7 @@ export const NodeBlock = memo(function NodeBlock({
                 isRef={chrome.bulletIsRef}
                 onMouseDown={pressKeepsKeyboard}
                 onClick={handleBulletClick}
-                onMenu={handleBulletMenu}
-                onCarry={isProjectedRow(instanceKey) ? undefined : handleBulletCarry}
+                {...press}
               />
             }
             lead={

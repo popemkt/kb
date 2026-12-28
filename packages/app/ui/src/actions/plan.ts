@@ -3,7 +3,6 @@ import {
   checkEdits,
   checkOf,
   closesCycle,
-  familyDefaultViewOf,
   familyViewIdOf,
   fieldTypeValue,
   hostViewIds,
@@ -17,12 +16,12 @@ import {
   togglesChecked,
   type Writable,
   SYSTEM_IDS,
+  pinnedRefIdsFor,
 } from "@kb/model";
 import {
   childInstanceKey,
   forestRootIds,
   parentInstanceKey,
-  pinnedRefIdsFor,
   type HeldBySplit,
   type HeldFromStart,
   type MatchingAdd,
@@ -207,6 +206,10 @@ export function planProposeView(proposal: ViewProposal, id: string): PlannedMuta
 /** Delete `id`. A row that holds only what the page `made` it with goes for good (DESIGN.md → Removal). */
 export const planDelete = (id: string, made?: Made): PlannedMutation =>
   plan({ id: "node.delete", input: { id, ...(made === undefined ? {} : { made }) } });
+
+/** Take `id`, in Trash by itself, out of it. */
+export const planRestore = (id: string, to?: string | null): PlannedMutation =>
+  plan({ id: "node.restore", input: { id, ...(to === undefined ? {} : { to }) } });
 
 /** Delete a line whose text was a gesture's draft, which lives on in what it made: undone, it comes back empty. */
 export const planConsumeDraft = (nodes: WireNode[], id: string): PlannedMutation => ({
@@ -858,13 +861,15 @@ export function planMakeDefaultView(
  * `node.update`. A view of another kind named first (a snippet, a
  * neighbourhood) is never rewritten. A frame that names no frame view node
  * gets one, filed in the Views list under `newViewId`, carrying
- * the edit — named first in `sys.f.views`, so it is the frame's default.
- * Null when the graph holds no frame view to assign.
+ * the edit — named first in `sys.f.views`, so it is the frame's default. It
+ * names the view the edit does, else the one the frame is shown in now
+ * (`shownIn`, that view's option; null: in none, and nothing is made).
  */
 export function planEditFrameView(
   nodes: WireNode[],
   frameId: string,
   edit: FrameViewEdit,
+  shownIn: string | null,
   newViewId: string,
 ): PlannedMutation | null {
   const frame = requireNode(nodes, frameId);
@@ -874,8 +879,7 @@ export function planEditFrameView(
   const props: WireNode["props"] = Object.fromEntries(
     edit.map(({ field, values }) => [field, values]),
   );
-  const option =
-    viewOptionOf({ props }) ?? familyDefaultViewOf(FRAME_VIEW_FAMILY, (id) => byId.get(id));
+  const option = viewOptionOf({ props }) ?? shownIn;
   if (option === null) return null;
   props[SYSTEM_IDS.viewField] = [refTo(option)];
   const made = planAddViewNode(nodes, newViewId, "", props);

@@ -236,6 +236,7 @@ export function ValuesSlot({
       holder: null,
       values,
       many: editing.t === "picked",
+      readOnly: false,
       add: (value) => onValues([...values, value]),
       remove: (value) => onValues(values.filter((v) => !sameValue(v, value))),
       create: (creation, text) => browserHost().writes.createRefTarget(creation, text),

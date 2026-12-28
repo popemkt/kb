@@ -122,9 +122,12 @@ for (const [view, id] of [
       await page.goto(path);
       const value = (text: string) =>
         page.locator("[data-view-card] [data-ref-value]", { hasText: text });
-      const name = value("Ada").getByText("Ada", { exact: true });
+      /** The box a value's name is cut to; its tags come after it. */
+      const nameBox = (text: string) => value(text).locator("[data-kb-ref-id]").first();
+      const name = nameBox("Ada");
       await expect(name).toBeVisible();
       const short = await room(name);
+      expect(short.box).toBeGreaterThan(0);
       expect(short.text).toBeLessThanOrEqual(short.box);
       const chip = await value("Ada").getByText("colleague").boundingBox();
       const line = await value("Ada").boundingBox();
@@ -140,8 +143,7 @@ for (const [view, id] of [
       expect(plus.x + plus.width).toBeLessThanOrEqual(frame.x + frame.width);
 
       // The long name has the whole line, and only then is it cut.
-      const long = value("Wilhelmina").getByText(/^Wilhelmina/u);
-      const cut = await room(long);
+      const cut = await room(nameBox("Wilhelmina"));
       const whole = await value("Wilhelmina").evaluate((el) => el.clientWidth);
       expect(cut.text).toBeGreaterThan(cut.box);
       expect(cut.box).toBeGreaterThan(whole - 2);

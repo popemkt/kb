@@ -804,6 +804,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Hosts are accelerators: the store is the truth
 - **node** — `01M40WSVNKVH3ZY8QE0GN5DY8X`
 
+### GAP: An agent's approved delete for good can be refused when the person says yes
+
+- **expected** — The card an agent's node.purge waits on carries what the person was shown (seen), as the page's own question does, so a yes deletes that and a change since is shown and asked again.
+- **current** — The card draws what would go from the store as it is, and the call it approves has no seen of its own. node.purge is refused without one that fits, so nothing is deleted that was not shown, and the agent has to ask again.
+- **impact** — A person can say yes and see nothing go. Nothing is lost.
+- **closes** — The approval of a call that must carry seen fills it from what its card showed, in the one place that approves.
+- **node** — `01MAXE6SBX80GB1T15NB72ACA3`
+
 ### GAP: an approval-required action cannot be invoked over MCP
 
 - **expected** — an MCP caller can obtain approval and then invoke an approval-required write
@@ -1505,6 +1513,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Upgrade the remaining older processes that write the root to a version that recovers the pending record.
 - **node** — `01M7Q21QJJWSB6JBZPW3EWT6K8`
 
+### GAP: On a touch screen a row in Trash shows what it offers only once it is tapped
+
+- **expected** — Restore and Delete for good can be found on a phone without knowing that a row has them.
+- **current** — The row's actions show on hover or focus, which on touch is the first tap; the page over a node in Trash shows both in words.
+- **impact** — A person on a phone may open each node to restore it.
+- **closes** — A decision on what a table row offers on touch, for every view that draws rows, not for Trash alone.
+- **node** — `01MAXE763A2FFWCM60HS9C5FMM`
+
 ### GAP: only BackdropPoint checks what a repository extension contributes; the page's other points trust its types
 
 - **expected** — Every page point a repository extension can contribute to reads each contribution through a check owned by its point (as useBackdrops reads BackdropPoint), so one malformed contribution is refused alone and never throws in a reader
@@ -1641,6 +1657,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — oriented-box and volume tests
 - **node** — `01M42Q9GJKTE064D3SG8JEPA4M`
 
+### GAP: Removing an account in the setup wizard has no undo
+
+- **expected** — Whatever deletes a node on the page goes through the page's delete, which says where the node went and offers Undo.
+- **current** — packages/extension/routines-ui/src/setup-wizard.tsx runs node.delete itself, after it has taken the sign-in back, so the page says nothing of Trash and offers no Undo.
+- **impact** — Where Trash is on, the account's node is in Trash and nothing on the screen says so. Restoring it does not bring the sign-in back.
+- **closes** — Delete the node through the host's delete (deleteOf), with words that say the sign-in is gone either way.
+- **node** — `01MAXE6ZDMVJVWRQJZ6CYKYS34`
+
 ### GAP: replacement approval inspection awaits the keybinding consumer
 
 - **expected** — Every published kernel and native page API has a production consumer.
@@ -1739,6 +1763,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — a 3D workspace step that owns the marquee, picking items by their projected boxes
 - **node** — `01M41AB88FH1G58NR7AZE0SZJF`
 
+### GAP: Some looks of Trash are held by no test
+
+- **expected** — Each look DESIGN-UI.md says of Trash has a check that fails when it is lost.
+- **current** — Checked by eye alone: the look of a reference to what is in Trash on a painted canvas card, the sidebar's Trash row staying lit under a drag, the drop line under the dragged rows, Tab stopping at each row's buttons, and sums, sorts and cards of the referred-to-by field.
+- **impact** — One of them could break and nothing would go red.
+- **closes** — Render specs for them in packages/test-support/render-tests, beside the Trash page's.
+- **node** — `01MAXE7DAGBDWYEQWEGCCBM32A`
+
 ### GAP: stacking on and of tilted solids is approximate
 
 - **expected** — an item stacks on a tilted solid's real surface height, and a tilted item stands on its lowest point
@@ -1797,14 +1829,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A change to one family also recreates unrelated plugin scopes, losing their in-memory state. The current registry lease protects calls already running during replacement.
 - **closes** — Hold the kernel as the session's live registry instead of a derived snapshot: the watcher calls kernel.unload/load, and byId/manifest read the points on demand.
 - **node** — `01M39F3N7TS10VJ881RNC0Z4X3`
-
-### GAP: the action review's answer buttons scroll with its body
-
-- **expected** — Every Dialog's primary action sits in its actions footer, which stays in view while the body scrolls; the action review's Approve and Deny included.
-- **current** — The action review is a Dialog whose body is ActionApproval, and ActionApproval, or a review a family contributes at the ActionReviewPoint, draws its own answer buttons at the end of what it shows, inside the body, so a long review scrolls them out of view on a phone.
-- **impact** — On a small screen a person scrolls a long review to reach Approve or Deny; the header and the scroll region keep the title and the close button in view, so the review is never stuck, only slower.
-- **closes** — The ActionReviewPoint contract splits a review into what it shows and how it is answered: a review returns its body, and the dialog draws the answer buttons in its actions footer from one shared answer (approve, deny, and a review's own extra choices).
-- **node** — `01M7HY51KS03P1CFM90JH4CS8Z`
 
 ### GAP: the agent family offers no model suggestions and no provider check
 
@@ -3815,6 +3839,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — The gizmo offers a move that does nothing, which reads as a bug.
 - **closes** — The gizmo choice derived from the selection's locked members, one rule shared with 2D's handles.
 - **node** — `01M53H6ZWR6F960M40021EF9SW`
+
+### GAP: the action review's answer buttons scroll with its body
+
+- **expected** — Every Dialog's primary action sits in its actions footer, which stays in view while the body scrolls; the action review's Approve and Deny included.
+- **current** — The action review is a Dialog whose body is ActionApproval, and ActionApproval, or a review a family contributes at the ActionReviewPoint, draws its own answer buttons at the end of what it shows, inside the body, so a long review scrolls them out of view on a phone.
+- **impact** — On a small screen a person scrolls a long review to reach Approve or Deny; the header and the scroll region keep the title and the close button in view, so the review is never stuck, only slower.
+- **closes** — The ActionReviewPoint contract splits a review into what it shows and how it is answered: a review returns its body, and the dialog draws the answer buttons in its actions footer from one shared answer (approve, deny, and a review's own extra choices).
+- **node** — `01M7HY51KS03P1CFM90JH4CS8Z`
 
 ### GAP: the Android capture app is built and tested by no gate
 

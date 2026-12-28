@@ -17,7 +17,7 @@ import {
   parseInlineSource,
   type InlineSeg,
   type InlineSpan,
-  type MentionReading,
+  type RefState,
 } from "@kb/model";
 import { assetSrcUrl } from "./md-inline.ts";
 import { refStateLook } from "./ref-state.ts";
@@ -33,13 +33,14 @@ export const KB_REF_ID_ATTR = "data-kb-ref-id";
  */
 export interface RefLook {
   /**
-   * What its pill says, and the state of what it names (`refStateLook` draws
-   * it): the reference as written, read by `@kb/model`'s `mentionReading`.
+   * What its pill says, and the state of what it names, which `refStateLook`
+   * draws: `words` for a token that never named a node (`@kb/model`'s
+   * `mentionReading`).
    */
-  readonly read: (mention: {
-    readonly id: string;
-    readonly label: string | undefined;
-  }) => MentionReading;
+  readonly read: (mention: { readonly id: string; readonly label: string | undefined }) => {
+    readonly name: string;
+    readonly state: RefState | "words";
+  };
   /**
    * The ink its label is drawn in, or null for the default link colour.
    * Links come in two kinds and the tree tells them apart: a reference is a

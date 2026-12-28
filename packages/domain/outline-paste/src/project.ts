@@ -13,7 +13,6 @@ import {
   goneMention,
   isDocumentOf,
   refName,
-  refStateOf,
   nodeWrittenTextOf,
   selectionRoots,
   shownWalk,
@@ -63,7 +62,7 @@ function reading({ shown }: ShownRow<NodeLike>, nodes: OutlineGraph, withMarks: 
   const text = nodeWrittenTextOf(shown.id, shown, nodeOf);
   const document = isDocumentOf(shown, nodeOf);
   if (!withMarks) return { text, document, tags: [], fields: [] };
-  const isGone = (id: NodeId): boolean => refStateOf(id, nodeOf) === "gone";
+  const isGone = (id: NodeId): boolean => nodeOf(id) === undefined;
   const drawn = heldFields(shown, nodeOf).filter(
     ([field]) => fieldShowOf(nodeOf(field)?.props) !== "never",
   );

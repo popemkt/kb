@@ -8,6 +8,7 @@ import { framedAs, viewFieldNodes } from "@/fixtures/view-fields";
 import {
   fieldContextOf,
   frameConfigOf,
+  providedFrameViews,
   getViewConfig,
   outlineInstanceKey,
   schemaOf,
@@ -15,6 +16,7 @@ import {
 } from "@kb/ui-sdk";
 import { OutlineListView, paramsFrom } from "@kb/views";
 import { Result } from "effect";
+import { Window } from "happy-dom";
 import { useGraphStore } from "@/stores/graph.store";
 import { usePrefsStore } from "@/stores/prefs.store";
 import { useUiStore } from "@/stores/ui.store";
@@ -110,12 +112,26 @@ const mockWireNodes: WireNode[] = [
   },
 ];
 
+/** A node that is its text and what is under it. */
+const plain = (id: string, text: string, children: string[] = []): WireNode => ({
+  id,
+  text,
+  props: {},
+  children,
+  createdAt: "",
+  updatedAt: "",
+});
+
 /** The settings the table reads, decoded from frame1 the way its host decodes them. */
 function tableSettings() {
   return Result.getOrThrow(
     paramsFrom(
       CollectionTableView,
-      frameConfigOf(outlineNodes().get("frame1"), schemaOf(useGraphStore.getState())),
+      frameConfigOf(
+        outlineNodes().get("frame1"),
+        schemaOf(useGraphStore.getState()),
+        providedFrameViews().map((view) => view.key),
+      ),
     ),
   );
 }
@@ -216,6 +232,53 @@ describe("W7 TableView & ViewToolbar", () => {
     expect(html).toContain('data-field-values="f_score"');
     expect(html.match(/data-field-value="true"/g)?.length).toBe(4);
     expect(html).toContain('aria-label="Remove this value"');
+  });
+
+  describe("a column of who refers to a row", () => {
+    const mounted = (extra: readonly WireNode[]) => {
+      const nodes = mockWireNodes.flatMap((node) => {
+        if (node.id === "child1") return [{ ...node, children: ["under1"] }];
+        if (node.id !== "frame1") return [node];
+        const column = { t: "ref" as const, v: SYSTEM_IDS.nodeReferrersField };
+        return framedAs(node, "table", { [SYSTEM_IDS.viewDisplayField]: [column] });
+      });
+      useGraphStore
+        .getState()
+        .hydrateFromWire([...nodes, plain("under1", "Skin"), ...extra], 1, "fixtures");
+      const html = renderToStaticMarkup(
+        createElement(TableView, {
+          frame: outlineFrameSubject(
+            { RowChildren: NoRowChildren, frameId: "frame1", isQuerySource: false, depth: 0 },
+            1,
+          ),
+          settings: tableSettings(),
+          nodes: getStoreNodes(),
+        }),
+      );
+      const page = new Window().document;
+      page.body.innerHTML = html;
+      const cell = (row: string) =>
+        page.querySelector(`tr[data-node-id="${row}"] [data-field-values]`);
+      return { page, cell };
+    };
+
+    it("reads it off the graph, a reference to one under the row among them, and edits none", () => {
+      const { cell } = mounted([
+        plain("n1", "Asks for [[child1]]"),
+        plain("n2", "Peels [[under1]]"),
+        plain("under2", "alone"),
+      ]);
+      expect(cell("child1")?.textContent).toBe("Asks for Banana TaskPeels Skin");
+      expect(cell("child1")?.querySelector('[aria-label="Remove this value"]')).toBeNull();
+      expect(cell("child2")?.querySelectorAll("[data-field-value]").length).toBe(0);
+    });
+
+    it("draws the first of many and counts the rest", () => {
+      const { cell } = mounted(
+        Array.from({ length: 5 }, (_, i) => plain(`m${i}`, `[[child2]] ${i}`)),
+      );
+      expect(cell("child2")?.querySelector("[data-values-more]")?.textContent).toBe("+2");
+    });
   });
 
   it("auto-full-width breakout when width pref is centered", () => {

@@ -46,7 +46,7 @@ function migratedPerspective(props: Record<string, PropValue[]>): WireNode {
       docs: [],
       at: "",
       retirements: [],
-      seededText: () => undefined,
+      seeded: () => undefined,
     }).nodes[0],
     "the migrated perspective",
   );

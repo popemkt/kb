@@ -92,9 +92,11 @@
   }
 
   /* 3. A swatch, a legend's dot, a bullet: an empty box painted in place.
-   * And a theme's sample, which shows that theme. */
+   * And a theme's sample, which shows that theme. A mark after a name (`tokens.css`)
+   * is cut out of the name's own ink, which is the device's already. */
   [style*="background"]:empty,
-  [data-theme]:not(:root) {
+  [data-theme]:not(:root),
+  :is(.kb-md-link, [data-ref-state="trashed"])::after {
     forced-color-adjust: none;
   }
 }

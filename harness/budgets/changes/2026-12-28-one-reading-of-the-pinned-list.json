@@ -1,0 +1,4 @@
+{
+  "reason": "The rows of the Pinned list, and which of them pin a node, are read in one place in the model (pins.ts), where a write is planned. The locations family read the list by hand twice and the page's kit once.",
+  "raise": { "surface": { "@kb/model": 2 }, "cli-closure": { "modules": 1 } }
+}

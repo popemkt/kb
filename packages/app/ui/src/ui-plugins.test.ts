@@ -350,6 +350,7 @@ describe("built-in routes", () => {
       "ontology.section",
       "canvas.section",
       "atlas.section",
+      "trash.section",
       "outline.pinned",
       "outline.recent",
       "locations.section",

@@ -1,0 +1,4 @@
+{
+  "reason": "The query engine's worker folds the views' keys, and a key now says which seeded node opens in it by default (defaultFor), where the family's declaration said it before.",
+  "raise": { "page-eager": { "worker": 24 } }
+}

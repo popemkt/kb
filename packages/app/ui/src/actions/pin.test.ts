@@ -7,11 +7,11 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
-import { contextualTargetOf, present, SYSTEM_IDS } from "@kb/model";
+import { contextualTargetOf, pinnedRefIdsFor, present, SYSTEM_IDS } from "@kb/model";
 import { mutations } from "@/actions/mutations";
 import { REF_SEED_WIRES } from "@/fixtures/contextual-ref";
 import { fixtureGraph } from "@/api/fixture-graph";
-import { isPinned, listPinnedNavItems, pinnedRefIdsFor } from "@kb/ui-sdk";
+import { isPinned, listPinnedNavItems } from "@kb/ui-sdk";
 import { useGraphStore } from "@/stores/graph.store";
 import { resetOutlineStore } from "@/test-support/outline-store";
 import { outlineNodes } from "@kb/outline-ui";
@@ -91,6 +91,15 @@ describe("pin toggle", () => {
     expect(listPinnedNavItems(nodes()).map((i) => i.id)).toEqual(["n.root-a", "n.root-b"]);
     await mutations.togglePins(["n.root-a", "n.root-b"]);
     expect(listPinnedNavItems(nodes())).toEqual([]);
+    await mutations.undo();
+    expect(listPinnedNavItems(nodes()).map((i) => i.id)).toEqual(["n.root-a", "n.root-b"]);
+  });
+
+  it("goes with its node where a delete is final, and undo brings both back", async () => {
+    await mutations.togglePins(["n.root-a", "n.root-b"]);
+    await mutations.deleteNode("n.root-a");
+    expect(nodes().get(SYSTEM_IDS.pinnedRoot)?.children).toHaveLength(1);
+    expect(listPinnedNavItems(nodes()).map((i) => i.id)).toEqual(["n.root-b"]);
     await mutations.undo();
     expect(listPinnedNavItems(nodes()).map((i) => i.id)).toEqual(["n.root-a", "n.root-b"]);
   });

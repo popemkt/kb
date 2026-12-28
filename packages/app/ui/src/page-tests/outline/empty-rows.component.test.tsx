@@ -26,6 +26,7 @@ import { outlineUiPlugin } from "@/test-support/outline-plugin";
 import { resetOutlineStore } from "@/test-support/outline-store";
 import { syncPagePlugins } from "@/test-support/page-plugins";
 import { rankedFixture } from "@/test-support/ranked-fixture";
+import { withTrash } from "@/test-support/trash-graph";
 
 beforeAll(() => syncPagePlugins([outlineUiPlugin]));
 afterAll(() => syncUiPlugins([]));
@@ -211,7 +212,15 @@ describe("the outline's rows", () => {
     );
   });
 
-  describe("the selection, once its rows are gone", () => {
+  describe.each([
+    ["deleted", false],
+    ["put in Trash", true],
+  ])("the selection, once its rows are %s", (_, kept) => {
+    beforeEach(async () => {
+      const nodes = withTrash(rankedFixture(), kept);
+      await act(async () => useGraphStore.getState().hydrateFromWire(nodes, 1, "fixtures"));
+      await store().expandAllInScope();
+    });
     const beside = (id: string) => ({
       before: store().getPreviousVisibleInstance(keyOf(id))?.nodeId,
       after: store().getNextVisibleInstance(keyOf(id))?.nodeId,
@@ -222,6 +231,7 @@ describe("the outline's rows", () => {
       await select("n.root-b");
       await press("Delete");
       expect(store().selectedNodeId).toBe(before);
+      expect(useGraphStore.getState().wireNodes.some(({ id }) => id === "n.root-b")).toBe(kept);
       const next = beside(before ?? "").before;
       // The node menu, the slash menu and an agent write through no step of the selection's.
       await act(async () => void (await mutations.deleteNode(before ?? "")));
@@ -231,11 +241,11 @@ describe("the outline's rows", () => {
     it("goes to the row after them when nothing is before", async () => {
       const first = present(store().getVisibleInstances()[0], "the first row");
       await select(first.nodeId);
-      const kept = store()
+      const next = store()
         .getVisibleInstances()
         .find((row) => !row.instanceKey.startsWith(first.instanceKey));
       await act(async () => void (await mutations.deleteNode(first.nodeId)));
-      expect(store().selectedNodeId).toBe(kept?.nodeId);
+      expect(store().selectedNodeId).toBe(next?.nodeId);
     });
   });
 });

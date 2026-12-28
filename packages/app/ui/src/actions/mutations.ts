@@ -57,6 +57,7 @@ import {
   planRemoveTag,
   planRemoveTagField,
   planReplaceField,
+  planRestore,
   planSetFieldTargetQuery,
   planSetFieldType,
   planSetProp,
@@ -201,13 +202,14 @@ function editedText(): string | null {
   return contextualTargetOf(indexed(activeNodeId)) ?? activeNodeId;
 }
 
-/** The refusals that say what a step would change is no longer as the step left it. */
-const CHANGED_SINCE: ReadonlySet<string> = new Set([
-  "conflict",
-  "not_found",
-  "invalid_input",
-  "ambiguous",
-  "invalid_move",
+/** What became of what a step would change, by the refusals that say it is no longer as the step left it. */
+const CHANGED = "what it changed has been changed since.";
+const SINCE: ReadonlyMap<string, string> = new Map([
+  ["conflict", CHANGED],
+  ["not_found", "what it changed is gone."],
+  ["invalid_input", CHANGED],
+  ["ambiguous", CHANGED],
+  ["invalid_move", CHANGED],
 ]);
 
 /** The history step being taken. The next waits for it: it may be the way back of the same write. */
@@ -263,7 +265,7 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
     const passed = () => step.inverse !== back;
     // oxlint-disable-next-line eslint/no-await-in-loop -- one step is taken: the next is tried only when this one is refused
     const result = await runOptimistic({ actions: requestsOf(inverse) }, (failure) => {
-      const said = `Could not ${direction}: ${CHANGED_SINCE.has(failure.code) ? "what it changed has been changed since." : failureText(failure)}`;
+      const said = `Could not ${direction}: ${SINCE.get(failure.code) ?? failureText(failure)}`;
       if (passed()) return null;
       if (step.refused === undefined) return said;
       unsaid.push(said);
@@ -346,25 +348,37 @@ async function editFrameViewIn(
   edit: FrameViewEdit,
 ): Promise<void> {
   const newViewId = ulid();
-  const plan = planEditFrameView(wire(), frameId, edit, newViewId);
+  const { frame: shown, schema, views } = frameRead(frameId);
+  const shownIn = kit.frameViewOf(shown, schema, views)?.key.option ?? null;
+  const plan = planEditFrameView(wire(), frameId, edit, shownIn, newViewId);
   if (plan === null) return;
   // A frame that names no view node gets one, then names it: ask the naming
   // first, so a refused one leaves no view node behind.
   const frame = indexed(frameId);
   if (plan.actions.length > 1 && frame !== undefined) {
-    const views = {
+    const props = {
       ...frame.props,
       [SYSTEM_IDS.viewsField]: [{ t: "ref" as const, v: newViewId }],
     };
-    if (!landsAhead({ upserts: [{ ...frame, props: views }], deletes: [] })) return;
+    if (!landsAhead({ upserts: [{ ...frame, props }], deletes: [] })) return;
   }
   await applyPlan(plan);
 }
 
-/** The frame settings a frame's view node holds now. */
+/** What the kit reads a frame's view and settings from: the frame, the schema, and the frame views provided. */
 // GAP [[01MANJR4CVWBVVKNJYVWN033F3]] `kit` and `viewSpecs` are imported whole: by name, the cohesion ledger counts groups it may not add
+function frameRead(frameId: string) {
+  return {
+    frame: shownNodes().get(frameId),
+    schema: kit.schemaOf(useGraphStore.getState()),
+    views: kit.providedFrameViews().map(({ key }) => key),
+  };
+}
+
+/** The settings a frame is shown with now. */
 function frameConfig(frameId: string): ViewConfig {
-  return kit.frameConfigOf(shownNodes().get(frameId), kit.schemaOf(useGraphStore.getState()));
+  const { frame, schema, views } = frameRead(frameId);
+  return kit.frameConfigOf(frame, schema, views);
 }
 
 /** A write the page has made. */
@@ -561,6 +575,9 @@ function treeStructureWrites({ inGesture, applyPlan }: WriteScope) {
         focusInstanceKey: caret?.instanceKey,
       });
     },
+
+    restoreNode: (id: string, to?: string | null): Promise<boolean> =>
+      applyPlan(planRestore(id, to)),
 
     consumeDraft: (id: string): Promise<boolean> => applyPlan(planConsumeDraft(wire(), id)),
 

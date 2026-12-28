@@ -20,6 +20,7 @@ export {
   conditionsMatcher,
   derivedWith,
   queryRecords,
+  referrersInto,
   RemoteIndex,
 } from "@kb/query";
 export type { EnginePort, FromEngine, Timers } from "@kb/query";

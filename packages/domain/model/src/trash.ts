@@ -142,6 +142,20 @@ export function placeSaidBy(
 }
 
 /**
+ * The root in Trash that has to come out before `root`, another, can go back
+ * where it was: the one its place there is in Trash by. Undefined where there
+ * is none in its way.
+ */
+export function comesOutBefore(
+  root: Pick<NodeLike, "id" | "props"> | undefined,
+  rootOf: (id: NodeId) => NodeId | undefined,
+): NodeId | undefined {
+  const from = trashProvenanceOf(root)?.from ?? null;
+  const outer = from === null ? undefined : rootOf(from);
+  return outer === root?.id ? undefined : outer;
+}
+
+/**
  * The places nodes in Trash hold in the group under `parent` (null: the top
  * level): each node that says it was there, with the rank it had. One that went
  * under another root holds its place still, as it may be a root again.

@@ -1,8 +1,9 @@
 /**
  * The one look of a reference to a node that was deleted (DESIGN-UI.md →
  * References to what is deleted), over every surface that names what it
- * points at: a graph in which many places point at nodes that are gone, each
- * of its pages drawn as a pane draws it, and one check over all of them. The
+ * points at: a graph in which many places point at nodes that are gone, or
+ * that are in Trash, each of its pages drawn as a pane draws it, and one
+ * check of each over all of them. A node in Trash keeps its name. The
  * last name a reference stores, or the word "deleted", is only ever drawn as
  * a mark (`data-ref-state`), a screen reader is told of a name that it was
  * deleted, and no id is shown, in words or in an attribute that is read out.
@@ -179,6 +180,20 @@ const NODES: readonly WireNode[] = [
   wire("pin", "", { [SYSTEM_IDS.refTargetField]: [ref(GONE_NODE)] }),
 ];
 
+/** The same nodes in Trash and not gone: what a store holds of them until they are deleted for good. */
+const IN_TRASH: readonly WireNode[] = [
+  wire(GONE, "Ghost page"),
+  wire(GONE_NODE, "Ghost node"),
+  wire(GONE_TAG, "ghost-tag", tagged(SYSTEM_IDS.tag)),
+  wire(GONE_OPTION, "Ghost option"),
+  field(GONE_FIELD, "Ghost field", "text"),
+];
+
+/** The page's graph is `nodes`. */
+function holds(nodes: readonly WireNode[]): void {
+  useGraphStore.getState().hydrateFromWire([...nodes], 1, "fixtures");
+}
+
 const pane = (path: string) => <PaneFrame path={path} />;
 
 interface Surface {
@@ -188,57 +203,108 @@ interface Surface {
   readonly press?: string;
   /** What each mark on it says, in order: the name and what is heard after it, or the word. */
   readonly says: readonly string[];
+  /** What each says while the same nodes are in Trash: the name each has there, or its label in a text. */
+  readonly inTrash: readonly string[];
 }
 
 const NAMED = "Ghost, deleted";
 const BARE = "deleted";
 
 const SURFACES: readonly Surface[] = [
-  { name: "a page's title", draw: () => pane("/node/text"), says: [NAMED, BARE] },
+  {
+    name: "a page's title",
+    draw: () => pane("/node/text"),
+    says: [NAMED, BARE],
+    inTrash: ["Ghost", "Ghost page"],
+  },
   {
     name: "rows: a text, a reference, a title from a field, a tag",
     draw: () => pane("/node/outline"),
     says: [NAMED, BARE, BARE, BARE, BARE],
+    inTrash: ["Ghost", "Ghost page", "Ghost node", "ghost-tag"],
   },
-  { name: "a reference's own page", draw: () => pane("/node/reference"), says: [BARE] },
+  // A reference to a node in Trash opens on that node: the title is its own words.
+  {
+    name: "a reference's own page",
+    draw: () => pane("/node/reference"),
+    says: [BARE],
+    inTrash: [],
+  },
   {
     name: "values: a node, an option, a text, a field",
     draw: () => pane("/node/valued"),
     says: [BARE, BARE, NAMED, BARE],
+    inTrash: ["Ghost node", "Ghost option", "Ghost", "Ghost field"],
   },
-  { name: "a document", draw: () => pane("/node/doc"), says: [NAMED, BARE] },
+  {
+    name: "a document",
+    draw: () => pane("/node/doc"),
+    says: [NAMED, BARE],
+    inTrash: ["Ghost", "Ghost page"],
+  },
   {
     name: "a table: its filter, a column and a cell",
     draw: () => pane("/node/table"),
     says: [BARE, BARE, BARE],
+    inTrash: ["Ghost page", "Ghost field", "Ghost page"],
   },
   {
     name: "a board: a column and a card's values",
     draw: () => pane("/node/board"),
     says: [BARE, BARE, BARE],
+    inTrash: ["Ghost option", "Ghost node", "Ghost option"],
   },
-  { name: "a query's conditions", draw: () => pane("/node/query"), says: [BARE, BARE] },
+  {
+    name: "a query's conditions",
+    draw: () => pane("/node/query"),
+    says: [BARE, BARE],
+    inTrash: ["Ghost node", "ghost-tag"],
+  },
   {
     name: "a query's walk: the node it starts at and the field it follows",
     draw: () => pane("/node/walk"),
     says: [BARE, BARE],
+    inTrash: ["Ghost node", "Ghost field"],
   },
-  { name: "a tag's own fields", draw: () => pane("/node/t.templated"), says: [BARE] },
+  {
+    name: "a tag's own fields",
+    draw: () => pane("/node/t.templated"),
+    says: [BARE],
+    inTrash: ["Ghost field"],
+  },
   {
     name: "a page's References: the field one points here through",
     draw: () => pane("/node/related"),
     press: ".references-section h2 button",
     says: [BARE, BARE],
+    inTrash: ["Ghost field", "Ghost field"],
   },
-  { name: "a canvas's card", draw: () => pane("/canvas/canvas"), says: [BARE] },
+  {
+    name: "a canvas's card",
+    draw: () => pane("/canvas/canvas"),
+    says: [BARE],
+    inTrash: ["Ghost node"],
+  },
   {
     name: "an ontology: what it includes and extends, its warnings, what it leaves out",
     draw: () => pane("/o/onto"),
     says: [BARE, BARE, BARE, BARE, BARE],
+    inTrash: ["ghost-tag", "Ghost node", "Ghost node"],
   },
-  { name: "a graph's legend, of two nodes", draw: () => pane("/graph/graph"), says: [BARE, BARE] },
-  { name: "a graph's legend, by tag", draw: () => pane("/graph/graph-by-tag"), says: [BARE] },
-  { name: "a pin", draw: () => <Sidebar />, says: [BARE] },
+  {
+    name: "a graph's legend, of two nodes",
+    draw: () => pane("/graph/graph"),
+    says: [BARE, BARE],
+    inTrash: ["Ghost node", "Ghost page"],
+  },
+  {
+    name: "a graph's legend, by tag",
+    draw: () => pane("/graph/graph-by-tag"),
+    says: [BARE],
+    inTrash: ["ghost-tag"],
+  },
+  // The pin of a node in Trash is left out until the node is restored.
+  { name: "a pin", draw: () => <Sidebar />, says: [BARE], inTrash: [] },
   {
     name: "a chart's heading",
     draw: () => (
@@ -250,6 +316,7 @@ const SURFACES: readonly Surface[] = [
       />
     ),
     says: [BARE],
+    inTrash: ["Ghost node"],
   },
 ];
 
@@ -285,7 +352,7 @@ describe("a reference to a deleted node", () => {
     const seed = bundledSeed(AT).map((node) =>
       node.id === SYSTEM_IDS.pinnedRoot ? { ...node, children: ["pin"] } : node,
     );
-    useGraphStore.getState().hydrateFromWire([...seed, ...NODES], 1, "fixtures");
+    holds([...seed, ...NODES]);
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
@@ -294,6 +361,19 @@ describe("a reference to a deleted node", () => {
     act(() => root.unmount());
     container.remove();
   });
+
+  const marks = () => [...container.querySelectorAll("[data-ref-state]")];
+
+  async function drawn(draw: Surface["draw"], press: string | undefined): Promise<void> {
+    // A query's page draws its conditions while its builder is open.
+    for (const query of ["query", "walk"])
+      useOutlineStore.getState().setQueryBuilder(query, { open: true, tab: "conditions" });
+    await act(async () => root.render(draw()));
+    if (press === undefined) return;
+    const button = () => container.querySelector<HTMLElement>(press);
+    await until(() => button() !== null);
+    await act(async () => button()?.click());
+  }
 
   /** The runs of text drawn, each with the element that holds it. */
   function runs(): { readonly text: string; readonly holder: Element }[] {
@@ -307,16 +387,7 @@ describe("a reference to a deleted node", () => {
   }
 
   it.each(SURFACES)("$name", async ({ draw, press, says }) => {
-    // A query's page draws its conditions while its builder is open.
-    for (const query of ["query", "walk"])
-      useOutlineStore.getState().setQueryBuilder(query, { open: true, tab: "conditions" });
-    await act(async () => root.render(draw()));
-    const marks = () => [...container.querySelectorAll("[data-ref-state]")];
-    if (press !== undefined) {
-      const button = () => container.querySelector<HTMLElement>(press);
-      await until(() => button() !== null);
-      await act(async () => button()?.click());
-    }
+    await drawn(draw, press);
     await until(() => marks().length >= says.length);
 
     expect(marks().map((mark) => mark.textContent)).toEqual(says);
@@ -342,6 +413,26 @@ describe("a reference to a deleted node", () => {
         holder.closest('[data-ref-state], nav[aria-label="Breadcrumb"]') === null,
     );
     expect(unmarked.map(({ text }) => text)).toEqual([]);
+  });
+
+  it.each(SURFACES)("$name, of nodes in Trash", async ({ draw, press, inTrash }) => {
+    const { wireNodes } = useGraphStore.getState();
+    holds([
+      ...wireNodes.map((node) =>
+        node.id === SYSTEM_IDS.trash ? { ...node, children: IN_TRASH.map(({ id }) => id) } : node,
+      ),
+      ...IN_TRASH,
+    ]);
+    await drawn(draw, press);
+    await until(() => marks().length >= inTrash.length);
+    // Each keeps its name, and is heard to be in Trash.
+    expect(marks().map((mark) => mark.textContent)).toEqual(
+      inTrash.map((name) => `${name}, In Trash`),
+    );
+    for (const mark of marks()) {
+      expect(mark.getAttribute("data-ref-state")).toBe("trashed");
+      expect(mark.getAttribute("title")).toBe("In Trash");
+    }
   });
 
   it("is not what words typed between brackets are: they name nothing, and read as words", async () => {

@@ -58,7 +58,7 @@ describe("shared outline components (W8b)", () => {
         tag: { id: "tag.todo", name: "todo", state: "live", color: "#112233" },
         onClick: () => undefined,
       }),
-      createElement(OptionChip, { id: "o.doing", label: "Doing", color: "#112233" }),
+      createElement(OptionChip, { id: "o.doing", label: "Doing", state: "live", color: "#112233" }),
     ].map((chip) => renderToStaticMarkup(chip));
     for (const html of chips) {
       const classes = /<span[^>]*class="([^"]*\bkb-tag\b[^"]*)"/.exec(html)?.[1] ?? "";

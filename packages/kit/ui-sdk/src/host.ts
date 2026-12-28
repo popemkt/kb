@@ -100,6 +100,12 @@ export interface BrowserHost extends NodeTextPort {
   readonly viewCatalog: () => KeyCatalog;
   /** The page's one write path: every write a surface makes to the graph. */
   readonly writes: PageWrites;
+  /**
+   * Ask the person whether `ids`, in Trash, may be deleted for good, and
+   * delete them when they say so (DESIGN-UI.md → Trash). It is no write of
+   * the page's: nothing takes it back.
+   */
+  readonly askPurge: (ids: readonly string[]) => void;
   /** Make one call through the browser's one invoke path and answer its receipt. */
   readonly invoke: (id: string, input: unknown) => Promise<ActionReceipt>;
   /**

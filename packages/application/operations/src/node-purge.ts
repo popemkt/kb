@@ -5,7 +5,14 @@
 import { Effect } from "effect";
 import { z } from "zod";
 import { type ActionDefinition, CurrentCall, KbCtx, type KbStore } from "@kb/contracts";
-import { currentIso, domainError, type DomainError, planPurge, present } from "@kb/model";
+import {
+  currentIso,
+  domainError,
+  type DomainError,
+  goingWith,
+  planPurge,
+  present,
+} from "@kb/model";
 import { forcedBy, type PlannedNodeWrite } from "./actions.ts";
 import { placedGraph } from "./place.ts";
 import { persistPlannedEffect } from "./session.ts";
@@ -57,7 +64,8 @@ export const nodePurgeEffect = Effect.fn("node.purge")(function* (
     > {
       const items = yield* inTrash(stored, input.ids);
       const going = new Set([...items.values()].flatMap((members) => [...members]));
-      const referrers = ctx.index.referrersOf(going);
+      const all = goingWith(stored, going);
+      const referrers = ctx.index.referrersOf(all);
       const used = inUse(ctx.index, referrers, going, going);
       if (used !== null) return yield* domainError("conflict", used.message, { id: used.id });
       const { graph, upserts } = placedGraph(stored, []);
@@ -65,7 +73,7 @@ export const nodePurgeEffect = Effect.fn("node.purge")(function* (
       return {
         upserts: upserts(written),
         deletes: [...deletes],
-        answer: { deleted: deletes.length, referrers: referrersTo(ctx.index, referrers, going) },
+        answer: { deleted: going.size, referrers: referrersTo(ctx.index, referrers, all) },
       };
     }),
     forcedBy(input),

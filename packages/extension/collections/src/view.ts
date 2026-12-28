@@ -6,9 +6,14 @@
  * ids are frozen data, the `outline.` ids they were first stored under.
  */
 import { Schema } from "effect";
+import { SYSTEM_IDS } from "@kb/model";
 import { FRAME_HOST, FRAME_SETTINGS, frameViewKey } from "@kb/views";
 
-/** A frame's rows as one sorted, paged run, a column per field. */
+/**
+ * A frame's rows as one sorted, paged run, a column per field. Trash opens in
+ * it (DESIGN.md → What Trash is): what went there, where each was, since when,
+ * and who refers to it.
+ */
 export const CollectionTableView = frameViewKey(
   "outline.table",
   "Table",
@@ -25,6 +30,11 @@ export const CollectionTableView = frameViewKey(
       FRAME_HOST,
   }),
   "rows",
+  {
+    [SYSTEM_IDS.trash]: {
+      display: [SYSTEM_IDS.trashFromField, SYSTEM_IDS.trashAtField, SYSTEM_IDS.nodeReferrersField],
+    },
+  },
 );
 
 /** A frame's rows as cards, a column per value of its group field. */

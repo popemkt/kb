@@ -1,0 +1,4 @@
+{
+  "reason": "A row of Trash ends in Restore and Delete for good, laid over it as every row's quiet actions are, so the kit offers RowActions to the outline too, which only the kit's own link row drew until now.",
+  "raise": { "surface": { "@kb/ui-sdk": 1 } }
+}

@@ -112,6 +112,12 @@ export interface FieldHandle {
   readonly values: readonly PropValue[];
   /** The field holds many values: its picker toggles, and stays open. */
   readonly many: boolean;
+  /**
+   * The field may not be written where it is drawn (`useFieldWrite`): its
+   * slots draw a value and follow it, and no gesture edits one or takes it
+   * out. A surface with controls of its own at rest draws them inert.
+   */
+  readonly readOnly: boolean;
   add: (value: PropValue) => void;
   remove: (value: PropValue) => void;
   /** Mint a node the field may point at (`refCreationOf`); its id, or null. */
@@ -146,7 +152,7 @@ export interface ValueSurfaceProps {
   value: PropValue;
   /** The slot shows its placeholder rather than the value. */
   blank: boolean;
-  /** The slot's editor is open (the slot owns this state). */
+  /** The slot's editor is open (the slot owns this state); never for a field that is read-only. */
   editing: boolean;
   /** Where a caret editor opens: the click's offset, or the end. */
   caretAt: number | "end";
