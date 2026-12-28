@@ -1,12 +1,11 @@
 import { captureSubmitDef, captureSubmitEffect } from "./capture-submit.ts";
+import { capturePairCodeDef, captureRevokeDef } from "./capture-devices.ts";
 import {
-  capturePairCodeDef,
   capturePairCodeEffect,
   capturePairDef,
   capturePairEffect,
-  captureRevokeDef,
   captureRevokeEffect,
-} from "./capture-devices.ts";
+} from "./capture-pairing.ts";
 import {
   extensionUpdateDef,
   extensionUpdateEffect,

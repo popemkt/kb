@@ -6068,11 +6068,11 @@ the settings. The record of why is
   an outline frame's view and filters) stay in the view and wear
   `ViewOptionsGlyph` (sliders). `eslint/no-restricted-imports` in
   `.oxlintrc.json` refuses the gear icons anywhere but `SettingsTrigger`.
-- **Four parts, each a path.** `SettingsView`'s one param is the part
+- **Five parts, each a path.** `SettingsView`'s one param is the part
   (`SETTINGS_PARTS`, `@kb/views`): _General_ at `/settings`, _Appearance_,
-  _Extensions_ and _Advanced_ at `/settings/<part>`
-  (`lib/settings-parts.ts`). A rail names the parts (a row above the page
-  in a narrow window), and the part is the path, so a part is linked to
+  _Extensions_, _Devices_ and _Advanced_ at `/settings/<part>`
+  (`lib/settings-parts.ts`). A rail names the parts (above the page in a
+  narrow window, in as many rows as they need), and the part is the path, so a part is linked to
   and history moves between parts. The paths the page had before lead to
   their part, `/extensions` to Extensions and `/preferences` to
   Appearance, and the page then replaces the path with the part's own.
@@ -6221,6 +6221,23 @@ the settings. The record of why is
   `#<address>` scrolls that section or group into view and opens its
   fold. The Migrations line uses it, as does the banner's link to a
   card.
+- **Devices** lists what may capture into this kb
+  ([DESIGN → Raw capture](DESIGN.md#raw-capture)), read from the graph
+  (`pairedDevices`, the reading that admits them), so one shows here as it
+  pairs. Each has its name, the day it paired, and _Remove_, which asks
+  first.
+  - _Pair a device_ issues a code and shows it as a QR code, and as the
+    address and the code to type. The dialog says until when the code
+    works, offers another once it has expired, and names the device once
+    the code let it in. The apps pair over HTTPS only, so a page opened
+    another way says that.
+  - **The QR code is this page's own address**,
+    `/settings/devices#pair=<code>`: every camera opens an `https:` link,
+    and not every one opens the app's `kb://`. What follows the `#` never
+    reaches a server. Opened by it on a phone, the page offers _Open in the
+    kb app_, the [pairing link](#phone-pairing-deep-link) with the same
+    code. It is drawn black on white in every theme, since a camera reads
+    it.
 - **Advanced** holds the points whose listeners are asked in turn
   (identity providers, interceptors, guards), per kernel and in that
   order; the repository extensions refused, where an untrusted one names
@@ -10126,11 +10143,12 @@ kb's datastore or query model.
 
 ### Phone pairing deep link
 
-A pairing QR code or link encodes `kb://pair?url=<encoded-origin>&code=<code>`,
+A pairing link is `kb://pair?url=<encoded-origin>&code=<code>`,
 reusing the Android app's existing `kb://` scheme (`apps/android/README.md` →
 Pair a store; `DESIGN.md` → Phone app). `url` must be an `https://` origin
 (`http://` is accepted only in debug builds, matching the app's network
 security policy) with no path, query, fragment or userinfo, and `code` must be
-a 32-character hex code from `capture.pairCode`. Opening the link prefills the
+a 32-character hex code from `capture.pairCode`. [Settings → Devices](#settings)
+makes the link. Opening it prefills the
 app's Stores pair form and never pairs silently: the person confirms with
 **Pair**.

@@ -1,0 +1,8 @@
+{
+  "reason": "Settings has a part more, Devices: every visit downloads its name and its line, and the ids of the two actions it asks (1,994,383 to 1,994,725 bytes, production build). The part itself, with its QR encoder, loads when Settings opens.",
+  "raise": {
+    "page-eager": {
+      "bytes": 342
+    }
+  }
+}

@@ -31,8 +31,9 @@ import {
   type StoredGraph,
 } from "@kb/model";
 import { ASSET_MAX_BYTES, prepareAsset, sanitizeExt } from "./assets.ts";
-import { captureCredential, captureStore } from "./capture-devices.ts";
+import { captureCredential } from "./capture-devices.ts";
 import { CAPTURE_IDS, captureDigest, digestText, recordsIn } from "./capture-model.ts";
+import { captureStore } from "./capture-pairing.ts";
 import { placeOf } from "./place.ts";
 import { persistPlannedEffect } from "./session.ts";
 import { nameIn } from "./trash.ts";

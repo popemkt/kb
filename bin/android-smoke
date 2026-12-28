@@ -34,6 +34,7 @@ mkdir -p "$out/shots"
 out=$(cd "$out" && pwd)
 
 port=${KB_SMOKE_PORT:-47392}
+page_port=${KB_SMOKE_PAGE_PORT:-47393}
 console=${KB_SMOKE_CONSOLE:-5584}
 serial=emulator-$console
 package=app.kb.capture
@@ -84,18 +85,35 @@ await() {
   done
 }
 
-serving() { [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/")" != 000 ]; }
+serving() { [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$1/")" != 000 ]; }
 
 host_up() {
   "$kb" --root "$store" ui --capture-only --port "$port" --no-open >>"$out/host.log" 2>&1 &
   host=$!
-  await 60 serving || fail "kb ui never listened on :$port (host.log)"
+  await 60 serving "$port" || fail "kb ui never listened on :$port (host.log)"
 }
 
 host_down() {
   kill "$host"
   wait "$host" 2>/dev/null || true
   host=
+}
+
+# A pairing code, as Settings → Devices issues one: by the call its page
+# makes, on a listener that serves the page only for that. The phone's own
+# host is capture-only, which has no page to issue it from.
+pair_code() {
+  origin="http://127.0.0.1:$page_port"
+  "$kb" --root "$store" ui --port "$page_port" --no-open >>"$out/page.log" 2>&1 &
+  page=$!
+  if ! await 60 serving "$page_port"; then
+    kill "$page" 2>/dev/null || true
+    fail "kb ui never listened on :$page_port (page.log)"
+  fi
+  curl -s -H "Origin: $origin" -H 'Content-Type: application/json' \
+    -d '{"id":"capture.pairCode","input":{}}' "$origin/api/action" | jq -r .output.code
+  kill "$page"
+  wait "$page" 2>/dev/null || true
 }
 
 # Every capture the store committed, one JSON object per line, in the order
@@ -211,7 +229,7 @@ received 1 && fail "the store received a capture before it was paired"
 
 # 2. Pairing, via the kb://pair deep link (prefilled, confirmed with Pair), delivers both.
 say "2. pair the store via kb://pair deep link"
-code=$("$kb" --root "$store" --json action-invoke '{"id":"capture.pairCode"}' | jq -r .output.code)
+code=$(pair_code)
 link "kb://pair?url=http%3A%2F%2F127.0.0.1%3A$port&code=$code"
 await 30 shows "text=\"$code\"" || fail "kb://pair did not prefill the pairing code"
 received 1 && fail "kb://pair paired silently before tapping Pair"
