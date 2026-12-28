@@ -25,6 +25,7 @@ import {
   MIGRATION_STATES,
   SYSTEM_IDS,
   canonicalJson,
+  emptyTrashNode,
   extensionNodeId,
   migrationStateId,
   typeRefsOf,
@@ -517,7 +518,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
       props: managedByCore,
     }),
   ];
-  const trash = mk(SYSTEM_IDS.trash, "Trash");
+  const trash = emptyTrashNode(at);
   /*
    * Locks (DESIGN.md → Data model → Locks): a lock is a node of `sys.tag.lock`
    * naming its holder, which aspects it keeps, optional scoped fields, and an
@@ -734,6 +735,11 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     "checkbox",
     configuresCore,
   );
+  // The creation record (DESIGN.md → Data model → write protection): written
+  // only by the commit, hidden from every row.
+  const creationField = singleField(SYSTEM_IDS.creationField, "creation", "text", {
+    show: "never",
+  });
 
   return [
     field,
@@ -836,6 +842,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     migrationsList,
     ...motionFields,
     extensionsWatchField,
+    creationField,
   ];
 }
 

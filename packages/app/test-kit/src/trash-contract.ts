@@ -496,6 +496,38 @@ const aStorePutBackSaysWhatItSaid = Effect.fn("trashContract.putBack")(function*
   expect(saidOf(after.get(id("row")))).toEqual(NOTHING);
 });
 
+/** A backup from before Trash existed, put back, leaves an empty Trash working. */
+const anOldBackupPutBackHasTrash = Effect.fn("trashContract.oldBackup")(function* (world: World) {
+  const prior = present(world.nodeOf(trash), "the seeded Trash");
+  yield* world.plant({ upserts: [], deletes: [trash] });
+  const { backup } = storeBackupDef.outputSchema.parse(
+    succeeded(yield* world.call({ id: "store.backup", input: {} })),
+  );
+  yield* world.plant({ upserts: [prior], deletes: [] });
+  succeeded(
+    yield* world.call({
+      id: "store.restore",
+      input: { backup: backup.id },
+      actor: "human",
+      approved: true,
+    }),
+  );
+  const after = yield* world.stored;
+  expect(after.get(trash)).toMatchObject({
+    id: trash,
+    text: "Trash",
+    props: {},
+    children: [],
+  });
+  succeeded(
+    yield* world.call({
+      id: "node.add",
+      input: { id: "n-into-trash", text: "Into Trash", parent: trash },
+    }),
+  );
+  expect((yield* world.stored).get(trash)?.children).toEqual(["n-into-trash"]);
+});
+
 /** A store with no `sys.trash`, as an older kb left one, is written to as ever. */
 const aStoreWithoutTrashIsWrittenAsEver = Effect.fn("trashContract.none")(function* (world: World) {
   yield* world.plant({ upserts: [], deletes: [trash] });
@@ -1303,6 +1335,7 @@ const PROPERTIES: readonly (readonly [string, Property])[] = [
     theCommitRecordsNoSeedChoice,
   ],
   ["a store put back whole says what the backup said", aStorePutBackSaysWhatItSaid],
+  ["a backup from before Trash, put back, has an empty Trash", anOldBackupPutBackHasTrash],
   ["a store that holds no Trash is written as ever", aStoreWithoutTrashIsWrittenAsEver],
   ["every reading of being in Trash agrees after any moves", everyReadingAgrees],
   [

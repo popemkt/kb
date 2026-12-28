@@ -59,4 +59,6 @@ export { EXAMPLE_PAGE_MODULE, examplePageHalf, examplePageModule } from "./examp
 
 export { reactionContract } from "./reaction-contract.ts";
 export { lockWritePathContract, type LockWritePathSurfaces } from "./lock-write-path-contract.ts";
+export { creationWritePathContract } from "./creation-write-path-contract.ts";
+export { creationRecordContract } from "./creation-record-contract.ts";
 export { trashContract } from "./trash-contract.ts";

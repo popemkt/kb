@@ -65,6 +65,8 @@ export function personRefusal(refusal: WriteRefusal, names: RefusalNames): strin
       return `${node} keeps the ${names.label(refusal.field)} ${owner} gave it, in that order. You can add your own, or make your own tag that extends it.`;
     case "setting":
       return `${owner} sets the ${names.label(refusal.field)} of ${node}.`;
+    case "host_only":
+      return `${names.label(refusal.field)} on ${node} is written by kb itself, not by a caller.`;
     case "delete":
     default:
       return `${node} comes with ${owner}, so it can't be deleted. You can add your own beside it.`;

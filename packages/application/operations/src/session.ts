@@ -3,7 +3,9 @@ import { seedRemovalNodes } from "@kb/seed";
 import { Clock, Effect, Random, Result } from "effect";
 import {
   currentIso,
+  creationChangesOf,
   extensionNameOf,
+  hostOnlyFieldRefusal,
   judgedWrite,
   provenancesOf,
   rankTx,
@@ -12,8 +14,9 @@ import {
   domainError,
   seenError,
   txIntegrityError,
+  withCallerCreation,
+  withCommitNotes,
   writeRefusalMessage,
-  withProvenances,
   writesOf,
   type KbNode,
   type NodeId,
@@ -40,6 +43,7 @@ import {
   captureLiveFrame,
   expectedBypassOf,
   forHostBypass,
+  inspectFrame,
   withoutAuthority,
 } from "./acting-family.ts";
 import { CurrentCommitFrame, isRepeat } from "./commit-frame.ts";
@@ -50,6 +54,7 @@ import {
   keptTxRefusal,
   lockControlRefusal,
   nonLockPersonWriteRefusal,
+  trashRemovalRefusal,
   type LockControlCaller,
 } from "./write-refusal.ts";
 
@@ -68,6 +73,19 @@ import {
  * memory of the store, not part of the session's contract.
  */
 const seen = new WeakMap<KbContext<NodeIndex>, StoreFingerprint>();
+
+/**
+ * Whether `id` is a node the seed declares (owned by a declaration's node, or
+ * an extension's own node): its declaration already owns it, so the commit
+ * records no creating family on it, and a person's removal of its seeded
+ * default leaves a choice.
+ */
+function seededIn(ctx: KbContext<NodeIndex>): (id: NodeId) => boolean {
+  return (id) =>
+    ctx.index.related(id, ":node/owner").length > 0 ||
+    (extensionNameOf(id) !== undefined &&
+      ctx.index.getNode(SYSTEM_IDS.extensionsRoot)?.children.includes(id) === true);
+}
 
 /**
  * Record that this session's index holds the store's state as `synced`
@@ -203,6 +221,8 @@ export interface PersistOptions {
  * transaction and the page's own copy say it alike. It is after the
  * refusals, which judge what the caller wrote, and after the seed choices, which record
  * what a person cleared. A store put back whole is as it was.
+ * The creation record (`creationChangesOf`) is written the same way, beside
+ * Trash provenance (`withCommitNotes`), and only the commit writes it.
  *
  * Inside a script's invocation, what the commit writes is bounded to the
  * script's subject (`scriptWriteRefusal`), so no action can write past it.
@@ -303,10 +323,15 @@ const makeCommitValidator = Effect.fnUntraced(function* (
 
   return (applied: StoreTx, base: StoredGraph): DomainError | null => {
     const frame = readFrame();
+    const acting = frame.kind === "live" ? frame.state.holder : null;
+    const judged = judgedWrite(withCallerCreation(applied, base, authored), base);
+    const trash = trashRemovalRefusal(judged);
+    if (trash !== null) {
+      return domainError("forbidden", writeRefusalMessage(trash), { ...trash, ...action });
+    }
     if (expectedGrant !== null && frame.kind === "live" && frame.state.grant === expectedGrant) {
       return null;
     }
-    const acting = frame.kind === "live" ? frame.state.holder : null;
     const caller: LockControlCaller =
       frame.kind === "live" && !frame.state.insideExtension
         ? frame.state.provenance === "direct" || frame.state.provenance === "host"
@@ -316,7 +341,6 @@ const makeCommitValidator = Effect.fnUntraced(function* (
             : "restricted"
         : "restricted";
     const holds = holdsFor(acting);
-    const judged = judgedWrite(applied, base);
     const controlRefused = lockControlRefusal(judged, ctx.index, caller, holds, base);
     if (controlRefused !== null) {
       return domainError("forbidden", controlRefused.message, {
@@ -330,6 +354,48 @@ const makeCommitValidator = Effect.fnUntraced(function* (
     }
     return null;
   };
+});
+
+/**
+ * `tx`, `chosen` by the commit's seed choices, with what the commit itself
+ * writes on nodes: Trash provenance and the creation record
+ * (`withCommitNotes`). Refuses a caller's write to a host-only field first.
+ */
+const stagedWrite = Effect.fn("kb.persist.stagedWrite")(function* (
+  tx: StoreTx,
+  chosen: StoreTx,
+  stored: StoredGraph,
+  options: PersistOptions,
+  {
+    actor,
+    seeded,
+    action,
+  }: {
+    readonly actor: string | null;
+    readonly seeded: (id: NodeId) => boolean;
+    readonly action: { readonly action?: string };
+  },
+): Effect.fn.Return<StoreTx, DomainError> {
+  const putBack =
+    options.putsBack === "state" || options.putsBack === undefined
+      ? undefined
+      : new Set(options.putsBack.map((node) => node.id));
+  const refused = hostOnlyFieldRefusal(tx, (id) => stored.get(id), {
+    ...(options.putsBack === "state" ? { statePutBack: true } : {}),
+    ...(putBack === undefined ? {} : { putBack }),
+  });
+  if (refused !== null) {
+    return yield* domainError("forbidden", writeRefusalMessage(refused), { ...refused, ...action });
+  }
+  if (options.putsBack === "state") return chosen;
+  return withCommitNotes(chosen, stored, {
+    trash: options.says ?? (yield* provenancesOf(chosen, stored)),
+    creation: creationChangesOf(tx, stored, {
+      actor,
+      seeded,
+      ...(putBack === undefined ? {} : { putBack }),
+    }),
+  });
 });
 
 /**
@@ -357,25 +423,17 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   const { systemWrites = "checked" } = options;
   const action = call === null ? {} : { action: call.invocation.id };
   const at = yield* currentIso;
+  const actingFrame = yield* inspectFrame;
+  const actor = actingFrame.kind === "live" ? actingFrame.state.holder : null;
+  const seeded = seededIn(ctx);
   // GAP [[01M549TK1WP4E6T4QHNDRSDYQA]]: a direct client's index knows only bundled owners.
   const choices =
     systemWrites === "system"
       ? []
-      : seedRemovalNodes(
-          tx,
-          (id) => ctx.index.getNode(id),
-          (id) =>
-            ctx.index.related(id, ":node/owner").length > 0 ||
-            (extensionNameOf(id) !== undefined &&
-              ctx.index.getNode(SYSTEM_IDS.extensionsRoot)?.children.includes(id) === true),
-          at,
-        );
+      : seedRemovalNodes(tx, (id) => ctx.index.getNode(id), seeded, at);
   const chosen = choices.length === 0 ? tx : { ...tx, upserts: [...tx.upserts, ...choices] };
   const { stored } = ctx.index;
-  const write =
-    options.putsBack === "state"
-      ? chosen
-      : withProvenances(chosen, stored, options.says ?? (yield* provenancesOf(chosen, stored)));
+  const write = yield* stagedWrite(tx, chosen, stored, options, { actor, seeded, action });
   const finalized = rankTx(stored, write);
   const validate = yield* makeCommitValidator(ctx, call, options, tx);
   const gated = validate(finalized, stored);

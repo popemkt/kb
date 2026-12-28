@@ -357,6 +357,13 @@ export const SYSTEM_IDS = {
   trashFromField: "sys.f.trash.from",
   trashRankField: "sys.f.trash.rank",
   /**
+   * The creation record (DESIGN.md → Data model → write protection): a
+   * hidden text field the commit writes on a node an extension creates,
+   * holding `{"by":"<family>","changed":<bool>}`. It travels with the node
+   * and only the commit writes it.
+   */
+  creationField: "sys.f.creation",
+  /**
    * Locks (DESIGN.md → Data model → Locks, `lock.ts`). A lock is a node of
    * `sys.tag.lock`: its holder (ref, one: an extension's node), what it
    * keeps (refs, many, to `sys.f.lock.keeps`' four children), the fields

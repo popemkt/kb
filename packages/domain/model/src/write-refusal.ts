@@ -75,9 +75,17 @@ const SystemRefusalSchema = Schema.Union([
 ]);
 export type SystemRefusal = typeof SystemRefusalSchema.Type;
 
+const HostRefusalSchema = Schema.Struct({
+  rule: Schema.Literal("host_only"),
+  id: Schema.String,
+  field: Schema.String,
+});
+export type HostRefusal = typeof HostRefusalSchema.Type;
+
 const WriteRefusalSchema = Schema.Union([
   LockRefusalSchema,
   SystemRefusalSchema,
+  HostRefusalSchema,
   Schema.Struct({ rule: Schema.Literals(["virtual", "trash"]), id: Schema.String }),
 ]);
 export type WriteRefusal = typeof WriteRefusalSchema.Type;
@@ -109,6 +117,8 @@ export function writeRefusalMessage(refusal: WriteRefusal): string {
       );
     case "setting":
       return refused(`${refusal.field} on ${id} is its owner's to write`);
+    case "host_only":
+      return `${refusal.field} on ${id} is written by kb's commit, not by a caller`;
     case "delete":
     default:
       return refused(`${id} is its owner's to delete`);

@@ -44,7 +44,7 @@ import { changedFields } from "./tx.ts";
 import { keepsOrder, movedIn } from "./kept-order.ts";
 import { refValuesOf, typeRefsOf, type NodeLike } from "./node-like.ts";
 import type { JudgedWrite } from "./trash-write.ts";
-import type { SystemRefusal } from "./write-refusal.ts";
+import type { HostRefusal, SystemRefusal } from "./write-refusal.ts";
 
 /**
  * The node a setting is checked against: its id, and its props where they
@@ -194,6 +194,45 @@ export function systemTxRefusal(
     if (refusal !== null) return refusal;
     const moved = movedIn(before?.children ?? [], next.children, placed);
     if (moved !== undefined) return { rule: "place", id: moved };
+  }
+  return null;
+}
+
+/**
+ * The fields only the commit writes: a caller may not add, change or clear
+ * them on any node, `--force` and `systemWrites: "system"` included. A
+ * caller's transaction is judged here; the commit's own notes are not.
+ */
+const HOST_ONLY_FIELDS: ReadonlySet<NodeId> = new Set([SYSTEM_IDS.creationField]);
+
+const sameFieldValues = (
+  a: KbNode["props"][string] | undefined,
+  b: KbNode["props"][string] | undefined,
+): boolean => JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
+
+/**
+ * Why a caller's write to `write` touches a host-only field (`HOST_ONLY_FIELDS`),
+ * or null when it does not. Putting back a deleted node (`putsBack` names the
+ * ids) or a whole store back (`statePutBack`) restores what the store held, so
+ * it is not judged as a new write.
+ */
+export function hostOnlyFieldRefusal(
+  write: { readonly upserts: readonly KbNode[] },
+  before: (id: NodeId) => Pick<KbNode, "props"> | undefined,
+  options: {
+    readonly putBack?: ReadonlySet<NodeId>;
+    readonly statePutBack?: boolean;
+  } = {},
+): HostRefusal | null {
+  if (options.statePutBack === true) return null;
+  for (const next of write.upserts) {
+    if (options.putBack?.has(next.id) === true) continue;
+    const previous = before(next.id);
+    for (const field of HOST_ONLY_FIELDS) {
+      if (!sameFieldValues(previous?.props[field], next.props[field])) {
+        return { rule: "host_only", id: next.id, field };
+      }
+    }
   }
   return null;
 }

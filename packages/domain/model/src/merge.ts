@@ -9,9 +9,10 @@
  * by id, and that is the unit a merge reasons about.
  */
 import { canonicalJson } from "./canonical.ts";
+import { creationOf, creationProps, type CreationRecord } from "./creation.ts";
 import { walkUp } from "./forest.ts";
 import { formatDay, type LocalDate } from "./local-date.ts";
-import type { KbNode, NodeId } from "./model.ts";
+import { SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
 import { compareRootOrder } from "./order.ts";
 import { rankTx } from "./rank-tx.ts";
 import { StoreState } from "./store-state.ts";
@@ -63,6 +64,7 @@ interface Merged {
   content: Content;
   updatedAt: string;
   position: Position;
+  creation: CreationRecord | null;
 }
 
 /** One side as the store would commit it: ranked, with each node's parent. */
@@ -102,10 +104,17 @@ class Side {
     if (node === undefined) return undefined;
     const { order, children: _children, updatedAt, props, ...rest } = node;
     const { was, held } = splitProvenance(props);
+    const creation = creationOf({ props: held });
+    let contentProps = held;
+    if (creation !== null) {
+      const { [SYSTEM_IDS.creationField]: _record, ...without } = held;
+      contentProps = without;
+    }
     return {
-      content: { ...rest, props: held },
+      content: { ...rest, props: contentProps },
       updatedAt,
       position: { parent: this.parents.get(id) ?? null, order, was },
+      creation,
     };
   }
 }
@@ -152,6 +161,23 @@ function changedBy(base: unknown, ours: unknown, theirs: unknown): "ours" | "the
   if (same(ours, theirs) || same(theirs, base)) return "ours";
   if (same(ours, base)) return "theirs";
   return "both";
+}
+
+/** The more careful answer of the two sides' creation records (DESIGN.md → Merge). */
+function mergedCreation(
+  base: CreationRecord | null,
+  ours: CreationRecord | null,
+  theirs: CreationRecord | null,
+): CreationRecord | null {
+  if (ours === null && theirs === null) return null;
+  if (ours !== null && theirs !== null) {
+    if (ours.by !== theirs.by) return null;
+    return { by: ours.by, changed: ours.changed || theirs.changed };
+  }
+  const one = ours ?? theirs;
+  if (one === null) return null;
+  if (base !== null && base.by === one.by && base.changed === one.changed) return one;
+  return { by: one.by, changed: true };
 }
 
 /** Conflicts in the order found, each (id, reason) once. */
@@ -239,6 +265,7 @@ class NodeMerge {
       content: content.content,
       updatedAt: same(ours.content, theirs.content) ? later.updatedAt : content.updatedAt,
       position: positionFrom === "theirs" ? theirs.position : ours.position,
+      creation: mergedCreation(before?.creation ?? null, ours.creation, theirs.creation),
     };
   }
 
@@ -453,9 +480,13 @@ class NodeMerge {
       groups.set(position.parent, group);
     }
     const nodes = new Map<NodeId, KbNode>();
-    for (const [id, { content, updatedAt, position }] of this.living) {
+    for (const [id, { content, updatedAt, position, creation }] of this.living) {
       const children = (groups.get(id) ?? []).toSorted(compareRootOrder).map((c) => c.id);
-      const props = { ...content.props, ...position.was };
+      const props = {
+        ...content.props,
+        ...position.was,
+        ...(creation === null ? {} : creationProps(creation)),
+      };
       const node: KbNode = { ...content, props, updatedAt, children };
       if (position.order !== undefined) node.order = position.order;
       nodes.set(id, node);

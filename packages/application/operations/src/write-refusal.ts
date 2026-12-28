@@ -317,6 +317,11 @@ export function nonLockPersonWriteRefusal(
   return virtualWriteRefusal(write, index) ?? systemTxRefusal(write, (id) => index.getNode(id));
 }
 
+/** Why a write may not remove `sys.trash`, the place a removed node goes, or null when it does not. */
+export function trashRemovalRefusal(write: JudgedWrite): WriteRefusal | null {
+  return write.removes.includes(SYSTEM_IDS.trash) ? { rule: "trash", id: SYSTEM_IDS.trash } : null;
+}
+
 /**
  * Why `write` is no one's to commit over the graph `nodeOf` reads, the
  * owner's force included, or null when force may: a lock `holds` does not
@@ -332,7 +337,7 @@ export function keptTxRefusal(
 ): WriteRefusal | null {
   const locked = lockTxRefusal(write, nodeOf, holds, stored, authored);
   if (locked !== null) return locked;
-  return write.removes.includes(SYSTEM_IDS.trash) ? { rule: "trash", id: SYSTEM_IDS.trash } : null;
+  return trashRemovalRefusal(write);
 }
 
 /**

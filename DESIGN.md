@@ -862,6 +862,51 @@ type PropValue =
   the governance family's force guard would refuse it from a caller that
   acts for the owner, and is not contributed for now ([Action
   registry](#action-registry) → Current stance).
+- **A creation record.** When a commit creates a node while an extension is
+  acting, kb writes the creating family on the node in one hidden system
+  field, `sys.f.creation` (text, one, `sys.show.never`):
+  `{"by":"<family>","changed":<bool>}`. The acting family is the one the host
+  stamped for the write (`acting-family.ts`, [Locks](#data-model--everything-is-a-node)),
+  never one a caller names. A node created by a person, the CLI, an agent, a
+  script, a sync or the host gets no record, and a seeded node is not
+  recorded again: its declaration already owns it (`:node/owner`). The record
+  is a record of origin, not a lock or access control, and never refuses
+  ordinary work. `creationOf(node)` in `@kb/model` is the one reader:
+  created by which family, and whether someone else changed it since.
+  `changed` is set the first time a write by anyone other than the creating
+  family changes the node's text, its tags, its fields, or adds a child
+  under it (a child put back by `node.putBack` is a restore, not an added
+  child); the commit's own Trash provenance and creation record are not
+  changes, and the mark never goes back by itself. The creator's own later
+  writes, moving the node to Trash and back, and a merge that keeps the node
+  do not change the record.
+
+  The field travels with its node through merge, store copy and backup, and
+  only the commit writes it: a caller's write to it is refused, `--force`
+  and `systemWrites: "system"` included, by the host-only field rule
+  (`hostOnlyFieldRefusal`, `HOST_ONLY_FIELDS` in `@kb/model`'s
+  `system-write.ts`). The commit writes it beside Trash provenance in
+  `withCommitNotes` (`persistEffect`), after seed choices and before the lock
+  gate; the lock gate judges the caller's own value for it
+  (`withCallerCreation`), so a commit's mark never trips a lock. What each
+  operation does:
+
+  | Operation | What the node's record says |
+  |---|---|
+  | a duplicate, an import or an outline paste | a new node made by whoever copies or imports: the copier extension if one is acting, else none |
+  | `node.merge` | the target keeps its creator; a merge by someone other than the creator sets `changed` |
+  | undo of a creation, then redo (`node.putBack`) | the node comes back as the store held it, record included |
+  | moving to Trash and back | unchanged; neither move is a changed text, tag, field or added child |
+  | `kb merge-jsonl` (and `mergeNodeSets`) | the more careful answer: same creator keeps `changed` true if either side has it; a record on one side only is kept with `changed` true; disagreeing creators leave the origin unknown (none), which uninstall keeps |
+  | `store.restore` | the backup's record, as the backup held it |
+
+  A person's plain write pays one read of the field per node it writes (no
+  record, no work); an extension's write pays that same read, writes the
+  record on each node it creates, and updates the mark on any recorded node
+  another actor changes. For 10,000 created nodes the JSONL store grows by
+  73 bytes per node (`sys.f.creation`'s key, canonical value and
+  punctuation), 730,000 bytes in all; SQLite stores the same canonical JSON
+  per row with its page allocation on top.
 - **A family may say it manages a field** (`sys.f.managedBy`, a ref to its
   extension's node, on the field node): the field holds data the family
   keeps, such as a day's period. Managing is a declaration, not a lock. The
@@ -1639,7 +1684,7 @@ side's value so nothing is lost.
 | concern   | what it is                                                                  | changed when                     | both sides changed it, differently                                                           |
 | --------- | --------------------------------------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------- |
 | existence | the id is in the set                                                        | a side added or deleted it       | only a deletion can disagree — rule 1                                                        |
-| content   | everything but `id`, position and `updatedAt`: `text`, `props`, `createdAt` | its bytes differ from the base's | the newer `updatedAt` wins; an equal stamp keeps ours and reports `modified-both-same-stamp` |
+| content   | everything but `id`, position, `updatedAt` and the creation record: `text`, `props`, `createdAt` | its bytes differ from the base's | the newer `updatedAt` wins; an equal stamp keeps ours and reports `modified-both-same-stamp` |
 | position  | the parent id, the rank and, in Trash, where it was before, **one value**   | any part differs from the base's | ours, reported `modified-both-position`                                                      |
 
 A node's slot among its siblings is its rank, so a reorder, a reparent and a
@@ -1678,6 +1723,15 @@ committed side reads back unchanged.
 
 Swapping ours and theirs changes nothing unless a conflict is reported:
 "ours" is only ever the tie-break of a reported conflict.
+
+#### The creation record in a merge
+
+The creation field is not content: its sides merge by its own rule, so two
+branches that differ only there do not conflict. Same creator: `changed` is
+true if either side has it. A record on one side only: kept, with `changed`
+true. Disagreeing creators: none (origin unknown, which uninstall keeps).
+`changed` winning is the more careful answer: a node someone else changed is
+never read as untouched.
 
 #### Trash in a merge
 
@@ -1775,7 +1829,7 @@ values.
   | new to the store, as a root                                | today, beside the parent and the rank it came with |
   | out of Trash, with what is under it                        | none of the three, on every node that leaves       |
   | deeper into Trash, from place to place there, or elsewhere | nothing                                            |
-  | anywhere, when a store is put back whole (`store.restore`) | nothing: the store says what the backup said       |
+  | anywhere, when a store is put back whole (`store.restore`) | nothing: the store says what the backup said (a backup from before Trash existed gains an empty `sys.trash`) |
 
   It runs after the seed choices, before the lock gate and guards; the system
   and virtual write checks judge the caller's transaction, not these fields,
@@ -1792,8 +1846,12 @@ values.
   `sys.trash` is a place outside its subject, as any other is
   ([Grants](#grants-and-the-script-actor)).
 - **Trash itself is never removed**: `sys.trash` is neither deleted nor put in
-  Trash, and `--force` does not change that (`keptTxRefusal` in
-  `@kb/operations`, which also asks the locks).
+  Trash, and `--force` does not change that (`trashRemovalRefusal` in
+  `@kb/operations`, which the commit gate asks before any lock exception, so
+  a host bypass does not skip it). A restore of a backup made before Trash
+  existed puts an empty `sys.trash` back as part of its transaction
+  (`store.restore`), so a store always keeps Trash and moving a node there
+  works right after the restore.
 - **Where a node was is not copied.** Undo and redo leave it to the commit
   (DESIGN-UI.md → Undo/redo is action-level), and an outline is written
   without it ([Outline formats](#outline-formats--one-tree-one-codec-each)).
@@ -3057,7 +3115,9 @@ is three core actions:
   planned-commit path. It does not stop or swap a served store: a served page
   sees the restore as any write, and the tail keeps going. Restoring the
   backup it took undoes it. It reads the backup before taking that one, as
-  retention may remove the oldest.
+  retention may remove the oldest. A backup from before Trash existed has no
+  `sys.trash`; the restore adds an empty one to the transaction, so Trash is
+  never left removed and moving a node there works right away.
 
 `kb store backup`, `kb store backups` and `kb store restore <id>` are those
 actions. `store-backup-contract.test.ts` proves them over every backend.

@@ -78,12 +78,14 @@ export { isLinkAddress, isWebAddress } from "./link-address.ts";
 export type { NumberSeparators, ParseContext, ParsedValue } from "./field-value.ts";
 export {
   configures,
+  hostOnlyFieldRefusal,
   isShipped,
   isWritableField,
   fieldWriting,
   systemTxRefusal,
   systemWriteRefusal,
 } from "./system-write.ts";
+export { creationChangesOf, creationOf, withCallerCreation } from "./creation.ts";
 export { settingsOf } from "./settings.ts";
 export type { Setting } from "./settings.ts";
 export { formatSecretRef, parseSecretRef, secretRefLabel } from "./secret-ref.ts";
@@ -187,6 +189,7 @@ export { selectionRoots } from "./selection.ts";
 export {
   meantBy,
   movesTrash,
+  emptyTrashNode,
   splitProvenance,
   TRASH_FIELDS,
   trashProvenanceOf,
@@ -194,6 +197,7 @@ export {
   trashedIn,
 } from "./trash.ts";
 export {
+  withCommitNotes,
   judgedWrite,
   outOfTrash,
   planReturn,

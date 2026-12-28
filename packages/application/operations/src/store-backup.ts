@@ -18,6 +18,8 @@ import {
 } from "@kb/contracts";
 import {
   SYSTEM_IDS,
+  currentIso,
+  emptyTrashNode,
   pinnedBackups,
   diffTx,
   domainError,
@@ -183,6 +185,11 @@ export const storeRestoreEffect = Effect.fn("store.restore")(function* (input: {
       // Read before the backup of the state it replaces: that backup's retention
       // may remove the oldest, which can be this one.
       const nodes = yield* roots.useBackup(restored, Effect.succeed);
+      // A backup made before Trash existed has none: the store put back keeps
+      // an empty Trash, as every open would.
+      const restoredNodes = nodes.some((node) => node.id === SYSTEM_IDS.trash)
+        ? nodes
+        : [...nodes, emptyTrashNode(yield* currentIso)];
       const replaced = (yield* storeBackupEffect()).backup;
       if (replaced.fingerprint === null)
         return yield* domainError(
@@ -191,7 +198,7 @@ export const storeRestoreEffect = Effect.fn("store.restore")(function* (input: {
         );
       const expected = replaced.fingerprint;
       const tx = yield* roots.useBackup(replaced, (before) => {
-        const planned = diffTx(before, nodes);
+        const planned = diffTx(before, restoredNodes);
         return persistEffect(
           ctx,
           planned,

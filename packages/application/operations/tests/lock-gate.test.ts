@@ -795,6 +795,44 @@ describe("host-stamped acting-family authority", () => {
     expect(ctx.index.getNode(RIVAL_NODE)?.text).toBe("Rival original");
   });
 
+  test("a store.restore grant never permits removing Trash", async () => {
+    const trash: KbNode = {
+      id: SYSTEM_IDS.trash,
+      text: "Trash",
+      props: {},
+      children: [],
+      createdAt: AT,
+      updatedAt: AT,
+    };
+    const ctx = makeMemorySession([...lockFixtureNodes(), trash]);
+    const actions = new Map<string, RegisteredAction<KbStore>>([
+      [
+        "store.restore.trashProbe",
+        writeAction("store.restore.trashProbe", "core", () =>
+          withDirectHostGrant(
+            "store.restore",
+            persistEffect(
+              ctx,
+              { upserts: [], deletes: [SYSTEM_IDS.trash] },
+              forHostBypass("store.restore", { systemWrites: "system" }),
+            ),
+          ),
+        ),
+      ],
+    ]);
+    const receipt = await Effect.runPromise(
+      invokeReceiptWith(actions, ctx, callOf("store.restore.trashProbe")).pipe(
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    expect(receipt).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({ rule: "trash", id: SYSTEM_IDS.trash }),
+    });
+    expect(ctx.index.getNode(SYSTEM_IDS.trash)).toBeDefined();
+  });
+
   test("an in-flight detached write loses authority once its action returns before storing", async () => {
     const ctx = makeMemorySession(lockFixtureNodes());
     const guardEntered = await Effect.runPromise(Deferred.make<void>());

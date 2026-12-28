@@ -4,6 +4,7 @@
  * back to. What being in Trash means is `trash.ts`'s.
  */
 import { Effect } from "effect";
+import type { CreationChanges } from "./creation.ts";
 import { walkUp } from "./forest.ts";
 import { sameIds } from "./kept-order.ts";
 import { formatDay } from "./local-date.ts";
@@ -108,6 +109,12 @@ export function judgedWrite(tx: StoreTx, before: StoredGraph): JudgedWrite {
 /** What the commit says of where nodes were: the fields of Trash each of them then holds, none for one that left. */
 export type Provenances = ReadonlyMap<NodeId, KbNode["props"]>;
 
+/** What the commit writes on nodes besides what the caller wrote: Trash provenance and creation records. */
+export interface CommitNotes {
+  readonly trash: Provenances;
+  readonly creation: CreationChanges;
+}
+
 /**
  * What the commit of `tx` over `before` says of the nodes it takes over the
  * edge of Trash (DESIGN.md → Removal): one that becomes a root from outside
@@ -142,21 +149,39 @@ export const provenancesOf = Effect.fnUntraced(function* (tx: StoreTx, before: S
   return says;
 });
 
+const NO_CREATION: CreationChanges = new Map();
+
 /**
- * `tx` over `before` with what the commit `says` laid over it. It may write a
- * node the caller did not: one whose parent alone was written. A write of which
- * it says nothing is given back as it is.
+ * `tx` over `before` with the commit's `notes` laid over it. It may write a
+ * node the caller did not: one whose parent alone was written. A write of
+ * which it says nothing is given back as it is.
  */
-export function withProvenances(tx: StoreTx, before: StoredGraph, says: Provenances): StoreTx {
-  if (says.size === 0) return tx;
+export function withCommitNotes(tx: StoreTx, before: StoredGraph, notes: CommitNotes): StoreTx {
+  if (notes.trash.size === 0 && notes.creation.size === 0) return tx;
   const after = new TxOver(before, tx);
   const written = new Map(after.written);
-  for (const [id, was] of says) {
+  for (const id of new Set([...notes.trash.keys(), ...notes.creation.keys()])) {
     const node = after.get(id);
     if (node === undefined) continue;
-    written.set(id, { ...node, props: { ...splitProvenance(node.props).held, ...was } });
+    const was = notes.trash.get(id);
+    const props =
+      was === undefined ? { ...node.props } : { ...splitProvenance(node.props).held, ...was };
+    if (notes.creation.has(id)) {
+      const value = notes.creation.get(id) ?? null;
+      if (value === null) delete props[SYSTEM_IDS.creationField];
+      else props[SYSTEM_IDS.creationField] = value;
+    }
+    written.set(id, { ...node, props });
   }
   return { upserts: [...written.values()], deletes: tx.deletes };
+}
+
+/**
+ * `tx` over `before` with what the commit `says` laid over it (Trash
+ * provenance alone: `withCommitNotes` adds creation records too).
+ */
+export function withProvenances(tx: StoreTx, before: StoredGraph, says: Provenances): StoreTx {
+  return withCommitNotes(tx, before, { trash: says, creation: NO_CREATION });
 }
 
 /**

@@ -86,6 +86,18 @@ export interface TrashProvenance {
   readonly rank: string | null;
 }
 
+/** A store's empty `sys.trash` node, stamped `at`. */
+export function emptyTrashNode(at: string): KbNode {
+  return {
+    id: SYSTEM_IDS.trash,
+    text: "Trash",
+    props: {},
+    children: [],
+    createdAt: at,
+    updatedAt: at,
+  };
+}
+
 /**
  * Where `root`, a child of `sys.trash`, came from. Undefined when that is not
  * known: it holds no day, as when a hand edit or an older kb put it there, so

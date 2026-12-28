@@ -168,6 +168,10 @@ export const weakReceiptReachesEarlierStoreOnce = (makeStore: StoreFactory): Pro
     values: new Map([["sys.f.capture.result", SYSTEM_IDS.weakField]]),
   });
 
+/** The hidden creation-record field reaches an older store through the ordinary seed pass, once. */
+export const creationFieldReachesEarlierStoreOnce = (makeStore: StoreFactory): Promise<void> =>
+  additionsReachEarlierStoreOnce(makeStore, { nodes: [SYSTEM_IDS.creationField] });
+
 /**
  * A store an earlier kb seeded before the default view type existed, without
  * `sys.f.view.default` or any of its store and group choices, gains them
