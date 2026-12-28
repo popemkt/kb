@@ -5,7 +5,7 @@
  * with an Undo that only ever takes back that write.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { SYSTEM_IDS } from "@kb/model";
+import { excerptOf, SYSTEM_IDS } from "@kb/model";
 import { aboutToWrite, deleteNodes, restoreNodes, syncUiPlugins } from "@kb/ui-sdk";
 import { outlineNodes } from "@kb/outline-ui";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
@@ -135,6 +135,36 @@ describe("what a delete or a move says", () => {
       expect(useUiStore.getState().purgeAsked).toEqual([B]);
       expect(useGraphStore.getState().wireNodes).toBe(before);
       expect(said()).toEqual(["Moved to Trash"]);
+    });
+
+    it("leaves what is in Trash alone when it is deleted with a row that is not", async () => {
+      await deleteNodes(mutations, [B]);
+      expect(await deleteNodes(mutations, [B, "n.root-c"])).toBe(true);
+      expect(new Set(inTrash())).toEqual(new Set([B, "n.root-c"]));
+      expect(useUiStore.getState().purgeAsked).toBeNull();
+      expect(said().at(-1)).toBe("Moved to Trash");
+    });
+
+    it("offers what one was under with it, where that is in Trash too", async () => {
+      await mutations.moveNodes([B], { parent: "n.root-c" });
+      await deleteNodes(mutations, [B]);
+      await deleteNodes(mutations, ["n.root-c"]);
+      const [under, over] = [B, "n.root-c"].map((id) =>
+        excerptOf(outlineNodes().get(id)?.text ?? ""),
+      );
+      expect(await restoreNodes(mutations, [B])).toBe(false);
+      expect(toasts().at(-1)).toMatchObject({
+        text: `${under} was under ${over}, which is in Trash`,
+        kind: "error",
+        action: { label: `Restore ${over} too` },
+      });
+      expect(offers().at(-1)).toBe(true);
+      const offer = toasts().at(-1)?.action;
+      offer?.run();
+      await vi.waitFor(() => expect(inTrash()).toEqual([]));
+      expect(outlineNodes().get(B)?.parentId).toBe("n.root-c");
+      expect(said().at(-1)).toBe("Restored 2 nodes");
+      expect(offer?.stands()).toBe(false);
     });
 
     it("restores rows as one write and says where they went", async () => {

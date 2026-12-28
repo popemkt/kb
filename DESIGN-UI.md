@@ -2399,7 +2399,8 @@ cannot be taken back.
   good. What was done is said as
   ["A delete or a move can be taken back without a key"](#outline-editor-i1)
   has it: _Moved to Trash_, or _Deleted Colophon_ for a row that is kept
-  nowhere, as an empty one never is (`deleteNodes`, `@kb/ui-sdk`). An event's editor
+  nowhere, as an empty one never is (`deleteNodes`, `@kb/ui-sdk`). Rows in Trash
+  selected beside others are left where they are. An event's editor
   says _Move to Trash_ or _Delete_ in the same way, and only the second takes
   another press.
 - **Deleting to Trash asks nothing**, since undo takes it back. **Deleting for
@@ -2426,7 +2427,9 @@ cannot be taken back.
 - **Restore** (`node.restore`) puts a node back where it was, and says where that
   is, since the page it left does not show it. It is a node command beside Delete,
   on what is in Trash by itself: what is under it comes out with it, or alone by
-  Move to…. Several go in one step.
+  Move to…. Several go in one step, each after what it was under. Where that is
+  in Trash and was not asked for, nothing goes, and the toast that says so offers
+  it as well (_Restore Colophon too_).
 
 - **Trash is a page as any node's is**: `sys.trash`, opened in the table named
   for it (DESIGN.md → [What Trash is](DESIGN.md#what-trash-is)), with where each

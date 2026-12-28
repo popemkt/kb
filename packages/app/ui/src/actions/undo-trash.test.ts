@@ -18,7 +18,7 @@ import {
   trashRootOf,
   type KbNode,
 } from "@kb/model";
-import { setToastSink } from "@kb/ui-sdk";
+import { restoreNodes, setToastSink } from "@kb/ui-sdk";
 import { dropEmptyRow, mutations } from "@/actions/mutations";
 import { invokeLocal } from "@/session/runtime";
 import { useGraphStore } from "@/stores/graph.store";
@@ -322,7 +322,7 @@ it("takes back and makes again any run of gestures over Trash", async () => {
 /**
  * A forest of up to nine rows, written in any order: each under a row before
  * it in the outline, or at the top, with the rows a person deletes, one after
- * another.
+ * another, and the order a view lists them in there.
  */
 const forest = fc.integer({ min: 2, max: 9 }).chain((size) =>
   fc.record({
@@ -335,6 +335,7 @@ const forest = fc.integer({ min: 2, max: 9 }).chain((size) =>
       Array.from({ length: size }, (_, i) => i),
       { minLength: 2 },
     ),
+    listed: fc.array(fc.nat(), { minLength: size, maxLength: size }),
   }),
 );
 
@@ -357,7 +358,7 @@ function openForest(rows_: Parameters<typeof grown>[0]) {
   useGraphStore.getState().hydrateFromWire(nodes, 1, "fixtures");
 }
 
-it("takes back a restore of several, each in Trash again where it was and from where it was", async () => {
+it("restores several in whatever order a view lists them, and takes that back", async () => {
   let nested = 0;
   await fc.assert(
     fc.asyncProperty(forest, async (rows_) => {
@@ -369,7 +370,10 @@ it("takes back a restore of several, each in Trash again where it was and from w
       const roots = present(nodeOf(trash), "Trash").children;
       const from = roots.map((id) => trashProvenanceOf(nodeOf(id))?.from ?? "");
       nested += from.filter((id) => roots.includes(id)).length;
-      await mutations.together((each) => Promise.all(roots.map((id) => each.restoreNode(id))));
+      const listed = roots.toSorted(
+        (a, b) => (rows_.listed[Number(a.slice(1))] ?? 0) - (rows_.listed[Number(b.slice(1))] ?? 0),
+      );
+      expect(await restoreNodes(mutations, listed)).toBe(true);
       expect(graph()).toEqual(live);
       expect(await mutations.undo()).toBe(true);
       expect(graph()).toEqual(before);
