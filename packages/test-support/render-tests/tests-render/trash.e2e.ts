@@ -173,6 +173,50 @@ it("what is in Trash is deleted for good only once a person has read what refers
   await expect(reference(page)).toHaveAttribute("title", "Deleted");
 });
 
+it("a value kb keeps of a row in Trash is read and followed, and nothing edits it", async ({
+  page,
+  store,
+}) => {
+  await store.invoke("node.delete", { id: BOOK });
+  const kept = () =>
+    store.invoke<{ node: { props?: Record<string, unknown> } }>("node.get", { id: BOOK });
+  const before = (await kept()).node.props;
+  const quiet = async () => {
+    await expect(page.locator('[data-editing="true"]')).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  };
+
+  await page.goto(`/node/${trash}`);
+  const cells = page
+    .getByRole("row")
+    .filter({ has: row(page, BOOK) })
+    .locator("[data-field-values]");
+  await expect(cells).toHaveCount(3);
+  // A date points nowhere here: a press on it edits any other one.
+  await cells.nth(1).locator("[data-value-slot]").click();
+  await quiet();
+  for (const cell of await cells.all()) {
+    await cell.locator("[data-value-slot]").focus();
+    for (const key of ["Enter", "7", "Backspace"]) await page.keyboard.press(key);
+    await quiet();
+  }
+  await expect(row(page, BOOK)).toBeVisible();
+  // A press on a reference follows it.
+  await cells.getByText("Fixture root").click();
+  await expect(page).toHaveURL(new RegExp(`/node/${ROOT}$`));
+
+  // On its own page the same, until Edit is pressed.
+  await page.goto(`/node/${BOOK}`);
+  const since = page.locator(`[data-field-values="${SYSTEM_IDS.trashAtField}"]`);
+  await since.locator("[data-value-slot]").click();
+  await quiet();
+  await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+  await since.locator("[data-value-slot]").click();
+  await expect(page.locator('[data-editing="true"]')).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  expect((await kept()).node.props).toEqual(before);
+});
+
 it("a row dragged onto Trash goes there, and one dragged out of it lands where it is dropped", async ({
   page,
   store,

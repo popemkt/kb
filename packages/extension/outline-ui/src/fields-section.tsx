@@ -138,6 +138,7 @@ export function FieldValueStack({
     fieldId,
     values,
     many,
+    readOnly,
     picks: spec.editor === "picker",
     instanceKey,
   });
@@ -149,7 +150,6 @@ export function FieldValueStack({
     field,
     values,
     many,
-    readOnly,
     closeNew,
   });
   const canAdd = !readOnly && many && values.length > 0 && picker === null;
@@ -302,7 +302,6 @@ function usePasteValues({
   field,
   values,
   many,
-  readOnly,
   closeNew,
 }: {
   nodeId: string;
@@ -312,11 +311,10 @@ function usePasteValues({
   field: FieldHandle;
   values: readonly PropValue[];
   many: boolean;
-  readOnly: boolean;
   closeNew: () => void;
 }) {
   return (e: React.ClipboardEvent) => {
-    if (readOnly || !many) return;
+    if (field.readOnly || !many) return;
     const text = e.clipboardData.getData("text/plain");
     const done = pasteValues(text, { nodeId, fieldId, context, spec, field });
     if (done === null) return;
@@ -385,6 +383,7 @@ function useFieldHandle({
   fieldId,
   values,
   many,
+  readOnly,
   picks,
   instanceKey,
 }: {
@@ -392,6 +391,8 @@ function useFieldHandle({
   fieldId: string;
   values: PropValue[];
   many: boolean;
+  /** It may not be written here (`useFieldWrite`). */
+  readOnly: boolean;
   /** Its values are picked, not typed: the next one is added in its picker. */
   picks: boolean;
   instanceKey: string | undefined;
@@ -429,6 +430,7 @@ function useFieldHandle({
     holder: nodeId,
     values,
     many,
+    readOnly,
     add: (value) => void browserHost().writes.updateProp(nodeId, fieldId, value),
     remove: (value) => void browserHost().writes.removeProp(nodeId, fieldId, value),
     create: (creation, name) => browserHost().writes.createRefTarget(creation, name),

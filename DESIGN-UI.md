@@ -1848,9 +1848,10 @@ with neither, the page's title. It opens the description where the command's
 node is drawn in the focused pane (`describe`): the row selected or edited
 on it there, else that pane's title; a selection left in another pane is
 not where the person is (`mayBeInHost`). On a node with none it opens an empty slot there, editing,
-which leaves nothing behind when it is left empty. A description no one
-may write without force (a system node's) is drawn as words, and the
-command is not offered there.
+which leaves nothing behind when it is left empty. A description that may
+not be written there (a system node's) is a read-only field's value
+([Field values](#field-values-one-slot-grammar)), and the command is not
+offered.
 
 ### Outline layout
 
@@ -2716,6 +2717,17 @@ opens with the caret at its end, a picked one opens its picker, and a checkbox
 is only focused, since its box alone flips it; flipped, the value keeps the
 keyboard. Blank space under a field's values is its last value's. A drag over
 the words that ends there selects them (`pressBlank`).
+
+**Where a field may not be written, its values are read and followed.** A
+managed field at rest, a locked one and one of a node kb owns
+(`useFieldWrite`, [Node-scoped commands](#node-scoped-commands-debug-fields-pin))
+draw their values in the same slots, and the field says so to each
+(`FieldHandle.readOnly`): a press lands on the value, a pointer segment and
+⌘Enter follow it, and the arrows, Tab and Escape go on from it, but nothing
+opens, flips or takes a value out, and an empty one asks for nothing. A key
+that would have written stays in the slot, so the row behind does not act on
+it. It holds on every surface, since they all draw the one slot: a table's
+cell, a card, a field row, a description.
 
 **Add value…** is the Add verb reached from the row's ⌘K menu, for a field
 whose row is off screen or collapsed. It lists the fields the row draws as
@@ -4617,7 +4629,9 @@ both are answered from the node ⌘K menu rather than from a device switch.
   a lock: the family's constraints judge the write when it commits, and a
   refusal is worded for the person like any other. Where only the values are
   drawn, in a table's cell, there is no place for the note: the
-  field stays at rest there, and the step is on the node's own page.
+  field stays at rest there, and the step is on the node's own page. At
+  rest its values are read and followed, and nothing edits them
+  ([Field values](#field-values-one-slot-grammar)).
   `useFieldWrite`
   (`@kb/ui-sdk`) is the one reading of the write rule on the page, and its
   `ManagedNote` is drawn by the outline's field editor and, under a
