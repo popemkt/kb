@@ -14,6 +14,7 @@ import {
   IndexedNodes,
   TRASH_FIELDS,
   trashRootOf,
+  walkUp,
   type Made,
   type NodeGraph,
   type PropEntry,
@@ -178,9 +179,10 @@ function placeKeys(graph: NodeGraph, other: NodeGraph): (id: string) => string {
 interface Edit {
   /** Its text, and the values it loses: what may name a node that goes. */
   readonly sheds: Record<string, unknown>;
-  /** The values it gains, and its place: what may name a node that comes back. */
+  /** The values it gains, which may name a node that comes back. */
   readonly gains: Record<string, unknown>;
-  readonly among: readonly string[] | undefined;
+  /** Its place, which may be under one; null for a node that stays where it is. */
+  readonly placement: Placement | null;
 }
 
 /**
@@ -194,8 +196,8 @@ interface Edit {
  *
  * In order: what stays lets go of what goes, so a delete finds nothing that
  * names it and a value is taken off while its field is there; the deletes;
- * what comes back; and last the values and places that need it, each place
- * counted over the siblings that are there by then.
+ * what comes back; and last the values and places that need it
+ * (`inPlacingOrder`).
  *
  * `press` is what they are for. An undo deletes what the gesture made, and
  * says so (`made`): that is no loss. A redo deletes what the gesture deleted,
@@ -258,9 +260,50 @@ export function restoreInvocations(
   }
   // One node.update for a node that had nothing to let go of first, which
   // removes before it adds, like every other replacement.
-  for (const [id, { sheds, gains, among }] of edits)
-    update(id, namesRemoved.has(id) ? gains : { ...sheds, ...gains }, among);
+  for (const [id, { sheds, gains, placement }] of inPlacingOrder(edits, fromGraph, toGraph)) {
+    const { place, among } = placement ?? UNMOVED;
+    update(id, { ...(namesRemoved.has(id) ? {} : sheds), ...gains, ...place }, among);
+  }
   return actions;
+}
+
+const positionIn = ({ placement }: Edit): number => placement?.place.position ?? 0;
+
+/**
+ * `edits` in the order they are made, each place counted over the siblings
+ * that are there by then: left to right. But a row that goes into Trash from
+ * under another that does goes before it, the deepest first. The commit
+ * writes where a row was as it goes in from outside, and one that is taken in
+ * with what it was under is inside already.
+ */
+function inPlacingOrder(
+  edits: ReadonlyMap<string, Edit>,
+  fromGraph: NodeGraph,
+  toGraph: NodeGraph,
+): [string, Edit][] {
+  const goesIn = (id: string): boolean =>
+    edits.has(id) && trashRootOf(toGraph, id) === id && trashRootOf(fromGraph, id) === undefined;
+  /** How many of the rows that go into Trash row `id`, one of them, is under. */
+  const under = new Map(
+    [...edits.keys()].filter(goesIn).map((id) => {
+      const above = [...walkUp(id, (at) => fromGraph.parentOf(at))];
+      return [id, above.filter(goesIn).length - 1];
+    }),
+  );
+  const depth = (id: string): number => under.get(id) ?? 0;
+  const ordered = [...edits].toSorted(
+    ([a, x], [b, y]) => depth(b) - depth(a) || positionIn(x) - positionIn(y),
+  );
+  const waiting = new Set(
+    ordered.flatMap(([id, { placement }]) => (placement === null ? [] : [id])),
+  );
+  return ordered.map(([id, edit]) => {
+    waiting.delete(id);
+    if (edit.placement === null || depth(id) === 0) return [id, edit];
+    const among = edit.placement.among.filter((other) => !waiting.has(other));
+    const place = { ...edit.placement.place, position: among.indexOf(id) };
+    return [id, { ...edit, placement: { place, among } }];
+  });
 }
 
 /** What each node that is in both states is given back, for those that differ. */
@@ -284,7 +327,7 @@ function editsBetween(
       const current = fromGraph.get(target.id);
       if (current === undefined) return [];
       const moved = placeInFrom(target.id) !== placeInTo(target.id) && !passed(current, target);
-      const { place, among } = moved ? placementIn(target.id) : UNMOVED;
+      const placement = moved ? placementIn(target.id) : null;
       const { unsetProps, setProps } = propEdits(
         current,
         target,
@@ -294,10 +337,10 @@ function editsBetween(
       const text =
         current.text === target.text ? {} : { text: target.text, expectedText: current.text };
       const sheds = { ...text, ...(unsetProps === undefined ? {} : { unsetProps }) };
-      const gains = { ...(setProps === undefined ? {} : { setProps }), ...place };
-      return Object.keys({ ...sheds, ...gains }).length === 0
+      const gains = setProps === undefined ? {} : { setProps };
+      return placement === null && Object.keys({ ...sheds, ...gains }).length === 0
         ? []
-        : [[target.id, { sheds, gains, among }]];
+        : [[target.id, { sheds, gains, placement }]];
     }),
   );
 }

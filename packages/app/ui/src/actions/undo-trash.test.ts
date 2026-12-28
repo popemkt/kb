@@ -9,6 +9,8 @@ import fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   extensionNodeId,
+  isSysPrefixed,
+  isUnder,
   present,
   SYSTEM_IDS,
   TRASH_FIELDS,
@@ -57,7 +59,9 @@ const graph = () => ({
     .getState()
     .wireNodes.map(({ order: _order, updatedAt: _updatedAt, ...node }) => node)
     .toSorted((a, b) => (a.id < b.id ? -1 : 1)),
-  top: ROWS.flatMap((id) => (parentOf(id) === undefined ? (nodeOf(id) ?? []) : []))
+  top: useGraphStore
+    .getState()
+    .wireNodes.filter(({ id }) => !isSysPrefixed(id) && parentOf(id) === undefined)
     .toSorted((a, b) => ((a.order ?? "") < (b.order ?? "") ? -1 : 1))
     .map((node) => node.id),
 });
@@ -313,4 +317,86 @@ it("takes back and makes again any run of gestures over Trash", async () => {
     { numRuns: 50 },
   );
   expect(trashed).toBeGreaterThan(30);
+}, 60_000);
+
+/**
+ * A forest of up to nine rows, written in any order: each under a row before
+ * it in the outline, or at the top, with the rows a person deletes, one after
+ * another.
+ */
+const forest = fc.integer({ min: 2, max: 9 }).chain((size) =>
+  fc.record({
+    above: fc.array(fc.nat(), { minLength: size, maxLength: size }),
+    written: fc.shuffledSubarray(
+      Array.from({ length: size }, (_, i) => i),
+      { minLength: size },
+    ),
+    deleted: fc.shuffledSubarray(
+      Array.from({ length: size }, (_, i) => i),
+      { minLength: 2 },
+    ),
+  }),
+);
+
+/** `forest`'s rows in the order they are written: row `i` is under row `above[i] % (i + 1) - 1`, or at the top. */
+function grown({ above, written }: { above: readonly number[]; written: readonly number[] }) {
+  const parents = above.map((n, i) => (n % (i + 1)) - 1);
+  return written.map((i) =>
+    row(
+      `r${i}`,
+      `x${i}`,
+      ...parents.flatMap((parent, child) => (parent === i ? [`r${child}`] : [])),
+    ),
+  );
+}
+
+/** The page over a store that keeps what is deleted and holds `forest`'s rows. */
+function openForest(rows_: Parameters<typeof grown>[0]) {
+  resetOutlineStore();
+  const nodes = [...trashNodes(true), ...grown(rows_)];
+  useGraphStore.getState().hydrateFromWire(nodes, 1, "fixtures");
+}
+
+it("takes back a restore of several, each in Trash again where it was and from where it was", async () => {
+  let nested = 0;
+  await fc.assert(
+    fc.asyncProperty(forest, async (rows_) => {
+      openForest(rows_);
+      const live = graph();
+      for (const i of rows_.deleted)
+        if (rootOf(`r${i}`) === undefined) await mutations.deleteNode(`r${i}`);
+      const before = graph();
+      const roots = present(nodeOf(trash), "Trash").children;
+      const from = roots.map((id) => trashProvenanceOf(nodeOf(id))?.from ?? "");
+      nested += from.filter((id) => roots.includes(id)).length;
+      await mutations.together((each) => Promise.all(roots.map((id) => each.restoreNode(id))));
+      expect(graph()).toEqual(live);
+      expect(await mutations.undo()).toBe(true);
+      expect(graph()).toEqual(before);
+      expect(await mutations.redo()).toBe(true);
+      expect(graph()).toEqual(live);
+    }),
+    { numRuns: 60 },
+  );
+  expect(nested).toBeGreaterThan(5);
+}, 60_000);
+
+it("takes back one move of several rows, whatever order they are written in", async () => {
+  await fc.assert(
+    fc.asyncProperty(forest, async (rows_) => {
+      openForest(rows_);
+      const live = graph();
+      const ids = rows_.deleted.map((i) => `r${i}`);
+      const outermost = ids.filter(
+        (id) => !ids.some((other) => other !== id && isUnder({ parentOf }, id, other)),
+      );
+      await toTrash(...outermost);
+      const after = besidesPlaces();
+      expect(await mutations.undo()).toBe(true);
+      expect(graph()).toEqual(live);
+      expect(await mutations.redo()).toBe(true);
+      expect(besidesPlaces()).toEqual(after);
+    }),
+    { numRuns: 60 },
+  );
 }, 60_000);

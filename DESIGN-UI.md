@@ -1418,7 +1418,10 @@ of a node kb ships brings it back and leaves its seed choice (DESIGN.md →
 Extension families). Undoing a move into Trash is a move back to the place the
 row had, and a redo one into Trash again: where the row was is left out of both,
 since the commit clears it as the row leaves and says it anew as it goes in
-(DESIGN.md → Removal).
+(DESIGN.md → Removal). So of rows that go in at once, one that was under
+another goes before it (`inPlacingOrder`): taken in with it, the row would
+have come from inside. Every other row is placed left to right, whatever
+order the store holds them in.
 What the step made goes for good, also where deletes go to Trash: an undo
 deletes each row saying what it was made with (`made`, DESIGN.md → Removal),
 what is under it first, and what names it before it. One that someone has

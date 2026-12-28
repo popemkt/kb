@@ -1,0 +1,4 @@
+{
+  "reason": "A step of the history puts rows in Trash the deepest first, so it walks up from each to the others that go in with it, by the walk every such reading in the model takes (walkUp), which @kb/model now exports.",
+  "raise": { "surface": { "@kb/model": 1 }, "cli-closure": { "bytes": 16 } }
+}
