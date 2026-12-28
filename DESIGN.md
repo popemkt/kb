@@ -1975,6 +1975,12 @@ and whatever names it still finds it.
   with the comments that went there with it, and its own backlinks are
   answered. A tag there still types its nodes and a field there still reads
   its values, so a node that is not in Trash loses nothing by what is.
+- **Nothing there acts by itself.** What kb reads and acts on without being
+  asked is out of force while it is in Trash, and in force again once it is
+  restored: a [script](#scripts) a node names, a shortcut, a routine and its
+  copy in Google Calendar, a paired capture device, the child tag a tag gives
+  and the value a field fills. Each is left out where it is read, so all that
+  runs it agrees (`trash-acts.test.ts` holds them to it).
 
 #### Said to be in Trash
 

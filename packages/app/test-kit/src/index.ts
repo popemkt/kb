@@ -59,3 +59,4 @@ export { EXAMPLE_PAGE_MODULE, examplePageHalf, examplePageModule } from "./examp
 
 export { reactionContract } from "./reaction-contract.ts";
 export { trashContract } from "./trash-contract.ts";
+export { trashSetting } from "./trash-world.ts";

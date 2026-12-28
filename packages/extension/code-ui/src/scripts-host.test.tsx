@@ -175,4 +175,45 @@ describe("the scripts host", () => {
     });
     expect(container.innerHTML).toBe("");
   });
+
+  test("a view whose one script is in Trash shows nothing, and runs nothing", async () => {
+    const runs: SandboxRun[] = [];
+    const host = testBrowserHost({
+      sandbox: {
+        hostFrame: (_frame, run): HostedFrame => {
+          runs.push(run);
+          return { event: () => {}, anchor: () => {}, dispose: () => {} };
+        },
+        invokeAsScript: () => Promise.reject(new Error("no calls")),
+        isTrusted: () => Promise.resolve(true),
+        setTrusted: () => Promise.reject(new Error("no trust")),
+      },
+    });
+    const board = node("c", "Board", { [CODE_IDS.scriptsField]: [{ t: "ref", v: "s" }] });
+    const shown = () =>
+      act(async () => {
+        root.render(
+          createElement(ScriptsHost, {
+            subjects: ["c"],
+            view: View,
+            events: createViewEvents(),
+            layout: createViewLayout(),
+          }),
+        );
+        await new Promise((done) => setTimeout(done, 20));
+      });
+    host.setNodes([
+      board,
+      { ...script("s", TRUSTED), parentId: SYSTEM_IDS.trash },
+      { ...node(SYSTEM_IDS.trash, "Trash", {}), children: ["s"] },
+    ]);
+    act(() => syncUiPlugins([testHostPlugin(host)]));
+    await shown();
+    expect([container.innerHTML, runs]).toEqual(["", []]);
+
+    // Restored, it runs again.
+    act(() => host.setNodes([board, script("s", TRUSTED)]));
+    await shown();
+    expect(runs).toHaveLength(1);
+  });
 });

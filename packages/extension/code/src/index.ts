@@ -8,4 +8,4 @@
 export { CODE_IDS } from "./ids.ts";
 export { CodeParams, CodeView, DEFAULT_GRANT, STARTER_CODE, grantSentence } from "./view.ts";
 export { codeExtension, codePlugin } from "./extension.ts";
-export { scriptIdsOf, scriptOf, type ScriptSource } from "./script.ts";
+export { scriptOf, scriptsNamedBy, type NamedScript, type ScriptSource } from "./script.ts";

@@ -11,14 +11,15 @@ import {
   type ActionDefinition,
 } from "@kb/contracts";
 import {
-  IndexedNodes,
   currentIso,
   domainError,
   freshId,
+  IndexedNodes,
   planNodeAdd,
   present,
   strValueOf,
   syncDomain,
+  trashRootOf,
   type KbNode,
   type StoredGraph,
 } from "@kb/model";
@@ -36,8 +37,14 @@ export function captureDeviceDigest(root: string, secret: string) {
   return digestText(`${root}\0${secret}`);
 }
 
+/** The devices that may capture, and those asked in by a code: none while their list is in Trash. */
+const devicesIn = (stored: StoredGraph): KbNode[] =>
+  trashRootOf(stored, CAPTURE_IDS.devices) === undefined
+    ? recordsIn(stored, CAPTURE_IDS.devices)
+    : [];
+
 export function captureCredential(stored: StoredGraph, digest: string) {
-  return recordsIn(stored, CAPTURE_IDS.devices).find(
+  return devicesIn(stored).find(
     (record) =>
       strValueOf(record, CAPTURE_IDS.expiry) === null &&
       strValueOf(record, CAPTURE_IDS.digest) === digest,
@@ -109,10 +116,7 @@ export const capturePairCodeEffect = Effect.fn("capture.pairCode")(function* () 
         at,
       ),
     );
-    return {
-      upserts: written.map((nodeId) => present(graph.get(nodeId), "a written capture device node")),
-      deletes: [],
-    };
+    return { upserts: graph.upserts(written), deletes: [] };
   });
   yield* persistPlannedEffect(ctx, plan);
   return { code, expiresAt, deviceId: id };
@@ -128,9 +132,7 @@ export const capturePairEffect = Effect.fn("capture.pair")(function* (
   const store = yield* captureStore(ctx.root);
 
   const plan = Effect.fn("capture.pair.plan")(function* (stored: StoredGraph) {
-    const record = recordsIn(stored, CAPTURE_IDS.devices).find(
-      (node) => strValueOf(node, CAPTURE_IDS.digest) === code,
-    );
+    const record = devicesIn(stored).find((node) => strValueOf(node, CAPTURE_IDS.digest) === code);
     const expiresAt = strValueOf(record, CAPTURE_IDS.expiry);
     const at = yield* currentIso;
     if (record === undefined || expiresAt === null || expiresAt <= at) {
@@ -161,7 +163,7 @@ export const captureRevokeEffect = Effect.fn("capture.revoke")(function* ({
   yield* requireHostCli();
   const ctx = yield* KbCtx;
   const plan = Effect.fn("capture.revoke.plan")(function* (stored: StoredGraph) {
-    const record = recordsIn(stored, CAPTURE_IDS.devices).find(({ id }) => id === deviceId);
+    const record = devicesIn(stored).find(({ id }) => id === deviceId);
     if (record === undefined)
       return yield* domainError("not_found", "capture device not found", { deviceId });
     const props = { ...record.props };

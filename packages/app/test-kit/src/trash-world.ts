@@ -77,6 +77,16 @@ type TrashSetting = "on" | "off" | "unset";
 /** The call a person makes, who can change what Trash keeps. */
 export const PERSON = { actor: "human", approved: true } as const;
 
+/** The person's call that says whether their store's deletes go to Trash. */
+export const trashSetting = (on: boolean): ActionInvocation => ({
+  id: "node.update",
+  input: {
+    id: extensionNodeId("core"),
+    setProps: [{ field: SYSTEM_IDS.trashEnabledField, value: { t: "bool", v: on } }],
+  },
+  ...PERSON,
+});
+
 /** A session over a fresh store of the backend, and what the properties ask of it. */
 const openedTrash = Effect.fn("trashContract.opened")(function* (
   makeStore: StoreFactory,
@@ -129,15 +139,7 @@ const openedTrash = Effect.fn("trashContract.opened")(function* (
     return { upserts: [...upserts.values()], deletes: [] };
   };
   /** Say whether deletes go to Trash, as the person whose store it is. */
-  const setTrash = (on: boolean) =>
-    call({
-      id: "node.update",
-      input: {
-        id: extensionNodeId("core"),
-        setProps: [{ field: SYSTEM_IDS.trashEnabledField, value: { t: "bool", v: on } }],
-      },
-      ...PERSON,
-    }).pipe(Effect.map(succeeded));
+  const setTrash = (on: boolean) => call(trashSetting(on)).pipe(Effect.map(succeeded));
   if (setting !== "unset") yield* setTrash(setting === "on");
   return { ctx, nodeOf, parentOf, stored, call, write, plant, movedTx, setTrash };
 });
