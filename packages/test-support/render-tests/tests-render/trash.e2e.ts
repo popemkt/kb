@@ -217,6 +217,32 @@ it("a value kb keeps of a row in Trash is read and followed, and nothing edits i
   expect((await kept()).node.props).toEqual(before);
 });
 
+it("Tab goes on from a row in Trash to what can be done with it, and no key moves it", async ({
+  page,
+  store,
+}) => {
+  await store.invoke("node.delete", { id: BEFORE });
+  await store.invoke("node.delete", { id: BOOK });
+  await page.goto(`/node/${trash}`);
+  const actions = page.getByRole("row").filter({ has: row(page, BOOK) });
+  const held = await store.childrenOf(trash);
+  const under = await store.childrenOf(BOOK);
+
+  await select(page, BOOK);
+  await page.keyboard.press("Tab");
+  await expect(actions.getByRole("button", { name: "Restore" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(actions.getByRole("button", { name: "Delete for good" })).toBeFocused();
+
+  await row(page, BOOK).locator(".node-content").click();
+  await expect(row(page, BOOK).locator('[contenteditable="true"]')).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(actions.getByRole("button", { name: "Restore" })).toBeFocused();
+  expect(await store.childrenOf(trash)).toEqual(held);
+  expect(await store.childrenOf(BOOK)).toEqual(under);
+});
+
 it("a row dragged onto Trash goes there, and one dragged out of it lands where it is dropped", async ({
   page,
   store,

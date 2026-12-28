@@ -13,11 +13,13 @@
 import { bringIntoView } from "./drawn-at";
 import { createNodeBefore, createTransientNode, toggleRowChecks } from "./editing-writes";
 import {
+  arrangesRow,
   asOneWrite,
   browserHost,
   childInstanceKey,
   deleteNodes,
   nodeOfInstance,
+  outdentsRow,
   rowTextReadOnlyReason,
   runKeyCall,
   shownNode,
@@ -150,10 +152,16 @@ function eachInstance(instanceKey: string): readonly string[] {
 /**
  * Move the rows the selection acts on as one block (`write`), then select
  * the range again at their new rows, its anchor and head where they were.
+ * One of them that keeps its place (`allows`) keeps them all.
  */
-function arrange(write: (ids: readonly string[]) => Promise<void>, nodeId: string): void {
+function arrange(
+  write: (ids: readonly string[]) => Promise<void>,
+  nodeId: string,
+  allows: typeof arrangesRow = arrangesRow,
+): void {
   const { ids, range } = topRows(nodeId);
   const nodes = outlineNodes();
+  if (!ids.every((id) => allows(nodes, id))) return;
   const schema = browserHost().schema();
   const nodeOf = (id: string) => schema.get(id);
   if (
@@ -242,7 +250,8 @@ const SELECTION_STEPS: SelectionSteps = {
   selectParent,
   selectFirstChild,
   indent: ({ nodeId }) => arrange((ids) => browserHost().writes.indentNodes(ids), nodeId),
-  outdent: ({ nodeId }) => arrange((ids) => browserHost().writes.outdentNodes(ids), nodeId),
+  outdent: ({ nodeId }) =>
+    arrange((ids) => browserHost().writes.outdentNodes(ids), nodeId, outdentsRow),
   moveUp: ({ nodeId }) => arrange((ids) => browserHost().writes.moveNodesUp(ids), nodeId),
   moveDown: ({ nodeId }) => arrange((ids) => browserHost().writes.moveNodesDown(ids), nodeId),
   moveToGroup,

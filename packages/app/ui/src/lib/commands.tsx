@@ -73,6 +73,7 @@ import {
 } from "@kb/model";
 import {
   refNameIn,
+  arrangesRow,
   browserHost,
   type Command,
   type CommandContext,
@@ -104,6 +105,7 @@ import {
   ViewPoint,
   uiKernelReader,
   hasText,
+  outdentsRow,
   type ThemePref,
   toast,
   WORKSPACE_ROOT_ID,
@@ -636,14 +638,18 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     id: "indent",
     menu: nodeMenu("arrange", 10),
     chrome: () => ({ label: "Indent", icon: <ArrowRightIcon size={14} /> }),
-    when: (ctx) => allowsForTargets(ctx, ctx.target.nodeIds, "move"),
+    when: (ctx) =>
+      ctx.target.nodeIds.every((id) => arrangesRow(ctx.outline.nodes, id)) &&
+      allowsForTargets(ctx, ctx.target.nodeIds, "move"),
     run: (ctx) => nodeAction(ctx, (nodeId, writes) => writes.indentNodes([nodeId])),
   },
   {
     id: "outdent",
     menu: nodeMenu("arrange", 20),
     chrome: () => ({ label: "Outdent", icon: <ArrowBendUpLeftIcon size={14} /> }),
-    when: (ctx) => allowsForTargets(ctx, ctx.target.nodeIds, "move"),
+    when: (ctx) =>
+      ctx.target.nodeIds.every((id) => outdentsRow(ctx.outline.nodes, id)) &&
+      allowsForTargets(ctx, ctx.target.nodeIds, "move"),
     run: (ctx) => nodeAction(ctx, (nodeId, writes) => writes.outdentNodes([nodeId])),
   },
   {

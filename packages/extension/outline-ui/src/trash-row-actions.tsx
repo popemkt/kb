@@ -9,6 +9,7 @@ import {
   IconButton,
   restoreNodes,
   RowActions,
+  useIsActive,
   useIsSelected,
 } from "@kb/ui-sdk";
 
@@ -19,8 +20,10 @@ export function TrashRowActions({
   readonly nodeId: string;
   readonly instanceKey: string;
 }) {
-  // Of a list of rows that each have two, Tab goes through the selected one's.
-  const tabIndex = useIsSelected(nodeId, instanceKey) ? 0 : -1;
+  // Of a list of rows that each have two, Tab goes through those of the one the keyboard is on.
+  const isSelected = useIsSelected(nodeId, instanceKey);
+  const isActive = useIsActive(nodeId, instanceKey);
+  const tabIndex = isSelected || isActive ? 0 : -1;
   // It is of this row, whatever was selected, and once the row is gone the
   // selection and the keyboard go on from it to the row beside it.
   const select = () => browserHost().selectNode(nodeId, instanceKey);

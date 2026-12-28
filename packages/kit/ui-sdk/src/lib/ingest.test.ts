@@ -50,6 +50,9 @@ function claimed(handlers: readonly IngestHandler[], ingested: Ingested) {
   return "attach" in outcome ? outcome.attach : outcome.text;
 }
 
+/** A place no row can be made. */
+const noRows = (outcome: object) => !("tree" in outcome);
+
 describe("who claims a paste or a drop", () => {
   const told: string[] = [];
   beforeEach(() => {
@@ -72,6 +75,12 @@ describe("who claims a paste or a drop", () => {
     const declining = handler("declining", { gestures: ["paste"], types: ["text/plain"] }, 9, true);
     expect(claimOf([declining], pasted("a"), site)).toBeNull();
     expect(claimOf([ATTACH_FILE], { ...dropped, files: [] }, site)).toBeNull();
+  });
+
+  it("is the next one's when what a handler makes does not fit where it goes", () => {
+    const claim = claimOf([lines, PASTE_TEXT], pasted("a\nb"), site, noRows);
+    expect(claim?.outcome).toEqual({ text: "a\nb" });
+    expect(claimOf([lines], pasted("a\nb"), site, noRows)).toBeNull();
   });
 
   it("skips one that throws, and tells the person", () => {

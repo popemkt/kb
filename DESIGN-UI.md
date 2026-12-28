@@ -2424,9 +2424,18 @@ cannot be taken back.
   are selected, walked, edited and opened as every table's are. Each ends in
   Restore and Delete for good ([row actions](#a-quiet-action-shows-and-presses-together),
   `TrashRowActions`): shown while the row is pointed at or has the focus, a finger's
-  tap on it included, and Tab stops only at the selected row's. Once a row is gone the selection is on
-  the one beside it. Trash offers no add row, in any view (`takesNewRows`):
-  what is in it was put there.
+  tap on it included, and Tab stops only at those of the row the keyboard is on. Once a row is gone the selection is on
+  the one beside it.
+- **What is in Trash keeps its place there.** A delete put it there and wrote
+  down where it was, so no gesture makes a row in Trash or arranges one
+  (`takesNewRows`, `@kb/ui-sdk`'s `lib/takes-rows.ts`, the one reading): it
+  offers no add row, in any view, and no Indent or Outdent; Enter, `o`, a
+  merge and a move past a sibling do nothing on a row there; a list pasted
+  into one is its text. Tab and Shift+Tab are the page's on such a row, so
+  Tab goes on from it to its Restore. What is under one of them is arranged
+  there as anywhere, but never moved out a level into Trash, and a drag drops
+  nothing among what is in Trash or under it but what is there already
+  (`mayDropUnder`): the sidebar's row is the way in.
 - **Its row in the sidebar** stands after the page's other places and before
   what is pinned, while deletes go to Trash, or while something is in it where
   they are final. Rows dragged onto it go there, first in it, as a delete puts

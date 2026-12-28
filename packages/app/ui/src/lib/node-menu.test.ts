@@ -316,6 +316,19 @@ describe("Delete, and Restore, over Trash", () => {
     // It comes out with the node it is under.
     expect(removing("n.plain")).toEqual(["Delete for good"]);
   });
+
+  it("leave a row in Trash where a delete put it: no Indent and no Outdent", async () => {
+    const nodes = graph();
+    const arranging = (id: string) =>
+      ["indent", "outdent"].flatMap((command) => offered(id, command).map(({ label }) => label));
+    useGraphStore.getState().hydrateFromWire(withTrash(nodes, true), 1, "fixtures");
+    await mutations.moveNodes(["n.plain"], { parent: "n.board" });
+    expect(arranging("n.plain")).toEqual(["Indent", "Outdent"]);
+    await mutations.deleteNode("n.board");
+    expect(arranging("n.board")).toEqual([]);
+    // Moved out a level, it would be in Trash by itself.
+    expect(arranging("n.plain")).toEqual(["Indent"]);
+  });
 });
 
 const duplicateProvider = (name: string, run: () => void, isOffered: boolean) =>

@@ -434,7 +434,7 @@ export {
   trashedOf,
 } from "./lib/schema";
 export { viewHostsIn } from "./lib/view-hosts";
-export { takesNewRows } from "./lib/takes-rows";
+export { arrangesRow, mayDropUnder, outdentsRow, takesNewRows } from "./lib/takes-rows";
 export {
   DEBUG_FIELDS_STORAGE_KEY,
   EXPANDED_STORAGE_KEY,
