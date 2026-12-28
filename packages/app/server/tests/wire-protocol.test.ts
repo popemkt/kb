@@ -190,13 +190,12 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // (`inTrash`), which an earlier page ignores, as it does which of the nodes that
 // `graph.query` and `graph.search` answer are there (`trashed`). A search that
 // asks for those in Trash too is no page's: no new protocol.
-// `view.propose`, `location.register`, `location.open`, `capture.pairCode` and
-// the gallery's and the canvas camera's actions answer what came out of Trash
-// for the place they file in (`restored`), which an earlier page ignores: no
-// new protocol.
+// `view.propose`, `location.register`, `location.open` and the gallery's and the
+// canvas camera's actions answer what came out of Trash for the place they file
+// in (`restored`), which an earlier page ignores: no new protocol.
 const RECORDED = {
   protocol: 17,
-  fingerprint: "8e3f001ea28dbc422d559f095129f473df2ad90450ab5245a322f12d65aac204",
+  fingerprint: "95153e6aab4a2d690a73e3eef2be5fc182f0631094d0277f638aa97a311eb196",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

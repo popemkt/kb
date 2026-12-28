@@ -1066,8 +1066,10 @@ the whole UI suite, since `tokens.test.ts` reads every package.
 - Done: nothing in Trash acts by itself: a script a node names, the child tag a
   tag gives, a field that fills itself and a paired device rest there with it.
 - Done: every list kb files into by itself comes out of Trash for what is filed
-  there, and says so: Pinned, Views, the gallery's `save into`, Locations and the
-  capture devices, as a day does. One contract holds them all.
+  there, and says so: Pinned, Views, the gallery's `save into` and Locations, as a
+  day does. One contract holds them all. The capture devices do not: bringing them
+  out would let every device in the list back in, so no code is issued until a
+  person restores it.
 
 *Useful alone:* a store whose Trash is on can be used with every family. In one
 that does not say, a delete is still final.

@@ -6,11 +6,8 @@ import {
   CAPTURE_PAIR_CODE,
   CAPTURE_REVOKE,
   CapturePairReceiptSchema,
-  chosenPlace,
   CurrentCall,
   KbCtx,
-  RestoredSchema,
-  sayingRestored,
   type ActionDefinition,
 } from "@kb/contracts";
 import {
@@ -28,6 +25,7 @@ import {
 } from "@kb/model";
 import { CAPTURE_IDS, digestText, recordsIn } from "./capture-model.ts";
 import { persistPlannedEffect } from "./session.ts";
+import { nameIn } from "./trash.ts";
 
 // GAP [[01M7QT8Z33KEHWZ5KNQXRWGYZ4]] Pairing follows the canonical host root.
 export const captureStore = Effect.fn("capture.store")(function* (root: string) {
@@ -57,15 +55,11 @@ export function captureCredential(stored: StoredGraph, digest: string) {
 export const capturePairCodeDef = {
   id: CAPTURE_PAIR_CODE,
   title: "Issue a capture pairing code",
-  description: "On the host CLI, issue a one-use capture pairing code valid for ten minutes.",
+  description:
+    "On the host CLI, issue a one-use capture pairing code valid for ten minutes. Refused while the capture devices are in Trash.",
   mode: { kind: "write" },
   inputSchema: z.object({}),
-  outputSchema: z.object({
-    code: z.string(),
-    expiresAt: z.string(),
-    deviceId: z.string(),
-    restored: RestoredSchema,
-  }),
+  outputSchema: z.object({ code: z.string(), expiresAt: z.string(), deviceId: z.string() }),
 } satisfies ActionDefinition;
 
 export const capturePairDef = {
@@ -108,8 +102,15 @@ export const capturePairCodeEffect = Effect.fn("capture.pairCode")(function* () 
   const at = yield* currentIso;
   const id = yield* freshId;
   const plan = Effect.fn("capture.pairCode.plan")(function* (stored: StoredGraph) {
-    const place = yield* chosenPlace({ parent: CAPTURE_IDS.devices, upserts: [] }, stored);
-    const nodes = IndexedNodes.over(stored, place.upserts);
+    // Bringing the list out would let each device in it capture again: a person's to do, by name.
+    const root = trashRootOf(stored, CAPTURE_IDS.devices);
+    if (root !== undefined)
+      return yield* domainError(
+        "conflict",
+        `${nameIn(stored, CAPTURE_IDS.devices)} is in Trash, so no device may capture. Restore it first: each device paired before may then capture again.`,
+        { id: CAPTURE_IDS.devices, root },
+      );
+    const nodes = IndexedNodes.over(stored);
     const { written } = yield* syncDomain(() =>
       planNodeAdd(
         nodes,
@@ -125,11 +126,10 @@ export const capturePairCodeEffect = Effect.fn("capture.pairCode")(function* () 
         at,
       ),
     );
-    return { upserts: nodes.upserts(written), deletes: [], restored: place.restored };
+    return { upserts: nodes.upserts(written), deletes: [] };
   });
-  // Kb's own write of its own list, whose way out of Trash a person needs force for.
-  const write = yield* persistPlannedEffect(ctx, plan, { systemWrites: "forced" });
-  return { code, expiresAt, deviceId: id, ...sayingRestored(write ?? { restored: [] }) };
+  yield* persistPlannedEffect(ctx, plan);
+  return { code, expiresAt, deviceId: id };
 });
 
 export const capturePairEffect = Effect.fn("capture.pair")(function* (

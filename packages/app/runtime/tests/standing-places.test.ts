@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Schema } from "effect";
 import { CANVAS_IDS, CanvasView } from "@kb/canvas";
-import { CAPTURE_CONTRACT, CAPTURE_PAIR_CODE, CAPTURE_SUBMIT, type KbContext } from "@kb/contracts";
+import { CAPTURE_CONTRACT, CAPTURE_SUBMIT, type KbContext } from "@kb/contracts";
 import { extensionNodeId, hostViewIds, present, type NodeId } from "@kb/model";
 import { reloadEffect } from "@kb/operations";
 import { pointHomeAt, trashSetting } from "@kb/test-kit";
@@ -147,16 +147,6 @@ const STANDING: readonly Standing[] = [
   {
     action: "ext.locations.register",
     file: byId("ext.locations.register", async ({ otherRoot }) => ({ path: await otherRoot() })),
-  },
-  {
-    action: CAPTURE_PAIR_CODE,
-    file: async ({ ask }) => {
-      const output = await ask(CAPTURE_PAIR_CODE, {});
-      const { deviceId } = Schema.decodeUnknownSync(Schema.Struct({ deviceId: Schema.String }))(
-        output,
-      );
-      return { output, node: deviceId };
-    },
   },
 ];
 

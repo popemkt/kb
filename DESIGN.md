@@ -1915,9 +1915,8 @@ and the command says so.
 kb files some things without being told where: an add that names no parent, an
 outline or a [capture](#raw-capture) goes where the capture target says, a pin
 into the Pinned list, a view node into the Views list, a picture the gallery
-keeps into its `save into`, a root that is opened into the Locations list, a
-pairing code into the capture devices. Any of these places may be in Trash:
-today's node, or the week it is under.
+keeps into its `save into`, a root that is opened into the Locations list. Any
+of these places may be in Trash: today's node, or the week it is under.
 
 - **It is brought out in the write that files something there**, by one step
   (`chosenPlace` in `@kb/contracts`; `placeOf` in `@kb/operations` asks it for
@@ -1933,6 +1932,9 @@ today's node, or the week it is under.
 - **Until then the list is out of sight whole**: what reads a standing list
   reads none in Trash, so the sidebar shows no pins and `location.list` no
   roots, and there is nothing in it to unpin or to forget.
+- **The capture devices stay there.** Out of Trash, every device in their list
+  may capture again, so `capture.pairCode` brings nothing out: it is refused
+  until a person restores the list.
 - **On the page** a pin and a view bring their list out in their own write, so
   their undo puts it back there (`placeBack`). A family's page asks for its
   place right before it files there (`PageWrites.readyPlace`), a write that is

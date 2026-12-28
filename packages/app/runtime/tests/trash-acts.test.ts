@@ -182,4 +182,20 @@ describe("what is in Trash does nothing by itself", () => {
       await world.ask("node.restore", { id: goes, force: true });
       expect(await acts()).toBe(true);
     });
+
+  test("a pairing code is refused while the devices are in Trash, and lets none of them back in", async () => {
+    const { ctx, ask } = world;
+    const paired = present(
+      ACTS.find(({ name }) => name === "a paired capture device"),
+      "it is one",
+    );
+    const { goes, acts } = await paired.make(world);
+    await ask("node.delete", { id: goes, force: true });
+    const refused = await invoke(ctx, { id: CAPTURE_PAIR_CODE, input: {}, actor: "cli" });
+    expect(refused).toMatchObject({ status: "failed", code: "conflict" });
+    expect(ctx.index.trashed.has(goes)).toBe(true);
+    expect(await acts()).toBe(false);
+    await ask("node.restore", { id: goes, force: true });
+    await ask(CAPTURE_PAIR_CODE, {});
+  });
 });
