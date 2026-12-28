@@ -1714,6 +1714,13 @@ write until the list is mended. Deleting the missing node mends it: the
 answer is `absent`, and the list lets go of the id. When several nodes are
 missing, one batch that deletes them all does it.
 
+**A pin goes for good with its node.** A row of the Pinned list is a way to
+the node it shows (`pinsOf`, `@kb/model`'s `pins.ts`), so a delete that is
+final, `node.purge`'s or one where nothing is kept, takes the node's pins too
+(`goingWith`). It answers for the node and what was under it, and does not
+count them. While the node is in Trash its pins stay in the list, to show again
+when it is back, and so does a pin someone wrote in or filed something under.
+
 One planner says what a removal writes (`planRemoval`, `@kb/model`'s
 `removal.ts`), for the action, for a call of it in a batch, for a location a
 person forgets ([Locations](#locations)), and for the node a `node.merge` takes
@@ -1801,8 +1808,10 @@ values.
   for another question, what links here: they count a weak value and leave out
   who uses a field. An id asked about need not be a node's, so
   what still names a deleted node is found too. Who refers to a node or to one
-  under it is that question asked of the whole subtree (`referrersInto`), which
-  is what `trash.list` answers and the page shows. `NodeIndex.refersTo(node)` is the
+  under it is that question asked of all that would go with it
+  (`referrersInto`), its pins among them, so what is answered is who would miss
+  it. That is what `trash.list` answers and the page shows. A row that only
+  shows the node, with no words of its own, is known there by what it is under. `NodeIndex.refersTo(node)` is the
   same relation from the other end, asked of a node a plan has written and nobody
   has stored. The index keeps nothing for it, so no write pays for it and no
   first question waits for a map of the whole store. It looks at every node

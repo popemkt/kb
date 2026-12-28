@@ -4663,9 +4663,11 @@ both are answered from the node ⌘K menu rather than from a device switch.
     dragging, because `pinned` is an ordinary node you can open and rearrange.
   - **One node kind, reused.** A pin _is_ a contextual reference: the row the
     outline already renders, backlinks already count, and ⌘K already mints.
-  - **A pin outlives its node.** The list keeps the reference, so the section
-    keeps its row
-    ([References to what is deleted](#references-to-what-is-deleted)).
+  - **A pin goes with its node.** It is there while the node is, and is left
+    out while that is in Trash. Once the node is deleted for good, the pin goes
+    too, but one a person wrote in or filed something under stays a row
+    ([Removal](DESIGN.md#removal),
+    [References to what is deleted](#references-to-what-is-deleted)).
   - **Nothing is written to the pinned node.** That is why the toggle no
     longer refuses `sys.*` targets — tagging edited the node's kind slot, so
     pinning `sys.queries` was a write to it; pointing at a node is not.

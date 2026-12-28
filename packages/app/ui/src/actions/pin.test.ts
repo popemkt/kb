@@ -95,6 +95,15 @@ describe("pin toggle", () => {
     expect(listPinnedNavItems(nodes()).map((i) => i.id)).toEqual(["n.root-a", "n.root-b"]);
   });
 
+  it("goes with its node where a delete is final, and undo brings both back", async () => {
+    await mutations.togglePins(["n.root-a", "n.root-b"]);
+    await mutations.deleteNode("n.root-a");
+    expect(nodes().get(SYSTEM_IDS.pinnedRoot)?.children).toHaveLength(1);
+    expect(listPinnedNavItems(nodes()).map((i) => i.id)).toEqual(["n.root-b"]);
+    await mutations.undo();
+    expect(listPinnedNavItems(nodes()).map((i) => i.id)).toEqual(["n.root-a", "n.root-b"]);
+  });
+
   it("makes the list again when the person deleted it, in the pin's own write", async () => {
     hydrate();
     expect(await mutations.togglePins(["n.root-a", "n.root-b"])).toBe(true);

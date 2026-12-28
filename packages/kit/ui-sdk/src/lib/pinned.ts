@@ -56,8 +56,9 @@ interface PinnedNavItem extends SidebarNavItem {
 /**
  * Targets of the Pinned list, in list order, as the Pinned section lists
  * them, but for those in Trash: the pin stays in the list, and shows again
- * when its node is restored. One deleted for good has its row still, since
- * nothing else says that a pin is left to take out.
+ * when its node is restored. A pin goes with a node that is deleted for good;
+ * one that is left all the same (a row someone wrote in, or a hand edit) has
+ * its row still, since nothing else says that a pin is there to take out.
  */
 export function listPinnedNavItems(nodes: NodeMap): PinnedNavItem[] {
   const nodeOf = (id: string) => nodes.get(id);

@@ -10,6 +10,7 @@ import { isSysPrefixed, SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts"
 import type { NodeGraph } from "./node-graph.ts";
 import { isEmptyRow, type Made } from "./node-like.ts";
 import { planNodeMove } from "./node-write.ts";
+import { pinsOf } from "./pins.ts";
 import { isTrashOn, splitProvenance, trashRootOf } from "./trash.ts";
 
 /** What a removal writes, by id, and what became of the node: `absent` when there was none. */
@@ -58,21 +59,57 @@ export function planRemoval(nodes: NodeGraph, id: NodeId, keeps: Keeps, at: stri
   return { outcome: "trashed", written, deletes: [] };
 }
 
-/** Delete `ids` for good, each with everything under it. */
+/** Delete `ids` for good, each with everything under it, and the pins of what goes. */
 export function planPurge(
   nodes: NodeGraph,
   ids: readonly NodeId[],
   at: string,
 ): Omit<Removal, "outcome"> {
-  const going = subtreesOf(nodes, ids);
-  return { written: letGo(nodes, ids, going, at), deletes: [...going] };
+  const under = subtreesOf(nodes, ids);
+  const pins = barePins(nodes, under);
+  const going = new Set([...under, ...pins]);
+  return { written: letGo(nodes, [...ids, ...pins], going, at), deletes: [...going] };
+}
+
+/**
+ * The rows that pin one of `ids` and hold nothing of their own. A pin is a
+ * way to its node (`pins.ts`), so without it there is nothing to keep; one a
+ * person wrote in or filed something under is a row as any other.
+ */
+function barePins(
+  nodes: { get(id: NodeId): KbNode | undefined },
+  ids: ReadonlySet<NodeId>,
+): NodeId[] {
+  return pinsOf(nodes, ids).filter((id) => {
+    const pin = nodes.get(id);
+    return pin !== undefined && pin.children.length === 0 && holdsNothing(pin);
+  });
+}
+
+/**
+ * Everything that goes when `ids` are deleted for good: each with what is
+ * under it, and their pins ({@link planPurge}). So who would miss them is
+ * asked of all of it, and a pin, which goes with its node, is not among those.
+ */
+export function goingWith(
+  nodes: { get(id: NodeId): KbNode | undefined },
+  ids: Iterable<NodeId>,
+): ReadonlySet<NodeId> {
+  const under = subtreesOf(nodes, ids);
+  return new Set([...under, ...barePins(nodes, under)]);
+}
+
+/** Whether nothing is written on `node` but which node it shows, as a reference row does, and where core says it was. */
+function holdsNothing(node: KbNode, made?: Made): boolean {
+  const { [SYSTEM_IDS.refTargetField]: _shown, ...props } = splitProvenance(node.props).held;
+  return isEmptyRow({ ...node, props, children: [] }, made);
 }
 
 /**
  * Whether nothing is lost when `id` is deleted: it is an empty row
- * (`isEmptyRow`), but for the node a reference row shows and where core says
- * it was, it is not a system node, and what refers to it or is under it goes
- * with it and holds nothing either. So rows that name each other go together.
+ * ({@link holdsNothing}), it is not a system node, and what refers to it or is
+ * under it goes with it and holds nothing either. So rows that name each other
+ * go together.
  */
 function keepsNothing(nodes: NodeGraph, id: NodeId, { going, referrersOf }: Keeps): boolean {
   const judged = new Set([id]);
@@ -85,8 +122,7 @@ function keepsNothing(nodes: NodeGraph, id: NodeId, { going, referrersOf }: Keep
   for (const one of judged) {
     const node = nodes.get(one);
     if (node === undefined || isSysPrefixed(one)) return false;
-    const { [SYSTEM_IDS.refTargetField]: _shown, ...props } = splitProvenance(node.props).held;
-    if (!isEmptyRow({ ...node, props, children: [] }, going.get(one))) return false;
+    if (!holdsNothing(node, going.get(one))) return false;
     if (!goWithIt(node.children) || !goWithIt(referrersOf(one))) return false;
   }
   return true;

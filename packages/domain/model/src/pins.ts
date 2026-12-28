@@ -18,10 +18,14 @@ interface ListNodes {
 export const pinnedRefIds = (nodes: ListNodes): readonly NodeId[] =>
   nodes.get(SYSTEM_IDS.pinnedRoot)?.children ?? [];
 
+/** The rows that pin one of `ids`, in the list's order. */
+export const pinsOf = (nodes: ListNodes, ids: ReadonlySet<NodeId>): readonly NodeId[] =>
+  pinnedRefIds(nodes).filter((row) => ids.has(contextualTargetOf(nodes.get(row)) ?? ""));
+
 /**
  * The rows that pin `id`, in the list's order. Several, because nothing
  * forbids pinning a node twice: two rows is a state the outline can reach
  * directly, and unpinning clears all of them, not the first one found.
  */
 export const pinnedRefIdsFor = (nodes: ListNodes, id: NodeId): readonly NodeId[] =>
-  pinnedRefIds(nodes).filter((row) => contextualTargetOf(nodes.get(row)) === id);
+  pinsOf(nodes, new Set([id]));

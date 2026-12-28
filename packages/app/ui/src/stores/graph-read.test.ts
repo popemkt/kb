@@ -5,13 +5,14 @@
  */
 import { beforeEach, expect, it, vi } from "vitest";
 import type { WireNode } from "@kb/contracts";
-import { present } from "@kb/model";
+import { present, SYSTEM_IDS } from "@kb/model";
 import { invokeLocal } from "@/session/runtime";
 import { pageGraph } from "@/stores/graph-read";
 import { useGraphStore } from "@/stores/graph.store";
 import { resetOutlineStore } from "@/test-support/outline-store";
 
 const AT = "2026-01-01T00:00:00.000Z";
+const { pinnedRoot, refTargetField } = SYSTEM_IDS;
 const node = (id: string, text: string, children: string[] = []): WireNode => ({
   id,
   text,
@@ -50,6 +51,22 @@ it("looks once for the rows of a list, and once more for those of every other", 
     ["n.top"],
   ]);
   expect(look).toHaveBeenCalledTimes(2);
+});
+
+it("does not count a pin, which goes with its node, but one that says something", () => {
+  const { wireNodes, refreshFromWire } = useGraphStore.getState();
+  const pin = (id: string, text: string): WireNode => ({
+    ...node(id, text),
+    props: { [refTargetField]: [{ t: "ref", v: "n.a1" }] },
+  });
+  const pins = [pin("n.pin", ""), pin("n.said", "my own words")];
+  const list = node(
+    pinnedRoot,
+    "Pinned",
+    pins.map(({ id }) => id),
+  );
+  refreshFromWire([...wireNodes, list, ...pins], 2);
+  expect(pageGraph.referrersInto("n.a")).toEqual(["n.b", "n.said", "n.top"]);
 });
 
 it("looks again once the graph has moved", async () => {

@@ -202,6 +202,7 @@ export function forgetWrites(
   return {
     id,
     upserts: [...written].flatMap((one) => graph.get(one) ?? []),
-    deletes: removals.flatMap((removal) => removal.deletes),
+    // A pin goes with its node where that is for good, and is asked for here too.
+    deletes: [...new Set(removals.flatMap((removal) => removal.deletes))],
   };
 }

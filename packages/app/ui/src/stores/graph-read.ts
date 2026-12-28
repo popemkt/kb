@@ -7,7 +7,7 @@
  * same source.
  */
 import type { WireNode } from "@kb/contracts";
-import { subtreesOf } from "@kb/model";
+import { goingWith } from "@kb/model";
 import { type GraphSource, referrersInto, schemaOf } from "@kb/ui-sdk";
 import { subscribeAnswers, useGraphStore } from "@/stores/graph.store";
 import { pageRows, subscribePage } from "@/stores/page";
@@ -19,7 +19,8 @@ let looked: {
 } | null = null;
 
 /**
- * The nodes outside `id` that refer to it or to one under it. An index reads
+ * The nodes that refer to `id` or to one under it, and would miss it: those
+ * under it go with it, and so do its pins (`goingWith`). An index reads
  * its whole graph to say who refers to a node, for any number of them at once
  * (`NodeIndex.referrersOf`), and the rows of a view ask one by one, again at
  * each move of the graph. So the first to ask has it looked for of the whole
@@ -32,10 +33,10 @@ function whoRefersInto(id: string): readonly string[] {
   const isLooked = looked?.of === wireNodes;
   if (!isLooked || looked?.referrers.has(id) !== true) {
     const list = stored.get(stored.parentOf(id) ?? "")?.children ?? [id];
-    const asked = isLooked ? [id, ...wireNodes.map((node) => node.id)] : subtreesOf(stored, list);
+    const asked = isLooked ? [id, ...wireNodes.map((node) => node.id)] : goingWith(stored, list);
     looked = { of: wireNodes, referrers: index.referrersOf(asked) };
   }
-  return referrersInto(looked.referrers, subtreesOf(stored, [id]));
+  return referrersInto(looked.referrers, goingWith(stored, [id]));
 }
 
 export const pageGraph: GraphSource = {
