@@ -82,6 +82,7 @@ interface State {
   readonly named: Map<string, CalendarConfig>;
 }
 /** More endings than this in one pass wait for a release, each one. */
+// GAP [[01MAXEMZ9DXD5NMKMVWRQEKSR8]] nothing on the calendar page releases one
 const ENDINGS_AT_ONCE = 5;
 const HELD = "Deletion held: release required";
 
@@ -213,16 +214,21 @@ const failed = (state: State, key: string, error: SyncError, now: number) =>
 const listAndPlan = Effect.fnUntraced(function* (state: State, read: Read, now: number) {
   const { nodes } = read;
   const planned: Planned[] = [];
-  /** The former calendars this pass could not reach, whose status says why. */
+  /** The calendars this pass could not reach, whose status says why. */
   const unreached: CalendarTarget[] = [];
   const current = boundCalendars(read);
   for (const bound of current) state.named.set(bound.calendar.calendarId, bound.calendar);
   for (const bound of [...formerCalendars(state.named, read), ...current]) {
     const key = bound.key;
     if (!(yield* state.options.host.trusted(yield* calendarBindingDigest(bound.binding)))) {
-      // A former calendar's series are kb's to end, so one it cannot reach says so.
-      if (bound.target.former !== undefined) {
-        state.book.set(bound.target, { state: "error", message: "untrusted" });
+      // A former calendar's series are kb's to end, so one it cannot reach says so. A
+      // calendar whose account is gone sends nothing until it is given one.
+      const former = bound.target.former !== undefined;
+      if (former || bound.binding.account === null) {
+        state.book.set(bound.target, {
+          state: "error",
+          message: former ? "untrusted" : "auth_needed",
+        });
         unreached.push(bound.target);
       }
       continue;
@@ -395,14 +401,18 @@ function says(node: NodeLike, status: SyncStatus): boolean {
   );
 }
 
-/** Write each status the book holds on its node, where the node does not say it already. */
+/**
+ * Write each status the book holds on its node, where the node does not say it
+ * already. A calendar in Trash is not among `nodes`, and says how its endings
+ * went where it is; one gone for good takes no status (`RoutineHost.status`).
+ */
 const writeStatuses = Effect.fnUntraced(function* (
   state: State,
   nodes: ReadonlyMap<string, NodeLike>,
 ) {
   for (const [id, status] of state.book.onNodes(nodes)) {
     const node = nodes.get(id);
-    if (node !== undefined && !says(node, status)) yield* state.options.host.status(id, status);
+    if (node === undefined || !says(node, status)) yield* state.options.host.status(id, status);
   }
 });
 

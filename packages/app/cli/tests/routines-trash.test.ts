@@ -9,11 +9,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
-import { extensionNodeId, present, SYSTEM_IDS, type PropEntry } from "@kb/model";
+import { present, type PropEntry } from "@kb/model";
 import {
   makeFakeCalendar,
   readAccount,
   readCalendar,
+  readSyncStatus,
   routineOption,
   ROUTINE_FIELDS as F,
   ROUTINE_TAGS as T,
@@ -29,6 +30,7 @@ import {
   type StoreBackend,
 } from "@kb/runtime";
 import { onWire } from "@kb/contracts";
+import { trashSetting } from "@kb/test-kit";
 
 const str = (field: string, v: string): PropEntry => ({ field, value: { t: "str", v } });
 const ref = (field: string, v: string): PropEntry => ({ field, value: { t: "ref", v } });
@@ -42,10 +44,8 @@ async function world(backend: StoreBackend) {
     const receipt = await invoke(ctx, onWire(IN_PROCESS_WIRE, { id, input, approved: true }));
     if (receipt.status !== "succeeded") throw new Error(JSON.stringify(receipt));
   };
-  await call("node.update", {
-    id: extensionNodeId("core"),
-    setProps: [{ field: SYSTEM_IDS.trashEnabledField, value: { t: "bool", v: true } }],
-  });
+  const keep = (on: boolean) => invoke(ctx, trashSetting(on));
+  await keep(true);
   const add = (id: string, parent: string | null, tags: string[], props: PropEntry[]) =>
     call("node.add", { id, text: id, parent, tags, props });
   await add("account", null, [T.account], [str(F.refreshToken, "sealed:token")]);
@@ -112,7 +112,28 @@ async function world(backend: StoreBackend) {
         ]),
     );
   await sync();
-  return { call, sync, onGoogle, ids: () => [...fake.events.keys()].toSorted(), root };
+  return {
+    call,
+    keep,
+    sync,
+    onGoogle,
+    ids: () => [...fake.events.keys()].toSorted(),
+    /** Put `count` more events on the calendar. */
+    more: async (count: number) => {
+      for (let at = 1; at <= count; at += 1)
+        await add(
+          `more-${at}`,
+          null,
+          [T.routine],
+          [...onCalendar, str(F.starts, "2026-11-03"), str(F.rrule, "FREQ=DAILY")],
+        );
+    },
+    says: () => {
+      const { state, message } = readSyncStatus(nodeOf("calendar")) ?? {};
+      return { state, message };
+    },
+    root,
+  };
 }
 
 const WHOLE = { gym: true, dentist: true };
@@ -143,3 +164,42 @@ for (const backend of STORE_BACKENDS)
       }
     },
   );
+
+for (const backend of STORE_BACKENDS)
+  test(`a calendar in Trash says that more endings than go at once are held (${backend})`, async () => {
+    const { call, sync, more, onGoogle, says, root } = await world(backend);
+    try {
+      await more(5);
+      await sync();
+      const on = onGoogle();
+      expect(says()).toEqual({ state: "synced", message: "" });
+      await call("node.delete", { id: "calendar" });
+      await sync();
+      expect(onGoogle()).toEqual(on);
+      expect(says()).toEqual({
+        state: "error",
+        message: "google: Deletion held: release required",
+      });
+      await call("node.restore", { id: "calendar" });
+      await sync();
+      expect(onGoogle()).toEqual(on);
+      expect(says()).toEqual({ state: "synced", message: "" });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+for (const backend of STORE_BACKENDS)
+  test(`a calendar whose account is gone for good says so (${backend})`, async () => {
+    const { call, keep, sync, onGoogle, says, root } = await world(backend);
+    try {
+      await keep(false);
+      await call("node.delete", { id: "account" });
+      await sync();
+      // Its secrets went with it, so what Google holds stays there.
+      expect(onGoogle()).toEqual(WHOLE);
+      expect(says()).toEqual({ state: "error", message: "auth_needed" });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });

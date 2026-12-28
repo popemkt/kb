@@ -153,6 +153,7 @@ function factInTrash(
  * is made for a day whose first can still be restored: an event with two for
  * one day is neither shown nor sent.
  */
+// GAP [[01MAXEN1T5X1VQ32H4Z138PKSA]] only the page asks this: a command, or a restore, can still make a second
 function makeFact(
   entry: CalendarEntry,
   nodes: ReadonlyMap<string, NodeLike>,
