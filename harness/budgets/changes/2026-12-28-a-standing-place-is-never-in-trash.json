@@ -1,0 +1,14 @@
+{
+  "reason": "Every list kb files into by itself (pins, views, the gallery's, the locations, the paired devices) comes out of Trash by one step, and what came out is said. The model gains the way out as something a page can plan its calls from (wayOutOfTrash and what one step is), the views where a view node is filed (viewsPlaceIn), the gallery the reading of its save into, which its page and its server both ask (saveIntoOf), and the runtime the lines that say it in a terminal, which the command, kb init and kb ui share (restoredLines). The bytes are that step in view.propose, in pairing a device and in registering a root, which a command runs.",
+  "raise": {
+    "surface": {
+      "@kb/model": 2,
+      "@kb/views": 1,
+      "@kb/gallery": 1,
+      "@kb/runtime": 1
+    },
+    "cli-closure": {
+      "bytes": 1860
+    }
+  }
+}

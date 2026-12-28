@@ -46,11 +46,15 @@ function pathsOf(node: KbNode): string[] {
   );
 }
 
-/** The targets of the home store's Pinned list, in its order. */
-function pinnedTargets(byId: ReadonlyMap<string, KbNode>): string[] {
-  return (byId.get(SYSTEM_IDS.pinnedRoot)?.children ?? []).flatMap((refId) => {
-    const target = byId.get(refId)?.props[SYSTEM_IDS.refTargetField]?.[0];
-    return target?.t === "ref" ? [target.v] : [];
+/** What the list `id` of the home store holds, in its order: nothing while the list is in Trash. */
+const listedIn = (byId: ReadonlyMap<string, KbNode>, id: string): readonly string[] =>
+  trashedIn(byId).has(id) ? [] : (byId.get(id)?.children ?? []);
+
+/** The rows of the home store's Pinned list, in its order, each with the node it pins. */
+function pins(byId: ReadonlyMap<string, KbNode>): { row: string; target: string }[] {
+  return listedIn(byId, SYSTEM_IDS.pinnedRoot).flatMap((row) => {
+    const target = byId.get(row)?.props[SYSTEM_IDS.refTargetField]?.[0];
+    return target?.t === "ref" ? [{ row, target: target.v }] : [];
   });
 }
 
@@ -58,16 +62,16 @@ function pinnedTargets(byId: ReadonlyMap<string, KbNode>): string[] {
  * The home store's locations in the order a picker lists them: the pinned
  * ones first, in Pinned order, then the Locations list's order, then any
  * node tagged by hand that the list does not hold. One in Trash is
- * forgotten, so it is none of them.
+ * forgotten, by itself or with the whole list, so it is none of them.
  */
 export function locationEntries(nodes: readonly KbNode[]): LocationEntry[] {
   const byId = new Map(nodes.map((node) => [node.id, node]));
-  const listed = byId.get(LOCATION_IDS.list)?.children ?? [];
+  const listed = listedIn(byId, LOCATION_IDS.list);
   const trashed = trashedIn(byId);
   const tagged = nodes
     .filter((node) => isLocation(node) && !trashed.has(node.id))
     .map((node) => node.id);
-  const pinned = new Set(pinnedTargets(byId));
+  const pinned = new Set(pins(byId).map(({ target }) => target));
   const order = [...new Set([...listed, ...tagged])].flatMap((id) => {
     const node = byId.get(id);
     return node !== undefined && isLocation(node) ? [node] : [];
@@ -142,7 +146,8 @@ export interface LocationWrite {
  * store without them needs, then the location, made under `id` with `label`
  * (else a default) unless a location already has that path, and the
  * location first in the list. Registering it again writes nothing; a label
- * given for a known location renames it.
+ * given for a known location renames it. `nodes` hold the Locations list
+ * outside Trash, or none: the caller brings it out, with the locations in it.
  */
 export function registerWrites(
   nodes: readonly KbNode[],
@@ -199,12 +204,8 @@ export function forgetWrites(
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const node = byId.get(id);
   if (node === undefined || !isLocation(node)) return null;
-  const pins = (byId.get(SYSTEM_IDS.pinnedRoot)?.children ?? []).filter((refId) => {
-    const target = byId.get(refId)?.props[SYSTEM_IDS.refTargetField]?.[0];
-    return target?.t === "ref" && target.v === id;
-  });
   const graph = IndexedNodes.of(nodes);
-  const rows = [id, ...pins];
+  const rows = [id, ...pins(byId).flatMap(({ row, target }) => (target === id ? [row] : []))];
   const keeps = { going: new Map(rows.map((one) => [one, undefined])), referrersOf };
   const removals = rows.map((one) => planRemoval(graph, one, keeps, at));
   const written = new Set(removals.flatMap((removal) => removal.written));

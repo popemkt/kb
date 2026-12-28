@@ -73,7 +73,8 @@ function arrived(id: string): Promise<void> {
 /**
  * The node of `day` (`YYYY-MM-DD`): the one the page holds, which opens with
  * kb away too, else made by the server, or brought out of Trash, and answered
- * once it is in the page's replica. What came out is said here, whoever asked.
+ * once it is in the page's replica. What came out the page says itself, as of
+ * any action that answers it.
  * A day that is refused, or that kb is not there to make, rejects with
  * `Refused`, in words for the person (DESIGN.md → Provider roles).
  */
@@ -82,11 +83,8 @@ export async function dayNode(day: string): Promise<string> {
   if (held !== null && isLive(held)) return held;
   const receipt = await browserHost().invoke(DAYS_IDS.todayAction, { day });
   if (receipt.status === "failed") throw new Refused(failureText(receipt));
-  const { id, restored = [] } = TodayAnswerSchema.parse(receipt.output);
+  const { id } = TodayAnswerSchema.parse(receipt.output);
   await arrived(id);
-  const names = restored.map(({ text }) => text);
-  if (names.length > 0)
-    toast(`Restored ${new Intl.ListFormat("en").format(names)} from Trash`, "info");
   return id;
 }
 

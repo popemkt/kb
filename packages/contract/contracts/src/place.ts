@@ -49,5 +49,7 @@ export const RestoredSchema = z
   );
 
 /** `place` as an answer says it, by {@link RestoredSchema}. */
-export const sayingRestored = ({ restored }: Place): { restored?: NamedNode[] } =>
+export const sayingRestored = ({
+  restored,
+}: Pick<Place, "restored">): { restored?: NamedNode[] } =>
   restored.length === 0 ? {} : { restored: [...restored] };

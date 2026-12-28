@@ -128,6 +128,7 @@ const INERT_WRITES: PageWrites = {
   splitNode: none,
   deleteNode: refused,
   restoreNode: refused,
+  readyPlace: () => Promise.resolve(true),
   consumeDraft: refused,
   mergeNextIntoThis: done,
   mergeWithPrevious: done,

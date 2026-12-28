@@ -4,6 +4,7 @@ import { Effect, Predicate } from "effect";
 import { type ActionReceipt, type KbContext, onWire } from "@kb/contracts";
 import { excerptOf, extensionNodeId, type NodeId, SYSTEM_IDS, trashProvenanceOf } from "@kb/model";
 import { nodeRestoreDef } from "@kb/operations";
+import { restoredLines } from "@kb/runtime";
 import { toDays } from "../arguments.ts";
 import {
   ACTION_INVOKE_WIRE,
@@ -13,7 +14,7 @@ import {
   outputLines,
   report,
 } from "../command.ts";
-import { aligned, countOf, restoredLines } from "../format.ts";
+import { aligned, countOf } from "../format.ts";
 import { nameOf, wasIn } from "../in-trash.ts";
 import { UsageError } from "../map.ts";
 import { emptyTrash, referredTo, type TrashList, trashOf } from "../removal.ts";

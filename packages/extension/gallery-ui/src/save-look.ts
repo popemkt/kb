@@ -9,6 +9,7 @@ import { lookOf, lookWrites, nameOf, type GraphNode, type LookDraft } from "@kb/
 import { browserHost, toast, failureText } from "@kb/ui-sdk";
 import { addNode } from "./add-node";
 import { currentDraft, updateDraft } from "./draft";
+import { savePlace } from "./save-place";
 
 async function run(
   writes: ReturnType<typeof lookWrites>,
@@ -33,10 +34,7 @@ async function run(
   return { ok: true, added };
 }
 
-async function saveNow(
-  saveInto: string | null,
-  node: (id: string) => GraphNode | undefined,
-): Promise<string | null> {
+async function saveNow(node: (id: string) => GraphNode | undefined): Promise<string | null> {
   const draft = currentDraft();
   const savedNode = draft.id === null ? undefined : node(draft.id);
   const saved = savedNode === undefined ? null : lookOf(savedNode, node);
@@ -47,12 +45,12 @@ async function saveNow(
       : draft;
   let lookId = saved === null ? null : draft.id;
   if (lookId === null) {
-    const made = await run(lookWrites(asked, null, saveInto));
+    const made = await run(lookWrites(asked, null, await savePlace()));
     lookId = made.added.get(-1) ?? null;
     if (!made.ok || lookId === null) return null;
   }
   const asSaved: LookDraft = saved ?? { ...asked, id: lookId, pins: [] };
-  const rest = await run(lookWrites({ ...asked, id: lookId }, asSaved, saveInto));
+  const rest = await run(lookWrites({ ...asked, id: lookId }, asSaved, null));
   // The pins just written, by the visual they stand for: the draft may have moved on meanwhile.
   const pinIds = new Map<string, string>();
   asked.pins.forEach((pin, i) => {
@@ -76,11 +74,8 @@ async function saveNow(
 let inFlight: Promise<string | null> | null = null;
 
 /** Save the draft; answers the look's id, or null after saying why not. */
-export function saveLook(
-  saveInto: string | null,
-  node: (id: string) => GraphNode | undefined,
-): Promise<string | null> {
-  inFlight ??= saveNow(saveInto, node).finally(() => {
+export function saveLook(node: (id: string) => GraphNode | undefined): Promise<string | null> {
+  inFlight ??= saveNow(node).finally(() => {
     inFlight = null;
   });
   return inFlight;

@@ -4629,7 +4629,10 @@ both are answered from the node ⌘K menu rather than from a device switch.
   seeded `pinned` node's **children** are contextual references (`sys.f.ref.target`) to the pinned
   nodes, and that list _is_ the sidebar section. `mutations.togglePins`
   appends such children or deletes them, and nothing else. A list the person
-  deleted is made again by the next pin, in the pin's own write. What
+  put in Trash is no section, and the next pin brings it back with the pins it
+  held; one deleted for good is made again. Either is in the pin's own write
+  (DESIGN.md → [A place kb chooses is never in
+  Trash](./DESIGN.md#a-place-kb-chooses-is-never-in-trash)). What
   follows is what a `pinned` supertag could not give (DESIGN.md →
   [Kinds, roles and options](./DESIGN.md#kinds-roles-and-options)):
   - **Order is data.** A tag is a set, so the sidebar had to invent an order
@@ -6762,7 +6765,8 @@ which also lists the workflows judged and not built.
   sources, image and 3D; the page offers a starter, which the server adds
   (`ext.gallery.starter`; `starter.ts` in the server half: facets of
   styles, and a `Library` that becomes where saves go, the gallery's
-  `save into` setting), so its vocabulary is never in a page's download.
+  `save into` setting, brought out of Trash by the next picture that is kept),
+  so its vocabulary is never in a page's download.
   The library starts with a dozen
   public-domain works (`starter-visuals.ts`, beside it: Hokusai to
   Dorothea Lange, from Wikimedia Commons, credited with their pages) and
@@ -7228,8 +7232,9 @@ edited` (`sys.f.days.touched`: `hidden` or `shown`; empty reads
   command, a day step, a followed date, a picked `@` date and a capture bring it
   out, with what holds it there: the week, the year or the journal
   (DESIGN.md → [A place kb chooses is never in
-  Trash](./DESIGN.md#a-place-kb-chooses-is-never-in-trash)). A toast names what
-  came out (_Restored Daily notes from Trash_), whichever of them asked. A page
+  Trash](./DESIGN.md#a-place-kb-chooses-is-never-in-trash)). The page names what
+  came out in a toast (_Restored Daily notes from Trash_), as it does for every
+  action that answers it, and opens the day once it holds it out of Trash. A page
   that loads asks for nothing in Trash (`todayInTrash`): it stays home.
 - **The Today row** sits under Home in the sidebar (`order: 5`) and opens
   today's node, making it if need be. It is the active row while today's

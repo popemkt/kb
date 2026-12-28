@@ -6,6 +6,7 @@
 import { GALLERY_ACTIONS, GALLERY_IDS } from "@kb/gallery";
 import { browserHost, toast, failureText } from "@kb/ui-sdk";
 import { addNode } from "../add-node";
+import { savePlace } from "../save-place";
 import { linkVisualInput, type CapturedLink } from "./capture-model";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
@@ -16,14 +17,10 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
  * (`ext.gallery.capture`); a link to any other host is refused, and is
  * kept as a link alone: a visual with its source and no media.
  */
-export async function addLinkVisual(
-  link: CapturedLink,
-  parent: string | null,
-): Promise<string | null> {
+export async function addLinkVisual(link: CapturedLink): Promise<string | null> {
   const receipt = await browserHost().invoke(GALLERY_ACTIONS.capture, {
     url: link.url,
     text: link.name,
-    ...(parent === null ? {} : { parent }),
   });
   if (receipt.status === "succeeded") {
     const id = isRecord(receipt.output) ? receipt.output["id"] : undefined;
@@ -34,7 +31,7 @@ export async function addLinkVisual(
     return null;
   }
   toast(`${failureText(receipt)}: the link is kept, not the picture`);
-  return addNode(linkVisualInput(link, parent), "Could not keep the link");
+  return addNode(linkVisualInput(link, await savePlace()), "Could not keep the link");
 }
 
 /** Give `visual` the style `style` (the visual's styles, not the look's); false after saying why not. */

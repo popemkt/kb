@@ -14,7 +14,10 @@ import {
   LIST_NAMES,
   type FieldType,
   type Made,
+  own,
+  refName,
   togglesChecked,
+  wayOutOfTrash,
   type Writable,
   SYSTEM_IDS,
 } from "@kb/model";
@@ -34,8 +37,17 @@ import { FRAME_VIEW_FAMILY, frameSettingWrite, type ViewConfig } from "@kb/views
 import { DEFAULT_QUERY_EDN } from "@/lib/query-node";
 import { findParentWire, wireById } from "@/lib/tx";
 
+/** A node brought back before a write, so that a place kb chose takes what the write files there. */
+export interface Brought {
+  readonly action: ActionRequest;
+  /** Its name, where it comes out of Trash: what the person is told. */
+  readonly restored?: string;
+}
+
 export interface PlannedMutation {
   actions: ActionRequest[];
+  /** What is brought back before the actions, by node: the places kb chose that they file in. */
+  first?: ReadonlyMap<string, Brought>;
   /** Text to restore for a row whose draft the gesture consumed. */
   undoText?: ReadonlyMap<string, string>;
   /** Publish history and completion only after the server accepts the write. */
@@ -539,18 +551,38 @@ export function planToggleChecks(
 }
 
 /**
- * What a write files a node in list `id` after: nothing, or the list itself,
- * made again when the person deleted it. A seeded list is theirs to delete, and
- * filing something in it is asking for it back.
+ * What brings the place `id` back before something is filed in it, by node:
+ * nothing for a place that is there, what holds it in Trash for one that is
+ * (`wayOutOfTrash`: a place kb chooses never is, DESIGN.md → Removal), and a
+ * seeded list itself, made again, where the person deleted it for good. The
+ * lists are theirs to delete, and filing something in one asks for it back.
  */
-function listMadeAgain(nodes: WireNode[], id: keyof typeof LIST_NAMES): ActionRequest[] {
-  return wireById(nodes).has(id) ? [] : addNode(id, LIST_NAMES[id]).actions;
+export function placeBack(nodes: WireNode[], id: string): ReadonlyMap<string, Brought> {
+  const byId = wireById(nodes);
+  const name = own(LIST_NAMES, id);
+  if (!byId.has(id) && name !== undefined)
+    return new Map(addNode(id, name).actions.map((action) => [id, { action }]));
+  const placed = {
+    has: (of: string) => byId.has(of),
+    get: (of: string) => byId.get(of),
+    parentOf: (of: string) => findParentWire(nodes, of)?.id,
+  };
+  return new Map(
+    wayOutOfTrash(placed, id).map((step) => [
+      step.id,
+      {
+        action: { id: "node.restore", input: step },
+        restored: refName(step.id, (of) => byId.get(of)),
+      },
+    ]),
+  );
 }
 
 /**
  * Pin or unpin `targetIds` together, as one write: the ones not pinned are
  * pinned while any is not, else every pin of each goes. A pin is one contextual
- * reference at the end of the Pinned list. No focus move — pinning is a
+ * reference at the end of the Pinned list, which comes back with the pins it
+ * held where it was in Trash. No focus move — pinning is a
  * sidebar gesture, and it never takes the caret from the row the person is on.
  */
 export function planTogglePins(
@@ -564,16 +596,20 @@ export function planTogglePins(
   if (unpinned.length === 0) {
     return plan(...targetIds.flatMap(pinsOf).flatMap((pin) => planDelete(pin).actions));
   }
-  return plan(
-    ...listMadeAgain(nodes, SYSTEM_IDS.pinnedRoot),
-    ...unpinned.flatMap(
-      (id) =>
-        addNode(newId(), "", {
-          parent: SYSTEM_IDS.pinnedRoot,
-          props: { [SYSTEM_IDS.refTargetField]: [refTo(id)] },
-        }).actions,
-    ),
-  );
+  const listed = byId.get(SYSTEM_IDS.pinnedRoot)?.children ?? [];
+  const held = new Set(listed.map((pin) => contextualTargetOf(byId.get(pin))));
+  return {
+    first: placeBack(nodes, SYSTEM_IDS.pinnedRoot),
+    actions: unpinned
+      .filter((id) => !held.has(id))
+      .flatMap(
+        (id) =>
+          addNode(newId(), "", {
+            parent: SYSTEM_IDS.pinnedRoot,
+            props: { [SYSTEM_IDS.refTargetField]: [refTo(id)] },
+          }).actions,
+      ),
+  };
 }
 
 export function planDefineOntology(name: string, id: string): PlannedMutation {
@@ -810,10 +846,10 @@ function planAddViewNode(
   text: string,
   props: WireNode["props"],
 ): PlannedMutation {
-  return plan(
-    ...listMadeAgain(nodes, SYSTEM_IDS.viewsList),
-    ...addNode(id, text, { parent: SYSTEM_IDS.viewsList, props }).actions,
-  );
+  return {
+    first: placeBack(nodes, SYSTEM_IDS.viewsList),
+    actions: addNode(id, text, { parent: SYSTEM_IDS.viewsList, props }).actions,
+  };
 }
 /**
  * What an edit of a frame's view writes: fields of its view node, each
@@ -887,7 +923,7 @@ export function planEditFrameView(
   const named = replaceProps(nodes, frameId, [
     { field: SYSTEM_IDS.viewsField, values: views.map(refTo) },
   ]);
-  return { actions: [...made.actions, ...named.actions] };
+  return { ...made, actions: [...made.actions, ...named.actions] };
 }
 /**
  * Move a row to a group (DESIGN-UI.md → Groups): the values of `field` on the

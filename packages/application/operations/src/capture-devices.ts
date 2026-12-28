@@ -6,8 +6,11 @@ import {
   CAPTURE_PAIR_CODE,
   CAPTURE_REVOKE,
   CapturePairReceiptSchema,
+  chosenPlace,
   CurrentCall,
   KbCtx,
+  RestoredSchema,
+  sayingRestored,
   type ActionDefinition,
 } from "@kb/contracts";
 import {
@@ -57,7 +60,12 @@ export const capturePairCodeDef = {
   description: "On the host CLI, issue a one-use capture pairing code valid for ten minutes.",
   mode: { kind: "write" },
   inputSchema: z.object({}),
-  outputSchema: z.object({ code: z.string(), expiresAt: z.string(), deviceId: z.string() }),
+  outputSchema: z.object({
+    code: z.string(),
+    expiresAt: z.string(),
+    deviceId: z.string(),
+    restored: RestoredSchema,
+  }),
 } satisfies ActionDefinition;
 
 export const capturePairDef = {
@@ -100,10 +108,11 @@ export const capturePairCodeEffect = Effect.fn("capture.pairCode")(function* () 
   const at = yield* currentIso;
   const id = yield* freshId;
   const plan = Effect.fn("capture.pairCode.plan")(function* (stored: StoredGraph) {
-    const graph = IndexedNodes.over(stored);
+    const place = yield* chosenPlace({ parent: CAPTURE_IDS.devices, upserts: [] }, stored);
+    const nodes = IndexedNodes.over(stored, place.upserts);
     const { written } = yield* syncDomain(() =>
       planNodeAdd(
-        graph,
+        nodes,
         {
           parent: CAPTURE_IDS.devices,
           text: "Pending capture device",
@@ -116,10 +125,11 @@ export const capturePairCodeEffect = Effect.fn("capture.pairCode")(function* () 
         at,
       ),
     );
-    return { upserts: graph.upserts(written), deletes: [] };
+    return { upserts: nodes.upserts(written), deletes: [], restored: place.restored };
   });
-  yield* persistPlannedEffect(ctx, plan);
-  return { code, expiresAt, deviceId: id };
+  // Kb's own write of its own list, whose way out of Trash a person needs force for.
+  const write = yield* persistPlannedEffect(ctx, plan, { systemWrites: "forced" });
+  return { code, expiresAt, deviceId: id, ...sayingRestored(write ?? { restored: [] }) };
 });
 
 export const capturePairEffect = Effect.fn("capture.pair")(function* (

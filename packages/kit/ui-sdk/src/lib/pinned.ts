@@ -40,9 +40,10 @@ import { contextualTargetOf, refName, refStateOf, type RefState, SYSTEM_IDS } fr
 /** What the list is read from: the page's nodes, or the stored ones a write is planned over. */
 type ListNodes = ReadonlyMap<string, Pick<OutlineNode, "children" | "props">>;
 
-/** Child ids of the Pinned list, in stored order. Empty when the person deleted it. */
+/** Child ids of the Pinned list, in stored order. Empty when the person deleted it, in Trash or for good. */
 export function pinnedRefIds(nodes: ListNodes): string[] {
-  return nodes.get(SYSTEM_IDS.pinnedRoot)?.children ?? [];
+  const list = nodes.get(SYSTEM_IDS.pinnedRoot);
+  return list === undefined || trashedOf(nodes).has(SYSTEM_IDS.pinnedRoot) ? [] : list.children;
 }
 
 /**

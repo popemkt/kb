@@ -24,6 +24,7 @@ import {
   planAddRootNode,
   planAddTag,
   planAddTagField,
+  placeBack,
   planConsumeDraft,
   planDefineField,
   planDefineOntology,
@@ -68,6 +69,7 @@ import {
   planUnsetProp,
   planUpdateText,
   type BlockStays,
+  type Brought,
   type FrameViewEdit,
   type PlannedMutation,
 } from "@/actions/plan";
@@ -187,6 +189,8 @@ function inverseOf(
  */
 interface Gesture {
   actions: ActionRequest[];
+  /** Two writes of one gesture that file in one place bring it back once. */
+  first: Map<string, Brought>;
   undoText: Map<string, string>;
   completion?: PlannedMutation["completion"];
   closed: boolean;
@@ -307,6 +311,7 @@ async function runPlanIn(
 ): Promise<RunOptimisticResult> {
   if (gesture !== null && !gesture.closed) {
     gesture.actions.push(...plan.actions);
+    for (const [id, brought] of plan.first ?? []) gesture.first.set(id, brought);
     for (const [id, text] of plan.undoText ?? []) gesture.undoText.set(id, text);
     if (plan.completion !== undefined) gesture.completion = plan.completion;
     return { ok: true };
@@ -567,6 +572,9 @@ function treeStructureWrites({ inGesture, applyPlan }: WriteScope) {
     restoreNode: (id: string, to?: string | null): Promise<boolean> =>
       applyPlan(planRestore(id, to)),
 
+    readyPlace: async (id: string): Promise<boolean> =>
+      (await runOptimistic({ first: placeBack(wire(), id), actions: [] })).ok,
+
     consumeDraft: (id: string): Promise<boolean> => applyPlan(planConsumeDraft(wire(), id)),
 
     async mergeNextIntoThis(thisId: string, nextId: string): Promise<void> {
@@ -638,14 +646,20 @@ function gestureAndPropWrites({ inGesture, runPlan, applyPlan, writes }: WriteSc
       if (inGesture()) return made(writes());
       // Only the writes made through this gesture's own handle join it: an
       // edit made elsewhere in the tab meanwhile is a write of its own.
-      const open: Gesture = { actions: [], undoText: new Map(), closed: false };
+      const open: Gesture = {
+        actions: [],
+        first: new Map(),
+        undoText: new Map(),
+        closed: false,
+      };
       let result: T;
       try {
         result = await made(writesIn(open));
       } finally {
         open.closed = true;
       }
-      if (open.actions.length > 0 && !(await runPlanIn(null, open)).ok) return null;
+      if (open.actions.length + open.first.size > 0 && !(await runPlanIn(null, open)).ok)
+        return null;
       return result;
     },
 

@@ -180,30 +180,31 @@ describe("a day in Trash", () => {
     output: { id: HELD, made: [], restored: [{ id: "n.journal", text: "Daily notes" }] },
   };
 
-  /** The page at `path` with the journal in Trash; the server brings it out before its answer is read. */
+  /** The page at `path` with the journal in Trash; it hears that the server brought it out after its answer. */
   function trashedPage(path: string, days: OutlineNode[]) {
     const page = dayPage(path, journal(true, ...days), brought);
     page.invoke.mockImplementation(() => {
-      queueMicrotask(() => page.host.setNodes(journal(false, held)));
+      setTimeout(() => page.host.setNodes(journal(false, held)));
       return Promise.resolve(brought);
     });
-    return page;
+    const isOut = () => page.host.schema().trashRootOf(HELD) === undefined;
+    return { ...page, isOut };
   }
 
-  it("comes out when a person goes to today, which says so", async () => {
-    const { invoke, told } = trashedPage(EMPTY_PATH, [held]);
+  it("comes out when a person goes to today, which opens once the page holds it", async () => {
+    const { invoke, isOut } = trashedPage(EMPTY_PATH, [held]);
     await runKeyCommand(DAYS_IDS.todayCommand, null);
     expect(invoke).toHaveBeenCalledWith(DAYS_IDS.todayAction, { day: TODAY });
     expect(getPath()).toBe(`/node/${HELD}`);
-    expect(told).toEqual(["Restored Daily notes from Trash"]);
+    expect(isOut()).toBe(true);
   });
 
-  it("comes out for a capture, and is not asked for again once it is out", async () => {
-    const { invoke, told } = trashedPage(EMPTY_PATH, [held]);
+  it("comes out for a capture, which waits for it, and is not asked for again", async () => {
+    const { invoke, isOut } = trashedPage(EMPTY_PATH, [held]);
     expect(await capturePlace()).toEqual({ parent: HELD });
+    expect(isOut()).toBe(true);
     expect(await capturePlace()).toEqual({ parent: HELD });
     expect(invoke).toHaveBeenCalledTimes(1);
-    expect(told).toEqual(["Restored Daily notes from Trash"]);
   });
 
   it("stays there while kb is away, and the capture goes to the top level", async () => {

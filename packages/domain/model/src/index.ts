@@ -203,9 +203,10 @@ export {
   planReturn,
   provenancesOf,
   removedBy,
+  wayOutOfTrash,
   withProvenances,
 } from "./trash-write.ts";
-export type { JudgedWrite, Provenances } from "./trash-write.ts";
+export type { JudgedWrite, Provenances, WayOut } from "./trash-write.ts";
 export { planPurge, planRemoval, subtreesOf, type Keeps, type Removal } from "./removal.ts";
 export { writtenIn, type Written } from "./written.ts";
 export { descriptionOf, descriptionValueOf } from "./description.ts";

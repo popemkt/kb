@@ -171,28 +171,54 @@ export function planReturn(nodes: NodeGraph, id: NodeId, at: string): NodeId[] |
   return planNodeMove(nodes, { ...unranked, order: rank }, { parent, position }, at);
 }
 
+/** One step of a way out of Trash: the root `id` goes back where it was, or, with `to`, to the top level. What `node.restore` takes. */
+export interface WayOut {
+  readonly id: NodeId;
+  readonly to?: null;
+}
+
 /**
- * Bring `id` out of Trash, for a place kb chose: the root it is there by goes
- * back where it was ({@link planReturn}), and before it the root its parent is
- * there by, until none is left. A root with no place to go back to goes to the
- * top level. Written into `nodes`, it answers the roots it brought out, the
- * outermost first, and the ids it wrote; none for a node that is not in Trash.
+ * The way out of Trash of `id`, for a place kb chose: the root it is there by,
+ * and before it the root that one's old place is there by, until none is left,
+ * so the outermost comes first. Each goes back where it was; one with no place
+ * to go back to goes to the top level. None for a node that is not in Trash.
+ */
+export function wayOutOfTrash(nodes: Placed, id: NodeId): readonly WayOut[] {
+  const from = (root: NodeId) => trashProvenanceOf(nodes.get(root))?.from;
+  /** The root that what `root` was under is in Trash by. Two roots can each have been moved into the other. */
+  const outer = (root: NodeId): NodeId | undefined => {
+    const parent = from(root) ?? undefined;
+    return parent === undefined ? undefined : trashRootOf(nodes, parent);
+  };
+  const out = new Set<NodeId>();
+  return Array.from(walkUp(trashRootOf(nodes, id), outer))
+    .toReversed()
+    .map((root) => {
+      const parent = from(root);
+      const above = outer(root);
+      const goesBack =
+        parent === null ||
+        (parent !== undefined &&
+          (isElsewhere(nodes, parent) || (above !== undefined && out.has(above))));
+      out.add(root);
+      return goesBack ? { id: root } : { id: root, to: null };
+    });
+}
+
+/**
+ * Take `id` its way out of Trash ({@link wayOutOfTrash}), written into `nodes`:
+ * the roots that came out, the outermost first, and the ids it wrote.
  */
 export function outOfTrash(
   nodes: NodeGraph,
   id: NodeId,
   at: string,
 ): { restored: NodeId[]; written: NodeId[] } {
-  /** The root that what `root` was under is in Trash by. Two roots can each have been moved into the other. */
-  const outer = (root: NodeId): NodeId | undefined => {
-    const from = trashProvenanceOf(nodes.get(root))?.from ?? undefined;
-    return from === undefined ? undefined : trashRootOf(nodes, from);
-  };
-  const restored = Array.from(walkUp(trashRootOf(nodes, id), outer)).toReversed();
-  const written = restored.flatMap(
-    (root) =>
-      planReturn(nodes, root, at) ??
-      planNodeMove(nodes, present(nodes.get(root), "a root is a node"), { parent: null }, at),
+  const way = wayOutOfTrash(nodes, id);
+  const written = way.flatMap(({ id: root, to }) =>
+    to === undefined
+      ? present(planReturn(nodes, root, at), "a root goes back where it was")
+      : planNodeMove(nodes, present(nodes.get(root), "a root is a node"), { parent: to }, at),
   );
-  return { restored, written };
+  return { restored: way.map((step) => step.id), written };
 }

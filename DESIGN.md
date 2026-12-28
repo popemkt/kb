@@ -1683,7 +1683,10 @@ The page's undo takes one back, out of Trash or
 - **Whether Trash is on** is a setting of the store, `sys.f.trash.enabled` on
   `sys.extension.core`, shown as _trash_ in Settings and read by `isTrashOn`
   (`@kb/model`'s `trash.ts`). In a store that does not say, Trash is off
-  (`TRASH_UNLESS_SAID` there). What is in Trash when it is switched off stays.
+  (`TRASH_UNLESS_SAID` there). It stays off until what an extension made, and
+  takes away again itself, leaves no copy there
+  ([the plan](docs/research/2026-12-27-trash-plan.md), phase 7b). What is in
+  Trash when it is switched off stays.
 - **Keeping nothing** means that nobody loses anything: the node has no text but
   spaces, no children, and no value but its tags, what a reference row shows
   and where it was, it is not a `sys.*` node, and no other node
@@ -1900,25 +1903,46 @@ and the command says so.
 
 #### A place kb chooses is never in Trash
 
-An add that names no parent, an outline or a [capture](#raw-capture) goes where
-the capture target says, and that place may be in Trash: today's node, or the
-week it is under. It is brought out in the add's own transaction (`placeOf` in
-`@kb/operations`, by `chosenPlace` in `@kb/contracts`): the root it is there by,
-and before it the root that one's old place is there by, until the place is
-live (`outOfTrash`, `@kb/model`). Each goes back where it was, or to the top
-level when there is no such place. The answer names them, outermost first
-(`restored`), and `kb add` says a line for each. A
-capture's receipt does not, since a phone has nowhere to say it. A family that
-finds a place itself asks for it by the same `chosenPlace`, as `ext.days.today`
-does. A place the caller names is taken as named, in Trash or not.
+kb files some things without being told where: an add that names no parent, an
+outline or a [capture](#raw-capture) goes where the capture target says, a pin
+into the Pinned list, a view node into the Views list, a picture the gallery
+keeps into its `save into`, a root that is opened into the Locations list, a
+pairing code into the capture devices. Any of these places may be in Trash:
+today's node, or the week it is under.
 
-On the page the capture target makes its place ready before it answers, and the
-server is told that place by name. Days asks `ext.days.today`, waits until the
-page holds the day out of Trash, and says what came out
-([DESIGN-UI.md → Days](DESIGN-UI.md#days)). An answer that is in Trash all the
-same is taken as a refusal, so the node goes to the top level and the person is
-told why (`ui-sdk/src/lib/capture-target.ts`). Only a person's ask, or a
-capture, brings a place out: a page that loads restores nothing.
+- **It is brought out in the write that files something there**, by one step
+  (`chosenPlace` in `@kb/contracts`; `placeOf` in `@kb/operations` asks it for
+  the capture target's): the root it is there by, and before it the root that
+  one's old place is there by, until the place is live (`outOfTrash`,
+  `@kb/model`). Each goes back where it was, or to the top level when there is
+  no such place, with everything it held. A family that finds a place itself
+  asks for it the same way, as `ext.days.today` does.
+- **The person is told what came out.** The answer names them, outermost first
+  (`restored`, `RestoredSchema`), `kb` says a line for each, and the page a
+  toast, whichever action answered it. A capture's receipt does not, since a
+  phone has nowhere to say it.
+- **Until then the list is out of sight whole**: what reads a standing list
+  reads none in Trash, so the sidebar shows no pins and `location.list` no
+  roots, and there is nothing in it to unpin or to forget.
+- **On the page** a pin and a view bring their list out in their own write, so
+  their undo puts it back there (`placeBack`). A family's page asks for its
+  place right before it files there (`PageWrites.readyPlace`), a write that is
+  no step of the history. The capture target makes its place ready before it
+  answers, and the server is told that place by name. Days asks
+  `ext.days.today` and waits until the page holds the day out of Trash
+  ([DESIGN-UI.md → Days](DESIGN-UI.md#days)). An answer that is in Trash all the
+  same is taken as a refusal, so the node goes to the top level and the person is
+  told why (`ui-sdk/src/lib/capture-target.ts`). Only a person's ask, or a
+  capture, brings a place out: a page that loads restores nothing.
+- **A place the caller names is taken as named**, in Trash or not. What kb
+  keeps for itself is not a place in this sense: the receipts of captures and
+  the record of migrations go to Trash only by force, and are read there still,
+  so that no capture is filed twice and no migration runs again.
+
+Each place is a row of one contract, over every store
+(`standing-places.test.ts`) and for the page
+(`standing-places.contract.test.ts`). An action that can answer `restored` and
+has no row there fails it.
 
 #### Out of sight
 
@@ -2395,8 +2419,10 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
   renderer views (`viewFamilyTargetQuery`).
 - **A view node the UI makes is filed in the Views list** (`views`, seeded,
   user-editable like the Pinned list, because every new view writes a child
-  into it). Deleted, it is made again by the page's next new view, in that
-  view's own write. Being a view node is its `sys.f.view`, never membership in
+  into it). The next new view brings it back out of Trash, with what it held, or
+  the page makes it again where it was deleted for good, in that view's own
+  write ([A place kb chooses is never in
+  Trash](#a-place-kb-chooses-is-never-in-trash)). Being a view node is its `sys.f.view`, never membership in
   that list; a view node filed anywhere else is as much one.
 - **A frame's view is the first frame view node it names.** Which of the
   frame views (list, table, board, cards, list with detail) shows a frame's children, and with
@@ -8093,7 +8119,11 @@ are `docs/brainstorms/2026-10-17-kb-locations/README.md`.
   tagging nodes no location action reads. The first register mints them in
   the home store, as `extension.switch` mints its field. The family seeds
   only its ⌘K command node, `sys.cmd.location.open`. A location in Trash is
-  forgotten ([Removal](#removal)), so it is no row.
+  forgotten ([Removal](#removal)), by itself or with the whole list, so it is
+  no row. The next root that is opened or registered brings the list back, with
+  the locations in it ([A place kb chooses is never in
+  Trash](#a-place-kb-chooses-is-never-in-trash)), and `kb init`, `kb ui`, `kb
+  open` and `kb locations add` say so.
 - **Status is derived, never stored.** A row is `served`, `closed`,
   `missing`, `not-a-store` or `broken`, with the URL when served, the
   backend when it is a store, and a reason otherwise. Each is read from the
