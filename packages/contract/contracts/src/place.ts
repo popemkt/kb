@@ -1,7 +1,8 @@
 /**
  * Where an add puts its node (DESIGN.md → Provider roles, the capture
  * target): the place its input names, or the capture target's for none,
- * and the graph the add is planned in with what that place needs made.
+ * and the graph the add is planned in with what that place needs made; and
+ * what an answer says of a place that is, or was, in Trash.
  *
  * A place kb chose is never in Trash (DESIGN.md → Removal): what holds it
  * there is brought out first, in the write that needs it. {@link chosenPlace}

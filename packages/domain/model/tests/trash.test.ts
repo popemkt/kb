@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import {
   IndexedNodes,
+  inTrashOf,
   isWeakField,
   outOfTrash,
   planNodeMove,
@@ -131,6 +132,24 @@ describe("where a root came from", () => {
       from: null,
       rank: null,
     });
+  });
+
+  test("is said of a node in Trash by its root, whether it is the root or under it", () => {
+    const said = { [trashAtField]: at, [trashFromField]: from };
+    const noDay = { [trashFromField]: from };
+    const state = StoreState.of([
+      node(trash, ["root", "none"]),
+      node("root", ["under"], said),
+      // What it said as a root of its own is not where it is now.
+      node("under", [], { [trashAtField]: [{ t: "str", v: "2001-02-03" }] }),
+      node("none", [], noDay),
+      node("live"),
+    ]);
+    const root = { root: "root", at: "2026-12-27", from: "home" };
+    expect(inTrashOf(state, "root")).toEqual(root);
+    expect(inTrashOf(state, "under")).toEqual(root);
+    expect(inTrashOf(state, "none")).toEqual({ root: "none", at: null, from: null });
+    for (const id of ["live", "gone", trash]) expect(inTrashOf(state, id)).toBeUndefined();
   });
 
   test("is not known without a day, or with one that is no date", () => {

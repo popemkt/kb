@@ -24,7 +24,7 @@ import {
   refValuesOf,
   strValueOf,
   syncDomain,
-  trashRootOf,
+  inTrashOf,
   type DomainError,
   type NodeId,
   type NodeGraph,
@@ -126,12 +126,12 @@ const placeNamed = Effect.fnUntraced(function* (
   const name = nameIn(stored, parent);
   if (parent === SYSTEM_IDS.trash)
     return yield* domainError("invalid_move", `a capture cannot go to ${name}`, { parent });
-  const root = trashRootOf(stored, parent);
-  if (root !== undefined)
+  const inTrash = inTrashOf(stored, parent);
+  if (inTrash !== undefined)
     return yield* domainError(
       "invalid_move",
       `a capture cannot go under ${name}, which is in Trash`,
-      { parent, root },
+      { parent, ...inTrash },
     );
   return parent;
 });

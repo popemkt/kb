@@ -1740,8 +1740,9 @@ values.
   none beside a day means the top level; and `sys.f.trash.rank` (_was at_),
   its [rank](#sibling-ranks) among its siblings there. They go with its place
   ([Trash in a merge](#trash-in-a-merge)). `trashProvenanceOf` reads the three
-  as one. A root with no day, from a hand-edited file or an
-  older kb, does not say where it was.
+  as one, and `inTrashOf` answers the day and the parent for any node in Trash,
+  with the root it reads them off. A root with no day, from a hand-edited file or
+  an older kb, does not say where it was.
 - **The commit says it, not the caller** (`provenancesOf`, a step of
   `persistEffect`). It compares the graph before and after the write, so an
   action, a batch, a merge of two nodes, a raw transaction and the page's own
@@ -1961,7 +1962,7 @@ and whatever names it still finds it.
   ontology's members, the fields a relation may take, a canvas's comment
   threads and what the checks read.
 - **Search leaves it out before its limit**, so what is in Trash takes no
-  place of a hit.
+  place of a hit, unless the search [asks for it too](#said-to-be-in-trash).
 - **A name means a live node first** (`meantBy`). One in Trash is meant only
   when nothing else has the name, so a new field, tag or docs view may take
   the name of one in Trash. In the same way a view node with no text is named
@@ -1974,6 +1975,36 @@ and whatever names it still finds it.
   with the comments that went there with it, and its own backlinks are
   answered. A tag there still types its nodes and a field there still reads
   its values, so a node that is not in Trash loses nothing by what is.
+
+#### Said to be in Trash
+
+**What shows a node in Trash says that it is there**, so that nobody goes on
+with one unaware. It is one reading for every answer, `inTrashOf`: the root the
+node is there by, the day that one went, and the parent it left.
+
+- **An answer about one node carries it** as `inTrash`, `{root, at, from}`: that
+  of `node.get`, and of a `node.add` or a `node.addTree` under a parent in Trash,
+  which is [taken as named](#a-place-kb-chooses-is-never-in-trash). It is absent
+  for a node that is not there. An `at` of null means that nothing says since
+  when, nor from where; beside a day, a `from` of null is the top level. The
+  answer of a `node.batch` has no place to say it of one of its adds.
+- **It names nodes by id and says no words of them.** A script may read a node
+  and not the root above it, and an id alone is what it may know of a node beyond
+  its reach ([Grants](#grants-and-the-script-actor)).
+- **`kb` says it in one line** under what `kb get`, `kb children` and `kb add`
+  print, with the nodes by their names: `in Trash since 2026-12-27, from Plan for
+  spring`, and of a node inside a root, `under Old draft, which is in Trash since
+  2026-12-27, from Plan for spring`.
+- **Rows carry which of the nodes they name are there**, as `trashed`, their ids,
+  each once (`trashedAmong`): those of a `graph.query`, which leaves nothing out,
+  and of a `graph.search` that asks for what is in Trash too (`trashed: true`).
+  It is absent when there are none. The rows stay as they were found. A node is
+  known by its id, in a column, a list or a pull, so a row that holds only a
+  node's text, or a count, says nothing of Trash.
+- **`kb query` says how many** (`2 of these are in Trash`), apart from its rows on
+  stderr, so what reads them on stdout reads nothing else, and not under
+  `--json`, where the ids are in the answer. `kb search --trashed` says it of each
+  hit in the hit's own row, in the words of `kb get`.
 
 ### Kinds, roles and options
 
@@ -3780,7 +3811,7 @@ same lane. One path to a client, whatever a node's provenance.
   first-class `graph.search` action. The node index matches case-insensitive
   literal substrings of stored text or display title, sorts by node id, then
   limits the results. Stored and virtual nodes participate, less
-  [what is in Trash](#out-of-sight).
+  [what is in Trash](#out-of-sight), which `kb search --trashed` finds too.
 - **Text candidates.** The server's node index lazily builds an in-memory
   SQLite FTS5 trigram index over the current text and names, for either
   store backend. It updates documents when the node or any lookup in its
@@ -6656,11 +6687,11 @@ answers `{canvasId, items, edges, reported}`.
 | `trash.list`                                                                 | read  | what is in Trash: where each was, since when, who refers to it, and whether it can be deleted for good (`kb trash`; [Removal](#removal))                                                                                                                                                                                                                                                                                                                                                    |
 | `node.purge`                                                                 | write | delete for good what is in Trash, as it was shown; declares approval required (`kb rm --purge`, `kb trash empty`; [Removal](#removal))                                                                                                                                                                                                                                                                                                                                                      |
 | `node.putBack`                                                               | write | put a deleted node back as the store held it, with what was under it ([Putting a node back](#putting-a-node-back--nodeputback))                                                                                                                                                                                                                                                                                                                                                             |
-| `node.get`                                                                   | read  | pull subtree to depth N                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `node.get`                                                                   | read  | pull subtree to depth N, and how the node is in Trash ([Said to be in Trash](#said-to-be-in-trash))                                                                                                                                                                                                                                                                                                                                                                                         |
 | `field.define` / `tag.define`                                                | write | mint field/tag nodes (sugar over node.add)                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `graph.query`                                                                | read  | raw datalog → JSON rows                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `graph.query`                                                                | read  | raw datalog → JSON rows, and which of the nodes they name are in Trash ([Said to be in Trash](#said-to-be-in-trash))                                                                                                                                                                                                                                                                                                                                                                        |
 | `graph.run`                                                                  | read  | execute saved query from `.kb/queries/`                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `graph.search`                                                               | read  | text/prop filter convenience                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `graph.search`                                                               | read  | the nodes whose text or name holds a text, those in Trash only when asked (`kb search [--trashed]`)                                                                                                                                                                                                                                                                                                                                                                                         |
 | `graph.changes`                                                              | read  | one page of the transactions committed after a rev, oldest first: who made each (actor, tab session, via) and the nodes it wrote or deleted, `through` the rev to read on from; `complete: false` when the tail no longer reaches back ([The transaction tail](#the-transaction-tail--the-store-records-what-changed-in-order))                                                                                                                                                                                                            |
 | `ontology.members`                                                           | read  | resolve an `#ontology` node's membership, with provenance ([Ontologies](#ontologies--a-lens-over-the-graph))                                                                                                                                                                                                                                                                                                                                                                                |
 | `asset.upload`                                                               | write | write bytes to `.kb/assets/<ulid>.<ext>`, at most `ASSET_MAX_BYTES` (25 MiB, the one limit a page also checks before reading a file); returns the `assets/…` markdown path. An `.svg` is markup that can carry script, so it is kept only as `sanitizeSvg` (`@kb/model`) writes it back: read token by token, drawing kept, scripts, handlers, foreign HTML and references outside the document left out, refused when it does not read as SVG; and it is served as an image, never inlined |

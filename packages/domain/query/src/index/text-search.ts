@@ -29,9 +29,6 @@ function byId(a: KbNode, b: KbNode): number {
 export class TextSearch {
   readonly #nodes: () => Iterable<KbNode>;
   readonly #nodeOf: (id: NodeId) => KbNode | undefined;
-  /** Whether a node is one no search finds. */
-  readonly #hidden: (id: NodeId) => boolean;
-
   readonly #candidates: TextCandidates | undefined;
   readonly #documents: ReadMemo<SearchDocument | undefined>;
   #ready = false;
@@ -39,12 +36,10 @@ export class TextSearch {
   constructor(
     nodes: () => Iterable<KbNode>,
     nodeOf: (id: NodeId) => KbNode | undefined,
-    hidden: (id: NodeId) => boolean,
     candidates?: TextCandidates,
   ) {
     this.#nodes = nodes;
     this.#nodeOf = nodeOf;
-    this.#hidden = hidden;
     this.#candidates = candidates;
     this.#documents = new ReadMemo((id, read) => {
       const node = read(id);
@@ -99,14 +94,15 @@ export class TextSearch {
     );
   }
 
-  search(text: string, limit?: number): KbNode[] {
+  /** The nodes `text` is found in, sorted by id, but those `leaving` holds, which take no place of `limit`. */
+  search(text: string, limit: number | undefined, leaving: Pick<Set<NodeId>, "has">): KbNode[] {
     const needle = text.toLowerCase();
     if (limit === 0) return [];
     const hits: KbNode[] = [];
     const ids = this.#find(needle);
     if (ids === undefined) {
       for (const node of this.#nodes()) {
-        if (this.#matches(node, needle) && !this.#hidden(node.id)) hits.push(node);
+        if (this.#matches(node, needle) && !leaving.has(node.id)) hits.push(node);
       }
     } else {
       for (const id of ids) {
@@ -114,7 +110,7 @@ export class TextSearch {
         if (
           node !== undefined &&
           this.#matches(node, needle, this.#documents.get(id)) &&
-          !this.#hidden(id)
+          !leaving.has(id)
         ) {
           hits.push(node);
         }

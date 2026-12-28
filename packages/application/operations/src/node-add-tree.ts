@@ -51,6 +51,7 @@ import {
   type OutlineItem,
 } from "@kb/outline-paste";
 import { forcedBy, nodeAddDef, planMissingFields } from "./actions.ts";
+import { InTrashSchema, sayingInTrash } from "./in-trash.ts";
 import { persistPlannedEffect } from "./session.ts";
 
 export const nodeAddTreeDef = {
@@ -115,6 +116,8 @@ export const nodeAddTreeDef = {
       )
       .optional(),
     restored: RestoredSchema,
+    /** Of the first item: the others of the top level are where it is. */
+    inTrash: InTrashSchema,
   }),
 } satisfies ActionDefinition;
 
@@ -571,5 +574,12 @@ export const nodeAddTreeEffect = Effect.fn("node.addTree")(function* (
     }),
   );
   const { ids, lines, text, place } = present(planned, "an outline add always writes");
-  return { ids, lines, ...(text === undefined ? {} : { text }), ...sayingRestored(place) };
+  const first = present(ids[0], "an outline has an item");
+  return {
+    ids,
+    lines,
+    ...(text === undefined ? {} : { text }),
+    ...sayingRestored(place),
+    ...sayingInTrash(ctx.index.stored, first),
+  };
 });

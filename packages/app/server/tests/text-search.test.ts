@@ -38,8 +38,14 @@ test("indexed search preserves literal matching, id order, and live projection c
   const indexed = new GraphIndex(nodes, { ...options, textCandidates: candidates });
 
   try {
-    const both = (needle: string, expected?: string[], limit?: number): void => {
-      const ids = (index: GraphIndex) => index.search(needle, limit).map((hit) => hit.id);
+    const both = (
+      needle: string,
+      expected?: string[],
+      limit?: number,
+      withTrashed?: boolean,
+    ): void => {
+      const ids = (index: GraphIndex) =>
+        index.search(needle, limit, withTrashed).map((hit) => hit.id);
       if (expected !== undefined) expect(ids(scan)).toEqual(expected);
       expect(ids(indexed)).toEqual(ids(scan));
     };
@@ -48,6 +54,9 @@ test("indexed search preserves literal matching, id order, and live projection c
     const supportsTrigrams = candidates.supports("quoted");
     both('quoted "one" OR two', ["b", "z"], 2);
     expect(candidates.supports("quoted")).toBe(supportsTrigrams);
+    both('quoted "one" OR two', ["b", "trashed", "z", "\uD800"], undefined, true);
+    both('quoted "one" OR two', ["b", "trashed"], 2, true);
+    both("xyz", ["b", "trashed.child"], undefined, true);
     both("common substring", ["dense.000", "dense.001"], 2);
     expect(candidates.find("common substring")).toBeUndefined();
     both("Ωß雪", ["z"]);

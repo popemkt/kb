@@ -186,9 +186,13 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // deletes for good what is in Trash. No page calls either: no new protocol.
 // `ext.days.today` brings a day out of Trash and answers what came out
 // (`restored`), which an earlier page ignores: no new protocol.
+// `node.get`, `node.add` and `node.addTree` answer how the node is in Trash
+// (`inTrash`), which an earlier page ignores, as it does which of the nodes that
+// `graph.query` and `graph.search` answer are there (`trashed`). A search that
+// asks for those in Trash too is no page's: no new protocol.
 const RECORDED = {
   protocol: 17,
-  fingerprint: "c313325e9779565cb5be7afa139c0452194858ebad8c052d3050d6842419ffd0",
+  fingerprint: "452cfc027ff6a49ae477fafb4f289c9d6a9ec3402e80d20825f6d93c96da7af6",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

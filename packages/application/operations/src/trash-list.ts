@@ -13,6 +13,7 @@ import {
   domainError,
   type DomainError,
   formatDay,
+  inTrashOf,
   isTrashOn,
   type NodeId,
   own,
@@ -22,7 +23,6 @@ import {
   type StoredGraph,
   subtreesOf,
   SYSTEM_IDS,
-  trashProvenanceOf,
   trashRootOf,
   typeRefsOf,
   writeRefusalMessage,
@@ -196,29 +196,26 @@ export const trashListEffect = Effect.fn("trash.list")(function* ({
 > {
   const { index } = yield* KbCtx;
   const { stored } = index;
-  const saidOf = (id: NodeId) => trashProvenanceOf(stored.get(trashRootOf(stored, id) ?? id));
+  const standing = (id: NodeId) => present(inTrashOf(stored, id), "what is listed is in Trash");
   const since = formatDay(addDays(yield* currentLocalDate, -(olderThanDays ?? 0)));
   const items = new Map(
     [...(yield* inTrash(stored, ids ?? rootsIn(index)))].filter(
-      ([id]) => olderThanDays === undefined || (saidOf(id)?.at ?? since) < since,
+      ([id]) => olderThanDays === undefined || (standing(id).at ?? since) < since,
     ),
   );
   const all = [...items.values()].flatMap((members) => [...members]);
   const referrers = index.referrersOf(all);
   const stays = refusals(index, referrers, items);
+  const nameOf = (id: NodeId) => refName(id, (of) => index.getNode(of));
   const itemOf = ([id, members]: [NodeId, ReadonlySet<NodeId>]): TrashItem => {
-    const said = saidOf(id);
-    const parent = stored.parentOf(id);
-    const from = (parent === SYSTEM_IDS.trash ? said?.from : parent) ?? null;
+    const { root, at, from: left } = standing(id);
+    const from = root === id ? left : (stored.parentOf(id) ?? null);
     return {
       id,
-      text: refName(id, (at) => index.getNode(at)),
+      text: nameOf(id),
       nodes: members.size,
-      at: said?.at ?? null,
-      from:
-        from === null
-          ? null
-          : { id: from, text: stored.has(from) ? refName(from, (at) => index.getNode(at)) : null },
+      at,
+      from: from === null ? null : { id: from, text: stored.has(from) ? nameOf(from) : null },
       referrers: referrersTo(index, referrers, members),
       refused: stays.get(id) ?? null,
     };

@@ -98,6 +98,30 @@ describe.each([...STORE_BACKENDS])("what is in Trash, over a %s store", (backend
     ]);
   });
 
+  test("is named among the rows a program is given, and among those of a search that asks for it", async () => {
+    const { ask, ids } = await opened();
+    expect(await ask("graph.query", { query: TASKS })).toEqual({
+      rows: [["n.gone"], ["n.gone.child"], ["n.live"]],
+      trashed: ["n.gone", "n.gone.child"],
+    });
+    for (const input of [{ query: COUNT }, { query: TASKS, shown: true }])
+      expect(await ask("graph.query", input)).not.toHaveProperty("trashed");
+
+    const text = "apple, ";
+    expect(await ask("graph.search", { text })).not.toHaveProperty("trashed");
+    expect(await ids("graph.search", { text, trashed: true })).toEqual([
+      "n.gone",
+      "n.gone.child",
+      "n.live",
+      "n.refs",
+      "n.typed",
+    ]);
+    expect((await ask("graph.search", { text, trashed: true })).trashed).toEqual([
+      "n.gone",
+      "n.gone.child",
+    ]);
+  });
+
   test("answers a query about it", async () => {
     await writeFile(
       join(root, ".kb/queries/trash.edn"),
@@ -270,6 +294,31 @@ describe.each([...STORE_BACKENDS])("what is in Trash, over a %s store", (backend
     await ask("field.define", { id: "f.third", name: "status" });
     await ask("node.update", set);
     expect(ctx.index.getNode("n.refs")?.props["f.third"]).toEqual([str("a")]);
+  });
+
+  test("is said to be there by what answers about one node: by its root, and where that was", async () => {
+    const { ask } = await opened({ id: "n.home", text: "home" });
+    await ask("node.add", { id: "n.kept", text: "kept", parent: "n.home" });
+    await ask("node.add", { id: "n.kept.child", text: "under it", parent: "n.kept" });
+    await ask("node.update", { id: "n.kept", parent: trash });
+    const at = expect.stringMatching(/^\d{4}-\d\d-\d\d$/);
+    const inTrash = { root: "n.kept", at, from: "n.home" };
+    for (const id of ["n.kept", "n.kept.child"])
+      expect((await ask("node.get", { id, depth: 0 })).inTrash).toEqual(inTrash);
+    const under = { parent: "n.kept.child" };
+    expect((await ask("node.add", { ...under, text: "a" })).inTrash).toEqual(inTrash);
+    expect((await ask("node.addTree", { ...under, outline: "- b" })).inTrash).toEqual(inTrash);
+    expect((await ask("node.get", { id: "n.gone" })).inTrash).toEqual({
+      root: "n.gone",
+      at,
+      from: null,
+    });
+    for (const id of ["n.home", trash])
+      expect(await ask("node.get", { id })).not.toHaveProperty("inTrash");
+    for (const parent of ["n.home", null]) {
+      expect(await ask("node.add", { text: "c", parent })).not.toHaveProperty("inTrash");
+      expect(await ask("node.addTree", { outline: "- d", parent })).not.toHaveProperty("inTrash");
+    }
   });
 
   test("is opened by its id, with what is under it, and is back in sight when it is moved out", async () => {
