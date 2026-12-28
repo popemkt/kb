@@ -191,7 +191,12 @@ describe("what is in Trash does nothing by itself", () => {
     );
     const { goes, acts } = await paired.make(world);
     await ask("node.delete", { id: goes, force: true });
-    const refused = await invoke(ctx, { id: CAPTURE_PAIR_CODE, input: {}, actor: "cli" });
+    const refused = await invoke(ctx, {
+      id: CAPTURE_PAIR_CODE,
+      input: {},
+      actor: "cli",
+      approved: true,
+    });
     expect(refused).toMatchObject({ status: "failed", code: "conflict" });
     expect(ctx.index.trashed.has(goes)).toBe(true);
     expect(await acts()).toBe(false);
