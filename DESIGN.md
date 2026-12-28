@@ -1901,9 +1901,10 @@ and the command says so.
 
 An add that names no parent, an outline or a [capture](#raw-capture) goes where
 the capture target says, and that place may be in Trash: today's node, or the
-week it is under. It is brought out in the add's own transaction (`placeOf` in
-`@kb/operations`, over `outOfTrash`): the root it is there by, and before it the
-root that one's old place is there by, until the place is live. Each goes back
+week it is under. It is brought out in the add's own transaction (`placeOf`, by
+`chosenPlace` over `outOfTrash`, in `@kb/contracts`): the root it is there by,
+and before it the root that one's old place is there by, until the place is
+live. Each goes back
 where it was, or to the top level when there is no such place. The answer names
 them, outermost first (`restored`), and `kb add` says a line for each. A
 capture's receipt does not, since a phone has nowhere to say it. A place the

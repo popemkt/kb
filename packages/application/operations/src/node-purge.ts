@@ -4,10 +4,15 @@
  */
 import { Effect } from "effect";
 import { z } from "zod";
-import { type ActionDefinition, CurrentCall, KbCtx, type KbStore } from "@kb/contracts";
+import {
+  type ActionDefinition,
+  CurrentCall,
+  KbCtx,
+  type KbStore,
+  placedGraph,
+} from "@kb/contracts";
 import { currentIso, domainError, type DomainError, planPurge, present } from "@kb/model";
 import { forcedBy, type PlannedNodeWrite } from "./actions.ts";
-import { placedGraph } from "./place.ts";
 import { persistPlannedEffect } from "./session.ts";
 import { inTrash, inUse, ReferrersSchema, referrersTo } from "./trash-list.ts";
 
@@ -60,7 +65,7 @@ export const nodePurgeEffect = Effect.fn("node.purge")(function* (
       const referrers = ctx.index.referrersOf(going);
       const used = inUse(ctx.index, referrers, going, going);
       if (used !== null) return yield* domainError("conflict", used.message, { id: used.id });
-      const { graph, upserts } = placedGraph(stored, []);
+      const { nodes: graph, upserts } = placedGraph(stored, []);
       const { written, deletes } = planPurge(graph, [...items.keys()], at);
       return {
         upserts: upserts(written),

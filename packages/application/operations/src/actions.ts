@@ -9,6 +9,12 @@ import {
   KbCtx,
   type KbStore,
   CreateFieldsSchema,
+  namedPlace,
+  type Place,
+  placedGraph,
+  placeOf,
+  RestoredSchema,
+  sayingRestored,
   NodeUpdateInputSchema,
   PropInputSchema,
   PropValueSchema as StoredValueSchema,
@@ -51,14 +57,6 @@ import {
 } from "@kb/model";
 import { persistPlannedEffect, type PersistOptions } from "./session.ts";
 import type { AdmitAdd } from "./node-add-matching.ts";
-import {
-  namedPlace,
-  type Place,
-  placedGraph,
-  placeOf,
-  RestoredSchema,
-  sayingRestored,
-} from "./place.ts";
 import { datalogRows, type NodeIndex, type QueryEngineService } from "@kb/query";
 
 type KbWriteEnv = KbCtx | KbStore;
@@ -408,7 +406,7 @@ const planNodeAddEffect = Effect.fn("node.add.plan")(function* (
 > {
   const at = yield* currentIso;
   const id = input.id ?? (yield* freshId);
-  const { graph, upserts } = placedGraph(stored, made);
+  const { nodes: graph, upserts } = placedGraph(stored, made);
   const defined = yield* planMissingFields(graph, input.createFields, fieldsNamed(input.props), at);
   const { node, written } = yield* syncDomain(() =>
     planNodeAdd(graph, { ...input, parent: input.parent ?? undefined }, id, at),
@@ -538,7 +536,7 @@ export const planNodeDelete = Effect.fn("node.delete.plan")(function* (
   reads: RemovalReads,
   at: string,
 ): Effect.fn.Return<PlannedNodeWrite & Pick<Removal, "outcome">, DomainError> {
-  const { graph, upserts } = placedGraph(stored, []);
+  const { nodes: graph, upserts } = placedGraph(stored, []);
   // A node that is not stored is put, so the commit is what refuses it.
   const node = reads.nodeOf(id);
   if (node !== undefined && !graph.has(id)) graph.put(node);
@@ -585,7 +583,7 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
   if (input.expectedText !== undefined && node.text !== input.expectedText) {
     return yield* domainError("conflict", TEXT_CHANGED, { id: input.id });
   }
-  const { graph, upserts } = placedGraph(stored, []);
+  const { nodes: graph, upserts } = placedGraph(stored, []);
   const { createFields } = input;
   const written = yield* planMissingFields(graph, createFields, fieldsNamed(input.setProps), at);
 
@@ -670,7 +668,7 @@ const planNodeMerge = Effect.fn("node.merge.plan")(function* (
       { id: input.id, into: input.into },
     );
   }
-  const { graph, upserts } = placedGraph(stored, []);
+  const { nodes: graph, upserts } = placedGraph(stored, []);
   const source = yield* syncDomain(() => requireNode(ctx, input.id));
   const target = yield* syncDomain(() => requireNode(ctx, input.into));
   // Its children go to the other, so it is removed without them. One that is

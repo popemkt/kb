@@ -6,6 +6,8 @@ import {
   CaptureReceiptSchema,
   CaptureSubmitSchema,
   KbCtx,
+  placedGraph,
+  placeOf,
   type ActionDefinition,
   type CaptureSubmit,
 } from "@kb/contracts";
@@ -31,7 +33,6 @@ import {
 import { ASSET_MAX_BYTES, prepareAsset, sanitizeExt } from "./assets.ts";
 import { captureCredential, captureStore } from "./capture-devices.ts";
 import { CAPTURE_IDS, captureDigest, digestText, recordsIn } from "./capture-model.ts";
-import { placeOf, placedGraph } from "./place.ts";
 import { persistPlannedEffect } from "./session.ts";
 
 export const captureSubmitDef = {
@@ -154,7 +155,7 @@ export const captureSubmitEffect = Effect.fn("capture.submit")(function* (input:
     }
 
     const place = yield* placeOf(input.target?.parent, stored);
-    const { graph, upserts } = placedGraph(stored, place.upserts);
+    const { nodes: graph, upserts } = placedGraph(stored, place.upserts);
     const at = yield* currentIso;
     const nodeId = yield* freshId;
     const props = yield* urlProps(graph, url);
