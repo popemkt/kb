@@ -113,6 +113,26 @@ export function trashProvenanceOf(
   return { at, ...placeSaidBy(root) };
 }
 
+/** Where a node in Trash stands: the root it is there by, and what that one says of where it came from. */
+export interface InTrash {
+  readonly root: NodeId;
+  /** The day the root was put there; null when it does not say. */
+  readonly at: string | null;
+  /** The parent the root left; null when it was at the top level, or says no day. */
+  readonly from: NodeId | null;
+}
+
+/** How `id` is in Trash, as every answer about such a node says it; undefined when it is not there. */
+export function inTrashOf(
+  nodes: Pick<StoredGraph, "get" | "parentOf">,
+  id: NodeId,
+): InTrash | undefined {
+  const root = trashRootOf(nodes, id);
+  if (root === undefined) return undefined;
+  const { at = null, from = null } = trashProvenanceOf(nodes.get(root)) ?? {};
+  return { root, at, from };
+}
+
 /** The place `root` says it held: its parent there, and its rank under it. */
 export function placeSaidBy(
   root: Pick<NodeLike, "props"> | undefined,

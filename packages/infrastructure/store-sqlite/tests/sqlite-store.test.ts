@@ -5,9 +5,9 @@
  */
 import { describe, expect, spyOn, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { Cause, Clock, Effect, Exit } from "effect";
+import { Cause, Clock, Effect, Exit, Fiber } from "effect";
 import { copyFileSync, existsSync, renameSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { canonicalJson, isDomainError, present, rankOf, StoreState, type KbNode } from "@kb/model";
@@ -188,7 +188,7 @@ describe("SqliteStore", () => {
       ),
     ));
 
-  test("a rollback-journal read fails while another process holds an exclusive lock", () =>
+  test("a rollback-journal read waits out another process's exclusive lock, and leaves the event loop free", () =>
     Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -212,13 +212,35 @@ describe("SqliteStore", () => {
             [store.path, canonicalJson(node("n-a", "a"))],
             "locked",
           );
-          // If SQLite waits synchronously, the child's fail-safe unlocks and
-          // the read succeeds. It should fail while the lock is still held.
-          const error = yield* Effect.flip(store.loadEffect);
-          expect(error.message).toContain("database is locked");
+          const read = yield* Effect.forkScoped(store.loadEffect, { startImmediately: true });
+          // Were SQLite to wait, this sleep would end after the child's
+          // fail-safe unlocked, with the read answered.
+          yield* Effect.sleep("60 millis");
+          expect(read.pollUnsafe()).toBeUndefined();
           yield* Effect.promise(() => Promise.resolve(writer.stdin.end()));
           expect(yield* Effect.promise(() => writer.exited)).toBe(0);
-          expect((yield* store.loadEffect).map(({ text }) => text)).toEqual(["a"]);
+          expect((yield* Fiber.join(read)).map(({ text }) => text)).toEqual(["a"]);
+        }),
+      ),
+    ));
+
+  test("a spent deadline ends a read's wait for a lock, and not a read that meets none", () =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const store = yield* scratchStore;
+          yield* Effect.promise(() => mkdir(dirname(store.path), { recursive: true }));
+          withRawConnection(store.path, (db) => {
+            db.run("CREATE TABLE nodes (id TEXT PRIMARY KEY, body TEXT NOT NULL)");
+            db.run("INSERT INTO nodes VALUES (?, ?)", ["n-a", canonicalJson(node("n-a", "a"))]);
+            db.run("BEGIN EXCLUSIVE");
+            const late = store.loadEffect.pipe(Effect.provideService(WriteLockDeadline, 0));
+            const error = Effect.runSync(Effect.flip(late));
+            expect(error.code).toBe("conflict");
+            expect(error.message).toContain("store busy");
+            db.run("ROLLBACK");
+            expect(Effect.runSync(late).map(({ text }) => text)).toEqual(["a"]);
+          });
         }),
       ),
     ));

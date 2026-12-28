@@ -187,6 +187,7 @@ export { pinnedRefIds, pinnedRefIdsFor } from "./pins.ts";
 export { own } from "./own.ts";
 export { selectionRoots } from "./selection.ts";
 export {
+  inTrashOf,
   isTrashOn,
   meantBy,
   movesTrash,
@@ -196,6 +197,7 @@ export {
   trashRootOf,
   trashedIn,
   comesOutBefore,
+  type InTrash,
 } from "./trash.ts";
 export {
   judgedWrite,

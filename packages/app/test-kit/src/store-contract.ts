@@ -89,6 +89,7 @@ import {
   commitAfterAnotherWriterMergesIntoIt,
   tailNamesCommitsSinceAState,
   opensAndCommitsUnderContention,
+  opensAsOthersOpenAndClose,
   type WriteLockHolder,
   deletePreservesConcurrentSibling,
   plannedWriteOverADeletedSiblingIsReplanned,
@@ -992,6 +993,11 @@ export function storeContract(
     test(
       "a writer holding the lock leaves reads and the event loop free",
       () => opensAndCommitsUnderContention(makeStore, holdWriteLock),
+      30_000,
+    );
+    test(
+      "a store opens whole while other processes open, write and close it, and after a writer that was killed",
+      () => opensAsOthersOpenAndClose(makeStore),
       30_000,
     );
   });

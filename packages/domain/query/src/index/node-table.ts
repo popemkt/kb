@@ -60,6 +60,9 @@ export interface NodeChange {
   readonly now: readonly KbNode[];
 }
 
+/** What a search leaves out when it is to find what is in Trash too. */
+const NOTHING: ReadonlySet<NodeId> = new Set();
+
 /**
  * The node set an index answers over, and its point reads: the stored nodes
  * plus the virtual ones, what each points at, and text search. It is the
@@ -88,7 +91,6 @@ export class NodeTable implements NodeIndex {
     this.#text = new TextSearch(
       () => this.allNodes(),
       (id) => this.getNode(id),
-      (id) => this.trashed.has(id),
       textCandidates,
     );
     this.rebuild(nodes);
@@ -322,8 +324,8 @@ export class NodeTable implements NodeIndex {
     return this.#storedList;
   }
 
-  search(text: string, limit?: number): Array<KbNode> {
-    return this.#text.search(text, limit);
+  search(text: string, limit?: number, withTrashed?: boolean): Array<KbNode> {
+    return this.#text.search(text, limit, withTrashed === true ? NOTHING : this.trashed);
   }
 
   /** Who holds each value of `field`, indexed the first time a carrier asks. */

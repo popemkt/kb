@@ -14,7 +14,7 @@ import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { Effect, Option, Predicate } from "effect";
-import { takeWriteLock } from "@kb/contracts";
+import { takeWriteLock, waitForLock } from "@kb/contracts";
 import { domainError, isDomainError, type DomainError } from "@kb/model";
 import { DatabaseFile } from "./database-file.ts";
 
@@ -77,6 +77,11 @@ export interface SqliteConnection {
   peek: () => Database | null;
   /** What refuses a read or write of a store that was at the path and is gone (`EffectStore`); null while it is not. */
   refusal: () => DomainError | null;
+  /**
+   * Read with {@link peek}'s handle, waiting without blocking while another
+   * connection holds a lock the read meets, as {@link write} waits for its own.
+   */
+  read: <A>(run: (db: Database | null) => A) => Effect.Effect<A, DomainError>;
   /**
    * Wait for the write lock, then run and finish a transaction in one
    * synchronous turn. It succeeds only while the files it wrote are the ones
@@ -143,10 +148,49 @@ function migrate(db: Database): void {
   db.run(`UPDATE meta SET value = '${SCHEMA_VERSION}' WHERE key = 'schema_version'`);
 }
 
+/**
+ * The lock another connection holds that `error` met, if it met one. SQLite
+ * says more than that it is busy where it can (`SQLITE_BUSY_RECOVERY`, while
+ * another reads a killed writer's log back), and each means the same here:
+ * not now.
+ */
 function sqliteLockCode(error: unknown): "SQLITE_BUSY" | "SQLITE_LOCKED" | null {
-  if (!Predicate.hasProperty(error, "code")) return null;
-  const { code } = error;
-  return code === "SQLITE_BUSY" || code === "SQLITE_LOCKED" ? code : null;
+  if (!Predicate.hasProperty(error, "code") || typeof error.code !== "string") return null;
+  if (error.code.startsWith("SQLITE_BUSY")) return "SQLITE_BUSY";
+  return error.code.startsWith("SQLITE_LOCKED") ? "SQLITE_LOCKED" : null;
+}
+
+/** Nobody let the store at `path` go before the wait for it ended. */
+const stillBusy = (path: string): Effect.Effect<never, DomainError> =>
+  Effect.fail(domainError("conflict", `store busy: timed out waiting for ${path}`, { path }));
+
+/**
+ * Run a read, all of it again while another connection holds a lock it meets.
+ * The caller's deadline ends the wait only: a read that meets no lock is
+ * answered however late it is, as the one after a commit has to be.
+ */
+function inTurn<A>(path: string, read: () => A): Effect.Effect<A, DomainError> {
+  const once = Effect.try({
+    try: () => {
+      try {
+        return Option.some(read());
+      } catch (error) {
+        if (sqliteLockCode(error) !== null) return Option.none();
+        throw error;
+      }
+    },
+    catch: (error) =>
+      isDomainError(error)
+        ? error
+        : domainError("internal", error instanceof Error ? error.message : String(error)),
+  });
+  return Effect.flatMap(
+    once,
+    Option.match({
+      onSome: (value) => Effect.succeed(value),
+      onNone: () => waitForLock(() => once, stillBusy(path)),
+    }),
+  );
 }
 
 function beginWrite(db: Database): void {
@@ -199,7 +243,7 @@ function inWriteLock<A>(
             : domainError("conflict", `store busy: ${message}`, { path, code });
         },
       }),
-    Effect.fail(domainError("conflict", `store busy: timed out waiting for ${path}`, { path })),
+    stillBusy(path),
   );
 }
 
@@ -235,21 +279,24 @@ export function sqliteConnection(path: string, here?: boolean): SqliteConnection
     return connect(new Database(path, flags), "write");
   };
 
+  const peek = (): Database | null => {
+    if (gone() || (handle === null && !existsSync(path))) return null;
+    const db = handle?.db ?? connect(new Database(path, { readonly: true }), "read");
+    // An empty file can be visible before another process creates its tables.
+    const ready = hasTable(db, "nodes");
+    file.used();
+    return ready ? db : null;
+  };
+
   const close = (): void => {
     handle?.db.close(false);
     handle = null;
   };
 
   return {
-    peek: () => {
-      if (gone() || (handle === null && !existsSync(path))) return null;
-      const db = handle?.db ?? connect(new Database(path, { readonly: true }), "read");
-      // An empty file can be visible before another process creates its tables.
-      const ready = hasTable(db, "nodes");
-      file.used();
-      return ready ? db : null;
-    },
+    peek,
     refusal: () => (gone() ? file.refusal() : null),
+    read: (run) => inTurn(path, () => run(peek())),
     write: (run) =>
       inWriteLock(path, writer, run, () => {
         stillHere();

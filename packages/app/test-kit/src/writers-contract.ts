@@ -293,23 +293,24 @@ export interface WriteLockHolder {
   readonly script: string;
 }
 
-/** A child owns the backend's real lock. The stdin pipe controls its lifetime. */
-const holdLock = Effect.fn("storeContract.holdLock")(function* (
-  path: string,
-  { cwd, script }: WriteLockHolder,
+/**
+ * `script` in a process of its own, back once it said it is `ready`. It goes
+ * on, or ends, when its stdin closes; the scope's end kills it.
+ */
+const startProcess = Effect.fn("storeContract.startProcess")(function* (
+  script: string,
+  cwd: string,
 ) {
   const child = yield* Effect.acquireRelease(
     Effect.sync(() =>
-      Bun.spawn(
-        [
-          process.execPath,
-          "-e",
-          `const path = ${JSON.stringify(path)};
-${script}
-console.log("locked"); await Bun.stdin.text();`,
-        ],
-        { cwd, stdin: "pipe", stdout: "pipe", stderr: "inherit" },
-      ),
+      Bun.spawn([process.execPath, "-e", script], {
+        cwd,
+        // oxlint-disable-next-line node/no-process-env -- the child opens stores in the test run's scratch home and data
+        env: process.env,
+        stdin: "pipe",
+        stdout: "pipe",
+        stderr: "inherit",
+      }),
     ),
     (process) =>
       Effect.gen(function* () {
@@ -318,11 +319,78 @@ console.log("locked"); await Bun.stdin.text();`,
       }),
   );
   const reader = child.stdout.getReader();
-  const ready = yield* Effect.promise(() => reader.read()).pipe(Effect.timeout("5 seconds"));
-  expect(new TextDecoder().decode(ready.value)).toBe("locked\n");
+  const ready = yield* Effect.promise(() => reader.read()).pipe(Effect.timeout("10 seconds"));
+  expect(new TextDecoder().decode(ready.value)).toBe("ready\n");
   reader.releaseLock();
   return child;
 });
+
+/** What a child says before it waits for its stdin to close. */
+const READY = `console.log("ready"); await Bun.stdin.text();`;
+
+/** A child owns the backend's real lock. The stdin pipe controls its lifetime. */
+const holdLock = (path: string, { cwd, script }: WriteLockHolder) =>
+  startProcess(`const path = ${JSON.stringify(path)};\n${script}\n${READY}`, cwd);
+
+/**
+ * Processes that open, write and close one store at the same moment each find
+ * it whole, the first of them after a writer that was killed: whatever a
+ * backend does to a store as it opens or closes it, another's read waits its
+ * turn rather than fail.
+ */
+export function opensAsOthersOpenAndClose(makeStore: StoreFactory): Promise<void> {
+  return Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const root = yield* backendRoot(makeStore);
+        const start = (script: string) =>
+          startProcess(
+            `import { Effect } from "effect";
+             import { openSession, persist, plainNode } from "./store-session.ts";
+             const open = () => Effect.runPromise(openSession(${JSON.stringify(root)}));
+             ${script}`,
+            import.meta.dir,
+          );
+        // Enough that a backend with a log of it to read back takes a while to.
+        const killed = yield* start(
+          `const upserts = Array.from({ length: 4000 }, (_, i) => plainNode(\`n-\${i}\`, "before"));
+           await persist(await open(), { upserts, deletes: [] });
+           ${READY}`,
+        );
+        killed.kill("SIGKILL");
+        yield* Effect.promise(() => killed.exited);
+
+        const written = Array.from({ length: 4 }, (_, process) =>
+          Array.from({ length: 4 }, (__, turn) => `n-${process}-${turn}`),
+        );
+        const processes = yield* Effect.forEach(
+          written,
+          (ids) =>
+            start(
+              `${READY}
+               for (const id of ${JSON.stringify(ids)}) {
+                 const ctx = await open();
+                 await persist(ctx, { upserts: [plainNode(id, "theirs")], deletes: [] });
+                 await Effect.runPromise(ctx.store.closeEffect);
+               }`,
+            ),
+          { concurrency: "unbounded" },
+        );
+        const exits = yield* Effect.promise(() => {
+          for (const child of processes) void child.stdin.end();
+          return Promise.all(processes.map((child) => child.exited));
+        });
+        expect(exits).toEqual(processes.map(() => 0));
+        const store = yield* Effect.acquireRelease(
+          Effect.sync(() => makeStore(root)),
+          (opened) => opened.closeEffect,
+        );
+        const ids = new Set((yield* store.loadEffect).map(({ id }) => id));
+        expect(written.flat().filter((id) => !ids.has(id))).toEqual([]);
+      }),
+    ),
+  );
+}
 
 export function opensAndCommitsUnderContention(
   makeStore: StoreFactory,
