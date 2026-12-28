@@ -228,8 +228,12 @@ export class GraphIndex implements KbIndex {
     return this.#table.referenceFields(node, target);
   }
 
-  referrersOf(id: NodeId): readonly NodeId[] {
-    return this.#table.referrersOf(id);
+  referrersOf(ids: Iterable<NodeId>): ReadonlyMap<NodeId, readonly NodeId[]> {
+    return this.#table.referrersOf(ids);
+  }
+
+  refersTo(node: KbNode): ReadonlySet<NodeId> {
+    return this.#table.refersTo(node);
   }
 
   getNode(id: NodeId): KbNode | undefined {

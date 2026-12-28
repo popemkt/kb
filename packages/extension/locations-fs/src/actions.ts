@@ -183,7 +183,9 @@ export const locationForgetEffect = Effect.fn("ext.locations.forget")(function* 
   const roots = yield* KbRoots;
   const { home, entry } = yield* homeEntry(roots, input.id);
   const at = yield* currentIso;
-  const write = yield* commitHome(roots, home, (nodes) => forgetWrites(nodes, entry.id, at));
+  const write = yield* commitHome(roots, home, (nodes) =>
+    forgetWrites(nodes, entry.id, (of) => home.index.referrersOf([of]).get(of) ?? [], at),
+  );
   if (write === null)
     return yield* domainError("not_found", `no location ${input.id} in the home store`, {
       id: input.id,

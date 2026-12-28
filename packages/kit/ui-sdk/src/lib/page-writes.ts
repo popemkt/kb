@@ -189,9 +189,14 @@ export interface PageWrites {
    * Delete the node and its subtree. Answers whether it landed: false when
    * the commit refused it, so a caller that moves the selection past the row
    * moves it only when the row went. `caret` is where the caret goes once the
-   * row is gone.
+   * row is gone. A row left with only what it was made with (`madeWith`) is
+   * not kept in Trash.
    */
-  readonly deleteNode: (id: string, caret?: CaretSpot) => Promise<boolean>;
+  readonly deleteNode: (
+    id: string,
+    caret?: CaretSpot,
+    madeWith?: HeldFromStart["props"],
+  ) => Promise<boolean>;
   /**
    * Delete a line whose text was a gesture's draft (`>` and a field's name),
    * which its undo brings back empty. The write is done, and is a step, once

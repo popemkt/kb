@@ -442,7 +442,7 @@ export function viaOn(env: Readonly<Record<string, string | undefined>>): {
   return via === undefined ? {} : { via };
 }
 
-const SeenSchema = z.object({
+export const SeenSchema = z.object({
   texts: z.record(z.string(), z.string()),
   values: z.record(z.string(), z.record(z.string(), z.array(z.string()).readonly())),
   gone: z.record(z.string(), z.string()),

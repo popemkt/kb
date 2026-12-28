@@ -214,7 +214,7 @@ function emptyRowAt({ nodeId, text }: IngestSite, made: MadeRows): TakenRow | nu
     .wireNodes()
     .find((n) => n.id === nodeId);
   const madeWith = made.madeWith(nodeId);
-  return node !== undefined && isEmptyRow({ ...node, text }, madeWith)
+  return node !== undefined && isEmptyRow({ ...node, text }, { props: madeWith })
     ? { id: nodeId, madeWith }
     : null;
 }

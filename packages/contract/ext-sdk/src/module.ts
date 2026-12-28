@@ -54,6 +54,9 @@ const DeclaredView = Schema.Struct({
 const DeclaredCarrier = Schema.Struct({
   field: Schema.optional(Schema.String),
   refsOf: Schema.declare(Predicate.isFunction, { expected: "a function" }),
+  writes: Schema.optional(
+    Schema.Union([Schema.Literal("id"), Schema.Struct({ key: Schema.String })]),
+  ),
 });
 
 /** The data a declaration must carry; the rest of `ExtensionDeclaration` is read as written. */

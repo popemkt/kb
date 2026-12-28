@@ -289,7 +289,10 @@ describe("cli e2e (tmpdir)", () => {
       await kb(["add", id, "--id", id, "--top"]);
       await kb(["add", "under", "--id", `${id}.under`, "--parent", id]);
     }
-    expect(await said(["rm", "n.a"])).toMatchObject({ code: 0, stdout: "deleted n.a\n" });
+    expect(await said(["rm", "n.a"])).toMatchObject({
+      code: 0,
+      stdout: "deleted for good: n.a (2 nodes) · Trash is off in this store\n",
+    });
     expect(await said(["rm", "n.a"])).toMatchObject({
       code: 0,
       stdout: "nothing to delete: there is no node n.a\n",
@@ -319,7 +322,9 @@ describe("cli e2e (tmpdir)", () => {
 
   test("trash lists what is there: its size, its day, where it was and who refers to it", async () => {
     await withADraft();
-    expect(await said(["trash"])).toEqual({ code: 0, stdout: "Trash is empty\n", stderr: "" });
+    const off = "Trash is off in this store: a delete is final.";
+    const how = "Turn it on: kb set sys.extension.core sys.f.trash.enabled true";
+    expect(await said(["trash"])).toEqual({ code: 0, stdout: `${off}\n${how}\n`, stderr: "" });
     for (const id of ["n.draft", "n.list", "n.plan"])
       expect((await said(["mv", id, "sys.trash"])).stdout).toBe(`updated ${id}\n`);
     const { items } = JSON.parse((await kb(["trash"])).stdout).output;
@@ -339,6 +344,7 @@ describe("cli e2e (tmpdir)", () => {
             { id: "n.see", text: "See Old draft" },
           ],
         },
+        refused: null,
       },
       {
         id: "n.list",
@@ -347,6 +353,7 @@ describe("cli e2e (tmpdir)", () => {
         at,
         from: null,
         referrers: { count: 0, first: [] },
+        refused: null,
       },
       {
         id: "n.plan",
@@ -355,10 +362,12 @@ describe("cli e2e (tmpdir)", () => {
         at,
         from: { id: "n.projects", text: "Projects" },
         referrers: { count: 0, first: [] },
+        refused: null,
       },
     ]);
     expect(await lines("trash")).toEqual([
-      "3 in Trash",
+      `${off} 3 in Trash.`,
+      how,
       `n.draft  Old draft        2 nodes  ${at}  from Plan for spring  referred to by 2 nodes: And the costs, See Old draft`,
       `n.list   Reading list     1 node   ${at}  from the top level`,
       `n.plan   Plan for spring  1 node   ${at}  from Projects`,
@@ -367,17 +376,25 @@ describe("cli e2e (tmpdir)", () => {
     // A long text is quoted, as in any line, and only the first three who refer to an item are named.
     const long = "A note about the garden that goes on for many words";
     for (const id of ["n.1", "n.2"]) await kb(["add", `[[n.draft]] ${long}`, "--id", id, "--top"]);
-    expect((await lines("trash"))[1]).toEndWith(
+    expect((await lines("trash"))[2]).toEndWith(
       "referred to by 4 nodes: Old draft A note about the garden that g…, " +
         "Old draft A note about the garden that g…, And the costs, …",
     );
     for (const id of ["n.1", "n.2"]) expect((await kb(["rm", id])).code).toBe(0);
 
-    // What a hand edit left there says no day, and what it was under can be gone for good.
-    expect((await said(["rm", "n.plan"])).stdout).toBe("deleted n.plan\n");
+    // What a hand edit left there says no day, and what it was under can be gone for good:
+    // this store's Trash is off, and what is in it stays there.
+    expect((await said(["rm", "n.plan"])).stdout).toBe(
+      "already in Trash: Plan for spring · kb restore n.plan or kb rm --purge n.plan\n",
+    );
+    expect((await kb(["mv", "n.plan", "--root-parent"])).code).toBe(0);
+    expect((await said(["rm", "n.plan"])).stdout).toBe(
+      "deleted for good: Plan for spring (1 node) · Trash is off in this store\n",
+    );
     expect((await kb(["unset", "n.list", "sys.f.trash.at"])).code).toBe(0);
     expect(await lines("trash")).toEqual([
-      "2 in Trash",
+      `${off} 2 in Trash.`,
+      how,
       `n.draft  Old draft     2 nodes  ${at}  where it was is deleted  referred to by 2 nodes: And the costs, See Old draft`,
       "n.list   Reading list  1 node   no date",
     ]);
@@ -386,7 +403,9 @@ describe("cli e2e (tmpdir)", () => {
   test("trash and restore say how a node gets there, and where to see it", async () => {
     const help = async (command: string) =>
       (await said([command, "--help"])).stdout.replaceAll(/\s+/g, " ");
-    expect(await help("trash")).toContain("kb mv <id> sys.trash puts a node there");
+    expect(await help("trash")).toContain(
+      "kb rm puts a node there where Trash is on, and kb mv <id> sys.trash always",
+    );
     expect(await help("restore")).toContain("kb trash lists it");
   });
 

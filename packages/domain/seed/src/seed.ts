@@ -734,6 +734,13 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     "checkbox",
     configuresCore,
   );
+  // Whether a delete goes to Trash (DESIGN.md → Removal): a setting of core's node.
+  const trashEnabledField = singleField(
+    SYSTEM_IDS.trashEnabledField,
+    "trash",
+    "checkbox",
+    configuresCore,
+  );
 
   return [
     field,
@@ -836,6 +843,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     migrationsList,
     ...motionFields,
     extensionsWatchField,
+    trashEnabledField,
   ];
 }
 

@@ -20,7 +20,6 @@ import {
   mapExport,
   mapGet,
   mapMv,
-  mapRm,
   mapSet,
   mapUnset,
   parseFieldValue,
@@ -28,6 +27,7 @@ import {
   UsageError,
 } from "../map.ts";
 import { readTextArgEffect } from "../input.ts";
+import { removeNode, type RmOpts } from "../removal.ts";
 
 interface AddOpts extends IdOpts, ForceOpts {
   parent?: string;
@@ -230,13 +230,12 @@ export function nodeCommands(program: Command): void {
 
   program
     .command("rm")
-    .description("Delete a node, with everything under it")
+    .description("Put a node in Trash with everything under it, or delete it where Trash is off")
     .argument("<id>", "node id")
+    .option("--purge", "where Trash is on, then ask to delete it for good", false)
     .option("--force", "allow deleting sys.* nodes", false)
     .action(
-      kbAction((ctx, globals, [id, opts]: [string, ForceOpts]) =>
-        runPlanEffect(ctx, mapRm({ id, force: opts.force === true }), globals),
-      ),
+      kbAction((ctx, globals, [id, opts]: [string, RmOpts]) => removeNode(ctx, globals, id, opts)),
     );
 
   program

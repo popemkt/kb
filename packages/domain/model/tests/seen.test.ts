@@ -10,6 +10,8 @@ import {
   type NodeWrite,
   type PropValue,
   type Seen,
+  StoreState,
+  SYSTEM_IDS,
 } from "@kb/model";
 
 const node = (id: string, over: Partial<KbNode> = {}): KbNode => ({
@@ -23,9 +25,18 @@ const node = (id: string, over: Partial<KbNode> = {}): KbNode => ({
 });
 const deleted = (before: KbNode) => ({ before, after: undefined });
 const written = (before: KbNode, text: string) => ({ before, after: { ...before, text } });
-const refused = (seen: Seen, writes: readonly NodeWrite[]) => seenError(seen, writes, noName);
-/** No field has a name here, so a refusal says its id. */
-const noName = () => undefined;
+/** What refuses `writes` over the nodes they are made on, and `others` beside them. */
+const refused = (seen: Seen, writes: readonly NodeWrite[], ...others: readonly KbNode[]) =>
+  seenError(
+    seen,
+    {
+      upserts: writes.flatMap(({ after }) => after ?? []),
+      deletes: writes.flatMap(({ before, after }) =>
+        after === undefined && before ? [before.id] : [],
+      ),
+    },
+    StoreState.of([...writes.flatMap(({ before }) => before ?? []), ...others]),
+  );
 
 const value: fc.Arbitrary<PropValue> = fc.oneof(
   fc.string().map((v) => ({ t: "str" as const, v })),
@@ -79,6 +90,31 @@ describe("what a write saw", () => {
     });
   });
 
+  test("a row the caller puts in Trash goes there, also from under one that goes, and no further", () => {
+    const [over, row] = [node("n.over", { children: ["n.row"] }), node("n.row")];
+    const trash = node(SYSTEM_IDS.trash);
+    const filled = { ...trash, children: ["n.row"] };
+    const seen = present(
+      seenOf([deleted(over), written(row, row.text), { before: trash, after: filled }]),
+      "what it takes the place of",
+    );
+    const theirs = { ...row, text: "theirs" };
+    expect(refused(seen, [deleted(over), { before: trash, after: filled }], theirs)).toBeNull();
+    // Someone switched Trash off since, so the same delete is final.
+    expect(refused(seen, [deleted(over), deleted(theirs)])).toEqual({
+      id: "n.row",
+      message:
+        "“theirs” was to go to Trash, and by now it would be gone for good, so it was not deleted.",
+    });
+    // One it did not name was put there by someone else since.
+    const added = node("n.added");
+    const both = { ...trash, children: ["n.row", "n.added"] };
+    const wide = { ...over, children: ["n.row", "n.added"] };
+    expect(refused(seen, [deleted(wide), { before: trash, after: both }], row, added)?.id).toBe(
+      "n.added",
+    );
+  });
+
   test("a text written as it was read replaces no other one", () => {
     const seen = present(seenOf([written(node("n"), "a row")]), "what it takes the place of");
     expect(refused(seen, [written(node("n"), "a row")])).toBeNull();
@@ -112,8 +148,9 @@ describe("what a write saw", () => {
     const status = (v?: string) =>
       node("n", { props: v === undefined ? {} : { "f.status": [{ t: "str", v }] } });
     const seen = present(seenOf([{ before: status(), after: status("mine") }]), "a change");
-    const nodeOf = (id: string) => (id === "f.status" ? node(id, { text: "status" }) : undefined);
-    expect(seenError(seen, [{ before: status("theirs"), after: status("mine") }], nodeOf)).toEqual({
+    const field = node("f.status", { text: "status" });
+    const taking = { before: status("theirs"), after: status("mine") };
+    expect(refused(seen, [taking], field)).toEqual({
       id: "n",
       field: "f.status",
       message: "The value of “status” was changed after you last saw it, so it stays.",
@@ -134,6 +171,27 @@ describe("what a write saw", () => {
       "what it takes the place of",
     );
     expect(refused(seen, [made, moved])).toBeNull();
+  });
+
+  test("lets go to Trash what it never saw, but not a row it said goes, or one in it", () => {
+    const trash = node(SYSTEM_IDS.trash);
+    const row = node("n.row", { text: "", children: ["n.kid"] });
+    const kid = node("n.kid", { text: "a kid" });
+    const joined = { before: trash, after: { ...trash, children: ["n.row"] } };
+    const move = [joined, { before: row, after: row }];
+    const other = present(seenOf([deleted(node("n.a"))]), "a delete");
+    expect(refused(other, move, kid)).toBeNull();
+    // It was empty, and to go: what is in it now was filed since.
+    const dropped = present(seenOf([deleted(node("n.row", { text: "" }))]), "a delete");
+    expect(refused(dropped, move, kid)).toEqual({
+      id: "n.kid",
+      message: "“a kid” was added after you last saw it, so it was not deleted.",
+    });
+    const worded = { ...row, text: "words", children: [] };
+    expect(refused(dropped, [joined, { before: worded, after: worded }])).toEqual({
+      id: "n.row",
+      message: "“words” was changed after you last saw it, so it was not deleted.",
+    });
   });
 
   test("names each row of a large subtree in few bytes", () => {

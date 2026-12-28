@@ -176,9 +176,17 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // protocol 16 never calls. `node.add` and `node.addTree` may answer what came
 // out of Trash for them (`restored`), which such a page ignores: no new
 // protocol.
+// Protocol 17: `node.delete` puts a node in Trash where the store's Trash is
+// on (`outcome: "trashed"`). A page of protocol 16 deletes it in its own copy
+// and undoes that by `node.putBack`, which is refused for a node the store
+// still holds; and a server of protocol 16 deletes for good what a page of this
+// one shows in Trash. `made` says what a row was made with; one that does not
+// say it only has more in Trash.
+// `trash.list` takes `ids` and `olderThanDays`, and answers more; `node.purge`
+// deletes for good what is in Trash. No page calls either: no new protocol.
 const RECORDED = {
-  protocol: 16,
-  fingerprint: "569d3f06c900f19031285084bf16cc7a7fc3c74811d87786b77785aa675d2d07",
+  protocol: 17,
+  fingerprint: "63661424375e2dd62d5fa7dc1c3c0f38aa6030787476a36257fe225495bf2f3d",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

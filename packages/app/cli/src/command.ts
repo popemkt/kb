@@ -228,10 +228,14 @@ export const askTerminal = Effect.fn("askTerminal")(function* <R>(
   );
 });
 
-/** Invoke through the CLI; only a terminal confirmation can approve a call. */
+/**
+ * Invoke through the CLI; only a terminal confirmation can approve a call.
+ * The person is shown the call, after the lines a command has to say of it.
+ */
 export const invokeCliEffect = Effect.fn("invokeCliEffect")(function* (
   ctx: KbContext,
   invocation: ActionInvocation,
+  shown: readonly string[] = [],
 ) {
   const { approved: _approved, ...call } = invocation;
   const receipt = yield* invokeReceiptEffect(ctx, call);
@@ -243,7 +247,9 @@ export const invokeCliEffect = Effect.fn("invokeCliEffect")(function* (
       // unload the families the approved retry runs on.
       const title =
         (yield* ActionCatalog)().find((entry) => entry.id === call.id)?.title ?? call.id;
-      return `${typeof call.actor === "string" ? call.actor : JSON.stringify(call.actor)}: ${title} (${call.id}) ${JSON.stringify(call.input)}\n${receipt.message}\n`;
+      const actor = typeof call.actor === "string" ? call.actor : JSON.stringify(call.actor);
+      const asked = `${actor}: ${title} (${call.id}) ${JSON.stringify(call.input)}`;
+      return [...shown, asked, receipt.message, ""].join("\n");
     }),
     "Approve this call?",
   );

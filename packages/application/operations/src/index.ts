@@ -13,7 +13,13 @@ export {
   marketplaceListDef,
 } from "./extension-marketplace.ts";
 export { extensionDiffDef } from "./extension-review.ts";
-export { graphChangesDef, graphRunEffect, graphSearchEffect, nodeAddEffect } from "./actions.ts";
+export {
+  graphChangesDef,
+  graphRunEffect,
+  graphSearchEffect,
+  nodeAddEffect,
+  nodeDeleteDef,
+} from "./actions.ts";
 
 export { KB_DESIGN_SYSTEM, coreExtension } from "./core-extension.ts";
 export { nodeAddTreeEffect } from "./node-add-tree.ts";
@@ -60,7 +66,9 @@ export {
   storeRestoreDef,
   storeRestoreEffect,
 } from "./store-backup.ts";
-export { nodeRestoreDef, trashListDef } from "./trash.ts";
+export { nodePurgeDef } from "./node-purge.ts";
+export { nodeRestoreDef, trashSettingsGuard } from "./trash.ts";
+export { trashListDef } from "./trash-list.ts";
 export { isomorphicActions } from "./isomorphic-actions.ts";
 
 export { sandboxTrustDef } from "./trust.ts";
