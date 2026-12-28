@@ -265,3 +265,33 @@ describe("legacy field attachments convert by effective scope", () => {
     expect(converted.warnings.some((line) => line.includes(holder))).toBe(true);
   });
 });
+
+test("only the holder may add or remove a tag protecting existing values, including at creation", () => {
+  const tag = "sys.tag.kitty.amount";
+  const kitty = node(
+    KITTY,
+    "Kitty",
+    declaration({ tags: { [tag]: { parts: ["values"], fields: ["f.amount"] } } }),
+  );
+  const base = [extensionsRoot(KITTY), kitty];
+  const plain = node("note", "Note", { "f.amount": [{ t: "num", v: 1 }] });
+  const tagged = node(plain.id, plain.text, {
+    ...plain.props,
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag }],
+  });
+  const empty = node(plain.id, plain.text, { [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag }] });
+  for (const prior of [base, [...base, plain]]) {
+    const write = { upserts: [tagged], removes: [] };
+    expect(lockTxRefusal(write, graph(...prior), PERSON, stateOf(...prior))).toMatchObject({
+      holder: KITTY,
+    });
+    expect(lockTxRefusal(write, graph(...prior), AS_KITTY, stateOf(...prior))).toBeNull();
+  }
+  for (const write of [
+    { upserts: [empty], removes: [] },
+    { upserts: [node(plain.id)], removes: [] },
+    { upserts: [], removes: [plain.id] },
+  ]) {
+    expect(lockTxRefusal(write, graph(...base, empty), PERSON, stateOf(...base, empty))).toBeNull();
+  }
+});

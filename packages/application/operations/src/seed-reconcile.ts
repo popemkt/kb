@@ -19,6 +19,8 @@ import {
   currentIso,
   diffTx,
   encodeLockDeclaration,
+  extensionNameOf,
+  lockDeclarationIssue,
   migrateDateValues,
   migrateFieldTypeValues,
   type DomainError,
@@ -71,10 +73,19 @@ function seedReconcilePlan(
   const converted = convertLegacyLocks(nodes, at);
   const { nodes: seeded, seeded: didSeed } = ensureSystemSeed([...converted.nodes], seed);
   const byId = new Map(seeded.map((node) => [node.id, node] as const));
+  const warnings = [...converted.warnings];
+  const names = seeded.flatMap(({ id }) => extensionNameOf(id) ?? []);
   let declarationsChanged = false;
   for (const record of manifests) {
     const node = byId.get(record.extensionId);
     if (node === undefined) continue;
+    const family = extensionNameOf(node.id);
+    if (family === undefined) continue;
+    const issue = lockDeclarationIssue(family, record.declaration, names);
+    if (issue !== null) {
+      warnings.push(issue);
+      continue;
+    }
     const updated = withDeclaredLocks(node, record.declaration);
     if (updated === null) continue;
     byId.set(updated.id, updated);
@@ -92,11 +103,11 @@ function seedReconcilePlan(
     !dated.changed &&
     !declarationsChanged
   ) {
-    return { tx: null, warnings: converted.warnings };
+    return { tx: null, warnings };
   }
   return {
     tx: tx.upserts.length === 0 && tx.deletes.length === 0 ? null : tx,
-    warnings: converted.warnings,
+    warnings,
   };
 }
 
@@ -107,9 +118,8 @@ export const reconcileSeedEffect = Effect.fn("kb.reconcileSeed")(function* (
 ): Effect.fn.Return<StoreTx | null, DomainError> {
   const at = yield* currentIso;
   const initial = seedReconcilePlan(ctx.nodes, seed, manifests, at);
+  for (const warning of initial.warnings) yield* Effect.logWarning(`kb: ${warning}`);
   if (initial.tx === null) return null;
-  for (const warning of initial.warnings)
-    yield* Effect.logWarning(`kb: lock conversion: ${warning}`);
   return yield* withSeedReconcileGrant(
     persistPlannedEffect(
       ctx,

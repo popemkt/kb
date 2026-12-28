@@ -116,6 +116,22 @@ function lockFieldRefusal(
   return { message: writeRefusalMessage(refusal), details: refusal };
 }
 
+/** A declaration is indexed by membership in the extensions list. */
+function displacedHolder(
+  before: KbNode | undefined,
+  next: KbNode,
+  nodeOf: NodeReader,
+): KbNode | undefined {
+  if (next.id !== SYSTEM_IDS.extensionsRoot || before === undefined) return undefined;
+  const kept = new Set(next.children);
+  for (const id of before.children) {
+    if (kept.has(id)) continue;
+    const holder = nodeOf(id);
+    if (declaredLocksOf(holder) !== null) return holder;
+  }
+  return undefined;
+}
+
 /**
  * Protect lock state and extension switches from automated writers and from
  * any write that is not the host's or kb's own lock actions:
@@ -151,13 +167,18 @@ export function lockControlRefusal(
       if (refused !== null) return refused;
     }
     const before = nodeOf(id);
-    if (before !== undefined && declaredLocksOf(before) !== null && lockWrite !== "all") {
+    if (declaredLocksOf(before) !== null && lockWrite !== "all") {
       return lockFieldRefusal(id, before, SYSTEM_IDS.extensionLocksField, base, holds);
     }
   }
 
   for (const next of write.upserts) {
     const before = nodeOf(next.id);
+    if (lockWrite !== "all") {
+      const moved = displacedHolder(before, next, nodeOf);
+      if (moved !== undefined)
+        return lockFieldRefusal(moved.id, moved, SYSTEM_IDS.extensionLocksField, base, holds);
+    }
     if (extensionNameOf(next.id) !== undefined) {
       const touched =
         before === undefined

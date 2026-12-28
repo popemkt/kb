@@ -34,22 +34,30 @@ export function lockIdNamespaceIssue(
   id: NodeId,
   family: string,
   kind: "tag" | "field",
+  families: readonly string[] = [],
 ): string | null {
-  const sysPrefix = kind === "tag" ? `sys.tag.${family}` : `sys.f.${family}`;
-  const accepted =
-    id === sysPrefix || id.startsWith(`${sysPrefix}.`) || id.startsWith(`${family}.`);
-  return accepted ? null : `${id} is not in ${family}'s namespace`;
+  const matches = (name: string) => {
+    const prefix = kind === "tag" ? `sys.tag.${name}` : `sys.f.${name}`;
+    return id === prefix || id.startsWith(prefix + ".") || id.startsWith(name + ".");
+  };
+  return matches(family) && !families.some((name) => name.length > family.length && matches(name))
+    ? null
+    : `${id} is not in ${family}'s namespace`;
 }
 
-export function lockDeclarationIssue(family: string, declaration: LockDeclaration): string | null {
+export function lockDeclarationIssue(
+  family: string,
+  declaration: LockDeclaration,
+  families: readonly string[] = [],
+): string | null {
   const fields = Object.keys(declaration.fields ?? {});
   for (const [id, entry] of Object.entries(declaration.tags ?? {})) {
-    const issue = lockIdNamespaceIssue(id, family, "tag");
+    const issue = lockIdNamespaceIssue(id, family, "tag", families);
     if (issue !== null) return `locks: ${issue}`;
     fields.push(...(entry.fields ?? []));
   }
   for (const id of fields) {
-    const issue = lockIdNamespaceIssue(id, family, "field");
+    const issue = lockIdNamespaceIssue(id, family, "field", families);
     if (issue !== null) return `locks: ${issue}`;
   }
   return null;

@@ -6,8 +6,20 @@
 import { expect } from "bun:test";
 import { Effect } from "effect";
 import type { ActionReceipt, ActionRequest } from "@kb/contracts";
-import { SYSTEM_IDS, TRASH_FIELDS, present, trashProvenanceOf, trashRootOf } from "@kb/model";
 import {
+  declaredLocksOf,
+  extensionNodeId,
+  SYSTEM_IDS,
+  TRASH_FIELDS,
+  present,
+  trashProvenanceOf,
+  trashRootOf,
+} from "@kb/model";
+import {
+  commitFixtureNodes,
+  declareLockInStore,
+  mkNode,
+  dottedHolders,
   AMOUNT_FIELD,
   EXT_ID_FIELD,
   EXTRA_FIELD,
@@ -30,6 +42,66 @@ const innerSucceeded = (outer: ActionReceipt): ActionReceipt => {
 };
 
 export const LOCK_MODEL_WRITE_PATHS: readonly WritePathRow[] = [
+  {
+    id: "dotted-holder",
+    expect: { kind: "refused" },
+    run: (_surfaces, backend) =>
+      Effect.gen(function* () {
+        const ctx = yield* dottedHolders(backend);
+        const id = extensionNodeId("review.family");
+        expect(declaredLocksOf(ctx.index.getNode(id))).not.toBeNull();
+        const moved = yield* runInProcess(ctx, {
+          id: "node.update",
+          actor: "agent",
+          input: { id, parent: null, force: true },
+        });
+        expect(moved).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: { rule: "kept", id },
+        });
+        expect(declaredLocksOf(ctx.index.getNode(extensionNodeId("review")))).toBeNull();
+      }),
+  },
+  {
+    id: "declared-tag-transitions",
+    expect: { kind: "refused" },
+    run: (_surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx } = yield* openLockFixture(backend);
+        for (const part of ["values", "children", "fields"]) {
+          const tag = "sys.tag.kitty." + part;
+          const id = "n." + part;
+          const type = { t: "ref" as const, v: tag };
+          yield* declareLockInStore(ctx, extensionNodeId("kitty"), {
+            tags: { [tag]: { parts: [part] } },
+          });
+          yield* commitFixtureNodes(ctx, [
+            mkNode(tag, part, { [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }] }),
+            mkNode(
+              id,
+              part,
+              { [SYSTEM_IDS.typeField]: [type], [AMOUNT_FIELD]: [{ t: "num", v: 1 }] },
+              [id + ".child"],
+            ),
+            mkNode(id + ".child", "Child"),
+          ]);
+          const input = { id, unsetProps: [{ field: SYSTEM_IDS.typeField, value: type }] };
+          for (const actor of ["human", "agent"] as const) {
+            expect(yield* runInProcess(ctx, { id: "node.update", actor, input })).toMatchObject({
+              status: "failed",
+              code: "forbidden",
+              details: { rule: "kept", id },
+            });
+          }
+          expect(
+            unwrapInner(
+              yield* runInProcess(ctx, { id: "ext.rival.changeTags", approved: true, input }),
+            ),
+          ).toMatchObject({ status: "failed", code: "forbidden", details: { rule: "kept", id } });
+        }
+      }),
+  },
   {
     id: "declared-lock-parts-and-field-scope",
     expect: { kind: "refused" },

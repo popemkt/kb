@@ -14,6 +14,7 @@ import {
   declarationPlugin,
   defineExtension,
   onWire,
+  type ActionInvocation,
   type ActionReceipt,
   type ActionRequest,
   type HostedFamilies,
@@ -99,6 +100,7 @@ export default definePlugin({
     const trigger = change.writes.find((w) => w.after?.text.startsWith("trigger-reaction:"));
     if (trigger !== undefined) reactionReceipts.push(yield* host.invoke("node.update", { id: trigger.after.text.slice("trigger-reaction:".length), text: "Reaction edit" }));
   }), "rival-tamper-reaction").pipe(Effect.andThen(Effect.forEach([
+    act("changeTags", { kind: "write" }, input => invokeAction("node.update", input)),
     act("tamper", { kind: "write" }, ({ id, text }) => invokeAction("node.update", { id, text })),
     act("switchBypass", { kind: "write" }, ({ name, on }) => invokeAction("extension.switch", { name, on })),
     act("restoreBypass", { kind: "write" }, ({ backup }) => invokeAction("store.restore", { backup })),
@@ -281,7 +283,11 @@ export const mkNode = (
   children: string[] = [],
 ): KbNode => ({ id, text, props, children, createdAt: CONTRACT_AT, updatedAt: CONTRACT_AT });
 
-export const runInProcess = (ctx: KbContext, request: ActionRequest, hosted?: HostedFamilies) => {
+export const runInProcess = (
+  ctx: KbContext,
+  request: ActionRequest | ActionInvocation,
+  hosted?: HostedFamilies,
+) => {
   exercisedActions.add(request.id);
   return invokeReceiptEffect(ctx, onWire(IN_PROCESS_WIRE, request)).pipe(
     Effect.provide(kbRuntimeLayer(ctx, undefined, hosted)),
@@ -361,6 +367,27 @@ export const declareLockInStore = (ctx: KbContext, extensionNode: string, declar
       },
     ]);
   });
+
+export const dottedHolders = Effect.fn("lockContract.dottedHolders")(function* (
+  backend: StoreBackend,
+) {
+  const root = yield* scratchDir("kb-lock-names-");
+  if (backend !== "jsonl")
+    yield* createStore(root, backend).pipe(Effect.provide(bunFileSystemLayer), Effect.orDie);
+  const tag = "sys.tag.review.family.expense";
+  for (const name of ["review", "review.family"]) {
+    yield* writeExtensionManifestEffect(root, name, {
+      locks: { tags: { [tag]: { parts: ["node"] } } },
+    }).pipe(Effect.orDie);
+    yield* writeTrustedExtensionEffect(
+      root,
+      name + ".ts",
+      KITTY_EXT.replaceAll("kitty", name),
+    ).pipe(Effect.orDie);
+  }
+  resetRegistryCache();
+  return yield* Effect.promise(() => openKb(root));
+});
 
 export const openLockFixture = Effect.fn("lockContract.openLockFixture")(function* (
   backend: StoreBackend = "jsonl",
