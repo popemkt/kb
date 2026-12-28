@@ -1,0 +1,164 @@
+/** Stored lock records and their common coverage (DESIGN.md → Locks). */
+import { z } from "zod";
+import { canonicalJson } from "./canonical.ts";
+import { SYSTEM_IDS, type NodeId } from "./model.ts";
+import type { NodeLike } from "./node-like.ts";
+
+/** Every part a lock may protect, in canonical order. */
+export const LOCK_PARTS = ["node", "children", "fields", "values"] as const;
+export type LockPart = (typeof LOCK_PARTS)[number];
+
+/** The holder id of a person's own lock (DECISIONS.md: held by people). */
+export const LOCK_PEOPLE = "people";
+
+export interface LockTagDeclaration {
+  readonly parts: readonly LockPart[];
+  readonly fields?: readonly NodeId[];
+  readonly edit?: string;
+}
+
+export interface PlacedLockEntry extends LockTagDeclaration {
+  readonly holder: string;
+  readonly fields: readonly NodeId[];
+}
+
+export type LockFieldDeclaration = Pick<LockTagDeclaration, "edit">;
+/** A declaration record, stored on the extension node from its manifest. */
+export interface LockDeclaration {
+  readonly tags?: Readonly<Record<NodeId, LockTagDeclaration>>;
+  readonly fields?: Readonly<Record<NodeId, LockFieldDeclaration>>;
+}
+
+/** Whether `id` is in extension `family`'s own namespace. */
+export function lockIdNamespaceIssue(
+  id: NodeId,
+  family: string,
+  kind: "tag" | "field",
+): string | null {
+  const sysPrefix = kind === "tag" ? `sys.tag.${family}` : `sys.f.${family}`;
+  const accepted =
+    id === sysPrefix || id.startsWith(`${sysPrefix}.`) || id.startsWith(`${family}.`);
+  return accepted ? null : `${id} is not in ${family}'s namespace`;
+}
+
+export function lockDeclarationIssue(family: string, declaration: LockDeclaration): string | null {
+  const fields = Object.keys(declaration.fields ?? {});
+  for (const [id, entry] of Object.entries(declaration.tags ?? {})) {
+    const issue = lockIdNamespaceIssue(id, family, "tag");
+    if (issue !== null) return `locks: ${issue}`;
+    fields.push(...(entry.fields ?? []));
+  }
+  for (const id of fields) {
+    const issue = lockIdNamespaceIssue(id, family, "field");
+    if (issue !== null) return `locks: ${issue}`;
+  }
+  return null;
+}
+
+const edit = z.string().min(1).optional();
+const scope = z.object({
+  parts: z
+    .array(z.enum(LOCK_PARTS))
+    .min(1)
+    .transform((parts) => LOCK_PARTS.filter((part) => parts.includes(part))),
+  fields: z.array(z.string().min(1)).default([]),
+  edit,
+});
+const placed = scope.extend({ holder: z.string().min(1) });
+const declaration = z.object({
+  tags: z.record(z.string(), scope).optional(),
+  fields: z.record(z.string(), z.object({ edit })).optional(),
+});
+
+function read<T>(schema: z.ZodType<T>, value: unknown): T | null {
+  try {
+    return schema.safeParse(typeof value === "string" ? JSON.parse(value) : value).data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function parsePlacedLock(value: unknown): PlacedLockEntry | null {
+  return read(placed, value);
+}
+
+export function parseLockDeclaration(text: string | undefined): LockDeclaration | null {
+  const entry = read(declaration, text);
+  return entry && (Object.keys(entry.tags ?? {}).length || Object.keys(entry.fields ?? {}).length)
+    ? entry
+    : null;
+}
+
+/** Decode every placed entry a node holds in `sys.f.lock`. */
+export function placedLocksOf(node: Pick<NodeLike, "props"> | undefined): PlacedLockEntry[] {
+  const entries: PlacedLockEntry[] = [];
+  for (const value of node?.props[SYSTEM_IDS.lockField] ?? []) {
+    const entry = value.t === "str" ? parsePlacedLock(value.v) : null;
+    if (entry !== null) entries.push(entry);
+  }
+  return entries;
+}
+
+/** The declaration record of an extension node, or null. */
+export function declaredLocksOf(node: Pick<NodeLike, "props"> | undefined): LockDeclaration | null {
+  const raw = node?.props[SYSTEM_IDS.extensionLocksField]?.find((value) => value.t === "str");
+  return raw?.t === "str" ? parseLockDeclaration(raw.v) : null;
+}
+
+function write(entry: LockTagDeclaration) {
+  return {
+    parts: LOCK_PARTS.filter((part) => entry.parts.includes(part)),
+    fields: (entry.fields?.length ?? 0) > 0 ? entry.fields : undefined,
+    edit: entry.edit,
+  };
+}
+
+export function encodePlacedLock(entry: PlacedLockEntry): string {
+  return canonicalJson({ holder: entry.holder, ...write(entry) });
+}
+
+export function encodeLockDeclaration(record: LockDeclaration): string {
+  const tags = Object.entries(record.tags ?? {});
+  return canonicalJson({
+    tags: tags.length
+      ? Object.fromEntries(tags.map(([id, entry]) => [id, write(entry)]))
+      : undefined,
+    fields: Object.keys(record.fields ?? {}).length ? record.fields : undefined,
+  });
+}
+
+/** Only entries protecting values contribute a field scope. An empty scope covers all. */
+export function joinLocks(
+  a: LockTagDeclaration | undefined,
+  b: LockTagDeclaration,
+  warn?: (message: string) => void,
+) {
+  const parts = LOCK_PARTS.filter(
+    (part) => a?.parts.includes(part) === true || b.parts.includes(part),
+  );
+  const scopes = [a, b].flatMap((entry) =>
+    entry?.parts.includes("values") === true ? [entry.fields ?? []] : [],
+  );
+  const fields = scopes.some((ids) => !ids.length) ? [] : [...new Set(scopes.flat())].toSorted();
+  if (a?.edit !== undefined && b.edit !== undefined && a.edit !== b.edit)
+    warn?.(`different edit actions (${a.edit}, ${b.edit}), kept ${a.edit}`);
+  const action = a?.edit ?? b.edit;
+  return { parts, fields, ...(action !== undefined ? { edit: action } : {}) };
+}
+
+export function joinDeclarations(
+  a: LockDeclaration | null,
+  b: LockDeclaration,
+  warn?: (message: string) => void,
+): LockDeclaration {
+  const tags = { ...a?.tags };
+  for (const [id, entry] of Object.entries(b.tags ?? {}))
+    tags[id] = joinLocks(tags[id], entry, warn);
+  const fields = { ...a?.fields };
+  for (const [id, entry] of Object.entries(b.fields ?? {})) {
+    const rule = { parts: ["values"], fields: [id] } as const;
+    const { edit: action } = joinLocks({ ...rule, ...fields[id] }, { ...rule, ...entry }, warn);
+    fields[id] = action !== undefined ? { edit: action } : {};
+  }
+  return { tags, fields };
+}

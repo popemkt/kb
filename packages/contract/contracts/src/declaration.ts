@@ -55,6 +55,7 @@ import {
   migrationProcedureId,
   type ExtensionMigration,
 } from "./migration.ts";
+import { ExtensionManifestSchema } from "./extension-manifest.ts";
 import { ProcedurePoint } from "./procedure.ts";
 
 export interface ExtensionDeclaration {
@@ -209,7 +210,10 @@ export function defineExtension(declaration: ExtensionDeclaration): ExtensionDec
   const { name, keyboard, files } = declaration;
   const locks = declaration.manifest?.locks;
   if (locks !== undefined) {
-    const issue = lockDeclarationIssue(name, locks);
+    const issue = lockDeclarationIssue(
+      name,
+      ExtensionManifestSchema.shape.locks.unwrap().parse(locks),
+    );
     if (issue !== null) throw new Error(`extension ${name}: ${issue}`);
   }
   if (keyboard === undefined) return declaration;

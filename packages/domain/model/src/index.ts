@@ -92,34 +92,34 @@ export type { NodeOf } from "./system-write.ts";
 export { writeRefusalMessage, writeRefusalOf } from "./write-refusal.ts";
 export type { WriteRefusal } from "./write-refusal.ts";
 export {
-  LOCK_KEEPS_OPTION_IDS,
   LOCK_PARTS,
   LOCK_PEOPLE,
   declaredLocksOf,
   encodeLockDeclaration,
   encodePlacedLock,
-  fieldValueLockOf,
   lockDeclarationIssue,
+  lockIdNamespaceIssue,
+  parseLockDeclaration,
+  placedLocksOf,
+  joinDeclarations,
+  joinLocks,
+  type LockDeclaration,
+  type LockFieldDeclaration,
+  type LockPart,
+  type LockTagDeclaration,
+  type PlacedLockEntry,
+} from "./lock-record.ts";
+export {
+  fieldValueLockOf,
   lockGestureRefusal,
   lockHolderLabel,
-  lockIdNamespaceIssue,
   lockTxRefusal,
   locksOn,
   nodeLockOf,
-  parseLockDeclaration,
-  parsePlacedLock,
-  placedLocksOf,
+  type HoldsLock,
+  type LockRule,
 } from "./lock.ts";
 export { convertLegacyLocks } from "./lock-legacy.ts";
-export type {
-  HoldsLock,
-  LockDeclaration,
-  LockFieldDeclaration,
-  LockPart,
-  LockRule,
-  LockTagDeclaration,
-  PlacedLockEntry,
-} from "./lock.ts";
 export {
   addDays,
   addMonths,

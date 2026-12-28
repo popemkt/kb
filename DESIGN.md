@@ -887,7 +887,7 @@ type PropValue =
     extension node id `sys.extension.<name>`; `parts` is a non-empty subset
     of `node`, `children`, `fields`, `values`; `fields` scopes `values` to
     those field ids (absent means every field); `edit` is the holder's
-    action a surface invokes on an edit gesture (local id resolved to
+    local action id a surface invokes on an edit gesture (resolved to
     `ext.<family>.<edit>`). A node may carry one entry per holder.
   - **Declared locks** live in one hidden field on the extension's own node,
     `sys.f.extension.locks` (text, one, `sys.show.never`), one JSON record
@@ -898,11 +898,14 @@ type PropValue =
     `values` by its `fields`; a field entry keeps that field's value on
     every node. The manifest is `<name>.manifest.json` beside the entry,
     read before the extension's code is trusted or runs; every id it names
-    must be in the extension's namespace (`<name>.…`, or
+    must belong to the longest matching extension namespace (`<name>.…`, or
     `sys.tag.<name>[.…]` / `sys.f.<name>[.…]`), and a bad manifest is
     refused when read. An absent `locks` key is *not declared*: the store
     keeps any record it already holds (so conversion or an uninstalled
-    family stays protected); an explicit empty declaration clears it.
+    family stays protected). A manifest can only add protection, even if
+    untrusted or its code cannot bundle. The host reports retained rules
+    when the manifest narrows or drops them. An extension with a declaration
+    stays directly under `sys.extensions`.
   - **Parts.** `node` keeps text, tags (`sys.f.type`), place among
     siblings (`keepsOrder`: moving the node itself or reordering protected
     siblings; an unprotected sibling may move past it) and deletion
@@ -919,9 +922,10 @@ type PropValue =
     the caller's writes are judged while the commit's own additions and
     clearing are not a change by the caller. **Removing a node — deleting
     it or moving it into Trash — is refused when any unheld lock protects
-    any of its parts**, alone or in a cascade; a `values` lock (placed or
-    declared on a field) stops a removal only when the node carries a value
-    the rule covers. The four parts are `LOCK_PARTS`.
+    any of its parts**, alone or in a cascade; a placed lock counts even over an empty field. A declared
+    values rule counts only where there is a covered value. Only the
+    holder may add or remove a tag when doing so starts or stops protecting
+    existing content, including on creation and through inheritance. The four parts are `LOCK_PARTS`.
   - **One evaluator.** `locksOn(node, nodeOf)` answers, for a node and a
     graph, every active `LockRule` applying to it: its placed entries, the
     declared tag rules of its kinds, and declared field rules for fields it
@@ -944,7 +948,8 @@ type PropValue =
     template or dropping an `extends` edge that would take a field or a
     lock from a protected node is refused (adding a template slot stays
     allowed), and removing a tag/field carrier with an active declaration
-    is refused. Moving a node into Trash is a removal for it and everything
+    is refused. Deleting a field or changing its type also changes the
+    protected slots and values using it. Moving a node into Trash is a removal for it and everything
     under it; `sys.trash` itself can be neither deleted nor put in Trash.
   - **Where only the host and lock actions write.** Only the host's
     session-open reconcile (`seed.reconcile`) and `node.lock` /
@@ -966,7 +971,9 @@ type PropValue =
   - **Actions and CLI.** `node.lock` locks a node (whole = all four parts,
     or named `parts`, with `fields` scoping `values`, and an extension's
     optional local `edit`); `node.unlock` releases the caller holder's entry
-    whole, or named parts/field values. The caller never chooses the holder:
+    whole, or named parts/field values. Locking again takes the union,
+    with all values covering any narrower scope. Unlocking a named scope
+    requires that scope to be held. A whole unlock may be retried. The caller never chooses the holder:
     the host stamps an extension action's family as the holder
     (`sys.extension.<name>`), while a person, CLI or approved agent locks
     for `"people"`. An extension action may lock only a node that is not a
@@ -989,11 +996,11 @@ type PropValue =
     (`sys.tag.lock`, `sys.lock.*`), option nodes and attachment fields
     (`sys.f.locks`, `sys.f.locks.tagged`, `sys.f.locks.values`) in the same
     open transaction as seed reconciliation: a family's lock nodes become
-    its declaration record on the extension node (even when the extension is
+    its declaration on its own tags and fields on the extension node (even when the extension is
     no longer installed), per-node refs become placed entries, and the old
     nodes and fields are retired. Anything not expressible (a holder that is
     not an extension, conflicting edit actions) is kept protected as placed
-    entries and warned about; opening twice changes nothing and a cut-off
+    entries and warned about. A non-extension holder becomes `people`. Opening twice changes nothing and a cut-off
     open is safe to repeat.
   - **Holder-only writes via host-stamped acting family.** `RunningCall`
     carries `family` (derived from the action's registered `source` via the
@@ -1065,7 +1072,10 @@ type PropValue =
     file-level three-way merge of two committed histories with no call
     provenance: one-sided edits to a locked node (such as the holder's own
     action having run on another device) merge cleanly without a lock check,
-    while two-sided conflicting edits exit 3 for a human decision. Undoing a
+    while conflicting changes to a holder's lock keep the union and
+    report a conflict. Locks merge per holder separately from content.
+    Only whole-store copies carry placed locks. Outline copies and exports
+    omit the lock records. Undoing a
     holder's write replays outside the holder's authority and is refused;
     reversals go through the holder's actions. In the UI, locked rows render
     identically to other rows (no owner chip), using the existing read-only

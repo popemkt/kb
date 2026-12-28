@@ -17,23 +17,25 @@ import { SYSTEM_IDS, extensionNameOf, type KbNode, type NodeId } from "./model.t
 import { firstRef, firstStr } from "./node-config.ts";
 import { refValuesOf, typeRefsOf } from "./node-like.ts";
 import {
-  LOCK_KEEPS_OPTION_IDS,
+  joinLocks,
+  joinDeclarations,
+  declaredLocksOf,
   LOCK_PARTS,
   encodeLockDeclaration,
   encodePlacedLock,
-  parseLockDeclaration,
   placedLocksOf,
   type LockDeclaration,
-  type LockFieldDeclaration,
   type LockPart,
-  type LockTagDeclaration,
   type PlacedLockEntry,
-} from "./lock.ts";
+} from "./lock-record.ts";
 import { tagChains } from "./tag-kinds.ts";
 
-const OPTION_TO_PART = new Map<NodeId, LockPart>(
-  LOCK_PARTS.map((part) => [LOCK_KEEPS_OPTION_IDS[part], part] as const),
-);
+const OPTION_TO_PART = new Map<NodeId, LockPart>([
+  [SYSTEM_IDS.lockKeepsNode, "node"],
+  [SYSTEM_IDS.lockKeepsChildren, "children"],
+  [SYSTEM_IDS.lockKeepsFields, "fields"],
+  [SYSTEM_IDS.lockKeepsValues, "values"],
+]);
 
 interface LegacyLock {
   readonly id: NodeId;
@@ -106,89 +108,6 @@ function legacyAttachments(nodes: readonly KbNode[], legacyIds: ReadonlySet<Node
   return { nodeRefs, tagRefs, fieldRefs };
 }
 
-/** Merge two tag lock declarations: union parts and scoped fields, first edit wins. */
-function mergeTagEntry(
-  existing: LockTagDeclaration | undefined,
-  incoming: LockTagDeclaration,
-  label: string,
-  warnings: string[],
-): LockTagDeclaration {
-  if (existing === undefined) return incoming;
-  const parts = LOCK_PARTS.filter(
-    (part) => existing.parts.includes(part) || incoming.parts.includes(part),
-  );
-  const scopes = [existing, incoming].filter(
-    (entry): entry is LockTagDeclaration & { fields: readonly NodeId[] } =>
-      entry.parts.includes("values") && (entry.fields?.length ?? 0) > 0,
-  );
-  const allValues = [existing, incoming].some(
-    (entry) => entry.parts.includes("values") && (entry.fields?.length ?? 0) === 0,
-  );
-  const fields =
-    !parts.includes("values") || allValues || scopes.length === 0
-      ? undefined
-      : [...new Set(scopes.flatMap((entry) => entry.fields))];
-  const edits = [existing.edit, incoming.edit].filter(
-    (edit): edit is string => edit !== undefined && edit !== "",
-  );
-  const edit = edits[0];
-  if (edits.some((value) => value !== edit)) {
-    warnings.push(
-      `${label}: two locks name different edit actions (${edits.join(", ")}); kept ${edit}`,
-    );
-  }
-  return {
-    parts,
-    ...(fields === undefined ? {} : { fields }),
-    ...(edit === undefined ? {} : { edit }),
-  };
-}
-
-function mergeFieldEntry(
-  existing: LockFieldDeclaration | undefined,
-  incoming: LockFieldDeclaration,
-  label: string,
-  warnings: string[],
-): LockFieldDeclaration {
-  if (existing === undefined) return incoming;
-  const edits = [existing.edit, incoming.edit].filter(
-    (edit): edit is string => edit !== undefined && edit !== "",
-  );
-  const edit = edits[0];
-  if (edits.some((value) => value !== edit)) {
-    warnings.push(
-      `${label}: two locks name different edit actions (${edits.join(", ")}); kept ${edit}`,
-    );
-  }
-  return edit === undefined ? {} : { edit };
-}
-
-function mergePlacedEntry(
-  existing: PlacedLockEntry | undefined,
-  incoming: PlacedLockEntry,
-  label: string,
-  warnings: string[],
-): PlacedLockEntry {
-  if (existing === undefined) return incoming;
-  const existingTag: LockTagDeclaration = {
-    parts: existing.parts,
-    ...(existing.fields.length === 0 ? {} : { fields: existing.fields }),
-    ...(existing.edit === undefined ? {} : { edit: existing.edit }),
-  };
-  const incomingTag: LockTagDeclaration = {
-    parts: incoming.parts,
-    ...(incoming.fields.length === 0 ? {} : { fields: incoming.fields }),
-    ...(incoming.edit === undefined ? {} : { edit: incoming.edit }),
-  };
-  const merged = mergeTagEntry(existingTag, incomingTag, label, warnings);
-  return {
-    holder: incoming.holder,
-    parts: merged.parts,
-    fields: merged.fields ?? [],
-    ...(merged.edit === undefined ? {} : { edit: merged.edit }),
-  };
-}
-
 function encodeEntries(entries: readonly PlacedLockEntry[]): KbNode["props"][string] {
   return entries.map((entry) => ({ t: "str" as const, v: encodePlacedLock(entry) }));
 }
@@ -205,10 +124,10 @@ function addPlaced(
   warnings: string[],
 ): void {
   const held = placed.get(nodeId) ?? new Map<NodeId, PlacedLockEntry>();
-  held.set(
-    entry.holder,
-    mergePlacedEntry(held.get(entry.holder), entry, `${nodeId} (${entry.holder})`, warnings),
-  );
+  held.set(entry.holder, {
+    holder: entry.holder,
+    ...joinLocks(held.get(entry.holder), entry, (msg) => warnings.push(`${nodeId}: ${msg}`)),
+  });
   placed.set(nodeId, held);
 }
 
@@ -219,34 +138,19 @@ function addDeclarationEntry(
   fieldIds: readonly NodeId[],
   warnings: string[],
 ): void {
-  const declaration = declarations.get(lock.holder) ?? {};
-  const tagsMap = { ...declaration.tags };
-  const fieldsMap = { ...declaration.fields };
-  for (const tagId of tagIds) {
-    tagsMap[tagId] = mergeTagEntry(
-      tagsMap[tagId],
+  const { parts, fields, edit } = lock;
+  const action = edit !== undefined ? { edit } : {};
+  declarations.set(
+    lock.holder,
+    joinDeclarations(
+      declarations.get(lock.holder) ?? null,
       {
-        parts: lock.parts,
-        ...(lock.fields.length === 0 ? {} : { fields: lock.fields }),
-        ...(lock.edit === undefined ? {} : { edit: lock.edit }),
+        tags: Object.fromEntries(tagIds.map((id) => [id, { parts, fields, ...action }])),
+        fields: Object.fromEntries(fieldIds.map((id) => [id, action])),
       },
-      `${lock.holder} tag ${tagId}`,
-      warnings,
-    );
-  }
-  for (const fieldId of fieldIds) {
-    const entry: LockFieldDeclaration = lock.edit === undefined ? {} : { edit: lock.edit };
-    fieldsMap[fieldId] = mergeFieldEntry(
-      fieldsMap[fieldId],
-      entry,
-      `${lock.holder} field ${fieldId}`,
-      warnings,
-    );
-  }
-  declarations.set(lock.holder, {
-    ...(Object.keys(tagsMap).length === 0 ? {} : { tags: tagsMap }),
-    ...(Object.keys(fieldsMap).length === 0 ? {} : { fields: fieldsMap }),
-  });
+      (msg) => warnings.push(`${lock.holder}: ${msg}`),
+    ),
+  );
 }
 
 function legacyPlacedEntry(lock: LegacyLock): PlacedLockEntry {
@@ -318,10 +222,10 @@ function mergeNodeEntries(
     existing.map((entry) => [entry.holder, entry] as const),
   );
   for (const [holder, entry] of [...added.entries()].toSorted(([a], [b]) => (a < b ? -1 : 1))) {
-    merged.set(
+    merged.set(holder, {
       holder,
-      mergePlacedEntry(merged.get(holder), entry, `${node.id} (${holder})`, warnings),
-    );
+      ...joinLocks(merged.get(holder), entry, (msg) => warnings.push(`${node.id}: ${msg}`)),
+    });
   }
   const values = [...merged.values()].toSorted((a, b) => (a.holder < b.holder ? -1 : 1));
   return withProps(node, { ...node.props, [SYSTEM_IDS.lockField]: encodeEntries(values) });
@@ -377,8 +281,10 @@ function applyDeclarations(
         nodes.set(root.id, { ...root, children: [...root.children, extensionId] });
       }
     }
-    const existing = parseExistingDeclaration(extension);
-    const merged = mergeDeclarations(existing, converted, extensionId, warnings);
+    const existing = declaredLocksOf(extension);
+    const merged = joinDeclarations(existing, converted, (msg) =>
+      warnings.push(`${extensionId}: ${msg}`),
+    );
     nodes.set(
       extension.id,
       withProps(extension, {
@@ -387,37 +293,6 @@ function applyDeclarations(
       }),
     );
   }
-}
-
-function parseExistingDeclaration(node: KbNode): LockDeclaration | undefined {
-  const text = node.props[SYSTEM_IDS.extensionLocksField]?.find((value) => value.t === "str");
-  return text?.t === "str" ? (parseLockDeclaration(text.v) ?? undefined) : undefined;
-}
-
-function mergeDeclarations(
-  existing: LockDeclaration | undefined,
-  incoming: LockDeclaration,
-  label: string,
-  warnings: string[],
-): LockDeclaration {
-  if (existing === undefined) return incoming;
-  const tags = { ...existing.tags };
-  for (const [tagId, entry] of Object.entries(incoming.tags ?? {})) {
-    tags[tagId] = mergeTagEntry(tags[tagId], entry, `${label} tag ${tagId}`, warnings);
-  }
-  const fields = { ...existing.fields };
-  for (const [fieldId, entry] of Object.entries(incoming.fields ?? {})) {
-    fields[fieldId] = mergeFieldEntry(
-      fields[fieldId],
-      entry,
-      `${label} field ${fieldId}`,
-      warnings,
-    );
-  }
-  return {
-    ...(Object.keys(tags).length === 0 ? {} : { tags }),
-    ...(Object.keys(fields).length === 0 ? {} : { fields }),
-  };
 }
 
 /**

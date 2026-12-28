@@ -24,7 +24,14 @@
  * the owner can always reach their data by a deliberate step; switching it
  * back on re-engages them.
  */
-import { canonicalJson } from "./canonical.ts";
+import {
+  declaredLocksOf,
+  placedLocksOf,
+  LOCK_PEOPLE,
+  type LockPart,
+  type LockDeclaration,
+  type PlacedLockEntry,
+} from "./lock-record.ts";
 import {
   SYSTEM_IDS,
   extensionNameOf,
@@ -44,51 +51,6 @@ import type { JudgedWrite } from "./trash-write.ts";
 import { changedFields } from "./tx.ts";
 import { TxOver } from "./tx-over.ts";
 import type { LockRefusal, LockRefusalPart } from "./write-refusal.ts";
-
-/** Every part a lock may protect, in canonical order. */
-export const LOCK_PARTS = ["node", "children", "fields", "values"] as const;
-export type LockPart = (typeof LOCK_PARTS)[number];
-
-/** The holder id of a person's own lock (DECISIONS.md: held by people). */
-export const LOCK_PEOPLE = "people";
-
-/** The retired #311 aspect option ids, mapped back for legacy conversion. */
-export const LOCK_KEEPS_OPTION_IDS: Readonly<Record<LockPart, NodeId>> = {
-  node: "sys.lock.keeps.node",
-  children: "sys.lock.keeps.children",
-  fields: "sys.lock.keeps.fields",
-  values: "sys.lock.keeps.values",
-};
-
-/** A placed lock entry stored in `sys.f.lock` on one node. */
-export interface PlacedLockEntry {
-  readonly holder: string;
-  readonly parts: readonly LockPart[];
-  /** Which fields' values `values` is scoped to; empty means every field. */
-  readonly fields: readonly NodeId[];
-  /** The holder's local or full action id a surface invokes with `{ id }`. */
-  readonly edit?: string;
-}
-
-/** One tag entry of a declared lock, as the manifest names it. */
-export interface LockTagDeclaration {
-  readonly parts: readonly LockPart[];
-  /** Which field values the `values` part keeps; absent means every field. */
-  readonly fields?: readonly NodeId[];
-  /** A local action id of the holder (`ext.<family>.<edit>` on the surface). */
-  readonly edit?: string;
-}
-
-/** One field entry of a declared lock: that field's value on every node. */
-export interface LockFieldDeclaration {
-  readonly edit?: string;
-}
-
-/** A declaration record, stored on the extension node from its manifest. */
-export interface LockDeclaration {
-  readonly tags?: Readonly<Record<NodeId, LockTagDeclaration>>;
-  readonly fields?: Readonly<Record<NodeId, LockFieldDeclaration>>;
-}
 
 /** A resolved, active lock rule that applies to a node. */
 export interface LockRule {
@@ -120,186 +82,6 @@ const IGNORED_LOCK_FIELDS: ReadonlySet<NodeId> = new Set([
   SYSTEM_IDS.lockField,
   SYSTEM_IDS.extensionLocksField,
 ]);
-
-/** Whether `id` is in extension `family`'s own namespace. */
-export function lockIdNamespaceIssue(
-  id: NodeId,
-  family: string,
-  kind: "tag" | "field",
-): string | null {
-  const sysPrefix = kind === "tag" ? `sys.tag.${family}` : `sys.f.${family}`;
-  const accepted =
-    id === sysPrefix || id.startsWith(`${sysPrefix}.`) || id.startsWith(`${family}.`);
-  return accepted ? null : `${id} is not in ${family}'s namespace`;
-}
-
-function lockIssue(message: string): string {
-  return `locks: ${message}`;
-}
-
-/** Check a manifest's lock declaration for shape and namespacing; null when valid. */
-export function lockDeclarationIssue(family: string, declaration: LockDeclaration): string | null {
-  const issue = lockIssue;
-  const validateTag = (tagId: NodeId, entry: LockTagDeclaration): string | null => {
-    const namespace = lockIdNamespaceIssue(tagId, family, "tag");
-    if (namespace !== null) return issue(namespace);
-    if (entry.parts.length === 0) return issue(`tag ${tagId} names no parts`);
-    if (new Set(entry.parts).size !== entry.parts.length)
-      return issue(`tag ${tagId} names a part twice`);
-    if (entry.parts.some((part) => !LOCK_PARTS.includes(part)))
-      return issue(`tag ${tagId} names an unknown part`);
-    if (entry.fields !== undefined && entry.fields.length > 0 && !entry.parts.includes("values"))
-      return issue(`tag ${tagId} scopes fields without the values part`);
-    for (const field of entry.fields ?? []) {
-      const fieldNamespace = lockIdNamespaceIssue(field, family, "field");
-      if (fieldNamespace !== null) return issue(fieldNamespace);
-    }
-    if (entry.edit !== undefined && (entry.edit.trim() === "" || entry.edit.startsWith("ext.")))
-      return issue(`tag ${tagId} edit must be a local action id of ${family}`);
-    return null;
-  };
-  for (const [tagId, entry] of Object.entries(declaration.tags ?? {})) {
-    const bad = validateTag(tagId, entry);
-    if (bad !== null) return bad;
-  }
-  for (const [fieldId, entry] of Object.entries(declaration.fields ?? {})) {
-    const namespace = lockIdNamespaceIssue(fieldId, family, "field");
-    if (namespace !== null) return issue(namespace);
-    if (entry.edit !== undefined && (entry.edit.trim() === "" || entry.edit.startsWith("ext.")))
-      return issue(`field ${fieldId} edit must be a local action id of ${family}`);
-  }
-  return null;
-}
-
-function isPart(value: unknown): value is LockPart {
-  return typeof value === "string" && (LOCK_PARTS as readonly string[]).includes(value);
-}
-
-function partsOf(raw: unknown): LockPart[] {
-  if (!Array.isArray(raw)) return [];
-  const named = new Set(raw.filter(isPart));
-  return LOCK_PARTS.filter((part) => named.has(part));
-}
-
-function fieldIdsOf(raw: unknown): NodeId[] {
-  if (!Array.isArray(raw)) return [];
-  return [
-    ...new Set(raw.filter((value): value is string => typeof value === "string" && value !== "")),
-  ];
-}
-
-function objectOf(raw: unknown): Record<string, unknown> | null {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  const object: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(raw)) object[key] = value;
-  return object;
-}
-
-/** Decode one placed entry from its JSON record, or null when it is not one. */
-export function parsePlacedLock(value: unknown): PlacedLockEntry | null {
-  const object = typeof value === "string" ? objectOf(parseJson(value)) : objectOf(value);
-  if (object === null) return null;
-  const holder = object["holder"];
-  if (typeof holder !== "string" || holder === "") return null;
-  const parts = partsOf(object["parts"]);
-  if (parts.length === 0) return null;
-  const edit =
-    typeof object["edit"] === "string" && object["edit"] !== "" ? object["edit"] : undefined;
-  return {
-    holder,
-    parts,
-    fields: fieldIdsOf(object["fields"]),
-    ...(edit === undefined ? {} : { edit }),
-  };
-}
-
-/** Decode every placed entry a node holds in `sys.f.lock`. */
-export function placedLocksOf(node: Pick<NodeLike, "props"> | undefined): PlacedLockEntry[] {
-  const entries: PlacedLockEntry[] = [];
-  for (const value of node?.props[SYSTEM_IDS.lockField] ?? []) {
-    const entry = value.t === "str" ? parsePlacedLock(value.v) : null;
-    if (entry !== null) entries.push(entry);
-  }
-  return entries;
-}
-
-/** Encode one placed entry as the canonical JSON text stored in `sys.f.lock`. */
-export function encodePlacedLock(entry: PlacedLockEntry): string {
-  const parts = partsOf(entry.parts);
-  return canonicalJson({
-    holder: entry.holder,
-    parts,
-    ...(entry.fields.length === 0 ? {} : { fields: [...entry.fields] }),
-    ...(entry.edit === undefined ? {} : { edit: entry.edit }),
-  });
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  }
-}
-
-/** Decode a stored declaration record, or null when absent or malformed. */
-export function parseLockDeclaration(text: string | undefined): LockDeclaration | null {
-  if (text === undefined) return null;
-  const object = objectOf(parseJson(text));
-  if (object === null) return null;
-  const tags: Record<NodeId, LockTagDeclaration> = {};
-  const fields: Record<NodeId, LockFieldDeclaration> = {};
-  for (const [tagId, raw] of Object.entries(objectOf(object["tags"]) ?? {})) {
-    const entry = objectOf(raw);
-    if (entry === null) continue;
-    const parts = partsOf(entry["parts"]);
-    if (parts.length === 0) continue;
-    const scope = fieldIdsOf(entry["fields"]);
-    const edit =
-      typeof entry["edit"] === "string" && entry["edit"] !== "" ? entry["edit"] : undefined;
-    tags[tagId] = { parts, fields: scope, ...(edit === undefined ? {} : { edit }) };
-  }
-  for (const [fieldId, raw] of Object.entries(objectOf(object["fields"]) ?? {})) {
-    const entry = objectOf(raw);
-    if (entry === null) continue;
-    const edit =
-      typeof entry["edit"] === "string" && entry["edit"] !== "" ? entry["edit"] : undefined;
-    fields[fieldId] = edit === undefined ? {} : { edit };
-  }
-  if (Object.keys(tags).length === 0 && Object.keys(fields).length === 0) return null;
-  return { tags, fields };
-}
-
-/** The declaration record of an extension node, or null. */
-export function declaredLocksOf(node: Pick<NodeLike, "props"> | undefined): LockDeclaration | null {
-  const raw = node?.props[SYSTEM_IDS.extensionLocksField]?.find((value) => value.t === "str");
-  return raw?.t === "str" ? parseLockDeclaration(raw.v) : null;
-}
-
-/** Encode a declaration record as the canonical JSON text stored on its node. */
-export function encodeLockDeclaration(declaration: LockDeclaration): string {
-  const tags: Record<NodeId, LockTagDeclaration> = {};
-  for (const tagId of Object.keys(declaration.tags ?? {}).toSorted()) {
-    const entry = declaration.tags?.[tagId];
-    if (entry === undefined) continue;
-    const scope = entry.fields ?? [];
-    tags[tagId] = {
-      parts: partsOf(entry.parts),
-      ...(scope.length === 0 ? {} : { fields: [...scope] }),
-      ...(entry.edit === undefined ? {} : { edit: entry.edit }),
-    };
-  }
-  const fields: Record<NodeId, LockFieldDeclaration> = {};
-  for (const fieldId of Object.keys(declaration.fields ?? {}).toSorted()) {
-    const entry = declaration.fields?.[fieldId];
-    if (entry === undefined) continue;
-    fields[fieldId] = entry.edit === undefined ? {} : { edit: entry.edit };
-  }
-  return canonicalJson({
-    ...(Object.keys(tags).length === 0 ? {} : { tags }),
-    ...(Object.keys(fields).length === 0 ? {} : { fields }),
-  });
-}
 
 /** The family a tag/field id names by its namespace prefix, or null. */
 function familyFromLockId(id: NodeId, kind: "tag" | "field"): string | null {
