@@ -259,6 +259,60 @@ describe("locks on the browser page", () => {
       "n.exp",
       "n.neighbour",
     ]);
+
+    // A children-only lock also stops moving the node into Trash.
+    hydrateLocks([
+      wire(
+        "n.folder",
+        "Folder",
+        {
+          [SYSTEM_IDS.lockField]: [
+            { t: "str", v: JSON.stringify({ holder: KITTY, parts: ["children"] }) },
+          ],
+        },
+        ["n.folder.kid"],
+      ),
+      wire("n.folder.kid", "Kid"),
+    ]);
+    const childrenMove = await invokeLocal({
+      id: "node.update",
+      input: { id: "n.folder", parent: SYSTEM_IDS.trash },
+    });
+    expect(childrenMove).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({ rule: "kept", id: "n.folder", part: "children" }),
+    });
+
+    // Editing the Trash date of a values-locked node by hand is refused; the commit's
+    // own provenance is not the caller's edit.
+    hydrateLocks([
+      wire(SYSTEM_IDS.trash, "Trash", {}, ["n.prov"]),
+      wire("n.prov", "Provenance", {
+        [SYSTEM_IDS.lockField]: [
+          { t: "str", v: JSON.stringify({ holder: KITTY, parts: ["values"] }) },
+        ],
+        [SYSTEM_IDS.trashAtField]: [{ t: "str", v: "2026-01-01" }],
+        [SYSTEM_IDS.trashRankField]: [{ t: "str", v: "a" }],
+      }),
+    ]);
+    const dateEdit = await invokeLocal({
+      id: "node.update",
+      input: {
+        id: "n.prov",
+        setProps: [{ field: SYSTEM_IDS.trashAtField, value: { t: "str", v: "2001-02-03" } }],
+      },
+    });
+    expect(dateEdit).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({
+        rule: "kept",
+        id: "n.prov",
+        part: "value",
+        field: SYSTEM_IDS.trashAtField,
+      }),
+    });
   });
 
   it("drives the hover padlock, hides tag remove buttons, and degrades click activation to selection", async () => {

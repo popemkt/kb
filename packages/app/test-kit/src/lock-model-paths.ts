@@ -5,20 +5,29 @@
  */
 import { expect } from "bun:test";
 import { Effect } from "effect";
-import type { ActionRequest } from "@kb/contracts";
-import { SYSTEM_IDS, present, trashRootOf } from "@kb/model";
+import type { ActionReceipt, ActionRequest } from "@kb/contracts";
+import { SYSTEM_IDS, TRASH_FIELDS, present, trashProvenanceOf, trashRootOf } from "@kb/model";
 import {
   AMOUNT_FIELD,
   EXT_ID_FIELD,
   EXTRA_FIELD,
   FREE_NOTE_FIELD,
   PEOPLE,
+  aspectFixture,
   expectUnchanged,
   openLockFixture,
   runInProcess,
   snapshotOf,
+  unwrapInner,
 } from "./lock-write-path-fixtures.ts";
 import type { WritePathRow } from "./lock-write-path-contract.ts";
+
+const innerSucceeded = (outer: ActionReceipt): ActionReceipt => {
+  expect(outer.status).toBe("succeeded");
+  const inner = unwrapInner(outer);
+  expect(inner.status).toBe("succeeded");
+  return inner;
+};
 
 export const LOCK_MODEL_WRITE_PATHS: readonly WritePathRow[] = [
   {
@@ -399,6 +408,180 @@ export const LOCK_MODEL_WRITE_PATHS: readonly WritePathRow[] = [
           });
         }
         yield* expectUnchanged(ctx, before);
+      }),
+  },
+  {
+    id: "trash-protected-aspects",
+    expect: { kind: "refused" },
+    run: (_surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx } = yield* openLockFixture(backend);
+        const fixture = yield* aspectFixture(ctx);
+        const before = yield* snapshotOf(ctx);
+        for (const [aspect, id] of Object.entries(fixture.targets)) {
+          for (const req of [
+            { id: "node.update", input: { id, parent: SYSTEM_IDS.trash } },
+            { id: "node.delete", input: { id } },
+          ] satisfies ActionRequest[]) {
+            const receipt = yield* runInProcess(ctx, req);
+            expect(receipt, `${aspect} ${req.id}`).toMatchObject({
+              status: "failed",
+              code: "forbidden",
+              details: expect.objectContaining({ rule: "kept", id }),
+            });
+          }
+        }
+        for (const [aspect, { wrapper, deep }] of Object.entries(fixture.wrappers)) {
+          for (const req of [
+            { id: "node.update", input: { id: wrapper, parent: SYSTEM_IDS.trash } },
+            { id: "node.delete", input: { id: wrapper } },
+          ] satisfies ActionRequest[]) {
+            const receipt = yield* runInProcess(ctx, req);
+            expect(receipt, `${aspect} cascade ${req.id}`).toMatchObject({
+              status: "failed",
+              code: "forbidden",
+              details: expect.objectContaining({ rule: "kept", id: deep }),
+            });
+          }
+        }
+        yield* expectUnchanged(ctx, before);
+      }),
+  },
+  {
+    id: "trash-aspects-holder-allowed",
+    expect: { kind: "allowed", holder: "kitty" },
+    run: (_surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx } = yield* openLockFixture(backend);
+        const fixture = yield* aspectFixture(ctx);
+        for (const [aspect, id] of Object.entries(fixture.targets)) {
+          innerSucceeded(
+            yield* runInProcess(ctx, {
+              id: "ext.kitty.trash",
+              input: { id },
+              approved: true,
+            }),
+          );
+          expect(trashRootOf(ctx.index.stored, id), `${aspect} trashed`).toBe(id);
+          innerSucceeded(
+            yield* runInProcess(ctx, {
+              id: "ext.kitty.restore",
+              input: { id },
+              approved: true,
+            }),
+          );
+          expect(trashRootOf(ctx.index.stored, id), `${aspect} restored`).toBeUndefined();
+        }
+        for (const [aspect, { wrapper, deep }] of Object.entries(fixture.wrappers)) {
+          innerSucceeded(
+            yield* runInProcess(ctx, {
+              id: "ext.kitty.trash",
+              input: { id: wrapper },
+              approved: true,
+            }),
+          );
+          expect(trashRootOf(ctx.index.stored, deep), `${aspect} deep trashed`).toBe(wrapper);
+          innerSucceeded(
+            yield* runInProcess(ctx, {
+              id: "ext.kitty.restore",
+              input: { id: wrapper },
+              approved: true,
+            }),
+          );
+          expect(trashRootOf(ctx.index.stored, deep), `${aspect} deep restored`).toBeUndefined();
+        }
+        for (const id of Object.values(fixture.targets)) {
+          innerSucceeded(
+            yield* runInProcess(ctx, { id: "ext.kitty.remove", input: { id }, approved: true }),
+          );
+          expect(ctx.index.getNode(id), `${id} removed`).toBeUndefined();
+        }
+      }),
+  },
+  {
+    id: "trash-field-value-lock-absent",
+    expect: { kind: "allowed", holder: "person" },
+    run: (_surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx } = yield* openLockFixture(backend);
+        const fixture = yield* aspectFixture(ctx);
+        const moved = yield* runInProcess(ctx, {
+          id: "node.update",
+          input: { id: fixture.noField, parent: SYSTEM_IDS.trash },
+        });
+        expect(moved).toMatchObject({ status: "succeeded" });
+        expect(trashRootOf(ctx.index.stored, fixture.noField)).toBe(fixture.noField);
+        const deleted = yield* runInProcess(ctx, {
+          id: "node.delete",
+          input: { id: fixture.noField },
+        });
+        expect(deleted).toMatchObject({ status: "succeeded" });
+        expect(ctx.index.getNode(fixture.noField)).toBeUndefined();
+      }),
+  },
+  {
+    id: "trash-provenance-edit-refused",
+    expect: { kind: "refused" },
+    run: (_surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx } = yield* openLockFixture(backend);
+        const fixture = yield* aspectFixture(ctx);
+        innerSucceeded(
+          yield* runInProcess(ctx, {
+            id: "ext.kitty.trash",
+            input: { id: fixture.prov },
+            approved: true,
+          }),
+        );
+        expect(trashProvenanceOf(ctx.index.getNode(fixture.prov))).toBeDefined();
+        const before = yield* snapshotOf(ctx);
+        const edited = yield* runInProcess(ctx, {
+          id: "node.update",
+          input: {
+            id: fixture.prov,
+            setProps: [{ field: SYSTEM_IDS.trashAtField, value: { t: "str", v: "2001-02-03" } }],
+          },
+        });
+        expect(edited).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: expect.objectContaining({
+            rule: "kept",
+            id: fixture.prov,
+            part: "value",
+            field: SYSTEM_IDS.trashAtField,
+          }),
+        });
+        yield* expectUnchanged(ctx, before);
+      }),
+  },
+  {
+    id: "trash-provenance-holder-cycle",
+    expect: { kind: "allowed", holder: "kitty" },
+    run: (_surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx } = yield* openLockFixture(backend);
+        const fixture = yield* aspectFixture(ctx);
+        innerSucceeded(
+          yield* runInProcess(ctx, {
+            id: "ext.kitty.trash",
+            input: { id: fixture.prov },
+            approved: true,
+          }),
+        );
+        const trashed = present(ctx.index.getNode(fixture.prov), "trashed provisional node");
+        expect(trashProvenanceOf(trashed)).toBeDefined();
+        expect(trashed.props[SYSTEM_IDS.trashAtField]).toBeDefined();
+        innerSucceeded(
+          yield* runInProcess(ctx, {
+            id: "ext.kitty.restore",
+            input: { id: fixture.prov },
+            approved: true,
+          }),
+        );
+        const restored = present(ctx.index.getNode(fixture.prov), "restored provisional node");
+        expect(trashProvenanceOf(restored)).toBeUndefined();
+        for (const field of TRASH_FIELDS) expect(restored.props[field], field).toBeUndefined();
       }),
   },
 ];

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   SYSTEM_IDS,
+  TRASH_FIELDS,
   StoreState,
   convertLegacyLocks,
   declaredLocksOf,
@@ -262,7 +263,7 @@ describe("lockTxRefusal — the four parts", () => {
         PERSON,
         stateOf(...fieldNodes),
       ),
-    ).toMatchObject({ rule: "kept", id: "n.plain", part: "delete" });
+    ).toMatchObject({ rule: "kept", id: "n.plain", part: "value", field: "f.extId" });
     expect(
       lockTxRefusal(
         { upserts: [{ ...expense, text: "Tea" }], removes: [] },
@@ -503,6 +504,162 @@ describe("schema changes through graph dependencies", () => {
         stateOf(...chainNodes),
       ),
     ).toMatchObject({ rule: "kept", part: "lock", field: SYSTEM_IDS.extendsField });
+  });
+});
+
+const ref = (v: string): PropValue => ({ t: "ref", v });
+const str = (v: string): PropValue => ({ t: "str", v });
+
+describe("removals of any protected part and Trash provenance", () => {
+  test("a removal is refused when an unheld lock protects any part, or a held value", () => {
+    const childrenNode = node(
+      "n.child",
+      "Children locked",
+      { [SYSTEM_IDS.lockField]: entry(KITTY, ["children"]) },
+      ["n.kid"],
+    );
+    const fieldsNode = node("n.fields", "Fields locked", {
+      [SYSTEM_IDS.lockField]: entry(KITTY, ["fields"]),
+      "f.aspect": [str("kept")],
+    });
+    const valuesNode = node("n.values", "Values locked", {
+      [SYSTEM_IDS.lockField]: entry(KITTY, ["values"], ["f.amount"]),
+      "f.amount": [{ t: "num", v: 1 }],
+    });
+    const trackedNode = node("n.tracked", "Tracked", { "f.tracked": [str("value")] });
+    const untrackedNode = node("n.untracked", "Untracked", { "f.other": [str("other")] });
+    const fieldLock = extension(KITTY, { fields: { "f.tracked": {} } });
+    const nodes = [
+      extensionsRoot(KITTY),
+      fieldLock,
+      childrenNode,
+      node("n.kid"),
+      fieldsNode,
+      valuesNode,
+      trackedNode,
+      untrackedNode,
+    ];
+    const nodeOf = graph(...nodes);
+    const stored = stateOf(...nodes);
+
+    expect(
+      lockTxRefusal({ upserts: [], removes: [childrenNode.id] }, nodeOf, PERSON, stored),
+    ).toMatchObject({ rule: "kept", id: childrenNode.id, part: "children" });
+    expect(
+      lockTxRefusal({ upserts: [], removes: [fieldsNode.id] }, nodeOf, PERSON, stored),
+    ).toMatchObject({ rule: "kept", id: fieldsNode.id, part: "fields" });
+    expect(
+      lockTxRefusal({ upserts: [], removes: [valuesNode.id] }, nodeOf, PERSON, stored),
+    ).toMatchObject({ rule: "kept", id: valuesNode.id, part: "value", field: "f.amount" });
+    expect(
+      lockTxRefusal({ upserts: [], removes: [trackedNode.id] }, nodeOf, PERSON, stored),
+    ).toMatchObject({ rule: "kept", id: trackedNode.id, part: "value", field: "f.tracked" });
+    // A field-level value lock on a field the node does not carry blocks nothing.
+    expect(
+      lockTxRefusal({ upserts: [], removes: [untrackedNode.id] }, nodeOf, PERSON, stored),
+    ).toBeNull();
+    // The holder may remove every part.
+    for (const id of [childrenNode.id, fieldsNode.id, valuesNode.id, trackedNode.id]) {
+      expect(lockTxRefusal({ upserts: [], removes: [id] }, nodeOf, AS_KITTY, stored)).toBeNull();
+    }
+  });
+
+  test("caller-changing Trash provenance is judged, while commit adding or clearing it is free", () => {
+    const ext = extension(KITTY, { fields: { "f.value": {} } });
+    const trashed = node("n.trashed", "Trashed", {
+      [SYSTEM_IDS.lockField]: entry(KITTY, ["values"]),
+      "f.value": [str("held")],
+      [SYSTEM_IDS.trashAtField]: [str("2026-01-01")],
+      [SYSTEM_IDS.trashFromField]: [ref("p")],
+      [SYSTEM_IDS.trashRankField]: [str("a")],
+    });
+    const plain = node("n.plain", "Plain", {
+      [SYSTEM_IDS.lockField]: entry(KITTY, ["values"]),
+      "f.value": [str("held")],
+    });
+    const parent = node("p", "Parent");
+    const nodes = [extensionsRoot(KITTY), ext, trashed, parent];
+    const nodeOf = graph(...nodes);
+    const nodeOfPlain = graph(extensionsRoot(KITTY), ext, plain);
+
+    const edited = {
+      ...trashed,
+      props: { ...trashed.props, [SYSTEM_IDS.trashAtField]: [str("2001-02-03")] },
+    };
+    expect(
+      lockTxRefusal({ upserts: [edited], removes: [] }, nodeOf, PERSON, undefined, {
+        upserts: [edited],
+        deletes: [],
+      }),
+    ).toMatchObject({
+      rule: "kept",
+      id: trashed.id,
+      part: "value",
+      field: SYSTEM_IDS.trashAtField,
+    });
+    expect(
+      lockTxRefusal({ upserts: [edited], removes: [] }, nodeOf, AS_KITTY, undefined, {
+        upserts: [edited],
+        deletes: [],
+      }),
+    ).toBeNull();
+
+    // The commit adds provenance to a node the caller wrote without it.
+    const added = {
+      ...plain,
+      props: { ...plain.props, [SYSTEM_IDS.trashAtField]: [str("2026-12-27")] },
+    };
+    expect(
+      lockTxRefusal({ upserts: [added], removes: [] }, nodeOfPlain, PERSON, undefined, {
+        upserts: [plain],
+        deletes: [],
+      }),
+    ).toBeNull();
+
+    // The commit clears provenance the caller left as it was.
+    const cleared = {
+      ...trashed,
+      props: Object.fromEntries(
+        Object.entries(trashed.props).filter(([field]) => !TRASH_FIELDS.includes(field)),
+      ),
+    };
+    expect(
+      lockTxRefusal({ upserts: [cleared], removes: [] }, graph(...nodes), PERSON, undefined, {
+        upserts: [trashed],
+        deletes: [],
+      }),
+    ).toBeNull();
+
+    // The UI's value lookup says these fields are locked too, by a node lock or a field lock.
+    expect(fieldValueLockOf(trashed, SYSTEM_IDS.trashAtField, nodeOf)).toMatchObject({
+      holder: KITTY,
+      source: "placed",
+    });
+    const trashFieldLock = extension(KITTY, { fields: { [SYSTEM_IDS.trashAtField]: {} } });
+    const bare = node("n.bare", "Bare", { [SYSTEM_IDS.trashAtField]: [str("held")] });
+    const fieldLockOf = graph(extensionsRoot(KITTY), trashFieldLock, bare);
+    expect(fieldValueLockOf(bare, SYSTEM_IDS.trashAtField, fieldLockOf)).toMatchObject({
+      holder: KITTY,
+      source: "field",
+      target: SYSTEM_IDS.trashAtField,
+    });
+  });
+});
+
+describe("kept WriteRefusal wording and schema", () => {
+  test("formats without force override and round-trips through writeRefusalOf", () => {
+    const refusal = {
+      rule: "kept" as const,
+      id: "n.exp",
+      lock: SYSTEM_IDS.lockField,
+      holder: KITTY,
+      by: "Kitty",
+      part: "text" as const,
+      edit: "ext.kitty.edit",
+    };
+    expect(writeRefusalMessage(refusal)).toBe("n.exp: kept by Kitty — change it in Kitty");
+    expect(writeRefusalMessage(refusal)).not.toContain("force");
+    expect(writeRefusalOf(refusal)).toEqual(refusal);
   });
 });
 

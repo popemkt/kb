@@ -914,11 +914,14 @@ type PropValue =
     values ∪ templateFieldsOf(tags)`; filling or clearing a templated slot
     is a value change, not a field change; adding a template slot stays
     allowed as additive schema). `values` keeps the covered fields' values.
-    Every part ignores `updatedAt`, the lock fields, `sys.f.type` (which
-    `node` owns), and Trash provenance (`TRASH_FIELDS`): what the commit
-    writes of where a node was is not the caller's change. **Deleting a node
-    is refused when any of its parts is protected**, alone or in a cascade,
-    because deletion destroys them. The four parts are `LOCK_PARTS`.
+    Every part ignores `updatedAt`, the lock fields, and `sys.f.type` (which
+    `node` owns). For the three Trash provenance fields (`TRASH_FIELDS`),
+    the caller's writes are judged while the commit's own additions and
+    clearing are not a change by the caller. **Removing a node — deleting
+    it or moving it into Trash — is refused when any unheld lock protects
+    any of its parts**, alone or in a cascade; a `values` lock (placed or
+    declared on a field) stops a removal only when the node carries a value
+    the rule covers. The four parts are `LOCK_PARTS`.
   - **One evaluator.** `locksOn(node, nodeOf)` answers, for a node and a
     graph, every active `LockRule` applying to it: its placed entries, the
     declared tag rules of its kinds, and declared field rules for fields it

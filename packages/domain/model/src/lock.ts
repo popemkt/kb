@@ -33,7 +33,7 @@ import {
   type KbNode,
   type NodeId,
 } from "./model.ts";
-import { keepsOrder, sameIds } from "./kept-order.ts";
+import { movedIn, sameIds } from "./kept-order.ts";
 import { firstBool } from "./node-config.ts";
 import { typeRefsOf, type NodeLike } from "./node-like.ts";
 import { compareRootOrder, rankOf } from "./order.ts";
@@ -119,9 +119,6 @@ const IGNORED_LOCK_FIELDS: ReadonlySet<NodeId> = new Set([
   SYSTEM_IDS.typeField,
   SYSTEM_IDS.lockField,
   SYSTEM_IDS.extensionLocksField,
-  // What the commit says of where a node was in Trash is not the caller's change
-  // (DECISIONS.md → Four things a lock can protect).
-  ...TRASH_FIELDS,
 ]);
 
 /** Whether `id` is in extension `family`'s own namespace. */
@@ -935,15 +932,7 @@ function childPlacementRefusal(
     }
     return null;
   }
-  if (keepsOrder(beforeChildren, nextChildren, (id) => lockedChild(id) !== null)) return null;
-  const beforeKept = beforeChildren.filter((id) => lockedChild(id) !== null);
-  const nextKept = nextChildren.filter((id) => lockedChild(id) !== null);
-  const nextSet = new Set(nextKept);
-  const beforeSet = new Set(beforeKept);
-  const offender =
-    beforeKept.find((id) => !nextSet.has(id)) ??
-    nextKept.find((id) => !beforeSet.has(id)) ??
-    beforeKept.find((id, at) => nextKept[at] !== id);
+  const offender = movedIn(beforeChildren, nextChildren, (id) => lockedChild(id) !== null);
   if (offender === undefined) return null;
   const lock = lockedChild(offender);
   return lock === null ? null : refusalFor(offender, lock, "place", delta.nodeOf);
@@ -1179,6 +1168,17 @@ function schemaRefusal(delta: GraphDelta, holds: HoldsLock): LockRefusal | null 
   return null;
 }
 
+/** Fields of `node` holding at least one value that locks may protect. */
+function heldFieldsOf(node: Pick<NodeLike, "props">): NodeId[] {
+  return Object.entries(node.props)
+    .filter(([field, values]) => !IGNORED_LOCK_FIELDS.has(field) && values.length > 0)
+    .map(([field]) => field);
+}
+
+/**
+ * Whether removing `before` destroys any unheld protected part, a held value,
+ * or an active lock carrier. Deleting and moving into Trash are removals.
+ */
 function removalRefusal(
   removes: readonly NodeId[],
   delta: GraphDelta,
@@ -1187,10 +1187,27 @@ function removalRefusal(
   for (const id of removes) {
     const before = delta.nodeOf(id);
     if (before === undefined) continue;
-    const lock = cachedBeforeLocks(before, delta).find(
-      (entry) => entry.parts.length > 0 && !holds(entry.holder),
+    const locks = cachedBeforeLocks(before, delta);
+    const nodeLock = locks.find((rule) => rule.parts.includes("node") && !holds(rule.holder));
+    if (nodeLock !== undefined) return refusalFor(id, nodeLock, "delete", delta.nodeOf);
+    const childrenLock = locks.find(
+      (rule) => rule.parts.includes("children") && !holds(rule.holder),
     );
-    if (lock !== undefined) return refusalFor(id, lock, "delete", delta.nodeOf);
+    if (childrenLock !== undefined) {
+      return refusalFor(id, childrenLock, "children", delta.nodeOf);
+    }
+    const fieldsLock = locks.find((rule) => rule.parts.includes("fields") && !holds(rule.holder));
+    if (fieldsLock !== undefined) return refusalFor(id, fieldsLock, "fields", delta.nodeOf);
+    const heldFields = heldFieldsOf(before);
+    for (const lock of locks) {
+      if (!lock.parts.includes("values") || holds(lock.holder)) continue;
+      const field = heldFields.find((candidate) => coversField(lock, candidate));
+      if (field !== undefined) return refusalFor(id, lock, "value", delta.nodeOf, field);
+    }
+    for (const field of heldFields) {
+      const fieldRule = fieldRuleRefusal(id, field, delta, holds);
+      if (fieldRule !== null) return fieldRule;
+    }
     if (typeRefsOf(before).includes(SYSTEM_IDS.tag)) {
       const declared = tagScopeRules(
         id,
@@ -1217,6 +1234,28 @@ function removalRefusal(
     }
   }
   return null;
+}
+
+/**
+ * `next` with its Trash provenance fields taken from what the caller wrote
+ * (`authored`), or before when the caller did not write the node: the commit's
+ * own additions and clearing of those fields are free, while a caller's edit
+ * is judged (DESIGN.md → Locks).
+ */
+function withCallerProvenance(
+  next: KbNode,
+  before: KbNode | undefined,
+  authored: ReadonlyMap<NodeId, KbNode> | undefined,
+): KbNode {
+  if (authored === undefined) return next;
+  const written = authored.get(next.id) ?? before;
+  const props = { ...next.props };
+  for (const field of TRASH_FIELDS) {
+    const values = written?.props[field];
+    if (values === undefined) delete props[field];
+    else props[field] = values;
+  }
+  return { ...next, props };
 }
 
 /**
@@ -1271,15 +1310,16 @@ export function lockTxRefusal(
 
   for (const next of upserts) {
     const before = readBefore(next.id);
+    const judged = withCallerProvenance(next, before, delta.authoredUpserts);
     const beforeLocks = cachedBeforeLocks(before, delta);
-    const nextLocks = cachedAfterLocks(before, next, delta);
+    const nextLocks = cachedAfterLocks(before, judged, delta);
     const nodeRefused =
       before === undefined
-        ? newNodeRefusal(next, nextLocks, delta, holds)
-        : existingNodeRefusal(before, next, unionRules(beforeLocks, nextLocks), delta, holds);
+        ? newNodeRefusal(judged, nextLocks, delta, holds)
+        : existingNodeRefusal(before, judged, unionRules(beforeLocks, nextLocks), delta, holds);
     if (nodeRefused !== null) return nodeRefused;
 
-    const placed = childPlacementRefusal(before?.children ?? [], next.children, delta, holds);
+    const placed = childPlacementRefusal(before?.children ?? [], judged.children, delta, holds);
     if (placed !== null) return placed;
   }
 

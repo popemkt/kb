@@ -456,7 +456,7 @@ describe("core locks across callers and nested invokeAction chains", () => {
     const childDel = await invoke(ctx, { id: "node.delete", input: { id: childId }, actor: "cli" });
     expect(childDel.status).toBe("succeeded");
 
-    // 9. Field-level `sys.f.locks.values` refuses person write on any plain node; holder succeeds.
+    // 9. A declared field lock refuses a person write on any plain node; holder succeeds.
     const plain = await invoke(ctx, {
       id: "node.add",
       input: { text: "Plain node" },
