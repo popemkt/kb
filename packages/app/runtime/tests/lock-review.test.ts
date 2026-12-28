@@ -1,0 +1,240 @@
+/**
+ * PR 353 round 1 review findings at the action/runtime level: locking again
+ * adds, unlocking subtracts only what it names, and a manifest read on open
+ * only adds protection.
+ */
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Effect } from "effect";
+import {
+  SYSTEM_IDS,
+  declaredLocksOf,
+  extensionNodeId,
+  placedLocksOf,
+  type KbNode,
+} from "@kb/model";
+import { writeExtension } from "@kb/test-kit";
+import { invoke } from "../src/invoke.ts";
+import { resetRegistryCache } from "../src/registry.ts";
+import type { KbContext } from "@kb/contracts";
+import { openKb } from "../src/session.ts";
+
+const AT = "2026-01-01T00:00:00.000Z";
+const KITTY = extensionNodeId("kitty");
+
+const roots: string[] = [];
+afterEach(async () => {
+  resetRegistryCache();
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+async function scratch(): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), "kb-lock-review-"));
+  roots.push(root);
+  return root;
+}
+
+const node = (id: string, text: string, props: KbNode["props"] = {}): KbNode => ({
+  id,
+  text,
+  props,
+  children: [],
+  createdAt: AT,
+  updatedAt: AT,
+});
+
+const field = (id: string, text: string): KbNode =>
+  node(id, text, {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],
+    [SYSTEM_IDS.fieldTypeField]: [{ t: "ref", v: SYSTEM_IDS.ftText }],
+  });
+
+async function plant(ctx: KbContext, ...nodes: KbNode[]): Promise<void> {
+  await Effect.runPromise(ctx.store.commitEffect({ upserts: nodes, deletes: [] }, { at: AT }));
+  ctx.index.applyTx({ upserts: nodes, deletes: [] });
+}
+
+const KITTY_EXT = `
+import { ActionPoint, Effect, defineExtension, definePlugin, extensionNamespace, provideAction } from "kb-ext-sdk";
+export const declaration = defineExtension({ name: "kitty", label: "Kitty" });
+const any = { parse: (v) => v };
+export default definePlugin({
+  name: declaration.name,
+  namespace: extensionNamespace(declaration.name),
+  apply: (ctx) => ctx.contribute(ActionPoint, provideAction({ id: "noop", title: "noop", description: "noop", mode: { kind: "read" }, inputSchema: any, outputSchema: any, effect: () => Effect.succeed({}) })),
+});
+`;
+
+describe("node.lock and node.unlock scopes", () => {
+  test("locking again unions parts and field scopes, and all values wins over named fields", async () => {
+    const root = await scratch();
+    const ctx = await openKb(root);
+    await plant(ctx, field("f.amount", "Amount"), field("f.price", "Price"), node("n.1", "One"));
+
+    expect(
+      await invoke(ctx, {
+        id: "node.lock",
+        input: { id: "n.1", parts: ["values"], fields: ["f.amount"] },
+        actor: "cli",
+      }),
+    ).toMatchObject({ status: "succeeded" });
+    expect(
+      await invoke(ctx, {
+        id: "node.lock",
+        input: { id: "n.1", parts: ["node"] },
+        actor: "cli",
+      }),
+    ).toMatchObject({ status: "succeeded" });
+    expect(
+      await invoke(ctx, {
+        id: "node.lock",
+        input: { id: "n.1", parts: ["values"], fields: ["f.price"] },
+        actor: "cli",
+      }),
+    ).toMatchObject({ status: "succeeded" });
+    expect(placedLocksOf(ctx.index.getNode("n.1"))).toEqual([
+      { holder: "people", parts: ["node", "values"], fields: ["f.amount", "f.price"] },
+    ]);
+    expect(
+      await invoke(ctx, {
+        id: "node.update",
+        input: { id: "n.1", setProps: [{ field: "f.amount", value: { t: "str", v: "x" } }] },
+        actor: "cli",
+      }),
+    ).toMatchObject({ status: "failed", code: "forbidden" });
+
+    // Locking with values unscoped widens the field scope to every field.
+    expect(
+      await invoke(ctx, {
+        id: "node.lock",
+        input: { id: "n.1", parts: ["values"] },
+        actor: "cli",
+      }),
+    ).toMatchObject({ status: "succeeded" });
+    expect(placedLocksOf(ctx.index.getNode("n.1"))).toEqual([
+      { holder: "people", parts: ["node", "values"], fields: [] },
+    ]);
+    await Effect.runPromise(ctx.store.closeEffect);
+  });
+
+  test("unlocking subtracts the named fields first and keeps values while a field remains", async () => {
+    const root = await scratch();
+    const ctx = await openKb(root);
+    await plant(ctx, field("f.amount", "Amount"), field("f.price", "Price"), node("n.2", "Two"));
+    expect(
+      await invoke(ctx, {
+        id: "node.lock",
+        input: { id: "n.2", parts: ["values"], fields: ["f.amount", "f.price"] },
+        actor: "cli",
+      }),
+    ).toMatchObject({ status: "succeeded" });
+    expect(
+      await invoke(ctx, {
+        id: "node.unlock",
+        input: { id: "n.2", parts: ["values"], fields: ["f.amount"] },
+        actor: "cli",
+      }),
+    ).toMatchObject({ status: "succeeded", output: { parts: ["values"], fields: ["f.price"] } });
+    expect(placedLocksOf(ctx.index.getNode("n.2"))).toEqual([
+      { holder: "people", parts: ["values"], fields: ["f.price"] },
+    ]);
+    expect(
+      await invoke(ctx, {
+        id: "node.update",
+        input: { id: "n.2", setProps: [{ field: "f.amount", value: { t: "str", v: "free" } }] },
+        actor: "cli",
+      }),
+    ).toMatchObject({ status: "succeeded" });
+    expect(
+      await invoke(ctx, {
+        id: "node.update",
+        input: { id: "n.2", setProps: [{ field: "f.price", value: { t: "str", v: "kept" } }] },
+        actor: "cli",
+      }),
+    ).toMatchObject({ status: "failed", code: "forbidden" });
+    await Effect.runPromise(ctx.store.closeEffect);
+  });
+});
+
+describe("manifest declarations on open only add", () => {
+  test("narrowing or emptying a manifest keeps the record the store holds", async () => {
+    const root = await scratch();
+    const full = {
+      description: "Kitty with declared locks.",
+      locks: {
+        tags: { "sys.tag.kitty.expense": { parts: ["node", "values"] } },
+      },
+    };
+    await writeExtension(root, "kitty.manifest.json", JSON.stringify(full));
+    await writeExtension(root, "kitty.ts", KITTY_EXT);
+    const raw = await openKb(root);
+    await plant(
+      raw,
+      field("f.amount", "Amount"),
+      node("n.exp", "Expense", {
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: "sys.tag.kitty.expense" }],
+        "f.amount": [{ t: "str", v: "1" }],
+      }),
+    );
+    await Effect.runPromise(raw.store.closeEffect);
+
+    resetRegistryCache();
+    const first = await openKb(root);
+    expect(declaredLocksOf(first.index.getNode(KITTY))?.tags?.["sys.tag.kitty.expense"]).toEqual({
+      parts: ["node", "values"],
+      fields: [],
+    });
+    expect(
+      await invoke(first, {
+        id: "node.update",
+        input: { id: "n.exp", setProps: [{ field: "f.amount", value: { t: "str", v: "2" } }] },
+        actor: "cli",
+      }),
+    ).toMatchObject({ status: "failed", code: "forbidden" });
+    await Effect.runPromise(first.store.closeEffect);
+
+    await writeExtension(
+      root,
+      "kitty.manifest.json",
+      JSON.stringify({
+        description: "Narrower Kitty.",
+        locks: { tags: { "sys.tag.kitty.expense": { parts: ["node"] } } },
+      }),
+    );
+    resetRegistryCache();
+    const narrowed = await openKb(root);
+    expect(declaredLocksOf(narrowed.index.getNode(KITTY))?.tags?.["sys.tag.kitty.expense"]).toEqual(
+      { parts: ["node", "values"], fields: [] },
+    );
+    expect(
+      await invoke(narrowed, {
+        id: "node.update",
+        input: { id: "n.exp", setProps: [{ field: "f.amount", value: { t: "str", v: "2" } }] },
+        actor: "cli",
+      }),
+    ).toMatchObject({ status: "failed", code: "forbidden" });
+    await Effect.runPromise(narrowed.store.closeEffect);
+
+    await writeExtension(
+      root,
+      "kitty.manifest.json",
+      JSON.stringify({ description: "Empty Kitty.", locks: {} }),
+    );
+    resetRegistryCache();
+    const emptied = await openKb(root);
+    expect(declaredLocksOf(emptied.index.getNode(KITTY))?.tags?.["sys.tag.kitty.expense"]).toEqual({
+      parts: ["node", "values"],
+      fields: [],
+    });
+    expect(
+      await invoke(emptied, {
+        id: "node.update",
+        input: { id: "n.exp", text: "Tampered" },
+        actor: "cli",
+      }),
+    ).toMatchObject({ status: "failed", code: "forbidden" });
+    await Effect.runPromise(emptied.store.closeEffect);
+  });
+});

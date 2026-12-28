@@ -25,7 +25,7 @@ import {
   type KbContext,
   type MigrationGraph,
 } from "@kb/contracts";
-import { SYSTEM_IDS, canonicalJson, extensionNodeId, present } from "@kb/model";
+import { SYSTEM_IDS, canonicalJson, extensionNodeId, placedLocksOf, present } from "@kb/model";
 import { makeKernel } from "@kb/plugin";
 import { codeDigest } from "@kb/sandbox";
 import { writeExtension, writeTrustedExtension } from "@kb/test-kit";
@@ -135,7 +135,7 @@ const act = (id, mode, effect) =>
   provideAction({ id, title: id, description: id, mode, inputSchema: any, outputSchema: any, effect });
 
 let probeBackupId = "";
-const listenerResults = {};
+const listenerResults = { deferred: null };
 
 const runAttacks = (backupId, migrationId, call) =>
   Effect.gen(function* () {
@@ -197,6 +197,24 @@ export default definePlugin({
       yield* ctx.contribute(
         ActionPoint,
         act("noop", { kind: "write" }, () => Effect.succeed({ ok: true })),
+      );
+      yield* ctx.contribute(
+        ActionPoint,
+        act("defer", { kind: "write" }, ({ id, action }) =>
+          Effect.gen(function* () {
+            yield* Effect.forkDetach(
+              Effect.sleep("50 millis").pipe(
+                Effect.andThen(invokeAction(action, { id })),
+                Effect.tap((receipt) =>
+                  Effect.sync(() => {
+                    listenerResults.deferred = receipt;
+                  }),
+                ),
+              ),
+            );
+            return { armed: true };
+          }),
+        ),
       );
       yield* ctx.contribute(
         ActionPoint,
@@ -264,6 +282,8 @@ export default definePlugin({
 `;
 
 const dirs: string[] = [];
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 async function makeRoot(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "kb-lock-auth-"));
@@ -605,6 +625,119 @@ describe("authority lineage, caller classification, and host bypass grants", () 
     expect(rivalOut.edit).toMatchObject({ status: "failed", code: "forbidden" });
     expect(rivalOut.sw).toMatchObject({ status: "failed", code: "forbidden" });
     expect(ctx.index.getNode(expenseId)?.text).toBe("Edited by legacy promise");
+  });
+
+  test("a script and work that outlives its action cannot lock or unlock for people", async () => {
+    const root = await makeRoot();
+    const ctx = await openKb(root);
+    const resultOf = async () => {
+      const res = await invoke(ctx, { id: "ext.probe.listenerResults", input: {}, actor: "cli" });
+      return res.status === "succeeded"
+        ? (res.output as { deferred: ActionReceipt | null }).deferred
+        : null;
+    };
+    expect(
+      (
+        await invoke(ctx, {
+          id: "node.add",
+          input: { id: "n.lock-target", text: "Target" },
+          actor: "cli",
+        })
+      ).status,
+    ).toBe("succeeded");
+
+    // An extension action's detached work keeps the call metadata, but its
+    // frame has ended: it may not lock for people.
+    const armedLock = await invoke(ctx, {
+      id: "ext.probe.defer",
+      input: { id: "n.lock-target", action: "node.lock" },
+      actor: "cli",
+    });
+    expect(armedLock.status).toBe("succeeded");
+    await wait(200);
+    expect(await resultOf()).toMatchObject({ status: "failed", code: "forbidden" });
+    expect(placedLocksOf(ctx.index.getNode("n.lock-target"))).toEqual([]);
+
+    // The same holds for unlocking a lock already held by people.
+    expect(
+      (
+        await invoke(ctx, {
+          id: "node.lock",
+          input: { id: "n.lock-target" },
+          actor: "cli",
+        })
+      ).status,
+    ).toBe("succeeded");
+    expect(placedLocksOf(ctx.index.getNode("n.lock-target"))).toHaveLength(1);
+    expect(
+      (
+        await invoke(ctx, {
+          id: "ext.probe.defer",
+          input: { id: "n.lock-target", action: "node.unlock" },
+          actor: "cli",
+        })
+      ).status,
+    ).toBe("succeeded");
+    await wait(200);
+    expect(await resultOf()).toMatchObject({ status: "failed", code: "forbidden" });
+    expect(placedLocksOf(ctx.index.getNode("n.lock-target"))).toHaveLength(1);
+
+    // A script reaches neither action either, even with both in its grant.
+    const scriptCode = `
+      const out = {};
+      for (const id of ["node.lock", "node.unlock"]) {
+        try {
+          await kb.invoke(id, { id: kb.subject });
+          out[id] = "succeeded";
+        } catch (err) {
+          out[id] = String(err && err.code || err);
+        }
+      }
+      return out;
+    `;
+    const grant = { reads: "subject" as const, actions: ["node.lock", "node.unlock"] };
+    expect(
+      (
+        await invoke(ctx, {
+          id: "node.add",
+          input: {
+            id: "s.lock-probe",
+            text: "Lock probe",
+            tags: ["script"],
+            props: [
+              { field: "sys.f.code", value: { t: "str", v: scriptCode } },
+              { field: "sys.f.code.grant", value: { t: "str", v: canonicalJson(grant) } },
+            ],
+          },
+          actor: "human",
+          approved: true,
+        })
+      ).status,
+    ).toBe("succeeded");
+    const digest = await Effect.runPromise(codeDigest(scriptCode, grant));
+    expect(
+      (
+        await invoke(ctx, {
+          id: "sandbox.trust",
+          input: { digest },
+          actor: "human",
+          approved: true,
+        })
+      ).status,
+    ).toBe("succeeded");
+    const scriptRun = await invoke(ctx, {
+      id: "ext.code.script.run",
+      input: { script: "s.lock-probe", subject: "n.lock-target" },
+      actor: "human",
+      approved: true,
+    });
+    expect(scriptRun.status).toBe("succeeded");
+    const result = (scriptRun.status === "succeeded" ? scriptRun.output : null) as {
+      result?: Record<string, string>;
+    } | null;
+    expect(result?.result?.["node.lock"]).not.toBe("succeeded");
+    expect(result?.result?.["node.unlock"]).not.toBe("succeeded");
+    expect(placedLocksOf(ctx.index.getNode("n.lock-target"))).toHaveLength(1);
   });
 
   test("unapproved agent keeps main behavior where no lock is involved, and is refused where a lock is involved", async () => {
