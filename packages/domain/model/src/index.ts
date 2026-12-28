@@ -195,6 +195,7 @@ export {
   trashProvenanceOf,
   trashRootOf,
   trashedIn,
+  comesOutBefore,
 } from "./trash.ts";
 export {
   judgedWrite,
