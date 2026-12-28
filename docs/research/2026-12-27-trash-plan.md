@@ -54,6 +54,7 @@ delete writes:
 | `trashRootOf(graph, id)` | the child of `sys.trash` that `id` is, or is under; undefined when it is not in Trash |
 | `trashedIn(graph)` | the same for every node at once (id to root), walked down from `sys.trash`; the page keeps one per graph snapshot |
 | `trashProvenanceOf(root)` | where a root (the node, not its id) came from and when, or that it is not known |
+| `inTrashOf(nodes, id)` | how `id` is in Trash, for an answer about it: its root, the day that one went and the parent it left; undefined when it is not there |
 | `removedBy(tx, before)` | every node a write takes from the person: those it deletes, and whole subtrees it moves into Trash |
 | `planReturn(nodes, id, at)` | puts a root back where it was, into the graph a write is planned in; null when it has no place to go back to |
 | `outOfTrash(nodes, id, at)` | brings `id` out of Trash there, root by root, for a place kb chose, and answers the roots |

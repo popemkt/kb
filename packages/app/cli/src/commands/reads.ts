@@ -1,7 +1,24 @@
 /** `kb query`, `run`, `search`, `backlinks` and `children`: reading the graph. */
 import type { Command } from "commander";
+import { Predicate } from "effect";
 import { kbAction, runPlanEffect } from "../command.ts";
+import { asObject, asString } from "../format.ts";
 import { mapBacklinks, mapChildren, mapQuery, mapRun, mapSearch } from "../map.ts";
+
+/** A node and its direct children, a line each. */
+function childrenLines(output: unknown): string[] {
+  const node = asObject(asObject(output)?.node);
+  const children = Array.isArray(node?.children) ? node.children.filter(Predicate.isObject) : [];
+  return [
+    `${asString(node?.text)}  [${asString(node?.id, "?")}]`,
+    ...children.map((child) =>
+      child.missing === true
+        ? `  - [${asString(child.id)}] (missing)`
+        : `  - ${asString(child.text)}  [${asString(child.id, "?")}]`,
+    ),
+    ...(children.length === 0 ? ["  (no children)"] : []),
+  ];
+}
 
 export function readCommands(program: Command): void {
   program
@@ -27,9 +44,7 @@ export function readCommands(program: Command): void {
     .description("Search node text and titles (case-insensitive substring)")
     .argument("<text>", "search text")
     .action(
-      kbAction((ctx, globals, [text]: [string]) =>
-        runPlanEffect(ctx, mapSearch(text), globals, { command: "search" }),
-      ),
+      kbAction((ctx, globals, [text]: [string]) => runPlanEffect(ctx, mapSearch(text), globals)),
     );
 
   program
@@ -46,7 +61,7 @@ export function readCommands(program: Command): void {
     .argument("<id>", "node id")
     .action(
       kbAction((ctx, globals, [id]: [string]) =>
-        runPlanEffect(ctx, mapChildren(id), globals, { command: "children" }),
+        runPlanEffect(ctx, mapChildren(id), globals, childrenLines),
       ),
     );
 }

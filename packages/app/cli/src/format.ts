@@ -14,7 +14,7 @@ export function formatMode(mode: ActionMode): string {
 
 export function formatReceipt(
   receipt: ActionReceipt,
-  opts: { json: boolean; command?: string } = { json: false },
+  opts: { json: boolean } = { json: false },
 ): string {
   if (opts.json) {
     return JSON.stringify(receipt, null, 2);
@@ -26,7 +26,7 @@ export function formatReceipt(
     return `error [${receipt.code}] ${receipt.message}${details}`;
   }
 
-  return formatSuccess(receipt.id, receipt.output, opts.command);
+  return formatOutput(receipt.id, receipt.output);
 }
 
 /**
@@ -40,14 +40,8 @@ export function filledLines(receipt: ActionReceipt): readonly string[] {
   );
 }
 
-function asObject(output: unknown): { [key: PropertyKey]: unknown } | null {
+export function asObject(output: unknown): { [key: PropertyKey]: unknown } | null {
   return Predicate.isObject(output) ? output : null;
-}
-
-function formatChildrenCommand(output: unknown): string | null {
-  const node = asObject(output)?.node;
-  if (!Predicate.isObject(node) || !Array.isArray(node.children)) return null;
-  return formatOutlineChildren(node);
 }
 
 function formatNodeGet(output: unknown): string {
@@ -59,7 +53,7 @@ function formatGraphResult(output: unknown): string {
   return formatTable(asObject(output)?.rows);
 }
 
-function asString(value: unknown, fallback = ""): string {
+export function asString(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value : fallback;
 }
 
@@ -95,11 +89,8 @@ function formatDefine(actionId: string, output: unknown): string {
   return `defined ${kind} ${asString(asObject(output)?.id)}`;
 }
 
-function formatSuccess(actionId: string, output: unknown, command?: string): string {
-  if (command === "children") {
-    const formatted = formatChildrenCommand(output);
-    if (formatted !== null) return formatted;
-  }
+/** An action's output as a person reads it: as text where that has a form, else as JSON. */
+export function formatOutput(actionId: string, output: unknown): string {
   if (actionId === "node.get") return formatNodeGet(output);
   if (actionId === "graph.query" || actionId === "graph.run" || actionId === "graph.search") {
     return formatGraphResult(output);
@@ -131,20 +122,6 @@ function formatOutline(node: unknown, depth: number): string {
       lines.push(formatOutline(c, depth + 1));
     }
   }
-  return lines.join("\n");
-}
-
-function formatOutlineChildren(node: Record<string, unknown>): string {
-  const id = asString(node.id, "?");
-  const text = asString(node.text);
-  const kids = Array.isArray(node.children) ? node.children : [];
-  const lines = [`${text}  [${id}]`];
-  for (const child of kids) {
-    if (!Predicate.isObject(child)) continue;
-    if (child.missing === true) lines.push(`  - [${asString(child.id)}] (missing)`);
-    else lines.push(`  - ${asString(child.text)}  [${asString(child.id, "?")}]`);
-  }
-  if (kids.length === 0) lines.push("  (no children)");
   return lines.join("\n");
 }
 

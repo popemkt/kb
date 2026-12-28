@@ -1735,8 +1735,9 @@ values.
   none beside a day means the top level; and `sys.f.trash.rank` (_was at_),
   its [rank](#sibling-ranks) among its siblings there. They go with its place
   ([Trash in a merge](#trash-in-a-merge)). `trashProvenanceOf` reads the three
-  as one. A root with no day, from a hand-edited file or an
-  older kb, does not say where it was.
+  as one, and `inTrashOf` answers the day and the parent for any node in Trash,
+  with the root it reads them off. A root with no day, from a hand-edited file or
+  an older kb, does not say where it was.
 - **The commit says it, not the caller** (`provenancesOf`, a step of
   `persistEffect`). It compares the graph before and after the write, so an
   action, a batch, a merge of two nodes, a raw transaction and the page's own

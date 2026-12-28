@@ -186,6 +186,7 @@ export {
 export { own } from "./own.ts";
 export { selectionRoots } from "./selection.ts";
 export {
+  inTrashOf,
   isTrashOn,
   meantBy,
   movesTrash,

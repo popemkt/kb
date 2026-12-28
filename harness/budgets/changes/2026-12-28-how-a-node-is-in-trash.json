@@ -1,0 +1,6 @@
+{
+  "reason": "@kb/model exports inTrashOf: the root a node is in Trash by, with the day and the parent that root says. trash.list put the three together for itself, and every other answer about a node in Trash needs the same three.",
+  "raise": {
+    "surface": { "@kb/model": 1 }
+  }
+}

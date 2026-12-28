@@ -400,6 +400,18 @@ describe("cli e2e (tmpdir)", () => {
     ]);
   });
 
+  test("children names a node and what is directly under it", async () => {
+    await withADraft();
+    expect(await lines("children", "n.plan")).toEqual([
+      "Plan for spring  [n.plan]",
+      "  - Old draft  [n.draft]",
+    ]);
+    expect(await lines("children", "n.list")).toEqual([
+      "Reading list  [n.list]",
+      "  (no children)",
+    ]);
+  });
+
   test("trash and restore say how a node gets there, and where to see it", async () => {
     const help = async (command: string) =>
       (await said([command, "--help"])).stdout.replaceAll(/\s+/g, " ");

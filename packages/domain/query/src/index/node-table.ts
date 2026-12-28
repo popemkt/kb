@@ -88,7 +88,6 @@ export class NodeTable implements NodeIndex {
     this.#text = new TextSearch(
       () => this.allNodes(),
       (id) => this.getNode(id),
-      (id) => this.trashed.has(id),
       textCandidates,
     );
     this.rebuild(nodes);
@@ -323,7 +322,7 @@ export class NodeTable implements NodeIndex {
   }
 
   search(text: string, limit?: number): Array<KbNode> {
-    return this.#text.search(text, limit);
+    return this.#text.search(text, limit, this.trashed);
   }
 
   /** Who holds each value of `field`, indexed the first time a carrier asks. */
