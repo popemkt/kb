@@ -252,15 +252,6 @@ textarea:focus {
   outline-offset: 1px;
 }
 
-code {
-  font-family: var(--app-font-mono, ui-monospace, monospace);
-  font-size: 13px;
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: var(--muted);
-  overflow-wrap: anywhere;
-}
-
 .filters {
   display: flex;
   gap: 6px;

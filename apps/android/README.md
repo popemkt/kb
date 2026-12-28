@@ -113,20 +113,18 @@ A published build reaches stores over HTTPS only.
    open it in the phone's browser. For example, behind HTTPS on a private
    network, with `--public-origin` naming that address. Debug builds also
    accept plain `http://`. Release builds accept HTTPS only.
-2. On the host, issue a one-use pairing code for the store. It is 32
-   lowercase hex characters and is valid for 10 minutes:
-
-   ```sh
-   kb --root <store> --json action-invoke '{"id":"capture.pairCode"}'
-   ```
-
-3. Open the pairing link `kb://pair?url=<encoded-origin>&code=<code>` (for
-   example by scanning a QR code with the phone's camera), or open **Stores**
-   in the app and enter the store's URL and the code by hand. A `kb://pair`
-   link validates that `url` is an `https://` origin (`http://` is accepted
-   only in debug builds) and `code` is 32 hex characters, then opens the
-   Stores form prefilled without pairing silently. Tap **Pair** to confirm.
-   The app trades the code for this phone's credential (`capture.pair`), which
+2. Open the store's kb on another screen, choose **Settings → Devices →
+   Pair a device**, and point the phone's camera at the QR code. The phone
+   opens the same page, where **Open in the kb app** follows the pairing link
+   `kb://pair?url=<encoded-origin>&code=<code>`. Or open **Stores** in the
+   app and type the address and the code the page shows. A code works once,
+   for 10 minutes. A store served with `kb ui --capture-only` has no page;
+   issue its code in a terminal on its host
+   ([DESIGN.md → Raw capture](../../DESIGN.md#raw-capture)).
+3. Tap **Pair** to confirm. A `kb://pair` link validates that `url` is an
+   `https://` origin (`http://` is accepted only in debug builds) and `code`
+   is 32 hex characters, then opens the Stores form prefilled without pairing
+   silently. The app trades the code for this phone's credential (`capture.pair`), which
    it keeps encrypted with an Android Keystore key. The card then shows
    whether the host accepts this app's capture contract version
    (`Accepts v1 · in step with this phone`). Tap **Open** to load the store's
