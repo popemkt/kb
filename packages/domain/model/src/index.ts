@@ -195,6 +195,7 @@ export {
   trashProvenanceOf,
   trashRootOf,
   trashedIn,
+  type InTrash,
 } from "./trash.ts";
 export {
   judgedWrite,

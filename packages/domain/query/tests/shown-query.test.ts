@@ -1,7 +1,8 @@
 /**
  * A query as a person is shown its rows (DESIGN.md → Removal → Out of
  * sight): what is in Trash is in no row, no count and no sum, and nothing
- * else moves. The laws run over every query kb ships or this repository
+ * else moves; and as a program is given them, with which of the nodes they
+ * name are there. The laws run over every query kb ships or this repository
  * holds, on this repository's own nodes with some of them in Trash. Red
  * case: ask it as a program does, and what is in Trash comes back.
  */
@@ -10,7 +11,7 @@ import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { DatalogError } from "@kb/datalog";
 import { SYSTEM_IDS, trashedIn, type KbNode } from "@kb/model";
-import { derivedWith, GraphIndex, type AskedQuery } from "@kb/query";
+import { derivedWith, GraphIndex, trashedAmong, type AskedQuery } from "@kb/query";
 import { ednCorpus } from "./edn-corpus.ts";
 
 const AT = "2026-12-27T00:00:00.000Z";
@@ -194,6 +195,32 @@ describe("what is in Trash, of a small graph", () => {
     const rules = '[[(place ?t) [?t :node/id "sys.trash"]]]';
     expect(rows(under("(place ?t)", "%"), rules)).toEqual(there);
     expect(rows(under("[?t :node/id ?place]", "?place"), "c")).toEqual([]);
+  });
+
+  test("is named among the rows a program is given: by an id in a column, a list or a pull", () => {
+    const named = (edn: string) => trashedAmong(index, index.runDatalog(edn)).toSorted();
+    const task = '[?n :f/sys.f.type ?t] [?t :node/id "t.task"]';
+    const inTrash = ["c", "c1"];
+    expect(
+      named(`[:find ?id ?text :where ${task} [?n :node/id ?id] [?n :node/text ?text]]`),
+    ).toEqual(inTrash);
+    expect(named(`[:find [?id ...] :where ${task} [?n :node/id ?id]]`)).toEqual(inTrash);
+    expect(named(`[:find ?n :where ${task}]`)).toEqual(inTrash);
+    expect(
+      named('[:find (pull ?n [:node/id {:node/children [:node/id]}]) :where [?n :node/id "c"]]'),
+    ).toEqual(inTrash);
+    // Two rows of one node name it once.
+    expect(
+      trashedAmong(index, [
+        ["c", 1],
+        ["c", 2],
+        ["a", 1],
+      ]),
+    ).toEqual(["c"]);
+    // Rows of no node's id name none, and neither do those of what is not there.
+    expect(named(`[:find (count ?n) :where ${task}]`)).toEqual([]);
+    expect(named('[:find ?text :where [?n :node/id "c1"] [?n :node/text ?text]]')).toEqual([]);
+    expect(named('[:find ?id :where [?n :node/id "a"] [?n :node/id ?id]]')).toEqual([]);
   });
 
   test("does not take a number for the node that has its place in the index", () => {

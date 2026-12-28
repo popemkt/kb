@@ -1,10 +1,12 @@
 /**
- * A query as a person is shown its rows (DESIGN.md → Removal → Out of
- * sight): asked without what is in Trash. The one place a query is made to
- * know of Trash.
+ * A query and what is in Trash (DESIGN.md → Removal): a person is shown its
+ * rows asked without it, the one place a query is made to know of Trash, and
+ * a program is given them as it asks, with which of the nodes they name are
+ * there.
  */
 import { leavingOut, programOf, readEdn, type Program } from "@kb/datalog";
-import { SYSTEM_IDS } from "@kb/model";
+import { SYSTEM_IDS, type NodeId } from "@kb/model";
+import type { NodeIndex } from "../index/index.ts";
 import { KB_DIALECT, parseEdn } from "./kb-dialect.ts";
 import { namedIn } from "./query-references.ts";
 
@@ -22,7 +24,7 @@ const IN_TRASH = {
   top: SYSTEM_IDS.trash,
 };
 
-/** Every text of `value`, a query's inputs as JSON. */
+/** Every text of `value`, a query's inputs or its rows as JSON. */
 function textsIn(value: unknown): string[] {
   if (typeof value === "string") return [value];
   return typeof value === "object" && value !== null ? Object.values(value).flatMap(textsIn) : [];
@@ -45,4 +47,16 @@ function namesTrash(text: string): boolean {
 export function shownQuery(edn: string, inputs: readonly unknown[]): Program {
   const program = programOf(parseEdn(edn), KB_DIALECT, inputs);
   return [edn, ...textsIn(inputs)].some(namesTrash) ? program : leavingOut(program, IN_TRASH);
+}
+
+/**
+ * The nodes in Trash that `rows` name by id, each once: in a column, a list or
+ * a pull. A row that holds no id of a node, but its text or a count of it, names none.
+ */
+export function trashedAmong(
+  { trashed }: Pick<NodeIndex, "trashed">,
+  rows: readonly unknown[],
+): NodeId[] {
+  if (trashed.size === 0) return [];
+  return [...new Set(textsIn(rows))].filter((text) => trashed.has(text));
 }

@@ -1,7 +1,8 @@
 /**
  * Where an add puts its node (DESIGN.md → Provider roles, the capture
  * target): the place its input names, or the capture target's for none,
- * and the graph the add is planned in with what that place needs made.
+ * and the graph the add is planned in with what that place needs made; and
+ * what an answer says of a place that is, or was, in Trash.
  *
  * A place kb chose is never in Trash (DESIGN.md → Removal): what holds it
  * there is brought out first, in the add's own transaction.
@@ -12,6 +13,8 @@ import { CaptureTarget, type CapturePlan } from "@kb/contracts";
 import {
   currentIso,
   IndexedNodes,
+  type InTrash,
+  inTrashOf,
   outOfTrash,
   present,
   refName,
@@ -69,6 +72,27 @@ export const RestoredSchema = z
 /** `place` as an answer says it, by {@link RestoredSchema}. */
 export const sayingRestored = ({ restored }: Place): { restored?: NamedNode[] } =>
   restored.length === 0 ? {} : { restored: [...restored] };
+
+/** How the node an answer is about is in Trash, by ids alone: a script may read a node and not its root. */
+export const InTrashSchema = z
+  .object({
+    root: z.string().describe("the node that was put there: this one, or one it is under"),
+    at: z.string().nullable().describe("the day it was put there; null when nothing says"),
+    from: z
+      .string()
+      .nullable()
+      .describe(
+        "the node root was under; null for the top level, or with no at, when nothing says",
+      ),
+  })
+  .optional()
+  .describe("how the node is in Trash; absent when it is not there");
+
+/** How `id` is in Trash as an answer says it, by {@link InTrashSchema}. */
+export function sayingInTrash(stored: StoredGraph, id: NodeId): { inTrash?: InTrash } {
+  const inTrash = inTrashOf(stored, id);
+  return inTrash === undefined ? {} : { inTrash };
+}
 
 /**
  * The graph over `stored` an add is planned in, with what its place needs

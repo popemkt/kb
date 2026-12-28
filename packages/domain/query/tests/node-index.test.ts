@@ -95,6 +95,7 @@ function reads(index: NodeIndex) {
     referrers: index.referrersOf(IDS),
     refersTo: [...index.allNodes()].map((n) => [...index.refersTo(n)].toSorted()),
     search: index.search("[[", 3).map((n) => n.id),
+    searchWithTrashed: index.search("[[", 3, true).map((n) => n.id),
   };
 }
 
@@ -220,7 +221,7 @@ describe("NodeIndex contract", () => {
     );
   });
 
-  test("what is in Trash is what stands under it now, and no search finds it", () => {
+  test("what is in Trash is what stands under it now, and a search finds it where it is asked to", () => {
     fc.assert(
       fc.property(uniqueNodes, fc.array(stepArb, { maxLength: 8 }), (start, steps) => {
         const index = new NodeTable(start, derivedWith({}));
@@ -233,6 +234,9 @@ describe("NodeIndex contract", () => {
           const live = [...nodes.keys()].filter((id) => !trashed.has(id)).toSorted();
           expect(index.search("").map((n) => n.id)).toEqual(live);
           expect(index.search("", 2).map((n) => n.id)).toEqual(live.slice(0, 2));
+          const all = [...nodes.keys()].toSorted();
+          expect(index.search("", undefined, true).map((n) => n.id)).toEqual(all);
+          expect(index.search("", 2, true).map((n) => n.id)).toEqual(all.slice(0, 2));
         }
       }),
     );

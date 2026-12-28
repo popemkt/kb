@@ -130,9 +130,10 @@ export interface NodeIndex {
   /**
    * Case-insensitive substring search over node text and node title
    * (`nodeTitleOf`: DESIGN.md → Data model → tag behaviours), sorted by id.
-   * What is in Trash ({@link trashed}) is no hit, so it takes no place of `limit`.
+   * What is in Trash ({@link trashed}) is no hit, so it takes no place of
+   * `limit`, but where the caller asks for it too (`withTrashed`).
    */
-  search(text: string, limit?: number): Array<KbNode>;
+  search(text: string, limit?: number, withTrashed?: boolean): Array<KbNode>;
 
   /**
    * Index-only nodes: they answer queries and never reach the store. A

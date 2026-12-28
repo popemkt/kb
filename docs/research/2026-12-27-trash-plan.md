@@ -258,9 +258,9 @@ in the tab while its place is in Trash, and its own captures still go to the day
 where it is (GAP `01MAW5WW1X3MZA0XBHC9WVSQGX`).
 
 **A place the person names** is taken as named. Adding under a node in Trash is
-allowed, since additive edits always are, and the answer says so: `added
-01KX9… under Reading list, which is in Trash`. It counts as an edit, so the
-30 days start again. A capture is the exception (section 8).
+allowed, since additive edits always are, and the answer says so (`inTrash`,
+section 7.1). It counts as an edit, so the 30 days start again. A capture is the
+exception (section 8).
 
 **Delete for good.** Refused for a node that is not in Trash. Refused as a
 whole when a node in it is a field with values, or a tag with members, outside
@@ -668,18 +668,51 @@ error [conflict] “Seed list” was added after you last saw it, so it was not 
 Nothing was deleted · kb trash shows what is there now
 ```
 
-`kb search --trashed` includes what is in Trash. `kb get` on a trashed node
-adds `in Trash since 2026-12-27, from Plan for spring`. `kb query` is raw and
-hides nothing; when its rows name trashed nodes it says so on stderr:
-`2 of these are in Trash`.
+One node, in the last line of `kb get` and `kb children`, and under what `kb
+add` prints:
+
+```
+$ kb get 01KX4…
+- Old draft  [01KX4…]
+  - Costs  [01KX6…]
+in Trash since 2026-12-27, from Plan for spring
+
+$ kb add "Sums" --parent 01KX6…
+added 01KX9…  Sums
+under Old draft, which is in Trash since 2026-12-27, from Plan for spring
+```
+
+It ends as a line of `kb trash` does where there is no parent to name: `from the
+top level`, or `where it was is deleted`. One that nothing dates is `in Trash,
+no date`.
+
+`kb query` is raw and hides nothing; when its rows name nodes in Trash it says so
+on stderr, after them: `2 of these are in Trash`, `1 of these is in Trash`.
+
+`kb search` finds nothing that is in Trash. With `--trashed` it does, in the
+order any hit has, and says on the hit's own row what `kb get` says of it:
+
+```
+$ kb search draft --trashed
+01KX4…  Old draft          in Trash since 2026-12-27, from Plan for spring
+01KX7…  Draft of a letter
+```
+
+With `--json` nothing is said beside the answer, which carries it: `inTrash` for
+one node, `trashed` for rows (section 7.2).
 
 ### 7.2 MCP
 
 `node_delete`: "Move a node, with everything under it, to Trash. It can be
 restored with node_restore. In a store whose Trash is off it is deleted for
 good; the answer's outcome says which." `node_restore` and `trash_list` are
-listed. `node.purge` says in its description that a person runs it. A raw
-`graph_query` answer carries `trashed: [ids]`.
+listed. `node.purge` says in its description that a person runs it.
+
+`node_get`, `node_add` and `node_addTree` answer `inTrash: {root, at, from}` of
+a node in Trash: the root it is there by, that one's day and the parent it left,
+by their ids. A raw `graph_query` answer carries `trashed: [ids]`, those of its
+rows that are in Trash, and so does a `graph_search` asked with `trashed: true`.
+Neither field is there when there is nothing to say.
 
 ### 7.3 Page
 
@@ -965,11 +998,27 @@ person is shown them over an outline with a tenth of it in Trash.
 
 ### Beside phase 6. What kb says of a node in Trash (S)
 
-- A surface that does show a node in Trash says that it is there: `kb add`
-  under a parent in Trash, `kb get`, `kb query` and the `trashed` ids of
+- Done: a surface that does show a node in Trash says that it is there: `kb
+  add` under a parent in Trash, `kb get`, `kb query` and the `trashed` ids of
   `graph_query`; and `kb search --trashed` (sections 2.5, 7.1 and 7.2). It
-  stands on phases 4 and 5 and touches no page code, so it can go with phase 6
-  or before it.
+  stands on phases 4 and 5 and touches no page code.
+- One reading for all of them, beside where Trash is defined: `inTrashOf`
+  (`model/src/trash.ts`), which `trash.list` now reads through too. Which of an
+  answer's rows are there is `trashedAmong` (`query/src/ir/shown-query.ts`),
+  beside the reading that hides them.
+- What was decided on the way, and is changed above:
+  - `kb add` says it in a line under `added …`, as it says since phase 3 what it
+    brought out of Trash, and names the root and not the parent: the parent is
+    what the person just typed, and the root is what `kb restore` takes.
+  - `inTrash` holds ids and no names. A script may read its subject and not what
+    stands above it, and the words of a node beyond its reach are not its to
+    read. The CLI, which reads the whole store, puts the names in.
+  - `kb children` says what `kb get` says, since it is the same answer.
+  - `kb search --trashed` says on each row how the hit is there, since a list that
+    mixes the two would leave a person to ask of each.
+- Left as they are: a query whose rows hold no id, but a text or a count, says
+  nothing, since nothing in them names a node; and an add inside a `node.batch`,
+  whose answer has no line for one step's place.
 
 *Red without it:* the CLI output tests against section 7.1 word for word, and
 the MCP tests of `graph_query`.

@@ -260,7 +260,7 @@ export class GraphIndex implements KbIndex {
     return this.#table.isVirtual(id);
   }
 
-  search(text: string, limit?: number): Array<KbNode> {
-    return this.#table.search(text, limit);
+  search(...args: Parameters<KbIndex["search"]>): Array<KbNode> {
+    return this.#table.search(...args);
   }
 }

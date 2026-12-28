@@ -1,13 +1,16 @@
 /** `kb query`, `run`, `search`, `backlinks` and `children`: reading the graph. */
 import type { Command } from "commander";
 import { Predicate } from "effect";
-import { kbAction, runPlanEffect } from "../command.ts";
-import { asObject, asString } from "../format.ts";
+import { inTrashOf } from "@kb/model";
+import { graphQueryDef, graphSearchDef, nodeGetDef } from "@kb/operations";
+import { kbAction, outputLines, runPlanEffect } from "../command.ts";
+import { asObject, asString, formatOutput } from "../format.ts";
+import { inTrashLines } from "../in-trash.ts";
 import { mapBacklinks, mapChildren, mapQuery, mapRun, mapSearch } from "../map.ts";
 
 /** A node and its direct children, a line each. */
-function childrenLines(output: unknown): string[] {
-  const node = asObject(asObject(output)?.node);
+function childrenLines(got: unknown): string[] {
+  const node = asObject(got);
   const children = Array.isArray(node?.children) ? node.children.filter(Predicate.isObject) : [];
   return [
     `${asString(node?.text)}  [${asString(node?.id, "?")}]`,
@@ -20,6 +23,12 @@ function childrenLines(output: unknown): string[] {
   ];
 }
 
+/** How many of the nodes an answer's rows name are in Trash, said beside the rows, which stay as the query found them. */
+function trashedNote({ trashed = [] }: { trashed?: readonly string[] | undefined }): string[] {
+  const verb = trashed.length === 1 ? "is" : "are";
+  return trashed.length === 0 ? [] : [`${trashed.length} of these ${verb} in Trash`];
+}
+
 export function readCommands(program: Command): void {
   program
     .command("query")
@@ -27,7 +36,13 @@ export function readCommands(program: Command): void {
     .argument("<edn>", "EDN query string")
     .action(
       kbAction((ctx, globals, [edn]: [string]) =>
-        runPlanEffect(ctx, mapQuery({ query: edn }), globals),
+        runPlanEffect(
+          ctx,
+          mapQuery({ query: edn }),
+          globals,
+          undefined,
+          outputLines(graphQueryDef, trashedNote),
+        ),
       ),
     );
 
@@ -43,8 +58,23 @@ export function readCommands(program: Command): void {
     .command("search")
     .description("Search node text and titles (case-insensitive substring)")
     .argument("<text>", "search text")
+    .option("--trashed", "also find what is in Trash, and say how it is there", false)
     .action(
-      kbAction((ctx, globals, [text]: [string]) => runPlanEffect(ctx, mapSearch(text), globals)),
+      kbAction((ctx, globals, [text, opts]: [string, { trashed: boolean }]) =>
+        runPlanEffect(
+          ctx,
+          mapSearch(text, opts),
+          globals,
+          outputLines(graphSearchDef, ({ rows }) => {
+            const said = rows.map(([id, title]) => [
+              id,
+              title,
+              ...inTrashLines(ctx, id, inTrashOf(ctx.index.stored, id)),
+            ]);
+            return [formatOutput(graphSearchDef.id, { rows: said })];
+          }),
+        ),
+      ),
     );
 
   program
@@ -61,7 +91,15 @@ export function readCommands(program: Command): void {
     .argument("<id>", "node id")
     .action(
       kbAction((ctx, globals, [id]: [string]) =>
-        runPlanEffect(ctx, mapChildren(id), globals, childrenLines),
+        runPlanEffect(
+          ctx,
+          mapChildren(id),
+          globals,
+          outputLines(nodeGetDef, (out) => [
+            ...childrenLines(out.node),
+            ...inTrashLines(ctx, id, out.inTrash),
+          ]),
+        ),
       ),
     );
 }
