@@ -72,9 +72,9 @@ delete writes:
 |---|---|---|---|
 | `sys.trash` | Trash | node | the place. It opens in a table over `trash.at`, `trash.from` and `node.referrers`, which the collections family names for it, since core's seed names no family's view (`DESIGN.md`, View nodes) |
 | `sys.f.node.referrers` | referred to by | ref | who refers to a node or to one under it, as a column a view can name (phase 6). It holds no values: the page reads them off the graph, as `trash.list` does |
-| `sys.f.trash.at` | in Trash since | date | the day it was put there. A day, not a moment: kb's date fields hold only `YYYY-MM-DD` |
-| `sys.f.trash.from` | was under | ref, hidden | the parent it left. Absent while `at` is present means it was at the top level |
-| `sys.f.trash.rank` | was at | text, hidden | its order among its old siblings |
+| `sys.f.trash.at` | in Trash since | date, tucked | the day it was put there. A day, not a moment: kb's date fields hold only `YYYY-MM-DD` |
+| `sys.f.trash.from` | was under | ref, tucked | the parent it left. Absent while `at` is present means it was at the top level |
+| `sys.f.trash.rank` | was at | text, never shown | its order among its old siblings |
 
 With clean-up, in phase 8 and not before:
 

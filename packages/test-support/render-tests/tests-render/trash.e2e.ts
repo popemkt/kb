@@ -243,9 +243,16 @@ it("a value kb keeps of a row in Trash is read and followed, and nothing edits i
   await cells.getByText("Fixture root").click();
   await expect(page).toHaveURL(new RegExp(`/node/${ROOT}$`));
 
-  // On its own page the same, until Edit is pressed.
+  // On its own page the same, until Edit is pressed. The bar over it says it is in Trash,
+  // so what kb keeps of that is behind the page's one "…".
   await page.goto(`/node/${BOOK}`);
   const since = page.locator(`[data-field-values="${SYSTEM_IDS.trashAtField}"]`);
+  const more = page.locator("[data-tucked-fields]");
+  await expect(more).toBeVisible();
+  await expect(since).toHaveCount(0);
+  await expect(page.locator("#kb-main").getByText(/was (under|at)/)).toHaveCount(0);
+  await more.click();
+  await page.getByRole("button", { name: "in Trash since" }).click();
   await since.locator("[data-value-slot]").click();
   await quiet();
   await page.getByRole("button", { name: "Edit", exact: true }).first().click();

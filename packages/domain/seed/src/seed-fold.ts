@@ -11,6 +11,7 @@
  * each folded node came from.
  */
 import {
+  changedFields,
   chosenProps,
   declaredOptionId,
   type DeclaredOptions,
@@ -546,14 +547,14 @@ export interface FoldedSeed {
  * the reserved `sys.` prefix (a store's other ids are its owner's, so a
  * row could delete a node a person made under the same id), an id retired
  * twice, a retired id the fold still seeds (opening would retire what it
- * then seeds again), a replacement the fold does not seed, a label row
- * with no replacement to carry it or a label the seed still writes there,
- * or a row that renames nothing and retires no label is a bundling defect,
- * so it throws.
+ * then seeds again), a replacement the fold does not seed, a label or
+ * values with no replacement to carry them or that the seed still writes
+ * there, or a row that renames nothing and retires neither is a bundling
+ * defect, so it throws.
  */
 function retiredRows(
   sources: readonly SeedSource[],
-  seeded: ReadonlyMap<NodeId, string>,
+  seeded: ReadonlyMap<NodeId, KbNode>,
 ): SeedRetirement[] {
   const rows = sources.flatMap((source) =>
     (source.retires ?? []).map((row) => ({ row, by: source.name })),
@@ -567,24 +568,33 @@ function retiredRows(
       throw new Error(`${by} retires ${row.from}, which is not a reserved sys. id`);
     }
     if (row.to === row.from) {
-      if (row.text === undefined) throw new Error(`${by} retires ${row.from} for itself`);
+      if (row.text === undefined && row.values === undefined)
+        throw new Error(`${by} retires ${row.from} for itself`);
     } else {
       if (retired.has(row.from)) throw new Error(`${row.from} is retired twice`);
       retired.add(row.from);
       if (seeded.has(row.from))
         throw new Error(`${by} retires ${row.from}, which the seed still holds`);
     }
-    if (row.to !== undefined && !seeded.has(row.to)) {
+    const now = row.to === undefined ? undefined : seeded.get(row.to);
+    if (row.to !== undefined && now === undefined) {
       throw new Error(`${by} retires ${row.from} for ${row.to}, which the seed does not hold`);
     }
-    if (row.text === undefined) continue;
-    if (row.to === undefined) {
+    const { text, values = {} } = row;
+    const fields = Object.keys(values);
+    if (text === undefined && fields.length === 0) continue;
+    if (now === undefined) {
       throw new Error(`${by} retires the label of ${row.from}, which nothing replaced`);
     }
-    if (seeded.get(row.to) === row.text) {
+    if (now.text === text) {
       throw new Error(
-        `${by} retires the label "${row.text}", which the seed still writes on ${row.to}`,
+        `${by} retires the label "${text}", which the seed still writes on ${now.id}`,
       );
+    }
+    const changed = changedFields({ props: values }, now);
+    const kept = fields.find((field) => !changed.includes(field));
+    if (kept !== undefined) {
+      throw new Error(`${by} retires the values of ${kept} the seed still writes on ${now.id}`);
     }
   }
   return rows.map(({ row }) => row);
@@ -670,10 +680,10 @@ export function foldSeed(sources: readonly SeedSource[], at: string = nowIso()):
     SYSTEM_IDS.extensionsRoot,
     filed.filter((node) => owns.has(node.id)),
   );
-  const seen = new Map<NodeId, string>();
+  const byId = new Map<NodeId, KbNode>();
   for (const node of folded) {
-    if (seen.has(node.id)) throw new Error(`seed id ${node.id} is declared twice`);
-    seen.set(node.id, node.text);
+    if (byId.has(node.id)) throw new Error(`seed id ${node.id} is declared twice`);
+    byId.set(node.id, node);
   }
   const owners = new Map(
     parts.flatMap((part) =>
@@ -682,13 +692,12 @@ export function foldSeed(sources: readonly SeedSource[], at: string = nowIso()):
       ),
     ),
   );
-  const byId = new Map(folded.map((node) => [node.id, node] as const));
   // Read once every id is known to have one owner, so a doubled source is
   // refused for its ids first.
   const claimed = viewClaimProps(sources, { byId, owners });
   const locked = lockClaimProps(sources, { byId, owners });
   const retired = [
-    ...retiredRows(sources, seen),
+    ...retiredRows(sources, byId),
     ...sources.flatMap((source) => tagOpened(source).flatMap(displaySettingRetirements)),
   ];
   return {

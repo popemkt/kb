@@ -1748,7 +1748,9 @@ values.
   its [rank](#sibling-ranks) among its siblings there. They go with its place
   ([Trash in a merge](#trash-in-a-merge)). `trashProvenanceOf` reads the three
   as one. A root with no day, from a hand-edited file or an
-  older kb, does not say where it was.
+  older kb, does not say where it was. The page over a node in Trash says the
+  first two, and Trash's table has them as columns, so on the node itself they
+  are _tucked_, and its rank, which is nobody's to read, is shown _never_.
 - **The commit says it, not the caller** (`provenancesOf`, a step of
   `persistEffect`). It compares the graph before and after the write, so an
   action, a batch, a merge of two nodes, a raw transaction and the page's own
@@ -5821,9 +5823,10 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
 
 - **The seed retires what it renames.** A seeded id is frozen data, so a
   family that renames or removes one declares a row of the retirement
-  table (`retires: [{from, to?, text?}]`, `SeedRetirement`, `@kb/model`):
-  the id a store may still hold, the seeded id that replaced it, if any,
-  and, where the seed changed the label too, the text it wrote before.
+  table (`retires: [{from, to?, text?, values?}]`, `SeedRetirement`,
+  `@kb/model`): the id a store may still hold, the seeded id that replaced
+  it, if any, and, where the seed changed the label or a value too, the text
+  or the values it wrote before.
   `ensureSystemSeed` applies the fold's immediate rows before it seeds
   (`retireSeeded`). A row can name the built-in migration that must
   first read the old values (`after: "views.migrate"`). That migration
@@ -5850,6 +5853,10 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
     edited it, so it takes the text the seed writes now; any other text is
     the owner's and stays. So a command, field or option renamed for people
     reaches every store on its next open;
+  - retired values (`values`, by field) follow the same rule: where the node
+    holds exactly what the row names, it takes what the seed writes there
+    now, and anything else is the owner's. So a field the seed shows
+    another way is shown that way in every store;
   - it is idempotent, applying wherever a retired id is present, so a
     store a build without the rows opened (which re-seeds the old node,
     as the seed adds what is missing, but chooses nothing with it) and a
@@ -5857,9 +5864,9 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
     on the next open, and a migrated store opens as a no-op;
   - the fold refuses a row it cannot honour, as a bundling defect: an id
     retired twice, a retired id it still seeds (each open would retire
-    what it then seeds again), a replacement it does not seed, a label
-    with no replacement to carry it or one it still writes there, or a
-    row that renames nothing and retires no label.
+    what it then seeds again), a replacement it does not seed, a label or
+    values with no replacement to carry them or that it still writes there,
+    or a row that renames nothing and retires neither.
 
   The graph's default perspective, `sys.lens.all-mentions` →
   `lens.all-mentions`, is the graph family's row, and ⌘K's

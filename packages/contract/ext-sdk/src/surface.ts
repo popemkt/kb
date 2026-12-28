@@ -511,6 +511,8 @@ export interface SeedRetirement {
   readonly after?: string;
   readonly to?: NodeId;
   readonly text?: string;
+  /** What the seed wrote on `from` under each field before: a node that still holds it takes what it writes now. */
+  readonly values?: KbNode["props"];
 }
 
 /** One kind of declared option: the field whose children its options are, and their ids' prefix. */

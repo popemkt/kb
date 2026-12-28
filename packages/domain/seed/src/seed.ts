@@ -498,7 +498,8 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
    * Trash (DESIGN.md → Removal): the place, at the top level, and what a node
    * put there says of where it was, which core manages. That it was under a
    * node does not keep that node, nor does the day it went in keep the day:
-   * both weak.
+   * both weak. A page in Trash says what they do, and Trash's table names
+   * them, so on the node itself they are tucked; its rank is nobody's to read.
    */
   const managedByCore: KbNode["props"] = {
     [SYSTEM_IDS.managedByField]: [{ t: "ref", v: extensionNodeId("core") }],
@@ -508,13 +509,16 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     [SYSTEM_IDS.weakField]: [{ t: "bool", v: true }],
   };
   const trashFields = [
-    singleField(SYSTEM_IDS.trashAtField, "in Trash since", "date", { props: managedWeak }),
+    singleField(SYSTEM_IDS.trashAtField, "in Trash since", "date", {
+      show: "tucked",
+      props: managedWeak,
+    }),
     singleField(SYSTEM_IDS.trashFromField, "was under", "ref", {
-      show: "hidden",
+      show: "tucked",
       props: managedWeak,
     }),
     singleField(SYSTEM_IDS.trashRankField, "was at", "text", {
-      show: "hidden",
+      show: "never",
       props: managedByCore,
     }),
   ];
