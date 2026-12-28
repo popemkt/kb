@@ -7092,11 +7092,14 @@ host confirms delivery. Omitted `version` uses v1. On MCP, call `capture_submit`
 
 An explicit parent wins, including null for the top level. Otherwise the
 store's [capture target](#provider-roles) decides, using the store's day at
-delivery when Days is selected. A supplied store key must match the serving
-store. The host maps URLs to the store's configured URL field by ID, using a
-supplied title or the URL as node text and preserving separate shared text.
-A sole HTTP(S) URL in text uses the link mapping. Other text retains Unicode
-and line breaks. Files use the asset upload rules and appear in input order.
+delivery when Days is selected. A named parent that is in [Trash](#removal) is
+refused by its name, where an add there is made and says so: nobody reads a
+capture's answer, and a client keeps the share it could not deliver. A supplied
+store key must match the serving store. The host maps URLs to the store's
+configured URL field by ID, using a supplied title or the URL as node text and
+preserving separate shared text. A sole HTTP(S) URL in text uses the link
+mapping. Other text retains Unicode and line breaks. Files use the asset upload
+rules and appear in input order.
 An uploaded path must name a stored asset of this store. The host performs no
 network fetch on submission.
 
