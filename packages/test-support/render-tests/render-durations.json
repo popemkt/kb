@@ -1,19 +1,4 @@
 {
-  "macos": {
-    "backdrop-load.e2e.ts": 98495,
-    "backdrop-navigation.e2e.ts": 36531,
-    "canvas3d-webgl2.e2e.ts": 10398,
-    "canvas3d.e2e.ts": 9058,
-    "design-system.e2e.ts": 33290,
-    "lab.e2e.ts": 90946,
-    "query-budget.e2e.ts": 6633,
-    "query-builder.e2e.ts": 13345,
-    "scrollbars.e2e.ts": 14276,
-    "render-force3d.e2e.ts": 97400,
-    "typography.e2e.ts": 5053,
-    "unicorn-cold-start.e2e.ts": 7094,
-    "view-settings.e2e.ts": 8325
-  },
   "portable": {
     "backdrop-stacking.e2e.ts": 234042,
     "backdrop-width.e2e.ts": 103674,
