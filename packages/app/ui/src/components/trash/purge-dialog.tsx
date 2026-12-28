@@ -5,33 +5,24 @@
  */
 import { useState } from "react";
 import type { ActionInvocation } from "@kb/contracts";
-import { SYSTEM_IDS } from "@kb/model";
-import {
-  ActionReviewDialog,
-  browserHost,
-  followToPage,
-  nameIn,
-  navigate,
-  textOr,
-  toast,
-} from "@kb/ui-sdk";
+import { SYSTEM_IDS, walkUp } from "@kb/model";
+import { ActionReviewDialog, browserHost, followToPage, nameIn, textOr, toast } from "@kb/ui-sdk";
 import { nodePath } from "@kb/views";
 import { purge, purgedBy } from "@/actions/trash";
-import { pageCommandApi } from "@/stores/page-commands";
+import { paneSubjects } from "@/stores/page-commands";
 import { useUiStore } from "@/stores/ui.store";
+import { currentWorkspace } from "@/stores/workspace.store";
 
 const close = () => useUiStore.getState().askPurge(null);
 
-/** Whether `id` is one of `going`, or under one. */
-function goesWith(going: ReadonlySet<string>, id: string): boolean {
+/** The panes that show one of `ids`, or a node under one. */
+function panesOn(ids: readonly string[]): readonly string[] {
   const schema = browserHost().schema();
-  const seen = new Set<string>();
-  for (let at: string | null = id; at !== null && !seen.has(at);) {
-    if (going.has(at)) return true;
-    seen.add(at);
-    at = schema.get(at)?.parentId ?? null;
-  }
-  return false;
+  const going = new Set(ids);
+  return [...paneSubjects()].flatMap(([pane, shown]) => {
+    const above = walkUp(shown, (id) => schema.get(id)?.parentId);
+    return [...above].some((id) => going.has(id)) ? [pane] : [];
+  });
 }
 
 export function PurgeDialog({ ids }: { readonly ids: readonly string[] }) {
@@ -46,16 +37,14 @@ export function PurgeDialog({ ids }: { readonly ids: readonly string[] }) {
     const going = purgedBy(call);
     const [first = ""] = going;
     const name = textOr(nameIn(browserHost().schema(), first), "an empty node");
-    const opened = pageCommandApi().paneSubjectId;
-    const leaves = opened !== null && goesWith(new Set(going), opened);
-    if (!(await purge(call)))
-      return setInvocation({ ...call, input: { ids: purgedBy(invocation) } });
+    const left = panesOn(going);
+    const deleted = await purge(call);
+    if (deleted === null) return setInvocation({ ...call, input: { ids: purgedBy(invocation) } });
     close();
-    if (leaves) {
-      navigate(nodePath(SYSTEM_IDS.trash));
-      followToPage();
-    }
-    toast(`Deleted ${going.length === 1 ? name : `${going.length} nodes`} for good`, "info");
+    const { focused, navigatePane } = currentWorkspace();
+    for (const pane of left) navigatePane(pane, nodePath(SYSTEM_IDS.trash));
+    if (left.includes(focused)) followToPage();
+    toast(`Deleted ${going.length === 1 ? name : `${deleted} nodes`} for good`, "info");
   }
   return (
     <ActionReviewDialog

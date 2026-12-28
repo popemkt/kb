@@ -8,6 +8,7 @@ import { framedAs, viewFieldNodes } from "@/fixtures/view-fields";
 import {
   fieldContextOf,
   frameConfigOf,
+  providedFrameViews,
   getViewConfig,
   outlineInstanceKey,
   schemaOf,
@@ -126,7 +127,11 @@ function tableSettings() {
   return Result.getOrThrow(
     paramsFrom(
       CollectionTableView,
-      frameConfigOf(outlineNodes().get("frame1"), schemaOf(useGraphStore.getState())),
+      frameConfigOf(
+        outlineNodes().get("frame1"),
+        schemaOf(useGraphStore.getState()),
+        providedFrameViews().map((view) => view.key),
+      ),
     ),
   );
 }

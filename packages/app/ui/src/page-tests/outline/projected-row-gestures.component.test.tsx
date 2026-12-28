@@ -11,7 +11,13 @@ import type { Window } from "happy-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { present } from "@kb/model";
 import { fixtureGraph } from "@/api/fixture-graph";
-import { fieldContextOf, frameConfigOf, projectedRowKey, schemaOf } from "@kb/ui-sdk";
+import {
+  fieldContextOf,
+  frameConfigOf,
+  projectedRowKey,
+  providedFrameViews,
+  schemaOf,
+} from "@kb/ui-sdk";
 import { paramsFrom } from "@kb/views";
 import { Result } from "effect";
 import { useGraphStore } from "@/stores/graph.store";
@@ -32,7 +38,8 @@ const RESULTS = ["n.root-b", "n.root-c"];
 function settingsOf<P>(key: Parameters<typeof paramsFrom<P>>[0]): P {
   const nodes = outlineNodes();
   const schema = schemaOf(useGraphStore.getState());
-  return Result.getOrThrow(paramsFrom(key, frameConfigOf(nodes.get("n.root-a"), schema)));
+  const views = providedFrameViews().map((view) => view.key);
+  return Result.getOrThrow(paramsFrom(key, frameConfigOf(nodes.get("n.root-a"), schema, views)));
 }
 
 describe("projected query-result rows behave like owned rows", () => {

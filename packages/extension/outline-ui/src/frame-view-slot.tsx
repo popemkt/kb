@@ -1,21 +1,15 @@
 import { useCallback, useMemo } from "react";
 import {
-  frameViewLabelOf,
   type FrameRowProps,
   FrameSubjectContext,
   indentStyle,
   outlineHostOfPane,
-  type OutlineNode,
-  schemaOf,
   shownNode,
   useFrameView,
-  useFrameViewNode,
   useGraphRead,
-  usePageGraph,
   usePane,
   ViewNotLoaded,
   ViewSlot,
-  ViewUnavailable,
   resolveRowRows,
 } from "@kb/ui-sdk";
 import { projectsRows } from "@kb/views";
@@ -71,19 +65,6 @@ function CreateChildStrip({ parentId, depth }: { parentId: string; depth: number
 }
 
 /**
- * A frame whose view node names a view not provided here: the kit's "cannot be
- * shown here" state, inline, naming the view by its option node.
- */
-function UnheldFrameView({ viewNode }: { readonly viewNode: OutlineNode | undefined }) {
-  const label = frameViewLabelOf(viewNode, usePageGraph(schemaOf));
-  return label === null ? (
-    <ViewUnavailable why="Its view node names no view this graph holds." placement="inline" />
-  ) : (
-    <ViewNotLoaded label={label} placement="inline" />
-  );
-}
-
-/**
  * A frame's children, shown by the view its config names, through a slot at
  * placement `inline`: the one way an outline host (the outline's root, a
  * projected frame's row, a query's results) renders a frame view. The view
@@ -105,7 +86,6 @@ export function FrameViewSlot({
 }) {
   const frame = useGraphRead().outline.get(frameId);
   const view = useFrameView(frame);
-  const viewNode = useFrameViewNode(frame);
   // The pages revealed are the outline's, so the rows a view draws are the
   // rows its keyboard walk reaches.
   const pages = useOutlineStore((s) => s.framePages[frameId] ?? 1);
@@ -128,9 +108,7 @@ export function FrameViewSlot({
   );
   return (
     <FrameSubjectContext.Provider value={subject}>
-      {view === null ? (
-        <UnheldFrameView viewNode={viewNode} />
-      ) : (
+      {view !== null && (
         <ViewSlot
           view={view.key}
           params={view.params}

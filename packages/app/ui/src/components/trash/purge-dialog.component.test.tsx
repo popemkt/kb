@@ -7,13 +7,13 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { z } from "zod";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActionRequest, ActionResponse, WireNode } from "@kb/contracts";
 import { present, type PropValue, SYSTEM_IDS } from "@kb/model";
 import { nodePurgeDef, trashListDef } from "@kb/operations";
-import { getPath, syncUiPlugins } from "@kb/ui-sdk";
+import { ActionApproval, getPath, syncUiPlugins } from "@kb/ui-sdk";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
-import { nodePath, singlePane } from "@kb/views";
+import { layoutPanes, nodePath, openBeside, singlePane } from "@kb/views";
 import { setPostAction } from "@/api/action";
 import { resetPushLaneForTests } from "@/session/runtime";
 import { useGraphStore } from "@/stores/graph.store";
@@ -30,6 +30,7 @@ import { PurgeAsked } from "./purge-asked";
 type Shown = z.infer<typeof trashListDef.outputSchema>;
 
 const AT = "2026-12-27T00:00:00.000Z";
+const ROWS = Array.from({ length: 20 }, (_, at) => `n.row${at}`);
 const day: PropValue = { t: "date", v: "2026-12-27" };
 const wire = (id: string, text: string, children: string[] = []): WireNode => ({
   id,
@@ -59,8 +60,23 @@ describe("the question before a node is deleted for good", () => {
   let items: Shown["items"] = [];
   let referrers: Shown["referrers"];
   let holds: Record<string, string> = {};
+  /** What has gone from the server, which this page has not heard of. */
+  let gone: ReadonlySet<string> = new Set();
   let purges: ActionRequest[] = [];
+  /** The nodes the server was asked of, each time. */
+  let listed: string[][] = [];
 
+  const missing = (id: string, ids: readonly string[]): ActionResponse | undefined => {
+    const first = ids.find((each) => gone.has(each));
+    if (first === undefined) return undefined;
+    return {
+      status: "failed",
+      id,
+      code: "not_found",
+      message: `node not found: ${first}`,
+      details: { id: first },
+    };
+  };
   const answered = (request: ActionRequest): ActionResponse => {
     const { id } = request;
     const said = (output: unknown): ActionResponse => ({
@@ -71,12 +87,15 @@ describe("the question before a node is deleted for good", () => {
     });
     if (id === trashListDef.id) {
       const { ids = [] } = trashListDef.inputSchema.parse(request.input);
-      const gone = Object.fromEntries(ids.map((each) => [each, holds[each] ?? "as it was"]));
+      listed.push(ids);
+      const held = Object.fromEntries(ids.map((each) => [each, holds[each] ?? "as it was"]));
+      const refused = missing(id, ids);
+      if (refused !== undefined) return refused;
       return said({
         on: true,
         items: items.filter((each) => ids.includes(each.id)),
         referrers,
-        seen: { texts: {}, values: {}, gone },
+        seen: { texts: {}, values: {}, gone: held },
       } satisfies Shown);
     }
     if (id !== nodePurgeDef.id) return said({});
@@ -86,7 +105,8 @@ describe("the question before a node is deleted for good", () => {
     );
     if (stale) return { status: "failed", id, code: "conflict", message: "it changed" };
     const { ids } = nodePurgeDef.inputSchema.parse(request.input);
-    return said({ ids });
+    const deleted = items.reduce((sum, each) => sum + (ids.includes(each.id) ? each.nodes : 0), 0);
+    return missing(id, ids) ?? said({ deleted, referrers: { count: 0, first: [] } });
   };
 
   beforeAll(() => {
@@ -103,11 +123,21 @@ describe("the question before a node is deleted for good", () => {
     items = [item("n.plan", "Plan", { nodes: 3 }), item("n.memo", "Memo")];
     referrers = { count: 0, first: [] };
     holds = {};
+    gone = new Set();
     purges = [];
+    listed = [];
     resetPushLaneForTests();
     resetOutlineStore();
     useUiStore.setState({ purgeAsked: null, toasts: [] });
-    const nodes = withTrash([wire("n.plan", "Plan", ["n.step"]), wire("n.memo", "Memo")], true);
+    const there = ["n.plan", "n.memo", ...ROWS];
+    const nodes = withTrash(
+      [
+        wire("n.plan", "Plan", ["n.step"]),
+        wire("n.memo", "Memo"),
+        ...ROWS.map((id) => wire(id, id)),
+      ],
+      true,
+    );
     const trash = present(
       nodes.find(({ id }) => id === SYSTEM_IDS.trash),
       "Trash",
@@ -117,10 +147,10 @@ describe("the question before a node is deleted for good", () => {
       .hydrateFromWire(
         [
           ...nodes.map((node) =>
-            node.id === "n.plan" || node.id === "n.memo"
+            there.includes(node.id)
               ? { ...node, props: { [SYSTEM_IDS.trashAtField]: [day] } }
               : node === trash
-                ? { ...trash, children: ["n.plan", "n.memo"] }
+                ? { ...trash, children: there }
                 : node,
           ),
           wire("n.step", "First step"),
@@ -149,9 +179,12 @@ describe("the question before a node is deleted for good", () => {
   const press = (label: string) => act(async () => present(button(label), label).click());
   const isClosed = () => container.querySelector('[role="dialog"]') === null;
 
-  it("names what goes and who refers to it, and purges what was shown", async () => {
+  it("says how much goes and who refers to it before what goes, and purges what was shown", async () => {
     referrers = { count: 7, first: [{ id: "n.x", text: "Weekly" }] };
     await ask("n.plan", "n.memo");
+    const parts = [...container.querySelectorAll<HTMLElement>("[data-purge]")];
+    expect(parts.map((each) => each.dataset.purge)).toEqual(["count", "referrers", "items"]);
+    expect(parts[0]?.textContent).toBe("4 nodes");
     expect(part("items")).toEqual(["Plan3 nodes", "Memo"]);
     expect(part("referrers")).toEqual(["Weekly", "+6"]);
     expect(purges).toEqual([]);
@@ -164,7 +197,7 @@ describe("the question before a node is deleted for good", () => {
       },
     ]);
     const [said] = useUiStore.getState().toasts;
-    expect(said).toMatchObject({ text: "Deleted 2 nodes for good" });
+    expect(said).toMatchObject({ text: "Deleted 4 nodes for good" });
     // Nothing takes it back.
     expect(said?.action).toBeUndefined();
   });
@@ -176,10 +209,43 @@ describe("the question before a node is deleted for good", () => {
     await press("Delete for good");
     await until(() => part("changed").length > 0);
     expect(part("changed")).toEqual(["Memo"]);
+    // Said to who does not see it, and the keyboard is where it opened.
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("Changed sinceMemo");
+    expect(document.activeElement).toBe(button("Cancel"));
     expect(useUiStore.getState().toasts).toEqual([]);
     await press("Delete for good");
     await until(isClosed);
     expect(purges.at(-1)?.seen?.gone).toMatchObject({ "n.memo": "written since" });
+  });
+
+  it("asks again without what went meanwhile, by the name it had", async () => {
+    await ask("n.plan", "n.memo");
+    gone = new Set(["n.memo"]);
+    await press("Delete for good");
+    await until(() => part("changed").length > 0);
+    expect(part("changed")).toEqual(["Memo"]);
+    expect(part("items")).toEqual(["Plan3 nodes"]);
+    // It has gone from this page too by the next answer.
+    const { wireNodes, refreshFromWire } = useGraphStore.getState();
+    act(() =>
+      refreshFromWire(
+        wireNodes.filter(({ id }) => id !== "n.memo"),
+        2,
+      ),
+    );
+    gone = new Set(["n.plan", "n.memo"]);
+    await press("Delete for good");
+    await until(() => button("Delete for good") === undefined);
+    expect(part("changed")).toEqual(["Plan"]);
+    expect(document.activeElement).toBe(button("Cancel"));
+  });
+
+  it("names a few of many, and counts them all", async () => {
+    items = ROWS.map((id) => item(id, id, { nodes: 2 }));
+    await ask(...ROWS);
+    expect(container.querySelector('[data-purge="count"]')?.textContent).toBe("40 nodes");
+    expect(part("items")).toHaveLength(6);
+    expect(part("items").at(-1)).toBe("+15");
   });
 
   it("leaves in Trash what cannot go, with why, and purges the rest", async () => {
@@ -187,9 +253,48 @@ describe("the question before a node is deleted for good", () => {
     await ask("n.plan", "n.memo");
     expect(part("stays")).toEqual(["Plann.x uses it as a tag"]);
     expect(part("items")).toEqual(["Memo"]);
+    // Who refers to what goes, and whether it can, depend on what goes with it.
+    expect(listed).toEqual([["n.plan", "n.memo"], ["n.memo"]]);
     await press("Delete for good");
     await until(isClosed);
     expect(purges).toMatchObject([{ input: { ids: ["n.memo"] } }]);
+  });
+
+  describe.each(["agent", "script"] as const)("a call the %s makes", (actor) => {
+    const answer = vi.fn();
+    const review = async (...ids: string[]) => {
+      const invocation = { id: nodePurgeDef.id, actor, input: { ids } };
+      act(() => root.render(<ActionApproval invocation={invocation} answer={answer} />));
+      await until(() => container.querySelector('[data-purge], [role="alert"]') !== null);
+      return invocation;
+    };
+    beforeEach(() => answer.mockReset());
+
+    it("is shown as a person's is, and approved as it was made", async () => {
+      referrers = { count: 1, first: [{ id: "n.x", text: "Weekly" }] };
+      const invocation = await review("n.plan", "n.memo");
+      expect(part("items")).toEqual(["Plan3 nodes", "Memo"]);
+      expect(part("referrers")).toEqual(["Weekly"]);
+      expect(container.textContent).not.toContain("n.plan");
+      await press("Delete for good");
+      expect(answer.mock.calls).toEqual([[true, invocation]]);
+    });
+
+    it("cannot be approved where one it names cannot go, which it says", async () => {
+      items = [item("n.plan", "Plan", { refused: "n.x uses it as a tag" }), item("n.memo", "Memo")];
+      await review("n.plan", "n.memo");
+      expect(part("stays")).toEqual(["Plann.x uses it as a tag"]);
+      expect(part("items")).toEqual([]);
+      expect(button("Delete for good")).toBeUndefined();
+      expect(button("Decline")).toBeDefined();
+    });
+
+    it("cannot be approved where one it names is not in Trash", async () => {
+      gone = new Set(["n.memo"]);
+      await review("n.plan", "n.memo");
+      expect(container.querySelector('[role="alert"]')?.textContent).toBe("Memo is not in Trash");
+      expect(button("Delete for good")).toBeUndefined();
+    });
   });
 
   it("offers no deletion where nothing can go", async () => {
@@ -201,12 +306,23 @@ describe("the question before a node is deleted for good", () => {
     expect(purges).toEqual([]);
   });
 
-  it("goes to Trash from the page of a node it deletes", async () => {
-    const layout = singlePane({ id: "main", path: nodePath("n.step") });
+  it("goes to Trash in every pane that shows a node it deletes, or one under it", async () => {
+    const one = singlePane({ id: "main", path: nodePath("n.step") });
+    const two = openBeside(one, "main", { id: "beside", path: nodePath("n.plan") });
+    const layout = openBeside(two, "beside", { id: "other", path: nodePath("n.memo") });
     act(() => useWorkspaceStore.setState({ layout, focused: "main" }));
     await ask("n.plan");
     await press("Delete for good");
     await until(isClosed);
     expect(getPath()).toBe(nodePath(SYSTEM_IDS.trash));
+    const paths = layoutPanes(useWorkspaceStore.getState().layout).map(({ id, path }) => [
+      id,
+      path,
+    ]);
+    // The focused pane moves by the address bar, which the workspace follows (`startWorkspace`).
+    expect(Object.fromEntries(paths)).toMatchObject({
+      beside: nodePath(SYSTEM_IDS.trash),
+      other: nodePath("n.memo"),
+    });
   });
 });

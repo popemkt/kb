@@ -153,9 +153,9 @@ const ASKED = "who refers to each of them was asked of the index";
 
 /**
  * The nodes outside `members` that refer to one of them, each once, sorted by
- * id: who would miss them, were they gone. A subtree is asked of with every
- * node in it (`subtreesOf` in `@kb/model`), since a reference to one under it
- * breaks as one to its top does. `referrers` is what the index answered of
+ * id: who would miss them, were they gone. A node is asked of with everything
+ * that would go with it (`goingWith` in `@kb/model`), since a reference to one
+ * under it breaks as one to it does. `referrers` is what the index answered of
  * them and of any others ({@link NodeIndex.referrersOf}), asked once for all.
  */
 export function referrersInto(

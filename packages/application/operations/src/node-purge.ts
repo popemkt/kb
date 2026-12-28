@@ -9,6 +9,7 @@ import {
   currentIso,
   domainError,
   type DomainError,
+  goingWith,
   IndexedNodes,
   planPurge,
   present,
@@ -63,7 +64,8 @@ export const nodePurgeEffect = Effect.fn("node.purge")(function* (
     > {
       const items = yield* inTrash(stored, input.ids);
       const going = new Set([...items.values()].flatMap((members) => [...members]));
-      const referrers = ctx.index.referrersOf(going);
+      const all = goingWith(stored, going);
+      const referrers = ctx.index.referrersOf(all);
       const used = inUse(ctx.index, referrers, going, going);
       if (used !== null) return yield* domainError("conflict", used.message, { id: used.id });
       const graph = IndexedNodes.over(stored);
@@ -71,7 +73,7 @@ export const nodePurgeEffect = Effect.fn("node.purge")(function* (
       return {
         upserts: graph.upserts(written),
         deletes: [...deletes],
-        answer: { deleted: deletes.length, referrers: referrersTo(ctx.index, referrers, going) },
+        answer: { deleted: going.size, referrers: referrersTo(ctx.index, referrers, all) },
       };
     }),
     forcedBy(input),

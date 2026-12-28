@@ -554,7 +554,7 @@ export function NumberSurface(props: ValueSurfaceProps) {
  * and Space or Enter activate it: the line's square around the mark drawn,
  * and a finger wide to a finger. Unset and off look the same.
  */
-export function CheckboxSurface({ value }: ValueSurfaceProps) {
+export function CheckboxSurface({ value, field }: ValueSurfaceProps) {
   const on = value.t === "bool" && value.v;
   const tab = useRowTab();
   return (
@@ -564,8 +564,12 @@ export function CheckboxSurface({ value }: ValueSurfaceProps) {
         role="checkbox"
         tabIndex={tab}
         aria-checked={on}
+        aria-readonly={field.readOnly || undefined}
         aria-label={on ? "Checked" : "Unchecked"}
-        className="group/check flex size-6 shrink-0 cursor-pointer items-center rounded-xs px-1"
+        className={cn(
+          "group/check flex size-6 shrink-0 items-center rounded-xs px-1",
+          !field.readOnly && "cursor-pointer",
+        )}
         data-icon-button="md"
       >
         <CheckMark checked={on} />
@@ -638,9 +642,13 @@ export function DateSurface({
   );
 }
 
-export function ColorSurface({ value, spec, onEnd }: ValueSurfaceProps) {
+export function ColorSurface({ value, spec, field, onEnd }: ValueSurfaceProps) {
   return (
-    <ColorSwatchEditor value={spec.text(value)} onCommit={(hex) => onEnd(spec.parse(hex), hex)} />
+    <ColorSwatchEditor
+      value={spec.text(value)}
+      readOnly={field.readOnly}
+      onCommit={(hex) => onEnd(spec.parse(hex), hex)}
+    />
   );
 }
 
@@ -652,9 +660,12 @@ export function ColorSurface({ value, spec, onEnd }: ValueSurfaceProps) {
  */
 export function ColorSwatchEditor({
   value,
+  readOnly = false,
   onCommit,
 }: {
   value: string;
+  /** The field may not be written here: the colours show which is chosen, and none can be pressed. */
+  readOnly?: boolean;
   onCommit: (hex: string) => void;
 }) {
   const current = value.trim();
@@ -674,6 +685,7 @@ export function ColorSwatchEditor({
           <button
             key={hex}
             type="button"
+            disabled={readOnly}
             tabIndex={tab}
             title={hex}
             aria-label={`Set color ${hex}`}
@@ -701,6 +713,7 @@ export function ColorSwatchEditor({
       })}
       <input
         type="text"
+        disabled={readOnly}
         value={custom}
         tabIndex={tab}
         spellCheck={false}

@@ -98,7 +98,7 @@ export function editRoutine(
   return [updateNode(id, changed, text)];
 }
 
-/** Delete a node a person made: a routine with its occurrence facts, or a setup. */
+/** Delete a setup, once the account it signed in is given up. */
 export function deleteNode(id: string): NodeCall {
   return { id: "node.delete", input: { id } };
 }

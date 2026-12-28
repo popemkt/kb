@@ -1,17 +1,24 @@
 /**
- * Trash on the page (DESIGN-UI.md → Trash): `sys.trash` in the table its
- * family names for it, each row with what can be done with it, and the bar a
+ * Trash on the page (DESIGN-UI.md → Trash): `sys.trash` in the table that is
+ * its default view, each row with what can be done with it, and the bar a
  * pane has over it and over a page that is in it. Drawn as a pane draws them.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { bundledSeed } from "@kb/bundled";
 import { collectionsUiPlugin } from "@kb/collections-ui";
 import type { WireNode } from "@kb/contracts";
-import { extensionNodeId, present, type PropValue, SYSTEM_IDS } from "@kb/model";
+import {
+  extensionNodeId,
+  LOCK_KEEPS_OPTION_IDS,
+  lockNodeId,
+  present,
+  type PropValue,
+  SYSTEM_IDS,
+} from "@kb/model";
 import { useOutlineStore } from "@kb/outline-ui";
-import { syncUiPlugins } from "@kb/ui-sdk";
+import { browserHost, syncUiPlugins } from "@kb/ui-sdk";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import { nodePath } from "@kb/views";
 import { mutations } from "@/actions/mutations";
@@ -39,6 +46,14 @@ const wire = (id: string, text: string, order: string, children: string[] = []):
 
 const nameOf = (each: Element) => each.getAttribute("aria-label") ?? each.textContent;
 const asked = () => useUiStore.getState().purgeAsked;
+
+const ref = (v: string): PropValue[] => [{ t: "ref", v }];
+/** What the menu of row `id` lists last: what takes it away or puts it back. */
+const offered = (id: string) =>
+  browserHost()
+    .nodeCommands({ nodeId: id, frameId: null, nodeIds: [id] }, { close() {}, openStep() {} })
+    .filter(({ removes }) => removes)
+    .map(({ label }) => label);
 
 describe("Trash on the page", () => {
   let dom: InstalledDom;
@@ -106,16 +121,102 @@ describe("Trash on the page", () => {
   const offers = (name: string) =>
     [...container.querySelectorAll("button")].some((each) => nameOf(each) === name);
 
+  const heads = () => [...container.querySelectorAll("th")].map((each) => each.textContent);
+  const COLUMNS = ["Name", "was under", "in Trash since", "referred to by"];
+  /** What the open menu lists, by name. */
+  const listed = () =>
+    [...document.querySelectorAll('[role="option"]')].map((each) => nameOf(each));
+  const pick = (name: string) =>
+    act(async () =>
+      present(
+        [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+          (each) => nameOf(each) === name,
+        ),
+        name,
+      ).click(),
+    );
+
   it("is a table of what is in it, by itself, with where it was and who refers to it", async () => {
     await draw(TRASH, () => row("n.beds") !== null);
-    const heads = [...container.querySelectorAll("th")].map((each) => each.textContent);
-    expect(heads).toEqual(["Name", "was under", "in Trash since", "referred to by"]);
+    expect(heads()).toEqual(COLUMNS);
     expect(row("n.south")).toBeNull();
     const cells = [...drawnRow("n.beds").querySelectorAll("td")].map((each) => each.textContent);
     expect(cells[1]).toContain("Garden plan");
     expect(cells[3]).toContain("Talk to Beds");
     // What is in it was put there.
     expect(container.querySelector("[data-add-row]")).toBeNull();
+  });
+
+  it("looks for who refers to the rows it draws, once, and not to one it does not", async () => {
+    await mutations.addChildNode("n.garden", "Late", "n.late");
+    await mutations.deleteNode("n.late");
+    await mutations.setFrameSetting(SYSTEM_IDS.trash, "pagesize", 2);
+    const look = vi.spyOn(present(useGraphStore.getState().index, "the index"), "referrersOf");
+    await draw(TRASH, () => row("n.late") !== null);
+    const drawn = [...container.querySelectorAll("tr[data-node-id]")].map((each) =>
+      each.getAttribute("data-node-id"),
+    );
+    expect(drawn).toEqual(["n.late", "n.beds"]);
+    expect(look.mock.calls.map(([ids]) => [...ids])).toEqual([["n.late", "n.beds", "n.south"]]);
+  });
+
+  it("offers its own columns where columns are chosen, and gives them back", async () => {
+    useUiStore.getState().showViewToolbar(SYSTEM_IDS.trash, true);
+    await draw(TRASH, () => row("n.beds") !== null && offers("Fields"));
+    await press("Sort");
+    expect(listed()).toEqual(expect.arrayContaining(["was under", "in Trash since"]));
+    // Who refers to a row is not the row's to be sorted by.
+    expect(listed()).not.toContain("referred to by");
+    await press("Sort");
+    await press("Fields");
+    expect(listed().slice(0, 3)).toEqual(COLUMNS.slice(1));
+    expect(listed()).not.toContain("Default");
+    await pick("was under");
+    await until(() => heads().length === 3);
+    expect(heads()).toEqual(["Name", "in Trash since", "referred to by"]);
+    // Taken away, it is there to be put back, by itself or with all that Trash shows by itself.
+    expect(listed().slice(0, 4)).toEqual(["Default", ...COLUMNS.slice(1)]);
+    await pick("Default");
+    await until(() => heads().length === 4);
+    expect(heads()).toEqual(COLUMNS);
+    expect(listed()).not.toContain("Default");
+  });
+
+  it("is sorted as any table, and keeps its columns", async () => {
+    await draw(TRASH, () => row("n.beds") !== null);
+    await act(async () => mutations.toggleViewSort(SYSTEM_IDS.trash, SYSTEM_IDS.trashFromField));
+    const own = useGraphStore.getState().wireNodes.find(({ id }) => id === SYSTEM_IDS.trash);
+    expect(own?.props[SYSTEM_IDS.viewsField]).toHaveLength(1);
+    expect(heads()).toEqual(["Name", "was under▲", "in Trash since", "referred to by"]);
+  });
+
+  it("is a list with its table's family off, or with a view of its own that is gone", async () => {
+    await act(async () => {
+      useGraphStore.getState().hydrateFromWire(
+        useGraphStore
+          .getState()
+          .wireNodes.map((node) =>
+            node.id === SYSTEM_IDS.trash
+              ? { ...node, props: { [SYSTEM_IDS.viewsField]: [{ t: "ref", v: "v.gone" }] } }
+              : node,
+          ),
+        2,
+        "fixtures",
+      );
+    });
+    await draw(TRASH, () => row("n.beds") !== null);
+    expect(heads()).toEqual(COLUMNS);
+    await act(async () => syncPagePlugins([...CORE_UI_PLUGINS, outlineUiPlugin]));
+    try {
+      await until(() => container.querySelector("table") === null);
+      const rows = [...container.querySelectorAll('[data-node-row="true"]')];
+      expect(rows.map((each) => each.getAttribute("data-node-id"))).toEqual(["n.beds", "n.memo"]);
+      expect(offers("Empty Trash")).toBe(true);
+    } finally {
+      await act(async () =>
+        syncPagePlugins([...CORE_UI_PLUGINS, outlineUiPlugin, collectionsUiPlugin]),
+      );
+    }
   });
 
   it("restores a row, and goes on from it to the one beside it", async () => {
@@ -126,6 +227,35 @@ describe("Trash on the page", () => {
     expect(inTrash()).toEqual(["n.memo"]);
     expect(useOutlineStore.getState().selectedNodeId).toBe("n.memo");
     expect(useUiStore.getState().toasts).toMatchObject([{ text: "Restored to Garden plan" }]);
+  });
+
+  it("offers neither for a row a lock keeps, on the row, in its menu or over its page", async () => {
+    const { wireNodes, refreshFromWire } = useGraphStore.getState();
+    const [holder, lock] = [extensionNodeId("kitty"), lockNodeId("kitty", "kept")];
+    const kept: WireNode = {
+      ...wire(lock, "kept", "x"),
+      props: {
+        [SYSTEM_IDS.typeField]: ref(SYSTEM_IDS.lockTag),
+        [SYSTEM_IDS.lockHolderField]: ref(holder),
+        [SYSTEM_IDS.lockKeepsField]: ref(LOCK_KEEPS_OPTION_IDS.node),
+      },
+    };
+    const locked = wireNodes.map((node) =>
+      node.id === "n.memo"
+        ? { ...node, props: { ...node.props, [SYSTEM_IDS.locksField]: ref(lock) } }
+        : node,
+    );
+    refreshFromWire([...locked, wire(holder, "Kitty", "x"), kept], 2);
+    const both = ["Restore", "Delete for good"];
+    expect([offered("n.beds"), offered("n.memo")]).toEqual([both, []]);
+    await draw(TRASH, () => offers("Restore"));
+    const named = (id: string) =>
+      [...drawnRow(id).querySelectorAll("button")]
+        .map(nameOf)
+        .filter((name) => both.includes(name));
+    expect([named("n.beds"), named("n.memo")]).toEqual([both, []]);
+    await draw(nodePath("n.memo"), () => container.textContent.includes("In Trash"));
+    expect(both.some(offers)).toBe(false);
   });
 
   it("asks before a row is deleted for good, and before all of it is", async () => {
@@ -159,11 +289,11 @@ describe("Trash on the page", () => {
   });
 
   it("names what a node went to Trash with, which is what a restore takes out", async () => {
-    await draw(nodePath("n.south"), () => offers("Restore"));
-    const bar = present(button("Restore").parentElement?.parentElement, "the bar");
-    expect(bar.textContent).toBe("In TrashwithBedsRestore");
-    expect(button("Restore").title).toBe("Restore Beds");
-    await press("Restore");
+    await draw(nodePath("n.south"), () => offers("Restore Beds"));
+    const bar = present(button("Restore Beds").parentElement?.parentElement, "the bar");
+    expect(bar.textContent).toBe("In TrashwithBedsRestore Beds");
+    expect(button("Restore Beds").title).toBe("Restore Beds");
+    await press("Restore Beds");
     expect(inTrash()).toEqual(["n.memo"]);
   });
 

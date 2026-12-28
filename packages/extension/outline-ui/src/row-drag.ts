@@ -18,6 +18,7 @@ import {
   dropPlaceAt,
   isProjectedRow,
   lightDropPlace,
+  mayDropUnder,
   nameIn,
   type MovePlace,
   type NodeMap,
@@ -394,7 +395,9 @@ class RowDrag {
     if (on !== null) return under(on) ? null : dropOn(on, nodes, this.moved);
     if (row === null || under(row.id)) return null;
     const drop = dropOver(row, x, y);
-    return drop.place.parent !== null && under(drop.place.parent) ? null : drop;
+    const { parent } = drop.place;
+    if (parent !== null && under(parent)) return null;
+    return mayDropUnder(browserHost().schema(), this.moved, parent) ? drop : null;
   }
 
   /** Draw the drop line at `at`, or none. */

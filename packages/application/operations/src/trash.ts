@@ -20,6 +20,7 @@ import {
 } from "@kb/contracts";
 import {
   changedFields,
+  comesOutBefore,
   currentIso,
   domainError,
   type DomainError,
@@ -151,8 +152,8 @@ export const planRestore = Effect.fn("node.restore.plan")(function* (
     return yield* refused(`${name} is in Trash under ${nameIn(stored, root)}`, { id, root });
 
   const from = trashProvenanceOf(stored.get(id))?.from ?? null;
-  const outer = from === null ? undefined : trashRootOf(stored, from);
-  if (from !== null && outer !== undefined && outer !== id) {
+  const outer = comesOutBefore(stored.get(id), (under) => trashRootOf(stored, under));
+  if (from !== null && outer !== undefined) {
     const where = outer === from ? "" : ` under ${nameIn(stored, outer)}`;
     const said = `${name} was under ${nameIn(stored, from)}, which is in Trash${where}`;
     return yield* refused(said, { id, root: outer });

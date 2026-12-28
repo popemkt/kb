@@ -822,7 +822,8 @@ type PropValue =
   writes three things of a `sys.*` node without `--force`, as
   [data-plane freedom](AGENTS.md#data-plane-freedom) asks: its text (a
   label is cosmetic; the seed keeps an edited one), their own ids in its
-  additive lists — its children and its tag's template, `sys.f.fields` —
+  additive lists (its children, its tag's template, `sys.f.fields`, what its
+  tag extends, and the views it is shown in, `sys.f.views`),
   where every `sys.*` id the list held stays, in its order (ownership
   follows the id, so the rule reads no record of what was seeded), and a
   value of a field that configures it (`sys.f.configures`, naming the
@@ -1717,6 +1718,13 @@ write until the list is mended. Deleting the missing node mends it: the
 answer is `absent`, and the list lets go of the id. When several nodes are
 missing, one batch that deletes them all does it.
 
+**A pin goes for good with its node.** A row of the Pinned list is a way to
+the node it shows (`pinsOf`, `@kb/model`'s `pins.ts`), so a delete that is
+final, `node.purge`'s or one where nothing is kept, takes the node's pins too
+(`goingWith`). It answers for the node and what was under it, and does not
+count them. While the node is in Trash its pins stay in the list, to show again
+when it is back, and so does a pin someone wrote in or filed something under.
+
 One planner says what a removal writes (`planRemoval`, `@kb/model`'s
 `removal.ts`), for the action, for a call of it in a batch, for a location a
 person forgets ([Locations](#locations)), and for the node a `node.merge` takes
@@ -1745,7 +1753,9 @@ values.
   ([Trash in a merge](#trash-in-a-merge)). `trashProvenanceOf` reads the three
   as one, and `inTrashOf` answers the day and the parent for any node in Trash,
   with the root it reads them off. A root with no day, from a hand-edited file or
-  an older kb, does not say where it was.
+  an older kb, does not say where it was. The page over a node in Trash says the
+  first two, and Trash's table has them as columns, so on the node itself they
+  are _tucked_, and its rank, which is nobody's to read, is shown _never_.
 - **The commit says it, not the caller** (`provenancesOf`, a step of
   `persistEffect`). It compares the graph before and after the write, so an
   action, a batch, a merge of two nodes, a raw transaction and the page's own
@@ -1780,12 +1790,9 @@ values.
   (DESIGN-UI.md → Undo/redo is action-level), and an outline is written
   without it ([Outline formats](#outline-formats--one-tree-one-codec-each)).
 - **Trash opens in a table** of its roots, with where each was, since when and
-  who refers to it (`sys.f.node.referrers`, [View nodes](#view-nodes)): a view
-  node the collections family seeds and names for it (`nodeViews`,
-  [View nodes](#view-nodes)). It is filed under that family's node, since one
-  under `sys.trash` would be in Trash. A store that has Trash gains it on its
-  next open. With the family switched off, Trash says that this view is not
-  loaded, as any node whose view's family is off does.
+  who refers to it (`sys.f.node.referrers`): the collections family's table is
+  its default (`ViewKey.defaultFor`, [View nodes](#view-nodes)). With the
+  family switched off it is a list, as any node is whose view is not here.
 - **A field may say its values do not keep what they name** (`sys.f.weak`, a
   checkbox on the field node, read by `isWeakField`). Such a value is no
   reference that holds a node back when kb asks what refers to it. It is
@@ -1805,8 +1812,10 @@ values.
   for another question, what links here: they count a weak value and leave out
   who uses a field. An id asked about need not be a node's, so
   what still names a deleted node is found too. Who refers to a node or to one
-  under it is that question asked of the whole subtree (`referrersInto`), which
-  is what `trash.list` answers and the page shows. `NodeIndex.refersTo(node)` is the
+  under it is that question asked of all that would go with it
+  (`referrersInto`), its pins among them, so what is answered is who would miss
+  it. That is what `trash.list` answers and the page shows. A row that only
+  shows the node, with no words of its own, is known there by what it is under. `NodeIndex.refersTo(node)` is the
   same relation from the other end, asked of a node a plan has written and nobody
   has stored. The index keeps nothing for it, so no write pays for it and no
   first question waits for a map of the whole store. It looks at every node
@@ -2242,14 +2251,31 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
   explicit `default` ref was the alternative and is refused: it is a second
   field that can name a view the host does not list, and it would have to be
   kept in step with the list by hand — a mirror.
-- **A family may name the view a seeded node opens in**, its own or another
-  family's (`nodeViews` in its declaration: by the node's id, a view node the
-  family seeds). The fold writes the claim as that node's `sys.f.views`, where
-  a person names the views of a node of their own, so nothing reads it apart.
-  It is judged as a tag's claim is (below): a node two declarations claim, one
-  no source seeds, or a view node its family does not seed does not fold. The
-  view node's id is outside the reserved `sys.` ids, as a seeded graph's is, so
-  sorting it or sizing a column is a person's ordinary edit.
+- **A node opens in the first view of a chain that can be shown**
+  (`resolveNodeView`):
+  1. the node's default view node (above);
+  2. the view that says it is the node's by default (`ViewKey.defaultFor`,
+     below);
+  3. its tags' default view types, in the order it carries them;
+  4. the store's default view type;
+  5. core's read view.
+
+  One this host holds no key for (its family switched off, or not bundled) is
+  passed over quietly. One that is broken (a view node that is gone, or names no
+  view a node opens in) is passed over and reported. So no view and no family is
+  one a node needs to open. The rows of a frame follow the same chain among the
+  frame views (`frameViewOf`, DESIGN-UI.md): its frame view node's view, the one
+  that is the frame's by default, the group's default, and the outline's list.
+  Only a location that asks for a view by name is told that it cannot be shown
+  here ([Layout views](#layout-views)).
+- **A view may be the default of a seeded node**, its own family's or another's:
+  its key says so (`defaultFor`: by the node's id, what a view node would hold
+  to show it that way). It is what the node opens in while it names no view of
+  its own, and nothing stores it, so no store can lose it and none has to gain
+  it. A person who sorts such a view makes the node a view node of its own, as
+  for any node that names none, and what that one leaves unsaid still reads as
+  the default says. It is judged as a tag's claim is (below): a node two views
+  are the default of, or one no source seeds, does not fold.
 - **A node that names no view opens in the default view type, which is
   data.** `sys.views` names it in `sys.f.view.default` (ref, one), which
   targets the list's own options (`VIEW_OPTION_TARGET_QUERY`), so it selects
@@ -2266,11 +2292,11 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
   - **Opening through it.** Opening a node through the default is opening it
     through that view type by name, and no code names the default.
   - **Core's read view is the floor.** A default this host holds no key
-    for (its family switched off, or not bundled), or a store that names
+    for, or a store that names
     none (a bundle in which no family provides one), opens the node in
     core's read view instead (`layout.read`, `NodeReadView`): its text and
     its descendants, read-only, saying which view it is read in place of.
-    So no family is one a node needs to open in, and the outline, which
+    So the outline, which
     provides the default, is optional. The floor is the resolver's, not the
     data's: opening never writes, so a store seeded with the outline as its
     default keeps it, and reads its nodes while the outline is off. A
@@ -2280,13 +2306,9 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
     views: the order of `sys.views` is the fold's, and a store seeded earlier
     may hold it otherwise.
 - **A tag names the view type its nodes open in, before the store's.** The
-  same field, `sys.f.view.default`, on a tag node: a node that names no view
-  opens in the first of its tags' defaults (in the order it carries them,
-  `tagViewsOf` in the role `default`) that its host holds a key for, else in the store's,
-  else core's read view. So the resolution is one chain — the node's own
-  view nodes, its tags', the store's, the floor — read by
-  `resolveNodeView`, and opening a node through it is opening it through
-  that view type by name, as before. A view node shown for every node of a
+  same field, `sys.f.view.default`, on a tag node (`tagViewsOf` in the role
+  `default`), and opening a node through it is opening it through that view
+  type by name. A view node shown for every node of a
   tag stays out of scope (above): a tag names a view *type*, which takes no
   settings from the tag.
   - **Who names it.** A family claims a tag in its declaration
@@ -2313,10 +2335,6 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
     row and a seeded tag's is the person's to write without `force`, in
     the editor or through `node.update`. Clearing it records the choice
     described in [Extension families](#extension-families).
-  - **Family off.** A tag's default this host holds no key for is passed
-    over, quietly, so a `#canvas` node opens in the store's default while
-    the canvas is off; one that names no view type a node opens in (a
-    typo, the home) is reported and passed over. Never an error.
   - **The ways a node opens are one list.** `nodeOpenings` (`@kb/views`)
     lists them in order — its default, each view node it names, each view
     type a node is shown in with its tags' defaults first (each with its
@@ -2534,10 +2552,8 @@ children: [≥2 layouts], sizes?}`). A split inside a row is a column and
 - **A node opens by one rule** (`resolveNodeView`, the `layout.node` view):
   through a named view type, read for the node from an empty view node;
   through a named view node, read for the node; as the view node itself
-  when the node is one; otherwise in the node's default view (the first it
-  names) or, when it names none, through the store's default view type, as
-  if the node named it (View nodes, above: seeded as the outline, with
-  core's read view the floor). A view whose page is another view's says so
+  when the node is one; otherwise by the chain of [View nodes](#view-nodes).
+  A view whose page is another view's says so
   in its key (`ViewKey.page`), so the resolver names no view: a frame view's
   page is the outline at the frame, and a graph renderer's page is the graph
   page drawing that view node. A page this host holds no key for (the
@@ -2550,15 +2566,15 @@ children: [≥2 layouts], sizes?}`). A split inside a row is a column and
   no node (`resolveDefaultViewType`), as an ontology's scope shows its
   nodes. With the outline loaded the home is the outline at the zoom; with
   it off, the zoom read. The sidebar's Home row is core's too.
-- **A broken definition opens, saying why; only a wrong location fails.**
-  When the view the data names for a node is broken (a host's view node
-  that is gone or names no view kb knows, a view node naming such a view,
-  or a default view type that names no view type), the resolver
-  reports it through the caller's `ConfigReport` and resolves to a broken
-  target carrying that warning (`BrokenViewTarget`), which the node route
+- **A broken definition opens; only a wrong location fails.** A broken view
+  of the node's own is reported through the caller's `ConfigReport` and passed
+  over ([View nodes](#view-nodes)). A store whose default view type names no
+  view type resolves to a broken target carrying that warning
+  (`BrokenViewTarget`), which the node route
   draws as the one "cannot be shown here" state with the warning as its
   reason. Only a node that is not there, or a `view` in the location that
-  names no view, fails, and is drawn as not found.
+  names no view, fails, and is drawn as not found. A `view` in the location
+  whose family is off draws that same state, named by its label.
 - **A layout node holds its tree as one prop.** `sys.f.layout` holds the
   tree as canonical JSON, the shape a canvas keeps its layout in, so a drag
   writes one prop atomically. "Save workspace" proposes the live
@@ -2957,10 +2973,13 @@ CREATE TABLE meta  (key TEXT PRIMARY KEY, value TEXT);   -- schema_version, rev
   for the next reader without checkpointing it into `kb.sqlite`.
 - `PRAGMA journal_mode = WAL` lets readers proceed while a writer holds the lock.
   `synchronous = NORMAL` makes the same durability trade as JSONL. All handles
-  use `busy_timeout = 0` so a contended operation leaves the host responsive.
-  A read blocked by an exclusive lock, such as on a legacy rollback-journal
-  database, fails immediately. A write waits asynchronously for `BEGIN IMMEDIATE`
-  through the shared `takeWriteLock` policy.
+  use `busy_timeout = 0` so a contended operation leaves the host responsive,
+  and both kinds wait their turn asynchronously by one rule (`waitForLock` in
+  `@kb/contracts`). A write waits for `BEGIN IMMEDIATE`, through
+  `takeWriteLock`. A load waits where another process shuts readers out for a
+  moment: the first to open a store reads a killed writer's log back, the last
+  to close it folds the log in, and a legacy rollback-journal database is
+  locked by every writer.
 - **No `.lock` file.** `BEGIN IMMEDIATE … COMMIT` takes sqlite's own write lock
   for the whole deletes → upserts → tail-record transaction. A second lock beside
   it would be two mechanisms for one concept, and the weaker one would be the
@@ -5634,7 +5653,7 @@ end).
   | `@kb/<family>-<adapter>` | backend (shared when isomorphic) | actions, and adapters such as Vega or the Claude SDK                                                                                                  |
 
 - **A family declares itself once.** `defineExtension({name, label,
-manifest?, optional?, required?, seed?, views?, defaultView?, tagDefaultViews?, tagRowViews?, nodeViews?, refCarriers?, declaredOptions?})` in `@kb/<family>` is the one home of its name,
+manifest?, optional?, required?, seed?, views?, defaultView?, tagDefaultViews?, tagRowViews?, refCarriers?, declaredOptions?})` in `@kb/<family>` is the one home of its name,
   of what it says about itself (`manifest`, `ExtensionManifestSchema` in
   `@kb/contracts`: the one line Settings shows under its label, its author,
   links, licence and capabilities; what each field means is
@@ -5821,9 +5840,7 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
     view type its one provider declares (`defaultView`), and each claimed
     tag naming the view its one claimant declares in each role
     (`TAG_VIEW_CLAIMS`: `tagDefaultViews` for the view type it opens in,
-    `tagRowViews` for the view its rows are drawn as, DESIGN-UI → Row views),
-    and each claimed node naming the view node its one claimant seeds for it
-    (`nodeViews`, View nodes);
+    `tagRowViews` for the view its rows are drawn as, DESIGN-UI → Row views);
   - each declaration's own node, `sys.extension.<name>`, derived from it as
     a view's option is derived from its key: named by its label, holding
     the defaults of the settings the fold derives for it (the display
@@ -5881,9 +5898,10 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
 
 - **The seed retires what it renames.** A seeded id is frozen data, so a
   family that renames or removes one declares a row of the retirement
-  table (`retires: [{from, to?, text?}]`, `SeedRetirement`, `@kb/model`):
-  the id a store may still hold, the seeded id that replaced it, if any,
-  and, where the seed changed the label too, the text it wrote before.
+  table (`retires: [{from, to?, text?, values?}]`, `SeedRetirement`,
+  `@kb/model`): the id a store may still hold, the seeded id that replaced
+  it, if any, and, where the seed changed the label or a value too, the text
+  or the values it wrote before.
   `ensureSystemSeed` applies the fold's immediate rows before it seeds
   (`retireSeeded`). A row can name the built-in migration that must
   first read the old values (`after: "views.migrate"`). That migration
@@ -5910,6 +5928,10 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
     edited it, so it takes the text the seed writes now; any other text is
     the owner's and stays. So a command, field or option renamed for people
     reaches every store on its next open;
+  - retired values (`values`, by field) follow the same rule: where the node
+    holds exactly what the row names, it takes what the seed writes there
+    now, and anything else is the owner's. So a field the seed shows
+    another way is shown that way in every store;
   - it is idempotent, applying wherever a retired id is present, so a
     store a build without the rows opened (which re-seeds the old node,
     as the seed adds what is missing, but chooses nothing with it) and a
@@ -5917,9 +5939,9 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
     on the next open, and a migrated store opens as a no-op;
   - the fold refuses a row it cannot honour, as a bundling defect: an id
     retired twice, a retired id it still seeds (each open would retire
-    what it then seeds again), a replacement it does not seed, a label
-    with no replacement to carry it or one it still writes there, or a
-    row that renames nothing and retires no label.
+    what it then seeds again), a replacement it does not seed, a label or
+    values with no replacement to carry them or that it still writes there,
+    or a row that renames nothing and retires neither.
 
   The graph's default perspective, `sys.lens.all-mentions` →
   `lens.all-mentions`, is the graph family's row, and ⌘K's
@@ -6020,13 +6042,13 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
   - the page derives it from `kb.manifest.views`: the page kernel's keys
     restricted to the ids the manifest lists. A view the manifest lists
     that no plugin on the page holds stays listed by its entry
-    (`listedOf`), so a node naming it resolves to that listing and opens as
-    "cannot be shown here", named by the server's label.
+    (`listedOf`), so a location that asks for it resolves to that listing and
+    opens as "cannot be shown here", named by the server's label.
   - a view of a family switched off is listed by no catalog, but its option
     node is seeded whatever loads. So `viewNamed` (`@kb/views`) names a view
     by its listing, else by its option node's text, which the seed wrote
-    from the key's label; a node naming it opens as the same "cannot be
-    shown here" state, and the pane switcher names it the same way.
+    from the key's label; a location that asks for it opens as the same
+    "cannot be shown here" state, and the pane switcher names it the same way.
 
   So `view.propose`, `render.view` and the manifest see only what is loaded,
   on both hosts.

@@ -63,7 +63,6 @@ import {
   personEditsToSeededNodesSurviveOpening,
   providerRolesReachEarlierStoreOnce,
   trashReachesEarlierStoreOnce,
-  trashViewReachesEarlierStoreOnce,
   weakReceiptReachesEarlierStoreOnce,
   unfoldedSeedNodesSurviveOpening,
   viewTypeOrderSurvivesOpening,
@@ -90,6 +89,7 @@ import {
   commitAfterAnotherWriterMergesIntoIt,
   tailNamesCommitsSinceAState,
   opensAndCommitsUnderContention,
+  opensAsOthersOpenAndClose,
   type WriteLockHolder,
   deletePreservesConcurrentSibling,
   plannedWriteOverADeletedSiblingIsReplanned,
@@ -260,10 +260,6 @@ const PROPERTIES: ReadonlyArray<readonly [string, (makeStore: StoreFactory) => P
   [
     "a store seeded before Trash gains it in one write, then opens unwritten",
     trashReachesEarlierStoreOnce,
-  ],
-  [
-    "a store that has Trash and no view for it gains its table in one write, then opens unwritten",
-    trashViewReachesEarlierStoreOnce,
   ],
   [
     "a store seeded before a capture's receipt was weak gains the mark in one write, then opens unwritten",
@@ -997,6 +993,11 @@ export function storeContract(
     test(
       "a writer holding the lock leaves reads and the event loop free",
       () => opensAndCommitsUnderContention(makeStore, holdWriteLock),
+      30_000,
+    );
+    test(
+      "a store opens whole while other processes open, write and close it, and after a writer that was killed",
+      () => opensAsOthersOpenAndClose(makeStore),
       30_000,
     );
   });

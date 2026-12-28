@@ -31,7 +31,6 @@ import {
   ArrowRightIcon,
   ArrowsOutLineVerticalIcon,
   ArrowSquareOutIcon,
-  ArrowUUpLeftIcon,
   CheckSquareIcon,
   EyeIcon,
   EyeSlashIcon,
@@ -61,7 +60,6 @@ import {
   hostViewIds,
   isContextualRef,
   isQueryNode,
-  isTrashOn,
   isViewNode,
   lockGestureRefusal,
   present,
@@ -73,6 +71,7 @@ import {
 } from "@kb/model";
 import {
   refNameIn,
+  arrangesRow,
   browserHost,
   type Command,
   type CommandContext,
@@ -80,6 +79,7 @@ import {
   copyText,
   currentContributions,
   deleteNodes,
+  deleteOf,
   frameViewOf,
   type FrameView,
   isPinned,
@@ -99,11 +99,13 @@ import {
   type ProvidedView,
   resolveVisibleProps,
   restoreNodes,
+  restoreOf,
   schemaOf,
   trashedOf,
   ViewPoint,
   uiKernelReader,
   hasText,
+  outdentsRow,
   type ThemePref,
   toast,
   WORKSPACE_ROOT_ID,
@@ -421,12 +423,12 @@ function graphLookup() {
 function allowsForTargets(
   ctx: CommandContext,
   ids: readonly string[],
-  kind: "delete" | "move" | "addTag" | "addField",
+  kind: "move" | "addTag" | "addField",
 ): boolean {
   if (ids.length === 0) return false;
   const nodeOf = graphLookup();
   return ids.every((id) => {
-    if (kind === "delete" || kind === "move") {
+    if (kind === "move") {
       return (
         lockGestureRefusal({ kind, id, parentId: ctx.outline.nodes.get(id)?.parentId }, nodeOf) ===
         null
@@ -440,14 +442,12 @@ function allowsForTargets(
 const targetRoots = (ctx: CommandContext): readonly string[] =>
   selectionRoots(ctx.target.nodeIds, (id) => ctx.outline.nodes.get(id)?.parentId);
 
-/** What Delete does with the rows it is about, as it is named (DESIGN-UI.md → Trash). */
-function deleteLabel(ctx: CommandContext): string {
-  const schema = browserHost().schema();
-  if (targetRoots(ctx).every((id) => schema.trashRootOf(id) !== undefined))
-    return "Delete for good";
-  if (isTrashOn(schema)) return "Move to Trash";
-  return ctx.target.nodeIds.length > 1 ? "Delete nodes" : "Delete node";
-}
+/** What `of` says of doing to those rows, or null where it cannot be done. */
+const removalOf = (of: typeof deleteOf | typeof restoreOf, ctx: CommandContext) =>
+  of(targetRoots(ctx), browserHost().schema());
+
+/** Whether `id` is in Trash, by itself or with what it is under. */
+const inTrash = (id: string): boolean => browserHost().schema().trashRootOf(id) !== undefined;
 
 /** Whether at least one target node carries a tag that can be removed without hitting a lock. */
 function canRemoveAnyTag(ctx: CommandContext): boolean {
@@ -636,14 +636,18 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     id: "indent",
     menu: nodeMenu("arrange", 10),
     chrome: () => ({ label: "Indent", icon: <ArrowRightIcon size={14} /> }),
-    when: (ctx) => allowsForTargets(ctx, ctx.target.nodeIds, "move"),
+    when: (ctx) =>
+      ctx.target.nodeIds.every((id) => arrangesRow(ctx.outline.nodes, id)) &&
+      allowsForTargets(ctx, ctx.target.nodeIds, "move"),
     run: (ctx) => nodeAction(ctx, (nodeId, writes) => writes.indentNodes([nodeId])),
   },
   {
     id: "outdent",
     menu: nodeMenu("arrange", 20),
     chrome: () => ({ label: "Outdent", icon: <ArrowBendUpLeftIcon size={14} /> }),
-    when: (ctx) => allowsForTargets(ctx, ctx.target.nodeIds, "move"),
+    when: (ctx) =>
+      ctx.target.nodeIds.every((id) => outdentsRow(ctx.outline.nodes, id)) &&
+      allowsForTargets(ctx, ctx.target.nodeIds, "move"),
     run: (ctx) => nodeAction(ctx, (nodeId, writes) => writes.outdentNodes([nodeId])),
   },
   {
@@ -681,6 +685,8 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
         ),
       };
     },
+    // The sidebar leaves out the pin of a node in Trash, so there it would do nothing one sees.
+    when: (ctx) => !ctx.target.nodeIds.some(inTrash),
     // Over several rows it pins the ones not pinned, or unpins them all
     // when every one is: the label says which.
     run: async (ctx) => {
@@ -734,14 +740,11 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     id: "restore",
     menu: nodeMenu("remove", 5),
     many: true,
-    chrome: () => ({ label: "Restore", icon: <ArrowUUpLeftIcon size={14} /> }),
-    when: (ctx) => {
-      const schema = browserHost().schema();
-      const roots = targetRoots(ctx);
-      return (
-        roots.every((id) => schema.trashRootOf(id) === id) && allowsForTargets(ctx, roots, "move")
-      );
-    },
+    chrome: (ctx) => ({
+      label: removalOf(restoreOf, ctx)?.label ?? "",
+      icon: <ArrowBendUpLeftIcon size={14} />,
+    }),
+    when: (ctx) => removalOf(restoreOf, ctx) !== null,
     run: async (ctx) => {
       const restored = restoreNodes(ctx.writes, targetRoots(ctx));
       ctx.palette.close();
@@ -752,8 +755,11 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     id: "delete",
     menu: nodeMenu("remove", 10),
     many: true,
-    chrome: (ctx) => ({ label: deleteLabel(ctx), icon: <TrashIcon size={14} /> }),
-    when: (ctx) => allowsForTargets(ctx, targetRoots(ctx), "delete"),
+    chrome: (ctx) => ({
+      label: removalOf(deleteOf, ctx)?.label ?? "",
+      icon: <TrashIcon size={14} />,
+    }),
+    when: (ctx) => removalOf(deleteOf, ctx) !== null,
     run: async (ctx) => {
       const deleted = deleteNodes(ctx.writes, targetRoots(ctx));
       ctx.palette.close();
@@ -1057,6 +1063,7 @@ export function listNodeCommands(
         label: chrome.label,
         icon: chrome.icon,
         takesQuery: command.takesQuery === true,
+        removes: command.menu.group === "remove",
         run: (writes?: PageWrites) =>
           runCommand(command.id, writes === undefined ? ctx : { ...ctx, writes }),
       };

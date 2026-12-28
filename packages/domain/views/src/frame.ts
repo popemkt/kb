@@ -416,7 +416,7 @@ export function frameSettingWrite<K extends keyof ViewConfig>(
 }
 
 /** The props a frame view's params are stored as: each setting they hold, written by its slot. */
-export function encodeFrameConfig(params: FrameViewParams): Record<string, PropValue[]> {
+export function encodeFrameConfig(params: Partial<FrameViewParams>): Record<string, PropValue[]> {
   return encodeNodeConfig(VIEW_SLOTS, params);
 }
 

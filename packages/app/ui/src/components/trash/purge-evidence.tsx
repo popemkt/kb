@@ -1,8 +1,8 @@
 import { textOr } from "@kb/ui-sdk";
 import type { TrashShown } from "@/actions/trash";
 
-/** How many of a list are drawn before the rest are counted. */
-const DRAWN = 50;
+/** How many of a list are drawn before the rest are counted: few, so no list puts the next out of sight. */
+const DRAWN = 5;
 
 /** A named list of nodes, by their names, and of each what `detail` says beside it or `why` under it. */
 function Names({
@@ -54,7 +54,12 @@ function Names({
 
 const nodesOf = (count: number): string => `${count} nodes`;
 
-/** What a person is shown before what is in Trash is deleted for good (DESIGN-UI.md → Trash). */
+/**
+ * What a person is shown before what is in Trash is deleted for good
+ * (DESIGN-UI.md → Trash). One is known by its name and several by how many
+ * nodes they are, so that is first; then who would miss them, and only then
+ * the names of several.
+ */
 export function PurgeEvidence({
   shown: { items, referrers },
   stays,
@@ -64,17 +69,26 @@ export function PurgeEvidence({
   readonly stays: TrashShown["items"];
   readonly changed: readonly { readonly id: string; readonly text: string }[];
 }) {
+  const going = items.map(({ id, text, nodes }) => ({
+    id,
+    text,
+    ...(nodes === 1 ? {} : { detail: nodesOf(nodes) }),
+  }));
   return (
     <>
-      <Names label="Changed since" part="changed" nodes={changed} />
-      <Names
-        part="items"
-        nodes={items.map(({ id, text, nodes }) => ({
-          id,
-          text,
-          ...(nodes === 1 ? {} : { detail: nodesOf(nodes) }),
-        }))}
-      />
+      {changed.length > 0 && (
+        // It is there because of an answer, so it is said as one.
+        <div role="alert">
+          <Names label="Changed since" part="changed" nodes={changed} />
+        </div>
+      )}
+      {items.length > 1 ? (
+        <p data-purge="count" className="text-ui text-foreground tabular-nums">
+          {nodesOf(items.reduce((count, { nodes }) => count + nodes, 0))}
+        </p>
+      ) : (
+        <Names part="items" nodes={going} />
+      )}
       {referrers !== undefined && (
         <Names
           label="Still referred to by"
@@ -83,6 +97,7 @@ export function PurgeEvidence({
           count={referrers.count}
         />
       )}
+      {items.length > 1 && <Names label="Goes for good" part="items" nodes={going} />}
       <Names
         label="Stays in Trash"
         part="stays"

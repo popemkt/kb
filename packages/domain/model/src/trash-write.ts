@@ -4,7 +4,6 @@
  * back to. What being in Trash means is `trash.ts`'s.
  */
 import { Effect } from "effect";
-import { walkUp } from "./forest.ts";
 import { sameIds } from "./kept-order.ts";
 import { formatDay } from "./local-date.ts";
 import { currentLocalDate, SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
@@ -14,6 +13,7 @@ import { positionOf } from "./order.ts";
 import { present } from "./present.ts";
 import type { StoredGraph } from "./store-state.ts";
 import {
+  comesOutWith,
   placeSaidBy,
   provenanceProps,
   splitProvenance,
@@ -179,30 +179,21 @@ export interface WayOut {
 
 /**
  * The way out of Trash of `id`, for a place kb chose: the root it is there by,
- * and before it the root that one's old place is there by, until none is left,
- * so the outermost comes first. Each goes back where it was; one with no place
- * to go back to goes to the top level. None for a node that is not in Trash.
+ * after every root in its way ({@link comesOutWith}). Each goes back where it
+ * was; one with no place to go back to goes to the top level. None for a node
+ * that is not in Trash.
  */
 export function wayOutOfTrash(nodes: Placed, id: NodeId): readonly WayOut[] {
-  const from = (root: NodeId) => trashProvenanceOf(nodes.get(root))?.from;
-  /** The root that what `root` was under is in Trash by. Two roots can each have been moved into the other. */
-  const outer = (root: NodeId): NodeId | undefined => {
-    const parent = from(root) ?? undefined;
-    return parent === undefined ? undefined : trashRootOf(nodes, parent);
-  };
+  const rootOf = (of: NodeId) => trashRootOf(nodes, of);
   const out = new Set<NodeId>();
-  return Array.from(walkUp(trashRootOf(nodes, id), outer))
-    .toReversed()
-    .map((root) => {
-      const parent = from(root);
-      const above = outer(root);
-      const goesBack =
-        parent === null ||
-        (parent !== undefined &&
-          (isElsewhere(nodes, parent) || (above !== undefined && out.has(above))));
-      out.add(root);
-      return goesBack ? { id: root } : { id: root, to: null };
-    });
+  return comesOutWith(rootOf(id), (of) => nodes.get(of), rootOf).map((root) => {
+    const from = trashProvenanceOf(nodes.get(root))?.from;
+    const goesBack =
+      from === null ||
+      (from !== undefined && (isElsewhere(nodes, from) || out.has(rootOf(from) ?? "")));
+    out.add(root);
+    return goesBack ? { id: root } : { id: root, to: null };
+  });
 }
 
 /**

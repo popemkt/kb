@@ -148,6 +148,7 @@ describe("FieldPicker", () => {
       holder,
       values,
       many,
+      readOnly: false,
       add: (v) => calls.push(`add ${show(v)}`),
       remove: (v) => calls.push(`remove ${show(v)}`),
       create: async (creation: RefCreation, name: string) => {

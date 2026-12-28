@@ -3,7 +3,6 @@ import {
   checkEdits,
   checkOf,
   closesCycle,
-  familyDefaultViewOf,
   familyViewIdOf,
   fieldTypeValue,
   hostViewIds,
@@ -20,12 +19,14 @@ import {
   wayOutOfTrash,
   type Writable,
   SYSTEM_IDS,
+  pinnedRefIdsFor,
+  pinsOf,
+  trashedIn,
 } from "@kb/model";
 import {
   childInstanceKey,
   forestRootIds,
   parentInstanceKey,
-  pinnedRefIdsFor,
   type HeldBySplit,
   type HeldFromStart,
   type MatchingAdd,
@@ -591,17 +592,16 @@ export function planTogglePins(
   newId: () => string,
 ): PlannedMutation {
   const byId = wireById(nodes);
-  const pinsOf = (id: string) => pinnedRefIdsFor(byId, id);
-  const unpinned = targetIds.filter((id) => pinsOf(id).length === 0);
+  const trashed = trashedIn(byId);
+  const shownPins = (id: string) => pinnedRefIdsFor(byId, id, trashed);
+  const unpinned = targetIds.filter((id) => shownPins(id).length === 0);
   if (unpinned.length === 0) {
-    return plan(...targetIds.flatMap(pinsOf).flatMap((pin) => planDelete(pin).actions));
+    return plan(...targetIds.flatMap(shownPins).flatMap((pin) => planDelete(pin).actions));
   }
-  const listed = byId.get(SYSTEM_IDS.pinnedRoot)?.children ?? [];
-  const held = new Set(listed.map((pin) => contextualTargetOf(byId.get(pin))));
   return {
     first: placeBack(nodes, SYSTEM_IDS.pinnedRoot),
     actions: unpinned
-      .filter((id) => !held.has(id))
+      .filter((id) => pinsOf(byId, new Set([id])).length === 0)
       .flatMap(
         (id) =>
           addNode(newId(), "", {
@@ -897,13 +897,15 @@ export function planMakeDefaultView(
  * `node.update`. A view of another kind named first (a snippet, a
  * neighbourhood) is never rewritten. A frame that names no frame view node
  * gets one, filed in the Views list under `newViewId`, carrying
- * the edit — named first in `sys.f.views`, so it is the frame's default.
- * Null when the graph holds no frame view to assign.
+ * the edit — named first in `sys.f.views`, so it is the frame's default. It
+ * names the view the edit does, else the one the frame is shown in now
+ * (`shownIn`, that view's option; null: in none, and nothing is made).
  */
 export function planEditFrameView(
   nodes: WireNode[],
   frameId: string,
   edit: FrameViewEdit,
+  shownIn: string | null,
   newViewId: string,
 ): PlannedMutation | null {
   const frame = requireNode(nodes, frameId);
@@ -913,8 +915,7 @@ export function planEditFrameView(
   const props: WireNode["props"] = Object.fromEntries(
     edit.map(({ field, values }) => [field, values]),
   );
-  const option =
-    viewOptionOf({ props }) ?? familyDefaultViewOf(FRAME_VIEW_FAMILY, (id) => byId.get(id));
+  const option = viewOptionOf({ props }) ?? shownIn;
   if (option === null) return null;
   props[SYSTEM_IDS.viewField] = [refTo(option)];
   const made = planAddViewNode(nodes, newViewId, "", props);

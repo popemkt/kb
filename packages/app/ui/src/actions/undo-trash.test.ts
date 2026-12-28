@@ -6,9 +6,11 @@
  * What the page made and takes back is not kept there (DESIGN.md → Removal).
  */
 import fc from "fast-check";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   extensionNodeId,
+  isSysPrefixed,
+  isUnder,
   present,
   SYSTEM_IDS,
   TRASH_FIELDS,
@@ -16,11 +18,12 @@ import {
   trashRootOf,
   type KbNode,
 } from "@kb/model";
-import { setToastSink } from "@kb/ui-sdk";
+import { restoreNodes, setToastSink, syncUiPlugins } from "@kb/ui-sdk";
 import { dropEmptyRow, mutations } from "@/actions/mutations";
 import { invokeLocal } from "@/session/runtime";
 import { useGraphStore } from "@/stores/graph.store";
 import { resetOutlineStore } from "@/test-support/outline-store";
+import { syncPagePlugins } from "@/test-support/page-plugins";
 import { trashNodes } from "@/test-support/trash-nodes";
 
 const AT = "2026-01-01T00:00:00.000Z";
@@ -57,7 +60,9 @@ const graph = () => ({
     .getState()
     .wireNodes.map(({ order: _order, updatedAt: _updatedAt, ...node }) => node)
     .toSorted((a, b) => (a.id < b.id ? -1 : 1)),
-  top: ROWS.flatMap((id) => (parentOf(id) === undefined ? (nodeOf(id) ?? []) : []))
+  top: useGraphStore
+    .getState()
+    .wireNodes.filter(({ id }) => !isSysPrefixed(id) && parentOf(id) === undefined)
     .toSorted((a, b) => ((a.order ?? "") < (b.order ?? "") ? -1 : 1))
     .map((node) => node.id),
 });
@@ -73,6 +78,10 @@ const besidesPlaces = () => {
     })),
   };
 };
+
+// Core's page half says where a node with no place of its own goes.
+beforeAll(() => syncPagePlugins([]));
+afterAll(() => syncUiPlugins([]));
 
 const told: string[] = [];
 beforeEach(() => {
@@ -313,4 +322,127 @@ it("takes back and makes again any run of gestures over Trash", async () => {
     { numRuns: 50 },
   );
   expect(trashed).toBeGreaterThan(30);
+}, 60_000);
+
+/**
+ * A forest of up to nine rows, written in any order: each under a row before
+ * it in the outline, or at the top, with the rows a person deletes, one after
+ * another, and the order a view lists them in there.
+ */
+const forest = fc.integer({ min: 2, max: 9 }).chain((size) =>
+  fc.record({
+    above: fc.array(fc.nat(), { minLength: size, maxLength: size }),
+    written: fc.shuffledSubarray(
+      Array.from({ length: size }, (_, i) => i),
+      { minLength: size },
+    ),
+    deleted: fc.shuffledSubarray(
+      Array.from({ length: size }, (_, i) => i),
+      { minLength: 2 },
+    ),
+    listed: fc.array(fc.nat(), { minLength: size, maxLength: size }),
+  }),
+);
+
+/** `forest`'s rows in the order they are written: row `i` is under row `above[i] % (i + 1) - 1`, or at the top. */
+function grown({ above, written }: { above: readonly number[]; written: readonly number[] }) {
+  const parents = above.map((n, i) => (n % (i + 1)) - 1);
+  return written.map((i) =>
+    row(
+      `r${i}`,
+      `x${i}`,
+      ...parents.flatMap((parent, child) => (parent === i ? [`r${child}`] : [])),
+    ),
+  );
+}
+
+/** The page over a store that keeps what is deleted and holds `forest`'s rows. */
+function openForest(rows_: Parameters<typeof grown>[0]) {
+  resetOutlineStore();
+  const nodes = [...trashNodes(true), ...grown(rows_)];
+  useGraphStore.getState().hydrateFromWire(nodes, 1, "fixtures");
+}
+
+it("restores several in whatever order a view lists them, and takes that back", async () => {
+  let nested = 0;
+  await fc.assert(
+    fc.asyncProperty(forest, async (rows_) => {
+      openForest(rows_);
+      const live = graph();
+      for (const i of rows_.deleted)
+        if (rootOf(`r${i}`) === undefined) await mutations.deleteNode(`r${i}`);
+      const before = graph();
+      const roots = present(nodeOf(trash), "Trash").children;
+      const from = roots.map((id) => trashProvenanceOf(nodeOf(id))?.from ?? "");
+      nested += from.filter((id) => roots.includes(id)).length;
+      const listed = roots.toSorted(
+        (a, b) => (rows_.listed[Number(a.slice(1))] ?? 0) - (rows_.listed[Number(b.slice(1))] ?? 0),
+      );
+      expect(await restoreNodes(mutations, listed)).toBe(true);
+      expect(graph()).toEqual(live);
+      expect(await mutations.undo()).toBe(true);
+      expect(graph()).toEqual(before);
+      expect(await mutations.redo()).toBe(true);
+      expect(graph()).toEqual(live);
+    }),
+    { numRuns: 60 },
+  );
+  expect(nested).toBeGreaterThan(5);
+}, 60_000);
+
+it("restores all that is in Trash in one step, also what has no place left there", async () => {
+  let lost = 0;
+  await fc.assert(
+    fc.asyncProperty(forest, fc.nat(), async (rows_, which) => {
+      openForest(rows_);
+      for (const i of rows_.deleted)
+        if (rootOf(`r${i}`) === undefined) await mutations.deleteNode(`r${i}`);
+      const roots = present(nodeOf(trash), "Trash").children;
+      const from = new Set(roots.map((id) => trashProvenanceOf(nodeOf(id))?.from ?? ""));
+      // One place, of those with nothing under them now, is gone for good since.
+      const places = rows_.above
+        .map((_, i) => `r${i}`)
+        .filter(
+          (id) => from.has(id) && rootOf(id) === undefined && nodeOf(id)?.children.length === 0,
+        );
+      const gone = places[which % Math.max(1, places.length)];
+      if (gone !== undefined) {
+        lost += 1;
+        const nodes = useGraphStore.getState().wireNodes.filter(({ id }) => id !== gone);
+        useGraphStore.getState().hydrateFromWire(
+          nodes.map((node) => ({ ...node, children: node.children.filter((id) => id !== gone) })),
+          1,
+          "fixtures",
+        );
+      }
+      const before = besidesPlaces();
+      expect(await restoreNodes(mutations, roots)).toBe(true);
+      expect(present(nodeOf(trash), "Trash").children).toEqual([]);
+      expect(await mutations.undo()).toBe(true);
+      // What had no place says now that it was where the restore put it.
+      expect(besidesPlaces()).toEqual(before);
+    }),
+    { numRuns: 60 },
+  );
+  expect(lost).toBeGreaterThan(5);
+}, 60_000);
+
+it("takes back one move of several rows, whatever order they are written in", async () => {
+  await fc.assert(
+    fc.asyncProperty(forest, async (rows_) => {
+      openForest(rows_);
+      const live = graph();
+      const ids = rows_.deleted.map((i) => `r${i}`);
+      const outermost = ids.filter(
+        (id) => !ids.some((other) => other !== id && isUnder({ parentOf }, id, other)),
+      );
+      await toTrash(...outermost);
+      const after = besidesPlaces();
+      expect(await mutations.undo()).toBe(true);
+      expect(graph()).toEqual(live);
+      expect(await mutations.redo()).toBe(true);
+      expect(besidesPlaces()).toEqual(after);
+    }),
+    { numRuns: 60 },
+  );
 }, 60_000);

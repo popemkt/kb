@@ -59,14 +59,14 @@ async function captureTarget(): Promise<string | null> {
 
 /**
  * The place a person's capture goes, as {@link captureTarget} answers it, or
- * null when nothing answered, which the person is told here: the node they
- * asked for is not made.
+ * null when nothing answered, which the person is told here: what they asked
+ * for is not written.
  */
 export async function capturePlace(): Promise<{ readonly parent: string | null } | null> {
   try {
     return { parent: await captureTarget() };
   } catch {
-    toast("Nothing answered where a new node goes, so it was not made");
+    toast("Nothing answered where a new node goes, so nothing was written");
     return null;
   }
 }

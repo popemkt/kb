@@ -9,16 +9,15 @@ import {
   browserHost,
   Button,
   deleteNodes,
+  deleteOf,
   followToPage,
   nameIn,
   restoreNodes,
+  restoreOf,
   textOr,
   useGraphRead,
   useOpenNode,
 } from "@kb/ui-sdk";
-
-/** As tall as the bar to a finger. */
-const TALL = "pointer-coarse:h-8";
 
 /** Every node that is in Trash by itself, as the page holds it when it is asked. */
 const everyRoot = () => browserHost().schema().get(SYSTEM_IDS.trash)?.children ?? [];
@@ -27,7 +26,7 @@ function EmptyTrash() {
   return (
     <Button
       variant="ghost"
-      className={`ml-auto ${TALL}`}
+      className="ml-auto"
       onClick={() => void deleteNodes(browserHost().writes, everyRoot())}
     >
       Empty Trash
@@ -40,6 +39,9 @@ function InTrash({ id, root }: { readonly id: string; readonly root: string }) {
   const { schema } = useGraphRead();
   const open = useOpenNode();
   const name = textOr(nameIn(schema, root), "(empty)");
+  const restores = restoreOf([root], schema);
+  // It names one node, so it offers to delete that one and no other.
+  const deletes = id === root ? deleteOf([root], schema) : null;
   return (
     <>
       <TrashIcon size={13} weight="bold" className="shrink-0 text-muted-foreground" aria-hidden />
@@ -56,26 +58,26 @@ function InTrash({ id, root }: { readonly id: string; readonly root: string }) {
           </button>
         </span>
       )}
-      <span className="ml-auto flex shrink-0 items-center gap-1">
-        <Button
-          variant="ghost"
-          className={TALL}
-          title={`Restore ${name}`}
-          onClick={() => {
-            // The page stays, and the button it was pressed on goes with the bar.
-            followToPage();
-            void restoreNodes(browserHost().writes, [root]);
-          }}
-        >
-          Restore
-        </Button>
-        {id === root && (
+      <span className="ml-auto flex min-w-0 items-center gap-1">
+        {restores !== null && (
           <Button
             variant="ghost"
-            className={TALL}
-            onClick={() => void deleteNodes(browserHost().writes, [root])}
+            className="min-w-0 truncate"
+            title={`${restores.label} ${name}`}
+            onClick={() => {
+              // The page stays, and the button it was pressed on goes with the bar.
+              followToPage();
+              void restoreNodes(browserHost().writes, [root]);
+            }}
           >
-            Delete for good
+            {restores.label}
+            {/* A finger sees no tooltip, and it is not the page's node that comes out. */}
+            {id !== root && <span className="hidden pointer-coarse:inline"> {name}</span>}
+          </Button>
+        )}
+        {deletes !== null && (
+          <Button variant="ghost" onClick={() => void deleteNodes(browserHost().writes, [root])}>
+            {deletes.label}
           </Button>
         )}
       </span>

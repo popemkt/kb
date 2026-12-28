@@ -10,6 +10,7 @@ import {
   EDGE_FADE_CLASS,
   type FieldContext,
   type FieldEditorProps,
+  type FieldValuesOf,
   fieldValuesOf,
   frameRows,
   type FrameSubject,
@@ -110,6 +111,15 @@ export function TableView({
 
   const displayedChildren = rows.rendered;
   const hasMore = rows.hasMore;
+  const valuesOf = useMemo(
+    () =>
+      fieldValuesOf(
+        displayedChildren.map((row) => shownNode(row, schema)),
+        columns,
+        graph,
+      ),
+    [displayedChildren, columns, schema, graph],
+  );
 
   const [localColwidth, setLocalColwidth] = useState<Record<string, number>>({});
   const [resizing, setResizing] = useState<string | null>(null);
@@ -218,7 +228,7 @@ export function TableView({
                 childKey={childKey}
                 columns={columns}
                 context={context}
-                graph={graph}
+                valuesOf={valuesOf}
                 RowText={RowText}
                 bulletPress={bulletPress}
                 Field={Field}
@@ -319,7 +329,7 @@ const TableRow = memo(function TableRow({
   childKey,
   columns,
   context,
-  graph,
+  valuesOf,
   RowText,
   bulletPress,
   Field,
@@ -328,8 +338,7 @@ const TableRow = memo(function TableRow({
   childKey: string;
   columns: TableColumnSpec[];
   context: FieldContext;
-  /** What a column read off the graph is read from (`fieldValuesOf`). */
-  graph: GraphRead;
+  valuesOf: FieldValuesOf;
   RowText: FrameSubject["RowText"];
   bulletPress: FrameSubject["bulletPress"];
   Field: ComponentType<FieldEditorProps>;
@@ -399,7 +408,7 @@ const TableRow = memo(function TableRow({
             nodeId={shown.id}
             fieldId={col.fieldId}
             label={col.label}
-            values={fieldValuesOf(shown, col.fieldId, graph)}
+            values={valuesOf(shown, col.fieldId)}
             context={context}
           />
         </td>
@@ -466,9 +475,11 @@ function CalcCell({
   // A stored calculation the column no longer offers shows nothing, and stays.
   if (!items.some(({ id }) => id === calc))
     return <td className={cell} data-calc-cell={column.fieldId} />;
+  const counted = rows.map((row) => shownNode(row, schema));
+  const valuesOf = fieldValuesOf(counted, [column], graph);
   const result = calculate(
     calc,
-    rows.map((row) => fieldValuesOf(shownNode(row, schema), column.fieldId, graph)[0]),
+    counted.map((node) => valuesOf(node, column.fieldId)[0]),
   );
   const shown = result === null ? "–" : shownResult(result);
   return (

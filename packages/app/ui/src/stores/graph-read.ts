@@ -7,35 +7,37 @@
  * same source.
  */
 import type { WireNode } from "@kb/contracts";
-import { subtreesOf } from "@kb/model";
+import { goingWith } from "@kb/model";
 import { type GraphSource, referrersInto, schemaOf } from "@kb/ui-sdk";
 import { subscribeAnswers, useGraphStore } from "@/stores/graph.store";
 import { pageRows, subscribePage } from "@/stores/page";
 
-/** Who refers to each of the nodes looked for so far, in the state of the graph whose nodes `of` are. */
+/** Who refers into each node asked about so far, in the state of the graph whose nodes `of` are. */
 let looked: {
   readonly of: readonly WireNode[];
-  readonly referrers: ReadonlyMap<string, readonly string[]>;
+  readonly into: Map<string, readonly string[]>;
 } | null = null;
 
 /**
- * The nodes outside `id` that refer to it or to one under it. An index reads
- * its whole graph to say who refers to a node, for any number of them at once
- * (`NodeIndex.referrersOf`), and the rows of a view ask one by one, again at
- * each move of the graph. So the first to ask has it looked for of the whole
- * list it is in, and one of another list, of every node.
+ * The nodes that refer to each of `ids` or to one under it, and would miss
+ * it: those under it go with it, and so do its pins (`goingWith`). An index
+ * walks its whole graph to answer (`NodeIndex.referrersOf`), for one node or
+ * for many, and a view asks again whenever the page tells of a change of any
+ * kind. So those asked about together are looked for in one walk, only they
+ * are, and an answer stands for as long as the graph's state does.
  */
-function whoRefersInto(id: string): readonly string[] {
+function whoRefersInto(ids: readonly string[]): ReadonlyMap<string, readonly string[]> {
   const { index, wireNodes } = useGraphStore.getState();
-  if (index === null) return [];
+  if (index === null) return new Map();
   const { stored } = index;
-  const isLooked = looked?.of === wireNodes;
-  if (!isLooked || looked?.referrers.has(id) !== true) {
-    const list = stored.get(stored.parentOf(id) ?? "")?.children ?? [id];
-    const asked = isLooked ? [id, ...wireNodes.map((node) => node.id)] : subtreesOf(stored, list);
-    looked = { of: wireNodes, referrers: index.referrersOf(asked) };
+  looked = looked?.of === wireNodes ? looked : { of: wireNodes, into: new Map() };
+  const { into } = looked;
+  const asked = ids.filter((id) => !into.has(id));
+  if (asked.length > 0) {
+    const referrers = index.referrersOf(goingWith(stored, asked));
+    for (const id of asked) into.set(id, referrersInto(referrers, goingWith(stored, [id])));
   }
-  return referrersInto(looked.referrers, subtreesOf(stored, [id]));
+  return into;
 }
 
 export const pageGraph: GraphSource = {

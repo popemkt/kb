@@ -96,6 +96,9 @@ async function centre(locator: Locator): Promise<{ x: number; y: number }> {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+const heightOf = async (locator: Locator): Promise<number> =>
+  present(await locator.boundingBox(), "a box on screen").height;
+
 /** Press the bullet of `id` and carry it to `to`, still pressed. */
 async function carry(page: Page, id: string, to: { x: number; y: number }): Promise<void> {
   const from = await centre(bullet(page, id));
@@ -172,6 +175,143 @@ it("what is in Trash is deleted for good only once a person has read what refers
   await expect(toast(page).filter({ hasText: "Could not undo" })).toContainText("is gone");
   await page.goBack();
   await expect(reference(page)).toHaveAttribute("title", "Deleted");
+});
+
+it("the question approves nothing before it is read, and keeps the keyboard when it is asked again", async ({
+  page,
+  store,
+}) => {
+  await store.invoke("node.delete", { id: BEFORE });
+  await store.invoke("node.delete", { id: BOOK });
+  await page.goto(`/node/${trash}`);
+  const read = Promise.withResolvers<void>();
+  await page.route("**/api/action", async (route) => {
+    if (route.request().postData()?.includes('"trash.list"') === true) await read.promise;
+    await route.fallback();
+  });
+  await page.getByRole("button", { name: "Empty Trash" }).click();
+
+  const asked = page.getByRole("dialog", { name: "Delete for good" });
+  const cancel = asked.getByRole("button", { name: "Cancel" });
+  const approve = asked.getByRole("button", { name: "Delete for good" });
+  await expect(cancel).toBeFocused();
+  await expect(asked).toHaveCSS("opacity", "1");
+  await expect(approve).toHaveCount(0);
+  const at = await cancel.boundingBox();
+  read.resolve();
+  await expect(approve).toBeVisible();
+  expect((await cancel.boundingBox())?.x).toBe(at?.x);
+  await expect(asked.locator('[data-purge="count"]')).toHaveText("3 nodes");
+
+  await store.invoke("node.update", { id: BOOK, text: "A book on ink" });
+  await approve.click();
+  await expect(asked.getByRole("alert")).toContainText("A book on ink");
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(approve).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(asked).toHaveCount(0);
+  await expect(toast(page)).toContainText("Deleted 3 nodes for good");
+  expect(await store.childrenOf(trash)).toEqual([]);
+});
+
+it("a value kb keeps of a row in Trash is read and followed, and nothing edits it", async ({
+  page,
+  store,
+}) => {
+  await store.invoke("node.delete", { id: BOOK });
+  const kept = () =>
+    store.invoke<{ node: { props?: Record<string, unknown> } }>("node.get", { id: BOOK });
+  const before = (await kept()).node.props;
+  const quiet = async () => {
+    await expect(page.locator('[data-editing="true"]')).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  };
+
+  await page.goto(`/node/${trash}`);
+  const cells = page
+    .getByRole("row")
+    .filter({ has: row(page, BOOK) })
+    .locator("[data-field-values]");
+  await expect(cells).toHaveCount(3);
+  // A date points nowhere here: a press on it edits any other one.
+  await cells.nth(1).locator("[data-value-slot]").click();
+  await quiet();
+  for (const cell of await cells.all()) {
+    await cell.locator("[data-value-slot]").focus();
+    for (const key of ["Enter", "7", "Backspace"]) await page.keyboard.press(key);
+    await quiet();
+  }
+  await expect(row(page, BOOK)).toBeVisible();
+  // A press on a reference follows it.
+  await cells.getByText("Fixture root").click();
+  await expect(page).toHaveURL(new RegExp(`/node/${ROOT}$`));
+
+  // On its own page the same, until Edit is pressed. The bar over it says it is in Trash,
+  // so what kb keeps of that is behind the page's one "…".
+  await page.goto(`/node/${BOOK}`);
+  const since = page.locator(`[data-field-values="${SYSTEM_IDS.trashAtField}"]`);
+  const more = page.locator("[data-tucked-fields]");
+  await expect(more).toBeVisible();
+  await expect(since).toHaveCount(0);
+  await expect(page.locator("#kb-main").getByText(/was (under|at)/)).toHaveCount(0);
+  await more.click();
+  await page.getByRole("button", { name: "in Trash since" }).click();
+  await since.locator("[data-value-slot]").click();
+  await quiet();
+  await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+  await since.locator("[data-value-slot]").click();
+  await expect(page.locator('[data-editing="true"]')).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  expect((await kept()).node.props).toEqual(before);
+});
+
+it("Tab goes on from a row in Trash to what can be done with it, and no key moves it", async ({
+  page,
+  store,
+}) => {
+  await store.invoke("node.delete", { id: BEFORE });
+  await store.invoke("node.delete", { id: BOOK });
+  await page.goto(`/node/${trash}`);
+  const actions = page.getByRole("row").filter({ has: row(page, BOOK) });
+  const held = await store.childrenOf(trash);
+  const under = await store.childrenOf(BOOK);
+
+  await select(page, BOOK);
+  await page.keyboard.press("Tab");
+  await expect(actions.getByRole("button", { name: "Restore" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(actions.getByRole("button", { name: "Delete for good" })).toBeFocused();
+
+  await row(page, BOOK).locator(".node-content").click();
+  await expect(row(page, BOOK).locator('[contenteditable="true"]')).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(actions.getByRole("button", { name: "Restore" })).toBeFocused();
+  expect(await store.childrenOf(trash)).toEqual(held);
+  expect(await store.childrenOf(BOOK)).toEqual(under);
+});
+
+it("the search goes to Trash by its name, and leaves the page it is opened over where it is", async ({
+  page,
+  store,
+}) => {
+  await page.goto(`/node/${BOOK}`);
+  await expect(row(page, "render.trash.page")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("trash");
+  const found = page.getByRole("dialog").getByRole("option");
+  await expect(found.first()).toContainText("Go to Trash");
+  await expect(found.filter({ hasText: "Table" })).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/node/${trash}$`));
+  expect(await store.childrenOf(trash)).toEqual([]);
+
+  // Where the page has been lists the book, and not Trash, which has a row of its own.
+  await expect(place(page)).toBeVisible();
+  const sidebar = page.locator("aside");
+  await expect(sidebar.getByRole("button", { name: "A book on type" })).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: "Trash", exact: true })).toHaveCount(1);
 });
 
 it("a row dragged onto Trash goes there, and one dragged out of it lands where it is dropped", async ({
@@ -261,8 +401,43 @@ it("the mark of what is in Trash keeps to the line of the name's last word", asy
   expect(Math.min(...lines)).toBeGreaterThanOrEqual(word);
 });
 
+it("the mark of what is in Trash is drawn in the device's own colours too", async ({
+  page,
+  store,
+}) => {
+  await store.invoke("node.delete", { id: BOOK });
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.goto(`/node/${ROOT}`);
+  const paint = await reference(page).evaluate((name) => ({
+    mark: getComputedStyle(name, "::after").backgroundColor,
+    ground: getComputedStyle(document.body).backgroundColor,
+    ink: getComputedStyle(name).color,
+  }));
+  expect(paint.mark).toBe(paint.ink);
+  expect(paint.mark).not.toBe(paint.ground);
+});
+
 it.describe("with a finger", () => {
   it.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  it("Restore names the node it takes out, and every answer is tall enough to press", async ({
+    page,
+    store,
+  }) => {
+    await store.invoke("node.delete", { id: BOOK });
+    await page.goto(`/node/${BOOK}`);
+    await page.getByRole("button", { name: "Delete for good" }).tap();
+    const question = page.getByRole("dialog");
+    for (const name of ["Cancel", "Delete for good"])
+      expect(await heightOf(question.getByRole("button", { name }))).toBeGreaterThanOrEqual(32);
+    await question.getByRole("button", { name: "Cancel" }).tap();
+
+    await page.goto("/node/render.trash.page");
+    const restore = page.getByRole("button", { name: "Restore A book on type" });
+    expect(await heightOf(restore)).toBeGreaterThanOrEqual(32);
+    await restore.tap();
+    await expect.poll(() => store.childrenOf(trash)).toEqual([]);
+  });
 
   it("the menu says where a row goes, and what was done offers it back", async ({
     page,

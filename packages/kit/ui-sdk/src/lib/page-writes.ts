@@ -199,8 +199,8 @@ export interface PageWrites {
   ) => Promise<boolean>;
   /**
    * Take a node that is in Trash by itself out of it (`node.restore`), back
-   * where it was, or under `to` when one is given, null for the top level.
-   * Answers whether it landed.
+   * where it was, or under `to` (null: the top level). One with no place to go
+   * back to is given one (`restoreNodes`). Answers whether it landed.
    */
   readonly restoreNode: (id: string, to?: string | null) => Promise<boolean>;
   /**

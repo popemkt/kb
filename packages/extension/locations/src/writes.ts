@@ -9,8 +9,11 @@
  * Sibling ranks). Pinning is the home store's Pinned list, as for any node.
  */
 import {
+  contextualTargetOf,
   IndexedNodes,
   nodeName,
+  pinnedRefIds,
+  pinnedRefIdsFor,
   planRemoval,
   SYSTEM_IDS,
   seededField,
@@ -46,18 +49,6 @@ function pathsOf(node: KbNode): string[] {
   );
 }
 
-/** What the list `id` of the home store holds, in its order: nothing while the list is in Trash. */
-const listedIn = (byId: ReadonlyMap<string, KbNode>, id: string): readonly string[] =>
-  trashedIn(byId).has(id) ? [] : (byId.get(id)?.children ?? []);
-
-/** The rows of the home store's Pinned list, in its order, each with the node it pins. */
-function pins(byId: ReadonlyMap<string, KbNode>): { row: string; target: string }[] {
-  return listedIn(byId, SYSTEM_IDS.pinnedRoot).flatMap((row) => {
-    const target = byId.get(row)?.props[SYSTEM_IDS.refTargetField]?.[0];
-    return target?.t === "ref" ? [{ row, target: target.v }] : [];
-  });
-}
-
 /**
  * The home store's locations in the order a picker lists them: the pinned
  * ones first, in Pinned order, then the Locations list's order, then any
@@ -66,13 +57,15 @@ function pins(byId: ReadonlyMap<string, KbNode>): { row: string; target: string 
  */
 export function locationEntries(nodes: readonly KbNode[]): LocationEntry[] {
   const byId = new Map(nodes.map((node) => [node.id, node]));
-  const listed = listedIn(byId, LOCATION_IDS.list);
   const trashed = trashedIn(byId);
+  const list = trashed.has(LOCATION_IDS.list) ? undefined : byId.get(LOCATION_IDS.list);
   const tagged = nodes
     .filter((node) => isLocation(node) && !trashed.has(node.id))
     .map((node) => node.id);
-  const pinned = new Set(pins(byId).map(({ target }) => target));
-  const order = [...new Set([...listed, ...tagged])].flatMap((id) => {
+  const pinned = new Set(
+    pinnedRefIds(byId, trashed).map((row) => contextualTargetOf(byId.get(row))),
+  );
+  const order = [...new Set([...(list?.children ?? []), ...tagged])].flatMap((id) => {
     const node = byId.get(id);
     return node !== undefined && isLocation(node) ? [node] : [];
   });
@@ -205,13 +198,14 @@ export function forgetWrites(
   const node = byId.get(id);
   if (node === undefined || !isLocation(node)) return null;
   const graph = IndexedNodes.of(nodes);
-  const rows = [id, ...pins(byId).flatMap(({ row, target }) => (target === id ? [row] : []))];
+  const rows = [id, ...pinnedRefIdsFor(byId, id)];
   const keeps = { going: new Map(rows.map((one) => [one, undefined])), referrersOf };
   const removals = rows.map((one) => planRemoval(graph, one, keeps, at));
   const written = new Set(removals.flatMap((removal) => removal.written));
   return {
     id,
     upserts: [...written].flatMap((one) => graph.get(one) ?? []),
-    deletes: removals.flatMap((removal) => removal.deletes),
+    // A pin goes with its node where that is for good, and is asked for here too.
+    deletes: [...new Set(removals.flatMap((removal) => removal.deletes))],
   };
 }

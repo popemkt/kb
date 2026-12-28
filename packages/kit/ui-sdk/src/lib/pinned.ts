@@ -34,31 +34,18 @@
  */
 import type { SidebarNavItem } from "../components/sidebar-row";
 import { trashedOf } from "./schema";
-import type { NodeMap, OutlineNode } from "./types";
-import { contextualTargetOf, refName, refStateOf, type RefState, SYSTEM_IDS } from "@kb/model";
-
-/** What the list is read from: the page's nodes, or the stored ones a write is planned over. */
-type ListNodes = ReadonlyMap<string, Pick<OutlineNode, "children" | "props">>;
-
-/** Child ids of the Pinned list, in stored order. Empty when the person deleted it, in Trash or for good. */
-export function pinnedRefIds(nodes: ListNodes): string[] {
-  const list = nodes.get(SYSTEM_IDS.pinnedRoot);
-  return list === undefined || trashedOf(nodes).has(SYSTEM_IDS.pinnedRoot) ? [] : list.children;
-}
-
-/**
- * The reference rows that pin `targetId`, in list order.
- *
- * Plural because nothing forbids pinning the same node twice — two rows is a
- * state the outline can reach directly — and unpinning has to clear all of
- * them, not the first one a scan happened to find.
- */
-export function pinnedRefIdsFor(nodes: ListNodes, targetId: string): string[] {
-  return pinnedRefIds(nodes).filter((id) => contextualTargetOf(nodes.get(id)) === targetId);
-}
+import type { NodeMap } from "./types";
+import {
+  contextualTargetOf,
+  pinnedRefIds,
+  pinnedRefIdsFor,
+  refName,
+  refStateOf,
+  type RefState,
+} from "@kb/model";
 
 export function isPinned(nodes: NodeMap, targetId: string): boolean {
-  return pinnedRefIdsFor(nodes, targetId).length > 0;
+  return pinnedRefIdsFor(nodes, targetId, trashedOf(nodes)).length > 0;
 }
 
 /** A row of the Pinned section, and whether the node it pins is there. */
@@ -69,13 +56,14 @@ interface PinnedNavItem extends SidebarNavItem {
 /**
  * Targets of the Pinned list, in list order, as the Pinned section lists
  * them, but for those in Trash: the pin stays in the list, and shows again
- * when its node is restored. One deleted for good has its row still, since
- * nothing else says that a pin is left to take out.
+ * when its node is restored. A pin goes with a node that is deleted for good;
+ * one that is left all the same (a row someone wrote in, or a hand edit) has
+ * its row still, since nothing else says that a pin is there to take out.
  */
 export function listPinnedNavItems(nodes: NodeMap): PinnedNavItem[] {
   const nodeOf = (id: string) => nodes.get(id);
   const trashed = trashedOf(nodes);
-  return pinnedRefIds(nodes).flatMap((refId) => {
+  return pinnedRefIds(nodes, trashed).flatMap((refId) => {
     const id = contextualTargetOf(nodeOf(refId));
     if (id === null || trashed.has(id)) return [];
     return [{ id, label: refName(id, nodeOf), state: refStateOf(id, nodeOf, trashed) }];

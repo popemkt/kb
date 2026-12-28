@@ -71,11 +71,11 @@ delete writes:
 
 | Id | Name shown | Type | What it is |
 |---|---|---|---|
-| `sys.trash` | Trash | node | the place. It opens in a table over `trash.at`, `trash.from` and `node.referrers`, which the collections family names for it, since core's seed names no family's view (`DESIGN.md`, View nodes) |
+| `sys.trash` | Trash | node | the place. It opens in a table over `trash.at`, `trash.from` and `node.referrers`, which the collections family says is its default, since core's seed names no family's view (`DESIGN.md`, View nodes) |
 | `sys.f.node.referrers` | referred to by | ref | who refers to a node or to one under it, as a column a view can name (phase 6). It holds no values: the page reads them off the graph, as `trash.list` does |
-| `sys.f.trash.at` | in Trash since | date | the day it was put there. A day, not a moment: kb's date fields hold only `YYYY-MM-DD` |
-| `sys.f.trash.from` | was under | ref, hidden | the parent it left. Absent while `at` is present means it was at the top level |
-| `sys.f.trash.rank` | was at | text, hidden | its order among its old siblings |
+| `sys.f.trash.at` | in Trash since | date, tucked | the day it was put there. A day, not a moment: kb's date fields hold only `YYYY-MM-DD` |
+| `sys.f.trash.from` | was under | ref, tucked | the parent it left. Absent while `at` is present means it was at the top level |
+| `sys.f.trash.rank` | was at | text, never shown | its order among its old siblings |
 
 With clean-up, in phase 8 and not before:
 
@@ -1035,11 +1035,10 @@ the MCP tests of `graph_query`.
 
 ### Phase 6. The page (L)
 
-- Done: the table `sys.trash` opens in. The family that provides the table names
-  it for Trash in its declaration, as a family names the view a tag's nodes open
-  in, and the fold writes it as `sys.f.views` on `sys.trash`; a store that has
-  Trash already gains it on opening (the seed fills an absent slot). The view
-  node is not under `sys.trash`, or it would be in Trash.
+- Done: the table `sys.trash` opens in. The family that provides the table says
+  on the table's key that it is Trash's by default, and no store holds it, so it
+  cannot be removed, and with that family switched off Trash opens as a list
+  (`DESIGN.md`, View nodes).
 - Done: the trashed look, the Trash page and sidebar row, the banner, the dialog,
   the delete key, drag, focus after a delete, undo and redo, touch words. What
   only Trash draws loads when it is drawn; what any page needs to have it

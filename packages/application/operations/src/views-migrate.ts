@@ -52,7 +52,7 @@ export const viewsMigrateEffect = Effect.fn("views.migrate")(function* (): Effec
     docs: files.views,
     at: yield* currentIso,
     retirements: seed.retired,
-    seededText: (id: string) => seed.nodes.find((node) => node.id === id)?.text,
+    seeded: (id: string) => seed.nodes.find((node) => node.id === id),
   };
   const planned = yield* persistPlannedEffect(
     ctx,

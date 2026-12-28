@@ -12,7 +12,9 @@ import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import { nodePath } from "@kb/views";
 import { mutations } from "@/actions/mutations";
 import { Sidebar } from "@/components/sidebar/sidebar";
+import { declinedCommands } from "@/lib/commands";
 import { useGraphStore } from "@/stores/graph.store";
+import { pageCommandContext, runKeyCommand } from "@/stores/page-commands";
 import { resetOutlineStore } from "@/test-support/outline-store";
 import { outlineUiPlugin } from "@/test-support/outline-plugin";
 import { syncPagePlugins } from "@/test-support/page-plugins";
@@ -27,6 +29,15 @@ const MEMO: WireNode = {
   children: [],
   createdAt: "2026-12-27T00:00:00.000Z",
   updatedAt: "2026-12-27T00:00:00.000Z",
+};
+
+/** ⌘K's command to go there, as it stands with the row: offered while there is one. */
+const offersCommand = () => {
+  const context = pageCommandContext(
+    { nodeId: null, nodeIds: [], frameId: null },
+    { close: () => {}, openStep: () => {} },
+  );
+  return !declinedCommands(context).has(SYSTEM_IDS.cmdGoTrash);
 };
 
 describe("Trash in the sidebar", () => {
@@ -68,11 +79,20 @@ describe("Trash in the sidebar", () => {
     expect(row()?.getAttribute("aria-current")).toBe("true");
   });
 
+  it("is where the command goes, as the row does", async () => {
+    open(true);
+    expect(offersCommand()).toBe(true);
+    await act(() => runKeyCommand(SYSTEM_IDS.cmdGoTrash, null));
+    expect(getPath()).toBe(nodePath(SYSTEM_IDS.trash));
+  });
+
   it("is there only while something is in it where deletes are final", async () => {
     open(false);
     expect(row()).toBeNull();
+    expect(offersCommand()).toBe(false);
     await act(async () => void (await mutations.moveNodes(["n.memo"], { parent: "sys.trash" })));
     expect(row()).not.toBeNull();
+    expect(offersCommand()).toBe(true);
     await act(async () => void (await mutations.restoreNode("n.memo")));
     expect(row()).toBeNull();
   });

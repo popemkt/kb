@@ -24,9 +24,9 @@
  * query read through the answers (`runner`, `read`) depends on that query's
  * answer, and is watched while the component is mounted, so a move of the
  * replica asks it again (`useAnswered` reads queries the same way); any other
- * use of the answers depends on every answer arriving. A point read of the
- * index ({@link IndexReads}: whether a node is virtual, who seeds it, who
- * refers to it) is recorded with what it answered, as a query is.
+ * use of the answers depends on every answer arriving. A read of the index
+ * ({@link IndexReads}: whether a node is virtual, who seeds it, who refers to
+ * each of some) is recorded with what it answered, as a query is.
  *
  * Reads always answer from the source's current maps, never from the
  * snapshot the view was made on; the recording only decides when the view is
@@ -48,13 +48,8 @@ import type { QueryAnswers, QueryRead } from "./replica-queries";
 import type { GraphRows } from "./graph-rows";
 import type { NodeMap, OutlineNode } from "./types";
 
-/**
- * What a component asks the graph's index about one node: the index's point
- * reads (`NodeIndex`), each answering for an id. A read view records each
- * with what it answered, so a component depends on exactly the answers it
- * read.
- */
-interface IndexReads {
+/** What a component asks the graph's index about one node: its point reads (`NodeIndex`). */
+interface PointReads {
   /** Whether the graph serves `id` from its source file, not the store (`NodeIndex.isVirtual`). */
   readonly isVirtual: (id: string) => boolean;
   /**
@@ -63,16 +58,31 @@ interface IndexReads {
    * (`NodeIndex.related` of `:node/owner`).
    */
   readonly ownerOf: (id: string) => string | null;
-  /** The nodes outside `id` that refer to it or to a node under it (`referrersInto`). */
-  readonly referrersInto: (id: string) => readonly string[];
 }
 
 /** An index point read, by name: what a read view records and compares. */
-type IndexRead = keyof IndexReads;
+type PointRead = keyof PointReads;
+
+/** Who refers to a node or to one under it, from outside, by the node asked about. */
+type ReferrersInto = ReadonlyMap<string, readonly string[]>;
+
+/**
+ * What a component asks the graph's index: a read view records each answer,
+ * so the component depends on exactly those it read.
+ */
+interface IndexReads extends PointReads {
+  /**
+   * The nodes outside each of `ids` that refer to it or to a node under it
+   * (`referrersInto`), for each of them at least. The index walks the whole
+   * graph to say so, for any number of nodes at once, so a component asks for
+   * all it draws together, and for no more than that.
+   */
+  readonly referrersInto: (ids: readonly string[]) => ReferrersInto;
+}
 
 /**
  * The graph as a component reads it: the outline as shown, its schema, the
- * query answers, and the index's point reads ({@link IndexReads}).
+ * query answers, and what it asks the index ({@link IndexReads}).
  */
 export interface GraphRead extends FieldContext, IndexReads {
   readonly outline: NodeMap;
@@ -141,9 +151,9 @@ function identical<V>(a: V, b: V): boolean {
   return a === b;
 }
 
-/** Whether a point read answers the same: one value, or a list of the same ones in order. */
-function sameAnswer(a: unknown, b: unknown): boolean {
-  if (!Array.isArray(a) || !Array.isArray(b)) return a === b;
+/** Whether two lists hold the same ids in the same order. */
+function sameIds(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  if (a === undefined || b === undefined) return a === b;
   return a.length === b.length && a.every((each, at) => each === b[at]);
 }
 
@@ -285,8 +295,10 @@ class Reader {
   /** The index's point reads served, by read and id, with what each answered. */
   readonly #points = new Map<
     string,
-    { readonly read: IndexRead; readonly id: string; readonly answer: unknown }
+    { readonly read: PointRead; readonly id: string; readonly answer: unknown }
   >();
+  /** Who refers into each node asked about, as last answered (`IndexReads.referrersInto`). */
+  readonly #referred = new Map<string, readonly string[] | undefined>();
   /** The lists of rows naming a definition served, with the rows each held. */
   readonly #named = new Map<string, readonly OutlineNode[]>();
   /** What the rows asked about show, by row (`GraphRows.shownIdOf`). */
@@ -333,12 +345,16 @@ class Reader {
             }),
       isVirtual: (id) => this.#record("isVirtual", id, this.#sources.isVirtual(id)),
       ownerOf: (id) => this.#record("ownerOf", id, this.#sources.ownerOf(id)),
-      referrersInto: (id) => this.#record("referrersInto", id, this.#sources.referrersInto(id)),
+      referrersInto: (ids) => {
+        const into = this.#sources.referrersInto(ids);
+        for (const id of ids) this.#referred.set(id, into.get(id));
+        return into;
+      },
     };
   }
 
   /** Record what the index's point read `read` of `id` answered, and answer it. */
-  #record<T>(read: IndexRead, id: string, answer: T): T {
+  #record<T>(read: PointRead, id: string, answer: T): T {
     this.#points.set(`${read}\u0000${id}`, { read, id, answer });
     return answer;
   }
@@ -366,9 +382,17 @@ class Reader {
     for (const [id, root] of this.#trashRoots)
       if (next.schema.trashRootOf(id) !== root) return false;
     for (const { read, id, answer } of this.#points.values())
-      if (!sameAnswer(next[read](id), answer)) return false;
+      if (next[read](id) !== answer) return false;
+    if (!this.#refersTheSame(next)) return false;
     this.#sources = next;
     return true;
+  }
+
+  /** Whether the same nodes refer into each one asked about, asked of `next` all at once. */
+  #refersTheSame(next: Sources): boolean {
+    if (this.#referred.size === 0) return true;
+    const into = next.referrersInto([...this.#referred.keys()]);
+    return [...this.#referred].every(([id, by]) => sameIds(into.get(id), by));
   }
 }
 

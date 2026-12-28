@@ -353,25 +353,37 @@ async function editFrameViewIn(
   edit: FrameViewEdit,
 ): Promise<void> {
   const newViewId = ulid();
-  const plan = planEditFrameView(wire(), frameId, edit, newViewId);
+  const { frame: shown, schema, views } = frameRead(frameId);
+  const shownIn = kit.frameViewOf(shown, schema, views)?.key.option ?? null;
+  const plan = planEditFrameView(wire(), frameId, edit, shownIn, newViewId);
   if (plan === null) return;
   // A frame that names no view node gets one, then names it: ask the naming
   // first, so a refused one leaves no view node behind.
   const frame = indexed(frameId);
   if (plan.actions.length > 1 && frame !== undefined) {
-    const views = {
+    const props = {
       ...frame.props,
       [SYSTEM_IDS.viewsField]: [{ t: "ref" as const, v: newViewId }],
     };
-    if (!landsAhead({ upserts: [{ ...frame, props: views }], deletes: [] })) return;
+    if (!landsAhead({ upserts: [{ ...frame, props }], deletes: [] })) return;
   }
   await applyPlan(plan);
 }
 
-/** The frame settings a frame's view node holds now. */
+/** What the kit reads a frame's view and settings from: the frame, the schema, and the frame views provided. */
 // GAP [[01MANJR4CVWBVVKNJYVWN033F3]] `kit` and `viewSpecs` are imported whole: by name, the cohesion ledger counts groups it may not add
+function frameRead(frameId: string) {
+  return {
+    frame: shownNodes().get(frameId),
+    schema: kit.schemaOf(useGraphStore.getState()),
+    views: kit.providedFrameViews().map(({ key }) => key),
+  };
+}
+
+/** The settings a frame is shown with now. */
 function frameConfig(frameId: string): ViewConfig {
-  return kit.frameConfigOf(shownNodes().get(frameId), kit.schemaOf(useGraphStore.getState()));
+  const { frame, schema, views } = frameRead(frameId);
+  return kit.frameConfigOf(frame, schema, views);
 }
 
 /** A write the page has made. */

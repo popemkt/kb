@@ -250,6 +250,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     // Panes and layouts
     cmd(SYSTEM_IDS.cmdSaveWorkspace, "Save workspace"),
     cmd(SYSTEM_IDS.cmdClosePane, "Close pane"),
+    cmd(SYSTEM_IDS.cmdGoTrash, "Go to Trash"),
   ];
 
   // Query nodes as pure system nodes (W4). A query node is any node carrying
@@ -497,7 +498,8 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
    * Trash (DESIGN.md → Removal): the place, at the top level, and what a node
    * put there says of where it was, which core manages. That it was under a
    * node does not keep that node, nor does the day it went in keep the day:
-   * both weak.
+   * both weak. A page in Trash says what they do, and Trash's table names
+   * them, so on the node itself they are tucked; its rank is nobody's to read.
    */
   const managedByCore: KbNode["props"] = {
     [SYSTEM_IDS.managedByField]: [{ t: "ref", v: extensionNodeId("core") }],
@@ -507,13 +509,16 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     [SYSTEM_IDS.weakField]: [{ t: "bool", v: true }],
   };
   const trashFields = [
-    singleField(SYSTEM_IDS.trashAtField, "in Trash since", "date", { props: managedWeak }),
+    singleField(SYSTEM_IDS.trashAtField, "in Trash since", "date", {
+      show: "tucked",
+      props: managedWeak,
+    }),
     singleField(SYSTEM_IDS.trashFromField, "was under", "ref", {
-      show: "hidden",
+      show: "tucked",
       props: managedWeak,
     }),
     singleField(SYSTEM_IDS.trashRankField, "was at", "text", {
-      show: "hidden",
+      show: "never",
       props: managedByCore,
     }),
   ];
@@ -873,21 +878,19 @@ export function ensureSystemSeed(
 } {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const seed = fold.nodes;
-  const seededText = new Map(seed.map((node) => [node.id, node.text]));
+  const seedById = new Map(seed.map((node) => [node.id, node]));
 
   // Retire BEFORE seeding defaults, so an edit on an old id is kept, and an
   // unedited label the seed has since changed takes the new one.
   const { deletes, changed: retired } = retireSeeded(
     byId,
     fold.retired.filter(({ after }) => after === undefined),
-    (id) => seededText.get(id),
+    (id) => seedById.get(id),
   );
   let seeded = retired;
   const removed = seedRemovalLookup(byId, fold.retired);
 
-  const seedById = new Map<string, KbNode>();
   for (const node of seed) {
-    seedById.set(node.id, node);
     if (!byId.has(node.id) && !removed(node.id)) {
       byId.set(node.id, node);
       seeded = true;
@@ -896,7 +899,7 @@ export function ensureSystemSeed(
 
   /*
    * Union what the seed ships into each additive list a stored node holds
-   * (`ADDITIVE_FIELDS`: a tag's template and what it extends). The list is
+   * (`ADDITIVE_FIELDS`: a tag's template, say). The list is
    * the person's to add to and the owner's to grow (DESIGN.md → Data model
    * → write protection), so a field a family adds to its tag reaches a
    * store seeded before, after the person's own, and nothing of theirs is

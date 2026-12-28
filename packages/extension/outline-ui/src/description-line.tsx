@@ -95,6 +95,7 @@ export function DescriptionLine({
     holder: nodeId,
     values: stored === null ? [] : [stored],
     many: false,
+    readOnly,
     // The gesture holds the slot until it is left empty, so a first
     // description keeps its slot, and the keyboard on it, while it is written.
     add: (value) => void writes.updateProp(nodeId, FIELD, value, stored ?? undefined),
@@ -120,33 +121,24 @@ export function DescriptionLine({
       className="kb-description -ml-1 min-w-0"
       data-description={instanceKey}
     >
-      {readOnly ? (
-        <ReadOnlyDescription text={text ?? ""} />
-      ) : (
-        <ValueSlot
-          value={drawn}
-          fieldType="text"
-          fieldId={FIELD}
-          context={context}
-          field={field}
-          placeholder="Description"
-          onFollow={follow}
-          onCommit={field.add}
-          // Emptied, or left with nothing typed: the gesture is over and a
-          // stored description is taken out, so the line leaves. Where the
-          // keyboard goes is the slot's: the key that ended the edit sends it
-          // on (`field.leave`), and focus that went elsewhere stays there.
-          onRemove={() => {
-            doneDescribing(instanceKey);
-            if (stored !== null) field.remove(stored);
-          }}
-        />
-      )}
+      <ValueSlot
+        value={drawn}
+        fieldType="text"
+        fieldId={FIELD}
+        context={context}
+        field={field}
+        placeholder="Description"
+        onFollow={follow}
+        onCommit={field.add}
+        // Emptied, or left with nothing typed: the gesture is over and a
+        // stored description is taken out, so the line leaves. Where the
+        // keyboard goes is the slot's: the key that ended the edit sends it
+        // on (`field.leave`), and focus that went elsewhere stays there.
+        onRemove={() => {
+          doneDescribing(instanceKey);
+          if (stored !== null) field.remove(stored);
+        }}
+      />
     </div>
   );
-}
-
-/** A description no one here may write (a system node's), drawn as words. */
-function ReadOnlyDescription({ text }: { readonly text: string }) {
-  return <div className="kb-text kb-text-row px-1 text-muted-foreground">{text}</div>;
 }
