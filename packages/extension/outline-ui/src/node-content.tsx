@@ -1,5 +1,4 @@
 import { type ReactElement, useCallback, useMemo } from "react";
-import { SYSTEM_IDS } from "@kb/model";
 import type { ViewKey } from "@kb/views";
 import {
   browserHost,
@@ -131,7 +130,7 @@ export function NodeContent({
       }}
     />
   );
-  if (node.parentId !== SYSTEM_IDS.trash || instanceKey === undefined) return text;
+  if (instanceKey === undefined || schema.trashRootOf(node.id) !== node.id) return text;
   return (
     <>
       {text}
