@@ -899,7 +899,7 @@ export function ensureSystemSeed(
 
   /*
    * Union what the seed ships into each additive list a stored node holds
-   * (`ADDITIVE_FIELDS`: a tag's template and what it extends). The list is
+   * (`ADDITIVE_FIELDS`: a tag's template, say). The list is
    * the person's to add to and the owner's to grow (DESIGN.md → Data model
    * → write protection), so a field a family adds to its tag reaches a
    * store seeded before, after the person's own, and nothing of theirs is

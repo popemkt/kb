@@ -822,7 +822,8 @@ type PropValue =
   writes three things of a `sys.*` node without `--force`, as
   [data-plane freedom](AGENTS.md#data-plane-freedom) asks: its text (a
   label is cosmetic; the seed keeps an edited one), their own ids in its
-  additive lists — its children and its tag's template, `sys.f.fields` —
+  additive lists (its children, its tag's template, `sys.f.fields`, what its
+  tag extends, and the views it is shown in, `sys.f.views`),
   where every `sys.*` id the list held stays, in its order (ownership
   follows the id, so the rule reads no record of what was seeded), and a
   value of a field that configures it (`sys.f.configures`, naming the

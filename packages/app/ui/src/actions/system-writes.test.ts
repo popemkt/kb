@@ -7,7 +7,7 @@
  * before its first lands.
  */
 import { beforeEach, describe, expect, it } from "vitest";
-import { extensionNodeId, present, SYSTEM_IDS } from "@kb/model";
+import { extensionNodeId, hostViewIds, present, SYSTEM_IDS, viewOptionOf } from "@kb/model";
 import { mutations } from "@/actions/mutations";
 import { fixtureGraph } from "@/api/fixture-graph";
 import type { WireNode } from "@kb/contracts";
@@ -122,15 +122,14 @@ describe("the page writes a system node through the commit", () => {
     expect(toasted("stays where Core put it")).toBe(true);
   });
 
-  it("refuses a view a system frame cannot name before minting its view node", async () => {
+  it("shows a system node in the view a person picks, as a node of theirs", async () => {
     hydrateWith(wireNode(SYSTEM_IDS.viewsList, "Views"));
-    const count = useGraphStore.getState().wireNodes.length;
-    await mutations.setFrameView("sys.tag", CollectionTableView);
-    expect(useGraphStore.getState().wireNodes).toHaveLength(count);
-    expect(toasted("Core sets the")).toBe(true);
-    // A person's frame names its new view node as it always has.
-    await mutations.setFrameView("n.root-a", CollectionTableView);
-    expect(useGraphStore.getState().wireNodes).toHaveLength(count + 1);
+    for (const id of ["sys.tag", "n.root-a"]) {
+      await mutations.setFrameView(id, CollectionTableView);
+      const [view] = hostViewIds(outlineNodes().get(id));
+      expect(viewOptionOf(outlineNodes().get(view ?? "")), id).toBe(CollectionTableView.option);
+    }
+    expect(toasts()).toEqual([]);
   });
 
   it("writes a person's node as it always has", async () => {
