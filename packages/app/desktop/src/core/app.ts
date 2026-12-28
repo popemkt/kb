@@ -5,7 +5,7 @@
  * decides. A shell event runs its effect on the shell's thread of control
  * (`Effect.runFork`), and a refusal it meets is shown with `shell.alert`.
  */
-import { Context, DateTime, Deferred, Effect, Layer } from "effect";
+import { Context, DateTime, Deferred, Effect, Layer, Schedule } from "effect";
 import {
   contractStatus,
   textCapture,
@@ -21,10 +21,13 @@ import { describeKb, type KbRunner } from "./kb-command.ts";
 import { CaptureClient, DeviceSettings, DesktopShell, FocusKeeper, KbCli } from "./services.ts";
 import type { MenuEntry, Shell, ShellWindow, WindowFrame } from "./shell.ts";
 import { findStore, StoreDirectory, StoreError, type Store, type Stores } from "./stores.ts";
+import { AppUpdates, type UpdateError, type Updates, type UpdateState } from "./updates.ts";
 
 const STORE_WINDOW = { width: 1200, height: 820 };
 const CAPTURE_PANEL = { width: 560, height: 170 };
 const STORES_WINDOW = { width: 760, height: 620 };
+/** How often a running app asks its feed for a newer build. */
+const UPDATE_EVERY = "6 hours";
 
 export interface DesktopApp {
   /** Start: the control server, the hotkey, the menu, and the windows open at last quit. */
@@ -45,11 +48,14 @@ export interface DesktopApp {
   readonly showStores: Effect.Effect<void>;
   /**
    * Settle before exit: wait for captures in flight, close every window, and
-   * stop the hosts this app started (when the setting says so). Idempotent.
+   * stop the hosts this app started (when the setting says so), after which
+   * a waiting update is put in place. Idempotent.
    */
   readonly settle: Effect.Effect<void>;
   /** Settle, then exit. */
   readonly quit: Effect.Effect<void>;
+  /** Settle, put the waiting update in place, and start it. */
+  readonly update: Effect.Effect<void>;
 }
 
 /** Where a new window goes: centred in the work area, cascaded by `index`. */
@@ -107,6 +113,7 @@ interface Ctx {
   readonly kb: KbRunner["inUse"];
   readonly focus: FocusReturn;
   readonly submit: SubmitCapture;
+  readonly updates: Updates;
   readonly windows: Map<string, StoreWindow>;
   /** Stores being opened, so two requests for one store make one window. */
   readonly opening: Map<string, Deferred.Deferred<StoreWindow, StoreError>>;
@@ -320,9 +327,22 @@ function quickCapture(ctx: Ctx) {
   return { captureStore, showCapture, closeCapture, capture };
 }
 
-/** Settle and quit: captures first, then windows, then the hosts this app started. */
+/**
+ * Settle and quit: captures first, then windows, then the hosts this app
+ * started, then a waiting update. The hosts run the kb the app carries, so
+ * the app is replaced only once they are stopped.
+ */
 function lifecycle(ctx: Ctx) {
   const settled = Deferred.makeUnsafe<void>();
+  const stopHosts = Effect.suspend(() =>
+    Effect.forEach(ctx.stores.started(), (root) => ctx.stores.stopStarted(root), {
+      concurrency: "unbounded",
+      discard: true,
+    }),
+  );
+  // Nothing is left to show a failure on. The app that was there still is,
+  // and the build still waits, so the next start offers it again.
+  const install = ctx.updates.install.pipe(Effect.catch((err) => Effect.logError(err.message)));
   const settle = Effect.gen(function* () {
     if (ctx.quitting) {
       yield* Deferred.await(settled);
@@ -333,11 +353,7 @@ function lifecycle(ctx: Ctx) {
     for (const { window } of ctx.windows.values()) window.close();
     ctx.capturePanel?.close();
     ctx.storesWindow?.close();
-    if (ctx.config.settings.stopStartedHostsOnQuit)
-      yield* Effect.forEach(ctx.stores.started(), (root) => ctx.stores.stopStarted(root), {
-        concurrency: "unbounded",
-        discard: true,
-      });
+    if (ctx.config.settings.stopStartedHostsOnQuit) yield* Effect.andThen(stopHosts, install);
     ctx.control?.stop();
     yield* Deferred.succeed(settled, undefined);
   });
@@ -345,17 +361,36 @@ function lifecycle(ctx: Ctx) {
     settle,
     Effect.sync(() => ctx.shell.exit()),
   );
-  return { settle, quit };
+  const update = Effect.gen(function* () {
+    yield* settle;
+    yield* stopHosts;
+    yield* install;
+    ctx.shell.restart();
+  });
+  return { settle, quit, update };
 }
 
 type Windows = ReturnType<typeof storeWindows>;
 type Capture = ReturnType<typeof quickCapture>;
+type Lifecycle = ReturnType<typeof lifecycle>;
 
-/** The menu: one item per store, quick capture, the store list, quit. */
-function menu(ctx: Ctx, w: Windows, c: Capture, quit: Effect.Effect<void>): Effect.Effect<void> {
+/** What the menu's update item says in each state; an unpublished app has none. */
+const UPDATE_LABELS: Record<Exclude<UpdateState, "unpublished">, string> = {
+  unknown: "Check for updates",
+  fetching: "Fetching an update…",
+  current: "kb is up to date",
+  ready: "Restart to update",
+};
+
+/** The menu: one item per store, quick capture, the store list, the app's update, quit. */
+function menu(ctx: Ctx, w: Windows, c: Capture, l: Lifecycle): Effect.Effect<void> {
   return Effect.gen(function* () {
     const all = yield* ctx.stores.list.pipe(Effect.orElseSucceed((): Store[] => []));
-    const item = (label: string, effect: Effect.Effect<void, StoreError>): MenuEntry => ({
+    const update = ctx.updates.state();
+    const item = (
+      label: string,
+      effect: Effect.Effect<void, StoreError | UpdateError>,
+    ): MenuEntry => ({
       kind: "item",
       label,
       run: () => fire(ctx, effect),
@@ -372,7 +407,10 @@ function menu(ctx: Ctx, w: Windows, c: Capture, quit: Effect.Effect<void>): Effe
       item("Quick capture", c.showCapture),
       item("Stores…", w.showStores),
       { kind: "divider" },
-      item("Quit kb", quit),
+      ...(update === "unpublished"
+        ? []
+        : [item(UPDATE_LABELS[update], update === "ready" ? l.update : ctx.updates.check)]),
+      item("Quit kb", l.quit),
     ]);
   });
 }
@@ -454,7 +492,14 @@ function starting(
       if (ctx.windows.size === 0) fire(ctx, w.showStores);
     });
     shell.onQuitRequested(settle);
+    ctx.updates.onState(() => fire(ctx, ctx.refreshMenu));
     yield* ctx.refreshMenu;
+    // No one asked for these, so a feed that does not answer is not worth a dialog.
+    yield* ctx.updates.check.pipe(
+      Effect.catch((err) => Effect.logWarning(err.message)),
+      Effect.repeat(Schedule.spaced(UPDATE_EVERY)),
+      Effect.forkDetach,
+    );
     const reopened = yield* Effect.forEach(
       config.openWindows(),
       (key) =>
@@ -469,7 +514,7 @@ function starting(
 }
 
 function desktopApp(
-  services: Pick<Ctx, "shell" | "config" | "stores" | "kb" | "focus" | "submit">,
+  services: Pick<Ctx, "shell" | "config" | "stores" | "kb" | "focus" | "submit" | "updates">,
 ): DesktopApp {
   let drawMenu: Effect.Effect<void> = Effect.void;
   const ctx: Ctx = {
@@ -487,22 +532,23 @@ function desktopApp(
   };
   const w = storeWindows(ctx);
   const c = quickCapture(ctx);
-  const { settle, quit } = lifecycle(ctx);
-  drawMenu = menu(ctx, w, c, quit);
+  const l = lifecycle(ctx);
+  drawMenu = menu(ctx, w, c, l);
   return {
-    start: starting(ctx, w, c, settle),
+    start: starting(ctx, w, c, l.settle),
     control: () => controlOf(ctx),
     openStore: w.openStore,
     openLink: w.openLink,
     showCapture: c.showCapture,
     capture: c.capture,
     showStores: w.showStores,
-    settle,
-    quit,
+    settle: l.settle,
+    quit: l.quit,
+    update: l.update,
   };
 }
 
-/** The desktop app over the shell, the settings, the store directory and its kb, focus return and the capture client. */
+/** The desktop app over the shell, the settings, the store directory and its kb, focus return, the capture client and the app's own updates. */
 export class Desktop extends Context.Service<Desktop, DesktopApp>()("@kb/desktop/Desktop") {
   static readonly layer = Layer.effect(
     Desktop,
@@ -514,10 +560,13 @@ export class Desktop extends Context.Service<Desktop, DesktopApp>()("@kb/desktop
         kb: (yield* KbCli).inUse,
         focus: yield* FocusKeeper,
         submit: (yield* CaptureClient).submit,
+        updates: yield* AppUpdates,
       });
     }),
   );
 }
 
-/** The desktop app with its store directory, over the services the composition root provides (`services.ts`). */
-export const DesktopLive = Desktop.layer.pipe(Layer.provide(StoreDirectory.layer));
+/** The desktop app with its store directory and its updates, over the services the composition root provides (`services.ts`). */
+export const DesktopLive = Desktop.layer.pipe(
+  Layer.provide([StoreDirectory.layer, AppUpdates.layer]),
+);

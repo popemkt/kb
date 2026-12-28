@@ -4,6 +4,7 @@
  * WebKitGTK on Linux). Nothing here decides anything; swapping the shell
  * means writing this file again for another one.
  */
+import { dirname, join, resolve } from "node:path";
 import Electrobun, {
   ApplicationMenu,
   BrowserWindow,
@@ -119,6 +120,34 @@ const STANDARD_MENUS: ApplicationMenuItemConfig[] = [
   },
 ];
 
+/** The app on disk that `execPath`, its Bun, is part of: the `.app` on macOS, its directory on Linux. */
+export function bundleOf(execPath: string, platform: string): string {
+  return resolve(dirname(execPath), ...(platform === "darwin" ? ["..", ".."] : [".."]));
+}
+
+/**
+ * Start the app at `bundle` once this process is gone. The shell that waits
+ * outlives it. macOS may count the app as running a moment longer, and
+ * `open` alone would then only bring it to the front, so `-n` asks for a new
+ * one.
+ */
+function startAfterExit(bundle: string): void {
+  const start =
+    process.platform === "darwin" ? ["open", "-n", bundle] : [join(bundle, "bin", "launcher")];
+  const child = Bun.spawn(
+    [
+      "sh",
+      "-c",
+      'pid=$1; shift; while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done; exec "$@"',
+      "sh",
+      String(process.pid),
+      ...start,
+    ],
+    { detached: true, stdin: "ignore", stdout: "ignore", stderr: "ignore" },
+  );
+  child.unref();
+}
+
 export function electrobunShell(): Shell {
   let runs: (() => void)[] = [];
   let tray: Tray | null = null;
@@ -177,6 +206,10 @@ export function electrobunShell(): Shell {
       void Utils.showMessageBox({ type: "warning", title: "kb", message, buttons: ["OK"] });
     },
     exit: () => Utils.quit(),
+    restart: () => {
+      startAfterExit(bundleOf(process.execPath, process.platform));
+      Utils.quit();
+    },
     workArea(): WindowFrame {
       const { workArea } = Screen.getPrimaryDisplay();
       return workArea.width > 0 ? workArea : { x: 0, y: 0, width: 1440, height: 900 };

@@ -7471,6 +7471,31 @@ remains GAP [[01M413SP3QSSQJMKKDK3W3J6G8]].
   Delivery); one that names another, or predates the question, is passed
   over with which side to update (`packages/app/desktop/README.md` →
   Which kb it runs).
+- **The apps update themselves.** Main's newest build of each app is an
+  asset of one rolling GitHub release, tagged `apps`, beside its **feed**, a
+  small JSON file at a fixed address: the version a person reads, a build
+  number, and the file's name and SHA-256 (`bin/app-release`). An app
+  carries its own build number and its feed's address, both stamped when it
+  is published, and follows one rule on both platforms:
+  - **Only forward.** A feed whose build number is not above the app's own is
+    no update, whatever its version says.
+  - **Fetched first, replaced later.** A newer build is downloaded, checked
+    against the digest and kept whole on the device before anything is
+    offered. What waits is read from the disk, so it survives a restart, and
+    a broken download leaves the app, and an older build that waits, as they
+    were.
+  - **Never under the person.** Replacing an app closes it. The desktop is
+    replaced when the person quits it or chooses **Restart to update**; the
+    phone in the background while the app is not on screen, or when the
+    person taps **Update**.
+  - **A build nobody published follows no feed**, so a build made by hand
+    is never replaced by a published one.
+
+  What each trusts differs. Android installs an update only when the key that
+  signed the installed app signed it too. The desktop app is not signed: it
+  trusts GitHub over HTTPS, as its first download did, and the digest only
+  shows that the file arrived whole. A store's own kb is not part of this: a
+  host is updated where it is installed.
 - **Agent onboarding**: CLAUDE.md/AGENTS.md section — node model, field/tag
   conventions, 5 example invocations.
 

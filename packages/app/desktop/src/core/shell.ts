@@ -65,6 +65,8 @@ export interface Shell {
   alert(message: string): void;
   /** Exit now; the core has already settled. */
   exit(): void;
+  /** Exit as {@link exit} does, then start the app that is on disk by then. */
+  restart(): void;
   /** The primary display's usable area, for placing a first window. */
   workArea(): WindowFrame;
 }

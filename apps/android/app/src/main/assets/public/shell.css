@@ -214,6 +214,14 @@ button:disabled {
   opacity: 0.5;
 }
 
+.app {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 label {
   display: flex;
   flex-direction: column;
