@@ -17,12 +17,12 @@ import {
   togglesChecked,
   type Writable,
   SYSTEM_IDS,
+  pinnedRefIdsFor,
 } from "@kb/model";
 import {
   childInstanceKey,
   forestRootIds,
   parentInstanceKey,
-  pinnedRefIdsFor,
   type HeldBySplit,
   type HeldFromStart,
   type MatchingAdd,

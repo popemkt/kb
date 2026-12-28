@@ -297,7 +297,7 @@ export {
   projectedRowKey,
   projectedRowOf,
 } from "./lib/instance-key";
-export { isPinned, listPinnedNavItems, pinnedRefIdsFor } from "./lib/pinned";
+export { isPinned, listPinnedNavItems } from "./lib/pinned";
 export { rowsAbout } from "./lib/selection";
 export {
   closesCycleOf,

@@ -34,27 +34,15 @@
  */
 import type { SidebarNavItem } from "../components/sidebar-row";
 import { trashedOf } from "./schema";
-import type { NodeMap, OutlineNode } from "./types";
-import { contextualTargetOf, refName, refStateOf, type RefState, SYSTEM_IDS } from "@kb/model";
-
-/** What the list is read from: the page's nodes, or the stored ones a write is planned over. */
-type ListNodes = ReadonlyMap<string, Pick<OutlineNode, "children" | "props">>;
-
-/** Child ids of the Pinned list, in stored order. Empty when the person deleted it. */
-export function pinnedRefIds(nodes: ListNodes): string[] {
-  return nodes.get(SYSTEM_IDS.pinnedRoot)?.children ?? [];
-}
-
-/**
- * The reference rows that pin `targetId`, in list order.
- *
- * Plural because nothing forbids pinning the same node twice — two rows is a
- * state the outline can reach directly — and unpinning has to clear all of
- * them, not the first one a scan happened to find.
- */
-export function pinnedRefIdsFor(nodes: ListNodes, targetId: string): string[] {
-  return pinnedRefIds(nodes).filter((id) => contextualTargetOf(nodes.get(id)) === targetId);
-}
+import type { NodeMap } from "./types";
+import {
+  contextualTargetOf,
+  pinnedRefIds,
+  pinnedRefIdsFor,
+  refName,
+  refStateOf,
+  type RefState,
+} from "@kb/model";
 
 export function isPinned(nodes: NodeMap, targetId: string): boolean {
   return pinnedRefIdsFor(nodes, targetId).length > 0;

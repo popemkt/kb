@@ -9,8 +9,11 @@
  * Sibling ranks). Pinning is the home store's Pinned list, as for any node.
  */
 import {
+  contextualTargetOf,
   IndexedNodes,
   nodeName,
+  pinnedRefIds,
+  pinnedRefIdsFor,
   planRemoval,
   SYSTEM_IDS,
   seededField,
@@ -46,14 +49,6 @@ function pathsOf(node: KbNode): string[] {
   );
 }
 
-/** The targets of the home store's Pinned list, in its order. */
-function pinnedTargets(byId: ReadonlyMap<string, KbNode>): string[] {
-  return (byId.get(SYSTEM_IDS.pinnedRoot)?.children ?? []).flatMap((refId) => {
-    const target = byId.get(refId)?.props[SYSTEM_IDS.refTargetField]?.[0];
-    return target?.t === "ref" ? [target.v] : [];
-  });
-}
-
 /**
  * The home store's locations in the order a picker lists them: the pinned
  * ones first, in Pinned order, then the Locations list's order, then any
@@ -67,7 +62,7 @@ export function locationEntries(nodes: readonly KbNode[]): LocationEntry[] {
   const tagged = nodes
     .filter((node) => isLocation(node) && !trashed.has(node.id))
     .map((node) => node.id);
-  const pinned = new Set(pinnedTargets(byId));
+  const pinned = new Set(pinnedRefIds(byId).map((row) => contextualTargetOf(byId.get(row))));
   const order = [...new Set([...listed, ...tagged])].flatMap((id) => {
     const node = byId.get(id);
     return node !== undefined && isLocation(node) ? [node] : [];
@@ -199,12 +194,8 @@ export function forgetWrites(
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const node = byId.get(id);
   if (node === undefined || !isLocation(node)) return null;
-  const pins = (byId.get(SYSTEM_IDS.pinnedRoot)?.children ?? []).filter((refId) => {
-    const target = byId.get(refId)?.props[SYSTEM_IDS.refTargetField]?.[0];
-    return target?.t === "ref" && target.v === id;
-  });
   const graph = IndexedNodes.of(nodes);
-  const rows = [id, ...pins];
+  const rows = [id, ...pinnedRefIdsFor(byId, id)];
   const keeps = { going: new Map(rows.map((one) => [one, undefined])), referrersOf };
   const removals = rows.map((one) => planRemoval(graph, one, keeps, at));
   const written = new Set(removals.flatMap((removal) => removal.written));

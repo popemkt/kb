@@ -183,6 +183,7 @@ export {
   shownWalk,
   type ShownRow,
 } from "./contextual-ref.ts";
+export { pinnedRefIds, pinnedRefIdsFor } from "./pins.ts";
 export { own } from "./own.ts";
 export { selectionRoots } from "./selection.ts";
 export {
