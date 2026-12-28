@@ -173,6 +173,44 @@ it("what is in Trash is deleted for good only once a person has read what refers
   await expect(reference(page)).toHaveAttribute("title", "Deleted");
 });
 
+it("the question approves nothing before it is read, and keeps the keyboard when it is asked again", async ({
+  page,
+  store,
+}) => {
+  await store.invoke("node.delete", { id: BEFORE });
+  await store.invoke("node.delete", { id: BOOK });
+  await page.goto(`/node/${trash}`);
+  const read = Promise.withResolvers<void>();
+  await page.route("**/api/action", async (route) => {
+    if (route.request().postData()?.includes('"trash.list"') === true) await read.promise;
+    await route.fallback();
+  });
+  await page.getByRole("button", { name: "Empty Trash" }).click();
+
+  const asked = page.getByRole("dialog", { name: "Delete for good" });
+  const cancel = asked.getByRole("button", { name: "Cancel" });
+  const approve = asked.getByRole("button", { name: "Delete for good" });
+  await expect(cancel).toBeFocused();
+  await expect(asked).toHaveCSS("opacity", "1");
+  await expect(approve).toHaveCount(0);
+  const at = await cancel.boundingBox();
+  read.resolve();
+  await expect(approve).toBeVisible();
+  expect((await cancel.boundingBox())?.x).toBe(at?.x);
+  await expect(asked.locator('[data-purge="count"]')).toHaveText("3 nodes");
+
+  await store.invoke("node.update", { id: BOOK, text: "A book on ink" });
+  await approve.click();
+  await expect(asked.getByRole("alert")).toContainText("A book on ink");
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(approve).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(asked).toHaveCount(0);
+  await expect(toast(page)).toContainText("Deleted 3 nodes for good");
+  expect(await store.childrenOf(trash)).toEqual([]);
+});
+
 it("a value kb keeps of a row in Trash is read and followed, and nothing edits it", async ({
   page,
   store,

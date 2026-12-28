@@ -186,6 +186,27 @@ test("draws what it holds while its server is away, and opens the rest by itself
   await expect(status(page)).toHaveText("live");
 });
 
+test("says that what is in Trash cannot be asked about while its server is away, and asks nothing after", async ({
+  page,
+  request,
+}) => {
+  const old = await add(request, "an old plan", ROOT);
+  await invoke(request, "node.update", { id: old, parent: "sys.trash" });
+  const reach = await reachOf(page);
+  await page.goto("/node/sys.trash");
+  await expect(row(page, "an old plan")).toBeVisible();
+  await reach(false);
+  await expect(status(page)).toHaveText("offline");
+  const empty = page.getByRole("button", { name: "Empty Trash" });
+  await empty.click();
+  await expect(page.locator(".kb-toast")).toContainText("kb is not reachable");
+  await reach(true);
+  await expect(status(page)).toHaveText("live", { timeout: 20_000 });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await empty.click();
+  await expect(page.getByRole("dialog", { name: "Delete for good" })).toContainText("an old plan");
+});
+
 test("adds a row to a table while its server is away, and saves it with its words", async ({
   page,
   request,

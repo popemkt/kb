@@ -33,7 +33,7 @@ import { useUiStore } from "@/stores/ui.store";
 import { currentWorkspace } from "@/stores/workspace.store";
 
 /** The node each pane is shown for, by the pane's id; one shown for the whole of kb has none. */
-function paneSubjects(): ReadonlyMap<string, string> {
+export function paneSubjects(): ReadonlyMap<string, string> {
   const routes = currentContributions(RoutePoint);
   const zoom = useGraphStore.getState().rootNodeId;
   return new Map(

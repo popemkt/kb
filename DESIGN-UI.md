@@ -487,7 +487,9 @@ be kept, never how it is sent.
     which does not. Only a view has the place to say what is missing. A part
     of a page (`LazyPart`, or `deferred`: a dialog, a section under a row,
     the grid a second pane opens, a theme's art) keeps what stands there
-    while it loads, and leaves the page around it as it is; a part that
+    while it loads, and leaves the page around it as it is. One a person
+    asked for with a press is not to appear by itself later, so who opened it
+    hears that kb is away (`onAway`), lets it go and says so. A part that
     crashes is still its view's crash (`tests-render/server-away.e2e.ts`).
   - _A page holds kb's graph, or it has not loaded._ Nothing stands in for a
     person's graph. When the first `GET /api/graph` gets no answer, the
@@ -2405,18 +2407,22 @@ cannot be taken back.
   (`BrowserHost.askPurge`). The question is the
   [review of an action](#settings) every approval has
   (`ActionReviewPoint`, for `node.purge`), over what the server answers of the
-  nodes (`trash.list`, which `kb rm --purge` prints): each by its name, with how
-  many nodes it holds; who still refers to them (_Still referred to by_); and
-  what cannot go, with why (_Stays in Trash_), which the approval leaves out.
-  The keyboard opens on Cancel.
+  nodes (`trash.list`, which `kb rm --purge` prints): one by its name with how
+  many nodes it holds, several by how many nodes they are; then who still
+  refers to them (_Still referred to by_); then the names of several (_Goes for
+  good_); and what cannot go, with why (_Stays in Trash_), which the approval
+  leaves out. Each list is five names and a count of the rest, so none puts the
+  next out of sight. The keyboard opens on Cancel. While kb is away nothing is
+  asked, and a toast says so: the question would open by itself later.
 - **What is approved is what was shown.** The approval carries the server's
   `seen`, so one that finds something else in Trash by then deletes nothing. The
-  question is then asked again, with what changed first (_Changed since_),
-  which is announced.
+  question is then asked again, with what changed or has gone from Trash since
+  first (_Changed since_), which is announced.
 - **Nothing takes it back.** It is no step of the undo history, and the toast
   that says it is done has no Undo. A step from before, such as the move that put
   the node in Trash, can no longer be taken back, and says that what it changed
-  is gone. When the page showed one of the nodes that went, it goes to Trash.
+  is gone. The toast counts every node that went. A pane that showed one of them,
+  whichever it is, goes to Trash.
 - **Restore** (`node.restore`) puts a node back where it was, and says where that
   is, since the page it left does not show it. It is a node command beside Delete,
   on what is in Trash by itself: what is under it comes out with it, or alone by
