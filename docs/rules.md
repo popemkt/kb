@@ -1342,6 +1342,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — p1 Phase 3 (SqliteIndex): change the port's read signatures to Effect and the three injected-runner signatures with it.
 - **node** — `01M1PH06G67A9HHTTXFZVAZ3YF`
 
+### GAP: Keep device pairings when a store moves
+
+- **expected** — A store that moves to another directory or host keeps its paired devices, and they go on delivering to it.
+- **current** — The store key and each device's credential digest are worked out from the host's canonical root path.
+- **impact** — After a move every device is refused until it is paired again, and Settings still lists the credentials that no longer work.
+- **closes** — Give the store a portable identity of its own, and bind the store key and the credentials to it.
+- **node** — `01M7QT8Z33KEHWZ5KNQXRWGYZ4`
+
 ### GAP: Local gizmo space uses the first selected item's axes for the whole selection
 
 - **expected** — Local space transforms each selected item about its own axes and origin, as Blender does
@@ -1358,14 +1366,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Expose lock.edit on locked field rows (e.g. a hover action or compact trigger beside the field value) without adding an always-visible owner chip, then remove this gap.
 - **rule** — Data-plane freedom: constrain before you lock
 - **node** — `01M9V3QSDEHH7BYN31MXQHBNDN`
-
-### GAP: Manage capture devices with verified host approval
-
-- **expected** — A person can inspect, pair and revoke their devices from an authenticated host surface. Pairings survive a store move and expired codes are retired.
-- **current** — The host CLI issues codes and revokes devices. A code expires after ten minutes and its record stays in the graph. The canonical store root binds credentials and the delivery key. The capture listener authenticates devices for its scoped actions.
-- **impact** — Moving a store requires re-pairing and old pairing rows may accumulate. The person needs host CLI access for administration.
-- **closes** — Give the store a portable identity and add authenticated pairing and revocation with expiry cleanup.
-- **node** — `01M7QT8Z33KEHWZ5KNQXRWGYZ4`
 
 ### GAP: module namespace-member width and served SDK membership remain unmeasured
 

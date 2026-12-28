@@ -6,8 +6,6 @@
 const cap = window.Capacitor;
 const call = (method, options = {}) => cap.nativePromise("KbShell", method, options);
 
-const PAIR_CODE_COMMAND = `kb --root <store> --json action-invoke '{"id":"capture.pairCode"}'`;
-
 let state = { stores: [], entries: [], pending: 0, failed: 0, app: { version: "", follows: false, waiting: null } };
 let filter = "pending";
 let pairing = { open: false, busy: false, message: null, url: "https://", code: "" };
@@ -123,9 +121,7 @@ function storesView(params) {
       h(
         "p",
         { class: "meta" },
-        "On the machine that serves the store, issue a one-use code: ",
-        h("code", {}, PAIR_CODE_COMMAND),
-        ". Then enter the address you open the store's kb at, and the code.",
+        "Open the store's kb on another screen, choose Settings → Devices → Pair a device, and point this phone's camera at the code. Or type the address and the code it shows.",
       ),
       h(
         "label",

@@ -129,9 +129,8 @@ It was tested under Xvfb against scratch stores (`KB_HOME`, `KB_DATA`,
   store (`kb locations`), and your remote stores, which are origins.
   - Add a local root by path and name. A directory that is not a store gets
     `kb init`.
-  - Pair a remote store: its origin and a one-use pairing code its host's
-    owner issues with `capture.pairCode` (the store list shows the command;
-    a code is good for 10 minutes). The app calls
+  - Pair a remote store: its origin and a one-use pairing code, which its
+    kb shows in Settings → Devices → Pair a device. The app calls
     `capture.pair`, keeps the device credential it returns in the macOS
     Keychain (service `kb-desktop`, account the store's key; the secret
     service on Linux), never in `settings.json`, and sends it as

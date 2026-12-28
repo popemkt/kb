@@ -7218,7 +7218,15 @@ HTTPS and apply the regular UI and program access controls described in
 needs phone capture, serve a dedicated `kb ui --capture-only` listener over
 HTTPS. For HTTP, send the action envelope `{id, input}` to `POST /api/action`.
 See [Action registry](#action-registry) for caller admission and receipts.
-On the host, issue a ten-minute, one-use code with the CLI:
+
+**A person lets a device in, and lets it in no more.** `capture.pairCode`
+issues a ten-minute, one-use code and `capture.revoke` takes a device's
+credential, or its unused code, back. Both declare `approval: "required"`, so
+they are the person's from the page
+([Settings → Devices](DESIGN-UI.md#settings)) and from a terminal, where the
+CLI asks, and an agent's or a script's call is `approval_required`. A
+capture-only listener serves neither the page nor these actions, so its codes
+come from the terminal:
 
 ```sh
 kb --root /path/to/store --json action-invoke '{"id":"capture.pairCode"}'
@@ -7228,11 +7236,12 @@ The device gives that `code` and its `deviceName` to `capture.pair`. The
 response supplies its `token`, `deviceId`, `store` (key and name), and
 `captureContract`. The device sends `Authorization: Bearer <token>` with
 discovery and submission.
-The store keeps a digest per device. Pairing returns the plaintext token once. The store key and credentials
-are bound to the host's canonical root. Revoke by invoking `capture.revoke`
-on the host CLI with `{deviceId}`. GAP [[01M7QT8Z33KEHWZ5KNQXRWGYZ4]] tracks
-device management and portable store identity. The broader actor proof
-remains GAP [[01M413SP3QSSQJMKKDK3W3J6G8]].
+The store keeps a digest per device, and pairing returns the plaintext token
+once. A code nobody used in time leaves its record, which the next code
+takes, so records never pile up. The store key and credentials are bound to
+the host's canonical root: GAP [[01M7QT8Z33KEHWZ5KNQXRWGYZ4]] tracks a
+portable store identity. The broader actor proof remains
+GAP [[01M413SP3QSSQJMKKDK3W3J6G8]].
 
 ## Surfaces
 

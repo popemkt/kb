@@ -193,9 +193,11 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // `view.propose`, `location.register`, `location.open` and the gallery's and the
 // canvas camera's actions answer what came out of Trash for the place they file
 // in (`restored`), which an earlier page ignores: no new protocol.
+// `capture.pairCode` and `capture.revoke` ask for a person's approval, where
+// they were the host CLI's alone. An earlier page calls neither: no new protocol.
 const RECORDED = {
   protocol: 17,
-  fingerprint: "95153e6aab4a2d690a73e3eef2be5fc182f0631094d0277f638aa97a311eb196",
+  fingerprint: "1c6c5563e33dcdab611058fa2f9e7b00c1f264fa0d10a54c8b98befb44544547",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */
