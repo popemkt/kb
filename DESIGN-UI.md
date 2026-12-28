@@ -2433,8 +2433,8 @@ cannot be taken back.
   in Trash and was not asked for, nothing goes, and the toast that says so offers
   it as well (_Restore Colophon too_).
 
-- **Trash is a page as any node's is**: `sys.trash`, opened in the table named
-  for it (DESIGN.md → [What Trash is](DESIGN.md#what-trash-is)), with where each
+- **Trash is a page as any node's is**: `sys.trash`, opened in the table that
+  is its default view (DESIGN.md → [What Trash is](DESIGN.md#what-trash-is)), with where each
   node was, since when, and who refers to it. Its rows are the outline's, so they
   are selected, walked, edited and opened as every table's are. Each ends in
   Restore and Delete for good ([row actions](#a-quiet-action-shows-and-presses-together),
@@ -5166,14 +5166,13 @@ how the stored name resolves to the key among them.
   names the view, and `frameViewOf` (`@kb/ui-sdk`'s `lib/frame-view.ts`)
   looks that node up in the schema (`frameViewNodeOf`, the one test of what
   a frame's view node is, which every reader shares), resolves its view
-  among the frame views provided, the group's default (DESIGN.md → View nodes) when the frame has no frame
-  view node (it names none, or only nodes that name no frame view), and
+  among the frame views provided, or the next of the chain that can be shown
+  (DESIGN.md → View nodes) when there is none, and
   decodes the view
-  node's props through that view's params, so the view gets exactly the
-  settings it reads. A frame whose view node names a view not provided here
-  (its family switched off) shows the kit's one "cannot be shown here" state
-  (`ViewNotLoaded`, drawn inline), named by its option node, and offers the
-  row walk no rows; its view node stays. A host
+  node's props, over what its default view says, through that view's params,
+  so the view gets exactly the
+  settings it reads. So a frame whose view's family is switched off is a list,
+  with a list's rows and keys, and its view node stays. A host
   that already selected the view node from the store (`useFrameView`) hands
   it to `frameViewThrough`, the same resolution without the lookup. What
   `frameRows` does with the rows follows from the params: every view
@@ -5188,9 +5187,13 @@ how the stored name resolves to the key among them.
   model → field visibility), since the toolbar draws and writes them; its
   debug fields show them where it is filed. What the toolbar offers, and
   where it stands, is [The view toolbar](#the-view-toolbar). A field is
-  picked from the rows' fields, those their tags template first; a view
-  naming no fields shows those the rows' tags declare, and "Default" names
-  none again. A board with no group
+  picked from those the frame's default view names (DESIGN.md → View nodes),
+  then the rows' own, those their tags template first; one that is read off
+  the graph, such as who refers to a row, is only shown, since no row holds a
+  value to sort, group or filter by. A view
+  naming no fields shows its default view's, else those the rows' tags
+  declare, and "Default", offered while it names others, names none again. A
+  board with no group
   field lays its rows out as lanes (_Lanes_, below). A view node is
   one node however many hosts name it, so editing it — from any host's
   toolbar or its own row — edits it for every host that names it; a host
@@ -6024,8 +6027,8 @@ There is one mechanism, not a second path beside the core plugins:
   without a reload. A slot that embedded one of its views shows its fallback. A path the plugin owned then resolves like any unmatched path: it
   is not found (`components/ui/not-found.tsx`).
 - A family the server reports that the page has no entry for is inert: its
-  views are listed by the server's entries and open as "cannot be shown
-  here". An entry the server does not report is never loaded.
+  views are listed by the server's entries, and a location that asks for one
+  opens as "cannot be shown here". An entry the server does not report is never loaded.
 
 ### Settings
 

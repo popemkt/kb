@@ -162,16 +162,6 @@ export const trashReachesEarlierStoreOnce = (makeStore: StoreFactory): Promise<v
     ],
   });
 
-/** So does the table Trash opens in, and that Trash names it. */
-export const trashViewReachesEarlierStoreOnce = (makeStore: StoreFactory): Promise<void> =>
-  additionsReachEarlierStoreOnce(makeStore, {
-    nodes: refValuesOf(
-      seedGoldenNodes().find(({ id }) => id === SYSTEM_IDS.trash),
-      SYSTEM_IDS.viewsField,
-    ),
-    values: new Map([[SYSTEM_IDS.trash, SYSTEM_IDS.viewsField]]),
-  });
-
 /** So does the mark on the field a capture's receipt names its node in, a field that store had. */
 export const weakReceiptReachesEarlierStoreOnce = (makeStore: StoreFactory): Promise<void> =>
   additionsReachEarlierStoreOnce(makeStore, {

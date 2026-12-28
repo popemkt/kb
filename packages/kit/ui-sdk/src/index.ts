@@ -20,7 +20,6 @@ export {
   useViewToolbarChosen,
   useFollow,
   useFrameView,
-  useFrameViewNode,
   useFrameViews,
   useGeneration,
   useGraphRead,
@@ -326,7 +325,6 @@ export {
   frameConfigOf,
   frameReport,
   type FrameView,
-  frameViewLabelOf,
   frameViewOf,
   getViewConfig,
 } from "./lib/frame-view";

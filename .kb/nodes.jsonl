@@ -1323,7 +1323,7 @@
 {"children":[],"createdAt":"2026-10-16T22:59:12.397Z","id":"sys.extension.chart","order":"zzzzz5","props":{},"text":"Chart","updatedAt":"2026-10-16T22:59:12.397Z"}
 {"children":[],"createdAt":"2026-10-16T22:59:12.397Z","id":"sys.extension.check","order":"zzzzz3","props":{},"text":"Check","updatedAt":"2026-10-16T22:59:12.397Z"}
 {"children":[],"createdAt":"2026-10-16T22:59:12.397Z","id":"sys.extension.code","order":"zzzzz4","props":{},"text":"Code","updatedAt":"2026-10-16T22:59:12.397Z"}
-{"children":["view.sys.trash"],"createdAt":"2026-10-16T22:59:12.397Z","id":"sys.extension.collections","order":"zi","props":{},"text":"Collections","updatedAt":"2026-10-16T22:59:12.397Z"}
+{"children":[],"createdAt":"2026-10-16T22:59:12.397Z","id":"sys.extension.collections","order":"zi","props":{},"text":"Collections","updatedAt":"2026-10-16T22:59:12.397Z"}
 {"children":["sys.migrations","sys.shortcuts","sys.cmd.keyboard.core.page:palette","sys.capture.receipts","sys.capture.devices"],"createdAt":"2026-10-16T22:59:12.397Z","id":"sys.extension.core","order":"y","props":{},"text":"Core","updatedAt":"2026-10-16T22:59:12.397Z"}
 {"children":[],"createdAt":"2026-11-10T21:00:07.383Z","id":"sys.extension.days","order":"zzzzzf","props":{"sys.f.days.captures":[{"t":"ref","v":"sys.f.days.captures.top"}]},"text":"Days","updatedAt":"2026-11-11T02:55:51.069Z"}
 {"children":[],"createdAt":"2026-10-16T22:59:12.397Z","id":"sys.extension.docs","order":"zv","props":{},"text":"Docs","updatedAt":"2026-10-16T22:59:12.397Z"}
@@ -1857,7 +1857,7 @@
 {"children":[],"createdAt":"2026-12-26T17:26:27.487Z","id":"sys.text-contrast.soft","order":"i","props":{},"text":"soft","updatedAt":"2026-12-26T17:26:27.487Z"}
 {"children":[],"createdAt":"2026-12-26T17:26:27.487Z","id":"sys.text-contrast.standard","order":"j","props":{},"text":"standard","updatedAt":"2026-12-26T17:26:27.487Z"}
 {"children":[],"createdAt":"2026-12-26T17:26:27.487Z","id":"sys.text-contrast.strong","order":"k","props":{},"text":"strong","updatedAt":"2026-12-26T17:26:27.487Z"}
-{"children":[],"createdAt":"2026-12-27T11:02:28.338Z","id":"sys.trash","order":"zzzzz10001w","props":{"sys.f.views":[{"t":"ref","v":"view.sys.trash"}]},"text":"Trash","updatedAt":"2026-12-27T11:02:28.338Z"}
+{"children":[],"createdAt":"2026-12-27T11:02:28.338Z","id":"sys.trash","order":"zzzzz10001w","props":{},"text":"Trash","updatedAt":"2026-12-27T11:02:28.338Z"}
 {"children":[],"createdAt":"2026-10-30T16:14:37.338Z","id":"sys.view-family.gallery.workflow","order":"k","props":{},"text":"Gallery workflow","updatedAt":"2026-10-30T16:14:37.338Z"}
 {"children":[],"createdAt":"2026-09-30T16:36:56.931Z","id":"sys.view-family.graph.renderer","order":"i","props":{},"text":"Graph renderer","updatedAt":"2026-09-30T16:36:56.931Z"}
 {"children":[],"createdAt":"2026-09-30T16:36:56.931Z","id":"sys.view-family.outline.frame","order":"j","props":{"sys.f.view.default":[{"t":"ref","v":"sys.view.outline.list"}]},"text":"Frame view","updatedAt":"2026-09-30T16:36:56.931Z"}
@@ -1909,5 +1909,4 @@
 {"children":[],"createdAt":"2026-09-27T15:23:07.007Z","id":"view.01M0Z6QKNDC1WEFFCN203PDTEC","order":"l","props":{"sys.f.view":[{"t":"ref","v":"sys.view.outline.list"}]},"text":"","updatedAt":"2026-09-27T15:23:07.007Z"}
 {"children":[],"createdAt":"2026-09-27T15:15:42.936Z","id":"view.01M1M070FXB8WY5DM7AE22RVGZ","order":"m","props":{"sys.f.view":[{"t":"ref","v":"sys.view.outline.list"}]},"text":"","updatedAt":"2026-09-27T15:15:42.936Z"}
 {"children":[],"createdAt":"2026-10-03T14:48:24.359Z","id":"view.approval.policies","order":"n","props":{"sys.f.view":[{"t":"ref","v":"sys.view.outline.list"}],"sys.f.view.display":[{"t":"ref","v":"sys.f.approval.match"},{"t":"ref","v":"sys.f.approval.actor"},{"t":"ref","v":"sys.f.approval.decision"}]},"text":"","updatedAt":"2026-10-03T18:17:59.587Z"}
-{"children":[],"createdAt":"2026-12-27T20:59:59.892Z","id":"view.sys.trash","order":"i","props":{"sys.f.view":[{"t":"ref","v":"sys.view.outline.table"}],"sys.f.view.display":[{"t":"ref","v":"sys.f.trash.from"},{"t":"ref","v":"sys.f.trash.at"},{"t":"ref","v":"sys.f.node.referrers"}]},"text":"","updatedAt":"2026-12-27T21:33:53.822Z"}
 {"children":["docs.rules","docs.backdrops","docs.todos","view.01KZG98MTSHZ5S3AM9AEMKK4X9","view.01M0Z6QKNDC1WEFFCN203PDTEC","view.01M1M070FXB8WY5DM7AE22RVGZ","view.approval.policies"],"createdAt":"2026-09-30T16:36:56.931Z","id":"views","order":"ey2","props":{},"text":"Views","updatedAt":"2026-10-29T09:10:23.739Z"}

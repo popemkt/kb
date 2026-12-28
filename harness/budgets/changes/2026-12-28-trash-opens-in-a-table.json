@@ -1,6 +1,6 @@
 {
-  "reason": "A declaration may name the view a node it does not own opens in (nodeViews), and the fold writes it as the node's views by the rule it already holds a tag's claim to. The collections family names a table for Trash so, and seeds that view node. Every command folds the seed.",
+  "reason": "A view's key may say which seeded node opens in it while that node names no view of its own (defaultFor), and with which settings. The fold refuses two views for one node, and the collections family's table says so of Trash. Every command folds the seed and reads the view keys.",
   "raise": {
-    "cli-closure": { "bytes": 1020 }
+    "cli-closure": { "bytes": 1023 }
   }
 }

@@ -150,13 +150,6 @@ export interface ExtensionDeclaration {
    */
   readonly tagRowViews?: Readonly<Record<NodeId, ViewKey<unknown>>>;
   /**
-   * The seeded nodes, any family's, that open in a view node this family
-   * seeds (DESIGN.md → View nodes): by the node's id, the view node's. The
-   * seed writes each as the node's `sys.f.views`, and refuses a node another
-   * declaration claims.
-   */
-  readonly nodeViews?: Readonly<Record<NodeId, NodeId>>;
-  /**
    * The locks the family declares (DESIGN.md → Data model → Locks): each named
    * by a local id (`sys.lock.<name>.<lock>`), held by this family's extension
    * node, filed under it, and attached to its own tags (`tags` →

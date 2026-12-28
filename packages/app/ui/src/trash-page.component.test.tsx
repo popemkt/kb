@@ -1,6 +1,6 @@
 /**
- * Trash on the page (DESIGN-UI.md → Trash): `sys.trash` in the table its
- * family names for it, each row with what can be done with it, and the bar a
+ * Trash on the page (DESIGN-UI.md → Trash): `sys.trash` in the table that is
+ * its default view, each row with what can be done with it, and the bar a
  * pane has over it and over a page that is in it. Drawn as a pane draws them.
  */
 import { act } from "react";
@@ -106,16 +106,89 @@ describe("Trash on the page", () => {
   const offers = (name: string) =>
     [...container.querySelectorAll("button")].some((each) => nameOf(each) === name);
 
+  const heads = () => [...container.querySelectorAll("th")].map((each) => each.textContent);
+  const COLUMNS = ["Name", "was under", "in Trash since", "referred to by"];
+  /** What the open menu lists, by name. */
+  const listed = () =>
+    [...document.querySelectorAll('[role="option"]')].map((each) => nameOf(each));
+  const pick = (name: string) =>
+    act(async () =>
+      present(
+        [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+          (each) => nameOf(each) === name,
+        ),
+        name,
+      ).click(),
+    );
+
   it("is a table of what is in it, by itself, with where it was and who refers to it", async () => {
     await draw(TRASH, () => row("n.beds") !== null);
-    const heads = [...container.querySelectorAll("th")].map((each) => each.textContent);
-    expect(heads).toEqual(["Name", "was under", "in Trash since", "referred to by"]);
+    expect(heads()).toEqual(COLUMNS);
     expect(row("n.south")).toBeNull();
     const cells = [...drawnRow("n.beds").querySelectorAll("td")].map((each) => each.textContent);
     expect(cells[1]).toContain("Garden plan");
     expect(cells[3]).toContain("Talk to Beds");
     // What is in it was put there.
     expect(container.querySelector("[data-add-row]")).toBeNull();
+  });
+
+  it("offers its own columns where columns are chosen, and gives them back", async () => {
+    useUiStore.getState().showViewToolbar(SYSTEM_IDS.trash, true);
+    await draw(TRASH, () => row("n.beds") !== null && offers("Fields"));
+    await press("Sort");
+    expect(listed()).toEqual(expect.arrayContaining(["was under", "in Trash since"]));
+    // Who refers to a row is not the row's to be sorted by.
+    expect(listed()).not.toContain("referred to by");
+    await press("Sort");
+    await press("Fields");
+    expect(listed().slice(0, 3)).toEqual(COLUMNS.slice(1));
+    expect(listed()).not.toContain("Default");
+    await pick("was under");
+    await until(() => heads().length === 3);
+    expect(heads()).toEqual(["Name", "in Trash since", "referred to by"]);
+    // Taken away, it is there to be put back, by itself or with all that Trash shows by itself.
+    expect(listed().slice(0, 4)).toEqual(["Default", ...COLUMNS.slice(1)]);
+    await pick("Default");
+    await until(() => heads().length === 4);
+    expect(heads()).toEqual(COLUMNS);
+    expect(listed()).not.toContain("Default");
+  });
+
+  it("is sorted as any table, and keeps its columns", async () => {
+    await draw(TRASH, () => row("n.beds") !== null);
+    await act(async () => mutations.toggleViewSort(SYSTEM_IDS.trash, SYSTEM_IDS.trashFromField));
+    const own = useGraphStore.getState().wireNodes.find(({ id }) => id === SYSTEM_IDS.trash);
+    expect(own?.props[SYSTEM_IDS.viewsField]).toHaveLength(1);
+    expect(heads()).toEqual(["Name", "was under▲", "in Trash since", "referred to by"]);
+  });
+
+  it("is a list with its table's family off, or with a view of its own that is gone", async () => {
+    await act(async () => {
+      useGraphStore.getState().hydrateFromWire(
+        useGraphStore
+          .getState()
+          .wireNodes.map((node) =>
+            node.id === SYSTEM_IDS.trash
+              ? { ...node, props: { [SYSTEM_IDS.viewsField]: [{ t: "ref", v: "v.gone" }] } }
+              : node,
+          ),
+        2,
+        "fixtures",
+      );
+    });
+    await draw(TRASH, () => row("n.beds") !== null);
+    expect(heads()).toEqual(COLUMNS);
+    await act(async () => syncPagePlugins([...CORE_UI_PLUGINS, outlineUiPlugin]));
+    try {
+      await until(() => container.querySelector("table") === null);
+      const rows = [...container.querySelectorAll('[data-node-row="true"]')];
+      expect(rows.map((each) => each.getAttribute("data-node-id"))).toEqual(["n.beds", "n.memo"]);
+      expect(offers("Empty Trash")).toBe(true);
+    } finally {
+      await act(async () =>
+        syncPagePlugins([...CORE_UI_PLUGINS, outlineUiPlugin, collectionsUiPlugin]),
+      );
+    }
   });
 
   it("restores a row, and goes on from it to the one beside it", async () => {
