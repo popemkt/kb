@@ -44,7 +44,7 @@ import { movedIn, sameIds } from "./kept-order.ts";
 import { firstBool } from "./node-config.ts";
 import { typeRefsOf, type NodeLike } from "./node-like.ts";
 import { compareRootOrder, rankOf } from "./order.ts";
-import type { StoredGraph } from "./store-state.ts";
+import { carriesLocks, type StoredGraph } from "./store-state.ts";
 import { tagChains, templateFieldsOf, type TagChains } from "./tag-kinds.ts";
 import { TRASH_FIELDS } from "./trash.ts";
 import type { JudgedWrite } from "./trash-write.ts";
@@ -92,19 +92,10 @@ function familyFromLockId(id: NodeId, kind: "tag" | "field"): string | null {
   return rest.slice(0, dot);
 }
 
-interface DeclaredRule {
-  readonly holder: NodeId;
-  readonly parts: readonly LockPart[];
-  readonly fields: readonly NodeId[];
-  readonly edit: string | null;
-  readonly source: "tag" | "field";
-  readonly target: NodeId;
-}
-
 interface LockPolicy {
   readonly nodeOf: LockLookup;
-  readonly tagRules: Map<NodeId, DeclaredRule[]>;
-  readonly fieldRules: Map<NodeId, DeclaredRule[]>;
+  readonly tagRules: Map<NodeId, LockRule[]>;
+  readonly fieldRules: Map<NodeId, LockRule[]>;
   readonly declarations: Map<NodeId, LockDeclaration | null>;
   readonly indexed: Set<NodeId>;
 }
@@ -180,7 +171,7 @@ function declaredRulesFor(
   policy: LockPolicy,
   id: NodeId,
   kind: "tag" | "field",
-): readonly DeclaredRule[] {
+): readonly LockRule[] {
   const map = kind === "tag" ? policy.tagRules : policy.fieldRules;
   if (!map.has(id)) {
     const family = familyFromLockId(id, kind);
@@ -207,17 +198,6 @@ function placedRule(entry: PlacedLockEntry): LockRule {
   };
 }
 
-function declaredRule(declared: DeclaredRule): LockRule {
-  return {
-    holder: declared.holder,
-    parts: declared.parts,
-    fields: declared.fields,
-    edit: declared.edit,
-    source: declared.source,
-    target: declared.target,
-  };
-}
-
 function effectiveLocks(
   node: Pick<NodeLike, "props"> | undefined,
   nodeOf: LockLookup,
@@ -233,14 +213,14 @@ function effectiveLocks(
   for (const kind of chains.kindsOf(node)) {
     for (const declared of declaredRulesFor(policy, kind, "tag")) {
       if (!isHolderActive(declared.holder, nodeOf)) continue;
-      rules.push(declaredRule(declared));
+      rules.push(declared);
     }
   }
   for (const field of Object.keys(node.props)) {
     if (IGNORED_LOCK_FIELDS.has(field) || (node.props[field]?.length ?? 0) === 0) continue;
     for (const declared of declaredRulesFor(policy, field, "field")) {
       if (!isHolderActive(declared.holder, nodeOf)) continue;
-      rules.push(declaredRule(declared));
+      rules.push(declared);
     }
   }
   return rules;
@@ -302,9 +282,9 @@ export function fieldValueLockOf(
   );
   if (onNode !== null) return onNode;
   return firstFieldLock(
-    declaredRulesFor(policy, fieldId, "field")
-      .filter((rule) => isHolderActive(rule.holder, nodeOf))
-      .map(declaredRule),
+    declaredRulesFor(policy, fieldId, "field").filter((rule) =>
+      isHolderActive(rule.holder, nodeOf),
+    ),
     fieldId,
     holds,
   );
@@ -384,7 +364,6 @@ interface GraphDelta {
   readonly afterChains: TagChains;
   readonly beforePolicy: LockPolicy;
   readonly afterPolicy: LockPolicy;
-  readonly policyChanged: boolean;
   readonly schemaChanged: boolean;
   readonly beforeLocksCache: Map<NodeId, LockRule[]>;
   readonly afterLocksCache: Map<NodeId, LockRule[]>;
@@ -396,95 +375,15 @@ interface GraphDelta {
   afterRootIds?: readonly NodeId[];
 }
 
-const LOCK_SCHEMA_FIELDS: ReadonlySet<NodeId> = new Set([
-  SYSTEM_IDS.extendsField,
-  SYSTEM_IDS.fieldsField,
-  SYSTEM_IDS.extensionLocksField,
-  SYSTEM_IDS.extensionEnabledField,
-]);
-
-function touchesLockSchema(
-  tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] },
-  nodeOf: FullNodeOf,
-): { readonly policyChanged: boolean; readonly schemaChanged: boolean } {
-  let policyChanged = false;
-  let schemaChanged = false;
-  for (const next of tx.upserts) {
-    const before = nodeOf(next.id);
-    if (before === undefined) {
-      if (Object.keys(next.props).some((field) => LOCK_SCHEMA_FIELDS.has(field))) {
-        policyChanged = true;
-        if (
-          next.props[SYSTEM_IDS.fieldsField] !== undefined ||
-          next.props[SYSTEM_IDS.extendsField] !== undefined
-        ) {
-          schemaChanged = true;
-        }
-      }
-      continue;
-    }
-    if (before.props === next.props) continue;
-    const changed = changedFields(before, next);
-    if (changed.some((field) => LOCK_SCHEMA_FIELDS.has(field))) {
-      policyChanged = true;
-      if (changed.includes(SYSTEM_IDS.fieldsField) || changed.includes(SYSTEM_IDS.extendsField)) {
-        schemaChanged = true;
-      }
-    }
-  }
-  for (const id of tx.deletes) {
-    const before = nodeOf(id);
-    if (before === undefined) continue;
-    if (typeRefsOf(before).includes(SYSTEM_IDS.tag)) {
-      policyChanged = true;
-      schemaChanged = true;
-    } else if (
-      isExtensionNodeId(id) ||
-      declaredLocksOf(before) !== null ||
-      placedLocksOf(before).length > 0
-    ) {
-      policyChanged = true;
-    }
-  }
-  return { policyChanged, schemaChanged };
-}
-
-function txTouchesLockData(
-  tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] },
-  nodeOf: FullNodeOf,
-): boolean {
-  for (const next of tx.upserts) {
-    const before = nodeOf(next.id);
-    if (before === undefined) {
-      if (
-        (next.props[SYSTEM_IDS.lockField]?.length ?? 0) > 0 ||
-        (next.props[SYSTEM_IDS.extensionLocksField]?.length ?? 0) > 0
-      ) {
-        return true;
-      }
-      continue;
-    }
-    if (
-      !sameProps(before.props[SYSTEM_IDS.lockField], next.props[SYSTEM_IDS.lockField]) ||
-      !sameProps(
-        before.props[SYSTEM_IDS.extensionLocksField],
-        next.props[SYSTEM_IDS.extensionLocksField],
-      )
-    ) {
-      return true;
-    }
-  }
-  for (const id of tx.deletes) {
-    const before = nodeOf(id);
-    if (
-      before !== undefined &&
-      ((before.props[SYSTEM_IDS.lockField]?.length ?? 0) > 0 ||
-        (before.props[SYSTEM_IDS.extensionLocksField]?.length ?? 0) > 0)
-    ) {
-      return true;
-    }
-  }
-  return false;
+function touchesLockSchema(tx: GraphDelta["tx"], nodeOf: FullNodeOf): boolean {
+  return (
+    tx.upserts.some((next) => {
+      const before = nodeOf(next.id);
+      return [SYSTEM_IDS.extendsField, SYSTEM_IDS.fieldsField].some(
+        (field) => !sameProps(before?.props[field], next.props[field]),
+      );
+    }) || tx.deletes.some((id) => typeRefsOf(nodeOf(id) ?? { props: {} }).includes(SYSTEM_IDS.tag))
+  );
 }
 
 function memoizedNodeOf(nodeOf: FullNodeOf): FullNodeOf {
@@ -506,34 +405,10 @@ function cachedBeforeLocks(node: KbNode | undefined, delta: GraphDelta): LockRul
   return computed;
 }
 
-/** Fields holding values (declared field locks read these) without the ignored lock/trash fields. */
-function valueFieldsOf(node: Pick<NodeLike, "props">): string {
-  return Object.entries(node.props)
-    .filter(([field, values]) => !IGNORED_LOCK_FIELDS.has(field) && values.length > 0)
-    .map(([field]) => field)
-    .toSorted()
-    .join("\0");
-}
-
-function cachedAfterLocks(
-  before: KbNode | undefined,
-  next: KbNode | undefined,
-  delta: GraphDelta,
-): LockRule[] {
+function cachedAfterLocks(next: KbNode | undefined, delta: GraphDelta): LockRule[] {
   if (next === undefined) return [];
   const hit = delta.afterLocksCache.get(next.id);
   if (hit !== undefined) return hit;
-  if (
-    !delta.policyChanged &&
-    before !== undefined &&
-    sameProps(before.props[SYSTEM_IDS.lockField], next.props[SYSTEM_IDS.lockField]) &&
-    sameProps(before.props[SYSTEM_IDS.typeField], next.props[SYSTEM_IDS.typeField]) &&
-    valueFieldsOf(before) === valueFieldsOf(next)
-  ) {
-    const reused = cachedBeforeLocks(before, delta);
-    delta.afterLocksCache.set(next.id, reused);
-    return reused;
-  }
   const computed = effectiveLocks(next, delta.afterNodeOf, delta.afterChains, delta.afterPolicy);
   delta.afterLocksCache.set(next.id, computed);
   return computed;
@@ -569,7 +444,7 @@ function afterRootIdsOf(after: TxOver, delta: GraphDelta): readonly NodeId[] {
 function isNodeLockedFor(id: NodeId, delta: GraphDelta, holds: HoldsLock): boolean {
   const before = delta.nodeOf(id);
   const next = delta.afterNodeOf(id);
-  return unionRules(cachedBeforeLocks(before, delta), cachedAfterLocks(before, next, delta)).some(
+  return unionRules(cachedBeforeLocks(before, delta), cachedAfterLocks(next, delta)).some(
     (rule) => rule.parts.includes("node") && !holds(rule.holder),
   );
 }
@@ -672,7 +547,7 @@ function childPlacementRefusal(
   const lockedChild = (childId: NodeId): LockRule | null => {
     const before = delta.nodeOf(childId);
     const next = delta.afterNodeOf(childId);
-    const all = unionRules(cachedBeforeLocks(before, delta), cachedAfterLocks(before, next, delta));
+    const all = unionRules(cachedBeforeLocks(before, delta), cachedAfterLocks(next, delta));
     return all.find((rule) => rule.parts.includes("node") && !holds(rule.holder)) ?? null;
   };
   if (isSubsequence(beforeChildren, nextChildren)) {
@@ -803,7 +678,7 @@ function tagScopeRules(
   for (const ancestor of chains.ancestors(tagId)) {
     for (const declared of declaredRulesFor(policy, ancestor, "tag")) {
       if (!isHolderActive(declared.holder, nodeOf) || holds(declared.holder)) continue;
-      rules.push(declaredRule(declared));
+      rules.push(declared);
     }
   }
   return rules;
@@ -816,7 +691,7 @@ function schemaNodeRefusal(
   holds: HoldsLock,
 ): LockRefusal | null {
   const beforeLocks = cachedBeforeLocks(beforeNode, delta);
-  const afterLocks = cachedAfterLocks(beforeNode, afterNode, delta);
+  const afterLocks = cachedAfterLocks(afterNode, delta);
   const fieldsRule = unionRules(beforeLocks, afterLocks).find(
     (rule) => rule.parts.includes("fields") && !holds(rule.holder),
   );
@@ -838,40 +713,6 @@ function schemaNodeRefusal(
     : refusalFor(beforeNode.id, lostRule, "lock", delta.nodeOf, SYSTEM_IDS.extendsField);
 }
 
-function schemaTagRefusal(tagId: NodeId, delta: GraphDelta, holds: HoldsLock): LockRefusal | null {
-  const beforeTemplate = templateFieldsOf([tagId], delta.nodeOf);
-  const afterTemplate = templateFieldsOf([tagId], delta.afterNodeOf);
-  const beforeRules = tagScopeRules(
-    tagId,
-    delta.beforeChains,
-    delta.beforePolicy,
-    delta.nodeOf,
-    holds,
-  );
-  const afterRules = tagScopeRules(
-    tagId,
-    delta.afterChains,
-    delta.afterPolicy,
-    delta.afterNodeOf,
-    holds,
-  );
-  const lostRule = beforeRules.find(
-    (rule) => !afterRules.some((after) => ruleKey(after) === ruleKey(rule)),
-  );
-  if (lostRule !== undefined) {
-    return refusalFor(tagId, lostRule, "lock", delta.nodeOf, SYSTEM_IDS.extendsField);
-  }
-  const fieldsRule = unionRules(beforeRules, afterRules).find((rule) =>
-    rule.parts.includes("fields"),
-  );
-  if (fieldsRule === undefined) return null;
-  const afterSet = new Set(afterTemplate);
-  const lost = beforeTemplate.find(
-    (field) => !afterSet.has(field) && !IGNORED_LOCK_FIELDS.has(field),
-  );
-  return lost === undefined ? null : refusalFor(tagId, fieldsRule, "fields", delta.nodeOf, lost);
-}
-
 /**
  * Schema changes are checked on every node they affect: a tag's template or
  * inheritance can change what nodes of it (or extending tags) carry and are
@@ -890,20 +731,6 @@ function schemaRefusal(delta: GraphDelta, holds: HoldsLock): LockRefusal | null 
     const afterNode = delta.afterNodeOf(beforeNode.id);
     if (afterNode === undefined) continue;
     const refused = schemaNodeRefusal(beforeNode, afterNode, delta, holds);
-    if (refused !== null) return refused;
-  }
-  const tagIds = new Set<NodeId>();
-  for (const node of beforeNodes) {
-    if (typeRefsOf(node).includes(SYSTEM_IDS.tag)) tagIds.add(node.id);
-  }
-  for (const node of delta.tx.upserts) {
-    if (typeRefsOf(node).includes(SYSTEM_IDS.tag)) tagIds.add(node.id);
-  }
-  for (const id of delta.tx.deletes) {
-    if (typeRefsOf(delta.nodeOf(id) ?? { props: {} }).includes(SYSTEM_IDS.tag)) tagIds.add(id);
-  }
-  for (const tagId of [...tagIds].toSorted()) {
-    const refused = schemaTagRefusal(tagId, delta, holds);
     if (refused !== null) return refused;
   }
   return null;
@@ -945,18 +772,6 @@ function removalRefusal(
       const field = heldFields.find((candidate) => coversField(lock, candidate));
       if (field !== undefined) return refusalFor(id, lock, "value", delta.nodeOf, field);
     }
-    for (const field of heldFields) {
-      const fieldRules = [
-        ...declaredRulesFor(delta.beforePolicy, field, "field")
-          .filter((rule) => isHolderActive(rule.holder, delta.nodeOf))
-          .map(declaredRule),
-        ...declaredRulesFor(delta.afterPolicy, field, "field")
-          .filter((rule) => isHolderActive(rule.holder, delta.afterNodeOf))
-          .map(declaredRule),
-      ];
-      const fieldRule = firstFieldLock(fieldRules, field, holds);
-      if (fieldRule !== null) return refusalFor(id, fieldRule, "value", delta.nodeOf, field);
-    }
     if (typeRefsOf(before).includes(SYSTEM_IDS.tag)) {
       const declared = tagScopeRules(
         id,
@@ -973,13 +788,7 @@ function removalRefusal(
       (rule) => isHolderActive(rule.holder, delta.nodeOf) && !holds(rule.holder),
     );
     if (fieldRule !== undefined) {
-      return refusalFor(
-        id,
-        declaredRule(fieldRule),
-        "lock",
-        delta.nodeOf,
-        SYSTEM_IDS.extensionLocksField,
-      );
+      return refusalFor(id, fieldRule, "lock", delta.nodeOf, SYSTEM_IDS.extensionLocksField);
     }
   }
   return null;
@@ -1026,13 +835,13 @@ export function lockTxRefusal(
     upserts,
     deletes: write.deletes ?? removes,
   };
+  if (stored !== undefined && !stored.hasLocks && !upserts.some(carriesLocks)) return null;
   const readBefore = memoizedNodeOf(nodeOf);
-  if (stored !== undefined && !stored.hasLocks && !txTouchesLockData(tx, readBefore)) return null;
   const deletedIds = new Set(tx.deletes);
   const upsertsById = new Map(upserts.map((node) => [node.id, node] as const));
   const afterNodeOf: FullNodeOf = (id) =>
     deletedIds.has(id) ? undefined : (upsertsById.get(id) ?? readBefore(id));
-  const { policyChanged, schemaChanged } = touchesLockSchema(tx, readBefore);
+  const schemaChanged = touchesLockSchema(tx, readBefore);
   const beforeChains = tagChains(readBefore);
   const afterChains = tagChains(afterNodeOf);
   const delta: GraphDelta = {
@@ -1042,7 +851,7 @@ export function lockTxRefusal(
     afterChains,
     beforePolicy: lockPolicyOf(readBefore),
     afterPolicy: lockPolicyOf(afterNodeOf),
-    policyChanged: policyChanged || schemaChanged,
+
     schemaChanged,
     beforeLocksCache: new Map(),
     afterLocksCache: new Map(),
@@ -1061,7 +870,7 @@ export function lockTxRefusal(
     const before = readBefore(next.id);
     const judged = withCallerProvenance(next, before, delta.authoredUpserts);
     const beforeLocks = cachedBeforeLocks(before, delta);
-    const nextLocks = cachedAfterLocks(before, judged, delta);
+    const nextLocks = cachedAfterLocks(judged, delta);
     const nodeRefused =
       before === undefined
         ? newNodeRefusal(judged, nextLocks, delta, holds)

@@ -307,7 +307,7 @@ function holds(node: KbNode | undefined, field: NodeId): node is KbNode {
 }
 
 /** Whether `node` holds a placed lock entry or a lock declaration. */
-function carriesLocks(node: KbNode): boolean {
+export function carriesLocks(node: KbNode): boolean {
   return (
     (node.props[SYSTEM_IDS.lockField]?.length ?? 0) > 0 ||
     (node.props[SYSTEM_IDS.extensionLocksField]?.length ?? 0) > 0
