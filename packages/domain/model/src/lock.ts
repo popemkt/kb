@@ -323,8 +323,8 @@ interface LockPolicy {
   readonly nodeOf: LockLookup;
   readonly tagRules: Map<NodeId, DeclaredRule[]>;
   readonly fieldRules: Map<NodeId, DeclaredRule[]>;
-  readonly fallbackTags: Map<NodeId, DeclaredRule[]>;
-  readonly parsedExtensions: Map<NodeId, LockDeclaration | null>;
+  readonly declarations: Map<NodeId, LockDeclaration | null>;
+  readonly indexed: Set<NodeId>;
 }
 
 function resolvedEdit(holder: NodeId, edit: string | undefined): string | null {
@@ -335,18 +335,19 @@ function resolvedEdit(holder: NodeId, edit: string | undefined): string | null {
 }
 
 function declarationFor(policy: LockPolicy, extensionId: NodeId): LockDeclaration | null {
-  const held = policy.parsedExtensions.get(extensionId);
+  const held = policy.declarations.get(extensionId);
   if (held !== undefined) return held;
   const parsed = declaredLocksOf(policy.nodeOf(extensionId) ?? undefined);
-  policy.parsedExtensions.set(extensionId, parsed);
+  policy.declarations.set(extensionId, parsed);
   return parsed;
 }
 
-function addDeclarationRules(
-  policy: LockPolicy,
-  extensionId: NodeId,
-  declaration: LockDeclaration,
-): void {
+/** Index one extension node's declaration record into the policy's one rule index. */
+function indexDeclaration(policy: LockPolicy, extensionId: NodeId): void {
+  if (policy.indexed.has(extensionId)) return;
+  policy.indexed.add(extensionId);
+  const declaration = declarationFor(policy, extensionId);
+  if (declaration === null) return;
   for (const [tagId, entry] of Object.entries(declaration.tags ?? {})) {
     const list = policy.tagRules.get(tagId) ?? [];
     list.push({
@@ -359,14 +360,13 @@ function addDeclarationRules(
     });
     policy.tagRules.set(tagId, list);
   }
-  for (const fieldId of Object.keys(declaration.fields ?? {})) {
-    const entry = declaration.fields?.[fieldId];
+  for (const [fieldId, entry] of Object.entries(declaration.fields ?? {})) {
     const list = policy.fieldRules.get(fieldId) ?? [];
     list.push({
       holder: extensionId,
       parts: ["values"],
       fields: [fieldId],
-      edit: resolvedEdit(extensionId, entry?.edit),
+      edit: resolvedEdit(extensionId, entry.edit),
       source: "field",
       target: fieldId,
     });
@@ -379,72 +379,32 @@ function lockPolicyOf(nodeOf: LockLookup): LockPolicy {
     nodeOf,
     tagRules: new Map(),
     fieldRules: new Map(),
-    fallbackTags: new Map(),
-    parsedExtensions: new Map(),
+    declarations: new Map(),
+    indexed: new Set(),
   };
   const root = nodeOf(SYSTEM_IDS.extensionsRoot);
   for (const extensionId of root?.children ?? []) {
-    if (!isExtensionNodeId(extensionId)) continue;
-    const declaration = declarationFor(policy, extensionId);
-    if (declaration !== null) addDeclarationRules(policy, extensionId, declaration);
+    if (isExtensionNodeId(extensionId)) indexDeclaration(policy, extensionId);
   }
   return policy;
 }
 
-function fallbackTagRules(policy: LockPolicy, tagId: NodeId): readonly DeclaredRule[] {
-  const cached = policy.fallbackTags.get(tagId);
-  if (cached !== undefined) return cached;
-  const family = familyFromLockId(tagId, "tag");
-  const rules: DeclaredRule[] = [];
-  if (family !== null) {
-    const extensionId = extensionNodeId(family);
-    if (!policy.tagRules.has(tagId)) {
-      const declaration = declarationFor(policy, extensionId);
-      const entry = declaration?.tags?.[tagId];
-      if (entry !== undefined) {
-        rules.push({
-          holder: extensionId,
-          parts: entry.parts,
-          fields: entry.fields ?? [],
-          edit: resolvedEdit(extensionId, entry.edit),
-          source: "tag",
-          target: tagId,
-        });
-      }
-    }
+/**
+ * Declared rules for `id` of `kind`: the root's indexed declarations, or a
+ * declaration record found by the id's own namespace when the extension
+ * node is not filed under the root (a legacy or missing-extension store).
+ */
+function declaredRulesFor(
+  policy: LockPolicy,
+  id: NodeId,
+  kind: "tag" | "field",
+): readonly DeclaredRule[] {
+  const map = kind === "tag" ? policy.tagRules : policy.fieldRules;
+  if (!map.has(id)) {
+    const family = familyFromLockId(id, kind);
+    if (family !== null) indexDeclaration(policy, extensionNodeId(family));
   }
-  policy.fallbackTags.set(tagId, rules);
-  return rules;
-}
-
-function fallbackFieldRules(policy: LockPolicy, fieldId: NodeId): readonly DeclaredRule[] {
-  const family = familyFromLockId(fieldId, "field");
-  if (family === null) return [];
-  const extensionId = extensionNodeId(family);
-  const declaration = declarationFor(policy, extensionId);
-  const entry = declaration?.fields?.[fieldId];
-  if (entry === undefined) return [];
-  return [
-    {
-      holder: extensionId,
-      parts: ["values"],
-      fields: [fieldId],
-      edit: resolvedEdit(extensionId, entry.edit),
-      source: "field",
-      target: fieldId,
-    },
-  ];
-}
-
-function tagDeclaredRules(policy: LockPolicy, tagId: NodeId): readonly DeclaredRule[] {
-  const direct = policy.tagRules.get(tagId) ?? [];
-  const fallback = fallbackTagRules(policy, tagId);
-  return fallback.length === 0 ? direct : [...direct, ...fallback];
-}
-
-function fieldDeclaredRules(policy: LockPolicy, fieldId: NodeId): readonly DeclaredRule[] {
-  const direct = policy.fieldRules.get(fieldId) ?? [];
-  return direct.length === 0 ? fallbackFieldRules(policy, fieldId) : direct;
+  return map.get(id) ?? [];
 }
 
 /** Whether `holder`'s locks are active: an extension switched off releases its locks. */
@@ -489,14 +449,14 @@ function effectiveLocks(
     if (isHolderActive(rule.holder, nodeOf)) rules.push(rule);
   }
   for (const kind of chains.kindsOf(node)) {
-    for (const declared of tagDeclaredRules(policy, kind)) {
+    for (const declared of declaredRulesFor(policy, kind, "tag")) {
       if (!isHolderActive(declared.holder, nodeOf)) continue;
       rules.push(declaredRule(declared));
     }
   }
   for (const field of Object.keys(node.props)) {
     if (IGNORED_LOCK_FIELDS.has(field) || (node.props[field]?.length ?? 0) === 0) continue;
-    for (const declared of fieldDeclaredRules(policy, field)) {
+    for (const declared of declaredRulesFor(policy, field, "field")) {
       if (!isHolderActive(declared.holder, nodeOf)) continue;
       rules.push(declaredRule(declared));
     }
@@ -553,18 +513,18 @@ export function fieldValueLockOf(
   if (IGNORED_LOCK_FIELDS.has(fieldId)) return null;
   const policy = lockPolicyOf(nodeOf);
   const chains = tagChains(nodeOf);
-  const onNode = effectiveLocks(node, nodeOf, chains, policy).find(
-    (rule) =>
-      rule.source !== "field" &&
-      rule.parts.includes("values") &&
-      (rule.fields.length === 0 || rule.fields.includes(fieldId)) &&
-      !holds(rule.holder),
+  const onNode = firstFieldLock(
+    effectiveLocks(node, nodeOf, chains, policy).filter((rule) => rule.source !== "field"),
+    fieldId,
+    holds,
   );
-  if (onNode !== undefined) return onNode;
-  return (
-    fieldDeclaredRules(policy, fieldId)
-      .filter((rule) => isHolderActive(rule.holder, nodeOf) && !holds(rule.holder))
-      .map((rule) => declaredRule(rule))[0] ?? null
+  if (onNode !== null) return onNode;
+  return firstFieldLock(
+    declaredRulesFor(policy, fieldId, "field")
+      .filter((rule) => isHolderActive(rule.holder, nodeOf))
+      .map(declaredRule),
+    fieldId,
+    holds,
   );
 }
 
@@ -764,6 +724,15 @@ function cachedBeforeLocks(node: KbNode | undefined, delta: GraphDelta): LockRul
   return computed;
 }
 
+/** Fields holding values (declared field locks read these) without the ignored lock/trash fields. */
+function valueFieldsOf(node: Pick<NodeLike, "props">): string {
+  return Object.entries(node.props)
+    .filter(([field, values]) => !IGNORED_LOCK_FIELDS.has(field) && values.length > 0)
+    .map(([field]) => field)
+    .toSorted()
+    .join("\0");
+}
+
 function cachedAfterLocks(
   before: KbNode | undefined,
   next: KbNode | undefined,
@@ -776,7 +745,8 @@ function cachedAfterLocks(
     !delta.policyChanged &&
     before !== undefined &&
     sameProps(before.props[SYSTEM_IDS.lockField], next.props[SYSTEM_IDS.lockField]) &&
-    sameProps(before.props[SYSTEM_IDS.typeField], next.props[SYSTEM_IDS.typeField])
+    sameProps(before.props[SYSTEM_IDS.typeField], next.props[SYSTEM_IDS.typeField]) &&
+    valueFieldsOf(before) === valueFieldsOf(next)
   ) {
     const reused = cachedBeforeLocks(before, delta);
     delta.afterLocksCache.set(next.id, reused);
@@ -942,24 +912,20 @@ function coversField(rule: LockRule, field: NodeId): boolean {
   return rule.fields.length === 0 || rule.fields.includes(field);
 }
 
-function fieldRuleRefusal(
-  id: NodeId,
+/** First unheld lock in `locks` that keeps `field`'s values. */
+function firstFieldLock(
+  locks: readonly LockRule[],
   field: NodeId,
-  delta: GraphDelta,
-  holds: HoldsLock,
-): LockRefusal | null {
-  for (const rule of fieldDeclaredRules(delta.beforePolicy, field)) {
-    if (!isHolderActive(rule.holder, delta.nodeOf) || holds(rule.holder)) continue;
-    return refusalFor(id, declaredRule(rule), "value", delta.nodeOf, field);
-  }
-  for (const rule of fieldDeclaredRules(delta.afterPolicy, field)) {
-    if (!isHolderActive(rule.holder, delta.afterNodeOf) || holds(rule.holder)) continue;
-    return refusalFor(id, declaredRule(rule), "value", delta.nodeOf, field);
-  }
-  return null;
+  holds: HoldsLock = () => false,
+): LockRule | null {
+  return (
+    locks.find(
+      (rule) => rule.parts.includes("values") && coversField(rule, field) && !holds(rule.holder),
+    ) ?? null
+  );
 }
 
-/** First unheld lock in `locks` or declared field rules that keeps `field`'s values. */
+/** First unheld lock in `locks` that keeps `field`'s values. */
 function valueRefusalFor(
   id: NodeId,
   field: NodeId,
@@ -968,15 +934,8 @@ function valueRefusalFor(
   holds: HoldsLock,
 ): LockRefusal | null {
   if (IGNORED_LOCK_FIELDS.has(field)) return null;
-  const lock = locks.find(
-    (entry) =>
-      entry.source !== "field" &&
-      entry.parts.includes("values") &&
-      coversField(entry, field) &&
-      !holds(entry.holder),
-  );
-  if (lock !== undefined) return refusalFor(id, lock, "value", delta.nodeOf, field);
-  return fieldRuleRefusal(id, field, delta, holds);
+  const lock = firstFieldLock(locks, field, holds);
+  return lock === null ? null : refusalFor(id, lock, "value", delta.nodeOf, field);
 }
 
 function newNodeRefusal(
@@ -1060,7 +1019,7 @@ function tagScopeRules(
 ): LockRule[] {
   const rules: LockRule[] = [];
   for (const ancestor of chains.ancestors(tagId)) {
-    for (const declared of tagDeclaredRules(policy, ancestor)) {
+    for (const declared of declaredRulesFor(policy, ancestor, "tag")) {
       if (!isHolderActive(declared.holder, nodeOf) || holds(declared.holder)) continue;
       rules.push(declaredRule(declared));
     }
@@ -1205,8 +1164,16 @@ function removalRefusal(
       if (field !== undefined) return refusalFor(id, lock, "value", delta.nodeOf, field);
     }
     for (const field of heldFields) {
-      const fieldRule = fieldRuleRefusal(id, field, delta, holds);
-      if (fieldRule !== null) return fieldRule;
+      const fieldRules = [
+        ...declaredRulesFor(delta.beforePolicy, field, "field")
+          .filter((rule) => isHolderActive(rule.holder, delta.nodeOf))
+          .map(declaredRule),
+        ...declaredRulesFor(delta.afterPolicy, field, "field")
+          .filter((rule) => isHolderActive(rule.holder, delta.afterNodeOf))
+          .map(declaredRule),
+      ];
+      const fieldRule = firstFieldLock(fieldRules, field, holds);
+      if (fieldRule !== null) return refusalFor(id, fieldRule, "value", delta.nodeOf, field);
     }
     if (typeRefsOf(before).includes(SYSTEM_IDS.tag)) {
       const declared = tagScopeRules(
@@ -1220,7 +1187,7 @@ function removalRefusal(
         return refusalFor(id, declared, "lock", delta.nodeOf, SYSTEM_IDS.extensionLocksField);
       }
     }
-    const fieldRule = fieldDeclaredRules(delta.beforePolicy, id).find(
+    const fieldRule = declaredRulesFor(delta.beforePolicy, id, "field").find(
       (rule) => isHolderActive(rule.holder, delta.nodeOf) && !holds(rule.holder),
     );
     if (fieldRule !== undefined) {
