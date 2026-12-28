@@ -2,15 +2,15 @@
  * A node's hidden fields, as one line of chips after its rows (DESIGN-UI.md
  * → Field values → hidden fields chips): each chip names a field its show
  * keeps off the rows, so the name is in view without a click, and one
- * trailing "…" stands for the tucked ones.
+ * trailing "+N" stands for the N tucked ones.
  *
  * The line is one stop in the values' keyboard path (`registerSlot`): ↑/↓
  * arrive on it and leave it as they do a value, ←/→ walk its chips, and
  * Escape hands the keyboard back to the row. Which chip the keyboard stands
- * on, and whether "…" is expanded, are this drawn line's passing state.
+ * on, and whether "+N" is expanded, are this drawn line's passing state.
  */
 import { useLayoutEffect, useRef, useState } from "react";
-import { DotsThreeIcon, type Icon } from "@phosphor-icons/react";
+import type { Icon } from "@phosphor-icons/react";
 import { cn, indentStyle, resolveFieldTypeById, type SchemaIndex, useRowTab } from "@kb/ui-sdk";
 import { useSlotKind } from "./slot-kind";
 import { arriveAt, neighbourSlot, registerSlot } from "./value-slot-nav";
@@ -25,7 +25,7 @@ interface ChipField {
 interface HiddenFieldsChipsProps {
   /** The fields drawn as chips, in the node's order. */
   chips: readonly ChipField[];
-  /** The fields behind "…", in the node's order. */
+  /** The fields behind "+N", in the node's order. */
   tucked: readonly ChipField[];
   depth: number;
   schema: SchemaIndex;
@@ -55,7 +55,7 @@ const CHIP = cn(
 const STEPS: Readonly<Partial<Record<string, -1 | 1>>> = { ArrowLeft: -1, ArrowRight: 1 };
 const LEAVES: Readonly<Partial<Record<string, -1 | 1>>> = { ArrowUp: -1, ArrowDown: 1 };
 
-/** "N more fields": the name "…" is read by. */
+/** "N more fields": the name "+N" is read by. */
 function moreLabel(count: number): string {
   return `${count} more ${count === 1 ? "field" : "fields"}`;
 }
@@ -109,7 +109,7 @@ export function HiddenFieldsChips({
     }
     if (landing === null) return;
     const at = shown.findIndex((chip) => chip.fieldId === landing);
-    // A tucked field closed while "…" is folded lands on "…".
+    // A tucked field closed while "+N" is folded lands on "+N".
     focusAt(at === -1 ? count - 1 : at);
     onLanded();
   });
@@ -176,7 +176,7 @@ export function HiddenFieldsChips({
   );
 }
 
-/** The tucked fields' one chip, "…", named by how many it stands for. */
+/** The tucked fields' one chip: how many it stands for. */
 function MoreChip({
   count,
   tabIndex,
@@ -196,8 +196,8 @@ function MoreChip({
     <button
       ref={buttonRef}
       type="button"
-      // Its glyph box alone, so the pill is square around "…".
-      className={cn(CHIP, "pr-0")}
+      // At least a glyph box wide, so one digit stands centred in the glyph column.
+      className={cn(CHIP, "min-w-6 justify-center px-1.5 tabular-nums")}
       tabIndex={tabIndex}
       aria-label={moreLabel(count)}
       title={moreLabel(count)}
@@ -209,8 +209,7 @@ function MoreChip({
         onExpand();
       }}
     >
-      {/* No name beside it, so it takes the chips' ink, not a glyph's. */}
-      <ChipGlyph icon={DotsThreeIcon} ink="text-current" />
+      +{count}
     </button>
   );
 }
@@ -256,21 +255,13 @@ function FieldChip({
 
 /**
  * A chip's glyph, as wide as a field row's glyph box so the first one is
- * centred in the glyph column, in the chip's ink at rest unless `ink` says
- * otherwise, or in its tag's colour (`color`), as the field's row glyph is.
+ * centred in the glyph column, faint or in its tag's colour (`color`), as the
+ * field's row glyph is.
  */
-function ChipGlyph({
-  icon: Glyph,
-  ink = "text-faint-foreground",
-  color = null,
-}: {
-  icon: Icon;
-  ink?: string;
-  color?: string | null;
-}) {
+function ChipGlyph({ icon: Glyph, color }: { icon: Icon; color: string | null }) {
   return (
     <span
-      className={cn("flex h-5 w-6 shrink-0 items-center justify-center", ink)}
+      className="flex h-5 w-6 shrink-0 items-center justify-center text-faint-foreground"
       style={color === null ? undefined : { color }}
     >
       <Glyph size={13} aria-hidden />

@@ -8,7 +8,7 @@ import { SYSTEM_IDS, type NodeId } from "./model.ts";
 
 /**
  * Where a field is drawn on a node that has it: a row always, a row where
- * filled (a chip where empty), a chip, tucked behind the chips' "…", or
+ * filled (a chip where empty), a chip, tucked behind the chips' "+N", or
  * nowhere but debug.
  */
 export const FIELD_SHOWS = ["always", "filled", "hidden", "tucked", "never"] as const;

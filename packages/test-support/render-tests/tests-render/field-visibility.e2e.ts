@@ -103,7 +103,7 @@ test("a system field its node does not hide is a row a person edits", async ({
 /**
  * A tag `<p>.t.item` templating `area` (always), `note` (when filled),
  * `source` and `archived` (hidden), and `budget` and `venue` (tucked), and
- * a node `<p>.n.item` holding `area`: two chips and a "…" for two.
+ * a node `<p>.n.item` holding `area`: two chips and a "+2".
  */
 async function seedItem(request: APIRequestContext, p: string) {
   const action = async (id: string, input: Record<string, unknown>) => {
@@ -196,7 +196,7 @@ test("a chip opens its field with the keyboard on its value, and Escape closes i
   await expect(chip("source")).toBeFocused();
 });
 
-test("the keyboard walks the chips with ←/→ and opens … in place", async ({ page, request }) => {
+test("the keyboard walks the chips with ←/→ and opens +2 in place", async ({ page, request }) => {
   await seedItem(request, "hc3");
   await page.goto(`/node/hc3.n.item`);
   const fields = page.locator(`[data-fields-for="hc3.n.item"]`).first();

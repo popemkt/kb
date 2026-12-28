@@ -2828,16 +2828,17 @@ The outline draws a node's chips as one line after its rows
 hidden field's name shows without a click. It reads as a chip, not a row:
 the secondary rows' muted small text (`text-meta`) on a subtle pill
 (`rounded-md`, `--foreground` at 5%, 10% on hover), 20px tall and tighter
-than a row's line. "…" is the last pill, square around its glyph. The line
-stands on a field row's geometry: as tall as a field row, the first chip's
-icon centred in the glyph column and its name where field labels start. On
-a narrow pane it wraps onto more lines, and nothing in it changes size on
-hover or focus, so the rows below never move.
+than a row's line. The count of the tucked fields, "+3", is the last pill, at
+least a glyph's width, so a line that holds it alone keeps it in the glyph
+column. The line stands on a field row's geometry: as tall as a field row, the
+first chip's icon centred in the glyph column and its name where field labels
+start. On a narrow pane it wraps onto more lines, and nothing in it changes
+size on hover or focus, so the rows below never move.
 
-The node's tucked fields are not chips. One trailing "…" chip stands for
+The node's tucked fields are not chips. One trailing "+N" chip stands for
 them, named "N more fields". Its click, Enter or Space puts the tucked
 fields in its place as chips, with the keyboard on the first. When a node
-has only tucked fields, the line holds only "…".
+has only tucked fields, the line holds only "+N".
 
 A chip's click, Enter or Space opens its field: the field is drawn as a row
 in its place among the rows, with the keyboard on its value, where typing
@@ -2851,10 +2852,10 @@ when show places it afresh.
 
 The line is one stop in the values' keyboard path. ↑/↓ reach it as they
 reach a value, and the keyboard lands on the chip it last stood on. ←/→
-move between its chips, "…" last, and stop at either end. Escape hands the
+move between its chips, "+N" last, and stop at either end. Escape hands the
 keyboard back to the row (`backToRow`). The line is a group named "Hidden
 fields: " followed by its chips' names; each chip is a button named by its
-field. The open fields and whether "…" is expanded are the drawn row's own
+field. The open fields and whether "+N" is expanded are the drawn row's own
 passing state, like whether a picker is open, and are written nowhere: what
 a person would expect to keep, which fields hide, is the field nodes'. A
 row whose only fields are chips or tucked is still expandable, since it has
