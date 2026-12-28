@@ -2899,10 +2899,13 @@ CREATE TABLE meta  (key TEXT PRIMARY KEY, value TEXT);   -- schema_version, rev
   for the next reader without checkpointing it into `kb.sqlite`.
 - `PRAGMA journal_mode = WAL` lets readers proceed while a writer holds the lock.
   `synchronous = NORMAL` makes the same durability trade as JSONL. All handles
-  use `busy_timeout = 0` so a contended operation leaves the host responsive.
-  A read blocked by an exclusive lock, such as on a legacy rollback-journal
-  database, fails immediately. A write waits asynchronously for `BEGIN IMMEDIATE`
-  through the shared `takeWriteLock` policy.
+  use `busy_timeout = 0` so a contended operation leaves the host responsive,
+  and both kinds wait their turn asynchronously by one rule (`waitForLock` in
+  `@kb/contracts`). A write waits for `BEGIN IMMEDIATE`, through
+  `takeWriteLock`. A load waits where another process shuts readers out for a
+  moment: the first to open a store reads a killed writer's log back, the last
+  to close it folds the log in, and a legacy rollback-journal database is
+  locked by every writer.
 - **No `.lock` file.** `BEGIN IMMEDIATE … COMMIT` takes sqlite's own write lock
   for the whole deletes → upserts → tail-record transaction. A second lock beside
   it would be two mechanisms for one concept, and the weaker one would be the
