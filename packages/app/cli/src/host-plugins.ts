@@ -15,7 +15,7 @@
  * key routines' setup is handed is kept there.
  */
 import { Effect } from "effect";
-import type { AccountConfig, CalendarBinding, SyncError as RoutineSyncError } from "@kb/routines";
+import type { AccountConfig, CalendarBinding, SyncError } from "@kb/routines";
 import type { AgentAdapter } from "@kb/agent";
 import type { ExtensionEntry } from "@kb/contracts";
 import { childProcessEnv, processSecrets } from "@kb/runtime";
@@ -55,9 +55,9 @@ export const hostExtensions = Effect.fn("kb.cli.hostExtensions")(function* (
   const { agentExtension, agentPlugin } = yield* Effect.promise(() => import("@kb/agent"));
   const adapters = yield* hostAgentAdapters(root);
   const [
-    { routinesExtension, SyncError },
-    { routinesPlugin },
+    { routinesEntry },
     {
+      authNeeded,
       makeGoogleCalendar,
       makeGoogleTokens,
       beginGoogleConnect,
@@ -68,28 +68,23 @@ export const hostExtensions = Effect.fn("kb.cli.hostExtensions")(function* (
     },
     { parseSecretRef },
   ] = yield* Effect.promise(() =>
-    Promise.all([
-      import("@kb/routines"),
-      import("@kb/routines-host"),
-      import("@kb/routines-gcal"),
-      import("@kb/model"),
-    ]),
+    Promise.all([import("@kb/routines-host"), import("@kb/routines-gcal"), import("@kb/model")]),
   );
   const runner = crypto.randomUUID();
   const secrets = processSecrets();
   const sink = (reference: string) => {
     const parsed = parseSecretRef(reference);
-    if (parsed === null) throw new SyncError({ status: 401, code: "auth_needed" });
+    if (parsed === null) throw authNeeded();
     return secrets.sink(parsed);
   };
-  const oauth = (account: AccountConfig, trusted: Effect.Effect<boolean, RoutineSyncError>) => ({
+  const oauth = (account: AccountConfig, trusted: Effect.Effect<boolean, SyncError>) => ({
     account,
     trusted,
     secrets,
     sink,
   });
   const accountOf = (calendar: CalendarBinding) => {
-    if (calendar.account === null) throw new SyncError({ status: 401, code: "auth_needed" });
+    if (calendar.account === null) throw authNeeded();
     return calendar.account;
   };
   return [
@@ -97,25 +92,22 @@ export const hostExtensions = Effect.fn("kb.cli.hostExtensions")(function* (
       declaration: agentExtension,
       entry: agentPlugin({ adapters, secrets }),
     },
-    {
-      declaration: routinesExtension,
-      entry: routinesPlugin({
-        origin,
-        runner,
-        secrets,
-        client: (calendar, trusted) =>
-          makeGoogleTokens(oauth(accountOf(calendar), trusted)).pipe(
-            Effect.map((tokens) => makeGoogleCalendar({ tokens, runner })),
-          ),
-        setup: {
-          validate: (client, redirectUri) => validateGoogleClient(client, redirectUri),
-          connect: (account, trusted, redirectUri) =>
-            beginGoogleConnect(oauth(account, trusted), redirectUri),
-          revoke: (account, trusted) => revokeGoogle(oauth(account, trusted)),
-          automation: gcloudStatus(gcloud),
-          automate: (project) => gcloudSetup(gcloud, project),
-        },
-      }),
-    },
+    routinesEntry({
+      origin,
+      runner,
+      secrets,
+      client: (calendar, trusted) =>
+        makeGoogleTokens(oauth(accountOf(calendar), trusted)).pipe(
+          Effect.map((tokens) => makeGoogleCalendar({ tokens, runner })),
+        ),
+      setup: {
+        validate: (client, redirectUri) => validateGoogleClient(client, redirectUri),
+        connect: (account, trusted, redirectUri) =>
+          beginGoogleConnect(oauth(account, trusted), redirectUri),
+        revoke: (account, trusted) => revokeGoogle(oauth(account, trusted)),
+        automation: gcloudStatus(gcloud),
+        automate: (project) => gcloudSetup(gcloud, project),
+      },
+    }),
   ];
 });

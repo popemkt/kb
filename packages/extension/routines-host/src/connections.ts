@@ -34,7 +34,7 @@ import {
 } from "@kb/routines";
 import { accountBindingDigest, calendarBindingDigest } from "./binding.ts";
 import type { RoutineHost } from "./graph.ts";
-import type { ConnectStep, RoutinesPluginOptions } from "./plugin.ts";
+import type { ConnectStep, RoutinesEntryOptions } from "./plugin.ts";
 
 /** How long an attempt waits for Google to send the person back. */
 const CONNECT_MS = 600_000;
@@ -132,7 +132,7 @@ function setupGraph(ui: UiHostService, host: RoutineHost, secrets: SecretStore) 
  * earlier client is erased, since it refreshes with no other.
  */
 function keepClient(
-  options: RoutinesPluginOptions,
+  options: RoutinesEntryOptions,
   write: ReturnType<typeof setupGraph>["write"],
   accountOf: ReturnType<typeof setupGraph>["accountOf"],
   redirectUri: string,
@@ -173,7 +173,7 @@ function keepClient(
   });
 }
 
-export function connections(options: RoutinesPluginOptions, ui: UiHostService, host: RoutineHost) {
+export function connections(options: RoutinesEntryOptions, ui: UiHostService, host: RoutineHost) {
   const connecting = new Map<
     string,
     { account: string; digest: string; step: ConnectStep; at: number }

@@ -8,13 +8,12 @@ import { startUi } from "@kb/server";
 import { bunFileSystemLayer } from "@kb/runtime";
 import {
   makeFakeCalendar,
-  routinesExtension,
   ROUTINE_FIELDS as F,
   ROUTINE_TAGS as T,
   routineOption,
   SyncError,
 } from "@kb/routines";
-import { routinesPlugin } from "@kb/routines-host";
+import { routinesEntry } from "@kb/routines-host";
 import { SecretError, type SecretStore } from "@kb/contracts";
 import { formatSecretRef } from "@kb/model";
 
@@ -54,42 +53,39 @@ test("routines is optional, outline fields preview through real actions, and unl
       port: 0,
       openBrowser: false,
       extensions: [
-        {
-          declaration: routinesExtension,
-          entry: routinesPlugin({
-            origin: "https://kb.test",
-            runner: "host-test",
-            client: () => Effect.succeed(fake.port),
-            secrets: secrets.store,
-            setup: {
-              validate: (client) =>
-                client.secret === "GOCSPX-good"
-                  ? Effect.void
-                  : Effect.fail(new SyncError({ status: 401, code: "client_invalid" })),
-              connect: (account, trusted, redirectUri) =>
-                trusted.pipe(
-                  Effect.flatMap((allowed) =>
-                    allowed
-                      ? Effect.succeed({
-                          url: "https://consent.test/?redirect_uri=" + redirectUri,
-                          state: "state-1",
-                          finish: (redirect: string) =>
-                            new URL(redirect).searchParams.get("code") === "granted"
-                              ? Effect.sync(
-                                  () => void secrets.kept.set(account.refreshToken, "refresh"),
-                                )
-                              : Effect.fail(new SyncError({ status: 401, code: "consent_denied" })),
-                        })
-                      : Effect.fail(new SyncError({ status: 403, code: "untrusted" })),
-                  ),
+        routinesEntry({
+          origin: "https://kb.test",
+          runner: "host-test",
+          client: () => Effect.succeed(fake.port),
+          secrets: secrets.store,
+          setup: {
+            validate: (client) =>
+              client.secret === "GOCSPX-good"
+                ? Effect.void
+                : Effect.fail(new SyncError({ status: 401, code: "client_invalid" })),
+            connect: (account, trusted, redirectUri) =>
+              trusted.pipe(
+                Effect.flatMap((allowed) =>
+                  allowed
+                    ? Effect.succeed({
+                        url: "https://consent.test/?redirect_uri=" + redirectUri,
+                        state: "state-1",
+                        finish: (redirect: string) =>
+                          new URL(redirect).searchParams.get("code") === "granted"
+                            ? Effect.sync(
+                                () => void secrets.kept.set(account.refreshToken, "refresh"),
+                              )
+                            : Effect.fail(new SyncError({ status: 401, code: "consent_denied" })),
+                      })
+                    : Effect.fail(new SyncError({ status: 403, code: "untrusted" })),
                 ),
-              revoke: (account) =>
-                Effect.sync(() => void revoked.push(secrets.kept.get(account.refreshToken) ?? "")),
-              automation: Effect.succeed({ installed: false, account: null }),
-              automate: () => Effect.fail(new SyncError({ status: 0, code: "gcloud_missing" })),
-            },
-          }),
-        },
+              ),
+            revoke: (account) =>
+              Effect.sync(() => void revoked.push(secrets.kept.get(account.refreshToken) ?? "")),
+            automation: Effect.succeed({ installed: false, account: null }),
+            automate: () => Effect.fail(new SyncError({ status: 0, code: "gcloud_missing" })),
+          },
+        }),
       ],
     }).pipe(Effect.provide(bunFileSystemLayer)),
   );

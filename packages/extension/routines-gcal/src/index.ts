@@ -2,6 +2,7 @@ export { encodeEvent, encodeTime } from "./wire.ts";
 export { makeGoogleCalendar } from "./client.ts";
 export type { GoogleTokens } from "./http.ts";
 export {
+  authNeeded,
   makeGoogleTokens,
   beginGoogleConnect,
   validateGoogleClient,
