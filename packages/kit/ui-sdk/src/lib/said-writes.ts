@@ -11,6 +11,7 @@
  */
 import { SYSTEM_IDS, trashProvenanceOf } from "@kb/model";
 import { browserHost } from "../host";
+import { capturePlace } from "./capture-target";
 import { asOneWrite } from "./command-point";
 import { nameIn } from "./contextual-ref";
 import type { PageWrites } from "./page-writes";
@@ -53,6 +54,9 @@ export function wentTo(verb: "Moved" | "Restored", count: number, parent: string
   return `${count === 1 ? verb : `${verb} ${count} nodes`} to ${where}`;
 }
 
+/** Whether `id` is in Trash now. */
+const inTrash = (id: string): boolean => browserHost().schema().trashRootOf(id) !== undefined;
+
 /**
  * Delete `ids`, none under another, as one write through `writes`, and say
  * what became of them: a store whose Trash is on keeps them there. Answers
@@ -68,7 +72,6 @@ export async function deleteNodes(
   caret?: CaretSpot,
 ): Promise<boolean> {
   const host = browserHost();
-  const inTrash = (id: string) => host.schema().trashRootOf(id) !== undefined;
   const asked = ids.filter(inTrash);
   if (asked.length > 0) host.askPurge(asked);
   const going = ids.filter((id) => !asked.includes(id));
@@ -95,6 +98,18 @@ function hasPlaceBack(id: string): boolean {
 }
 
 /**
+ * Take `id` out of Trash, back where it was, or where a new node goes when
+ * that is gone. That place is asked for first, as every capture asks: it can
+ * be inside `id`, as today is inside this week, and asking for it then brings
+ * `id` out itself.
+ */
+async function restoreOne(writes: PageWrites, id: string): Promise<boolean> {
+  if (hasPlaceBack(id)) return writes.restoreNode(id);
+  const place = await capturePlace();
+  return place !== null && (!inTrash(id) || (await writes.restoreNode(id, place.parent)));
+}
+
+/**
  * Take `ids`, each in Trash by itself, out of it, back where they were, and
  * say where they went, which the page they left does not show. They go as one
  * write; where one has no place left to go back to, each is a write of its
@@ -108,7 +123,7 @@ export async function restoreNodes(writes: PageWrites, ids: readonly string[]): 
     );
     if (landed === null || landed.includes(false)) return false;
   } else {
-    for (const id of ids) if (!(await writes.restoreNode(id))) return false;
+    for (const id of ids) if (!(await restoreOne(writes, id))) return false;
   }
   const schema = browserHost().schema();
   const [parent = null, ...others] = new Set(ids.map((id) => schema.get(id)?.parentId ?? null));

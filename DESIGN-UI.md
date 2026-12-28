@@ -2412,10 +2412,10 @@ cannot be taken back.
   that says it is done has no Undo. A step from before, such as the move that put
   the node in Trash, can no longer be taken back, and says that what it changed
   is gone. When the page showed one of the nodes that went, it goes to Trash.
-- **Restore** (`node.restore`) puts a node back where it was, and says where that
-  is, since the page it left does not show it. It is a node command beside Delete,
-  on what is in Trash by itself: what is under it comes out with it, or alone by
-  Move to…. Several go in one step.
+- **Restore** (`node.restore`) puts a node back where it was, or where a new node
+  goes when that is gone, and says where that is, since the page it left does not
+  show it. It is a node command beside Delete, on what is in Trash by itself: what
+  is under it comes out with it, or alone by Move to…. Several go in one step.
 
 - **Trash is a page as any node's is**: `sys.trash`, opened in the table named
   for it (DESIGN.md → [What Trash is](DESIGN.md#what-trash-is)), with where each
@@ -7214,12 +7214,19 @@ edited` (`sys.f.days.touched`: `hidden` or `shown`; empty reads
   following a date value opens that day's node, made if need be through
   `ext.days.today`. If days fails, the role's recovery
   demotes it and core's default leads nowhere.
-- **A day the page holds opens from the page.** Only a day it does not hold
-  is asked of the server, so today opens with kb away too, once it has been
-  made. A day that is refused, or that kb is not there to make, does not
-  open, and a toast says why in the refusal's own words ("Today did not
-  open: kb is not reachable. Try again when it is back."), from the Today
-  row, its command, the day steps, a followed date and `@` alike.
+- **A day the page holds opens from the page.** Only a day it does not hold,
+  or holds in Trash, is asked of the server, so today opens with kb away too,
+  once it has been made. A day that is refused, or that kb is not there to
+  make, does not open, and a toast says why in the refusal's own words ("Today
+  did not open: kb is not reachable. Try again when it is back."), from the
+  Today row, its command, the day steps, a followed date and `@` alike.
+- **A day in Trash comes out for whoever asks for it.** The Today row, its
+  command, a day step, a followed date, a picked `@` date and a capture bring it
+  out, with what holds it there: the week, the year or the journal
+  (DESIGN.md → [A place kb chooses is never in
+  Trash](./DESIGN.md#a-place-kb-chooses-is-never-in-trash)). A toast names what
+  came out (_Restored Daily notes from Trash_), whichever of them asked. A page
+  that loads asks for nothing in Trash (`todayInTrash`): it stays home.
 - **The Today row** sits under Home in the sidebar (`order: 5`) and opens
   today's node, making it if need be. It is the active row while today's
   node is open.
@@ -7236,9 +7243,9 @@ edited` (`sys.f.days.touched`: `hidden` or `shown`; empty reads
   Core owns it and stays home, and days replaces it. Days answers today's
   node, making it if need be, unless the family's setting `open on`
   (`sys.f.days.openOn`: `today` or `home`; empty reads as `today`) says
-  home. The shell asks once per page load, when the graph and the
-  families' plugins are first in (`landOnce`), so switching days on later,
-  or reloading a plugin, never moves the page. The shell asks only for a
+  home, or today is in Trash. The shell asks once per page load, when the graph
+  and the families' plugins are first in (`landOnce`), so switching days on
+  later, or reloading a plugin, never moves the page. The shell asks only for a
   page that has stood at `/` since its load began, with nothing in its URL,
   and moves only if the page has not moved by the time the answer comes.
   The sidebar is drawn before the load is done, so Home, pressed there on

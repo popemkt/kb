@@ -5,7 +5,8 @@
 // puts it back in its place, and it is deleted for good only once a person has
 // read what still refers to it. A row dragged onto Trash in the sidebar goes
 // there as a delete puts it, and comes out where it is dropped. A finger has
-// no undo key, so what it deletes says where it went.
+// no undo key, so what it deletes says where it went. Today comes out of it for
+// a person who asks for today, and for no page that only loads.
 import type { APIRequestContext, Locator, Page } from "playwright/test";
 import { extensionNodeId, present, SYSTEM_IDS } from "@kb/model";
 import { Fingers } from "./fingers.ts";
@@ -202,6 +203,34 @@ it("a row dragged onto Trash goes there, and one dragged out of it lands where i
   await page.mouse.up();
   await expect.poll(() => store.rows()).toEqual([BOOK, BEFORE, NOTE]);
   expect(await store.childrenOf(trash)).toEqual([]);
+});
+
+it("today in Trash comes out for a new node, and not for a page that loads", async ({
+  page,
+  store,
+}) => {
+  await store.invoke("extension.switch", { name: "days", on: true });
+  const { id: today, made } = await store.invoke<{ id: string; made: string[] }>(
+    "ext.days.today",
+    {},
+  );
+  const journal = present(made[0], "the journal, made first");
+  await store.invoke("node.delete", { id: journal });
+  await page.goto("/");
+  await expect(row(page, ROOT)).toBeVisible();
+  await expect(page).toHaveURL(/\/$/u);
+  await expect(row(page, journal)).toHaveCount(0);
+  expect(await store.childrenOf(trash)).toEqual([journal]);
+  await expect(toast(page)).toHaveCount(0);
+
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("Add node");
+  await expect(page.getByRole("option", { name: "Add node", exact: true })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(toast(page)).toHaveText("Restored Daily notes from Trash");
+  await expect(row(page, today)).toBeVisible();
+  await expect.poll(() => store.childrenOf(trash)).toEqual([]);
+  await expect.poll(() => store.childrenOf(today)).toHaveLength(1);
 });
 
 it("the mark of what is in Trash keeps to the line of the name's last word", async ({

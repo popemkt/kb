@@ -396,14 +396,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Escape the separator in the one place that nests a key and read it back in the ones that split it, with a property over ids that hold a slash and a percent sign
 - **node** — `01MAMSZRXNXR5VJ8E483X5H4JP`
 
-### GAP: A note captured on the page while today is in Trash does not bring today out
-
-- **expected** — Every place kb chooses comes out of Trash first, in the write that needs it (DESIGN.md, Removal), on the page as on the server: the page's own captures, an add a program makes in the tab, and Go to today.
-- **current** — The page's own captures name the day they go to, so the server takes it as named and the note is in Trash with the day. An add with no parent made in the tab goes to the top level while today is in Trash. ext.days.today answers the day where it is.
-- **impact** — A person who put today in Trash and then captures on the page finds the note in Trash, where no list will show it once Trash is hidden.
-- **closes** — Phase 7 of docs/research/2026-12-27-trash-plan.md: ext.days.today brings the day out as placeOf does, and the page's captures ask it for a day that is in Trash.
-- **node** — `01MAW5WW1X3MZA0XBHC9WVSQGX`
-
 ### GAP: a number knob's range is the declaration's, not data on its field node
 
 - **expected** — A knob field carries its own range and step as data, so every surface that writes it (kb set, node.update, the field editor) refuses a value outside them, as it refuses a value of the wrong type.

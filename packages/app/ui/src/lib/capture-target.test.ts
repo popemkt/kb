@@ -12,7 +12,7 @@ import { bundledPlugin } from "@kb/contracts";
 import { daysExtension } from "@kb/days";
 import { coreExtension } from "@kb/operations";
 import { definePlugin, makeKernel, Role, roleCall, type Kernel } from "@kb/plugin";
-import { StoreState, SYSTEM_IDS, type KbNode } from "@kb/model";
+import { StoreState } from "@kb/model";
 import {
   capturePlace,
   CaptureTargetService,
@@ -23,18 +23,14 @@ import {
   topLevelCapture,
   type PageCaptureTarget,
 } from "@kb/ui-sdk";
+import { mutations } from "@/actions/mutations";
+import { fixtureGraph } from "@/api/fixture-graph";
+import { useGraphStore } from "@/stores/graph.store";
 import { syncPagePlugins } from "@/test-support/page-plugins";
+import { rankedFixture } from "@/test-support/ranked-fixture";
+import { inTrash, withTrash } from "@/test-support/trash-graph";
 
 const role = Role(CaptureTargetService);
-
-const node = (id: string, children: string[] = []): KbNode => ({
-  id,
-  text: id,
-  props: {},
-  children,
-  createdAt: "",
-  updatedAt: "",
-});
 
 function provider(name: string, answer: PageCaptureTarget) {
   return definePlugin({ name, apply: (ctx) => ctx.provide(CaptureTargetService, answer) });
@@ -50,6 +46,9 @@ function kernelWith(days: PageCaptureTarget | null): Kernel {
 
 const ask = (kernel: Kernel) =>
   Effect.runPromise(roleCall(kernel, role, (target) => Effect.promise(target), 1_000));
+
+/** Where an action's add goes on this page. */
+const planned = () => Effect.runPromise(pageCapturePlanner(StoreState.of([])));
 
 describe("ui.capture-target", () => {
   it("core's default answers the top level when no family replaces it", async () => {
@@ -94,20 +93,21 @@ describe("the page's own capture", () => {
     expect(await capturePlace()).toEqual({ parent: "days.today" });
   });
 
-  it("is the top level for an action's add while its place is in Trash", async () => {
-    const days = provider("days", () => Promise.resolve("days.today"));
+  it("is never in Trash, for a capture or an action's add, whatever its provider answers", async () => {
+    const told: string[] = [];
+    setToastSink((message) => told.push(message));
+    const place = "n.root-b";
+    const days = provider("days", () => Promise.resolve(place));
     syncPagePlugins([bundledPlugin(daysExtension, days)]);
-    const planned = (...inTrash: string[]) =>
-      Effect.runPromise(
-        pageCapturePlanner(
-          StoreState.of([
-            node(SYSTEM_IDS.trash, inTrash),
-            node("days.week", ["days.today"]),
-            node("days.today"),
-          ]),
-        ),
-      );
-    expect(await planned()).toEqual({ parent: "days.today", upserts: [] });
-    expect(await planned("days.week")).toEqual({ parent: null, upserts: [] });
+    const nodes = withTrash(rankedFixture(), true);
+    useGraphStore.getState().hydrateFromWire(nodes, fixtureGraph.rev, "fixtures");
+    expect(await capturePlace()).toEqual({ parent: place });
+    expect(await planned()).toEqual({ parent: place, upserts: [] });
+    await mutations.deleteNode(place);
+    expect(inTrash()).toEqual([place]);
+    expect(await capturePlace()).toEqual({ parent: null });
+    expect(await planned()).toEqual({ parent: null, upserts: [] });
+    const said = /^Added at the top level, as its usual place did not open: .+ is in Trash$/;
+    expect(told).toEqual([expect.stringMatching(said), expect.stringMatching(said)]);
   });
 });

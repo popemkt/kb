@@ -208,9 +208,9 @@ export function planProposeView(proposal: ViewProposal, id: string): PlannedMuta
 export const planDelete = (id: string, made?: Made): PlannedMutation =>
   plan({ id: "node.delete", input: { id, ...(made === undefined ? {} : { made }) } });
 
-/** Take `id`, in Trash by itself, out of it. */
-export const planRestore = (id: string): PlannedMutation =>
-  plan({ id: "node.restore", input: { id } });
+/** Take `id`, in Trash by itself, out of it: back where it was, or under `to` when one is given. */
+export const planRestore = (id: string, to?: string | null): PlannedMutation =>
+  plan({ id: "node.restore", input: { id, ...(to === undefined ? {} : { to }) } });
 
 /** Delete a line whose text was a gesture's draft, which lives on in what it made: undone, it comes back empty. */
 export const planConsumeDraft = (nodes: WireNode[], id: string): PlannedMutation => ({

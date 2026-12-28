@@ -7,10 +7,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CAPTURE_TARGET_ROLE } from "@kb/contracts";
 import { present } from "@kb/model";
 import { bindPluginAuthority, definePlugin } from "@kb/plugin";
+import { BrowserHostService, type BrowserHost } from "../host";
 import { CaptureTargetService, type PageCaptureTarget } from "./capture-target";
 import type { PageWrites } from "./page-writes";
 import { CREATE_ROW_ID } from "./picker";
 import { syncUiPlugins } from "./plugins";
+import { schemaOfGraph } from "./schema";
 import { openTriggerAt, refTrigger } from "./text-triggers";
 import { setToastSink } from "./toast";
 import type { NodeMap, OutlineNode } from "./types";
@@ -56,9 +58,15 @@ describe("[[", () => {
   });
 });
 
-/** Captures go where `answer` says, as a family answers it. */
+const page: Partial<BrowserHost> = { schema: () => schemaOfGraph(nodes) };
+
+/** Captures go where `answer` says, as a family answers it, on a page that holds `nodes`. */
 const capturesTo = (answer: PageCaptureTarget) =>
   syncUiPlugins([
+    definePlugin({
+      name: "page",
+      apply: (ctx) => ctx.provide(BrowserHostService, page as BrowserHost),
+    }),
     bindPluginAuthority(
       definePlugin({
         name: "captures",

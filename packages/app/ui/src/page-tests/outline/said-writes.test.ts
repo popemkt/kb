@@ -4,9 +4,29 @@
  * mouse, only what the page does not show; where nothing hovers, always,
  * with an Undo that only ever takes back that write.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
+import { bundledPlugin } from "@kb/contracts";
+import { daysExtension } from "@kb/days";
 import { SYSTEM_IDS } from "@kb/model";
-import { aboutToWrite, deleteNodes, restoreNodes, syncUiPlugins } from "@kb/ui-sdk";
+import { definePlugin } from "@kb/plugin";
+import {
+  aboutToWrite,
+  CaptureTargetService,
+  deleteNodes,
+  type PageCaptureTarget,
+  restoreNodes,
+  syncUiPlugins,
+} from "@kb/ui-sdk";
 import { outlineNodes } from "@kb/outline-ui";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import { mutations } from "@/actions/mutations";
@@ -22,6 +42,28 @@ import { inTrash, withTrash } from "@/test-support/trash-graph";
 const toasts = (): Toast[] => useUiStore.getState().toasts;
 const offers = () => toasts().map(({ action }) => action?.stands() === true);
 
+/** Put `id` in Trash from a place that is gone since. */
+async function loseTo(id: string) {
+  const place = (await mutations.createEmptyNode("n.root-a", null)) ?? "";
+  await mutations.updateNodeContent(place, "Place");
+  await mutations.moveNodes([id], { parent: place });
+  await deleteNodes(mutations, [id]);
+  const nodes = useGraphStore
+    .getState()
+    .wireNodes.filter((node) => node.id !== place)
+    .map((node) => ({ ...node, children: node.children.filter((child) => child !== place) }));
+  useGraphStore.getState().hydrateFromWire(nodes, fixtureGraph.rev, "fixtures");
+}
+/** A page where a new node goes to `target`. */
+const capturingTo = (target: PageCaptureTarget) => {
+  const answers = definePlugin({
+    name: daysExtension.name,
+    apply: (ctx) => ctx.provide(CaptureTargetService, target),
+  });
+  syncPagePlugins([outlineUiPlugin, bundledPlugin(daysExtension, answers)]);
+  onTestFinished(() => syncPagePlugins([outlineUiPlugin]));
+};
+
 describe("what a delete or a move says", () => {
   let dom: InstalledDom;
   beforeAll(() => {
@@ -36,7 +78,8 @@ describe("what a delete or a move says", () => {
     vi.useFakeTimers();
     resetOutlineStore();
     useUiStore.setState({ toasts: [] });
-    useGraphStore.getState().hydrateFromWire(rankedFixture(), fixtureGraph.rev, "fixtures");
+    const nodes = withTrash(rankedFixture(), false);
+    useGraphStore.getState().hydrateFromWire(nodes, fixtureGraph.rev, "fixtures");
   });
   afterEach(() => vi.useRealTimers());
 
@@ -147,19 +190,24 @@ describe("what a delete or a move says", () => {
     });
 
     it("restores one whose place is gone where a new node goes", async () => {
-      const place = (await mutations.createEmptyNode("n.root-a", null)) ?? "";
-      await mutations.updateNodeContent(place, "Place");
-      await mutations.moveNodes([B], { parent: place });
-      await deleteNodes(mutations, [B]);
-      const nodes = useGraphStore
-        .getState()
-        .wireNodes.filter(({ id }) => id !== place)
-        .map((node) => ({ ...node, children: node.children.filter((id) => id !== place) }));
-      useGraphStore.getState().hydrateFromWire(nodes, fixtureGraph.rev, "fixtures");
+      await loseTo(B);
+      capturingTo(() => Promise.resolve("n.root-c"));
       expect(await restoreNodes(mutations, [B])).toBe(true);
       expect(inTrash()).not.toContain(B);
+      expect(outlineNodes().get(B)?.parentId).toBe("n.root-c");
       expect(said().at(-1)).toMatch(/^Restored to /);
       expect(said().at(-1)).not.toContain(SYSTEM_IDS.trash);
+    });
+
+    it("is done with one that comes out by asking where a new node goes", async () => {
+      await loseTo(B);
+      // As today does, when it is inside the week a person restores.
+      capturingTo(async () => ((await mutations.restoreNode(B, null)) ? B : null));
+      const written = vi.spyOn(mutations, "restoreNode");
+      expect(await restoreNodes(mutations, [B])).toBe(true);
+      expect(written).toHaveBeenCalledTimes(1);
+      expect(inTrash()).not.toContain(B);
+      expect(said().at(-1)).toBe("Restored to Home");
     });
   });
 });

@@ -27,7 +27,7 @@ const todayInput = z.object({
     ),
 });
 /** What `ext.days.today` answers. */
-const TodayAnswerSchema = z.object({
+export const TodayAnswerSchema = z.object({
   id: z.string().describe("the day's node"),
   made: z
     .array(z.string())

@@ -1911,9 +1911,13 @@ capture's receipt does not, since a phone has nowhere to say it. A family that
 finds a place itself asks for it by the same `chosenPlace`, as `ext.days.today`
 does. A place the caller names is taken as named, in Trash or not.
 
-On the page the capture target makes its place before it answers, and the server
-is told that place by name. It answers the top level while its place is in Trash
-(`pageCapturePlanner`). GAP [[01MAW5WW1X3MZA0XBHC9WVSQGX]] says what that leaves.
+On the page the capture target makes its place ready before it answers, and the
+server is told that place by name. Days asks `ext.days.today`, waits until the
+page holds the day out of Trash, and says what came out
+([DESIGN-UI.md → Days](DESIGN-UI.md#days)). An answer that is in Trash all the
+same is taken as a refusal, so the node goes to the top level and the person is
+told why (`ui-sdk/src/lib/capture-target.ts`). Only a person's ask, or a
+capture, brings a place out: a page that loads restores nothing.
 
 #### Out of sight
 
