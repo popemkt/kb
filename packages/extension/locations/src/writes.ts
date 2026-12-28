@@ -53,17 +53,19 @@ function pathsOf(node: KbNode): string[] {
  * The home store's locations in the order a picker lists them: the pinned
  * ones first, in Pinned order, then the Locations list's order, then any
  * node tagged by hand that the list does not hold. One in Trash is
- * forgotten, so it is none of them.
+ * forgotten, by itself or with the whole list, so it is none of them.
  */
 export function locationEntries(nodes: readonly KbNode[]): LocationEntry[] {
   const byId = new Map(nodes.map((node) => [node.id, node]));
-  const listed = byId.get(LOCATION_IDS.list)?.children ?? [];
   const trashed = trashedIn(byId);
+  const list = trashed.has(LOCATION_IDS.list) ? undefined : byId.get(LOCATION_IDS.list);
   const tagged = nodes
     .filter((node) => isLocation(node) && !trashed.has(node.id))
     .map((node) => node.id);
-  const pinned = new Set(pinnedRefIds(byId).map((row) => contextualTargetOf(byId.get(row))));
-  const order = [...new Set([...listed, ...tagged])].flatMap((id) => {
+  const pinned = new Set(
+    pinnedRefIds(byId, trashed).map((row) => contextualTargetOf(byId.get(row))),
+  );
+  const order = [...new Set([...(list?.children ?? []), ...tagged])].flatMap((id) => {
     const node = byId.get(id);
     return node !== undefined && isLocation(node) ? [node] : [];
   });
@@ -137,7 +139,8 @@ export interface LocationWrite {
  * store without them needs, then the location, made under `id` with `label`
  * (else a default) unless a location already has that path, and the
  * location first in the list. Registering it again writes nothing; a label
- * given for a known location renames it.
+ * given for a known location renames it. `nodes` hold the Locations list
+ * outside Trash, or none: the caller brings it out, with the locations in it.
  */
 export function registerWrites(
   nodes: readonly KbNode[],

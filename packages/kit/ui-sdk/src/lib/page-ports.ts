@@ -12,7 +12,6 @@ import type { CaretIntent } from "../components/node-text-host";
 import type { NodeTextPort } from "../components/node-text-port";
 import type { GraphChange, PageGraphState, ScopeSource } from "./page-graph";
 import { shownNodesOf } from "./page-graph";
-import type { HeldFromStart } from "./page-writes";
 import type { NodeMap } from "./types";
 
 /**
@@ -107,10 +106,11 @@ interface PageEditorState extends EditorTextVerbs {
   /**
    * The person made row `id`, or made one beside it: a view that shows its
    * rows a page at a time draws it wherever it falls, so it can be written at
-   * once. One made empty, holding `madeWith`, goes again if it is left so; one
-   * with words (null) stays, unless it was made empty before.
+   * once. One made `empty`, which this says unless told, goes again if it is
+   * left as the page holds it now; one with `words` stays, unless it was made
+   * empty before.
    */
-  readonly markTransient: (id: string, madeWith?: HeldFromStart["props"] | null) => void;
+  readonly markTransient: (id: string, made?: "empty" | "words") => void;
   readonly isOpen: (instanceKey: string) => boolean;
   readonly toggleCollapse: (instanceKey: string) => void;
 }

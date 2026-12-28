@@ -188,7 +188,7 @@ export function planNodeAdd(
   const parent = parentId === undefined ? undefined : nodes.get(parentId);
   const tags = [
     ...(input.tags ?? []).map((tagName) => resolveTagIn(nodes, tagName)),
-    ...childTagsOf(parent, (nodeId) => nodes.get(nodeId)),
+    ...childTagsOf(nodes, parent),
   ];
   const tagged = tags.reduce(
     (refs, tag) => withValue(refs, { t: "ref", v: tag }),

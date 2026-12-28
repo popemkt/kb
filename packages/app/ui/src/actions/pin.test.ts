@@ -17,7 +17,7 @@ import { resetOutlineStore } from "@/test-support/outline-store";
 import { outlineNodes } from "@kb/outline-ui";
 
 /** The seeded Pinned list, as the real graph carries it until a person deletes it. */
-const PINNED_LIST = {
+const PINNED_LIST: WireNode = {
   id: SYSTEM_IDS.pinnedRoot,
   text: "Pinned",
   props: {},
@@ -26,17 +26,20 @@ const PINNED_LIST = {
   updatedAt: "2026-08-08T00:00:00.000Z",
 };
 
-function hydrate(...lists: WireNode[]) {
+function seed() {
   resetOutlineStore();
   useGraphStore
     .getState()
     .hydrateFromWire(
-      [...structuredClone(fixtureGraph.nodes), ...structuredClone(REF_SEED_WIRES), ...lists],
+      [
+        ...structuredClone(fixtureGraph.nodes),
+        ...structuredClone(REF_SEED_WIRES),
+        structuredClone(PINNED_LIST),
+      ],
       fixtureGraph.rev,
       "fixtures",
     );
 }
-const seed = () => hydrate({ ...PINNED_LIST });
 
 const nodes = () => outlineNodes();
 
@@ -104,8 +107,12 @@ describe("pin toggle", () => {
     expect(listPinnedNavItems(nodes()).map((i) => i.id)).toEqual(["n.root-a", "n.root-b"]);
   });
 
-  it("makes the list again when the person deleted it, in the pin's own write", async () => {
-    hydrate();
+  it("makes the list again when the person deleted it for good, in the pin's own write", async () => {
+    await mutations.togglePins(["n.root-a"]);
+    // This graph has no Trash, so a delete is for good.
+    await mutations.deleteNode(SYSTEM_IDS.pinnedRoot);
+    expect(nodes().has(SYSTEM_IDS.pinnedRoot)).toBe(false);
+    expect(listPinnedNavItems(nodes())).toEqual([]);
     expect(await mutations.togglePins(["n.root-a", "n.root-b"])).toBe(true);
     expect(nodes().get(SYSTEM_IDS.pinnedRoot)?.text).toBe("Pinned");
     expect(listPinnedNavItems(nodes()).map((i) => i.id)).toEqual(["n.root-a", "n.root-b"]);

@@ -45,7 +45,7 @@ import {
 } from "@kb/model";
 
 export function isPinned(nodes: NodeMap, targetId: string): boolean {
-  return pinnedRefIdsFor(nodes, targetId).length > 0;
+  return pinnedRefIdsFor(nodes, targetId, trashedOf(nodes)).length > 0;
 }
 
 /** A row of the Pinned section, and whether the node it pins is there. */
@@ -63,7 +63,7 @@ interface PinnedNavItem extends SidebarNavItem {
 export function listPinnedNavItems(nodes: NodeMap): PinnedNavItem[] {
   const nodeOf = (id: string) => nodes.get(id);
   const trashed = trashedOf(nodes);
-  return pinnedRefIds(nodes).flatMap((refId) => {
+  return pinnedRefIds(nodes, trashed).flatMap((refId) => {
     const id = contextualTargetOf(nodeOf(refId));
     if (id === null || trashed.has(id)) return [];
     return [{ id, label: refName(id, nodeOf), state: refStateOf(id, nodeOf, trashed) }];

@@ -101,7 +101,7 @@ known date. It is never cleaned up, and is restored by placement.
 
 | Id | Name shown | Type | Unset means |
 |---|---|---|---|
-| `sys.f.trash.enabled` | trash | checkbox | on, from the last commit of phase 7; off until then, decided in one line (`TRASH_UNLESS_SAID`, `trash.ts`) |
+| `sys.f.trash.enabled` | trash | checkbox | off, until [phase 7b](#phase-7b-what-an-extension-made-then-on-by-default-s) turns it on in one line (`TRASH_UNLESS_SAID`, `trash.ts`) |
 | `sys.f.trash.days` | days kept in Trash | number | 30 |
 
 `days` is seeded in phase 8, with the code that reads it. `0` means never. Any
@@ -251,12 +251,12 @@ add and capture that names no place. When the place it is given is in Trash,
 its root is restored in the same write, and first the root its `from` is in,
 until the place is live. The answer names what was restored (`restored`, with
 each node's name), but not a capture's receipt: a phone has nowhere to say it.
-`ext.days.today` asks the same function.
+`ext.days.today` asks for the day it found by the same function (`chosenPlace`).
 
 The page decides its place itself and tells the server by name, so the server
-takes it as named. Until phase 7 the page answers the top level for an add made
-in the tab while its place is in Trash, and its own captures still go to the day
-where it is (GAP `01MAW5WW1X3MZA0XBHC9WVSQGX`).
+takes it as named. The page asks `ext.days.today` for a day that is in Trash
+before it names it, and shows what came out. This is a write of its own, so
+undoing the capture leaves the day out.
 
 **A place the person names** is taken as named. Adding under a node in Trash is
 allowed, since additive edits always are, and the answer says so (`inTrash`,
@@ -765,7 +765,7 @@ the graph, and leave it out where the list is made, not where it is drawn. A
 scan that many lists share leaves it out for all of them: the nodes of a tag
 (`nodesOfKind`), an ontology's members, the nodes a graph draws, the threads
 on a canvas. The days themselves are not among them: a day in Trash keeps its
-place in the calendar until phase 7 says what opening it does.
+key and its place in the calendar, and asking for it brings it out (section 8).
 
 The question is put to the query as the engine runs it (`Program`), not to its
 text, so there is no query the engine runs that it cannot be put to.
@@ -799,11 +799,12 @@ resolving names, since a trashed node's name still shows.
 
 | Family | What it needs |
 |---|---|
-| days | A day, week or year in Trash keeps its key, so no second one can be made, and the family's setting still names a journal in Trash. Opening today or capturing to it restores it, and what it is under, with a notice (`outOfTrash`, section 2.5): deleting "Daily notes" and then capturing brings all of it back. Merely loading the app restores nothing |
-| routines, Google | a trashed event, calendar or account reads as removed: its copy in Google goes, and a restore publishes it again. `routines-host/src/graph.ts` reads raw rows, so it filters |
-| locations | `forget` goes through `planRemoval`; the register leaves trashed places out (both in phase 4, since a forgotten place would else stay listed) |
+| days | A day, week or year in Trash keeps its key, so no second one can be made, and the family's setting still names a journal in Trash. Opening today or capturing to it restores it, and what it is under, with a notice (`chosenPlace`, section 2.5): deleting "Daily notes" and then capturing brings all of it back. Merely loading the app restores nothing, and stays home where today is in Trash |
+| routines, Google | a trashed event, calendar or account reads as removed: its copy in Google goes, and a restore publishes it again. `routines-host/src/graph.ts` reads raw rows, so it filters. A tick, skip or move of a day whose own is in Trash takes that one out (`makeFact`), so the page cannot make a second. No commit guard says so for a command or a restore: the family is `kb ui`'s alone and has no part in what a command loads (gap `01MAXEN1T5X1VQ32H4Z138PKSA`). More than five endings in one pass are held, which the calendar says, in Trash too |
+| shortcuts | one in Trash holds no key, and one it replaced has its own back |
+| locations | `forget` goes through `planRemoval`; the register leaves trashed places out (both in phase 4, since a forgotten place would else stay listed). The list in Trash lists nothing, and comes out for the next root that is opened, which `kb` says |
 | canvas | cards of trashed nodes stay, in the trashed look; canvas lists and comments leave them out (phase 5) |
-| gallery, pins, Views | leave them out (phase 5); a dropped pin with no note vanishes, one with a note goes to Trash |
+| gallery, pins, Views | leave them out (phase 5); a dropped pin with no note vanishes, one with a note goes to Trash. A list itself in Trash (Pinned, Views, the gallery's `save into`) comes out for the next thing filed there, with a notice |
 | capture | a parent named in advance that is in Trash is refused, naming it: the phone keeps the capture, and nobody would read a remark in the answer |
 | check, docs | a rule in Trash is not in `docs/rules.md` and not audited |
 | extensions, scripts | a script may trash inside its subject; a reaction that wants "trashed or restored" listens for `fields: ["sys.f.trash.at"]`, which exists today |
@@ -838,7 +839,10 @@ copy run there too.
 7. A restore with `from` moved, gone, in Trash, or gone with the capture target
    inside what is restored; a nested node with and without `to`.
 8. **A place kb chooses is never in Trash**: an add and a capture with no
-   place, with the day, its week, its year and the journal each in Trash.
+   place, with the day, its week, its year and the journal each in Trash; and
+   each list kb files into by itself, there by itself and with what holds it
+   (`standing-places.test.ts`, and for the page
+   `standing-places.contract.test.ts`).
 
 **Rules**
 
@@ -886,7 +890,7 @@ ways round.
 ## 10. The phases
 
 Each is one pull request, green and useful alone. The setting's unset value is
-**off** until phase 7 turns it on by one constant, so no one meets a half-built
+**off** until phase 7b turns it on by one constant, so no one meets a half-built
 Trash; a store can be switched on by hand from phase 4 to try it. Nothing is
 seeded before the code that reads it.
 
@@ -950,7 +954,7 @@ property test that `referrersOf` equals a plain scan; `seed.golden.jsonl`;
 ### Phase 4. Delete goes there (M)
 
 - `planRemoval` reads the setting; `sys.f.trash.enabled`, unset meaning off until
-  phase 7; core's commit guard
+  phase 7b; core's commit guard
   (`app/runtime/src/registry.ts`, where core's plugin is); `node.purge` with
   `seen`; `kb rm --purge`, `kb trash empty`; the stale-view rule; a script's
   reach (`contract/sandbox/src/script-reach.ts`, section 4);
@@ -1046,23 +1050,64 @@ the MCP tests of `graph_query`.
 `page-bundle.test.ts`; the render test `trash.e2e.ts`, end to end in a browser;
 the whole UI suite, since `tokens.test.ts` reads every package.
 
-### Phase 7. Families, then on by default (M)
+### Phase 7. Families (M)
 
-- Section 8: `days/src/plan.ts`, `days-ui/src/today.ts`,
-  `capture-submit.ts`, duplicates on restoring an occurrence, a shortcut in
-  Trash that still has its key. Last commit: unset means on.
-- Phase 3 brings the capture target's place out of Trash for an add, an outline
-  and a capture that name none, on the server. What is left is
-  `ext.days.today`, which has to do the same for a day that is in Trash; the
-  page's captures, which name the day and so must ask for it first
-  (`ui-sdk/src/lib/capture-target.ts`, GAP `01MAW5WW1X3MZA0XBHC9WVSQGX`), with
-  the notice; that loading the app restores nothing, though landing on today asks
-  for the day; a journal setting that names a journal in Trash; and a capture
-  whose named parent is in Trash, which is refused.
+- Done: section 8. `ext.days.today` brings a day out of Trash, and the week, year
+  or journal that holds it or is to hold it, as phase 3 does on the server for an
+  add, an outline and a capture that name no place; the function that does it
+  moved to `@kb/contracts`, where a family can ask for it.
+- Done: the page's captures ask for the day first (`days-ui/src/today.ts`,
+  `ui-sdk/src/lib/capture-target.ts`), the notice shows, and landing on today
+  asks for nothing in Trash. A capture whose named parent is in Trash is refused.
+- Done: a removed account, calendar or event leaves Google and comes back
+  (`routines-host/src/{graph,engine}.ts`), one fact for one day of an event
+  (`routines/src/calendar-edits.ts`), and a shortcut in Trash holds no key
+  (`keybindings/src/stored.ts`).
+- Done: nothing in Trash acts by itself: a script a node names, the child tag a
+  tag gives, a field that fills itself and a paired device rest there with it.
+- Done: every list kb files into by itself comes out of Trash for what is filed
+  there, and says so: Pinned, Views, the gallery's `save into` and Locations, as a
+  day does. One contract holds them all. The capture devices do not: bringing them
+  out would let every device in the list back in, so no code is issued until a
+  person restores it.
 
-*Red without it:* `days-today.test.ts` and `plan.test.ts` with a day, a week
-and the journal in Trash, `capture-target.test.ts`, the families' own suites;
-every removal test in the repository run with the setting on and off.
+*Useful alone:* a store whose Trash is on can be used with every family. In one
+that does not say, a delete is still final.
+*Red without it:* `days-today.test.ts` with a day, a week, a year and the
+journal in Trash, `day-navigation.test.ts`, `capture-target.test.ts`,
+`raw-capture.test.ts`, `routines-trash.test.ts` (the engine over a store and a
+calendar that is not Google's), `trash-acts.test.ts`, `standing-places.test.ts`
+and `standing-places.contract.test.ts`, the families' own suites.
+
+### Phase 7b. What an extension made, then on by default (S)
+
+An extension that takes away what it made and writes it again, as a sync or a
+report does, would leave a copy in Trash each time: `made` counts only with a
+person behind the call, and nothing cleans up before phase 8. So before an unset
+setting can mean on, one rule more:
+
+> **What an extension made, and nobody else has touched or refers to, is gone
+> when that extension deletes it.** It is not kept in Trash.
+
+- Who made a node is read from the store, never from what the call says of
+  itself: `creationOf`, the creation record of #355, which this waits for. The
+  rule is one more reason that a node keeps nothing (`keepsNothing`,
+  `model/src/removal.ts`), so a delete, a batch and a merge have it alike.
+- The last commit: unset means on, and this repository's own store says off. The
+  spec and Settings then say on for a store that does not say.
+
+*Useful alone:* Trash is there for everyone, and holds only what somebody would
+miss.
+*Red without it*, over every store:
+- an extension writes ten rows, deletes them and writes them again, five times:
+  Trash is as it was;
+- the same row with a word, a tag, a value or a child of a person's or of another
+  extension's, one that a person moved, and one that something not going with it
+  refers to: each goes to Trash whole;
+- a row that a person or another extension made, deleted by this one: to Trash;
+- a call that only claims to be the maker, and a node made before there was a
+  record: to Trash;
+- every removal test of the repository, in a store that does not say.
 
 ### Phase 8. Clean-up (M)
 

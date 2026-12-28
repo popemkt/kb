@@ -88,11 +88,10 @@ export function storeCommands(program: Command): void {
             examples = written?.upserts.length ?? 0;
           }
           // The root a person makes is one of their locations; not being listed costs the picker only.
-          const unlisted = yield* registerOpenedRoot(ctx, ACTION_INVOKE_WIRE).pipe(
+          const told = yield* registerOpenedRoot(ctx, ACTION_INVOKE_WIRE).pipe(
             Effect.provide(kbRuntimeLayer(ctx)),
           );
-          if (unlisted !== null)
-            writeErr(`kb init: this root is not among your locations: ${unlisted}`);
+          for (const line of told) writeErr(`kb init: ${line}`);
 
           const msg =
             globals.json === true

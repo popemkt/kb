@@ -10,14 +10,13 @@
  * pointing.
  */
 import {
-  comesOutBefore,
+  comesOutWith,
   excerptOf,
   isTrashOn,
   keepsNothing,
   lockGestureRefusal,
   SYSTEM_IDS,
   trashProvenanceOf,
-  walkUp,
 } from "@kb/model";
 import { browserHost } from "../host";
 import { capturePlace } from "./capture-target";
@@ -161,9 +160,9 @@ function hasPlaceBack(id: string): boolean {
 
 /**
  * Where those of `ids` that have no place to go back to go: where a new node
- * does, or to the top level when that is in Trash itself. It is chosen once and
- * named for each, as a write of several chooses none (`node.batch`). Null when
- * nothing answered where, which the person was told.
+ * does. It is chosen once and named for each, as a write of several chooses
+ * none (`node.batch`). Null when nothing answered where, which the person was
+ * told.
  */
 async function placesFor(
   ids: readonly string[],
@@ -171,16 +170,17 @@ async function placesFor(
   const lost = ids.filter((id) => !hasPlaceBack(id));
   if (lost.length === 0) return new Map();
   const place = await capturePlace();
-  if (place === null) return null;
-  const parent = place.parent !== null && isInTrash(place.parent) ? null : place.parent;
-  return new Map(lost.map((id) => [id, parent]));
+  return place === null ? null : new Map(lost.map((id) => [id, place.parent]));
 }
 
-/** `id`, a root in Trash, after every root that has to come out before it, from the first. */
+/** What comes out of Trash for `id`, a root there, to go back where it was, and it last. */
 function wayOut(id: string): readonly string[] {
   const schema = browserHost().schema();
-  const before = (at: string) => comesOutBefore(schema.get(at), (of) => schema.trashRootOf(of));
-  return [...walkUp(id, before)].toReversed();
+  return comesOutWith(
+    id,
+    (of) => schema.get(of),
+    (of) => schema.trashRootOf(of),
+  );
 }
 
 /** Say why `id` cannot go back yet, with `wanting` it is to come out after, and offer all of `whole`. */
@@ -219,9 +219,11 @@ export async function restoreNodes(writes: PageWrites, asked: readonly string[])
   }
   const places = await placesFor(ids);
   if (places === null) return false;
+  // Asking for a place can bring one of them out itself, as today does the week it is in.
+  const left = ids.filter(isInTrash);
   const say = aboutToWrite();
-  const landed = await asOneWrite(writes, ids, (each) =>
-    Promise.all(ids.map((id) => each.restoreNode(id, places.get(id)))),
+  const landed = await asOneWrite(writes, left, (each) =>
+    Promise.all(left.map((id) => each.restoreNode(id, places.get(id)))),
   );
   if (landed === null || landed.includes(false)) return false;
   const schema = browserHost().schema();

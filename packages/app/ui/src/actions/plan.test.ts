@@ -286,8 +286,11 @@ describe("editing a frame's view", () => {
   it("makes the Views list again first when the person deleted it", () => {
     const listless = graph([]).filter((n) => n.id !== SYSTEM_IDS.viewsList);
     const plan = present(planEditFrameView(listless, "f", toBoard, null, "v.new"), "edit");
+    const back = { id: SYSTEM_IDS.viewsList, text: "Views", parent: null };
+    expect([...(plan.first ?? [])]).toEqual([
+      [SYSTEM_IDS.viewsList, { action: { id: "node.add", input: back } }],
+    ]);
     expect(plan.actions.map((a) => [a.id, a.input])).toEqual([
-      ["node.add", { id: SYSTEM_IDS.viewsList, text: "Views", parent: null }],
       ["node.add", expect.objectContaining({ id: "v.new", parent: SYSTEM_IDS.viewsList })],
       ["node.update", expect.objectContaining({ id: "f" })],
     ]);

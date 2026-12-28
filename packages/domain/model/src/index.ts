@@ -183,7 +183,7 @@ export {
   shownWalk,
   type ShownRow,
 } from "./contextual-ref.ts";
-export { pinnedRefIds, pinnedRefIdsFor } from "./pins.ts";
+export { pinnedRefIds, pinnedRefIdsFor, pinsOf } from "./pins.ts";
 export { own } from "./own.ts";
 export { selectionRoots } from "./selection.ts";
 export {
@@ -197,6 +197,7 @@ export {
   trashRootOf,
   trashedIn,
   comesOutBefore,
+  comesOutWith,
   type InTrash,
 } from "./trash.ts";
 export {
@@ -205,9 +206,10 @@ export {
   planReturn,
   provenancesOf,
   removedBy,
+  wayOutOfTrash,
   withProvenances,
 } from "./trash-write.ts";
-export type { JudgedWrite, Provenances } from "./trash-write.ts";
+export type { JudgedWrite, Provenances, WayOut } from "./trash-write.ts";
 export {
   goingWith,
   keepsNothing,

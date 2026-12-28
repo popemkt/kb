@@ -8,24 +8,40 @@
 import { contextualTargetOf } from "./contextual-ref.ts";
 import { SYSTEM_IDS, type NodeId } from "./model.ts";
 import type { NodeLike } from "./node-like.ts";
+import { trashedIn } from "./trash.ts";
 
 /** What the list is read from: a graph, or the stored nodes a write is planned over. */
 interface ListNodes {
   get(id: NodeId): Pick<NodeLike, "children" | "props"> | undefined;
 }
 
-/** The rows of the Pinned list, in its order. Empty when the person deleted it. */
-export const pinnedRefIds = (nodes: ListNodes): readonly NodeId[] =>
+/** The rows the list holds, in its order, wherever it is. */
+const rowsIn = (nodes: ListNodes): readonly NodeId[] =>
   nodes.get(SYSTEM_IDS.pinnedRoot)?.children ?? [];
 
-/** The rows that pin one of `ids`, in the list's order. */
+/** The rows that pin one of `ids`, in the list's order, also where the list is in Trash. */
 export const pinsOf = (nodes: ListNodes, ids: ReadonlySet<NodeId>): readonly NodeId[] =>
-  pinnedRefIds(nodes).filter((row) => ids.has(contextualTargetOf(nodes.get(row)) ?? ""));
+  rowsIn(nodes).filter((row) => ids.has(contextualTargetOf(nodes.get(row)) ?? ""));
 
 /**
- * The rows that pin `id`, in the list's order. Several, because nothing
- * forbids pinning a node twice: two rows is a state the outline can reach
- * directly, and unpinning clears all of them, not the first one found.
+ * The rows of the Pinned list, in its order: none when the person deleted it,
+ * to Trash or for good. A caller that has what is in Trash (`trashedIn`)
+ * passes it.
  */
-export const pinnedRefIdsFor = (nodes: ListNodes, id: NodeId): readonly NodeId[] =>
-  pinsOf(nodes, new Set([id]));
+export const pinnedRefIds = (
+  nodes: ListNodes,
+  trashed: ReadonlyMap<NodeId, NodeId> = trashedIn(nodes),
+): readonly NodeId[] => (trashed.has(SYSTEM_IDS.pinnedRoot) ? [] : rowsIn(nodes));
+
+/**
+ * The rows of {@link pinnedRefIds} that pin `id`, in the list's order.
+ * Several, because nothing forbids pinning a node twice: two rows is a state
+ * the outline can reach directly, and unpinning clears all of them, not the
+ * first one found.
+ */
+export const pinnedRefIdsFor = (
+  nodes: ListNodes,
+  id: NodeId,
+  trashed?: ReadonlyMap<NodeId, NodeId>,
+): readonly NodeId[] =>
+  pinnedRefIds(nodes, trashed).filter((row) => contextualTargetOf(nodes.get(row)) === id);

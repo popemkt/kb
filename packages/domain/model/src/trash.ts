@@ -156,6 +156,18 @@ export function comesOutBefore(
 }
 
 /**
+ * What comes out of Trash for `root`, one there by itself, to go back where it
+ * was: every root in its way ({@link comesOutBefore}), the outermost first,
+ * and `root` last. Two roots can each have been moved into the other, so the
+ * first may have no place to go back to.
+ */
+export const comesOutWith = (
+  root: NodeId | undefined,
+  nodeOf: (id: NodeId) => Pick<NodeLike, "id" | "props"> | undefined,
+  rootOf: (id: NodeId) => NodeId | undefined,
+): NodeId[] => [...walkUp(root, (at) => comesOutBefore(nodeOf(at), rootOf))].toReversed();
+
+/**
  * The places nodes in Trash hold in the group under `parent` (null: the top
  * level): each node that says it was there, with the rank it had. One that went
  * under another root holds its place still, as it may be a root again.

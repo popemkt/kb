@@ -396,14 +396,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Escape the separator in the one place that nests a key and read it back in the ones that split it, with a property over ids that hold a slash and a percent sign
 - **node** — `01MAMSZRXNXR5VJ8E483X5H4JP`
 
-### GAP: A note captured on the page while today is in Trash does not bring today out
-
-- **expected** — Every place kb chooses comes out of Trash first, in the write that needs it (DESIGN.md, Removal), on the page as on the server: the page's own captures, an add a program makes in the tab, and Go to today.
-- **current** — The page's own captures name the day they go to, so the server takes it as named and the note is in Trash with the day. An add with no parent made in the tab goes to the top level while today is in Trash. ext.days.today answers the day where it is.
-- **impact** — A person who put today in Trash and then captures on the page finds the note in Trash, where no list will show it once Trash is hidden.
-- **closes** — Phase 7 of docs/research/2026-12-27-trash-plan.md: ext.days.today brings the day out as placeOf does, and the page's captures ask it for a day that is in Trash.
-- **node** — `01MAW5WW1X3MZA0XBHC9WVSQGX`
-
 ### GAP: a number knob's range is the declaration's, not data on its field node
 
 - **expected** — A knob field carries its own range and step as data, so every surface that writes it (kb set, node.update, the field editor) refuses a value outside them, as it refuses a value of the wrong type.
@@ -827,6 +819,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — browser agents cannot use approval-required actions
 - **closes** — an in-page approval prompt shared with the sidebar agent (roadmap step 5)
 - **node** — `01M3S5DDJ7MP2VZ4WJB007RRR5`
+
+### GAP: an event can hold two occurrences for one day
+
+- **expected** — The commit refuses a second occurrence of one event for one day, on every surface, as the days family refuses a second node for one period (uniqueKeyGuard).
+- **current** — The page makes no second one (makeFact takes the one in Trash out), but a command or an agent can, and so can a restore beside one added since. The routines family is hosted by kb ui alone, so it has no part in the registry a one-shot command loads, where a guard would have to stand.
+- **impact** — An event with two occurrences for one day reads as duplicate_occurrence: it is not shown and not sent until one of them is deleted. No data is lost.
+- **closes** — A registry part for a family that kb ui hosts, with a guard like uniqueKeyGuard on every write, held by the store contract over a command and a host.
+- **node** — `01MAXEN1T5X1VQ32H4Z138PKSA`
 
 ### GAP: an event line draws its calendar dot among its words, so the calendar name starts after the text column
 
@@ -1487,6 +1487,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A new or unmarked point is missing from the atlas's map, though still in its list.
 - **closes** — A test that renders each route's sample with a contribution to every page point and names each point no mark was found for, and marks on the ones above.
 - **node** — `01MAMF2JCMYQGV7SQMN8874DSY`
+
+### GAP: nothing on the calendar page releases a held deletion
+
+- **expected** — A calendar whose endings are held says so and offers to end them, each event by name, on the calendar page; the person's yes sends them (ext.routines.release).
+- **current** — More than five endings in one pass wait for ext.routines.release, which only a call of the action makes. The calendar node says 'Deletion held: release required', in Trash too, and the page offers nothing to press.
+- **impact** — A person who puts a calendar with more than five events in Trash keeps every copy in Google Calendar until they restore the calendar, delete fewer at a time, or call the action by hand.
+- **closes** — A held list on the calendar page (ext.routines.status already answers pendingDeletions) with one confirmed release for the events it names.
+- **node** — `01MAXEMZ9DXD5NMKMVWRQEKSR8`
 
 ### GAP: nothing proves a family correct when no host runs
 

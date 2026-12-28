@@ -1,0 +1,11 @@
+{
+  "reason": "The page asks for a day that is in Trash as the server does: it waits until the day is out, says what came out, refuses a place that is in Trash all the same, and asks the day's plan what it stands on, so that loading at today brings nothing out. A capture and landing on today are what a first load is for, so none of it can come later. The days family names two more things for its page half: the schema of the answer and that reading of a plan.",
+  "raise": {
+    "surface": {
+      "@kb/days": 2
+    },
+    "page-eager": {
+      "bytes": 554
+    }
+  }
+}

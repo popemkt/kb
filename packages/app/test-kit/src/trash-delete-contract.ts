@@ -682,7 +682,7 @@ export const DELETE_PROPERTIES: readonly Property[] = [
   ["only what holds nothing is deleted for good", "on", onlyWhatHoldsNothingGoes],
   ["a delete of what is in Trash goes no further", "on", aDeleteGoesNoFurther],
   ["a delete is final, and leaves Trash as it was", "off", aDeleteIsFinal],
-  // Phase 7 of the plan turns Trash on for a store that does not say, and this line with it.
+  // Phase 7b of the plan turns Trash on for a store that does not say, and this line with it.
   ["a delete is final where nobody said", "unset", aDeleteIsFinal],
   [
     "no delete leaves a reference to nothing, alone or in a batch",

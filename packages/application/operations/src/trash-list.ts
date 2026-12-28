@@ -6,7 +6,7 @@
  */
 import { Effect } from "effect";
 import { z } from "zod";
-import { type ActionDefinition, KbCtx, SeenSchema } from "@kb/contracts";
+import { type ActionDefinition, KbCtx, NamedNodeSchema, SeenSchema } from "@kb/contracts";
 import {
   addDays,
   currentLocalDate,
@@ -31,7 +31,6 @@ import {
   writeRefusalMessage,
 } from "@kb/model";
 import { type NodeIndex, referrersInto } from "@kb/query";
-import { NamedNodeSchema } from "./place.ts";
 import { nameIn } from "./trash.ts";
 import { personWriteRefusal } from "./write-refusal.ts";
 

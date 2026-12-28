@@ -6,6 +6,9 @@ import {
   CreateFieldsSchema,
   KbCtx,
   type KbStore,
+  type Place,
+  RestoredSchema,
+  sayingRestored,
 } from "@kb/contracts";
 import {
   ResolveError,
@@ -34,6 +37,7 @@ import {
   type NodeGraph,
   type ParsedValue,
   type StoredGraph,
+  IndexedNodes,
   planNodeAdd,
   syncDomain,
   type PropEntry,
@@ -46,15 +50,8 @@ import {
   type OutlineItem,
 } from "@kb/outline-paste";
 import { forcedBy, nodeAddDef, planMissingFields } from "./actions.ts";
-import {
-  InTrashSchema,
-  type Place,
-  placedGraph,
-  placeOf,
-  RestoredSchema,
-  sayingInTrash,
-  sayingRestored,
-} from "./place.ts";
+import { InTrashSchema, sayingInTrash } from "./in-trash.ts";
+import { placeOf } from "./place.ts";
 import { persistPlannedEffect } from "./session.ts";
 
 export const nodeAddTreeDef = {
@@ -564,10 +561,15 @@ export const nodeAddTreeEffect = Effect.fn("node.addTree")(function* (
   let last: { readonly place: Place; readonly lines: Record<string, NodeId> } | null = null;
   const plan = Effect.fn("node.addTree.placed")(function* (stored: StoredGraph) {
     const place = yield* placeOf(input.parent, stored);
-    const { graph, upserts } = placedGraph(stored, place.upserts);
+    const graph = IndexedNodes.over(stored, place.upserts);
     const tree = yield* planNodeAddTreeEffect({ ...input, parent: place.parent }, graph);
     last = { place, lines: tree.lines };
-    return { ...tree, upserts: upserts(tree.upserts.map(({ id }) => id)), deletes: [], place };
+    return {
+      ...tree,
+      upserts: graph.upserts(tree.upserts.map(({ id }) => id)),
+      deletes: [],
+      place,
+    };
   });
   const planned = yield* persistPlannedEffect(ctx, plan, forcedBy(input)).pipe(
     Effect.mapError((err) => {

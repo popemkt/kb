@@ -11,6 +11,7 @@ import {
   CurrentContextReferences,
   CurrentInterception,
   PAGE_WIRE,
+  RestoredSchema,
   Screens,
   type ScreensPort,
   contextReferencesOf,
@@ -549,6 +550,18 @@ function sayUnsaved(failure: Failure, input: unknown, saves: PushHow["saves"]): 
   return toastHolding(`Not saved: ${begins}${why}`, held);
 }
 
+/** Say what came out of Trash, by its names, because kb puts something there by itself (DESIGN.md → Removal). */
+export function sayRestored(names: readonly string[]): void {
+  if (names.length > 0)
+    toast(`Restored ${new Intl.ListFormat("en").format(names)} from Trash`, "info");
+}
+
+/** The names of what an answer says came out (`RestoredSchema`). */
+function restoredIn(output: unknown): string[] {
+  const said = Predicate.isObject(output) ? RestoredSchema.safeParse(output["restored"]) : null;
+  return (said?.data ?? []).map(({ text }) => text);
+}
+
 /** An action's outcome: what the caller can act on now, and what became of it on the server. */
 export interface Invoked {
   /** The receipt of the lane the action ran on first (the local replica for a local write). */
@@ -576,12 +589,20 @@ const done = (receipt: ActionReceipt): Invoked => ({
  * answer. Any other action goes to the server. Every lane gets the whole
  * envelope, so what the invocation declares reaches the invoke core that
  * decides it, locally and on the server. `how` says what becomes of it when
- * the server refuses it after the local commit.
+ * the server refuses it after the local commit. What its answer says came out
+ * of Trash for a place kb chose is said here, for every action.
  */
 export async function invokeSettled(
   invocation: ActionRequest,
   how: PushHow = {},
 ): Promise<Invoked> {
+  const invoked = await invokedBy(invocation, how);
+  if (invoked.receipt.status === "succeeded") sayRestored(restoredIn(invoked.receipt.output));
+  return invoked;
+}
+
+/** The part of {@link invokeSettled} that calls: here when this page can, and on the server. */
+async function invokedBy(invocation: ActionRequest, how: PushHow): Promise<Invoked> {
   const { id } = invocation;
   const local = localActions.get(id);
   if (local === undefined) return done(await askServer(invocation));

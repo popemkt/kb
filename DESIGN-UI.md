@@ -703,9 +703,11 @@ row that has no rows yet ([Outline layout](#a-ghost-row-is-an-add-row)).
 
 **A row left empty goes.** An empty row has no text but spaces, no children
 and no value but its tags and those it was made with: the value of the group,
-or what the query asks, that an add row or Enter gave it (`@kb/model`'s
-`isEmptyRow`). Every empty row the session makes is marked, however it is
-made: New node, `o`, `Shift+O`, a view's add row, ⌘K's Add node, and Enter at
+or what the query asks, that an add row or Enter gave it, and what kb filled a
+field of its tag with (`@kb/model`'s `isEmptyRow`). What it was made with is read
+off the row once the write that made it is in the page's graph
+(`markTransient`), so nothing has to tell it. Every empty row the session makes
+is marked, however it is made: New node, `o`, `Shift+O`, a view's add row, ⌘K's Add node, and Enter at
 either end of a text. When the caret or the selection moves to another row,
 when Escape leaves its text, when the selection is cleared, or when the page
 changes, `pruneLeft` takes away every marked row that is empty then, whatever
@@ -999,7 +1001,9 @@ separate from reading definitions.
 
 Stored shortcuts use the existing admission and normal command/action runners.
 A binding on a free chord needs no replacement confirmation; reserved typing,
-Escape and palette keys remain protected by that admission. Taking a shipped
+Escape and palette keys remain protected by that admission. A shortcut in Trash
+is none: it holds no key, one it replaced has its own back, and restoring it
+takes the key again. Taking a shipped
 or another family's held binding requires one explicit confirmation from the
 person in the UI, whoever wrote the shortcut node. Until then the override is
 pending and inactive, including untouched and ambiguous legacy rows.
@@ -4683,7 +4687,10 @@ both are answered from the node ⌘K menu rather than from a device switch.
   seeded `pinned` node's **children** are contextual references (`sys.f.ref.target`) to the pinned
   nodes, and that list _is_ the sidebar section. `mutations.togglePins`
   appends such children or deletes them, and nothing else. A list the person
-  deleted is made again by the next pin, in the pin's own write. What
+  put in Trash is no section, and the next pin brings it back with the pins it
+  held; one deleted for good is made again. Either is in the pin's own write
+  (DESIGN.md → [A place kb chooses is never in
+  Trash](./DESIGN.md#a-place-kb-chooses-is-never-in-trash)). What
   follows is what a `pinned` supertag could not give (DESIGN.md →
   [Kinds, roles and options](./DESIGN.md#kinds-roles-and-options)):
   - **Order is data.** A tag is a set, so the sidebar had to invent an order
@@ -6828,7 +6835,8 @@ which also lists the workflows judged and not built.
   sources, image and 3D; the page offers a starter, which the server adds
   (`ext.gallery.starter`; `starter.ts` in the server half: facets of
   styles, and a `Library` that becomes where saves go, the gallery's
-  `save into` setting), so its vocabulary is never in a page's download.
+  `save into` setting, brought out of Trash by the next picture that is kept),
+  so its vocabulary is never in a page's download.
   The library starts with a dozen
   public-domain works (`starter-visuals.ts`, beside it: Hokusai to
   Dorothea Lange, from Wikimedia Commons, credited with their pages) and
@@ -7000,14 +7008,16 @@ as they are, since a person's Cloud project registered them.
   Google is not sent. A date UNTIL bounds the day; a UTC UNTIL bounds each
   instance's start. A routine the engine could not send is listed above the
   grid with its reason, and opens in the editor.
-- **Every edit is a node write.** A gesture becomes `node.add`,
-  `node.update` or `node.delete` calls (`calendar-edits.ts`), made in order
+- **Every edit is a node write.** A gesture becomes `node.add`, `node.update`,
+  `node.delete` or `node.restore` calls (`calendar-edits.ts`), made in order
   through the page's invoke path; the engine sees the write and pushes it.
   - Moving one instance of a series writes its `#occurrence` (state moved,
     moved to, at).
   - Taking an instance's tick, skip or move back deletes that fact, saying
     what the calendar wrote in it (`made`, DESIGN.md → Removal), so one a
-    person has added notes to is kept in Trash, where that is on.
+    person has added notes to is kept in Trash, where that is on. Ticking,
+    skipping or moving that day again takes that one out of Trash, with its
+    notes, so an event has one fact for one day (`makeFact`).
   - Moving the series, or a one-off, moves everything by the dragged
     instance's displacement. That covers the routine's start and time, its
     rule's weekdays, each fact's original day, and each moved instance's
@@ -7282,12 +7292,20 @@ edited` (`sys.f.days.touched`: `hidden` or `shown`; empty reads
   following a date value opens that day's node, made if need be through
   `ext.days.today`. If days fails, the role's recovery
   demotes it and core's default leads nowhere.
-- **A day the page holds opens from the page.** Only a day it does not hold
-  is asked of the server, so today opens with kb away too, once it has been
-  made. A day that is refused, or that kb is not there to make, does not
-  open, and a toast says why in the refusal's own words ("Today did not
-  open: kb is not reachable. Try again when it is back."), from the Today
-  row, its command, the day steps, a followed date and `@` alike.
+- **A day the page holds opens from the page.** Only a day it does not hold,
+  or holds in Trash, is asked of the server, so today opens with kb away too,
+  once it has been made. A day that is refused, or that kb is not there to
+  make, does not open, and a toast says why in the refusal's own words ("Today
+  did not open: kb is not reachable. Try again when it is back."), from the
+  Today row, its command, the day steps, a followed date and `@` alike.
+- **A day in Trash comes out for whoever asks for it.** The Today row, its
+  command, a day step, a followed date, a picked `@` date and a capture bring it
+  out, with what holds it there: the week, the year or the journal
+  (DESIGN.md → [A place kb chooses is never in
+  Trash](./DESIGN.md#a-place-kb-chooses-is-never-in-trash)). The page names what
+  came out in a toast (_Restored Daily notes from Trash_), as it does for every
+  action that answers it, and opens the day once it holds it out of Trash. A page
+  that loads asks for nothing in Trash (`todayInTrash`): it stays home.
 - **The Today row** sits under Home in the sidebar (`order: 5`) and opens
   today's node, making it if need be. It is the active row while today's
   node is open.
@@ -7304,9 +7322,9 @@ edited` (`sys.f.days.touched`: `hidden` or `shown`; empty reads
   Core owns it and stays home, and days replaces it. Days answers today's
   node, making it if need be, unless the family's setting `open on`
   (`sys.f.days.openOn`: `today` or `home`; empty reads as `today`) says
-  home. The shell asks once per page load, when the graph and the
-  families' plugins are first in (`landOnce`), so switching days on later,
-  or reloading a plugin, never moves the page. The shell asks only for a
+  home, or today is in Trash. The shell asks once per page load, when the graph
+  and the families' plugins are first in (`landOnce`), so switching days on
+  later, or reloading a plugin, never moves the page. The shell asks only for a
   page that has stood at `/` since its load began, with nothing in its URL,
   and moves only if the page has not moved by the time the answer comes.
   The sidebar is drawn before the load is done, so Home, pressed there on

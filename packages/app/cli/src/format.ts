@@ -1,6 +1,7 @@
 import { Predicate } from "effect";
 import { requiresApproval, type ActionMode, type ActionReceipt } from "@kb/contracts";
-import { excerptOf, isSysPrefixed } from "@kb/model";
+import { isSysPrefixed } from "@kb/model";
+import { restoredLines } from "@kb/runtime";
 
 /** An action's declared mode: its kind, then the approval it declares and whether it reaches outside its root. */
 export function formatMode(mode: ActionMode): string {
@@ -55,13 +56,6 @@ function formatGraphResult(output: unknown): string {
 
 export function asString(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value : fallback;
-}
-
-/** What came out of Trash for the place kb chose, a line each: an answer's `restored`. */
-export function restoredLines(output: unknown): string[] {
-  const restored = asObject(output)?.restored;
-  if (!Array.isArray(restored)) return [];
-  return restored.map((node) => `restored ${excerptOf(asString(asObject(node)?.text))} from Trash`);
 }
 
 function formatNodeAdd(output: unknown): string {

@@ -10,7 +10,7 @@ import type { z } from "zod";
 import { ScriptListAction, CodeTrust, KbCtx, type ExtensionAction } from "@kb/contracts";
 import type { DomainError } from "@kb/model";
 import { codeDigest } from "@kb/sandbox";
-import { scriptIdsOf, scriptOf } from "./script.ts";
+import { scriptsNamedBy } from "./script.ts";
 
 const scriptListEffect = Effect.fn("ext.code.script.list")(function* (
   input: z.infer<typeof ScriptListAction.definition.inputSchema>,
@@ -20,12 +20,7 @@ const scriptListEffect = Effect.fn("ext.code.script.list")(function* (
   KbCtx | CodeTrust
 > {
   const ctx = yield* KbCtx;
-  const named = input.subjects.flatMap((subject) =>
-    scriptIdsOf(ctx.index.getNode(subject)).flatMap((id) => {
-      const script = scriptOf(id, (of) => ctx.index.getNode(of));
-      return script === null ? [] : [{ subject, script }];
-    }),
-  );
+  const named = scriptsNamedBy(input.subjects, ctx.index);
   const digests = yield* Effect.forEach(named, ({ script }) =>
     codeDigest(script.code, script.grant),
   );

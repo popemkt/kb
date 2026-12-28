@@ -367,6 +367,14 @@ export {
   type CapturePlanner,
 } from "./capture-target.ts";
 
+export {
+  chosenPlace,
+  NamedNodeSchema,
+  RestoredSchema,
+  sayingRestored,
+  type Place,
+} from "./place.ts";
+
 export { orderedRoles } from "./extension-report.ts";
 
 export { TxAfterPoint, onCommit, CurrentReactions } from "./reactions.ts";

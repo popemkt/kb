@@ -4,13 +4,28 @@
  * mouse, only what the page does not show; where nothing hovers, always,
  * with an Undo that only ever takes back that write.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
+import { bundledPlugin } from "@kb/contracts";
+import { daysExtension } from "@kb/days";
 import { excerptOf, SYSTEM_IDS } from "@kb/model";
+import { definePlugin } from "@kb/plugin";
 import {
   aboutToWrite,
   browserHost,
+  CaptureTargetService,
   deleteNodes,
   deleteOf,
+  type PageCaptureTarget,
   restoreNodes,
   restoreOf,
   syncUiPlugins,
@@ -47,6 +62,16 @@ async function losePlaceOf(id: string): Promise<void> {
 const labels = (...ids: string[]) =>
   [deleteOf, restoreOf].map((of) => of(ids, browserHost().schema())?.label ?? null);
 
+/** A page where a new node goes to `target`. */
+const capturingTo = (target: PageCaptureTarget) => {
+  const answers = definePlugin({
+    name: daysExtension.name,
+    apply: (ctx) => ctx.provide(CaptureTargetService, target),
+  });
+  syncPagePlugins([outlineUiPlugin, bundledPlugin(daysExtension, answers)]);
+  onTestFinished(() => syncPagePlugins([outlineUiPlugin]));
+};
+
 describe("what a delete or a move says", () => {
   let dom: InstalledDom;
   beforeAll(() => {
@@ -61,7 +86,8 @@ describe("what a delete or a move says", () => {
     vi.useFakeTimers();
     resetOutlineStore();
     useUiStore.setState({ toasts: [] });
-    useGraphStore.getState().hydrateFromWire(rankedFixture(), fixtureGraph.rev, "fixtures");
+    const nodes = withTrash(rankedFixture(), false);
+    useGraphStore.getState().hydrateFromWire(nodes, fixtureGraph.rev, "fixtures");
   });
   afterEach(() => vi.useRealTimers());
 
@@ -225,10 +251,23 @@ describe("what a delete or a move says", () => {
 
     it("restores one whose place is gone where a new node goes", async () => {
       await losePlaceOf(B);
+      capturingTo(() => Promise.resolve("n.root-c"));
       expect(await restoreNodes(mutations, [B])).toBe(true);
       expect(inTrash()).not.toContain(B);
+      expect(outlineNodes().get(B)?.parentId).toBe("n.root-c");
       expect(said().at(-1)).toMatch(/^Restored to /);
       expect(said().at(-1)).not.toContain(SYSTEM_IDS.trash);
+    });
+
+    it("is done with one that comes out by asking where a new node goes", async () => {
+      await losePlaceOf(B);
+      // As today does, when it is inside the week a person restores.
+      capturingTo(async () => ((await mutations.restoreNode(B, null)) ? B : null));
+      const written = vi.spyOn(mutations, "restoreNode");
+      expect(await restoreNodes(mutations, [B])).toBe(true);
+      expect(written).toHaveBeenCalledTimes(1);
+      expect(inTrash()).not.toContain(B);
+      expect(said().at(-1)).toBe("Restored to Home");
     });
   });
 });

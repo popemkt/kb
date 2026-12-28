@@ -6,6 +6,7 @@ import {
   inTrashOf,
   isWeakField,
   outOfTrash,
+  wayOutOfTrash,
   planNodeMove,
   planReturn,
   rankTx,
@@ -204,6 +205,11 @@ describe("the way out of Trash", () => {
     for (const id of ["unsaid", "gone", "inside", "itself"])
       expect([id, planReturn(nodes, id, AT)]).toEqual([id, null]);
     expect(under(nodes, trash)).toHaveLength(4);
+    // A place kb chose comes out all the same, to the top level; what it was under comes first.
+    expect(wayOutOfTrash(nodes, "part")).toEqual([{ id: "itself", to: null }]);
+    expect(wayOutOfTrash(nodes, "inside")).toEqual([{ id: "unsaid", to: null }, { id: "inside" }]);
+    for (const id of ["unsaid", "gone", "inside", "part"]) outOfTrash(nodes, id, AT);
+    expect(under(nodes, trash)).toEqual([]);
   });
 
   test("brings what a place is under out before the place itself", () => {
@@ -215,6 +221,7 @@ describe("the way out of Trash", () => {
       node("other"),
       node("journal"),
     ]);
+    expect(wayOutOfTrash(nodes, "note")).toEqual([{ id: "week" }, { id: "day" }]);
     const { restored, written } = outOfTrash(nodes, "note", AT);
     expect(restored).toEqual(["week", "day"]);
     expect(new Set(written)).toEqual(new Set([trash, "journal", "week", "day"]));
@@ -230,6 +237,7 @@ describe("the way out of Trash", () => {
       node("a", [], said("b")),
       node("b", [], said("a")),
     ]);
+    expect(wayOutOfTrash(nodes, "a")).toEqual([{ id: "b", to: null }, { id: "a" }]);
     expect(outOfTrash(nodes, "a", AT).restored).toEqual(["b", "a"]);
     expect(under(nodes, "b")).toEqual(["a"]);
     expect(nodes.parentOf("b")).toBeUndefined();

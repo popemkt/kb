@@ -1684,7 +1684,10 @@ The page's undo takes one back, out of Trash or
 - **Whether Trash is on** is a setting of the store, `sys.f.trash.enabled` on
   `sys.extension.core`, shown as _trash_ in Settings and read by `isTrashOn`
   (`@kb/model`'s `trash.ts`). In a store that does not say, Trash is off
-  (`TRASH_UNLESS_SAID` there). What is in Trash when it is switched off stays.
+  (`TRASH_UNLESS_SAID` there). It stays off until what an extension made, and
+  takes away again itself, leaves no copy there
+  ([the plan](docs/research/2026-12-27-trash-plan.md), phase 7b). What is in
+  Trash when it is switched off stays.
 - **Keeping nothing** means that nobody loses anything: the node has no text but
   spaces, no children, and no value but its tags, what a reference row shows
   and where it was, it is not a `sys.*` node, and no other node
@@ -1909,19 +1912,48 @@ and the command says so.
 
 #### A place kb chooses is never in Trash
 
-An add that names no parent, an outline or a [capture](#raw-capture) goes where
-the capture target says, and that place may be in Trash: today's node, or the
-week it is under. It is brought out in the add's own transaction (`placeOf` in
-`@kb/operations`, over `outOfTrash`): the root it is there by, and before it the
-root that one's old place is there by, until the place is live. Each goes back
-where it was, or to the top level when there is no such place. The answer names
-them, outermost first (`restored`), and `kb add` says a line for each. A
-capture's receipt does not, since a phone has nowhere to say it. A place the
-caller names is taken as named, in Trash or not.
+kb files some things without being told where: an add that names no parent, an
+outline or a [capture](#raw-capture) goes where the capture target says, a pin
+into the Pinned list, a view node into the Views list, a picture the gallery
+keeps into its `save into`, a root that is opened into the Locations list. Any
+of these places may be in Trash: today's node, or the week it is under.
 
-On the page the capture target makes its place before it answers, and the server
-is told that place by name. It answers the top level while its place is in Trash
-(`pageCapturePlanner`). GAP [[01MAW5WW1X3MZA0XBHC9WVSQGX]] says what that leaves.
+- **It is brought out in the write that files something there**, by one step
+  (`chosenPlace` in `@kb/contracts`; `placeOf` in `@kb/operations` asks it for
+  the capture target's): the root it is there by, and before it the root that
+  one's old place is there by, until the place is live (`outOfTrash`,
+  `@kb/model`). Each goes back where it was, or to the top level when there is
+  no such place, with everything it held. A family that finds a place itself
+  asks for it the same way, as `ext.days.today` does.
+- **The person is told what came out.** The answer names them, outermost first
+  (`restored`, `RestoredSchema`), `kb` says a line for each, and the page a
+  toast, whichever action answered it. A capture's receipt does not, since a
+  phone has nowhere to say it.
+- **Until then the list is out of sight whole**: what reads a standing list
+  reads none in Trash, so the sidebar shows no pins and `location.list` no
+  roots, and there is nothing in it to unpin or to forget.
+- **The capture devices stay there.** Out of Trash, every device in their list
+  may capture again, so `capture.pairCode` brings nothing out: it is refused
+  until a person restores the list.
+- **On the page** a pin and a view bring their list out in their own write, so
+  their undo puts it back there (`placeBack`). A family's page asks for its
+  place right before it files there (`PageWrites.readyPlace`), a write that is
+  no step of the history. The capture target makes its place ready before it
+  answers, and the server is told that place by name. Days asks
+  `ext.days.today` and waits until the page holds the day out of Trash
+  ([DESIGN-UI.md → Days](DESIGN-UI.md#days)). An answer that is in Trash all the
+  same is taken as a refusal, so the node goes to the top level and the person is
+  told why (`ui-sdk/src/lib/capture-target.ts`). Only a person's ask, or a
+  capture, brings a place out: a page that loads restores nothing.
+- **A place the caller names is taken as named**, in Trash or not. What kb
+  keeps for itself is not a place in this sense: the receipts of captures and
+  the record of migrations go to Trash only by force, and are read there still,
+  so that no capture is filed twice and no migration runs again.
+
+Each place is a row of one contract, over every store
+(`standing-places.test.ts`) and for the page
+(`standing-places.contract.test.ts`). An action that can answer `restored` and
+has no row there fails it.
 
 #### Out of sight
 
@@ -1978,6 +2010,12 @@ and whatever names it still finds it.
   with the comments that went there with it, and its own backlinks are
   answered. A tag there still types its nodes and a field there still reads
   its values, so a node that is not in Trash loses nothing by what is.
+- **Nothing there acts by itself.** What kb reads and acts on without being
+  asked is out of force while it is in Trash, and in force again once it is
+  restored: a [script](#scripts) a node names, a shortcut, a routine and its
+  copy in Google Calendar, a paired capture device, the child tag a tag gives
+  and the value a field fills. Each is left out where it is read, so all that
+  runs it agrees (`trash-acts.test.ts` holds them to it).
 
 #### Said to be in Trash
 
@@ -2401,8 +2439,10 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
   renderer views (`viewFamilyTargetQuery`).
 - **A view node the UI makes is filed in the Views list** (`views`, seeded,
   user-editable like the Pinned list, because every new view writes a child
-  into it). Deleted, it is made again by the page's next new view, in that
-  view's own write. Being a view node is its `sys.f.view`, never membership in
+  into it). The next new view brings it back out of Trash, with what it held, or
+  the page makes it again where it was deleted for good, in that view's own
+  write ([A place kb chooses is never in
+  Trash](#a-place-kb-chooses-is-never-in-trash)). Being a view node is its `sys.f.view`, never membership in
   that list; a view node filed anywhere else is as much one.
 - **A frame's view is the first frame view node it names.** Which of the
   frame views (list, table, board, cards, list with detail) shows a frame's children, and with
@@ -7143,11 +7183,14 @@ host confirms delivery. Omitted `version` uses v1. On MCP, call `capture_submit`
 
 An explicit parent wins, including null for the top level. Otherwise the
 store's [capture target](#provider-roles) decides, using the store's day at
-delivery when Days is selected. A supplied store key must match the serving
-store. The host maps URLs to the store's configured URL field by ID, using a
-supplied title or the URL as node text and preserving separate shared text.
-A sole HTTP(S) URL in text uses the link mapping. Other text retains Unicode
-and line breaks. Files use the asset upload rules and appear in input order.
+delivery when Days is selected. A named parent that is in [Trash](#removal) is
+refused by its name, where an add there is made and says so: nobody reads a
+capture's answer, and a client keeps the share it could not deliver. A supplied
+store key must match the serving store. The host maps URLs to the store's
+configured URL field by ID, using a supplied title or the URL as node text and
+preserving separate shared text. A sole HTTP(S) URL in text uses the link
+mapping. Other text retains Unicode and line breaks. Files use the asset upload
+rules and appear in input order.
 An uploaded path must name a stored asset of this store. The host performs no
 network fetch on submission.
 
@@ -8100,7 +8143,11 @@ are `docs/brainstorms/2026-10-17-kb-locations/README.md`.
   tagging nodes no location action reads. The first register mints them in
   the home store, as `extension.switch` mints its field. The family seeds
   only its ⌘K command node, `sys.cmd.location.open`. A location in Trash is
-  forgotten ([Removal](#removal)), so it is no row.
+  forgotten ([Removal](#removal)), by itself or with the whole list, so it is
+  no row. The next root that is opened or registered brings the list back, with
+  the locations in it ([A place kb chooses is never in
+  Trash](#a-place-kb-chooses-is-never-in-trash)), and `kb init`, `kb ui`, `kb
+  open` and `kb locations add` say so.
 - **Status is derived, never stored.** A row is `served`, `closed`,
   `missing`, `not-a-store` or `broken`, with the URL when served, the
   backend when it is a store, and a reason otherwise. Each is read from the
@@ -8245,13 +8292,19 @@ is optional and on by default. Its browser half is DESIGN-UI.md →
   person who opens a day's debug fields sees it at rest and may re-key a
   mis-dated day to another free date, a correction the guards admit.
 - **The hierarchy is made lazily, in one transaction.** `ext.days.today`
-  (`{day?}` → `{id, made}`) answers a day's node, and in the same
+  (`{day?}` → `{id, made, restored?}`) answers a day's node, and in the same
   transaction makes whatever is missing above it: the journal root, the
   year, the ISO week and the day, each found by its key first, so a week a
   person moved keeps its new days. A week belongs to the year its Thursday
   falls in, so 2027-01-01 sits under 2026 › Week 53. Nothing is made ahead
-  of time, and nothing existing moves: the family files only the nodes it
-  makes.
+  of time, and nothing existing moves but out of Trash: the family files only
+  the nodes it makes.
+- **A day a person asks for is never in Trash.** A period keeps its key there, so
+  no second one can be made, and the `journal` setting still names a journal
+  there. `ext.days.today` therefore brings the day it is asked for out of Trash,
+  and the week, year or journal that holds it or is to hold it
+  ([A place kb chooses is never in Trash](#a-place-kb-chooses-is-never-in-trash)),
+  and its answer names what came out (`restored`).
 - **A day carries the person's tag.** The family's settings `day tag`
   (`sys.f.days.dayTag`) and `week tag` (`sys.f.days.weekTag`), each a ref to
   one tag, choose the tag a new day or week gets: empty, it is `#day` or

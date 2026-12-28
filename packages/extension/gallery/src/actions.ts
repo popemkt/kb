@@ -10,7 +10,7 @@
  * by the page and never reaches these actions.
  */
 import { z } from "zod";
-import { extensionActionId, type ActionDefinition } from "@kb/contracts";
+import { extensionActionId, RestoredSchema, type ActionDefinition } from "@kb/contracts";
 import { galleryExtension } from "./extension.ts";
 
 /** One result, the same shape whichever source answered it. */
@@ -54,6 +54,12 @@ export const gallerySearchDef = {
   }),
 } satisfies ActionDefinition;
 
+/**
+ * A picture kept: its visual, its asset, and what came out of Trash because
+ * the gallery's `save into` was in it (DESIGN.md → Removal).
+ */
+const KeptSchema = z.object({ id: z.string(), asset: z.string(), restored: RestoredSchema });
+
 export const gallerySaveDef = {
   id: "save",
   title: "Save a search result as a visual",
@@ -64,10 +70,10 @@ export const gallerySaveDef = {
     /** The image source node the result came from. */
     source: z.string(),
     result: SourceResultSchema,
-    /** Where the visual goes; the forest roots when omitted. */
+    /** Where the visual goes; the gallery's `save into` when omitted. */
     parent: z.string().optional(),
   }),
-  outputSchema: z.object({ id: z.string(), asset: z.string() }),
+  outputSchema: KeptSchema,
 } satisfies ActionDefinition;
 
 /**
@@ -88,7 +94,7 @@ export const galleryCaptureDef = {
     /** Where the visual goes; the gallery's `save into` when omitted. */
     parent: z.string().optional(),
   }),
-  outputSchema: z.object({ id: z.string(), asset: z.string() }),
+  outputSchema: KeptSchema,
 } satisfies ActionDefinition;
 
 /**
