@@ -176,6 +176,9 @@ describe("the question before a node is deleted for good", () => {
     await press("Delete for good");
     await until(() => part("changed").length > 0);
     expect(part("changed")).toEqual(["Memo"]);
+    // Said to who does not see it, and the keyboard is where it opened.
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("Changed sinceMemo");
+    expect(document.activeElement).toBe(button("Cancel"));
     expect(useUiStore.getState().toasts).toEqual([]);
     await press("Delete for good");
     await until(isClosed);

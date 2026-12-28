@@ -2411,7 +2411,8 @@ cannot be taken back.
   The keyboard opens on Cancel.
 - **What is approved is what was shown.** The approval carries the server's
   `seen`, so one that finds something else in Trash by then deletes nothing. The
-  question is then asked again, with what changed first (_Changed since_).
+  question is then asked again, with what changed first (_Changed since_),
+  which is announced.
 - **Nothing takes it back.** It is no step of the undo history, and the toast
   that says it is done has no Undo. A step from before, such as the move that put
   the node in Trash, can no longer be taken back, and says that what it changed
@@ -4461,8 +4462,14 @@ The rules that hold everywhere, so no surface re-invents them:
   what had it as it opened. A review of a call (`useActionReview`) is what it
   shows and the answer to it, in two parts: a dialog, for a call the person
   makes, puts the answer in its actions, and the card that asks for someone
-  else's call puts it under the evidence. It is not the
-  native `<dialog>`, whose top layer would leave the popovers and pickers a
+  else's call puts it under the evidence. Nothing is approved before it is
+  read, so the approving button is drawn once it is, at the other end from the
+  declining one: neither ever stands where the other was. An answer that
+  leaves the question open, refused or asked again, puts the keyboard on the
+  declining button (`ApprovalDecision`). The dialog is seen at the size of
+  what it shows, or after a moment that says it is still being read
+  (`kb-late`), and asked again it keeps what it shows until that is read anew.
+  A modal is not the native `<dialog>`, whose top layer would leave the popovers and pickers a
   modal opens, which render outside it, inert behind it. The routines'
   editors, the action review, an extension's removal confirmation and Copy
   as… are all it.

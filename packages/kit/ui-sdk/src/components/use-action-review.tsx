@@ -10,11 +10,19 @@ import {
 import { useContributions } from "../lib/plugins.ts";
 import { wordsOf } from "../lib/toast";
 
-/** What the review of a call has come to: read, still being read, or why it cannot be. */
+/**
+ * What the review of a call has come to: read, still being read, or why it
+ * cannot be. A question asked again draws what was `last` read of it until
+ * that is read anew, so what it is drawn in does not change under the person.
+ */
 export type ReviewReading =
   | { readonly view: ApprovalView }
   | { readonly problem: string }
-  | { readonly pending: true };
+  | { readonly pending: true; readonly last?: ApprovalView };
+
+/** The review a reading draws; none while there is none to draw. */
+export const drawnOf = (reading: ReviewReading): ApprovalView | undefined =>
+  "view" in reading ? reading.view : "pending" in reading ? reading.last : undefined;
 
 const PENDING: ReviewReading = { pending: true };
 

@@ -4,15 +4,16 @@
  * answer it (`ApprovalDecision`), which a card draws one under the other and
  * a dialog in its body and its footer.
  */
-import { type Ref, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import type { ActionInvocation } from "@kb/contracts";
 import { Button } from "./button";
-import { type ReviewReading, useActionReview } from "./use-action-review";
+import { drawnOf, type ReviewReading, useActionReview } from "./use-action-review";
 import { wordsOf } from "../lib/toast";
 
 /** What a review shows, or that it is being read, or why it could not be. */
 export function ReviewEvidence({ reading }: { readonly reading: ReviewReading }) {
-  if ("view" in reading) return reading.view.content;
+  const drawn = drawnOf(reading);
+  if (drawn !== undefined) return drawn.content;
   return "problem" in reading ? (
     <p role="alert" className="text-label text-destructive">
       {reading.problem}
@@ -30,7 +31,19 @@ export type ApprovalAnswer = (
   invocation: ActionInvocation,
 ) => void | Promise<void>;
 
-/** The buttons that answer a review, and why the last answer failed. */
+/** Whether the keyboard is on nothing, or on something of `within`. */
+function holdsFocus(within: HTMLElement): boolean {
+  const held = document.activeElement;
+  return held === null || held === document.body || within.contains(held);
+}
+
+/**
+ * The buttons that answer a review, and why the last answer failed. Nothing
+ * is approved before it is read, so the button that does is drawn once it
+ * is: at the other end from the one that declines, so neither ever stands
+ * where the other was. An answer that leaves the question open puts the
+ * keyboard on the declining one, which the answer had taken it from.
+ */
 export function ApprovalDecision({
   invocation,
   reading,
@@ -43,18 +56,27 @@ export function ApprovalDecision({
   readonly answer: ApprovalAnswer;
   readonly declineLabel: string;
   /** The declining button, for who opens a review to put the keyboard on. */
-  readonly decline?: Ref<HTMLButtonElement>;
+  readonly decline?: RefObject<HTMLButtonElement | null>;
 }) {
-  const [pending, setPending] = useState(false);
+  /** Whether an answer is on its way, and whether one came back. */
+  const [asked, setAsked] = useState<"open" | "pending" | "answered">("open");
   const [problem, setProblem] = useState<string | null>(null);
-  const view = "view" in reading ? reading.view : null;
+  const own = useRef<HTMLButtonElement>(null);
+  const declining = decline ?? own;
+  const view = drawnOf(reading);
+  const pending = asked === "pending";
+  useEffect(() => {
+    const button = declining.current;
+    const answers = button?.parentElement ?? null;
+    if (asked === "answered" && answers !== null && holdsFocus(answers)) button?.focus();
+  }, [asked, declining]);
   function decide(approved: boolean) {
-    setPending(true);
+    setAsked("pending");
     setProblem(null);
     return Promise.resolve()
       .then(() => answer(approved, view?.invocation ?? invocation))
       .catch((error: unknown) => setProblem(wordsOf(error)))
-      .finally(() => setPending(false));
+      .finally(() => setAsked("answered"));
   }
   return (
     <>
@@ -63,16 +85,22 @@ export function ApprovalDecision({
           {problem}
         </p>
       )}
-      <Button ref={decline} disabled={pending} variant="ghost" onClick={() => void decide(false)}>
+      <Button
+        ref={declining}
+        className="mr-auto"
+        disabled={pending}
+        variant="ghost"
+        onClick={() => void decide(false)}
+      >
         {declineLabel}
       </Button>
-      {view?.approveLabel !== null && (
+      {view !== undefined && view.approveLabel !== null && (
         <Button
-          disabled={view === null || pending}
-          variant={view?.destroys === true ? "destructive" : "primary"}
+          disabled={!("view" in reading) || pending}
+          variant={view.destroys === true ? "destructive" : "primary"}
           onClick={() => void decide(true)}
         >
-          {view?.approveLabel ?? "Approve once"}
+          {view.approveLabel}
         </Button>
       )}
     </>
@@ -91,7 +119,7 @@ export function ActionApproval({
   return (
     <div className="mt-2 flex flex-col gap-2">
       <ReviewEvidence reading={reading} />
-      <div className="flex flex-wrap justify-end gap-1">
+      <div className="flex flex-wrap items-center gap-1">
         <ApprovalDecision
           invocation={invocation}
           reading={reading}

@@ -66,7 +66,12 @@ export function PurgeEvidence({
 }) {
   return (
     <>
-      <Names label="Changed since" part="changed" nodes={changed} />
+      {changed.length > 0 && (
+        // It is there because of an answer, so it is said as one.
+        <div role="alert">
+          <Names label="Changed since" part="changed" nodes={changed} />
+        </div>
+      )}
       <Names
         part="items"
         nodes={items.map(({ id, text, nodes }) => ({
