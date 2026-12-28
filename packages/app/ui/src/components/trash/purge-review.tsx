@@ -43,23 +43,48 @@ async function readGoing(ids: readonly string[], found: Going): Promise<Going> {
 const namesShown = new WeakMap<object, ReadonlyMap<string, string>>();
 
 /**
- * Read what the server says of the nodes the call names that are in Trash
- * still. The approval is of those that can go, holding what was shown of them
- * (`seen`), which is what the commit is held to. A call that holds a `seen`
- * already was refused by it: what differs from it now is what changed. Null
- * for a call a person did not make on this page, which is reviewed as any other.
+ * What a call someone else makes is about: all it names goes, or, where one
+ * cannot, none does, so only what cannot is shown. It fails where one is not in
+ * Trash, as the call would.
  */
-export async function readPurge(invocation: ActionInvocation): Promise<ApprovalView | null> {
-  if (invocation.actor !== "human") return null;
+async function readWhole(ids: readonly string[]): Promise<Going> {
+  const shown = await shownOfTrash(ids);
+  if ("gone" in shown)
+    throw new Error(`${refNameIn(browserHost().schema(), shown.gone)} is not in Trash`);
+  const refused = shown.items.filter((item) => item.refused !== null);
+  return refused.length === 0 ? { ...NOTHING, shown } : { ...NOTHING, stays: refused };
+}
+
+/** The review `going` is drawn as, with what `changed` since it was asked before. */
+const reviewOf = (
+  { shown, stays }: Going,
+  changed: readonly { readonly id: string; readonly text: string }[] = [],
+): ApprovalView => ({
+  content: <PurgeEvidence shown={shown} stays={stays} changed={changed} />,
+  approveLabel: shown.items.length === 0 ? null : "Delete for good",
+  destroys: true,
+});
+
+/**
+ * Read what the server says of the nodes the call names. A call a script or an
+ * agent makes is approved as it asked for it.
+ *
+ * A person's own is of those that are in Trash still. The approval is of those
+ * that can go, holding what was shown of them (`seen`), which is what the
+ * commit is held to. A call that holds a `seen` already was refused by it: what
+ * differs from it now is what changed.
+ */
+export async function readPurge(invocation: ActionInvocation): Promise<ApprovalView> {
   const ids = purgedBy(invocation);
+  if (invocation.actor !== "human") return reviewOf(await readWhole(ids));
   const schema = browserHost().schema();
   const isThere = (id: string): boolean => schema.trashRootOf(id) !== undefined;
   // What this page knows is there no more is not asked about; the server knows of the rest.
-  const { shown, stays, gone } = await readGoing(ids.filter(isThere), {
+  const going = await readGoing(ids.filter(isThere), {
     ...NOTHING,
     gone: ids.filter((id) => !isThere(id)),
   });
-  const { items, seen } = shown;
+  const { items, seen } = going.shown;
   if (seen !== undefined)
     namesShown.set(
       seen,
@@ -71,7 +96,7 @@ export async function readPurge(invocation: ActionInvocation): Promise<ApprovalV
     before === undefined
       ? []
       : [
-          ...gone.filter((id) => before.gone[id] !== undefined),
+          ...going.gone.filter((id) => before.gone[id] !== undefined),
           ...Object.entries(seen?.gone ?? {}).flatMap(([id, digest]) =>
             before.gone[id] === digest ? [] : [id],
           ),
@@ -79,15 +104,10 @@ export async function readPurge(invocation: ActionInvocation): Promise<ApprovalV
   const nameOf = (id: string): string =>
     schema.get(id) === undefined ? (names?.get(id) ?? "") : refNameIn(schema, id);
   return {
-    content: (
-      <PurgeEvidence
-        shown={shown}
-        stays={stays}
-        changed={changed.map((id) => ({ id, text: nameOf(id) }))}
-      />
+    ...reviewOf(
+      going,
+      changed.map((id) => ({ id, text: nameOf(id) })),
     ),
-    approveLabel: items.length === 0 ? null : "Delete for good",
-    destroys: true,
     invocation: {
       ...invocation,
       input: { ids: items.map(({ id }) => id) },

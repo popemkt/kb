@@ -2420,8 +2420,11 @@ cannot be taken back.
   many nodes it holds, several by how many nodes they are; then who still
   refers to them (_Still referred to by_); then the names of several (_Goes for
   good_); and what cannot go, with why (_Stays in Trash_), which the approval
-  leaves out. Each list is five names and a count of the rest, so none puts the
-  next out of sight. The keyboard opens on Cancel. While kb is away nothing is asked, and a toast says so: the question
+  leaves out. A call an agent or a script makes is shown the same way and
+  approved as it was made: where one of its nodes cannot go none does, so only
+  those are named and nothing can be approved. Each list is five names and a
+  count of the rest, so none puts the next out of sight. The keyboard opens on
+  Cancel. While kb is away nothing is asked, and a toast says so: the question
   would open by itself later.
 - **What is approved is what was shown.** The approval carries the server's
   `seen`, so one that finds something else in Trash by then deletes nothing. The

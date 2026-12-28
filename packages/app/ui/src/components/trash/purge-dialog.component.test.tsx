@@ -7,11 +7,11 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { z } from "zod";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActionRequest, ActionResponse, WireNode } from "@kb/contracts";
 import { present, type PropValue, SYSTEM_IDS } from "@kb/model";
 import { nodePurgeDef, trashListDef } from "@kb/operations";
-import { getPath, syncUiPlugins } from "@kb/ui-sdk";
+import { ActionApproval, getPath, syncUiPlugins } from "@kb/ui-sdk";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import { layoutPanes, nodePath, openBeside, singlePane } from "@kb/views";
 import { setPostAction } from "@/api/action";
@@ -63,6 +63,8 @@ describe("the question before a node is deleted for good", () => {
   /** What has gone from the server, which this page has not heard of. */
   let gone: ReadonlySet<string> = new Set();
   let purges: ActionRequest[] = [];
+  /** The nodes the server was asked of, each time. */
+  let listed: string[][] = [];
 
   const missing = (id: string, ids: readonly string[]): ActionResponse | undefined => {
     const first = ids.find((each) => gone.has(each));
@@ -85,6 +87,7 @@ describe("the question before a node is deleted for good", () => {
     });
     if (id === trashListDef.id) {
       const { ids = [] } = trashListDef.inputSchema.parse(request.input);
+      listed.push(ids);
       const held = Object.fromEntries(ids.map((each) => [each, holds[each] ?? "as it was"]));
       const refused = missing(id, ids);
       if (refused !== undefined) return refused;
@@ -122,6 +125,7 @@ describe("the question before a node is deleted for good", () => {
     holds = {};
     gone = new Set();
     purges = [];
+    listed = [];
     resetPushLaneForTests();
     resetOutlineStore();
     useUiStore.setState({ purgeAsked: null, toasts: [] });
@@ -249,9 +253,48 @@ describe("the question before a node is deleted for good", () => {
     await ask("n.plan", "n.memo");
     expect(part("stays")).toEqual(["Plann.x uses it as a tag"]);
     expect(part("items")).toEqual(["Memo"]);
+    // Who refers to what goes, and whether it can, depend on what goes with it.
+    expect(listed).toEqual([["n.plan", "n.memo"], ["n.memo"]]);
     await press("Delete for good");
     await until(isClosed);
     expect(purges).toMatchObject([{ input: { ids: ["n.memo"] } }]);
+  });
+
+  describe.each(["agent", "script"] as const)("a call the %s makes", (actor) => {
+    const answer = vi.fn();
+    const review = async (...ids: string[]) => {
+      const invocation = { id: nodePurgeDef.id, actor, input: { ids } };
+      act(() => root.render(<ActionApproval invocation={invocation} answer={answer} />));
+      await until(() => container.querySelector('[data-purge], [role="alert"]') !== null);
+      return invocation;
+    };
+    beforeEach(() => answer.mockReset());
+
+    it("is shown as a person's is, and approved as it was made", async () => {
+      referrers = { count: 1, first: [{ id: "n.x", text: "Weekly" }] };
+      const invocation = await review("n.plan", "n.memo");
+      expect(part("items")).toEqual(["Plan3 nodes", "Memo"]);
+      expect(part("referrers")).toEqual(["Weekly"]);
+      expect(container.textContent).not.toContain("n.plan");
+      await press("Delete for good");
+      expect(answer.mock.calls).toEqual([[true, invocation]]);
+    });
+
+    it("cannot be approved where one it names cannot go, which it says", async () => {
+      items = [item("n.plan", "Plan", { refused: "n.x uses it as a tag" }), item("n.memo", "Memo")];
+      await review("n.plan", "n.memo");
+      expect(part("stays")).toEqual(["Plann.x uses it as a tag"]);
+      expect(part("items")).toEqual([]);
+      expect(button("Delete for good")).toBeUndefined();
+      expect(button("Decline")).toBeDefined();
+    });
+
+    it("cannot be approved where one it names is not in Trash", async () => {
+      gone = new Set(["n.memo"]);
+      await review("n.plan", "n.memo");
+      expect(container.querySelector('[role="alert"]')?.textContent).toBe("Memo is not in Trash");
+      expect(button("Delete for good")).toBeUndefined();
+    });
   });
 
   it("offers no deletion where nothing can go", async () => {
