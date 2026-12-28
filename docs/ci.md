@@ -200,7 +200,7 @@ test logs one `[timing]` line: the wait for its harness, the harness's boot
 (it boots while the test before runs), the first `page.goto`, and the rest.
 The sum of a shard's lines against its test step says what the harness, the
 page load and the specs each cost on that runner; read them from the job log
-before changing the suite's shape. The duration ledger starts with Validate run 44377439682. To update
+before changing the suite's shape. The duration ledger is of Validate run 52337872381. To update
 it, sum `wait + goto + test` from a sharded project's successful shard logs
 per path relative to `tests-render`; a project that runs whole needs none. The harness boots alongside another test,
 so the weight includes the wait it caused and excludes the separate
