@@ -280,6 +280,18 @@ describe("ext.canvas.import", () => {
     expect(ctx.nodes.length).toBe(before);
   });
 
+  test("a meta key is written in the one field of its name that is not in Trash", async () => {
+    const { ctx, root } = await freshKb();
+    await invoke(ctx, { id: "field.define", input: { name: "pri", id: "f.gone" } });
+    await invoke(ctx, { id: "field.define", input: { name: "pri", id: "f.pri" } });
+    await invoke(ctx, { id: "node.update", input: { id: "f.gone", parent: SYSTEM_IDS.trash } });
+    const keyed = RECORDS.map((r) => (r.id === "shape:item" ? { ...r, meta: { pri: "H" } } : r));
+    await writeFile(join(root, "b.tldr"), JSON.stringify({ records: keyed }));
+    const imported = await invoke(ctx, { id: "ext.canvas.import", input: { path: "b.tldr" } });
+    const { fields } = output(imported) as unknown as Imported;
+    expect(fields.map((f) => [f.name, f.id, f.made])).toEqual([["pri", "f.pri", false]]);
+  });
+
   test("a meta key kb's field of that name cannot take is the board's own field, joined on a second import", async () => {
     const { ctx, root } = await freshKb();
     // pri: one field, of a type "H" is not. kind: two fields of that name. type: kb's own.

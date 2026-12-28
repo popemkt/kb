@@ -5,7 +5,7 @@
  * shares nothing else with it.
  */
 import type { StatedFact } from "@kb/datalog";
-import type { Arg, Program, ProgramClause, Rule, Rules } from "../src/program.ts";
+import type { Arg, LeftOut, Program, ProgramClause, Rule, Rules } from "../src/program.ts";
 import { ID } from "./memory-facts.ts";
 
 /** A node as a value: one object for each, so no text or number is equal to it. */
@@ -20,6 +20,8 @@ interface Model {
   readonly facts: readonly Fact[];
   /** Each rule's rows: every tuple its branches hold for. */
   readonly rules: ReadonlyMap<string, readonly unknown[][]>;
+  /** The nodes a program leaves out. */
+  readonly out: ReadonlySet<unknown>;
 }
 
 /** The facts as stated, each entity one object wherever it is named. */
@@ -67,6 +69,7 @@ const TESTS: Readonly<Record<string, (a: unknown, b: unknown) => boolean>> = {
 
 /** Whether `clause` can be tried yet: a call and a not read what others bind. */
 function ready(clause: ProgramClause, row: Row): boolean {
+  if (clause.kind === "kept") return clause.name in row;
   if (clause.kind === "call") return clause.args.every((arg) => arg.t !== "var" || arg.name in row);
   return clause.kind !== "not" || clause.join.every((name) => name in row);
 }
@@ -94,7 +97,7 @@ const rowKey = (row: Row): string =>
   );
 
 function tried(clause: ProgramClause, row: Row, model: Model): Row[] {
-  const { facts, rules } = model;
+  const { facts, rules, out } = model;
   switch (clause.kind) {
     case "pattern":
       return facts.flatMap(([e, a, v]) =>
@@ -110,7 +113,7 @@ function tried(clause: ProgramClause, row: Row, model: Model): Row[] {
               // A reference to no node is a text, and no node holds anything of it.
               ([e, attr, v]) =>
                 (attr === c && e === b) ||
-                (otherEnd(attr) === c && v === b && typeof v === "object"),
+                (otherEnd(attr) === c && v === b && typeof v === "object" && !out.has(e)),
             )
           : TESTS[clause.fn]?.(a, b) === true;
       return holds ? [row] : [];
@@ -137,6 +140,8 @@ function tried(clause: ProgramClause, row: Row, model: Model): Row[] {
           ...only(each, clause.join),
         })),
       );
+    case "kept":
+      return out.has(row[clause.name]) ? [] : [row];
     case "not":
       return solve(clause.clauses, only(row, clause.join), model).length > 0 ? [] : [row];
     default: {
@@ -172,11 +177,11 @@ const keyOf = (values: readonly unknown[]): string => JSON.stringify(values);
  * adds a row, then the next joins them, so a `not` reads a rule already whole:
  * the rules under test write what they negate first.
  */
-function rowsOfRules(facts: readonly Fact[], rules: Rules): Model["rules"] {
+function rowsOfRules(rules: Rules, { facts, out }: Omit<Model, "rules">): Model["rules"] {
   const rows = new Map<string, unknown[][]>();
   const written = [...rules];
   for (let count = 1; count <= written.length; count += 1) {
-    while (written.slice(0, count).some((rule) => grew(rule, { facts, rules: rows }, rows)));
+    while (written.slice(0, count).some((rule) => grew(rule, { facts, rules: rows, out }, rows)));
   }
   return rows;
 }
@@ -199,9 +204,13 @@ function grew(
 export class ReferenceDatalog {
   readonly #model: Model;
 
-  constructor(stated: readonly StatedFact[], rules: Rules) {
+  constructor(stated: readonly StatedFact[], rules: Rules, leftOut: LeftOut | null = null) {
     const facts = factsOf(stated);
-    this.#model = { facts, rules: rowsOfRules(facts, rules) };
+    const [top] = facts.flatMap(([e, a, v]) => (a === ID && v === leftOut?.top ? [e] : []));
+    const out = new Set(
+      top === undefined || leftOut === null ? [] : walked(facts, top, leftOut.member, Infinity),
+    );
+    this.#model = { facts, out, rules: rowsOfRules(rules, { facts, out }) };
   }
 
   /** The distinct rows `program` answers, a node as its id, each as JSON, in the order DESIGN.md gives them. */

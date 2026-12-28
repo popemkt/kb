@@ -1161,7 +1161,7 @@ function pruneLeft(to: readonly string[]): void {
   for (const [id, madeWith] of madeRows) {
     const row = rows.get(id);
     if (row === undefined || madeWith === null || to.includes(id) || isSysPrefixed(id)) continue;
-    if (isEmptyRow(row, madeWith)) browserHost().graph.drop(id, madeWith);
+    if (isEmptyRow(row, { props: madeWith })) browserHost().graph.drop(id, madeWith);
   }
 }
 

@@ -16,6 +16,7 @@ import {
   currentIso,
   freshId,
   isSysPrefixed,
+  meantBy,
   planNodeAdd,
   present,
   FIELD_TYPE_OPTION_IDS,
@@ -114,7 +115,7 @@ function fieldFor(
 ): { name: string; id: NodeId | null } {
   for (let n = 0; ; n += 1) {
     const name = fieldName(key, board, n);
-    const named = graph.typedNamed(SYSTEM_IDS.field, name);
+    const named = meantBy(graph, graph.typedNamed(SYSTEM_IDS.field, name));
     const [only] = named;
     if (only === undefined) return { name, id: null };
     if (named.length > 1 || isSysPrefixed(only.id)) continue;

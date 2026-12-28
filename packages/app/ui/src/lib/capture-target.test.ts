@@ -12,9 +12,11 @@ import { bundledPlugin } from "@kb/contracts";
 import { daysExtension } from "@kb/days";
 import { coreExtension } from "@kb/operations";
 import { definePlugin, makeKernel, Role, roleCall, type Kernel } from "@kb/plugin";
+import { StoreState, SYSTEM_IDS, type KbNode } from "@kb/model";
 import {
   capturePlace,
   CaptureTargetService,
+  pageCapturePlanner,
   Refused,
   setToastSink,
   syncUiPlugins,
@@ -24,6 +26,15 @@ import {
 import { syncPagePlugins } from "@/test-support/page-plugins";
 
 const role = Role(CaptureTargetService);
+
+const node = (id: string, children: string[] = []): KbNode => ({
+  id,
+  text: id,
+  props: {},
+  children,
+  createdAt: "",
+  updatedAt: "",
+});
 
 function provider(name: string, answer: PageCaptureTarget) {
   return definePlugin({ name, apply: (ctx) => ctx.provide(CaptureTargetService, answer) });
@@ -81,5 +92,22 @@ describe("the page's own capture", () => {
     ]);
     away = false;
     expect(await capturePlace()).toEqual({ parent: "days.today" });
+  });
+
+  it("is the top level for an action's add while its place is in Trash", async () => {
+    const days = provider("days", () => Promise.resolve("days.today"));
+    syncPagePlugins([bundledPlugin(daysExtension, days)]);
+    const planned = (...inTrash: string[]) =>
+      Effect.runPromise(
+        pageCapturePlanner(
+          StoreState.of([
+            node(SYSTEM_IDS.trash, inTrash),
+            node("days.week", ["days.today"]),
+            node("days.today"),
+          ]),
+        ),
+      );
+    expect(await planned()).toEqual({ parent: "days.today", upserts: [] });
+    expect(await planned("days.week")).toEqual({ parent: null, upserts: [] });
   });
 });

@@ -4,12 +4,12 @@ import { mkdir, mkdtemp, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
-import { openKb } from "@kb/runtime";
+import { openKb, savedQueryNodes } from "@kb/runtime";
 import { ActionResponseSchema, WIRE_PROTOCOL } from "@kb/contracts";
 import * as assets from "../src/assets.ts";
 import { handleHttpRequest } from "../src/http.ts";
 import { UI_DIST } from "../src/paths.ts";
-import { listSavedQueries, savedQueryNodes } from "../src/saved-queries.ts";
+import { listSavedQueries } from "../src/saved-queries.ts";
 import { rowsHash, SubscriptionHub } from "../src/session.ts";
 import { HTTP_WIRE, PROGRAM } from "../src/guard.ts";
 

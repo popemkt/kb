@@ -1,0 +1,8 @@
+{
+  "reason": "An index hands each run the walks of the runs before it (`KeptWalks`, exported by @kb/datalog) and forgets one when a write touches an edge it took, so the shown queries of a page walk into Trash once between them. Over 100,000 rows with 20,000 in Trash, a write to the tags of 20 of them cost 190 to 290 ms and costs 12 to 47. 2,678,802 bytes from 2,677,887 in the command's eager graph, and 212,286 from 211,620 in the page's worker.",
+  "raise": {
+    "surface": { "@kb/datalog": 1 },
+    "cli-closure": { "bytes": 915 },
+    "page-eager": { "worker": 666 }
+  }
+}

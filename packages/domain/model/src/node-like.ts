@@ -58,24 +58,35 @@ export function typeRefsOf(node: Pick<NodeLike, "props"> | undefined): NodeId[] 
 }
 
 /**
- * Whether a row is empty: it has no text but spaces, no children, and no
- * value but its tags and those it was made with (`madeWith`: its group's
- * value, what its query asks), which it has before anything is written in it.
- * The one meaning of it, for a row that goes when it is left empty and for
- * one a paste takes the place of.
+ * What a row was made with, as whoever made it says it: the text and the
+ * values it has before anything is written in it (its group's value, what
+ * its query asks, the draft it was typed as).
+ */
+export interface Made {
+  readonly text?: string | undefined;
+  readonly props?: readonly { readonly field: NodeId; readonly value: PropValue }[] | undefined;
+}
+
+/**
+ * Whether a row is empty: it has no children, and no text but spaces and no
+ * value but its tags, or only what it was `made` with. A tag says something of
+ * the words it is on, so beside a text it counts as any value does. The one
+ * meaning of it, for a row that goes when it is left empty and for one a paste
+ * takes the place of.
  */
 export function isEmptyRow(
   node: Pick<NodeLike, "text" | "props" | "children">,
-  madeWith: readonly { readonly field: NodeId; readonly value: PropValue }[] = [],
+  made: Made = {},
 ): boolean {
-  const made = (field: NodeId, value: PropValue) =>
-    madeWith.some((one) => one.field === field && sameValue(one.value, value));
+  const isMade = (field: NodeId, value: PropValue) =>
+    made.props?.some((one) => one.field === field && sameValue(one.value, value)) === true;
+  const blank = node.text.trim() === "";
   return (
-    node.text.trim() === "" &&
+    (blank || node.text === made.text) &&
     node.children.length === 0 &&
     Object.entries(node.props).every(
       ([field, values]) =>
-        field === SYSTEM_IDS.typeField || values.every((value) => made(field, value)),
+        (blank && field === SYSTEM_IDS.typeField) || values.every((value) => isMade(field, value)),
     )
   );
 }

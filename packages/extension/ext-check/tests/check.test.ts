@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Effect, Layer, Option, Stream } from "effect";
 import * as FileSystem from "effect/FileSystem";
 import { GraphIndex, derivedWith } from "@kb/query";
-import { canonicalJsonl, fieldTypeValue, SYSTEM_IDS, writesOf } from "@kb/model";
+import { canonicalJsonl, fieldTypeValue, StoreState, SYSTEM_IDS, writesOf } from "@kb/model";
 import {
   kbCtxLayer,
   SavedQueries,
@@ -305,6 +305,9 @@ function audit(input: Fixture): Promise<readonly Finding[]> {
   );
 }
 
+/** Takes from `input` the file its rules name as their home. */
+const homeless = (input: Fixture) => input.files.delete("AGENTS.md");
+
 describe("ext.check.audit", () => {
   test("reports check-missing", () => {
     const input = fixture();
@@ -511,7 +514,7 @@ describe("ext.check.audit", () => {
     }));
     // What sync writes goes through the host's `GraphWrites`; the decision
     // is this family's, so it is checked here on the graph it would leave.
-    const upserts = enforcementSyncs(buildCheckModel(input.nodes), AT);
+    const upserts = enforcementSyncs(buildCheckModel(StoreState.of(input.nodes)), AT);
     expect(upserts.map((entry) => entry.id)).toEqual(["rule.one"]);
     const synced = { ...input, nodes: applyTx(input.nodes, { upserts, deletes: [] }) };
     return audit(synced).then((findings) => {
@@ -530,7 +533,7 @@ describe("ext.check.audit", () => {
       ...rule,
       props: { ...rule.props, "f.enforcement": [{ t: "ref", v: "v.prose" }] },
     }));
-    expect(enforcementSyncs(buildCheckModel(input.nodes), AT)).toEqual([]);
+    expect(enforcementSyncs(buildCheckModel(StoreState.of(input.nodes)), AT)).toEqual([]);
   });
 
   test("a saved query that matches node text is ref-by-text: the red case the repo is proved against", async () => {
@@ -619,6 +622,34 @@ describe("ext.check.audit", () => {
     expect(found.map((finding) => finding.at)).toEqual(["frame.field-text", "frame.value-text"]);
   });
 
+  test("a rule in Trash is not audited, and a check there holds no rule", async () => {
+    const trashed = (id: string) => ({ ...node(SYSTEM_IDS.trash, "Trash"), children: [id] });
+    const kinds = async (id: string, change: (input: Fixture) => void) => {
+      const input = fixture();
+      input.nodes.push(trashed(id));
+      change(input);
+      return (await audit(input)).map((finding) => finding.kind);
+    };
+    expect(await kinds("note", homeless)).toEqual(["home-broken"]);
+    expect(await kinds("rule.one", homeless)).toEqual([]);
+    expect(await kinds("check.harness", () => {})).toEqual(["check-missing"]);
+    // The tag in Trash still says what is a rule.
+    expect(await kinds("tag.rule", homeless)).toEqual(["home-broken"]);
+  });
+
+  test("a query by text in Trash is not ref-by-text, and a field there gives up its name", async () => {
+    const byText = '[:find ?n :where [?n :node/text "todo"]]';
+    const input = fixture();
+    // They stand first, as what is older does.
+    input.nodes.unshift(
+      node("q.gone", "Old", { "sys.f.query": [{ t: "str", v: byText }] }),
+      typed("f.gone", "home", "sys.field"),
+    );
+    expect((await audit(input)).map((finding) => finding.kind)).toContain("ref-by-text");
+    input.nodes.push({ ...node(SYSTEM_IDS.trash, "Trash"), children: ["q.gone", "f.gone"] });
+    expect(await audit(input)).toEqual([]);
+  });
+
   test("audit is pure", () => {
     const input = fixture();
     const { ctx, log } = fixtureContext(input.nodes);
@@ -643,6 +674,8 @@ describe("ext.check.gaps", () => {
     typed("f.status", "status", "sys.field"),
     typed("gap.open", "GAP: still deferred", "tag.gap", { "f.status": [{ t: "str", v: "todo" }] }),
     typed("gap.done", "GAP: closed", "tag.gap", { "f.status": [{ t: "str", v: "done" }] }),
+    typed("gap.trashed", "GAP: thrown away", "tag.gap"),
+    { ...node(SYSTEM_IDS.trash, "Trash"), children: ["gap.trashed"] },
     node("note", "a plain node"),
   ];
 
@@ -660,17 +693,19 @@ describe("ext.check.gaps", () => {
     expect(out).toEqual({ clean: true, scanned: 2, markers: 1, findings: [] });
   });
 
-  test("a missing, untagged or closed gap is a finding at its line", async () => {
+  test("a missing, trashed, untagged or closed gap is a finding at its line", async () => {
     const out = await gaps({
       "a.ts": `x\n// ${mark("gap.absent")}\n`,
       "b.sh": `# ${mark("note")}\n`,
       "c.css": `/* ${mark("gap.done")} */\n`,
+      "d.ts": `// ${mark("gap.trashed")}\n`,
     });
     expect(out.clean).toBe(false);
     expect(out.findings.map((f) => [f.kind, f.file, f.line, f.id])).toEqual([
       ["gap-missing", "a.ts", 2, "gap.absent"],
       ["gap-untagged", "b.sh", 1, "note"],
       ["gap-closed", "c.css", 1, "gap.done"],
+      ["gap-missing", "d.ts", 1, "gap.trashed"],
     ]);
   });
 

@@ -1,0 +1,6 @@
+{
+  "reason": "Turning a saved query file into a node of the graph moved from the server to the module that opens a session, so that every session can hold them and not only the page's. It is a module of its own in the command's graph.",
+  "raise": {
+    "cli-closure": { "bytes": 361, "modules": 1 }
+  }
+}

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { KbNode } from "../src/model.ts";
-import { compareRootOrder, rankTx } from "../src/order.ts";
+import { compareRootOrder } from "../src/order.ts";
+import { rankTx } from "../src/rank-tx.ts";
 import { StoreState } from "../src/store-state.ts";
 
 function node(id: string, children: string[] = [], order?: string): KbNode {

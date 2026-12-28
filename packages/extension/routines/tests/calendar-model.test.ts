@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { SYSTEM_IDS, type NodeLike, type PropValue } from "@kb/model";
+import { isEmptyRow, type Made, SYSTEM_IDS, type NodeLike, type PropValue } from "@kb/model";
 import {
   addRoutine,
   calendarEntries,
@@ -515,6 +515,30 @@ describe("gestures", () => {
     ]);
     const undone = apply(done, setEntryState(only(done, "2026-11-03"), done, null, mint));
     expect(only(undone, "2026-11-03").state).toBe("moved");
+  });
+  test("a fact taken back says all the calendar wrote in it, and nothing a person did", () => {
+    const monday = only(start, "2026-11-02");
+    const away = { day: "2026-11-03", at: "08:00" };
+    const ticked = apply(start, setEntryState(monday, start, "done", mint));
+    const skipped = apply(
+      ticked,
+      setEntryState(only(ticked, "2026-11-02"), ticked, "skipped", mint),
+    );
+    const moved = apply(start, planned(moveEntry(monday, start, away, "one", mint)));
+    const home = { day: "2026-11-02", at: "07:00" };
+    const taken: [Graph, readonly NodeCall[]][] = [
+      [ticked, setEntryState(only(ticked, "2026-11-02"), ticked, null, mint)],
+      [skipped, setEntryState(only(skipped, "2026-11-02"), skipped, null, mint)],
+      [moved, planned(moveEntry(only(moved, "2026-11-03"), moved, home, "one", mint))],
+    ];
+    for (const [graph, calls] of taken) {
+      const [call] = calls;
+      const { id, made } = must(call).input as { id: string; made: Made };
+      const fact = must(graph.get(id));
+      expect([must(call).id, isEmptyRow(fact, made)]).toEqual(["node.delete", true]);
+      expect(isEmptyRow({ ...fact, text: `${fact.text}, late` }, made)).toBe(false);
+      expect(isEmptyRow({ ...fact, children: ["note"] }, made)).toBe(false);
+    }
   });
   test("an edit writes only the fields that changed", () => {
     const before = { title: "r", settings: routineSettings(must(start.get("r"))).settings };

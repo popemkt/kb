@@ -15,6 +15,7 @@ import {
   refNameIn,
   SidebarRow,
   SidebarSection,
+  trashedOf,
   usePageGraph,
   usePane,
   useRecent,
@@ -109,16 +110,17 @@ export function PinnedSection({ route }: { readonly route: MatchedRoute | null }
 
 /**
  * Recent: the nodes an outline last stood at, newest first, each a zoom
- * target as a pinned node is; an id the graph no longer holds is not drawn
- * (DESIGN-UI.md → Node-scoped commands, "Recent is screen state").
+ * target as a pinned node is; an id the graph no longer holds is not drawn,
+ * nor one in Trash (DESIGN-UI.md → Node-scoped commands, "Recent is screen state").
  */
 export function RecentSection({ route }: { readonly route: MatchedRoute | null }) {
   const recent = useRecent();
   const schema = useSchema();
   const rootNodeId = usePageGraph((s) => s.rootNodeId);
   const onOutline = paramsOf(route, HomeView) !== null;
+  const trashed = trashedOf(schema);
   const rows = recent.flatMap((id) => {
-    if (schema.get(id) === undefined) return [];
+    if (!schema.has(id) || trashed.has(id)) return [];
     return [{ id, label: refNameIn(schema, id) }];
   });
   return (

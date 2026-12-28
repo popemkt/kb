@@ -37,6 +37,7 @@ const BATCH_PARTS: ReadonlySet<string> = new Set([
   "node.add",
   "node.update",
   "node.delete",
+  "node.restore",
   "node.putBack",
   "field.define",
   "tag.define",

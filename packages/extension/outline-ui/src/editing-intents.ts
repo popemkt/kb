@@ -56,9 +56,10 @@ function deleteSubtree({ nodeId, instanceKey }: IntentOf<"deleteSubtree">): void
  * refused delete leaves the caret in the row.
  */
 function deleteEmptyRow({ nodeId, instanceKey }: IntentOf<"deleteEmptyRow">): void {
-  const prev = useOutlineStore.getState().getPreviousVisibleInstance(instanceKey);
+  const { getPreviousVisibleInstance, madeRows } = useOutlineStore.getState();
+  const prev = getPreviousVisibleInstance(instanceKey);
   const caret = prev === null ? undefined : caretIn(prev, "end");
-  void browserHost().writes.deleteNode(nodeId, caret);
+  void browserHost().writes.deleteNode(nodeId, caret, madeRows.get(nodeId) ?? undefined);
 }
 
 function mergeNextIn({ nodeId, instanceKey, nextNodeId, caret }: IntentOf<"mergeNextIn">): void {

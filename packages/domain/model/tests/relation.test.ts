@@ -83,6 +83,17 @@ describe("relationFieldsFor", () => {
     expect(ids("c")).toEqual(["f.influences", "f.owner"]);
   });
 
+  test("offers none in Trash, which a write may still name", () => {
+    const { trash } = SYSTEM_IDS;
+    const withTrash = new Map(nodes).set(
+      trash,
+      kb({ id: trash, text: "Trash", children: ["f.influences"] }),
+    );
+    expect(relationFieldsFor(withTrash, "c", noQuery).map((f) => f.id)).toEqual(["f.owner"]);
+    const field = fieldNode("f.influences", "ref");
+    expect(relationFieldFit(field, "c", withTrash, noQuery)).toBe("fits");
+  });
+
   test("offers exactly the nodes the rule says fit, for every target", () => {
     for (const target of nodes.keys()) {
       const offered = new Set(relationFieldsFor(nodes, target, noQuery).map((f) => f.id));

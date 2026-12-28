@@ -11,6 +11,7 @@ import {
 } from "@kb/contracts";
 import { DAYS_IDS } from "@kb/days";
 import { SYSTEM_IDS, assetEmbedsOf, fieldTypeValue, present, strValueOf } from "@kb/model";
+import { backlinksQuery } from "@kb/query";
 import { invoke } from "../src/invoke.ts";
 import { bunFileSystemLayer } from "../src/platform.ts";
 import { openKb } from "../src/session.ts";
@@ -77,6 +78,9 @@ for (const backend of STORE_BACKENDS) {
         );
         expect(node.text).toBe("Page");
         expect(strValueOf(node, "sys.f.capture.url")).toBe(input.url ?? "");
+        // Its receipt links to it, and is no reason to keep it.
+        expect(fresh.index.runDatalog(backlinksQuery(node.id))).toHaveLength(1);
+        expect(fresh.index.referrersOf([node.id]).get(node.id)).toEqual([]);
         const children = node.children.map(
           (id) => fresh.nodes.find((row) => row.id === id)?.text ?? "",
         );

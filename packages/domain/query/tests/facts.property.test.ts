@@ -244,7 +244,10 @@ describe("what the engine keeps of the graph", () => {
     const read: string[] = [];
     const derived = derivedWith({}).map((entry) => ({
       ...entry,
-      carriers: [{ refsOf: ({ id }: KbNode) => (read.push(id), []) }, ...entry.carriers],
+      carriers: [
+        { refsOf: ({ id }: KbNode) => (read.push(id), []), unwritten: {} },
+        ...entry.carriers,
+      ],
     }));
     const nodes = Array.from({ length: 1000 }, (_, i) =>
       nodeOf(`n${i}`, { text: `see [[n${i + 1}]]` }),

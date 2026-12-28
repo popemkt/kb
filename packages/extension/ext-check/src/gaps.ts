@@ -39,7 +39,7 @@ function markersIn(file: string, content: string): Marker[] {
   return markers;
 }
 
-/** What is wrong with one marker, or nothing when it names an open `#gap`. */
+/** What is wrong with one marker, or nothing when it names a live, open `#gap`. */
 function markerFinding(model: CheckModel, marker: Marker): GapFinding | undefined {
   const at = `${marker.file}:${marker.line}`;
   const located = { file: marker.file, line: marker.line, id: marker.id };
@@ -49,6 +49,13 @@ function markerFinding(model: CheckModel, marker: Marker): GapFinding | undefine
       kind: "gap-missing",
       ...located,
       message: `${at}: the gap marker names ${marker.id}, which is no node`,
+    };
+  }
+  if (!model.live.includes(node)) {
+    return {
+      kind: "gap-missing",
+      ...located,
+      message: `${at}: the gap marker names ${marker.id}, which is in Trash`,
     };
   }
   // Fail closed: a store that defines no #gap tag has no gap a marker can name.
@@ -81,7 +88,7 @@ function markerFinding(model: CheckModel, marker: Marker): GapFinding | undefine
 export const checkGapsEffect = Effect.fn("ext.check.gaps")(function* (input: GapsInput) {
   const ctx = yield* KbCtx;
   const fs = yield* FileSystem;
-  const model = buildCheckModel(ctx.nodes);
+  const model = buildCheckModel(ctx.index.stored);
   const findings: GapFinding[] = [];
   let markers = 0;
   for (const file of input.files) {

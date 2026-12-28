@@ -24,7 +24,7 @@ const PAINTER: ChartPainter = {
 };
 const PARAMS: ChartParams = { source: "q", spec: { mark: "bar", encoding: {} } };
 
-/** A session holding one query node, which counts the queries run in it. */
+/** A session holding one query node, which counts the queries asked in it. */
 function counted() {
   const query: KbNode = {
     id: "q",
@@ -35,17 +35,17 @@ function counted() {
     createdAt: AT,
     updatedAt: AT,
   };
-  let runs = 0;
+  let asked = 0;
   class Counting extends GraphIndex {
-    override runDatalog(...args: Parameters<GraphIndex["runDatalog"]>) {
-      runs += 1;
-      return super.runDatalog(...args);
+    override answerDatalog(...args: Parameters<GraphIndex["answerDatalog"]>) {
+      asked += 1;
+      return super.answerDatalog(...args);
     }
   }
   const ctx = {
     index: new Counting([query], { derived: derivedWith({}) }),
   } as unknown as KbContext;
-  return { ctx, runs: () => runs };
+  return { ctx, asked: () => asked };
 }
 
 /** The chart view's text as a plugin contributes it. */
@@ -84,11 +84,11 @@ describe("chart family", () => {
     expect(drawn(painted)).toEqual([true]);
   });
 
-  test("its body and its figure draw the rows of one run of its query", () => {
-    const { ctx, runs } = counted();
+  test("its body and its figure draw the rows of one asking of its query", () => {
+    const { ctx, asked } = counted();
     const said = contributedText(PAINTER)[0]?.value.text?.(ctx, PARAMS, null);
     expect(said?.body).toContain("| q |");
     expect(Effect.runSync(said?.figure ?? Effect.succeed(null))).toContain('"values":[{"id":"q"}]');
-    expect(runs()).toBe(1);
+    expect(asked()).toBe(1);
   });
 });

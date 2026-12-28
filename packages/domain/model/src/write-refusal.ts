@@ -12,17 +12,21 @@
  *   `edit` when the lock declares an edit action). Only a call inside the
  *   holder's own call chain may make it; `--force` does not bypass it.
  *
+ * Trash's own removal (`keptTxRefusal` in `@kb/operations`):
+ * - `trash`: `id` is `sys.trash`, which is neither deleted nor put in Trash,
+ *   with `--force` or without.
+ *
  * A system node's write (`systemTxRefusal`, in system-write.ts):
  * - `mint`: `id` is a system id the graph does not hold, which only its
  *   owner's seed makes.
- * - `rank`, `stamp`: the node keeps the rank and the creation stamp its owner
- *   gave it.
- * - `children`: its children keep what its owner seeded, in their order.
+ * - `place`, `stamp`: the node keeps the place its owner gave it (the list
+ *   that holds it, and its rank there) and its creation stamp.
  * - `list`: the values of `field`, one of its additive lists
  *   (`ADDITIVE_FIELDS`), keep what its owner seeded, in their order.
  * - `setting`: `field` is not a setting of the node, so its values on it are
  *   its owner's.
- * - `delete`: deleting a system node is its owner's.
+ * - `delete`: removing a system node, by deleting it or by putting it in
+ *   Trash, is its owner's.
  *
  * And `virtual`: the index serves the node from a source that is not the
  * store (a saved query's `.edn`), which is where it changes
@@ -60,7 +64,7 @@ export type LockRefusal = typeof LockRefusalSchema.Type;
 
 const SystemRefusalSchema = Schema.Union([
   Schema.Struct({
-    rule: Schema.Literals(["mint", "rank", "stamp", "children", "delete"]),
+    rule: Schema.Literals(["mint", "place", "stamp", "delete"]),
     id: Schema.String,
   }),
   Schema.Struct({
@@ -74,7 +78,7 @@ export type SystemRefusal = typeof SystemRefusalSchema.Type;
 const WriteRefusalSchema = Schema.Union([
   LockRefusalSchema,
   SystemRefusalSchema,
-  Schema.Struct({ rule: Schema.Literal("virtual"), id: Schema.String }),
+  Schema.Struct({ rule: Schema.Literals(["virtual", "trash"]), id: Schema.String }),
 ]);
 export type WriteRefusal = typeof WriteRefusalSchema.Type;
 
@@ -82,9 +86,6 @@ const isWriteRefusal = Schema.is(WriteRefusalSchema);
 
 /** A refusal of a system node's write: what is its owner's, and how its owner overrides. */
 const refused = (sentence: string) => `${sentence} (use force to override)`;
-
-/** What a refused list keeps, and what a person may do with it. */
-const KEEPS = "its owner seeded, in their order: a person's may be added, moved or removed";
 
 /** `refusal` as a sentence for an agent or a command line: what is kept, and the override. */
 export function writeRefusalMessage(refusal: WriteRefusal): string {
@@ -94,16 +95,18 @@ export function writeRefusalMessage(refusal: WriteRefusal): string {
       return `${id}: kept by ${refusal.by} — change it in ${refusal.by}`;
     case "virtual":
       return `${id} is read from its source file, not the store; change it there`;
+    case "trash":
+      return `${id} is Trash itself, which can be neither deleted nor put in Trash, force or not`;
     case "mint":
       return refused(`${id} is a system id, which only its owner's seed mints`);
-    case "rank":
-      return refused(`${id} keeps the rank its owner gave it`);
+    case "place":
+      return refused(`${id} keeps the place its owner gave it`);
     case "stamp":
       return refused(`${id} keeps its creation stamp`);
-    case "children":
-      return refused(`${id} keeps the children ${KEEPS}`);
     case "list":
-      return refused(`${id} keeps the ${refusal.field} values ${KEEPS}`);
+      return refused(
+        `${id} keeps the ${refusal.field} values its owner seeded, in their order: a person's may be added, moved or removed`,
+      );
     case "setting":
       return refused(`${refusal.field} on ${id} is its owner's to write`);
     case "delete":

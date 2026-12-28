@@ -169,9 +169,28 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // string as two types), and reads an ISO time only with its seconds, which
 // the one caller that sends one, the phone's capture, always writes: no new
 // protocol.
+// `graph.query` takes an optional `shown`, which leaves out what is in Trash.
+// An earlier page never sends it: no new protocol.
+// `node.restore`, an action and a call of `node.batch`, takes a node out of
+// Trash, and `trash.list` lists what is in it: new actions a previous page of
+// protocol 16 never calls. `node.add` and `node.addTree` may answer what came
+// out of Trash for them (`restored`), which such a page ignores: no new
+// protocol.
+// Protocol 17: `node.delete` puts a node in Trash where the store's Trash is
+// on (`outcome: "trashed"`). A page of protocol 16 deletes it in its own copy
+// and undoes that by `node.putBack`, which is refused for a node the store
+// still holds; and a server of protocol 16 deletes for good what a page of this
+// one shows in Trash. `made` says what a row was made with; one that does not
+// say it only has more in Trash.
+// `trash.list` takes `ids` and `olderThanDays`, and answers more; `node.purge`
+// deletes for good what is in Trash. No page calls either: no new protocol.
+// `node.get`, `node.add` and `node.addTree` answer how the node is in Trash
+// (`inTrash`), which an earlier page ignores, as it does which of the nodes that
+// `graph.query` and `graph.search` answer are there (`trashed`). A search that
+// asks for those in Trash too is no page's: no new protocol.
 const RECORDED = {
-  protocol: 16,
-  fingerprint: "68e90c483860bd17d2de9540014a886bc1889fe1383b1b76daf2367828244d63",
+  protocol: 17,
+  fingerprint: "516338d57d1e9cac4497cfc633c4cf16126cb29f1be2ac4329ea7dc3a39dfc30",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

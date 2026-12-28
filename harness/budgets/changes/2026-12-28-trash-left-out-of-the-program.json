@@ -1,0 +1,7 @@
+{
+  "reason": "A shown query is asked without what is in Trash as the engine runs it (`leavingOut`, @kb/datalog), which reads what a query answers with and what it reads on the way, inside `or`, `not` and rules too, where one clause was added to its text for each node it answers with. 2,677,887 bytes from 2,675,356 in the command's eager graph, and 211,620 from 209,799 in the page's worker, which is where the page asks its queries.",
+  "raise": {
+    "cli-closure": { "bytes": 2531 },
+    "page-eager": { "worker": 1821 }
+  }
+}

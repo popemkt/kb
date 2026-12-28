@@ -1,7 +1,7 @@
 import { NO_SWITCHES, requiresApproval } from "@kb/contracts";
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { present } from "@kb/model";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { addDocsView } from "@kb/test-kit";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -56,6 +56,25 @@ describe("MCP surface", () => {
 
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
+  });
+
+  test("a call answers over the saved query files as they stand, not as the server found them", async () => {
+    const { client, close } = await connect(root);
+    try {
+      const file = join(root, ".kb", "queries", "asks.edn");
+      const found = async () => {
+        const { body } = await callJson(client, "graph_search", { text: "asks" });
+        return JSON.stringify(body).includes("sys.query.asks");
+      };
+      expect(await found()).toBe(false);
+      await mkdir(join(root, ".kb", "queries"), { recursive: true });
+      await writeFile(file, "[:find ?id :where [?n :node/id ?id]]");
+      expect(await found()).toBe(true);
+      await rm(file);
+      expect(await found()).toBe(false);
+    } finally {
+      await close();
+    }
   });
 
   test("offers extension impact as a read tool", async () => {
@@ -225,6 +244,53 @@ describe("MCP surface", () => {
     await server.close();
   });
 
+  test("graph_query and graph_search say which of what they answer is in Trash, and node_get how", async () => {
+    const { client, close } = await connect(root);
+    try {
+      const call = async (name: string, args: Record<string, unknown>) => {
+        const { isError, body } = await callJson(client, name, args);
+        expect(isError).toBe(false);
+        return body as Record<string, unknown>;
+      };
+      await call("node_add", { id: "n.kept", text: "pear, kept", parent: null });
+      await call("node_add", { id: "n.gone", text: "pear, gone", parent: "n.kept" });
+      await call("node_add", { id: "n.gone.child", text: "pear, under it", parent: "n.gone" });
+      const query =
+        '[:find ?id ?text :where [?n :node/id ?id] [?n :node/text ?text] [(clojure.string/starts-with? ?text "pear")]]';
+      const kept = ["n.kept", "pear, kept"];
+      const all = [["n.gone", "pear, gone"], ["n.gone.child", "pear, under it"], kept];
+      // Nothing is there: nothing is said of it.
+      expect(await call("graph_query", { query })).toEqual({ rows: all });
+      await call("node_update", { id: "n.gone", parent: "sys.trash" });
+
+      const trashed = ["n.gone", "n.gone.child"];
+      expect(await call("graph_query", { query })).toEqual({ rows: all, trashed });
+      expect(await call("graph_query", { query, shown: true })).toEqual({ rows: [kept] });
+      expect(await call("graph_search", { text: "pear" })).toEqual({ rows: [kept] });
+      expect(await call("graph_search", { text: "pear", trashed: true })).toEqual({
+        rows: all,
+        trashed,
+      });
+      expect((await call("node_get", { id: "n.gone.child" })).inTrash).toEqual({
+        root: "n.gone",
+        at: expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
+        from: "n.kept",
+      });
+
+      // What says so is in the tools as an agent reads them, before it asks.
+      const { tools } = await client.listTools();
+      const described = (name: string) => tools.find((tool) => tool.name === name)?.description;
+      expect(described("graph_query")).toContain(
+        "trashed lists the ids among them of nodes in Trash",
+      );
+      expect(described("node_get")).toContain(
+        "Of a node in Trash, inTrash says which node went there",
+      );
+    } finally {
+      await close();
+    }
+  });
+
   test("graph_query with malformed EDN returns isError invalid_input", async () => {
     const server = await run(createMcpServer(root));
     const client = new Client({ name: "kb-mcp-test", version: "0.0.0" });
@@ -312,6 +378,17 @@ describe("MCP surface", () => {
       "expected (rendered.content as Array<{ text: string }>)[0]",
     ).text;
     expect((JSON.parse(text) as { content: string }).content).toContain("# Todos");
+
+    // One in Trash is offered no more, and is read by its uri still.
+    const uri = "ui://kb/view/lens.all-mentions";
+    const threw = await client.callTool({
+      name: "node_update",
+      arguments: { id: "lens.all-mentions", parent: "sys.trash" },
+    });
+    expect(threw.isError).not.toBe(true);
+    const left = (await client.listResources()).resources.map((r) => r.uri);
+    expect(left).toEqual(uris.filter((each) => each !== uri));
+    expect((await client.readResource({ uri })).contents).toHaveLength(1);
 
     await client.close();
     await server.close();

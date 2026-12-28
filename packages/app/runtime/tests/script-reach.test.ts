@@ -215,6 +215,24 @@ describe("a script's reach", () => {
     );
   });
 
+  test("a script is told that its subject is in Trash, and no words of what it is there under", async () => {
+    const ctx = await board(root);
+    for (const [id, parent] of [
+      ["n.home", SECRET],
+      [SECRET, SYSTEM_IDS.trash],
+    ])
+      await invoke(ctx, { id: "node.update", input: { id, parent } });
+    for (const [id, input] of [
+      ["node.get", { id: CANVAS }],
+      ["node.add", { text: "mine", parent: KEPT }],
+    ] as const) {
+      const told = await invoke(ctx, asScript(id, input));
+      if (told.status !== "succeeded") throw new Error(JSON.stringify(told));
+      expect(told.output).toMatchObject({ inTrash: { root: SECRET, from: expect.anything() } });
+      expect(JSON.stringify(told.output)).not.toContain("secret words");
+    }
+  });
+
   test("what a bind is refused for says nothing of a node outside its subject", async () => {
     const ctx = await board(root);
     await invoke(ctx, { id: "tag.define", input: { name: "hidden", id: "t.hidden" } });
