@@ -137,7 +137,8 @@ test("keeps what is typed, pasted and chosen while its server is away, and saves
   await reach(true);
   await expect(async () => {
     await page.keyboard.type(".");
-    await expect(status(page)).toHaveText("live", { timeout: 200 });
+    // Heard, not saved: typing this fast leaves the page no pause to save in.
+    await expect(status(page)).toHaveText(/^(saving|live)/, { timeout: 200 });
   }).toPass({ timeout: 60_000, intervals: [100] });
   await page.keyboard.type(" END");
 
