@@ -4,12 +4,12 @@ import {
   MAIN_OUTLINE_HOST,
   outlineInstanceKey,
   projectedRowKey,
+  takesNewRows,
 } from "@kb/ui-sdk";
 import { bulletPress } from "./bullet-press";
 import { addFrameRow } from "./editing-writes";
 import { FrameRowText } from "./frame-row-text";
 import { outlineNodes, todayNow, useOutlineStore } from "./outline.store";
-import { takesNewRows } from "./takes-rows";
 
 /**
  * Which frame the outline shows, and where: what its host knows of it before

@@ -1,0 +1,4 @@
+{
+  "reason": "Whether a frame takes a row made by hand is read by the kit (takesNewRows, lib/takes-rows.ts), where a paste is decided, and no longer by the outline alone.",
+  "raise": { "surface": { "@kb/ui-sdk": 1 } }
+}
