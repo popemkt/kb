@@ -1907,8 +1907,9 @@ and before it the root that one's old place is there by, until the place is
 live. Each goes back
 where it was, or to the top level when there is no such place. The answer names
 them, outermost first (`restored`), and `kb add` says a line for each. A
-capture's receipt does not, since a phone has nowhere to say it. A place the
-caller names is taken as named, in Trash or not.
+capture's receipt does not, since a phone has nowhere to say it. A family that
+finds a place itself asks for it by the same `chosenPlace`, as `ext.days.today`
+does. A place the caller names is taken as named, in Trash or not.
 
 On the page the capture target makes its place before it answers, and the server
 is told that place by name. It answers the top level while its place is in Trash
@@ -8193,13 +8194,19 @@ is optional and on by default. Its browser half is DESIGN-UI.md →
   person who opens a day's debug fields sees it at rest and may re-key a
   mis-dated day to another free date, a correction the guards admit.
 - **The hierarchy is made lazily, in one transaction.** `ext.days.today`
-  (`{day?}` → `{id, made}`) answers a day's node, and in the same
+  (`{day?}` → `{id, made, restored?}`) answers a day's node, and in the same
   transaction makes whatever is missing above it: the journal root, the
   year, the ISO week and the day, each found by its key first, so a week a
   person moved keeps its new days. A week belongs to the year its Thursday
   falls in, so 2027-01-01 sits under 2026 › Week 53. Nothing is made ahead
-  of time, and nothing existing moves: the family files only the nodes it
-  makes.
+  of time, and nothing existing moves but out of Trash: the family files only
+  the nodes it makes.
+- **A day a person asks for is never in Trash.** A period keeps its key there, so
+  no second one can be made, and the `journal` setting still names a journal
+  there. `ext.days.today` therefore brings the day it is asked for out of Trash,
+  and the week, year or journal that holds it or is to hold it
+  ([A place kb chooses is never in Trash](#a-place-kb-chooses-is-never-in-trash)),
+  and its answer names what came out (`restored`).
 - **A day carries the person's tag.** The family's settings `day tag`
   (`sys.f.days.dayTag`) and `week tag` (`sys.f.days.weekTag`), each a ref to
   one tag, choose the tag a new day or week gets: empty, it is `#day` or

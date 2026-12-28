@@ -23,9 +23,8 @@ import { planDay } from "./plan.ts";
 const MOST_MADE = 4;
 
 /** What one attempt plans: the nodes to write, the day's node, and what it made. */
-export interface TodayWrite {
+interface TodayWrite {
   readonly upserts: readonly KbNode[];
-  readonly deletes: readonly NodeId[];
   readonly id: NodeId;
   readonly made: readonly NodeId[];
 }
@@ -42,7 +41,7 @@ export const planToday = Effect.fn("ext.days.today.plan")(function* (
   const ids: NodeId[] = [];
   for (let i = 0; i < MOST_MADE; i++) ids.push(yield* freshId);
   const plan = planDay(stored, day, () => present(ids.shift(), "a period id was minted"));
-  if (plan.make.length === 0) return { upserts: [], deletes: [], id: plan.day, made: [] };
+  if (plan.make.length === 0) return { upserts: [], id: plan.day, made: [] };
   const at = yield* currentIso;
   const graph = IndexedNodes.over(stored);
   const written = new Set<NodeId>();
@@ -75,5 +74,5 @@ export const planToday = Effect.fn("ext.days.today.plan")(function* (
   const upserts = [...written].map((id) =>
     present(graph.get(id), "a planned node is in the graph"),
   );
-  return { upserts, deletes: [], id: plan.day, made: plan.make.map((made) => made.id) };
+  return { upserts, id: plan.day, made: plan.make.map((made) => made.id) };
 });

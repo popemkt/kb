@@ -184,9 +184,11 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // say it only has more in Trash.
 // `trash.list` takes `ids` and `olderThanDays`, and answers more; `node.purge`
 // deletes for good what is in Trash. No page calls either: no new protocol.
+// `ext.days.today` brings a day out of Trash and answers what came out
+// (`restored`), which an earlier page ignores: no new protocol.
 const RECORDED = {
   protocol: 17,
-  fingerprint: "63661424375e2dd62d5fa7dc1c3c0f38aa6030787476a36257fe225495bf2f3d",
+  fingerprint: "c313325e9779565cb5be7afa139c0452194858ebad8c052d3050d6842419ffd0",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */
