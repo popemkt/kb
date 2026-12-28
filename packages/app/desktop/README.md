@@ -13,8 +13,8 @@ curl -L https://github.com/popemkt/kb/releases/download/apps/kb-desktop-aarch64-
 open /Applications/kb.app
 ```
 
-This is the build of main's newest nightly that passed on a Mac (Validate
-Macs, `docs/ci.md`), carrying that nightly's kb. The app is not signed. macOS
+This is the build of main's newest nightly whose kb passed its smoke test on a
+Mac (`docs/ci.md` → The apps), carrying that kb. The app is not signed. macOS
 asks about an unsigned app only when a browser downloaded it, which `curl`
 is not.
 

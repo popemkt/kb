@@ -1,17 +1,18 @@
 # CI
 
-Seven workflows: one gates the repository, one asks a Mac about each nightly
-once it is out, one restarts what GitHub lost of those, one grades the tests,
-and three release it.
+Eight workflows: one gates the repository, one asks a Mac about each nightly
+once it is out, one builds the apps from it, one restarts what GitHub lost of
+those, one grades the tests, and three release it.
 
 | Workflow | Trigger | What it answers |
 |---|---|---|
 | `validate.yml` | PR, push to `main` | Is the repo green? |
-| `validate-macs.yml` (Validate Macs) | A nightly was published, manual | Does it build and run on a Mac? Then publish the desktop app that carries it |
-| `rerun.yml` (Rerun lost jobs) | A Validate or Validate Macs run failed | Did it fail only for want of a runner? Then start those jobs again |
+| `validate-macs.yml` (Validate Macs) | A nightly was published, manual | Does it build and run on a Mac? |
+| `apps.yml` (Apps) | A nightly was published, manual | Publish the desktop app that carries it, and the Android app when it changed |
+| `rerun.yml` (Rerun lost jobs) | A Validate, Validate Macs or Apps run failed | Did it fail only for want of a runner? Then start those jobs again |
 | `kb-mutation.yml` | Weekly (Mon 04:00 UTC, incremental), monthly (full), manual | Which mutants does the test suite fail to kill? |
 | `release.yml` (Release) | Manual with a bump, or a hand-pushed `v<major.minor.patch>` tag | Cut a stable release: version, CHANGELOG, commit and tag, then publish |
-| `nightly.yml` (Nightly) | Validate green on a push to `main`, manual; daily 03:00 UTC retries green main and prunes | Publish that commit as a `-nightly.<UTC YYYYMMDDHHMMSS>` prerelease, unless a nightly holds it, and the Android app when it changed |
+| `nightly.yml` (Nightly) | Validate green on a push to `main`, manual; daily 03:00 UTC retries green main and prunes | Publish that commit as a `-nightly.<UTC YYYYMMDDHHMMSS>` prerelease, unless a nightly holds it |
 | `publish.yml` (Publish) | Called by Release and Nightly only | Build, smoke-test, attest and publish one release, then start the dotfiles' kb update |
 
 `validate.yml` is the single answer to "does this change land". Its jobs run
@@ -293,7 +294,7 @@ together, `macos-26` came at once in one and `macos-15` in none (CI probe
 51669841420), and a run that asked only for `macos-26` lost a job too
 (51673766885). `rerun.yml`
 starts after each failed run of Validate, which a pull request waits for, and
-of Validate Macs, whose answer would otherwise not come, and asks
+of Validate Macs and Apps, whose answer would otherwise not come, and asks
 `bin/ci-rerun`, which
 starts those jobs again, up to three times, and keeps the results of the jobs
 that passed. It re-runs nothing else: a run in which any job ran and did not
@@ -366,20 +367,24 @@ since must still be there. `bin/app-release` is the one script that writes to
 it and names its addresses; how an installed app follows it is in `DESIGN.md`
 → The apps update themselves.
 
-- **Android** is built by Nightly, after the kb release, only when a file it
-  reads has changed since the published build: the app shows the store's own
-  page, so most commits do not reach it, and every update closes it on the
-  phone.
-- **Desktop** (`aarch64-darwin`) is built by Validate Macs, on the Mac that
-  just passed the nightly, and carries that nightly's bundle. It asks for no
-  further runner. A nightly that fails there reaches no desktop app.
+**Nothing waits for an app.** They are built by a workflow of their own
+(`apps.yml`) once a nightly is out. A merge, the next nightly and a Mac's answer
+about this one come whether or not an app builds, and a build that fails is red
+there alone. The next nightly tries again.
+
+- **Android** is built only when a file it reads has changed since the
+  published build: the app shows the store's own page, so most commits do not
+  reach it, and every update closes it on the phone.
+- **Desktop** (`aarch64-darwin`) carries the nightly's bundle, which has to pass
+  the smoke test on the Mac that builds the app. That is one more macOS runner
+  for each nightly, the price of not tying it to Validate Macs.
 
 ## Still manual
 
-**The Android signing key.** Nightly's `android` job signs the app with the
+**The Android signing key.** Apps' `android` job signs the app with the
 key in the repository secrets `KB_ANDROID_KEYSTORE` (a PKCS12 keystore in
 base64, its key named `kb`) and `KB_ANDROID_KEYSTORE_PASSWORD`. Without them
-the job fails after the kb release is published, saying so. Keep a copy of the
+the job fails, saying so. Keep a copy of the
 keystore and its password outside GitHub, which never shows a secret again:
 Android updates an app only with the key it was installed with, so a lost key
 means installing the app anew on every phone.

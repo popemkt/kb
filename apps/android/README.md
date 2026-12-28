@@ -47,7 +47,7 @@ The build needs no npm package and no Capacitor CLI:
 
 The debug APK is signed with the SDK's generated debug key, which is enough
 for `adb install`. `bin/release-android` builds the published APK, signed with
-kb's own key; Nightly runs it when something the app is built from has
+kb's own key; the Apps workflow runs it when something the app is built from has
 changed ([`docs/ci.md`](../../docs/ci.md#the-apps)). Nothing is published to
 an app store. The Gradle project is not part of the Bun workspace
 (`packages/*/*`): `bun install`, `bun run verify` and Nx do not see it.
