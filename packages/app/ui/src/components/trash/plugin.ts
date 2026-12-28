@@ -1,13 +1,15 @@
 /**
- * Trash on the page (DESIGN-UI.md → Trash): its row in the sidebar, and the
- * question before anything in it is deleted for good. What the question draws
- * loads when it is asked, so a page that asks nothing carries none of it.
+ * Trash on the page (DESIGN-UI.md → Trash): the ways to it, its row in the
+ * sidebar and its command, and the question before anything in it is deleted
+ * for good. What the question draws loads when it is asked, so a page that
+ * asks nothing carries none of it.
  */
 import { Effect } from "effect";
 import { coreExtension } from "@kb/operations";
 import { familyTags } from "@kb/contracts";
 import { definePlugin } from "@kb/plugin";
-import { ActionReviewPoint, OverlayPoint, SidebarSectionPoint } from "@kb/ui-sdk";
+import { ActionReviewPoint, CommandPoint, OverlayPoint, SidebarSectionPoint } from "@kb/ui-sdk";
+import { goToTrashCommand } from "./go-to-trash";
 import { PurgeAsked } from "./purge-asked";
 import { TrashSection } from "./trash-section";
 
@@ -30,6 +32,7 @@ export const trashUiPlugin = definePlugin({
           id: "section",
           value: { order: 60, Component: TrashSection },
         }),
+        ctx.contribute(CommandPoint, { id: goToTrashCommand.id, value: goToTrashCommand }),
         ctx.contribute(OverlayPoint, {
           id: "purge",
           value: { order: 60, Component: PurgeAsked },

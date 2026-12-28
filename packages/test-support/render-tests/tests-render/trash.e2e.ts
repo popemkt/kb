@@ -243,6 +243,22 @@ it("Tab goes on from a row in Trash to what can be done with it, and no key move
   expect(await store.childrenOf(BOOK)).toEqual(under);
 });
 
+it("the search goes to Trash by its name, and leaves the page it is opened over where it is", async ({
+  page,
+  store,
+}) => {
+  await page.goto(`/node/${BOOK}`);
+  await expect(row(page, "render.trash.page")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("trash");
+  const found = page.getByRole("dialog").getByRole("option");
+  await expect(found.first()).toContainText("Go to Trash");
+  await expect(found.filter({ hasText: "Table" })).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/node/${trash}$`));
+  expect(await store.childrenOf(trash)).toEqual([]);
+});
+
 it("a row dragged onto Trash goes there, and one dragged out of it lands where it is dropped", async ({
   page,
   store,

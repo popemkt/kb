@@ -2441,7 +2441,8 @@ cannot be taken back.
   they are final. Rows dragged onto it go there, first in it, as a delete puts
   them, with Trash on or off ([a drag](#outline-editor-i1), `dropPlaceProps`). A row dragged from Trash to an
   outline in another pane comes out of it where it is dropped. Both are moves, so
-  undo and redo take them as any other.
+  undo and redo take them as any other. ⌘K goes there too, by _Go to Trash_
+  (`sys.cmd.go-trash`), offered while the row is drawn.
 - **A pane says it over the page** (`PaneTrash`), above the page's scroll, for
   whichever page shows the node: a canvas or a dashboard has it too. Over a node
   in Trash the bar reads _In Trash_, with Restore and Delete for good. A node
@@ -4762,7 +4763,12 @@ With nothing typed it leads with the nodes the person was last at
 …", which opens the node menu of the node it acts on, then every command of
 kb's own. With words typed its rows are the one picker engine's, over every
 node: kb's own `sys.*` nodes only for a query that starts with `sys.`, or
-when nothing else answers. A row starts with the node's bullet, and at its
+when nothing else answers, and never a view node with no name of its own
+that a node names, which is only how that node is shown (_Table · Books_
+beside _Books_). Two that answer as well keep their order: the node's
+commands, kb's own, then the node's commands that remove it, so a word that
+names both, _trash_, goes to Trash on Enter and deletes nothing. A row
+starts with the node's bullet, and at its
 end says what the node is, a tag or a field, or else where it lives
 (`placeOf`); two rows that would still read alike add when they were last
 edited. No row shows an id. A command starts with a prompt sign, and one

@@ -1063,6 +1063,7 @@ export function listNodeCommands(
         label: chrome.label,
         icon: chrome.icon,
         takesQuery: command.takesQuery === true,
+        removes: command.menu.group === "remove",
         run: (writes?: PageWrites) =>
           runCommand(command.id, writes === undefined ? ctx : { ...ctx, writes }),
       };

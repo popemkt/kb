@@ -250,6 +250,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     // Panes and layouts
     cmd(SYSTEM_IDS.cmdSaveWorkspace, "Save workspace"),
     cmd(SYSTEM_IDS.cmdClosePane, "Close pane"),
+    cmd(SYSTEM_IDS.cmdGoTrash, "Go to Trash"),
   ];
 
   // Query nodes as pure system nodes (W4). A query node is any node carrying

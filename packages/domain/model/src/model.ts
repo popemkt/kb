@@ -160,6 +160,7 @@ export const SYSTEM_IDS = {
   cmdAddTag: "sys.cmd.add-tag",
   cmdDefineField: "sys.cmd.define-field",
   cmdGoQuery: "sys.cmd.go-query",
+  cmdGoTrash: "sys.cmd.go-trash",
   cmdNewQuery: "sys.cmd.new-query",
   /** Device prefs + shell commands (DESIGN-RESKIN §1.7 W8a). */
   cmdSettings: "sys.cmd.settings",
