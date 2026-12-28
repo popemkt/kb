@@ -2393,8 +2393,9 @@ The page adds no rule of its own. It says which it is, and asks before what
 cannot be taken back.
 
 - **The words say what will happen.** Delete, in the node menu, reads _Move to
-  Trash_ where deletes are kept, _Delete node_ where they are not, and _Delete
-  for good_ on what is in Trash already. It is one command, so its keys do the
+  Trash_ where deletes are kept, _Delete node_ where they are not or of a row
+  that holds nothing to keep (`keepsNothing`, `@kb/model`), and _Delete for
+  good_ on what is in Trash already. It is one command, so its keys do the
   same: Backspace or Delete on selected rows in Trash asks to delete them for
   good. What was done is said as
   ["A delete or a move can be taken back without a key"](#outline-editor-i1)
@@ -4680,7 +4681,7 @@ both are answered from the node ⌘K menu rather than from a device switch.
   - **One node kind, reused.** A pin _is_ a contextual reference: the row the
     outline already renders, backlinks already count, and ⌘K already mints.
   - **A pin goes with its node.** It is there while the node is, and is left
-    out while that is in Trash. Once the node is deleted for good, the pin goes
+    out while that is in Trash, where the node menu offers no Pin. Once the node is deleted for good, the pin goes
     too, but one a person wrote in or filed something under stays a row
     ([Removal](DESIGN.md#removal),
     [References to what is deleted](#references-to-what-is-deleted)).

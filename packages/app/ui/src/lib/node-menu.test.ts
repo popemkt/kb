@@ -61,6 +61,9 @@ import { withTrash } from "@/test-support/trash-graph";
 const AT = "2026-10-31T00:00:00.000Z";
 /** A seeded tag, the canvas family's. */
 const CANVAS_TAG = "sys.tag.canvas";
+const shows = (target: string): Record<string, PropValue[]> => ({
+  [SYSTEM_IDS.refTargetField]: [{ t: "ref", v: target }],
+});
 const tagged = (tag: string): Record<string, PropValue[]> => ({
   [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag }],
 });
@@ -315,6 +318,37 @@ describe("Delete, and Restore, over Trash", () => {
     expect(removing("n.board")).toEqual(["Restore", "Delete for good"]);
     // It comes out with the node it is under.
     expect(removing("n.plain")).toEqual(["Delete for good"]);
+  });
+
+  it("say Delete on a row that Trash would not keep: one that holds nothing and that nothing names", () => {
+    const [first] = graph();
+    const row = (id: string, props: WireNode["props"] = {}): WireNode => ({
+      ...present(first, "a node"),
+      id,
+      text: "",
+      props,
+      children: [],
+    });
+    const rows = [
+      row("n.empty"),
+      row("n.shows", shows("n.plain")),
+      row("n.shown"),
+      row("n.shows-it", shows("n.shown")),
+    ];
+    useGraphStore.getState().hydrateFromWire(withTrash([...graph(), ...rows], true), 1, "fixtures");
+    expect(["n.empty", "n.shows", "n.shown"].map(removing)).toEqual([
+      ["Delete node"],
+      ["Delete node"],
+      ["Move to Trash"],
+    ]);
+  });
+
+  it("offer no Pin in Trash, where the sidebar shows none", async () => {
+    const pinning = (id: string) => offered(id, "toggle-pin").map(({ label }) => label);
+    useGraphStore.getState().hydrateFromWire(withTrash(graph(), true), 1, "fixtures");
+    expect(pinning("n.board")).toEqual(["Pin"]);
+    await mutations.deleteNode("n.board");
+    expect(pinning("n.board")).toEqual([]);
   });
 
   it("leave a row in Trash where a delete put it: no Indent and no Outdent", async () => {

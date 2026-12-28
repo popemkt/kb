@@ -63,6 +63,7 @@ import {
   isQueryNode,
   isTrashOn,
   isViewNode,
+  keepsNothing,
   lockGestureRefusal,
   present,
   selectionRoots,
@@ -442,12 +443,23 @@ function allowsForTargets(
 const targetRoots = (ctx: CommandContext): readonly string[] =>
   selectionRoots(ctx.target.nodeIds, (id) => ctx.outline.nodes.get(id)?.parentId);
 
+/** Whether `id` is in Trash, by itself or with what it is under. */
+const inTrash = (id: string): boolean => browserHost().schema().trashRootOf(id) !== undefined;
+
+/** Whether nothing of `roots` is lost when they are deleted together, so Trash gets none of them (DESIGN.md → Removal). */
+function areEmpty(roots: readonly string[]): boolean {
+  const { index } = browserHost().graph.state();
+  if (index === null) return false;
+  const going = new Map(roots.map((id) => [id, undefined]));
+  const referrersOf = (id: string) => index.referrersOf([id]).get(id) ?? [];
+  return roots.every((id) => keepsNothing(index.stored, id, { going, referrersOf }));
+}
+
 /** What Delete does with the rows it is about, as it is named (DESIGN-UI.md → Trash). */
 function deleteLabel(ctx: CommandContext): string {
-  const schema = browserHost().schema();
-  if (targetRoots(ctx).every((id) => schema.trashRootOf(id) !== undefined))
-    return "Delete for good";
-  if (isTrashOn(schema)) return "Move to Trash";
+  const roots = targetRoots(ctx);
+  if (roots.every(inTrash)) return "Delete for good";
+  if (isTrashOn(browserHost().schema()) && !areEmpty(roots)) return "Move to Trash";
   return ctx.target.nodeIds.length > 1 ? "Delete nodes" : "Delete node";
 }
 
@@ -687,6 +699,8 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
         ),
       };
     },
+    // The sidebar leaves out the pin of a node in Trash, so there it would do nothing one sees.
+    when: (ctx) => !ctx.target.nodeIds.some(inTrash),
     // Over several rows it pins the ones not pinned, or unpins them all
     // when every one is: the label says which.
     run: async (ctx) => {

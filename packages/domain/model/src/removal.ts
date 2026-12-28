@@ -111,7 +111,11 @@ function holdsNothing(node: KbNode, made?: Made): boolean {
  * under it goes with it and holds nothing either. So rows that name each other
  * go together.
  */
-function keepsNothing(nodes: NodeGraph, id: NodeId, { going, referrersOf }: Keeps): boolean {
+export function keepsNothing(
+  nodes: { get(id: NodeId): KbNode | undefined },
+  id: NodeId,
+  { going, referrersOf }: Keeps,
+): boolean {
   const judged = new Set([id]);
   const goWithIt = (ids: Iterable<NodeId>): boolean => {
     const others = [...ids];

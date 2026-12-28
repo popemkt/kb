@@ -208,6 +208,7 @@ export {
 export type { JudgedWrite, Provenances } from "./trash-write.ts";
 export {
   goingWith,
+  keepsNothing,
   planPurge,
   planRemoval,
   subtreesOf,
