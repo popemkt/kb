@@ -4700,6 +4700,8 @@ both are answered from the node ⌘K menu rather than from a device switch.
   `loadIdSet` encoding, in order), never written to the store, so the CLI
   and MCP never read it and viewing a node writes nothing to the graph. An
   id the graph no longer holds is not drawn, and the next visit drops it;
+  a node whose page a section of the sidebar is the way to (`SidebarSection.node`:
+  Trash) is no visit, as the home is none, since its row is always there;
   one [in Trash](DESIGN.md#out-of-sight) is not drawn either, and is back
   when the node is. The pickers that make a reference lead with it (The one
   node picker), and so does ⌘K ([The node menu](#the-node-menu)).

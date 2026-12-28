@@ -302,6 +302,12 @@ it("the search goes to Trash by its name, and leaves the page it is opened over 
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/node/${trash}$`));
   expect(await store.childrenOf(trash)).toEqual([]);
+
+  // Where the page has been lists the book, and not Trash, which has a row of its own.
+  await expect(place(page)).toBeVisible();
+  const sidebar = page.locator("aside");
+  await expect(sidebar.getByRole("button", { name: "A book on type" })).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: "Trash", exact: true })).toHaveCount(1);
 });
 
 it("a row dragged onto Trash goes there, and one dragged out of it lands where it is dropped", async ({

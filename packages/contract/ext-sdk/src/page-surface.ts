@@ -149,6 +149,8 @@ export interface SidebarSection {
   /** Lower first. */
   readonly order: number;
   readonly Component: ComponentType<{ readonly route: MatchedRoute | null }>;
+  /** The node whose page it is the way to, where it is that alone: always there, so Recent need not list it. */
+  readonly node?: string;
 }
 
 export declare const SidebarSectionPoint: PointKey<SidebarSection>;

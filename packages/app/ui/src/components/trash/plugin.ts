@@ -7,6 +7,7 @@
 import { Effect } from "effect";
 import { coreExtension } from "@kb/operations";
 import { familyTags } from "@kb/contracts";
+import { SYSTEM_IDS } from "@kb/model";
 import { definePlugin } from "@kb/plugin";
 import { ActionReviewPoint, CommandPoint, OverlayPoint, SidebarSectionPoint } from "@kb/ui-sdk";
 import { goToTrashCommand } from "./go-to-trash";
@@ -30,7 +31,7 @@ export const trashUiPlugin = definePlugin({
         // The last of the page's own places, before the lists a person's use makes.
         ctx.contribute(SidebarSectionPoint, {
           id: "section",
-          value: { order: 60, Component: TrashSection },
+          value: { order: 60, Component: TrashSection, node: SYSTEM_IDS.trash },
         }),
         ctx.contribute(CommandPoint, { id: goToTrashCommand.id, value: goToTrashCommand }),
         ctx.contribute(OverlayPoint, {
