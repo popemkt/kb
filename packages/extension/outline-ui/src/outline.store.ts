@@ -129,7 +129,8 @@ interface OutlineState {
    */
   pendingCaret: CaretIntent | null;
   /**
-   * The rows this session made, each with the values it was made with, held
+   * The rows this session made, each with the values it was made with, as the
+   * write that made it left them (its own, its group's, what a field filled), held
    * whether or not the graph shows them; one still empty is pruned once left
    * (`pruneLeft`), unless it is to stay (null: made with words, or
    * `releaseTransient`). A frame that pages its rows draws them whatever page
@@ -213,8 +214,8 @@ interface OutlineState {
   /** Where the walk reaches a row instance (its lane, DESIGN-UI.md → Lanes), or null. */
   instanceAt: (instanceKey: string) => VisibleInstance | null;
   getBreadcrumbs: () => Crumb[];
-  /** Register a row this session made, and what it was made with (`madeRows`; `PageEditor`). */
-  markTransient: (id: string, madeWith?: HeldFromStart["props"] | null) => void;
+  /** Register a row this session made, once it is there (`madeRows`; `PageEditor`). */
+  markTransient: (id: string, made?: "empty" | "words") => void;
   /** Keep a transient row once the person attaches a file to it. */
   releaseTransient: (id: string) => void;
 }
@@ -899,8 +900,14 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
       return crumbsTo(rootNodeId, homeRootId, outlineNodes(), browserHost().schema());
     },
 
-    markTransient: (id, madeWith = []) => {
-      if (madeWith === null && get().madeRows.has(id)) return;
+    markTransient: (id, made = "empty") => {
+      if (made === "words" && get().madeRows.has(id)) return;
+      const madeWith =
+        made === "words"
+          ? null
+          : Object.entries(outlineNodes().get(id)?.props ?? {}).flatMap(([field, values]) =>
+              values.map((value) => ({ field, value })),
+            );
       set((s) => ({ madeRows: new Map(s.madeRows).set(id, madeWith) }));
     },
     releaseTransient: (id) => {

@@ -57,11 +57,11 @@ export interface PlannedMutation {
   /** The instance `focusId` is edited at, when the write knows it; else the editor resolves it. */
   focusInstanceKey?: string;
   /**
-   * The rows it leaves the person to write in, each with what it was made
-   * with, or null for one with words: the editor is told of them before one
-   * opens (`markTransient`).
+   * The rows it leaves the person to write in, each made empty or with words:
+   * the editor is told of them before one opens (`markTransient`), and reads
+   * what an empty one was made with off the row itself.
    */
-  made?: ReadonlyMap<string, HeldFromStart["props"] | null>;
+  made?: ReadonlyMap<string, "empty" | "words">;
 }
 
 const plan = (...actions: ActionRequest[]): PlannedMutation => ({ actions });
@@ -159,8 +159,8 @@ export function planSplit(
       actions: planInsertSibling(nodes, id, "before", newId, above).actions,
       // The row split keeps the caret, one place further down.
       made: new Map([
-        [newId, above.props],
-        [id, null],
+        [newId, "empty"],
+        [id, "words"],
       ]),
       focusId: id,
       focusCursor: 0,
@@ -192,7 +192,7 @@ export function planSplit(
         },
       },
     ],
-    made: new Map([[newId, right === "" ? holds.props : null]]),
+    made: new Map([[newId, right === "" ? "empty" : "words"]]),
     focusId: newId,
     focusCursor: 0,
     ...(drawnUnder === null ? {} : { focusInstanceKey: childInstanceKey(drawnUnder, newId) }),
@@ -703,12 +703,11 @@ function placeBeside(
 /** What a row holds from the start when nothing is asked of it there. */
 const NOTHING_HELD: HeldFromStart = { tags: [], props: [] };
 
-/** `planned`, which makes the empty row `id` holding `held`, for the person to write. */
-export const planMade = (
-  planned: PlannedMutation,
-  id: string,
-  { props }: HeldFromStart = NOTHING_HELD,
-): PlannedMutation => ({ ...planned, made: new Map([[id, props]]) });
+/** `planned`, which makes the empty row `id` for the person to write. */
+export const planMade = (planned: PlannedMutation, id: string): PlannedMutation => ({
+  ...planned,
+  made: new Map([[id, "empty"]]),
+});
 
 /** What `node.add` is given for the tags and values a new node holds from the start. */
 function heldInput(held: HeldFromStart | undefined): Partial<HeldFromStart> {

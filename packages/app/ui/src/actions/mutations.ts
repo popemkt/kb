@@ -323,7 +323,7 @@ async function runPlanIn(
   if (plan.completion === "confirmed" && (await result.confirmed) !== true) return { ok: false };
   const { focusId, focusCursor = 0, focusInstanceKey } = result;
   // Before it opens: a view that pages its rows draws a row made wherever it falls.
-  for (const [id, madeWith] of plan.made ?? []) editor().markTransient(id, madeWith);
+  for (const [id, made] of plan.made ?? []) editor().markTransient(id, made);
   // Its row where the page is being edited: at the instance the write names,
   // else the one the editor resolves.
   if (focusId !== undefined) editor().activateNode(focusId, focusCursor, focusInstanceKey);
@@ -463,7 +463,7 @@ function textAndCreateWrites({ applyPlan, writes }: WriteScope) {
           : parentId === WORKSPACE_ROOT_ID
             ? planAddRootNode("", id, held)
             : planAddChild(wire(), parentId, id, "", held);
-      return (await applyPlan(planMade(planned, id, held))) ? id : null;
+      return (await applyPlan(planMade(planned, id))) ? id : null;
     },
 
     async addMatchingNode(add: MatchingAdd): Promise<string | null> {
@@ -475,7 +475,7 @@ function textAndCreateWrites({ applyPlan, writes }: WriteScope) {
       const id = ulid();
       // Directly above it in its group, a top-level row's included.
       const planned = planInsertSibling(wire(), beforeId, "before", id, held);
-      return (await applyPlan(planMade(planned, id, held))) ? id : null;
+      return (await applyPlan(planMade(planned, id))) ? id : null;
     },
   };
 }

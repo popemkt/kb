@@ -701,9 +701,11 @@ row that has no rows yet ([Outline layout](#a-ghost-row-is-an-add-row)).
 
 **A row left empty goes.** An empty row has no text but spaces, no children
 and no value but its tags and those it was made with: the value of the group,
-or what the query asks, that an add row or Enter gave it (`@kb/model`'s
-`isEmptyRow`). Every empty row the session makes is marked, however it is
-made: New node, `o`, `Shift+O`, a view's add row, ⌘K's Add node, and Enter at
+or what the query asks, that an add row or Enter gave it, and what kb filled a
+field of its tag with (`@kb/model`'s `isEmptyRow`). What it was made with is read
+off the row once the write that made it is in the page's graph
+(`markTransient`), so nothing has to tell it. Every empty row the session makes
+is marked, however it is made: New node, `o`, `Shift+O`, a view's add row, ⌘K's Add node, and Enter at
 either end of a text. When the caret or the selection moves to another row,
 when Escape leaves its text, when the selection is cleared, or when the page
 changes, `pruneLeft` takes away every marked row that is empty then, whatever
