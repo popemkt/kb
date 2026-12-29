@@ -150,6 +150,9 @@ export const providerRolesReachEarlierStoreOnce = (makeStore: StoreFactory): Pro
     ],
   });
 
+export const lockReleaseFieldReachesEarlierStoreOnce = (makeStore: StoreFactory): Promise<void> =>
+  additionsReachEarlierStoreOnce(makeStore, { nodes: [SYSTEM_IDS.extensionLockReleaseField] });
+
 /** Trash, its fields and the mark they carry reach an older store the same way. */
 export const trashReachesEarlierStoreOnce = (makeStore: StoreFactory): Promise<void> =>
   additionsReachEarlierStoreOnce(makeStore, {

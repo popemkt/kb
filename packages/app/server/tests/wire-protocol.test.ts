@@ -199,9 +199,12 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // `node.get` adds an optional `locks` summary a previous page ignores. The
 // lock fields and guard listeners live in the graph and are never sent to a
 // previous page, so the wire stays protocol 17.
+// Protocol 18: extension.switch no longer releases locks. A page of protocol
+// 17 treats a disabled holder as inactive and cannot interpret a release mark.
+// An older server would release data a new page expects to stay protected.
 const RECORDED = {
-  protocol: 17,
-  fingerprint: "f4b3f98b04e594cb6375e8fec4c8eccef7f5de3440ced8a53d9ed93a0d6c9e95",
+  protocol: 18,
+  fingerprint: "def9cc96d34a3bc75f8307ac8580eaa1c385b500082b5131e83c3f8404142248",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */
