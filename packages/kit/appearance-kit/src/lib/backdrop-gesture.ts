@@ -20,23 +20,24 @@
  * The listener is passive in effect: it never takes the default, so a
  * double-click meant for the page does what it did before.
  */
-import { coveringAncestor, placeOver } from "./pointer-over.ts";
+import { coveringAncestor, placeOver, scaleOf, type PointerPlace } from "./pointer-over.ts";
 
 /** What takes a double-click of its own: the page's, never the backdrop's. */
 const PAGE_TAKES =
   'input, textarea, select, button, a[href], label, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="textbox"], [role="slider"], [role="menuitem"], [role="option"], [role="tab"], [role="checkbox"]';
 
-function isBackdrops(event: MouseEvent, frame: HTMLElement): boolean {
-  if (event.defaultPrevented) return false;
+function backdropPoint(event: MouseEvent, frame: HTMLElement): PointerPlace | null {
+  if (event.defaultPrevented) return null;
   const target = event.target;
-  if (!(target instanceof Node)) return false;
+  if (!(target instanceof Node)) return null;
   // A text node, or a drawing's own element, answers by the element it is in.
   const element = target instanceof HTMLElement ? target : target.parentElement;
-  if (element === null || element.closest(PAGE_TAKES) !== null) return false;
-  if (!coveringAncestor(frame).contains(element)) return false;
+  if (element === null || element.closest(PAGE_TAKES) !== null) return null;
+  if (!coveringAncestor(frame).contains(element)) return null;
   const at = { x: event.clientX, y: event.clientY };
-  if (selectedUnder(frame.ownerDocument.getSelection(), at)) return false;
-  return placeOver(frame.getBoundingClientRect(), at) !== null;
+  if (selectedUnder(frame.ownerDocument.getSelection(), at)) return null;
+  const box = frame.getBoundingClientRect();
+  return placeOver(box, at, scaleOf(frame, box));
 }
 
 /** Whether `selection` holds text whose box is under the point `at`. */
@@ -60,7 +61,10 @@ const sameStanding = (a: readonly unknown[] | null, b: readonly unknown[] | null
  * backdrop's, until stopped; a selection the double-click made on its way
  * (one that was not there at its first press) is let go.
  */
-export function watchBackdropDoubleClick(frame: HTMLElement, onDouble: () => void): () => void {
+export function watchBackdropDoubleClick(
+  frame: HTMLElement,
+  onDouble: (at: PointerPlace) => void,
+): () => void {
   const page = frame.ownerDocument;
   let before: readonly unknown[] | null = null;
   // Heard in the capture phase, before the browser's default changes the selection for this press.
@@ -68,10 +72,11 @@ export function watchBackdropDoubleClick(frame: HTMLElement, onDouble: () => voi
     if (event.detail <= 1) before = standing(page.getSelection());
   };
   const heard = (event: MouseEvent) => {
-    if (!isBackdrops(event, frame)) return;
+    const at = backdropPoint(event, frame);
+    if (at === null) return;
     const selection = page.getSelection();
     if (!sameStanding(standing(selection), before)) selection?.removeAllRanges();
-    onDouble();
+    onDouble(at);
   };
   page.addEventListener("mousedown", pressed, { capture: true, passive: true });
   page.addEventListener("dblclick", heard, { passive: true });
