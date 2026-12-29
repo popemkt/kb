@@ -387,8 +387,8 @@ refuses ids outside the extension's namespace.
   the extension or asks `kb.manifest` to learn about a lock. A manifest read
   on open only adds protection, even while untrusted or when code fails to
   bundle: what the store already holds stays protected when the extension is
-  uninstalled or its manifest narrows or drops `locks`, and kb warns once
-  naming the release step (`kb ext release <name> --dropped` or
+  uninstalled or its manifest narrows or drops `locks`, and `kb ext list` shows retained rules and
+  the release step (`kb ext release <name> --dropped` or
   `kb ext release <name>`).
 - To lock or unlock a single node from an extension's own action, call the
   core actions (`invokeAction("node.lock", { id, parts?, fields?, edit? })`

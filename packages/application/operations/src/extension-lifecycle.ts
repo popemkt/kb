@@ -3,10 +3,14 @@ import { z } from "zod";
 import { SourceReader, extensionTree } from "@kb/extension-source";
 import {
   CodeTrust,
+  ExtensionLockStateSchema,
+  ExtensionManifestSchema,
   ExtensionStorage,
   ExtensionCompiler,
   KbCtx,
   KbRoots,
+  LockCountsSchema,
+  MANIFEST_SUFFIX,
   DEFAULT_EXTENSION_SCOPE,
   EXTENSION_RELOAD,
   ExtensionScopeSchema,
@@ -15,7 +19,7 @@ import {
   type ExtensionTransaction,
   type ExtensionSelection,
 } from "@kb/contracts";
-import { domainError } from "@kb/model";
+import { domainError, extensionNodeId, type LockDeclaration } from "@kb/model";
 import {
   extensionPlan,
   recordIndex,
@@ -29,6 +33,23 @@ import {
   writeSelectionSnapshot,
 } from "./extension-locks.ts";
 import { changedFiles } from "./source-diff.ts";
+import { retainedLocks, extensionLockState } from "./lock-release.ts";
+
+function manifestLocksIn(
+  name: string,
+  files: readonly { readonly path: string; readonly bytes: Uint8Array }[],
+): LockDeclaration | undefined {
+  const file = files.find(({ path }) => path === `${name}${MANIFEST_SUFFIX}`);
+  if (file === undefined) return {};
+  try {
+    const parsed = ExtensionManifestSchema.safeParse(
+      JSON.parse(new TextDecoder().decode(file.bytes)),
+    );
+    return parsed.success ? (parsed.data.locks ?? {}) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 const NamedScope = z.object({
   name: ExtensionNameSchema.optional(),
@@ -43,6 +64,7 @@ const Change = z.object({
   digest: z.string().optional(),
   trusted: z.boolean().optional(),
   review: z.string().optional(),
+  retained: LockCountsSchema.optional(),
 });
 export const extensionOutdatedDef = {
   id: "extension.outdated",
@@ -97,7 +119,8 @@ export const extensionUpdateEffect = Effect.fn("extension.update")(function* (
   const storage = yield* ExtensionStorage;
   const compiler = yield* ExtensionCompiler;
   const trust = yield* CodeTrust;
-  const { root } = yield* KbCtx;
+  const ctx = yield* KbCtx;
+  const { root } = ctx;
   const snapshot = yield* readSelectionSnapshot(root);
   const updated: z.infer<typeof Change>[] = [];
   const prepared: {
@@ -157,6 +180,11 @@ export const extensionUpdateEffect = Effect.fn("extension.update")(function* (
             ...(previous === undefined || previous.files === tree.files ? {} : { previous }),
           };
           extensions.set(name, next);
+          const retained = retainedLocks(
+            extensionNodeId(name),
+            ctx.index.stored,
+            manifestLocksIn(name, plan.source.files),
+          );
           updated.push({
             name,
             scope: group.before.scope,
@@ -168,6 +196,7 @@ export const extensionUpdateEffect = Effect.fn("extension.update")(function* (
             digest,
             trusted: yield* trust.attachSource(digest, { name, files: tree.files }),
             review: `kb ext trust ${name}`,
+            ...(retained === undefined ? {} : { retained }),
           });
         }
         yield* writeSelectionSnapshot(tx, root, group.before, {
@@ -183,16 +212,21 @@ export const extensionRemoveDef = {
   id: "extension.remove",
   title: "Remove an extension selection",
   description:
-    "Remove a scope's lock entry. Cached sources, trust and seeded nodes remain until explicit collection.",
+    "Remove a scope's lock entry. Cached sources, trust, seeded nodes and protected data remain until explicitly released or collected.",
   mode: { kind: "write", outsideRoot: true } as const,
   inputSchema: z.object({ name: ExtensionNameSchema, scope: ExtensionScopeSchema.optional() }),
-  outputSchema: z.object({ name: z.string(), scope: ExtensionScopeSchema }),
+  outputSchema: z.object({
+    name: z.string(),
+    scope: ExtensionScopeSchema,
+    locks: ExtensionLockStateSchema.optional(),
+  }),
 } satisfies ActionDefinition;
 export const extensionRemoveEffect = Effect.fn("extension.remove")(function* (
   input: z.infer<typeof extensionRemoveDef.inputSchema>,
 ) {
   const storage = yield* ExtensionStorage;
-  const { root } = yield* KbCtx;
+  const ctx = yield* KbCtx;
+  const { root } = ctx;
   const scope = input.scope ?? DEFAULT_EXTENSION_SCOPE;
   yield* storage.mutate((tx) =>
     tx.update(root, scope, (held) => ({
@@ -202,7 +236,7 @@ export const extensionRemoveEffect = Effect.fn("extension.remove")(function* (
       ),
     })),
   );
-  return { name: input.name, scope };
+  return { name: input.name, scope, ...extensionLockState(ctx.index.stored, input.name) };
 });
 
 const LinkInput = z.object({ path: z.string().min(1), scope: ExtensionScopeSchema.optional() });

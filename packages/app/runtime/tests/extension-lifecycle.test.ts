@@ -101,6 +101,26 @@ beforeEach(async () => {
         },
       ],
       [
+        "owner/narrow",
+        {
+          refs,
+          revisions: new Map([
+            [
+              sha(1),
+              [
+                ...repository(1),
+                file(
+                  "extensions/hello/hello.manifest.json",
+                  JSON.stringify({ locks: { tags: { "hello.sample": { parts: ["node"] } } } }),
+                ),
+              ],
+            ],
+            [sha(2), repository(2)],
+          ]),
+          parents: new Map([[sha(2), [sha(1)]]]),
+        },
+      ],
+      [
         "owner/metadata",
         {
           refs: metadataRefs,
@@ -227,6 +247,23 @@ test("a bare name offered by two indexes is refused with qualified alternatives"
   });
   await call("extension.install", { source: "hello@other" });
   expect((await lock()).extensions.hello.original).toBe("hello@other");
+});
+test("an update discloses dropped protection before trust and removal leaves it active", async () => {
+  await call("extension.install", { source: "github:owner/narrow/extensions/hello@main" });
+  await trust("hello");
+  const reopened = await openKb(ctx.root);
+  try {
+    const counts = { notes: 0, tags: ["hello.sample"], fields: [], placed: 0 };
+    advance();
+    expect(await call("extension.update", { name: "hello" }, reopened)).toMatchObject({
+      updated: [{ name: "hello", trusted: false, retained: counts }],
+    });
+    expect(await call("extension.remove", { name: "hello" }, reopened)).toMatchObject({
+      locks: { protected: counts },
+    });
+  } finally {
+    await Effect.runPromise(reopened.store.closeEffect);
+  }
 });
 test("outdated is read-only; update refreshes the index and keeps approved bytes running until approval", async () => {
   await call("extension.marketplace.add", { source: "github:owner/repo@main" });

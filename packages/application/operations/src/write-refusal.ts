@@ -8,13 +8,13 @@
  */
 import type { NodeIndex } from "@kb/query";
 import {
+  LOCK_FIELDS,
   LOCK_PEOPLE,
   SYSTEM_IDS,
-  changedFields,
   declaredLocksOf,
   extensionNameOf,
-  firstBool,
   lockHolderLabel,
+  lockReleaseOf,
   locksOn,
   lockTxRefusal,
   placedLocksOf,
@@ -28,6 +28,7 @@ import {
   type StoreTx,
   type WriteRefusal,
 } from "@kb/model";
+import type { LockWriteGrant } from "./acting-family.ts";
 
 /**
  * Which lock holders `actingFamily` holds: an extension holder
@@ -60,28 +61,12 @@ type ControlRefusal = {
   readonly details: Readonly<Record<string, unknown>>;
 };
 
-export type LockControlCaller = "direct_or_host" | "unapproved" | "restricted";
-
-function switchControlRefusal(
-  id: NodeId,
-  nodeOf: NodeReader,
-  caller: "unapproved" | "restricted",
-): ControlRefusal {
-  const by = lockHolderLabel(id, nodeOf);
-  return {
-    message:
-      caller === "unapproved"
-        ? `${id}: a person must switch ${by} because it holds locks that switching it off would release`
-        : `${id}: only a direct call outside any extension or reaction may switch ${by}`,
-    details: { rule: "switch", id, by },
-  };
-}
-
-function extensionHoldsLock(extId: NodeId, base: StoredGraph, nodeOf: NodeReader): boolean {
+function extensionHoldsLock(extId: NodeId, base: StoredGraph): boolean {
   if (!base.hasLocks) return false;
-  if (declaredLocksOf(nodeOf(extId)) !== null) return true;
-  for (const node of base.values()) {
-    if (placedLocksOf(node).some((entry) => entry.holder === extId)) return true;
+  const node = base.get(extId);
+  if (declaredLocksOf(node) !== null || lockReleaseOf(node) !== null) return true;
+  for (const candidate of base.holding(SYSTEM_IDS.lockField)) {
+    if (placedLocksOf(candidate).some((entry) => entry.holder === extId)) return true;
   }
   return false;
 }
@@ -96,8 +81,9 @@ function lockFieldRefusal(
   const nodeOf: NodeReader = (nodeId) => base.get(nodeId);
   const rules = before === undefined ? [] : locksOn(before, nodeOf);
   const existing = rules.find((rule) => !holds(rule.holder)) ?? rules[0];
-  const declaration = field === SYSTEM_IDS.extensionLocksField;
-  const holder = declaration ? id : (existing?.holder ?? SYSTEM_IDS.lockField);
+  const onExtension =
+    field === SYSTEM_IDS.extensionLocksField || field === SYSTEM_IDS.extensionLockReleaseField;
+  const holder = onExtension ? id : (existing?.holder ?? SYSTEM_IDS.lockField);
   const by = lockHolderLabel(holder, nodeOf);
   const refusal: WriteRefusal = {
     rule: "kept",
@@ -112,85 +98,46 @@ function lockFieldRefusal(
   return { message: writeRefusalMessage(refusal), details: refusal };
 }
 
-/** A declaration is indexed by membership in the extensions list. */
+/** A holder node stays directly under `sys.extensions` while locks or a release mark name it. */
 function displacedHolder(
   before: KbNode | undefined,
   next: KbNode,
-  nodeOf: NodeReader,
+  base: StoredGraph,
 ): KbNode | undefined {
   if (next.id !== SYSTEM_IDS.extensionsRoot || before === undefined) return undefined;
   const kept = new Set(next.children);
   for (const id of before.children) {
     if (kept.has(id)) continue;
-    const holder = nodeOf(id);
-    if (declaredLocksOf(holder) !== null) return holder;
+    const holder = base.get(id);
+    if (holder !== undefined && extensionHoldsLock(id, base)) return holder;
   }
   return undefined;
 }
 
-/**
- * Protect lock state and extension switches from automated writers and from
- * any write that is not the host's or kb's own lock actions:
- * - `sys.f.extension.enabled` switching/removing an extension keeps its old
- *   controls (direct allowed; unapproved agents allowed only while it holds
- *   no locks; extensions, reactions, scripts and migrations refused);
- * - `sys.f.lock` changes need a live lock action's private placed grant;
- * - `sys.f.extension.locks` changes need the host's private all grant.
- */
+/** Only seed reconciliation may write all lock fields. An action has one field. */
 export function lockControlRefusal(
   write: JudgedWrite,
-  index: NodeIndex,
-  caller: LockControlCaller,
+  base: StoredGraph,
   holds: HoldsLock,
-  options: {
-    readonly base?: StoredGraph;
-    readonly lockWrite?: "placed" | "all" | null;
-  } = {},
+  lockWrite: LockWriteGrant | null,
 ): ControlRefusal | null {
-  const base = options.base ?? index.stored;
-  const lockWrite = options.lockWrite ?? null;
+  if (lockWrite === "all") return null;
   const nodeOf: NodeReader = (id) => base.get(id);
-  const switchRefusal = (id: NodeId, releasesLocks: boolean): ControlRefusal | null => {
-    if (caller === "direct_or_host") return null;
-    if (caller === "unapproved" && (!releasesLocks || !extensionHoldsLock(id, base, nodeOf)))
-      return null;
-    return switchControlRefusal(id, nodeOf, caller);
-  };
 
   for (const id of write.removes) {
-    if (extensionNameOf(id) !== undefined) {
-      const refused = switchRefusal(id, true);
-      if (refused !== null) return refused;
-    }
-    const before = nodeOf(id);
-    if (declaredLocksOf(before) !== null && lockWrite !== "all") {
-      return lockFieldRefusal(id, before, SYSTEM_IDS.extensionLocksField, base, holds);
+    if (extensionNameOf(id) !== undefined && extensionHoldsLock(id, base)) {
+      return lockFieldRefusal(id, nodeOf(id), SYSTEM_IDS.extensionLocksField, base, holds);
     }
   }
 
   for (const next of write.upserts) {
     const before = nodeOf(next.id);
-    if (lockWrite !== "all") {
-      const moved = displacedHolder(before, next, nodeOf);
-      if (moved !== undefined)
-        return lockFieldRefusal(moved.id, moved, SYSTEM_IDS.extensionLocksField, base, holds);
-    }
-    if (extensionNameOf(next.id) !== undefined) {
-      const touched =
-        before === undefined
-          ? SYSTEM_IDS.extensionEnabledField in next.props
-          : changedFields(before, next).includes(SYSTEM_IDS.extensionEnabledField);
-      if (touched) {
-        const setsOff = firstBool(SYSTEM_IDS.extensionEnabledField)(next.props) === false;
-        const refused = switchRefusal(next.id, setsOff);
-        if (refused !== null) return refused;
-      }
-    }
-    if (lockFieldChanged(before, next, SYSTEM_IDS.lockField) && lockWrite === null) {
-      return lockFieldRefusal(next.id, before, SYSTEM_IDS.lockField, base, holds);
-    }
-    if (lockFieldChanged(before, next, SYSTEM_IDS.extensionLocksField) && lockWrite !== "all") {
-      return lockFieldRefusal(next.id, before, SYSTEM_IDS.extensionLocksField, base, holds);
+    const moved = displacedHolder(before, next, base);
+    if (moved !== undefined)
+      return lockFieldRefusal(moved.id, moved, SYSTEM_IDS.extensionLocksField, base, holds);
+    for (const field of LOCK_FIELDS) {
+      if (field !== lockWrite && lockFieldChanged(before, next, field))
+        return lockFieldRefusal(next.id, before, field, base, holds);
     }
   }
   return null;

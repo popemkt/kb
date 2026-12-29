@@ -26,10 +26,12 @@ import {
   waitingForPoint,
   type ExtensionReport,
   type ExtensionImpact,
+  type ExtensionLockState,
   type ExtensionReportRow,
   type ExtensionSettings,
   type FootprintRow,
   type KbContext,
+  type LockCounts,
 } from "@kb/contracts";
 import { ensureDomainError, schemaToJsonSchema } from "@kb/model";
 import {
@@ -40,6 +42,10 @@ import {
   extensionLinkDef,
   extensionUnlinkDef,
   extensionGcDef,
+  lockAdoptDef,
+  lockAdoptPreviewDef,
+  lockReleaseDef,
+  lockReleasePreviewDef,
   marketplaceAddDef,
   marketplaceRemoveDef,
   marketplaceUpdateDef,
@@ -174,6 +180,32 @@ function organisationLines(row: ExtensionReportRow): string[] {
   ];
 }
 
+function countsSummary(counts: LockCounts): string {
+  const parts = [`${counts.notes} note${counts.notes === 1 ? "" : "s"}`];
+  if (counts.tags.length > 0) parts.push(`tags: ${counts.tags.join(", ")}`);
+  if (counts.fields.length > 0) parts.push(`fields: ${counts.fields.join(", ")}`);
+  if (counts.placed > 0)
+    parts.push(`${counts.placed} placed lock${counts.placed === 1 ? "" : "s"}`);
+  return parts.join("; ");
+}
+
+function lockStateLines(name: string, locks: ExtensionLockState | undefined): string[] {
+  const lines: string[] = [];
+  if (locks?.releasedAt !== undefined)
+    lines.push(
+      `  Data released on ${locks.releasedAt} stays free. Run kb ext adopt ${name} to protect it again.`,
+    );
+  if (locks?.protected)
+    lines.push(
+      `  Data stays protected (${countsSummary(locks.protected)}). Run kb ext release ${name} to release it.`,
+    );
+  if (locks?.retained)
+    lines.push(
+      `  The manifest no longer covers some stored locks (${countsSummary(locks.retained)}). Run kb ext release ${name} --dropped to release just those.`,
+    );
+  return lines;
+}
+
 function impactLines(impact: ExtensionImpact): readonly string[] {
   const { name, on, blockedBy, pauses, degrades, resumes, restores, unresolved } = impact;
   const lines = [
@@ -191,6 +223,7 @@ function impactLines(impact: ExtensionImpact): readonly string[] {
       ({ plugin, source, keys }) =>
         `  Unresolved for ${plugin} (${source}) with ${keys.join(", ")}`,
     ),
+    ...lockStateLines(name, impact.locks),
   ];
   const direction = `Switch ${name} ${on ? "on" : "off"}`;
   return lines.length === 0 ? [`${direction}: no dependent changes`] : [direction, ...lines];
@@ -214,6 +247,7 @@ function listLines(
     if (e.digest !== undefined)
       lines.push(`  ${e.trusted === true ? "trusted" : "untrusted"}: ${e.digest}`);
     if (e.reach !== undefined) lines.push(`  reach: ${JSON.stringify(e.reach)}`);
+    lines.push(...lockStateLines(e.name, e.locks));
     lines.push(...organisationLines(e));
     for (const a of e.actions) {
       const alias = a.aliases.length > 0 ? ` (alias: ${a.aliases.join(", ")})` : "";
@@ -411,6 +445,7 @@ function extensionVerb(
   parent: Command,
   verb: string,
   definition: Pick<ActionDefinition, "id" | "description" | "inputSchema">,
+  notes?: (output: unknown) => readonly string[],
 ): void {
   const schema = z
     .object({
@@ -450,16 +485,30 @@ function extensionVerb(
           },
         }),
       ).pipe(
-        Effect.map((receipt) => report(receipt, globals, (output) => [JSON.stringify(output)])),
+        Effect.map((receipt) =>
+          report(receipt, globals, (output) => [JSON.stringify(output)], notes),
+        ),
       );
     }),
   );
 }
 function lifecycleCommands(ext: Command): void {
+  extensionVerb(
+    ext,
+    "update",
+    extensionUpdateDef,
+    outputLines(extensionUpdateDef, ({ updated }) =>
+      updated.flatMap(({ name, retained }) => lockStateLines(name, { retained })),
+    ),
+  );
+  extensionVerb(
+    ext,
+    "remove",
+    extensionRemoveDef,
+    outputLines(extensionRemoveDef, ({ name, locks }) => lockStateLines(name, locks)),
+  );
   for (const [verb, definition] of [
-    ["update", extensionUpdateDef],
     ["outdated", extensionOutdatedDef],
-    ["remove", extensionRemoveDef],
     ["link", extensionLinkDef],
     ["unlink", extensionUnlinkDef],
     ["gc", extensionGcDef],
@@ -473,6 +522,81 @@ function lifecycleCommands(ext: Command): void {
     ["list", marketplaceListDef],
   ] as const)
     extensionVerb(marketplace, verb, definition);
+}
+
+function releaseLines(out: z.infer<typeof lockReleasePreviewDef.outputSchema>) {
+  const { by, counts, releasedAt } = out;
+  if (releasedAt !== undefined) return { skip: `${by} was already released on ${releasedAt}.` };
+  const dropped = out.scope === "dropped";
+  if (!counts.tags.length && !counts.fields.length && !counts.placed)
+    return { skip: `${by} has no ${dropped ? "dropped " : ""}locks to release.` };
+  return {
+    shown: [
+      `Release ${by}${dropped ? " (only locks dropped by the manifest)" : ""} — ${countsSummary(counts)}`,
+      `Anyone can edit the released data. ${by} may not understand it afterwards.`,
+    ],
+  };
+}
+
+function adoptLines(out: z.infer<typeof lockAdoptPreviewDef.outputSchema>) {
+  const { by, releasedAt, changed, added, gone, review } = out;
+  if (releasedAt === undefined) return { skip: `${by} has no released data.` };
+  const shown = [
+    `Adopt ${by} data released on ${releasedAt} (${out.covered} covered)`,
+    `  ${changed.length} changed, ${added.length} new, ${gone} gone`,
+    ...changed.map((n) => `  ~ ${n.id}  ${n.text}`),
+    ...added.map((n) => `  + ${n.id}  ${n.text}`),
+  ];
+  if (review?.status === "ok") {
+    shown.push(`  ${review.action} reported ${review.problems.length} problems`);
+    for (const problem of review.problems) shown.push(`    ! ${problem.id}  ${problem.message}`);
+  } else if (review) shown.push(`  ${review.action} ${review.status} — ${review.message}`);
+  return { shown };
+}
+
+function lockLifecycleCommands(ext: Command): void {
+  for (const [verb, preview, action] of [
+    ["release", lockReleasePreviewDef, lockReleaseDef],
+    ["adopt", lockAdoptPreviewDef, lockAdoptDef],
+  ] as const) {
+    const command = ext
+      .command(verb)
+      .description(action.description)
+      .argument("<holder>", "extension name or sys.extension.<name> id");
+    if (verb === "release")
+      command.option("--dropped", "release only rules no longer in the installed manifest");
+    command.action(
+      kbAction((ctx, globals, [holder, opts]: [string, { dropped?: boolean }]) =>
+        Effect.gen(function* () {
+          const input = { holder, ...(opts.dropped === true ? { scope: "dropped" } : {}) };
+          const pre = yield* invokeCliEffect(
+            ctx,
+            onWire(ACTION_INVOKE_WIRE, { id: preview.id, input }),
+          );
+          if (pre.status !== "succeeded") return report(pre, globals, () => []);
+          const out = preview.outputSchema.parse(pre.output);
+          const lines = "scope" in out ? releaseLines(out) : adoptLines(out);
+          if (lines.skip !== undefined) return report(pre, globals, () => [lines.skip]);
+          const receipt = yield* invokeCliEffect(
+            ctx,
+            onWire(ACTION_INVOKE_WIRE, {
+              id: action.id,
+              input: { ...input, snapshot: out.snapshot },
+            }),
+            lines.shown,
+          );
+          const exit = report(receipt, globals, () => [
+            verb === "release"
+              ? `Released ${out.by}.`
+              : `Adopted ${out.by}. Its protection holds again.`,
+          ]);
+          if (globals.json !== true && receipt.status === "failed")
+            writeOut(verb === "release" ? "Nothing was released" : "Nothing was adopted");
+          return exit;
+        }),
+      ),
+    );
+  }
 }
 
 export function extensionCommands(program: Command): void {
@@ -572,6 +696,7 @@ export function extensionCommands(program: Command): void {
   installCommand(ext);
   reviewCommands(ext);
   lifecycleCommands(ext);
+  lockLifecycleCommands(ext);
   settingsCommand(ext);
   ext
     .command("validate")

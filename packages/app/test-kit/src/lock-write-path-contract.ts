@@ -3,7 +3,7 @@
  * mutate a kb store (DESIGN.md → Data model → Locks).
  *
  * Each row runs a protected fixture through a real entry point and asserts:
- * - `refused`: exact `code: "forbidden"`, refusal `rule` (`kept`, `switch`, or
+ * - `refused`: exact `code: "forbidden"`, refusal `rule` (`kept` or
  *   `lock_bypass`), and that the persisted store did not change;
  * - `allowed`: the holder's own action, nested core call, or migration lands;
  * - `exception`: one of the short, named, host-only exceptions (`store.restore`,
@@ -406,19 +406,43 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
           expenseId,
         );
         exercisedActions.add("extension.switch");
+        // Switching Kitty off no longer releases its locks; rival still cannot release or edit.
+        const switchedOff = unwrapInner(
+          yield* runInProcess(ctx, {
+            id: "ext.rival.switchBypass",
+            input: { name: "kitty", on: false },
+            approved: true,
+          }),
+        );
+        expect(switchedOff.status).toBe("succeeded");
+        const afterOff = yield* snapshotOf(ctx);
         yield* expectRefused(
           ctx,
-          before,
+          afterOff,
           unwrapInner(
             yield* runInProcess(ctx, {
-              id: "ext.rival.switchBypass",
-              input: { name: "kitty", on: false },
+              id: "ext.rival.tamper",
+              input: { id: expenseId, text: "Rival after off" },
               approved: true,
             }),
           ),
-          "switch",
-          extensionNodeId("kitty"),
+          "kept",
+          expenseId,
         );
+        expect(
+          unwrapInner(
+            yield* runInProcess(ctx, {
+              id: "ext.rival.releaseBypass",
+              input: { holder: "kitty" },
+              approved: true,
+            }),
+          ),
+        ).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: { decidedBy: { rule: "lock-approval" } },
+        });
+        yield* expectUnchanged(ctx, afterOff);
       }),
   },
   {

@@ -95,6 +95,10 @@ const LockPartsSchema = z
     message: "a lock part may not be named twice",
   });
 
+const localAction = Words.refine((id) => !id.startsWith("ext."), {
+  message: "expected a local action id, not an ext.* id",
+}).optional();
+
 const LockTagDeclarationSchema = z
   .strictObject({
     /** Which parts of a node of this tag are kept. */
@@ -102,31 +106,26 @@ const LockTagDeclarationSchema = z
     /** Which fields' values `values` keeps; absent keeps every field's values. */
     fields: z.array(Words).optional(),
     /** Local action id in this extension, invoked with `{ id }` on edit gestures. */
-    edit: Words.optional(),
+    edit: localAction,
   })
   .refine(
     (entry) =>
       entry.fields === undefined || entry.fields.length === 0 || entry.parts.includes("values"),
     { message: "fields scope the values part; add values to parts" },
-  )
-  .refine((entry) => entry.edit === undefined || !entry.edit.startsWith("ext."), {
-    message: "edit must be a local action id, not an ext.* id",
-  });
+  );
 
-const LockFieldDeclarationSchema = z
-  .strictObject({
-    /** Local action id in this extension, invoked with `{ id }` on edit gestures. */
-    edit: Words.optional(),
-  })
-  .refine((entry) => entry.edit === undefined || !entry.edit.startsWith("ext."), {
-    message: "edit must be a local action id, not an ext.* id",
-  });
+const LockFieldDeclarationSchema = z.strictObject({
+  /** Local action id in this extension, invoked with `{ id }` on edit gestures. */
+  edit: localAction,
+});
 
 const LockDeclarationSchema = z.strictObject({
   /** This extension's own tags and which parts of their nodes are kept. */
   tags: z.record(z.string(), LockTagDeclarationSchema).optional(),
   /** This extension's own fields, whose value is kept on every node. */
   fields: z.record(z.string(), LockFieldDeclarationSchema).optional(),
+  /** Local read action id in this extension, invoked on adopt preview with what changed since release. */
+  adopt: localAction,
 });
 
 const PointUsesSchema = z

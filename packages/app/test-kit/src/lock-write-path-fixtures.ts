@@ -56,7 +56,7 @@ export const LOCK_FIELD = "sys.f.lock";
 const EXTENSION_LOCKS_FIELD = "sys.f.extension.locks";
 export const PEOPLE = "people";
 
-export type RefusalRule = "kept" | "switch" | "lock_bypass";
+export type RefusalRule = "kept" | "lock_bypass";
 
 const KITTY_EXT = `import { ActionPoint, Effect, defineExtension, definePlugin, extensionNamespace, invokeAction, provideAction } from "kb-ext-sdk";
 const EXPENSE = ${JSON.stringify(EXPENSE_TAG)}, BOARD = ${JSON.stringify(BOARD_TAG)}, AMOUNT = ${JSON.stringify(AMOUNT_FIELD)}, FREE = ${JSON.stringify(FREE_NOTE_FIELD)}, EXTRA = ${JSON.stringify(EXTRA_FIELD)}, EXT_ID = ${JSON.stringify(EXT_ID_FIELD)};
@@ -103,6 +103,8 @@ export default definePlugin({
     act("changeTags", { kind: "write" }, input => invokeAction("node.update", input)),
     act("tamper", { kind: "write" }, ({ id, text }) => invokeAction("node.update", { id, text })),
     act("switchBypass", { kind: "write" }, ({ name, on }) => invokeAction("extension.switch", { name, on })),
+    act("releaseBypass", { kind: "write" }, ({ holder }) => invokeAction("lock.release", { holder })),
+    act("adoptBypass", { kind: "write" }, ({ holder }) => invokeAction("lock.adopt", { holder })),
     act("restoreBypass", { kind: "write" }, ({ backup }) => invokeAction("store.restore", { backup })),
     act("rollbackBypass", { kind: "write" }, ({ migration }) => invokeAction("migration.rollback", { migration })),
     act("viewsMigrateBypass", { kind: "write" }, () => invokeAction("views.migrate", {})),

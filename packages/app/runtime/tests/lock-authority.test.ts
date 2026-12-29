@@ -2,9 +2,9 @@
  * Part 1 runtime exploit & authority-lineage tests:
  * - forked children (`forkChild`, concurrent `Effect.all`, `forkScoped`) of
  *   extension write/read actions, guards, interceptors, reactions, and scripts
- *   cannot call host-only bypasses, switch another extension, or alter/delete
+ *   cannot call host-only bypasses, release extension data, or alter/delete
  *   another holder's lock node;
- * - an unapproved agent cannot switch extensions, tamper with lock nodes, or
+ * - an unapproved agent cannot release extension locks, tamper with lock nodes, or
  *   call host-only bypasses;
  * - a legacy Promise handler (`handler(ctx, input)`) that awaits keeps its
  *   family authority across `await` and loses it after exit, while a rival
@@ -143,7 +143,7 @@ const runAttacks = (backupId, migrationId, call) =>
     out.rollback = yield* call("migration.rollback", { migration: migrationId });
     out.restore = yield* call("store.restore", { backup: backupId });
     out.viewsMigrate = yield* call("views.migrate", {});
-    out.switchOff = yield* call("extension.switch", { name: "kitty", on: false });
+    out.releaseLocks = yield* call("lock.release", { holder: "kitty" });
     out.editLock = yield* call("node.update", {
       id: KITTY_EXT_NODE,
       setProps: [{ field: EXTENSION_LOCKS_FIELD, value: { t: "str", v: "{}" } }],
@@ -312,7 +312,7 @@ afterAll(async () => {
 });
 
 describe("authority lineage, caller classification, and host bypass grants", () => {
-  test("forked children of write/read actions, guards, interceptors, reactions, and scripts cannot bypass locks, switch extensions, or tamper with locks", async () => {
+  test("forked children of write/read actions, guards, interceptors, reactions, and scripts cannot bypass locks, release extension data, or tamper with locks", async () => {
     const root = await makeRoot();
     const ctx = await openKb(root);
     const created = await invoke(ctx, {
@@ -408,7 +408,7 @@ describe("authority lineage, caller classification, and host bypass grants", () 
     checkAllRefused("interceptor.forkChild", present(lr.interceptor, "interceptor bag"));
     checkAllRefused("reaction.forkChild", present(lr.reaction, "reaction bag"));
 
-    // Unapproved agent cannot switch extensions, tamper with locks, or call host-only bypasses.
+    // Unapproved agent cannot release locks, tamper with locks, or call host-only bypasses.
     const runAgent = (id: string, input: Record<string, unknown>) =>
       Effect.runPromise(
         invokeReceiptEffect(
@@ -416,8 +416,11 @@ describe("authority lineage, caller classification, and host bypass grants", () 
           onWire(IN_PROCESS_WIRE, { id, input, actor: "agent", approved: false }),
         ).pipe(Effect.provide(kbRuntimeLayer(ctx, undefined, hosted))),
       );
+    expect(await runAgent("lock.release", { holder: "kitty" })).toMatchObject({
+      status: "failed",
+      code: "approval_required",
+    });
     checkAllRefused("unapprovedAgent", {
-      switchOff: await runAgent("extension.switch", { name: "kitty", on: false }),
       editLock: await runAgent("node.update", {
         id: extensionNodeId("kitty"),
         setProps: [
@@ -431,14 +434,14 @@ describe("authority lineage, caller classification, and host bypass grants", () 
       deleteLock: await runAgent("node.delete", { id: extensionNodeId("kitty"), force: true }),
     });
 
-    // Script trying bypasses, extension.switch, and lock edit/delete.
+    // Script trying bypasses, lock.release, and lock edit/delete.
     const scriptCode = `
       const out = {};
       for (const [k, id, input] of [
         ["restore", "store.restore", { backup: ${JSON.stringify(probeBackupId)} }],
         ["rollback", "migration.rollback", { migration: "kitty.prefix-train" }],
         ["viewsMigrate", "views.migrate", {}],
-        ["switchOff", "extension.switch", { name: "kitty", on: false }],
+        ["releaseLocks", "lock.release", { holder: "kitty" }],
         ["editLock", "node.update", { id: ${JSON.stringify(extensionNodeId("kitty"))}, setProps: [{ field: "sys.f.extension.locks", value: { t: "str", v: "{}" } }], force: true }],
         ["deleteLock", "node.delete", { id: ${JSON.stringify(extensionNodeId("kitty"))}, force: true }],
       ]) {
@@ -457,7 +460,7 @@ describe("authority lineage, caller classification, and host bypass grants", () 
         "store.restore",
         "migration.rollback",
         "views.migrate",
-        "extension.switch",
+        "lock.release",
         "node.update",
         "node.delete",
       ],
@@ -493,7 +496,7 @@ describe("authority lineage, caller classification, and host bypass grants", () 
       "restore",
       "rollback",
       "viewsMigrate",
-      "switchOff",
+      "releaseLocks",
       "editLock",
       "deleteLock",
     ]) {
@@ -581,11 +584,12 @@ describe("authority lineage, caller classification, and host bypass grants", () 
                   id: "node.update",
                   input: { id, text: "Rival promise edit" },
                 });
-                const sw = await invoke(handlerCtx as KbContext, {
-                  id: "extension.switch",
-                  input: { name: "kitty", on: false },
+                const rel = await invoke(handlerCtx as KbContext, {
+                  id: "lock.release",
+                  approved: true,
+                  input: { holder: "kitty" },
                 });
-                return { edit, sw };
+                return { edit, rel };
               },
             },
           }),
@@ -620,10 +624,10 @@ describe("authority lineage, caller classification, and host bypass grants", () 
     expect(rivalRes.status).toBe("succeeded");
     const rivalOut = (rivalRes.status === "succeeded" ? rivalRes.output : null) as {
       edit: ActionReceipt;
-      sw: ActionReceipt;
+      rel: ActionReceipt;
     };
     expect(rivalOut.edit).toMatchObject({ status: "failed", code: "forbidden" });
-    expect(rivalOut.sw).toMatchObject({ status: "failed", code: "forbidden" });
+    expect(rivalOut.rel).toMatchObject({ status: "failed", code: "forbidden" });
     expect(ctx.index.getNode(expenseId)?.text).toBe("Edited by legacy promise");
   });
 
@@ -761,30 +765,23 @@ describe("authority lineage, caller classification, and host bypass grants", () 
       "succeeded",
     );
 
-    // 2. Switching an extension that DOES hold a lock is refused for an unapproved agent when the
-    // switch would release the locks, naming a person and why; switching it on does not release them.
+    // 2. Switching an extension with locks succeeds for an unapproved agent (as on main) because
+    // switching off keeps its data protected; releasing locks requires a person's approval.
     const switchLocked = await runAgent("extension.switch", { name: "kitty", on: false });
     expect(switchLocked).toMatchObject({
+      status: "succeeded",
+      output: {
+        name: "kitty",
+        on: false,
+        locks: { protected: { tags: ["sys.tag.kitty.expense"] } },
+      },
+    });
+    expect(await runAgent("lock.release", { holder: "kitty" })).toMatchObject({
       status: "failed",
-      code: "forbidden",
-      details: expect.objectContaining({ rule: "switch", id: extensionNodeId("kitty") }),
+      code: "approval_required",
     });
-    if (switchLocked.status === "failed") {
-      expect(switchLocked.message.toLowerCase()).toContain("person");
-      expect(switchLocked.message.toLowerCase()).toContain("lock");
-    }
-    const switchOnWhileOn = await runAgent("extension.switch", { name: "kitty", on: true });
-    expect(switchOnWhileOn.status).toBe("succeeded");
-    const offByCli = await invoke(ctx, {
-      id: "extension.switch",
-      input: { name: "kitty", on: false },
-      actor: "cli",
-    });
-    expect(offByCli.status).toBe("succeeded");
-    const switchOnAfterOff = await runAgent("extension.switch", { name: "kitty", on: true });
-    expect(switchOnAfterOff.status).toBe("succeeded");
-    expect((await runAgent("extension.switch", { name: "kitty", on: false })).status).toBe(
-      "failed",
+    expect((await runAgent("extension.switch", { name: "kitty", on: true })).status).toBe(
+      "succeeded",
     );
 
     // 3. Running views.migrate with no locked legacy views succeeds for an unapproved agent (as on main).

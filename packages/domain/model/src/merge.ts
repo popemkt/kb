@@ -15,12 +15,14 @@ import {
   joinDeclarations,
   joinLocks,
   encodeLockDeclaration,
+  encodeLockRelease,
   encodePlacedLock,
+  lockReleaseOf,
   unreadableLockOn,
 } from "./lock-record.ts";
 import { walkUp } from "./forest.ts";
 import { formatDay, type LocalDate } from "./local-date.ts";
-import { SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
+import { LOCK_FIELDS, SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
 import { compareRootOrder } from "./order.ts";
 import { rankTx } from "./rank-tx.ts";
 import { StoreState } from "./store-state.ts";
@@ -166,11 +168,9 @@ function changedBy(base: unknown, ours: unknown, theirs: unknown): "ours" | "the
 
 /** Content timestamps decide only ordinary props. Each lock is its own concern. */
 function withoutLocks(content: Content): Content {
-  if (!(SYSTEM_IDS.lockField in content.props || SYSTEM_IDS.extensionLocksField in content.props))
-    return content;
+  if (!LOCK_FIELDS.some((field) => field in content.props)) return content;
   const props = { ...content.props };
-  delete props[SYSTEM_IDS.lockField];
-  delete props[SYSTEM_IDS.extensionLocksField];
+  for (const field of LOCK_FIELDS) delete props[field];
   return { ...content, props };
 }
 
@@ -219,6 +219,17 @@ function mergeLocks(
   );
   if (record !== undefined)
     props[SYSTEM_IDS.extensionLocksField] = [{ t: "str", v: encodeLockDeclaration(record) }];
+  // An absent mark is active protection, so it wins a conflict.
+  const release = choose(lockReleaseOf(base), lockReleaseOf(ours), lockReleaseOf(theirs), (a, b) =>
+    a === null || b === null
+      ? null
+      : {
+          at: a.at < b.at ? a.at : b.at,
+          count: Math.max(a.count, b.count),
+        },
+  );
+  if (release)
+    props[SYSTEM_IDS.extensionLockReleaseField] = [{ t: "str", v: encodeLockRelease(release) }];
   return props;
 }
 

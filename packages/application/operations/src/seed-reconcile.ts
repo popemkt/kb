@@ -18,7 +18,6 @@ import {
   convertLegacyLocks,
   currentIso,
   diffTx,
-  canonicalJson,
   encodeLockDeclaration,
   declaredLocksOf,
   unreadableLockOn,
@@ -52,16 +51,6 @@ function withDeclaredLocks(node: KbNode, declaration: LockDeclaration, warnings:
     warnings.push(`${node.id}: ${msg}`),
   );
   const text = encodeLockDeclaration(merged);
-  if (existing !== null && text !== encodeLockDeclaration(requested)) {
-    const kept = (["tags", "fields"] as const).flatMap((kind) =>
-      Object.keys(existing[kind] ?? {}).filter(
-        (id) => canonicalJson(merged[kind]?.[id]) !== canonicalJson(requested[kind]?.[id]),
-      ),
-    );
-    warnings.push(
-      `${node.id} retains stored protection beyond its manifest for ${kept.join(", ")}`,
-    );
-  }
   if (text === "{}" || (existing !== null && encodeLockDeclaration(existing) === text)) return node;
   return { ...node, props: { ...node.props, [field]: [{ t: "str", v: text }] } };
 }

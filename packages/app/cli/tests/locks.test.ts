@@ -1,7 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { atTerminal } from "./terminal.ts";
 import { KB_SOURCE_BIN } from "@kb/test-kit";
 
 describe("kb lock and kb unlock", () => {
@@ -157,4 +158,61 @@ describe("kb lock and kb unlock", () => {
     expect(bad.exitCode).toBe(2);
     expect(JSON.parse(bad.stdout)).toMatchObject({ status: "failed", code: "invalid_input" });
   });
+
+  test("release and adopt ask at the terminal after showing the preview", async () => {
+    await copyTask("plain");
+    const extDir = join(root, ".kb", "extensions");
+    await mkdir(extDir, { recursive: true });
+    await writeFile(join(extDir, "kitty.ts"), "export default {};\n");
+    await writeFile(
+      join(extDir, "kitty.manifest.json"),
+      JSON.stringify({
+        description: "Kitty CLI fixture",
+        locks: {
+          tags: {
+            "sys.tag.kitty.expense": { parts: ["node", "values"] },
+            "sys.tag.kitty.legacy": { parts: ["node"] },
+          },
+        },
+      }),
+    );
+    expect((await kb(["get", "n.task", "--depth", "0"])).exitCode).toBe(0);
+    // Narrow the manifest (drop legacy tag and values part on expense).
+    await writeFile(
+      join(extDir, "kitty.manifest.json"),
+      JSON.stringify({
+        description: "Kitty CLI fixture narrower",
+        locks: { tags: { "sys.tag.kitty.expense": { parts: ["node"] } } },
+      }),
+    );
+    const opened = await kb(["get", "n.task", "--depth", "0"]);
+    expect(opened.stderr).not.toContain("retains stored protection");
+    const list = await kb(["ext", "list"]);
+    expect(list.stdout).toContain("kb ext release kitty --dropped");
+    const release = ["ext", "release", "kitty"];
+    const adopt = ["ext", "adopt", "kitty"];
+    const ask = (answer: string, args: string[], first?: () => Promise<unknown>) =>
+      atTerminal(root, process.env, answer, args, first);
+    const piped = await kb(["--json", ...release]);
+    expect(piped.exitCode).toBe(1);
+    expect(JSON.parse(piped.stdout)).toMatchObject({ code: "approval_required" });
+    const dropped = await ask("y", [...release, "--dropped"]);
+    expect(dropped.code).toBe(0);
+    const shown = dropped.lines.join("\n");
+    expect(shown).toMatch(/sys.tag.kitty.legacy[^]*may not understand[^]*Approve this call/);
+    expect((await kb(["ext", "list"])).stdout).not.toContain("kb ext release kitty --dropped");
+    const declined = await ask("n", release);
+    expect(declined.code).toBe(1);
+    expect(declined.lines.join(" ")).toContain("sys.tag.kitty.expense");
+    expect(declined.lines.at(-1)).toContain("Nothing was released");
+    expect((await ask("y", release)).code).toBe(0);
+    expect((await kb(adopt)).exitCode).toBe(1);
+    const changed = await ask("y", adopt, () => kb(["add", "Meanwhile"]));
+    expect(changed.code).toBe(1);
+    expect(changed.lines.join(" ")).toContain("conflict");
+    const accepted = await ask("y", adopt);
+    expect(accepted.code).toBe(0);
+    expect(accepted.lines.join(" ")).toMatch(/changed[^]*Approve this call/);
+    expect(accepted.lines.at(-1)).toContain("protection holds again");
+  }, 60_000);
 });

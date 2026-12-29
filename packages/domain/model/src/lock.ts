@@ -19,20 +19,21 @@
  * A holder is `"people"` (a person's lock, held by people together) or an
  * extension node id (`sys.extension.<name>`). A person's lock stops the
  * person too until they release it; only the holder changes what it keeps,
- * except that any person may release a person's lock. Switching an
- * extension off (`sys.f.extension.enabled = false`) releases its locks so
- * the owner can always reach their data by a deliberate step; switching it
- * back on re-engages them.
+ * except that any person may release a person's lock. Only a release mark
+ * suspends an extension's locks, including while its code is absent.
  */
 import {
   declaredLocksOf,
+  lockReleaseOf,
   placedLocksOf,
   LOCK_PEOPLE,
+  type LockDeclaration,
   type LockTagDeclaration,
   type LockPart,
   type PlacedLockEntry,
 } from "./lock-record.ts";
 import {
+  LOCK_FIELDS,
   SYSTEM_IDS,
   extensionNameOf,
   isExtensionNodeId,
@@ -76,11 +77,7 @@ export type HoldsLock = (holder: string) => boolean;
 type LockNodeOf = (id: NodeId) => Pick<NodeLike, "text" | "props"> | undefined;
 
 /** Fields every aspect ignores as content changes. */
-const IGNORED_LOCK_FIELDS: ReadonlySet<NodeId> = new Set([
-  SYSTEM_IDS.typeField,
-  SYSTEM_IDS.lockField,
-  SYSTEM_IDS.extensionLocksField,
-]);
+const IGNORED_LOCK_FIELDS: ReadonlySet<NodeId> = new Set([SYSTEM_IDS.typeField, ...LOCK_FIELDS]);
 
 interface LockPolicy {
   readonly tag: Map<NodeId, LockRule[]>;
@@ -94,36 +91,39 @@ function resolvedEdit(holder: NodeId, edit: string | undefined): string | null {
   return family === undefined ? edit : `ext.${family}.${edit}`;
 }
 
+function addDeclaration(policy: LockPolicy, holder: NodeId, declaration: LockDeclaration) {
+  const add = (source: "tag" | "field", target: NodeId, entry: LockTagDeclaration) => {
+    const rules = policy[source].get(target) ?? [];
+    rules.push({
+      holder,
+      source,
+      target,
+      parts: entry.parts,
+      fields: entry.fields ?? [],
+      edit: resolvedEdit(holder, entry.edit),
+    });
+    policy[source].set(target, rules);
+  };
+  for (const [id, entry] of Object.entries(declaration.tags ?? {})) add("tag", id, entry);
+  for (const [id, entry] of Object.entries(declaration.fields ?? {}))
+    add("field", id, { ...entry, parts: ["values"], fields: [id] });
+}
+
 function lockPolicyOf(nodeOf: LockLookup): LockPolicy {
   const policy: LockPolicy = { tag: new Map(), field: new Map() };
   for (const holder of nodeOf(SYSTEM_IDS.extensionsRoot)?.children ?? []) {
     if (!isExtensionNodeId(holder) || !isHolderActive(holder, nodeOf)) continue;
     const declaration = declaredLocksOf(nodeOf(holder));
     if (declaration === null) continue;
-    const add = (source: "tag" | "field", target: NodeId, entry: LockTagDeclaration) => {
-      const rules = policy[source].get(target) ?? [];
-      rules.push({
-        holder,
-        source,
-        target,
-        parts: entry.parts,
-        fields: entry.fields ?? [],
-        edit: resolvedEdit(holder, entry.edit),
-      });
-      policy[source].set(target, rules);
-    };
-    for (const [id, entry] of Object.entries(declaration.tags ?? {})) add("tag", id, entry);
-    for (const [id, entry] of Object.entries(declaration.fields ?? {}))
-      add("field", id, { ...entry, parts: ["values"], fields: [id] });
+    addDeclaration(policy, holder, declaration);
   }
   return policy;
 }
 
-/** Whether `holder`'s locks are active: an extension switched off releases its locks. */
+/** Whether `holder`'s locks are active: only an explicit release mark deactivates an extension holder. */
 function isHolderActive(holder: string, nodeOf: LockLookup): boolean {
   if (!isExtensionNodeId(holder)) return true;
-  const props = nodeOf(holder)?.props;
-  return props === undefined || firstBool(SYSTEM_IDS.extensionEnabledField)(props) !== false;
+  return lockReleaseOf(nodeOf(holder)) === null;
 }
 
 function placedRule(entry: PlacedLockEntry): LockRule {
@@ -149,6 +149,12 @@ function effectiveLocks(
     const rule = placedRule(entry);
     if (isHolderActive(rule.holder, nodeOf)) rules.push(rule);
   }
+  rules.push(...declaredRules(node, chains, policy));
+  return rules;
+}
+
+function declaredRules(node: Pick<NodeLike, "props">, chains: TagChains, policy: LockPolicy) {
+  const rules: LockRule[] = [];
   for (const kind of chains.kindsOf(node)) rules.push(...(policy.tag.get(kind) ?? []));
   if (policy.field.size > 0)
     for (const field of heldFieldsOf(node)) rules.push(...(policy.field.get(field) ?? []));
@@ -210,6 +216,13 @@ export function fieldValueLockOf(
   );
 }
 
+function holderStateOf(holder: string, nodeOf: LockNodeOf): "off" | "gone" | undefined {
+  if (!isExtensionNodeId(holder)) return undefined;
+  const node = nodeOf(holder);
+  if (node === undefined) return "gone";
+  return firstBool(SYSTEM_IDS.extensionEnabledField)(node.props) === false ? "off" : undefined;
+}
+
 export function lockRefusalFor(
   id: NodeId,
   rule: LockRule,
@@ -217,6 +230,7 @@ export function lockRefusalFor(
   nodeOf: LockNodeOf,
   field?: NodeId,
 ): LockRefusal {
+  const holderState = holderStateOf(rule.holder, nodeOf);
   return {
     rule: "kept",
     id,
@@ -226,7 +240,90 @@ export function lockRefusalFor(
     part,
     ...(field === undefined ? {} : { field }),
     ...(rule.edit === null ? {} : { edit: rule.edit }),
+    ...(holderState === undefined ? {} : { holderState }),
   };
+}
+
+/** A narrower manifest can release only stored rules. In particular, a
+ * rejected declaration must never be able to install a new rule here. */
+function narrowedDeclaration(stored: LockDeclaration, manifest: LockDeclaration) {
+  const tags: Record<NodeId, LockTagDeclaration> = {};
+  for (const [id, rule] of Object.entries(stored.tags ?? {})) {
+    const next = manifest.tags?.[id];
+    if (!next) continue;
+    const old = rule.fields ?? [];
+    const wanted = next.fields ?? [];
+    const fields =
+      old.length === 0 ? wanted : wanted.length === 0 ? old : old.filter((f) => wanted.includes(f));
+    const parts = rule.parts.filter(
+      (part) =>
+        next.parts.includes(part) &&
+        (part !== "values" || !old.length || !wanted.length || fields.length > 0),
+    );
+    if (parts.length) tags[id] = { ...next, parts, fields: parts.includes("values") ? fields : [] };
+  }
+  const fields = Object.fromEntries(
+    Object.entries(manifest.fields ?? {}).filter(([id]) => stored.fields?.[id]),
+  );
+  return { tags, fields };
+}
+
+/** Does the old rule lose any protection? On a note, only populated
+ * values count. Without a note, compare the scopes themselves. */
+function losesProtection(rule: LockRule, kept: LockTagDeclaration | undefined, node?: KbNode) {
+  if (!kept) return node === undefined || protectedPart(node, rule) !== null;
+  if (rule.parts.some((part) => part !== "values" && !kept.parts.includes(part))) return true;
+  if (!rule.parts.includes("values")) return false;
+  const fields = kept.fields ?? [];
+  const values = kept.parts.includes("values");
+  if (node === undefined)
+    return (
+      !values ||
+      (fields.length > 0 && (!rule.fields.length || rule.fields.some((id) => !fields.includes(id))))
+    );
+  return heldFieldsOf(node).some(
+    (id) => coversField(rule, id) && (!values || (fields.length > 0 && !fields.includes(id))),
+  );
+}
+
+/** All locks of a holder (even when released), or the declaration it would
+ * lose by trimming to a manifest. Both use the commit gate's rule lookup. */
+export function holderLockCoverage(
+  holder: NodeId,
+  stored: StoredGraph,
+  manifest?: LockDeclaration,
+) {
+  const declaration = declaredLocksOf(stored.get(holder)) ?? {};
+  const kept = manifest === undefined ? undefined : narrowedDeclaration(declaration, manifest);
+  const policy: LockPolicy = { tag: new Map(), field: new Map() };
+  addDeclaration(policy, holder, declaration);
+  for (const [id, rules] of policy.tag) {
+    if (!rules.some((rule) => losesProtection(rule, kept?.tags[id]))) policy.tag.delete(id);
+  }
+  for (const id of Object.keys(kept?.fields ?? {})) policy.field.delete(id);
+  const covered = new Map<NodeId, KbNode>();
+  if (!kept) {
+    for (const node of stored.holding(SYSTEM_IDS.lockField)) {
+      if (placedLocksOf(node).some((entry) => entry.holder === holder)) covered.set(node.id, node);
+    }
+  }
+  const placed = covered.size;
+  const tags = [...policy.tag.keys()].toSorted();
+  const fields = [...policy.field.keys()].toSorted();
+  if (tags.length || fields.length) {
+    const chains = tagChains((id) => stored.get(id));
+    for (const node of stored.values()) {
+      if (
+        declaredRules(node, chains, policy).some(
+          (rule) => rule.source === "field" || losesProtection(rule, kept?.tags[rule.target], node),
+        )
+      )
+        covered.set(node.id, node);
+    }
+  }
+  const nodes = [...covered.values()].toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const counts = { notes: nodes.length, tags, fields, placed };
+  return { nodes, counts, kept, any: tags.length + fields.length + placed > 0 };
 }
 
 function sameProps(

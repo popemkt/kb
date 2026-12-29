@@ -96,8 +96,10 @@ export {
   LOCK_PEOPLE,
   declaredLocksOf,
   encodeLockDeclaration,
+  encodeLockRelease,
   encodePlacedLock,
   lockDeclarationIssue,
+  lockReleaseOf,
   placedLocksOf,
   unreadableLockOn,
   joinDeclarations,
@@ -105,11 +107,13 @@ export {
   type LockDeclaration,
   type LockFieldDeclaration,
   type LockPart,
+  type LockReleaseRecord,
   type LockTagDeclaration,
   type PlacedLockEntry,
 } from "./lock-record.ts";
 export {
   fieldValueLockOf,
+  holderLockCoverage,
   lockGestureRefusal,
   lockHolderLabel,
   lockRefusalFor,
@@ -134,6 +138,7 @@ export type { LocalDate } from "./local-date.ts";
 export {
   LIST_NAMES,
   MIGRATION_STATES,
+  LOCK_FIELDS,
   SYSTEM_IDS,
   clockSampler,
   currentIso,

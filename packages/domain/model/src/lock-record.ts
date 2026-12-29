@@ -88,6 +88,12 @@ const declaration = z.object({
   tags: z.record(z.string(), scope).optional(),
   fields: z.record(z.string(), z.object({ edit })).optional(),
 });
+const releaseRecord = z.object({
+  at: z.iso.datetime(),
+  count: z.number().int().nonnegative(),
+});
+
+export type LockReleaseRecord = z.infer<typeof releaseRecord>;
 
 function read<T>(schema: z.ZodType<T>, value: unknown): T | null {
   try {
@@ -128,6 +134,12 @@ export function declaredLocksOf(node: Pick<NodeLike, "props"> | undefined): Lock
   return raw?.t === "str" ? parseLockDeclaration(raw.v) : null;
 }
 
+/** The release mark of an extension node, or null when its locks are active. */
+export function lockReleaseOf(node: Pick<NodeLike, "props"> | undefined): LockReleaseRecord | null {
+  const raw = node?.props[SYSTEM_IDS.extensionLockReleaseField]?.find((value) => value.t === "str");
+  return raw?.t === "str" ? read(releaseRecord, raw.v) : null;
+}
+
 /** Whether `node` holds a lock value this version cannot read, or two placed entries for one holder. */
 export function unreadableLockOn(node: Pick<NodeLike, "props"> | undefined): boolean {
   const placedCount = node?.props[SYSTEM_IDS.lockField]?.length ?? 0;
@@ -140,7 +152,9 @@ export function unreadableLockOn(node: Pick<NodeLike, "props"> | undefined): boo
       return true;
   }
   const declared = node?.props[SYSTEM_IDS.extensionLocksField]?.length ?? 0;
-  return declared > 0 && (declared !== 1 || declaredLocksOf(node) === null);
+  if (declared > 0 && (declared !== 1 || declaredLocksOf(node) === null)) return true;
+  const released = node?.props[SYSTEM_IDS.extensionLockReleaseField]?.length ?? 0;
+  return released > 0 && (released !== 1 || lockReleaseOf(node) === null);
 }
 
 function write(entry: LockTagDeclaration) {
@@ -163,6 +177,10 @@ export function encodeLockDeclaration(record: LockDeclaration): string {
       : undefined,
     fields: Object.keys(record.fields ?? {}).length ? record.fields : undefined,
   });
+}
+
+export function encodeLockRelease(record: LockReleaseRecord): string {
+  return canonicalJson({ at: record.at, count: record.count });
 }
 
 /** Only entries protecting values contribute a field scope. An empty scope covers all. */

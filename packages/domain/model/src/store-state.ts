@@ -1,6 +1,6 @@
 import { keepsForest, rootsReachAll } from "./forest.ts";
 import { sameIds } from "./kept-order.ts";
-import { SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
+import { LOCK_FIELDS, type KbNode, type NodeId } from "./model.ts";
 import { typeRefsOf } from "./node-like.ts";
 import { compareRootOrder, isWellRanked, type Slots } from "./order.ts";
 import { own } from "./own.ts";
@@ -306,12 +306,9 @@ function holds(node: KbNode | undefined, field: NodeId): node is KbNode {
   return own(node?.props, field) !== undefined;
 }
 
-/** Whether `node` holds a placed lock entry or a lock declaration. */
+/** Whether `node` holds any lock metadata. */
 export function carriesLocks(node: KbNode): boolean {
-  return (
-    (node.props[SYSTEM_IDS.lockField]?.length ?? 0) > 0 ||
-    (node.props[SYSTEM_IDS.extensionLocksField]?.length ?? 0) > 0
-  );
+  return LOCK_FIELDS.some((field) => (node.props[field]?.length ?? 0) > 0);
 }
 
 /** File `node` in `named` under its text. */

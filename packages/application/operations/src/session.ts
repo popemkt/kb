@@ -1,6 +1,6 @@
 import type { NodeIndex } from "@kb/query";
 import { seedRemovalNodes } from "@kb/seed";
-import { Clock, Effect, Random, Result } from "effect";
+import { Clock, Effect, Option, Random, Result } from "effect";
 import {
   currentIso,
   extensionNameOf,
@@ -24,12 +24,14 @@ import {
 import {
   CurrentCall,
   CurrentInterception,
+  ExtensionCatalog,
   KbStore,
   TxOrigin,
   WriteLockDeadline,
   staleCommitError,
   writeLockEnd,
   type ActionInvocation,
+  type CatalogRow,
   type KbContext,
   type RunningCall,
   type StoreCommit,
@@ -50,7 +52,6 @@ import {
   keptTxRefusal,
   lockControlRefusal,
   nonLockPersonWriteRefusal,
-  type LockControlCaller,
 } from "./write-refusal.ts";
 
 /**
@@ -68,6 +69,9 @@ import {
  * memory of the store, not part of the session's contract.
  */
 const seen = new WeakMap<KbContext<NodeIndex>, StoreFingerprint>();
+
+/** A preview identifies the snapshot it read, even across processes. */
+export const snapshotOf = (ctx: KbContext<NodeIndex>) => seen.get(ctx);
 
 /**
  * Record that this session's index holds the store's state as `synced`
@@ -283,6 +287,21 @@ function graphRefusal(
     : domainError("invalid_input", `invalid graph transaction: ${broken}`);
 }
 
+function withCatalogHolderState(
+  refusal: NonNullable<ReturnType<typeof keptTxRefusal>>,
+  catalog: readonly CatalogRow[] | undefined,
+): NonNullable<ReturnType<typeof keptTxRefusal>> {
+  if (refusal.rule !== "kept" || refusal.holderState !== undefined || catalog === undefined)
+    return refusal;
+  const name = extensionNameOf(refusal.holder);
+  if (name === undefined) return refusal;
+  const row = catalog.find(
+    (candidate) => candidate.name === name && candidate.shadowed === undefined,
+  );
+  if (row === undefined) return { ...refusal, holderState: "gone" };
+  return row.enabled ? refusal : { ...refusal, holderState: "off" };
+}
+
 /**
  * Build the synchronous single-gate lock validator over a finalized delta
  * (`applied` against `base`). Re-reads the live execution frame on every call
@@ -292,12 +311,12 @@ function graphRefusal(
  * caller's own Trash provenance edits apart from the commit's.
  */
 const makeCommitValidator = Effect.fnUntraced(function* (
-  ctx: KbContext<NodeIndex>,
   call: RunningCall | null,
   options: PersistOptions,
   authored: StoreTx,
 ): Effect.fn.Return<(applied: StoreTx, base: StoredGraph) => DomainError | null> {
   const readFrame = yield* captureLiveFrame;
+  const catalog = Option.getOrUndefined(yield* Effect.serviceOption(ExtensionCatalog));
   const expectedGrant = expectedBypassOf(options);
   const action = call === null ? {} : { action: call.invocation.id };
 
@@ -307,29 +326,19 @@ const makeCommitValidator = Effect.fnUntraced(function* (
       return null;
     }
     const acting = frame.kind === "live" ? frame.state.holder : null;
-    const caller: LockControlCaller =
-      frame.kind === "live" && !frame.state.insideExtension
-        ? frame.state.provenance === "direct" || frame.state.provenance === "host"
-          ? "direct_or_host"
-          : frame.state.provenance === "unapproved"
-            ? "unapproved"
-            : "restricted"
-        : "restricted";
     const holds = holdsFor(acting);
     const judged = judgedWrite(applied, base);
     const lockWrite = frame.kind === "live" ? frame.state.lockWrite : null;
-    const controlRefused = lockControlRefusal(judged, ctx.index, caller, holds, {
-      base,
-      lockWrite,
-    });
+    const controlRefused = lockControlRefusal(judged, base, holds, lockWrite);
     if (controlRefused !== null) {
       return domainError("forbidden", controlRefused.message, {
         ...controlRefused.details,
         ...action,
       });
     }
-    const kept = keptTxRefusal(judged, (id) => base.get(id), holds, base, authored);
-    if (kept !== null) {
+    const rawKept = keptTxRefusal(judged, (id) => base.get(id), holds, base, authored);
+    if (rawKept !== null) {
+      const kept = withCatalogHolderState(rawKept, catalog);
       return domainError("forbidden", writeRefusalMessage(kept), { ...kept, ...action });
     }
     return null;
@@ -381,7 +390,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
       ? chosen
       : withProvenances(chosen, stored, options.says ?? (yield* provenancesOf(chosen, stored)));
   const finalized = rankTx(stored, write);
-  const validate = yield* makeCommitValidator(ctx, call, options, tx);
+  const validate = yield* makeCommitValidator(call, options, tx);
   const gated = validate(finalized, stored);
   if (gated !== null) return yield* gated;
   if (systemWrites === "checked") {

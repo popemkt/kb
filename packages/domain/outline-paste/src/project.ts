@@ -5,6 +5,7 @@
  * collapsed row's children are written.
  */
 import {
+  LOCK_FIELDS,
   SYSTEM_IDS,
   TRASH_FIELDS,
   chipTagsOf,
@@ -45,8 +46,7 @@ type Parts = Pick<OutlineItem, "text" | "document" | "tags" | "fields">;
 /** The fields a row is written without: kinds written as tags, lock records and Trash provenance. */
 const UNWRITTEN: ReadonlySet<NodeId> = new Set([
   SYSTEM_IDS.typeField,
-  SYSTEM_IDS.lockField,
-  SYSTEM_IDS.extensionLocksField,
+  ...LOCK_FIELDS,
   ...TRASH_FIELDS,
 ]);
 

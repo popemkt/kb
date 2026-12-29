@@ -21,7 +21,7 @@ import {
 } from "@kb/plugin";
 import { ExtensionRowSchema } from "./declaration.ts";
 import type { ExtensionFailure } from "./extension.ts";
-import { SeedReferenceSchema } from "./extension-impact.ts";
+import { ExtensionLockStateSchema, SeedReferenceSchema } from "./extension-impact.ts";
 import { FOOTPRINT_SOURCES, type FamilyKernel } from "./footprint.ts";
 const PointSpecSchema = z.object({
   cardinality: z.enum(POINT_CARDINALITIES),
@@ -56,6 +56,7 @@ const ExtensionReportRowSchema = ExtensionRowSchema.extend({
   referencedBy: z.array(SeedReferenceSchema),
   /** Why each of its plugins that failed to load did. */
   failures: z.array(z.string()),
+  locks: ExtensionLockStateSchema.optional(),
 });
 
 const OrderedPointSchema = z.object({

@@ -974,42 +974,33 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     lock names it is refused unless the host is writing it; if a merge or
     older store still leaves a placed lock whose holder node is gone,
     `lock.release` handles it from the stored holder id alone.
-  - **Release and adopt.** Releasing an extension's data (`lock.release` /
-    `lock.release.preview`, CLI `kb ext release <holder> [--dropped]
-    [--preview]`) works from the stored holder id, so it works when the
-    extension is off, untrusted, broken, uninstalled, or its node is gone.
-    For `scope: "all"` (default), it writes one mark
-    `sys.f.extension.lockRelease` (`{ at, count }`) on
-    `sys.extension.<name>` (creating the node under `sys.extensions` when
-    absent) without touching any locked note: one write, one undo step,
-    nothing lost, and a person's own locks are untouched. For
-    `scope: "dropped"`, it narrows `sys.f.extension.locks` to match the
-    installed manifest, releasing only what the present manifest no longer
-    names. The preview reports affected note counts, tags, fields, placed
-    lock counts, and a plain-word warning that the extension may not
-    understand its data afterwards. Turning the extension back on,
-    reinstalling, or updating (even when the new version adds a lock to its
-    manifest) never takes released data back by itself. Taking data back
-    (`lock.adopt` / `lock.adopt.preview`, CLI `kb ext adopt <holder>
-    [--preview]`) lists covered notes created (`createdAt > at`) or changed
-    (`updatedAt > at`, including a trashed ancestor) since the release and
-    the count of gone notes (`max(0, count - surviving)`), independent of
-    `graph.changes` so it holds after a merge or a restore. If the
-    extension's manifest names `locks.adopt` (a local read action id),
-    `lock.adopt.preview` calls it in read scope with the change list and
-    surfaces its per-note problems; the person decides either way.
-    `lock.adopt` removes the release mark so protection holds again. Only a
-    person or an agent with a person's approval (`lockApprovalGuards`,
-    matching `node.unlock`'s approval path; never an extension, script, or
-    reaction; `--force` never replaces approval) may release or adopt. When
-    opening a store whose stored declaration is broader than its manifest
-    (or whose extension is uninstalled) and not released, the retained
-    protection warning names the release command and is emitted once per
-    retained difference, not on every open. In three-way merge,
-    `sys.f.extension.lockRelease` merges per holder separately from content:
-    a one-sided release or adopt wins cleanly; conflicting adopt vs release
-    keeps protection and reports a conflict; conflicting releases keep the
-    earlier timestamp and larger count and report a conflict.
+  - **Release and adopt.** `lock.release` and `lock.adopt` require approval.
+    A person or an agent with a person's approval may run them. An extension,
+    script or reaction cannot. The CLI shows the corresponding `.preview`
+    before asking at the terminal, as for `kb trash empty`. A changed store
+    invalidates the CLI preview. There is no force or noninteractive approval.
+    - `kb ext release <holder>` shows how many notes are covered, the tags,
+      fields and placed locks, and warns that the extension may no longer
+      understand its data. It writes one mark on `sys.extension.<name>`,
+      creating that node under `sys.extensions` for an orphaned placed lock.
+      The hidden text field `sys.f.extension.lockRelease` holds JSON
+      `{ at, count }` with the release time and covered note count. The
+      notes and other holders' locks stay untouched. Reinstalling, updating
+      (even adding locks) and switching on all respect the mark.
+    - `--dropped` instead trims the stored declaration to the current
+      manifest, keeping placed locks. The difference appears on update,
+      impact, switch and list, without a warning on every open.
+    - `kb ext adopt <holder>` removes the mark. Its preview lists covered
+      notes added or updated since release, including moves into Trash,
+      and estimates how many are gone from the original count less the
+      surviving older notes. These timestamps and counts travel with a
+      merge or restore, independently of the transaction log. If the
+      manifest names a local `locks.adopt` action, the preview calls it
+      in read scope and reports its per-note problems. The person decides.
+    - In three-way merge a one-sided change to a release mark wins
+      independently of other edits. Conflicting changes raise a conflict
+      and keep protection if either side adopted. Two conflicting releases
+      keep the earlier time and greater count.
   - **Actions and CLI.** `node.lock` locks a node (whole = all four parts,
     or named `parts`, with `fields` scoping `values`, and an extension's
     optional local `edit`); `node.unlock` releases the caller holder's entry
@@ -1032,9 +1023,8 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     (a field alone locks/releases the `values` part scoped to it); `kb get`
     (and `node.get`'s output) shows each active lock's parts, fields and
     holder label. Undo/redo of a person's lock/unlock replays
-    `node.lock`/`node.unlock` from the graph diff, and undo/redo of
-    extension release/adopt replays `lock.adopt`/`lock.release`; a holder
-    extension's write is not replayed outside its authority.
+    `node.lock`/`node.unlock` from the graph diff. A holder extension's
+    write is not replayed outside its authority.
   - **Existing stores.** Opening a store converts #311's lock nodes
     (`sys.tag.lock`, `sys.lock.*`), option nodes and attachment fields
     (`sys.f.locks`, `sys.f.locks.tagged`, `sys.f.locks.values`) in the same
