@@ -182,9 +182,6 @@ export function collectSingleFamily(packagesRoot: string = PACKAGES_ROOT): Recor
   return findings;
 }
 
-/** The raw store-port methods checked structurally rather than as imports. */
-const STORE_METHODS = new Set(["commitEffect", "fillEffect", "removeEffect"]);
-
 /** One property name from an identifier key or a plain string literal. */
 function propertyName(node: unknown): string | undefined {
   if (!isAstNode(node)) return undefined;
@@ -223,7 +220,7 @@ function storeMethodViolations(
   packages: readonly WorkspacePackage[],
   methodRules: Readonly<Record<string, readonly string[]>>,
 ): string[] {
-  const methods = new Set([...STORE_METHODS].filter((method) => methodRules[method] !== undefined));
+  const methods = new Set(Object.keys(methodRules));
   if (methods.size === 0) return [];
   const violations: string[] = [];
   for (const pkg of packages) {

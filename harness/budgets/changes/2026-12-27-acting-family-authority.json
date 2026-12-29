@@ -5,11 +5,11 @@
       "@kb/operations": 1
     },
     "cli-closure": {
-      "bytes": 16283,
+      "bytes": 16322,
       "modules": 2
     },
     "page-eager": {
-      "bytes": 8382
+      "bytes": 8397
     }
   }
 }

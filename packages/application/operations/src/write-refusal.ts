@@ -78,12 +78,7 @@ function switchControlRefusal(
   };
 }
 
-function extensionHoldsLock(
-  extId: NodeId,
-  base: StoredGraph | undefined,
-  nodeOf: NodeReader,
-): boolean {
-  if (base === undefined) return true;
+function extensionHoldsLock(extId: NodeId, base: StoredGraph, nodeOf: NodeReader): boolean {
   for (const node of base.values()) {
     const lock = lockOf(node.id, nodeOf);
     if (lock !== null && lock.holder === extId) return true;
@@ -206,6 +201,11 @@ function lockTargetRefusal(
   );
 }
 
+interface LockControlScope {
+  readonly caller: "unapproved" | "restricted";
+  readonly base: StoredGraph;
+}
+
 /**
  * Protect lock controls and attachment targets from automated writers
  * (extensions, reactions, and migrations — even under `force`):
@@ -216,17 +216,12 @@ function lockTargetRefusal(
  *   nodes owned by the lock's holder; `sys.f.locks` cannot target a system node
  *   owned by another family or a node already locked by another holder.
  */
-interface LockControlScope {
-  readonly caller?: "unapproved" | "restricted";
-  readonly base?: StoredGraph;
-}
-
 function lockControlTxRefusal(
   { upserts, removes }: JudgedWrite,
   nodeOf: NodeReader,
   ownerOf: OwnerReader,
   holds: HoldsLock,
-  { caller = "restricted", base }: LockControlScope = {},
+  { caller, base }: LockControlScope,
 ): ControlRefusal | null {
   const switchRefusal = (id: NodeId, releasesLocks: boolean): ControlRefusal | null => {
     if (caller === "unapproved" && (!releasesLocks || !extensionHoldsLock(id, base, nodeOf)))
