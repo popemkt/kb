@@ -11,6 +11,7 @@ import {
 } from "@kb/contracts";
 import { DAYS_IDS } from "@kb/days";
 import { SYSTEM_IDS, assetEmbedsOf, fieldTypeValue, present, strValueOf } from "@kb/model";
+import { backlinksQuery } from "@kb/query";
 import { invoke } from "../src/invoke.ts";
 import { bunFileSystemLayer } from "../src/platform.ts";
 import { openKb } from "../src/session.ts";
@@ -77,6 +78,9 @@ for (const backend of STORE_BACKENDS) {
         );
         expect(node.text).toBe("Page");
         expect(strValueOf(node, "sys.f.capture.url")).toBe(input.url ?? "");
+        // Its receipt links to it, and is no reason to keep it.
+        expect(fresh.index.runDatalog(backlinksQuery(node.id))).toHaveLength(1);
+        expect(fresh.index.referrersOf([node.id]).get(node.id)).toEqual([]);
         const children = node.children.map(
           (id) => fresh.nodes.find((row) => row.id === id)?.text ?? "",
         );
@@ -175,6 +179,48 @@ for (const backend of STORE_BACKENDS) {
         ).toMatchObject({ status: "failed", details: { index: 1, name: "bad.html" } });
         expect(ctx.log.head).toBe(before);
         expect(await Bun.file(join(root, ".kb/assets")).exists()).toBe(false);
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+
+    test("a named place in Trash is refused by its name, and the same capture lands once it is out", async () => {
+      const root = await mkdtemp(join(tmpdir(), "kb-raw-trash-"));
+      try {
+        await Effect.runPromise(
+          createStore(root, backend).pipe(Effect.provide(bunFileSystemLayer)),
+        );
+        const ctx = await openKb(root);
+        const act = async (id: string, input: unknown) =>
+          output(await invoke(ctx, { id, input })) as { id: string };
+        const { id: shelf } = await act("node.add", { text: "Shelf", parent: null });
+        const { id: parent } = await act("node.add", { text: "Reading list", parent: shelf });
+        await act("node.update", { id: shelf, parent: SYSTEM_IDS.trash });
+
+        const files = [{ name: "page.png", mime: "image/png", bytes: "AQ==" }];
+        const request = {
+          id: CAPTURE_SUBMIT,
+          input: share({ text: "An article", files, target: { parent } }),
+        };
+        const before = ctx.log.head;
+        expect(await invoke(ctx, request)).toMatchObject({
+          status: "failed",
+          code: "invalid_move",
+          message: "a capture cannot go under Reading list, which is in Trash",
+          details: { parent, root: shelf },
+        });
+        expect(
+          await invoke(ctx, {
+            id: CAPTURE_SUBMIT,
+            input: share({ text: "An article", target: { parent: SYSTEM_IDS.trash } }),
+          }),
+        ).toMatchObject({ status: "failed", code: "invalid_move" });
+        expect(ctx.log.head).toBe(before);
+        expect(await Bun.file(join(root, ".kb/assets")).exists()).toBe(false);
+
+        await act("node.restore", { id: shelf });
+        const { nodeId } = CaptureReceiptSchema.parse(output(await invoke(ctx, request)));
+        expect(ctx.nodes.find(({ id }) => id === parent)?.children).toEqual([nodeId]);
       } finally {
         await rm(root, { recursive: true, force: true });
       }

@@ -1,0 +1,6 @@
+{
+  "reason": "What a move of a node writes is said once, in the model (planNodeMove), and so is whether a node is under another (isUnder). node.update and node.merge read them there, in place of what each worked out for itself.",
+  "raise": {
+    "surface": { "@kb/model": 2 }
+  }
+}

@@ -14,6 +14,7 @@ import {
   type GraphRead,
   type OutlineNode,
   type PropValue,
+  rowsOfKind,
   type SchemaIndex,
   toast,
 } from "@kb/ui-sdk";
@@ -21,7 +22,6 @@ import { ulid } from "ulid";
 import {
   CANVAS_IDS,
   EMPTY_CANVAS_DOC,
-  isCanvasNode,
   isNativeEdgeBound,
   parseCanvasDoc,
   stringifyCanvasDoc,
@@ -55,10 +55,8 @@ export function canvasDocOf([raw]: StoredCanvas): CanvasDoc {
 
 /** The canvases the page shows (`outline`), by text. */
 export function listCanvasNodes({ schema, outline }: CanvasSource): OutlineNode[] {
-  return schema
-    .naming(CANVAS_IDS.canvasTag)
+  return rowsOfKind(schema, CANVAS_IDS.canvasTag)
     .flatMap((canvas) => outline.get(canvas.id) ?? [])
-    .filter(isCanvasNode)
     .toSorted((a, b) => a.text.localeCompare(b.text));
 }
 

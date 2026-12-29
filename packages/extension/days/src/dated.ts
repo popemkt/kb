@@ -26,4 +26,7 @@ function dateDayReferences(value: PropValue, field: { readonly type: FieldType }
 }
 
 /** Every date value as a carrier of the reference relation: what the family declares. */
-export const DATE_CARRIER: ValueRefCarrier = { refsOf: dateDayReferences };
+export const DATE_CARRIER: ValueRefCarrier = {
+  refsOf: dateDayReferences,
+  writes: { key: DAYS_IDS.keyField },
+};

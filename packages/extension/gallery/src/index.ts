@@ -85,6 +85,7 @@ export {
   negativeOf,
   orderedStyles,
   promptOf,
+  saveIntoOf,
   searchUrlOf,
   sourceUrlOf,
   type FacetEntry,

@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import type { NodeId, NodeProps } from "@kb/model";
 import {
   FRAME_SETTINGS,
   FRAME_VIEW_FAMILY,
@@ -8,7 +9,7 @@ import {
   type FrameViewParams,
 } from "./frame.ts";
 import { subjectRootOf, subjectRootProps } from "./subject.ts";
-import { localIdOf, viewKey } from "./view-key.ts";
+import { type ConfigReport, localIdOf, viewKey } from "./view-key.ts";
 
 /** The outline plugin's namespace and view keys: what a host imports, never the components. */
 export const OUTLINE_NAMESPACE = "outline";
@@ -76,17 +77,25 @@ export const OutlineSnippetView = viewKey(
  * frame's view node props, laying the frame's rows out as `rows` says, and
  * paging into the outline at its frame. `id` is frozen data: the frame views
  * of every family keep the `outline.` ids they were first stored under.
+ * `defaultFor` says which seeded nodes open in it, each with its settings.
  */
 export function frameViewKey<P extends FrameViewParams>(
   id: `${string}.${string}`,
   label: string,
   params: Schema.Decoder<P>,
   rows: FrameViewKey["rows"],
+  defaultFor: Readonly<Record<NodeId, Partial<P>>> = {},
 ): FrameViewKey<P> {
   // A frame view's settings are the `sys.f.view.*` props that configure it.
-  const key = viewKey<P>(id, label, params, {
-    read: (props, _host, report) => decodeFrameConfig(props, report),
+  const config = {
+    read: (props: NodeProps, _host: string | null, report: ConfigReport) =>
+      decodeFrameConfig(props, report),
     write: encodeFrameConfig,
+  };
+  const key = viewKey<P>(id, label, params, config, {
+    defaultFor: Object.fromEntries(
+      Object.entries(defaultFor).map(([node, settings]) => [node, encodeFrameConfig(settings)]),
+    ),
   });
   return {
     ...key,

@@ -9,7 +9,7 @@
  * as the open world.
  */
 import { z } from "zod";
-import type { ActionDefinition } from "@kb/contracts";
+import { RestoredSchema, type ActionDefinition } from "@kb/contracts";
 
 /**
  * What a location is now, read from its path each time and never stored:
@@ -76,13 +76,13 @@ export const locationRegisterDef = {
   aliases: [LOCATION_ACTIONS.register],
   title: "Register location",
   description:
-    "Add the kb root at `path` to the person's locations, creating their home store if it is new, and rank it first. Registering a root already listed only ranks it first (and renames it when `label` is given). Refuses a path that holds no kb store.",
+    "Add the kb root at `path` to the person's locations, creating their home store if it is new, and rank it first. Registering a root already listed only ranks it first (and renames it when `label` is given). A Locations list in Trash is brought out first. Refuses a path that holds no kb store.",
   mode: { kind: "write", outsideRoot: true },
   inputSchema: z.object({
     path: z.string().min(1),
     label: z.string().min(1).optional(),
   }),
-  outputSchema: LocationRowSchema,
+  outputSchema: LocationRowSchema.extend({ restored: RestoredSchema }),
 } satisfies LocationActionDef;
 
 export const LocationOpenedSchema = z.object({
@@ -90,6 +90,7 @@ export const LocationOpenedSchema = z.object({
   url: z.string(),
   /** The root's canonical path. */
   path: z.string(),
+  restored: RestoredSchema,
 });
 export type LocationOpened = z.infer<typeof LocationOpenedSchema>;
 

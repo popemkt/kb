@@ -270,6 +270,48 @@ describe("stored shortcuts through the real page keyboard point", () => {
     expect(currentRow("override")?.state).toBe("pending");
     expect(press("Enter")?.value.run).toEqual({ intent: "first" });
   });
+  it("holds no key in Trash, where one it replaced has its own back, and holds it again once out", async () => {
+    const trash = (...children: string[]): KbNode => ({
+      id: SYSTEM_IDS.trash,
+      text: "Trash",
+      props: {},
+      children,
+      createdAt: at,
+      updatedAt: at,
+    });
+    const first = keyTargetNodeId("trial", "trial.editing", { intent: "first" });
+    const [group] = row("group", { key: "q", mod: false });
+    hydrate([
+      ...row("free", { key: "x", mod: false }),
+      ...row(
+        "override",
+        { key: "Enter", mod: false },
+        shortcutGroupId("trial", "trial.editing", first),
+      ),
+      // Two ask for one key, and the first has it.
+      { ...present(group, "shortcut row"), children: ["free"] },
+      ...row("rival", { key: "q", mod: false }),
+      trash(),
+    ]);
+    syncPagePlugins([native, storedShortcutsUiPlugin]);
+    trusted = [currentRow("override")?.digest ?? ""];
+    await manifest();
+    expect(press("x")).toBeDefined();
+    expect(press("Enter")?.value.run).toEqual({ intent: "second" });
+    expect(currentRow("rival")?.state).toBe("refused");
+
+    useGraphStore.getState().applyTx([trash("override", "group")], []);
+    // `free` is there by what it is under.
+    expect(press("x")).toBeUndefined();
+    expect(currentRow("free")).toBeUndefined();
+    expect(press("Enter")?.value.run).toEqual({ intent: "first" });
+    expect(currentRow("rival")?.state).toBe("active");
+    expect(press("q")?.id).toBe(currentRow("rival")?.candidate.contributions[0]?.id);
+
+    useGraphStore.getState().applyTx([trash()], []);
+    expect(press("x")?.value.run).toEqual({ intent: "second" });
+    expect(press("Enter")?.value.run).toEqual({ intent: "second" });
+  });
   it("cannot confirm its way past Escape or a conflicting free chord", async () => {
     hydrate([
       ...row(
@@ -522,7 +564,7 @@ it("shows exact content in the ordinary approval dialog and requires a fresh cli
     await act(async () => button("Confirm this override").click());
     expect(container.textContent).toContain("This shortcut changed");
     expect(calls).not.toContain("sandbox.trust");
-    await act(async () => button("Decline").click());
+    await act(async () => button("Cancel").click());
     await act(async () => {
       await review.run(context);
     });

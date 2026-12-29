@@ -1,4 +1,4 @@
-import { refName, typeRefsOf, type KbNode, type NodeId } from "@kb/model";
+import { refName, tagIdsNamed, typeRefsOf, type KbNode, type NodeId } from "@kb/model";
 import { markdownCell, renderText, type TemplateContext } from "@kb/contracts";
 
 /**
@@ -6,13 +6,10 @@ import { markdownCell, renderText, type TemplateContext } from "@kb/contracts";
  * types, a field's value as text, and a node's fields as a list.
  */
 
-/** Every node typed by one of `tagIds`. */
-export function nodesTagged(ctx: TemplateContext, tagIds: Set<NodeId>): KbNode[] {
-  const out: KbNode[] = [];
-  for (const [, node] of ctx.nodes) {
-    if (typeRefsOf(node).some((ref) => tagIds.has(ref))) out.push(node);
-  }
-  return out;
+/** Every node shown that a tag named `name` types; the tag may be in Trash, where it still does. */
+export function nodesTagged(ctx: TemplateContext, name: string): KbNode[] {
+  const tagIds = tagIdsNamed(ctx.nodes.values(), name);
+  return ctx.shown.filter((node) => typeRefsOf(node).some((ref) => tagIds.has(ref)));
 }
 
 /** The rows' first column as distinct node ids, in the rows' order. */

@@ -1,0 +1,6 @@
+{
+  "reason": "The node table and its memos each kept who read what in two maps of their own, one for each way. Pointers is that pair for both, a module of its own, and the command's graph is 276 bytes smaller with it.",
+  "raise": {
+    "cli-closure": { "modules": 1 }
+  }
+}

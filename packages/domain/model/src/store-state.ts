@@ -1,4 +1,5 @@
 import { keepsForest, rootsReachAll } from "./forest.ts";
+import { sameIds } from "./kept-order.ts";
 import type { KbNode, NodeId } from "./model.ts";
 import { typeRefsOf } from "./node-like.ts";
 import { compareRootOrder, isWellRanked, type Slots } from "./order.ts";
@@ -133,15 +134,16 @@ export class StoreState {
     return places.forest;
   }
 
+  /** The sibling group under `parent` (null: the roots) in visible order. */
+  group(parent: NodeId | null): Slots<KbNode> {
+    return parent === null ? this.roots() : this.nodesOf(this.#nodes.get(parent)?.children ?? []);
+  }
+
   /** Whether the group under `parent` (null: the roots) is well ranked: a commit has nothing to settle in it. */
   isRanked(parent: NodeId | null): boolean {
     const { ranked } = this.#placed();
     if (ranked.has(parent)) return true;
-    const members =
-      parent === null
-        ? this.roots()
-        : (this.#nodes.get(parent)?.children ?? []).flatMap((id) => this.#nodes.get(id) ?? []);
-    if (!isWellRanked(members)) return false;
+    if (!isWellRanked(this.group(parent))) return false;
     ranked.add(parent);
     return true;
   }
@@ -252,8 +254,7 @@ export class StoreState {
   /** File `node`'s children under it, and let go of those `old`, its last version, had besides. */
   #adopt(places: Places, node: KbNode, old: KbNode | undefined): void {
     const were = old?.children ?? [];
-    if (were.length === node.children.length && were.every((id, i) => id === node.children[i]))
-      return;
+    if (sameIds(were, node.children)) return;
     places.ranked.delete(node.id);
     const kept = new Set(node.children);
     for (const child of were)

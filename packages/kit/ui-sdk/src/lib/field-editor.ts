@@ -71,7 +71,7 @@ export function provideFieldEditor(ctx: PluginContext, Component: ComponentType<
     const { schema } = context;
     const fieldType = resolveFieldTypeById(fieldId, schema);
     // The row is the family's; a managed field's note is the page's, under it.
-    const { readOnly, managed } = useFieldWrite(nodeId, fieldId, schema);
+    const { readOnly, managed } = useFieldWrite(nodeId, fieldId, schema, valueOnly);
     const row = createElement(Component, {
       nodeId,
       fieldId,

@@ -5,22 +5,25 @@
  * among the values is followed where the pattern nests, and is its id where
  * it does not, or where a recursion meets it again. Nothing pulled is null.
  */
-import { endsIn, type Facts } from "./facts.ts";
+import type { Ends, Facts } from "./facts.ts";
 import type { PullItem } from "./program.ts";
 import { Entity, plain, type Value } from "./values.ts";
 
 type Pulled = Record<string, unknown>;
 
-/** Pulls `pattern` from a node of `facts`. */
-export function pullOf(pattern: readonly PullItem[], facts: Facts): (from: Value) => Pulled | null {
-  const start: Walk = { facts, ends: endsIn(facts), above: new Set() };
+/** Pulls `pattern` from a node of `facts`, read from the end each name says by `ends`. */
+export function pullOf(
+  pattern: readonly PullItem[],
+  { facts, ends }: Pick<Walk, "facts" | "ends">,
+): (from: Value) => Pulled | null {
+  const start: Walk = { facts, ends, above: new Set() };
   return (from) => (from instanceof Entity ? tree(from, pattern, start) : null);
 }
 
 /** Where a walk stands: `above` are the nodes a recursion has come through, so one met again under itself is its id. */
 interface Walk {
   readonly facts: Facts;
-  readonly ends: ReturnType<typeof endsIn>;
+  readonly ends: Ends;
   readonly above: ReadonlySet<Entity>;
 }
 

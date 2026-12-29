@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowSquareOutIcon, HashIcon, XIcon } from "@phosphor-icons/react";
-import { isWritableField, lockGestureRefusal, SYSTEM_IDS } from "@kb/model";
+import { isWritableField, lockGestureRefusal, SYSTEM_IDS, type RefState } from "@kb/model";
 import { nodePath } from "@kb/views";
 import { browserHost, BrowserHostService } from "../host";
 import { useFollow, useGraphRead } from "../hooks";
@@ -36,7 +36,18 @@ const CHIP_CLASS = cn(
  * `[[ref]]` attribute), so a plain click follows it to the option's page,
  * where every node holding the option is listed.
  */
-export function OptionChip({ id, label, color }: { id: string; label: string; color: string }) {
+export function OptionChip({
+  id,
+  label,
+  color,
+  state,
+}: {
+  id: string;
+  label: string;
+  color: string;
+  /** The option's state (`refStateIn`), which its name wears. */
+  state: RefState;
+}) {
   return (
     <span
       className={cn(CHIP_CLASS, "cursor-pointer")}
@@ -45,7 +56,7 @@ export function OptionChip({ id, label, color }: { id: string; label: string; co
       data-option-chip="true"
       {...{ [KB_REF_ID_ATTR]: id }}
     >
-      <span className="truncate">{label}</span>
+      <RefName className="truncate" name={label} state={state} />
     </span>
   );
 }

@@ -1,0 +1,16 @@
+{
+  "reason": "Core seeds Trash: the node, the three fields that say where a node in it was, and the mark of a field that does not keep what it names (DESIGN.md → Removal). The command and the page both read core's declaration, seed included, so both carry those nodes and their ids. The command's graph gains the one module that says what being in Trash means, and the model's surface its four names: trashRootOf, trashedIn, trashProvenanceOf and isWeakField.",
+  "raise": {
+    "surface": {
+      "@kb/model": 4
+    },
+    "page-eager": {
+      "bytes": 542,
+      "worker": 107
+    },
+    "cli-closure": {
+      "bytes": 1734,
+      "modules": 1
+    }
+  }
+}

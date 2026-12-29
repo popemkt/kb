@@ -5,6 +5,7 @@
  * handler declines is the browser's; a write that fails is told.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { SYSTEM_IDS } from "@kb/model";
 import {
   ATTACH_FILE,
   ingestPort,
@@ -139,7 +140,12 @@ describe("a pasted outline's place", () => {
   const added: unknown[] = [];
   const base = testBrowserHost();
   const host = testBrowserHost({
-    wireNodes: () => [wire("n.parent", ["n.first", "n.nested"]), wire("n.top", [])],
+    wireNodes: () => [
+      wire("n.parent", ["n.first", "n.nested"]),
+      wire("n.top", []),
+      wire(SYSTEM_IDS.trash, ["n.deleted"]),
+      wire("n.deleted", ["n.under"]),
+    ],
     writes: {
       ...base.writes,
       addTree: (tree, format, place) => {
@@ -180,6 +186,22 @@ describe("a pasted outline's place", () => {
     await expect
       .poll(() => added)
       .toEqual([{ tree: "- one", format: "md", place: { parent: null } }]);
+  });
+
+  it("is under what a row in Trash holds, never beside it: there the outline is its text", async () => {
+    const inserted: string[] = [];
+    const pasteAt = (nodeId: string) =>
+      ingestPort(
+        () => [outline, { ...PASTE_TEXT, priority: -1 }],
+        () => ({ nodeId, text: nodeId }),
+      ).offer({ ...pasted, text: "- one" }, (text) => inserted.push(text));
+    expect(pasteAt("n.deleted")).toBe(true);
+    expect(inserted).toEqual(["- one"]);
+    expect(pasteAt("n.under")).toBe(true);
+    await expect
+      .poll(() => added)
+      .toEqual([{ tree: "- one", format: "md", place: { parent: "n.deleted", position: 1 } }]);
+    expect(inserted).toEqual(["- one"]);
   });
 });
 

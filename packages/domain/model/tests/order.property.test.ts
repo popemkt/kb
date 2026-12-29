@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { present } from "../src/present.ts";
 import fc from "fast-check";
 import type { KbNode } from "../src/model.ts";
-import { compareRootOrder, rankBetween, rankForInsert, ranksFor, rankTx } from "../src/order.ts";
+import { compareRootOrder, rankBetween, rankForInsert, ranksFor } from "../src/order.ts";
+import { rankTx } from "../src/rank-tx.ts";
 import { StoreState } from "../src/store-state.ts";
 
 describe("order properties (fast-check)", () => {

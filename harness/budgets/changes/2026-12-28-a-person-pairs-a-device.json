@@ -1,0 +1,11 @@
+{
+  "reason": "Issuing a pairing code and revoking a device are a person's actions, from the page as from a terminal. @kb/operations gives the page the two actions and the store's own reading of its devices (capturePairCodeDef, captureRevokeDef, pairedDevices), and no handler. The CLI's eager graph grows by what the actions say of themselves, and by a new code taking an expired one's record.",
+  "raise": {
+    "surface": {
+      "@kb/operations": 3
+    },
+    "cli-closure": {
+      "bytes": 461
+    }
+  }
+}

@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { SYSTEM_IDS, extensionNodeId, seededField, type KbNode, type StoredGraph } from "@kb/model";
+import { SYSTEM_IDS, extensionNodeId, seededField, type KbNode } from "@kb/model";
 
 export const CAPTURE_IDS = {
   settings: extensionNodeId("core"),
@@ -32,7 +32,11 @@ export function captureSeed(at: string): KbNode[] {
     field(CAPTURE_IDS.expiry, "Pairing expiry"),
     field(CAPTURE_IDS.capturedAt, "Captured at"),
     field(CAPTURE_IDS.source, "Capture source app"),
-    seededField(CAPTURE_IDS.result, "Captured node", "ref", at, { one: true }),
+    // A receipt says what was captured; it does not keep it.
+    seededField(CAPTURE_IDS.result, "Captured node", "ref", at, {
+      one: true,
+      props: { [SYSTEM_IDS.weakField]: [{ t: "bool", v: true }] },
+    }),
     ...(
       [
         [CAPTURE_IDS.receipts, "Capture receipts"],
@@ -54,6 +58,9 @@ export function digestText(text: string) {
 }
 
 /** The records filed under `list`. */
-export function recordsIn(stored: StoredGraph, list: string): KbNode[] {
-  return (stored.get(list)?.children ?? []).flatMap((id) => stored.get(id) ?? []);
+export function recordsIn<Row extends Pick<KbNode, "children">>(
+  rows: { readonly get: (id: string) => Row | undefined },
+  list: string,
+): Row[] {
+  return (rows.get(list)?.children ?? []).flatMap((id) => rows.get(id) ?? []);
 }

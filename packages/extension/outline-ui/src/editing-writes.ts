@@ -146,7 +146,7 @@ export async function addFrameRow(
   const id = add === null ? null : await browserHost().writes.addMatchingNode(add);
   if (add === null || id === null) return null;
   const { markTransient, activateNode } = useOutlineStore.getState();
-  markTransient(id, add.props);
+  markTransient(id);
   if (frame.isQuerySource) await answered(frame.frameId);
   activateNode(id, 0, frame.rowKey(id));
   return id;

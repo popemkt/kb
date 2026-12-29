@@ -46,6 +46,13 @@ describe("a docs view's name", () => {
     expect(write(stored, docsView("docs.b", "rules2"))).toBeNull();
   });
 
+  test("is free once the docs view that has it is in Trash", () => {
+    const stored = SEED.map((node) =>
+      node.id === SYSTEM_IDS.trash ? { ...node, children: ["docs.a"] } : node,
+    );
+    expect(write([...stored, docsView("docs.a", "todos")], docsView("docs.b", "todos"))).toBeNull();
+  });
+
   test("binds only docs views, and a stored bad name stays editable", () => {
     expect(write(SEED, { ...docsView("n.1", "has space"), props: {} })).toBeNull();
     const clash = [...SEED, docsView("docs.a", "todos"), docsView("docs.b", "todos")];

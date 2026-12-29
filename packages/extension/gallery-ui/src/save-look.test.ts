@@ -8,7 +8,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { EMPTY_LOOK, GALLERY_IDS, type LookDraft } from "@kb/gallery";
 import { definePlugin } from "@kb/plugin";
-import { BrowserHostService, setToastSink, syncUiPlugins, type BrowserHost } from "@kb/ui-sdk";
+import { extensionNodeId } from "@kb/model";
+import {
+  BrowserHostService,
+  schemaOf,
+  setToastSink,
+  syncUiPlugins,
+  type BrowserHost,
+} from "@kb/ui-sdk";
 import { currentDraft, updateDraft } from "./draft";
 import { saveLook } from "./save-look";
 
@@ -18,17 +25,42 @@ interface Call {
 }
 
 let calls: Call[] = [];
-const host: Pick<BrowserHost, "invoke"> = {
-  invoke: async (id, input) => {
+/** The places asked for, in order, each before what is filed there. */
+const PLACED = "ready";
+let library: string | null = null;
+const host = {
+  schema: () =>
+    schemaOf({
+      wireNodes: [
+        {
+          id: extensionNodeId("gallery"),
+          text: "Gallery",
+          props:
+            library === null
+              ? {}
+              : { [GALLERY_IDS.saveIntoField]: [{ t: "ref" as const, v: library }] },
+          children: [],
+          createdAt: "",
+          updatedAt: "",
+        },
+      ],
+    }),
+  writes: {
+    readyPlace: (id: string) => {
+      calls.push({ id: PLACED, input: { id } });
+      return Promise.resolve(id !== "stuck");
+    },
+  },
+  invoke: async (id: string, input: unknown) => {
     calls.push({ id, input: input as Record<string, unknown> });
     // A write answers after a turn of the loop, as the page's does.
     await Promise.resolve();
-    return { status: "succeeded", id, output: {} };
+    return { status: "succeeded" as const, id, output: {} };
   },
 };
 const hostPlugin = definePlugin({
   name: "host",
-  apply: (ctx) => ctx.provide(BrowserHostService, host as BrowserHost),
+  apply: (ctx) => ctx.provide(BrowserHostService, host as unknown as BrowserHost),
 });
 
 const adds = () => calls.filter((call) => call.id === "node.add");
@@ -47,6 +79,7 @@ const DRAFT: LookDraft = {
 describe("saving a look", () => {
   beforeEach(() => {
     calls = [];
+    library = null;
     setToastSink(() => {});
     syncUiPlugins([hostPlugin]);
   });
@@ -54,7 +87,7 @@ describe("saving a look", () => {
 
   test("adds the look, then its pins under it, each with the id the page minted", async () => {
     updateDraft(() => DRAFT);
-    const look = await saveLook(null, () => undefined);
+    const look = await saveLook(() => undefined);
     const [made, ...pins] = adds();
     expect(made !== undefined && isLook(made)).toBe(true);
     expect(look).toBe(made?.input["id"]);
@@ -71,7 +104,7 @@ describe("saving a look", () => {
       id: "gone",
       pins: DRAFT.pins.map((pin, i) => ({ ...pin, id: `old-${i}` })),
     }));
-    const look = await saveLook(null, () => undefined);
+    const look = await saveLook(() => undefined);
     expect(adds()).toHaveLength(3);
     expect(look).not.toBe("gone");
     expect(currentDraft().pins.every((pin) => pin.id !== null && !pin.id.startsWith("old"))).toBe(
@@ -79,11 +112,29 @@ describe("saving a look", () => {
     );
   });
 
+  test("a new look goes where the gallery files, once that place takes it", async () => {
+    for (const [into, parent] of [
+      ["library", "library"],
+      // It could not come out of Trash, which the page has said: the look is kept all the same.
+      ["stuck", null],
+    ] as const) {
+      calls = [];
+      library = into;
+      updateDraft(() => DRAFT);
+      await saveLook(() => undefined);
+      expect(calls.slice(0, 2)).toMatchObject([
+        { id: PLACED, input: { id: into } },
+        { id: "node.add", input: { parent } },
+      ]);
+      expect(calls.filter(({ id }) => id === PLACED)).toHaveLength(1);
+    }
+  });
+
   test("two saves asked at once add the look once", async () => {
     updateDraft(() => DRAFT);
     const [first, second] = await Promise.all([
-      saveLook(null, () => undefined),
-      saveLook(null, () => undefined),
+      saveLook(() => undefined),
+      saveLook(() => undefined),
     ]);
     expect(first).toBe(second);
     expect(adds().filter(isLook)).toHaveLength(1);

@@ -1,0 +1,8 @@
+{
+  "reason": "A query whose rows a person sees is asked without what is in Trash (`shownQuery`, @kb/query; DESIGN.md → Removal → Out of sight): which nodes its answer is of, read from its EDN (`answer-nodes.ts`, @kb/datalog), and the clause that leaves them out (`shown-query.ts`). `kb run`, `kb backlinks`, the command's lists and every view's text ask so, so both modules are in the command's eager graph: 2,501,673 bytes from 2,497,266. The page says with a query that its rows are shown and its worker adds the clause: the worker is 209,724 bytes from 206,773, and the page itself 1,932,476 from 1,932,403.",
+  "raise": {
+    "surface": { "@kb/query": 1 },
+    "cli-closure": { "bytes": 4407, "modules": 2 },
+    "page-eager": { "bytes": 73, "worker": 2951 }
+  }
+}

@@ -77,7 +77,7 @@ describe("how much a value is used", () => {
     text: "x",
     props: { "f.open": [{ t: "ref", v: "y" }], "f.opts": [{ t: "ref", v: "o.1" }] },
   });
-  const held = [...nodes.values(), own];
+  const held = new Map([...nodes, [own.id, own]]);
 
   it("counts the person's nodes that hold each value of a field, never kb's own", () => {
     expect(refUses(held, "f.open")).toEqual(
@@ -92,6 +92,13 @@ describe("how much a value is used", () => {
     const uses = fieldUses(held);
     expect(uses.get("f.open")).toBe(2);
     expect(uses.has("f.opts")).toBe(false);
+  });
+
+  it("counts none of a node in Trash", () => {
+    const trash = stubOutlineNode({ id: SYSTEM_IDS.trash, text: "Trash", children: ["n.b"] });
+    const thrown = new Map([...held, [trash.id, trash]]);
+    expect(refUses(thrown, "f.open")).toEqual(new Map([["x", 1]]));
+    expect(fieldUses(thrown).get("f.open")).toBe(1);
   });
 });
 
@@ -127,6 +134,17 @@ describe("the nodes a node picker offers", () => {
       ["n.salt-3", undefined],
     ]);
     expect(offered("pepper")).toEqual([["n.pepper", undefined]]);
+  });
+
+  it("offers none in Trash, whatever a field allows", () => {
+    const trash = stubOutlineNode({ id: SYSTEM_IDS.trash, text: "Trash", children: ["n.shelf"] });
+    const shelf = { ...nodeUnder("n.shelf", "Shelf", trash.id), children: ["n.salt-1"] };
+    const thrown = new Map([...salts, [shelf.id, shelf], [trash.id, trash]]);
+    const all = new Set(thrown.keys());
+    const ids = nodeCandidates(thrown, { allowed: all }).map(({ id }) => id);
+    expect(ids).toContain("n.salt-2");
+    expect(ids).not.toContain("n.shelf");
+    expect(ids).not.toContain("n.salt-1");
   });
 
   it("offers one with no name by its id alone, never in the list with nothing typed", () => {

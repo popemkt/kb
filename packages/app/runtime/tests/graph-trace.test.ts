@@ -62,7 +62,7 @@ describe("graph.trace", () => {
     const bare = await must(ctx, { id: "graph.trace", input });
     expect(await must(ctx, { id: "ext.graph.trace", input })).toEqual(bare);
     // The page walks the nodes it drew, the visible ones, and names hops from all.
-    const drawn = new Set(visibleNodes(ctx.nodes).map((node) => node.id));
+    const drawn = new Set(visibleNodes(ctx.nodes, ctx.index).map((node) => node.id));
     expect(bare).toEqual(
       JSON.parse(JSON.stringify(traceOf(ctx.nodes, { ...input, within: drawn }))),
     );
@@ -103,7 +103,7 @@ describe("graph.suggest", () => {
         JSON.stringify({
           suggestions: suggestOf(ctx.nodes, {
             id: "a",
-            within: new Set(visibleNodes(ctx.nodes).map((node) => node.id)),
+            within: new Set(visibleNodes(ctx.nodes, ctx.index).map((node) => node.id)),
           }),
         }),
       ),

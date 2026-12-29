@@ -11,11 +11,19 @@
  */
 import { describe, expect, test } from "bun:test";
 import { canonicalJsonl } from "../src/canonical.ts";
-import { mergeNodeSets } from "../src/merge.ts";
+import { mergeNodeSets as mergeOnDay } from "../src/merge.ts";
 import type { KbNode } from "../src/model.ts";
 import { rankForInsert, ranksFor } from "../src/order.ts";
 import { StoreState } from "../src/store-state.ts";
 import { txIntegrityError } from "../src/tx.ts";
+
+/** The day every merge here is made on; what it means is told by `merge.trash.test.ts`. */
+const TODAY = { year: 2026, month: 12, day: 27 };
+const mergeNodeSets = (
+  base: readonly KbNode[],
+  ours: readonly KbNode[],
+  theirs: readonly KbNode[],
+) => mergeOnDay(base, ours, theirs, TODAY);
 
 function node(id: string, text: string, updatedAt = "2026-01-01T00:00:00.000Z"): KbNode {
   return {

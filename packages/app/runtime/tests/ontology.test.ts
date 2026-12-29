@@ -15,7 +15,6 @@ import {
   DEFAULT_MAX_DEPTH,
   fieldTypeOf,
   isOntologyNode,
-  listOntologyNodes,
   ontologyClosureMode,
   present,
   resolveOntology,
@@ -407,6 +406,35 @@ describe("resolveOntology — closure", () => {
 
 // ── 6. provenance ──────────────────────────────────────────────────────────
 
+describe("resolveOntology — Trash", () => {
+  const { trash } = SYSTEM_IDS;
+  const nodes = [
+    node(trash, "Trash", {}, ["gone"]),
+    tagged("gone", "Gone", "t.task"),
+    tagged("live", "Live", "t.task"),
+    tagged("t.task", "task", SYSTEM_IDS.tag),
+  ];
+
+  test("what is there is no member, whichever way it would come in", () => {
+    for (const way of [
+      { include: ["t.task"] },
+      { member: ["gone", "live"] },
+      { query: "[:find ?id :where [?n :node/id ?id]]" },
+    ]) {
+      const { members, reasons } = resolveOntology([...nodes, ontology("o", "O", way)], "o", {
+        runQuery: () => [["gone"], ["live"]],
+      });
+      expect({ way, members: [...members] }).toEqual({ way, members: ["live"] });
+      expect([...reasons.keys()]).toEqual(["live"]);
+    }
+  });
+
+  test("is not pulled in by the place it is in, when that is a member", () => {
+    const onto = ontology("o", "O", { member: [trash], closure: "descendants" });
+    expect([...resolveOntology([...nodes, onto], "o").members]).toEqual([trash]);
+  });
+});
+
 describe("resolveOntology — provenance", () => {
   test("every member carries at least one reason", () => {
     const nodes = [
@@ -485,7 +513,7 @@ describe("resolveOntology — determinism and caps", () => {
 // ── 8. helpers ─────────────────────────────────────────────────────────────
 
 describe("ontology helpers", () => {
-  test("isOntologyNode / listOntologyNodes sort by label then id", () => {
+  test("isOntologyNode says which nodes are tagged #ontology", () => {
     const nodes: NodeLike[] = [...baseGraph(), ontology("o.z", "Alpha"), ontology("o.a", "Beta")];
     expect(
       isOntologyNode(
@@ -503,7 +531,6 @@ describe("ontology helpers", () => {
         ),
       ),
     ).toBe(false);
-    expect(listOntologyNodes(nodes).map((n) => n.id)).toEqual(["o.z", "o.a"]);
   });
 
   test("closesCycle over extends catches self, direct, and transitive cycles", () => {

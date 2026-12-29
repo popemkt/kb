@@ -3,6 +3,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The app installs its own newer versions, on Android 12+ without asking each time (update/ApkInstaller). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <application
         android:name=".KbCapture"
@@ -67,6 +70,11 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/capture_widget" />
         </receiver>
+
+        <!-- What Android answers an install of the app's own update with. -->
+        <receiver
+            android:name=".update.InstallAnswers"
+            android:exported="false" />
 
         <service
             android:name=".device.CaptureTile"

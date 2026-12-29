@@ -1,4 +1,12 @@
-import { tagIdsNamed, typeRefsOf, type KbNode, type NodeId, type PropValue } from "@kb/model";
+import {
+  tagIdsNamed,
+  trashedIn,
+  typeRefsOf,
+  type KbNode,
+  type NodeId,
+  type PropValue,
+  type StoredGraph,
+} from "@kb/model";
 import { z } from "zod";
 
 const checkMissing = z.object({
@@ -95,6 +103,8 @@ export const syncOutput = z.object({
 
 export interface CheckModel {
   readonly nodesById: ReadonlyMap<NodeId, KbNode>;
+  /** The nodes that are not in Trash. */
+  readonly live: readonly KbNode[];
   readonly rules: readonly KbNode[];
   readonly checks: readonly KbNode[];
   readonly fieldIds: ReadonlyMap<string, NodeId>;
@@ -109,7 +119,6 @@ export interface CheckModel {
    * one `*` in its last segment.
    */
   readonly surfaceFiles: ReadonlyMap<string, readonly string[]>;
-  readonly checkTagIds: ReadonlySet<NodeId>;
   /** The `#gap` tag's ids; empty in a store that defines none. */
   readonly gapTagIds: ReadonlySet<NodeId>;
 }
@@ -142,16 +151,20 @@ function fieldOptions(
   });
 }
 
-export function buildCheckModel(nodes: readonly KbNode[]): CheckModel {
+/** What the checks read of `graph`. What is in Trash is no rule and no check, but a tag there still types. */
+export function buildCheckModel(graph: Pick<StoredGraph, "values" | "get">): CheckModel {
+  const nodes = [...graph.values()];
   const nodesById = new Map(nodes.map((node) => [node.id, node]));
+  const trashed = trashedIn(graph);
+  const live = nodes.filter(({ id }) => !trashed.has(id));
   const fieldIds = new Map<string, NodeId>();
-  for (const node of nodes) {
+  // Those not in Trash first: one there has its name when no other field does.
+  for (const node of [...live, ...nodes]) {
     if (typeRefsOf(node).includes("sys.field") && !fieldIds.has(node.text)) {
       fieldIds.set(node.text, node.id);
     }
   }
 
-  const checkTagIds = tagIdsNamed(nodes, "check");
   const enforcementIds = new Map<string, NodeId>();
   const surfaceFiles = new Map<string, string[]>();
   const filesField = fieldIds.get("files");
@@ -165,12 +178,12 @@ export function buildCheckModel(nodes: readonly KbNode[]): CheckModel {
 
   return {
     nodesById,
-    rules: tagged(nodes, tagIdsNamed(nodes, "rule")).toSorted((a, b) => a.id.localeCompare(b.id)),
-    checks: tagged(nodes, checkTagIds).toSorted((a, b) => a.id.localeCompare(b.id)),
+    live,
+    rules: tagged(live, tagIdsNamed(nodes, "rule")).toSorted((a, b) => a.id.localeCompare(b.id)),
+    checks: tagged(live, tagIdsNamed(nodes, "check")).toSorted((a, b) => a.id.localeCompare(b.id)),
     fieldIds,
     enforcementIds,
     surfaceFiles,
-    checkTagIds,
     gapTagIds: tagIdsNamed(nodes, "gap"),
   };
 }
@@ -193,11 +206,6 @@ export function propText(model: CheckModel, node: KbNode, field: string): string
   const value = propValues(model, node, field)[0];
   if (value === undefined) return undefined;
   return value.t === "ref" ? model.nodesById.get(value.v)?.text : String(value.v);
-}
-
-export function isCheck(model: CheckModel, id: NodeId): boolean {
-  const node = model.nodesById.get(id);
-  return node !== undefined && typeRefsOf(node).some((tag) => model.checkTagIds.has(tag));
 }
 
 export function derivedEnforcement(

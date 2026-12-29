@@ -1,6 +1,7 @@
 import type { RefState } from "@kb/model";
 import type { MouseEvent, ReactNode } from "react";
 import { cn } from "../lib/cn";
+import { DROP_LIT, dropPlaceProps } from "../lib/drop-place";
 import { hasText } from "../lib/text";
 import { RefName } from "./ref-name";
 
@@ -23,6 +24,7 @@ export function SidebarRow({
   indented,
   onClick,
   muted,
+  dropNode,
 }: {
   label: string;
   /** Whether the node the row names is there (`RefName`); a row that names none is live. */
@@ -32,6 +34,8 @@ export function SidebarRow({
   indented?: boolean;
   onClick: (event: MouseEvent<HTMLButtonElement>) => void;
   muted?: boolean;
+  /** The node rows dragged onto it go under; none, and it takes no drop. */
+  dropNode?: string;
 }) {
   return (
     <button
@@ -39,9 +43,11 @@ export function SidebarRow({
       onClick={onClick}
       title={state === "live" ? label : undefined}
       aria-current={active === true ? true : undefined}
+      {...dropPlaceProps(dropNode)}
       className={cn(
         "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-meta transition-colors duration-100",
         indented === true && "pl-7",
+        dropNode !== undefined && DROP_LIT,
         active === true
           ? // GAP [[01M5SNSR9AC5V1NA31QY8DNEX6]] a theme cannot invert the selected row
             "bg-foreground/[0.08] text-foreground"

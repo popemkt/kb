@@ -23,7 +23,8 @@ import kotlinx.serialization.KSerializer
  * WebView. A store's UI runs in a [StoreWebView], which no bridge reaches,
  * so it cannot call this plugin.
  *
- * The page hears `state` whenever the queue or the pairings change.
+ * The page hears `state` whenever the queue, the pairings or the waiting
+ * update change.
  */
 @CapacitorPlugin(name = "KbShell")
 class ShellPlugin : Plugin() {
@@ -32,7 +33,7 @@ class ShellPlugin : Plugin() {
 
     override fun load() {
         scope.launch {
-            combine(app.queue.items, app.pairings.all) { _, _ -> }.collect {
+            combine(app.queue.items, app.pairings.all, app.updates.waiting) { _, _, _ -> }.collect {
                 notifyListeners("state", encode(ShellState.serializer(), io { app.shell.state() }))
             }
         }
@@ -73,6 +74,12 @@ class ShellPlugin : Plugin() {
 
     @PluginMethod
     fun discard(call: PluginCall) = act(call) { app.shell.discard(call.getString("id").orEmpty()) }
+
+    @PluginMethod
+    fun checkUpdate(call: PluginCall) = act(call) { app.shell.checkUpdate() }
+
+    @PluginMethod
+    fun update(call: PluginCall) = act(call) { app.shell.update() }
 
     /** Opens a paired store's UI by key, at a path of the UI's own (`kb://open/<path>` semantics). */
     @PluginMethod

@@ -63,10 +63,13 @@ export function gatedPointer(source: PointerSource): GatedPointer {
     pointer: {
       now: () => (open ? source.now() : null),
       ...(subscribe && {
-        onPress: (hear) =>
-          subscribe((at) => {
-            if (open) hear(at);
-          }),
+        onPress: (hear, repeatAt) =>
+          subscribe(
+            (at) => {
+              if (open) hear(at);
+            },
+            repeatAt && ((at) => open && repeatAt(at)),
+          ),
       }),
     },
     open: (next) => {

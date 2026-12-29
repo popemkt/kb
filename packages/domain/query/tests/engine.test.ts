@@ -69,9 +69,10 @@ describe("answered", () => {
             ids.map((id) => node(id, kids.get(id) ?? [])),
             { derived: derivedWith({}) },
           );
+          const engine = engineOf(index);
           const read = descend("n0", depth);
           const direct = read((edn) => index.runDatalog(edn));
-          const viaEngine = Effect.runSync(answered(read, engineOf(index)));
+          const viaEngine = Effect.runSync(answered(read, (edn) => engine.runDatalog({ edn })));
           expect(viaEngine).toEqual(direct);
         },
       ),
@@ -80,13 +81,14 @@ describe("answered", () => {
 
   test("a reader that never asks is read once", () => {
     let reads = 0;
+    const engine = engineOf(new GraphIndex([], { derived: derivedWith({}) }));
     const value = Effect.runSync(
       answered(
         () => {
           reads += 1;
           return 7;
         },
-        engineOf(new GraphIndex([], { derived: derivedWith({}) })),
+        (edn) => engine.runDatalog({ edn }),
       ),
     );
     expect([value, reads]).toEqual([7, 1]);

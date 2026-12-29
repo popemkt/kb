@@ -159,7 +159,20 @@ export function refNameIn(schema: SchemaIndex, id: string): string {
 
 /** The state of what a place in `schema` points at, which it draws the name in ({@link refNameIn}). */
 export function refStateIn(schema: SchemaIndex, id: string): RefState {
-  return refStateOf(id, (other) => schema.get(other));
+  return refStateOf(id, (other) => schema.get(other), {
+    has: (other) => schema.trashRootOf(other) !== undefined,
+  });
+}
+
+/**
+ * The state a row's own text wears: `trashed` for a contextual reference to
+ * a node in Trash, whose words the row shows. One to a node that is gone has
+ * only a token to show, which wears its state itself ({@link rowText}).
+ */
+export function rowState(node: OutlineNode, schema: SchemaIndex): RefState {
+  const shownId = shownNodeId(node);
+  const trashed = shownId !== node.id && schema.trashRootOf(shownId) !== undefined;
+  return trashed ? "trashed" : "live";
 }
 
 /**

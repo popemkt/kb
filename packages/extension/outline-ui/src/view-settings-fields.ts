@@ -3,13 +3,17 @@
  * filtered, grouped and shown by, the values those hold, its current
  * columns, and the page sizes. Each answer is a function of the graph.
  */
-import { declaresOptionSet, pinnedFirst, typeRefsOf, SYSTEM_IDS } from "@kb/model";
+import { declaresOptionSet, pinnedFirst, SYSTEM_IDS } from "@kb/model";
 import {
   browserHost,
+  frameConfigOf,
   isFieldHidden,
+  isReadOffGraph,
   isSysPrefixed,
+  providedFrameViews,
   refNameIn,
   resolveTableColumns,
+  rowsOfKind,
   type NodeMap,
   type OutlineNode,
   type PickerCandidate,
@@ -59,12 +63,19 @@ export function frameColumns(
   return resolveTableColumns(config, frameRowNodes(frame, nodes, rowIds), schema);
 }
 
+/** The fields a frame is shown with while its view node names none: what a frame with no view node of its own shows. */
+export function defaultDisplay(frameId: string, schema: SchemaIndex): readonly string[] {
+  const views = providedFrameViews().map(({ key }) => key);
+  return frameConfigOf({ id: frameId, props: {} }, schema, views).display;
+}
+
 /**
- * The fields a frame's rows may be filtered, grouped or shown by, one list
- * for every setting, in the order a person reaches for them: pinned ones first (`pinnedFirst`), then those the
- * rows' tags template, then every other field a person made. A field its node hides is offered by neither,
+ * The fields a frame's rows may be shown by, one list
+ * for every setting, in the order a person reaches for them: pinned ones first (`pinnedFirst`), then those its
+ * default view names ({@link defaultDisplay}), then those the
+ * rows' tags template, then every other field a person made. A field its node hides is offered by none,
  * as it has no row on the page (`isFieldHidden`); a system field is offered
- * only where a row's tag templates it, as the query builder offers fields.
+ * only where the default view names it or a row's tag templates it, as the query builder offers fields.
  */
 export function frameFieldCandidates(
   frameId: string,
@@ -74,24 +85,35 @@ export function frameFieldCandidates(
 ): PickerCandidate[] {
   const frame = nodes.get(frameId);
   if (!frame) return [];
-  const templated = resolveTableColumns(
-    { display: [] },
-    frameRowNodes(frame, nodes, rowIds),
-    schema,
-  ).map((c) => ({ id: c.fieldId, label: c.label }));
-  const seen = new Set(templated.map((c) => c.id));
+  const rows = frameRowNodes(frame, nodes, rowIds);
+  const seen = new Set<string>();
+  const nearest = [defaultDisplay(frameId, schema), []]
+    .flatMap((display) => resolveTableColumns({ display: [...display] }, rows, schema))
+    .flatMap(({ fieldId: id, label }) => {
+      if (seen.has(id)) return [];
+      seen.add(id);
+      return [{ id, label }];
+    });
   const others: PickerCandidate[] = [];
-  for (const node of schema.values()) {
-    if (seen.has(node.id) || isSysPrefixed(node.id)) continue;
-    if (!typeRefsOf(node).includes(SYSTEM_IDS.field)) continue;
-    if (isFieldHidden(node.id, schema)) continue;
-    others.push({ id: node.id, label: refNameIn(schema, node.id) });
+  for (const { id } of rowsOfKind(schema, SYSTEM_IDS.field)) {
+    if (seen.has(id) || isSysPrefixed(id) || isFieldHidden(id, schema)) continue;
+    others.push({ id, label: refNameIn(schema, id) });
   }
   return pinnedFirst(
-    [...templated, ...others.toSorted((a, b) => a.label.localeCompare(b.label))],
+    [...nearest, ...others.toSorted((a, b) => a.label.localeCompare(b.label))],
     (candidate) => candidate.id,
     (id) => schema.get(id),
   );
+}
+
+/**
+ * Of those, the fields the rows may be sorted, grouped, dated or filtered by:
+ * the ones a row can hold a value of, so none that is read off the graph.
+ */
+export function heldFieldCandidates(
+  ...frame: Parameters<typeof frameFieldCandidates>
+): PickerCandidate[] {
+  return frameFieldCandidates(...frame).filter(({ id }) => !isReadOffGraph(id));
 }
 
 /**

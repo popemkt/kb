@@ -61,6 +61,7 @@ function contracts(): PointContracts {
     targets: z.array(z.string()).optional(),
     context: z.record(z.string(), z.string()).optional(),
     mints: z.string().optional(),
+    places: z.string().optional(),
     inputSchema: actionSchema,
     outputSchema: actionSchema,
     effect: fn.optional(),

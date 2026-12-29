@@ -343,6 +343,30 @@ describe("a tag and fields that are deleted", () => {
   });
 });
 
+test("a copy of a node in Trash does not say where the node was", () => {
+  const row: NodeLike = {
+    id: "row",
+    text: "Row",
+    children: [],
+    props: {
+      [SYSTEM_IDS.trashAtField]: [{ t: "str", v: "2026-12-27" }],
+      [SYSTEM_IDS.trashFromField]: [{ t: "ref", v: "home" }],
+      [SYSTEM_IDS.trashRankField]: [{ t: "str", v: "a0" }],
+      "f.own": [{ t: "str", v: "kept" }],
+    },
+  };
+  for (const { id, read } of OUTLINE_FORMATS) {
+    if (read === undefined) continue;
+    const { text } = exportOutline(
+      ["row"],
+      { nodeOf: (at) => (at === "row" ? row : undefined), parentOf: () => null },
+      { ...EXPORT_DEFAULTS, format: id },
+    );
+    const fields = id === "plain" ? [] : [["f.own", ["kept"]] satisfies [string, string[]]];
+    expect([id, readBack(id, text)]).toEqual([id, bare(tree([{ text: "Row", fields }]))]);
+  }
+});
+
 test("every format with a reader reads back the tree it wrote, references as ids", () => {
   const sample = tree([
     {

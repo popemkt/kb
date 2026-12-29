@@ -149,6 +149,8 @@ export interface SidebarSection {
   /** Lower first. */
   readonly order: number;
   readonly Component: ComponentType<{ readonly route: MatchedRoute | null }>;
+  /** The node whose page it is the way to, where it is that alone: always there, so Recent need not list it. */
+  readonly node?: string;
 }
 
 export declare const SidebarSectionPoint: PointKey<SidebarSection>;
@@ -402,9 +404,10 @@ export interface ValueSurfaceProps {
   /**
    * The field as a whole: `holder` is the node that holds its values, which
    * a surface reads the rest of that node from, or null for a value no node
-   * holds (a query's slot).
+   * holds (a query's slot); `readOnly` says it may not be written where it
+   * is drawn, so a surface with controls of its own draws them inert.
    */
-  readonly field: { readonly holder: string | null };
+  readonly field: { readonly holder: string | null; readonly readOnly: boolean };
   /** What an empty value says while it waits. */
   readonly placeholder?: string;
   readonly onEnd: (parsed?: ParsedValue, text?: string) => void;

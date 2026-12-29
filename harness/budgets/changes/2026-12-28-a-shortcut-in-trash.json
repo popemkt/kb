@@ -1,0 +1,8 @@
+{
+  "reason": "Reading the stored shortcuts leaves out what is in Trash. The page reads them on its first load, since they are its keys.",
+  "raise": {
+    "page-eager": {
+      "bytes": 25
+    }
+  }
+}

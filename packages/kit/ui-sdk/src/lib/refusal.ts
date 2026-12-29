@@ -53,14 +53,14 @@ export function personRefusal(refusal: WriteRefusal, names: RefusalNames): strin
       return keptByReason(refusal.by);
     case "virtual":
       return `${node} is read ${FROM_SOURCE}.`;
+    case "trash":
+      return `${node} can't be deleted.`;
     case "mint":
       return `${refusal.id} is an id kb keeps for what it ships, so a new node can't take it.`;
-    case "rank":
+    case "place":
       return `${node} stays where ${owner} put it. You can move your own nodes around it.`;
     case "stamp":
       return `${node} keeps the date ${owner} made it.`;
-    case "children":
-      return `${node} keeps what ${owner} put in it, in that order. You can add your own here, and move or remove those.`;
     case "list":
       return `${node} keeps the ${names.label(refusal.field)} ${owner} gave it, in that order. You can add your own, or make your own tag that extends it.`;
     case "setting":

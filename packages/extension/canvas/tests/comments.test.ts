@@ -1,11 +1,14 @@
 /**
  * How a comment is written (`commentWrite`): a thread under its canvas,
  * pinned on a card's node, an item or a point, and a reply under the
- * comment it answers, in its thread.
+ * comment it answers, in its thread. And which threads a canvas has
+ * (`CanvasWorld.threadsOn`).
  */
 import { describe, expect, test } from "bun:test";
+import { SYSTEM_IDS } from "@kb/model";
 import {
   CANVAS_IDS,
+  canvasWorld,
   CanvasRelationError,
   commentWrite,
   type CanvasDoc,
@@ -69,4 +72,38 @@ describe("commentWrite", () => {
       "no comment k.else on this canvas",
     );
   });
+});
+
+test("the threads on a canvas leave out what is in Trash, or under a node there", () => {
+  const comment = (id: string, children: string[] = []) => ({
+    id,
+    text: id,
+    children,
+    props: {
+      [SYSTEM_IDS.typeField]: [{ t: "ref" as const, v: CANVAS_IDS.commentTag }],
+      ...(children.length > 0 || id === "k.gone" ? { [CANVAS_IDS.commentCanvasField]: [on] } : {}),
+    },
+  });
+  const nodes = [
+    comment("k.one", ["k.reply"]),
+    comment("k.reply"),
+    comment("k.gone"),
+    comment("k.under", ["k.its-reply"]),
+    comment("k.its-reply"),
+    { id: "n.old", text: "old", props: {}, children: ["k.under"] },
+    { id: SYSTEM_IDS.trash, text: "Trash", props: {}, children: ["k.gone", "n.old"] },
+  ];
+  const shown = canvasWorld(nodes).threadsOn("n.canvas");
+  expect(shown.map(({ id, replies }) => [id, replies.length])).toEqual([["k.one", 1]]);
+
+  // The canvas put there with a comment under it, and one that was put there before it.
+  const canvas = { id: "n.canvas", text: "Map", props: {}, children: ["k.one"] };
+  const trash = {
+    id: SYSTEM_IDS.trash,
+    text: "Trash",
+    props: {},
+    children: ["k.gone", "n.canvas"],
+  };
+  const whole = canvasWorld([...nodes.slice(0, 3), canvas, trash]).threadsOn("n.canvas");
+  expect(whole.map(({ id }) => id)).toEqual(["k.one"]);
 });

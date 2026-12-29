@@ -15,9 +15,10 @@ import {
   ViewPoint,
 } from "@kb/ui-sdk";
 import { PageBackdropHost, ThemeArt } from "@kb/appearance-kit";
-import { subjectOf } from "@/lib/pane-subject";
+import { paneSubjectAt, subjectOf } from "@/lib/pane-subject";
 import { pageEditor } from "@/stores/page-editor";
 import { scrollRegions } from "@/stores/pane-scroll";
+import { PaneTrash } from "./pane-trash";
 
 const NOT_FOUND = <NotFound what="Page" back={{ label: "Home", path: "/" }} />;
 
@@ -121,7 +122,7 @@ function RouteBody({ route, subject }: { route: ResolvedRoute; subject: string |
 
 /**
  * What a pane shows at `path`: the page the route table resolves it to, with
- * the route's chrome above it and, unless the page owns its own viewport, a
+ * the route's chrome above it, the bar that says its node is in Trash, and, unless the page owns its own viewport, a
  * scroll region around it, and the theme's pane plane over it. A path no
  * route owns is not found.
  *
@@ -140,7 +141,9 @@ export function PaneFrame({ path, subject }: { readonly path: string; readonly s
     shown.current = path;
     scrollRegions(pane.current)[0]?.scrollTo({ top: 0, left: 0 });
   }, [path]);
-  const route = matchRoute(useContributions(RoutePoint), path);
+  const routes = useContributions(RoutePoint);
+  const route = matchRoute(routes, path);
+  const node = paneSubjectAt(routes, path, "") ?? "";
   const body = route === null ? NOT_FOUND : <RouteBody route={route} subject={subject} />;
   return (
     <div
@@ -153,6 +156,7 @@ export function PaneFrame({ path, subject }: { readonly path: string; readonly s
         : contributionMark([RoutePoint, route.view.id], [ViewPoint, route.view.id]))}
     >
       {route?.chrome}
+      {node !== "" && <PaneTrash id={node} />}
       {/* Above the router: the backdrop outlives the page under it, drawn in whichever head declares it. */}
       <PageBackdropHost>
         <PageFrame frame={route?.frame ?? "scroll"}>{body}</PageFrame>

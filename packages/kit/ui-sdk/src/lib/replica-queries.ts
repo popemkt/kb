@@ -20,7 +20,7 @@
  * one is asked again then, so a page left open past midnight moves on to
  * the new day without a write.
  */
-import type { EdnRunner, QueryAnswer, QueryRequest, QueryTransport, Timers } from "@kb/query";
+import type { AskedQuery, EdnRunner, QueryAnswer, QueryTransport, Timers } from "@kb/query";
 import { RetryableError } from "./kept-load";
 import { wordsOf } from "./toast";
 
@@ -38,9 +38,6 @@ export interface AnswerClock extends Timers {
   /** Now, in epoch milliseconds, as `holdsUntilMs` is. */
   readonly now: () => number;
 }
-
-/** A query the page asks, without the budget every run of it gets. */
-type PageQuery = Omit<QueryRequest, "budgetMs">;
 
 /**
  * A query's answer as a reader finds it: the last one (null before any) and
@@ -118,7 +115,7 @@ export interface QueryAnswers {
   read(edn: string): QueryRead;
   watch(edn: string): () => void;
   moved(): void;
-  once(request: PageQuery): Promise<QueryAnswer>;
+  once(query: AskedQuery): Promise<QueryAnswer>;
   ask(edn: string): Promise<QueryAnswer>;
   runner(reads?: Map<string, QueryRead>): EdnRunner;
   /**
@@ -224,11 +221,12 @@ export class ReplicaQueries implements QueryAnswers {
   }
 
   /**
-   * `request` answered once, as of now, outside the cache: a query with
-   * inputs, which no reader shares (an action's `graph.query`).
+   * `query` answered once, as of now, outside the cache: one with inputs,
+   * which no reader shares (an action's `graph.query`). Whether it is shown
+   * is the asker's to say.
    */
-  once(request: PageQuery): Promise<QueryAnswer> {
-    return this.#transport.run({ ...request, budgetMs: this.#budgetMs });
+  once(query: AskedQuery): Promise<QueryAnswer> {
+    return this.#transport.run({ ...query, budgetMs: this.#budgetMs });
   }
 
   /** The answer to `edn` as of the current generation, when it arrives. */
@@ -369,7 +367,7 @@ export class ReplicaQueries implements QueryAnswers {
     if (entry.asking === generation) return;
     if (this.#holds(entry.answer, generation)) return;
     entry.asking = generation;
-    void this.#transport.run({ edn, budgetMs: this.#budgetMs }).then(
+    void this.#transport.run({ edn, shown: true, budgetMs: this.#budgetMs }).then(
       (answer) => this.#land(edn, entry, answer),
       (error: unknown) =>
         this.#land(edn, entry, {

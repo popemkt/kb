@@ -1,0 +1,4 @@
+{
+  "reason": "A row whose frame takes no new rows keeps its place in it, and every gesture that gives a row another asks the kit: may it be arranged where it stands, moved out a level, or dropped under a node (arrangesRow, outdentsRow, mayDropUnder, beside takesNewRows). They are asked by the outline's keys and drags and by the page's commands.",
+  "raise": { "surface": { "@kb/ui-sdk": 3 } }
+}

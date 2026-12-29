@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { bundledSeed } from "@kb/bundled";
 import { SHORTCUT_IDS } from "@kb/keybindings";
-import { SYSTEM_IDS } from "@kb/model";
+import { SYSTEM_IDS, viewOptionId } from "@kb/model";
 import type { WireNode } from "@kb/contracts";
-import type { OutlineNode } from "@kb/ui-sdk";
+import { type OutlineNode, schemaOf } from "@kb/ui-sdk";
 import { NODE_NAMES } from "@/fixtures/node-names";
 import {
   browsePalette,
@@ -44,6 +44,7 @@ const edited = (one: WireNode, minutes: number): WireNode => ({
 const entriesOf = (index: PaletteIndex) => [
   ...index.nodeCommands,
   ...index.commands,
+  ...index.removals,
   ...index.nodes(),
   ...index.system(),
 ];
@@ -91,6 +92,49 @@ describe("palette index", () => {
     expect(index.commands.map(({ id }) => id)).toEqual([SYSTEM_IDS.cmdAddNode]);
     expect(index.nodes().map(({ id }) => id)).toEqual(["tag.todo", "n.1"]);
     expect(index.system().map(({ id }) => id)).toEqual([SYSTEM_IDS.field, SYSTEM_IDS.command]);
+  });
+
+  it("offers nothing in Trash, among its nodes, its commands or the last stood at", () => {
+    const index = withRecent(
+      buildPaletteIndex([
+        { ...node(SYSTEM_IDS.trash, "Trash"), children: ["n.gone", "cmd.gone"] },
+        { ...node("n.gone", "Shelf plan"), children: ["n.under"] },
+        node("n.under", "Shelf under it"),
+        node("cmd.gone", "Shelf command", COMMAND),
+        node("n.live", "Shelf"),
+      ]),
+      ["n.gone", "n.live"],
+    );
+    expect(idsOf(index, "shelf")).toEqual(["n.live"]);
+    const lead = browsePalette(index, ["n.gone", "n.live"], []);
+    expect(lead.flatMap((row) => (row.kind === "item" ? [row.id] : []))).toEqual(["n.live"]);
+  });
+
+  it("goes to Trash for its name, before it puts the open page there, and names no view of it", () => {
+    const view = (id: string, text: string) =>
+      node(id, text, { [SYSTEM_IDS.viewField]: [{ t: "ref", v: viewOptionId("outline.table") }] });
+    const index = withNodeCommands(
+      buildPaletteIndex([
+        ...bundledSeed(ISO),
+        // A view a person named is one to open; one no node shows is found by its kind.
+        view("n.saved", "Trash by month"),
+        view("n.stray", ""),
+        node("n.page", "Shelf plan"),
+      ]),
+      [
+        { id: "node.open", label: "Open the trash panel", removes: false },
+        { id: "node.delete", label: "Move to Trash", removes: true },
+      ],
+      "Shelf plan",
+    );
+    expect(idsOf(index, "trash")).toEqual([
+      "n.saved",
+      "node.open",
+      SYSTEM_IDS.cmdGoTrash,
+      "node.delete",
+    ]);
+    expect(idsOf(index, "table")).toContain("n.stray");
+    expect(index.node(`view.${SYSTEM_IDS.trash}`)).toBeNull();
   });
 
   it("puts the node each query means first, and has every one of them in its rows", () => {
@@ -194,8 +238,8 @@ describe("palette index", () => {
     const index = withNodeCommands(
       buildPaletteIndex([command, faced, node("n1", "Check up with Rob")]),
       [
-        { id: "sys.cmd.both", label: "Both" },
-        { id: "node.face", label: "Face", faceOf: "sys.cmd.faced" },
+        { id: "sys.cmd.both", label: "Both", removes: false },
+        { id: "node.face", label: "Face", faceOf: "sys.cmd.faced", removes: false },
       ],
       "Fixture root",
     );
@@ -209,7 +253,10 @@ describe("palette index", () => {
   it("knows each command it lists or finds from a node to open", () => {
     const index = withNodeCommands(
       buildPaletteIndex([...bundledSeed(ISO), node("n.1", "Filter coffee")]),
-      [{ id: "node.filter", label: "Filter…", faceOf: SYSTEM_IDS.cmdViewFilter }],
+      [
+        { id: "node.filter", label: "Filter…", faceOf: SYSTEM_IDS.cmdViewFilter, removes: false },
+        { id: "node.delete", label: "Delete node", removes: true },
+      ],
       "Fixture root",
     );
     const browsed = browsePalette(index, ["n.1"], []);
@@ -220,6 +267,8 @@ describe("palette index", () => {
     expect(nodes(browsed)).toEqual(["n.1"]);
     expect(nodes(searchPalette(index, "filter"))).toEqual(["n.1"]);
     expect(idsOf(index, "filter")).toContain("node.filter");
+    expect(idsOf(index, "delete")).toEqual(["node.delete"]);
+    expect(offersCommand(index, "node.delete")).toBe(true);
   });
 
   it("opens on the nodes last stood at, then its commands, and names no other node", () => {
@@ -232,11 +281,15 @@ describe("palette index", () => {
       },
     });
     const recent = Array.from({ length: 10 }, (_, i) => node(`n.${i}`, `Recent ${i}`));
-    const index = buildPaletteIndex([
+    const nodes = [
       ...recent,
       ...Array.from({ length: 30 }, (_, i) => node(`sys.cmd.${i}`, `Command ${i}`, COMMAND)),
       counting(node("n.other", "Check up with Rob")),
-    ]);
+    ];
+    // The page has the rows of a snapshot before a palette opens on it.
+    schemaOf({ wireNodes: nodes });
+    named = 0;
+    const index = buildPaletteIndex(nodes);
     const lead = { id: "menu", label: "Commands for Today…" };
     const ids = browsePalette(index, ["n.gone", ...recent.map(({ id }) => id)], [lead]).map(
       ({ id }) => id,

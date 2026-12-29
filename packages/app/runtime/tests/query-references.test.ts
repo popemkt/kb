@@ -7,7 +7,7 @@
  * answers as the session that wrote it.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
@@ -106,6 +106,24 @@ describe.each([...STORE_BACKENDS])("ids inside queries over a %s store", (backen
     await call("node.delete", { id: "n.asks" });
     expect(await backlinks(ANOTHER)).toEqual([]);
     expect(await (await opened()).backlinks(ANOTHER)).toEqual([]);
+  });
+
+  test("a saved query file is among the references of what it names, and never in the store", async () => {
+    const { call } = await opened();
+    await call("node.add", { id: TOPIC, text: "Topic", parent: null });
+    const files = join(root, ".kb", "queries");
+    await mkdir(files, { recursive: true });
+    await writeFile(join(files, "asks.edn"), under(TOPIC));
+
+    const { ctx, call: after, backlinks } = await opened();
+    expect(await backlinks(TOPIC)).toEqual(["sys.query.asks"]);
+    // What the next write commits is the write alone, with the files as they were.
+    await after("node.update", { id: TOPIC, text: "Topic, renamed" });
+    expect(ctx.nodes.filter(({ id }) => id.startsWith("sys.quer"))).toEqual([]);
+    expect(await (await opened()).backlinks(TOPIC)).toEqual(["sys.query.asks"]);
+
+    await rm(join(files, "asks.edn"));
+    expect(await (await opened()).backlinks(TOPIC)).toEqual([]);
   });
 
   test("a text nested past what is read as a query leaves everyone's references as they are", async () => {
