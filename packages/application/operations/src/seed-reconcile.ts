@@ -21,7 +21,7 @@ import {
   canonicalJson,
   encodeLockDeclaration,
   declaredLocksOf,
-  placedLocksOf,
+  unreadableLockOn,
   domainError,
   joinDeclarations,
   extensionNameOf,
@@ -78,12 +78,7 @@ const seedReconcilePlan = Effect.fnUntraced(function* (
   at: string,
 ): Effect.fn.Return<SeedPlan, DomainError> {
   for (const node of nodes) {
-    const placed = node.props[SYSTEM_IDS.lockField]?.length ?? 0;
-    const declared = node.props[SYSTEM_IDS.extensionLocksField]?.length ?? 0;
-    if (
-      (placed > 0 && placedLocksOf(node).length !== placed) ||
-      (declared > 0 && (declared !== 1 || declaredLocksOf(node) === null))
-    )
+    if (unreadableLockOn(node))
       return yield* domainError(
         "invalid_input",
         `${node.id} has a lock record this version of kb cannot read. Open the store with a compatible version.`,

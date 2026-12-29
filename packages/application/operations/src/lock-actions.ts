@@ -225,6 +225,18 @@ const changeLock = Effect.fnUntraced(function* (action: LockAction, input: LockI
           { rule: "lock_target", id, holder },
         );
       for (const field of fields) {
+        if (field === SYSTEM_IDS.typeField)
+          return yield* domainError(
+            "invalid_input",
+            `${field} cannot be locked as a field; lock the node part to protect tags`,
+            { field },
+          );
+        if (field === SYSTEM_IDS.lockField || field === SYSTEM_IDS.extensionLocksField)
+          return yield* domainError(
+            "invalid_input",
+            `${field} is a lock field and cannot be locked as a value field`,
+            { field },
+          );
         const definition = stored.get(field);
         if (definition === undefined || !typeRefsOf(definition).includes(SYSTEM_IDS.field))
           return yield* domainError("invalid_input", `field not found: ${field}`, { field });

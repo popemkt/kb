@@ -118,4 +118,30 @@ describe("mergeNodeSets merges locks per holder", () => {
     expect(merged.conflicts).toHaveLength(1);
     expect(merged.conflicts[0]?.id).toBe(KITTY);
   });
+
+  test("refuses to merge a node carrying an unreadable lock or duplicate holder entries", () => {
+    const unknownLock = {
+      [SYSTEM_IDS.lockField]: [{ t: "str" as const, v: '{"holder":"people","parts":["future"]}' }],
+    };
+    const base = node("n.future", "Note", AT1, unknownLock);
+    const ours = node("n.future", "Note", AT1, unknownLock);
+    const theirs = node("n.future", "Edited", AT2, unknownLock);
+    expect(() => mergeOnDay([base], [ours], [theirs], TODAY)).toThrow(/n\.future.*lock/);
+
+    const duplicateHolder = {
+      [SYSTEM_IDS.lockField]: [
+        {
+          t: "str" as const,
+          v: encodePlacedLock({ holder: "people", parts: ["node"], fields: [] }),
+        },
+        {
+          t: "str" as const,
+          v: encodePlacedLock({ holder: "people", parts: ["children"], fields: [] }),
+        },
+      ],
+    };
+    const dupBase = node("n.dup", "Dup", AT1, duplicateHolder);
+    const dupTheirs = node("n.dup", "Dup edited", AT2, duplicateHolder);
+    expect(() => mergeOnDay([dupBase], [dupBase], [dupTheirs], TODAY)).toThrow(/n\.dup.*lock/);
+  });
 });

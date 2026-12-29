@@ -36,6 +36,105 @@ const innerSucceeded = (outer: ActionReceipt): ActionReceipt => {
 
 export const LOCK_MODEL_WRITE_PATHS: readonly WritePathRow[] = [
   {
+    id: "strip-schema-kind-then-delete",
+    expect: { kind: "refused" },
+    run: (_surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx } = yield* openLockFixture(backend);
+        const subTag = "n.sub-expense";
+        const taggedNote = "n.sub-expense-note";
+        const fieldId = "f.strip-val";
+        const valueNote = "n.strip-val-note";
+        yield* commitFixtureNodes(ctx, [
+          mkNode(subTag, "Sub expense", {
+            [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+            [SYSTEM_IDS.extendsField]: [{ t: "ref", v: EXPENSE_TAG }],
+          }),
+          mkNode(taggedNote, "Sub expense note", {
+            [SYSTEM_IDS.typeField]: [{ t: "ref", v: subTag }],
+          }),
+          mkNode(fieldId, "Strip val", {
+            [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],
+          }),
+          mkNode(valueNote, "Strip val note"),
+        ]);
+        expect(
+          yield* runInProcess(ctx, {
+            id: "node.lock",
+            input: { id: valueNote, parts: ["values"], fields: [fieldId] },
+          }),
+        ).toMatchObject({ status: "succeeded" });
+        const protectedBefore = {
+          tagged: ctx.index.getNode(taggedNote),
+          valued: ctx.index.getNode(valueNote),
+        };
+        for (const actor of ["human", "agent"] as const) {
+          // Turn Trash off so delete removes the node directly instead of moving it to Trash.
+          const trash = ctx.index.getNode(SYSTEM_IDS.trash);
+          if (trash !== undefined) {
+            yield* commitFixtureNodes(ctx, [
+              {
+                ...trash,
+                props: {
+                  ...trash.props,
+                  [SYSTEM_IDS.trashEnabledField]: [{ t: "bool", v: false }],
+                },
+              },
+            ]);
+          }
+          // Even if stripping #tag succeeds on an unlocked tag, deleting it must stay refused.
+          yield* runInProcess(ctx, {
+            id: "node.update",
+            actor,
+            input: {
+              id: subTag,
+              unsetProps: [{ field: SYSTEM_IDS.typeField, value: { t: "ref", v: SYSTEM_IDS.tag } }],
+            },
+          });
+          expect(
+            yield* runInProcess(ctx, { id: "node.delete", actor, input: { id: subTag } }),
+          ).toMatchObject({
+            status: "failed",
+            code: "forbidden",
+            details: expect.objectContaining({ rule: "kept", id: taggedNote }),
+          });
+          expect(
+            yield* runInProcess(ctx, {
+              id: "node.update",
+              actor,
+              input: { id: taggedNote, text: "Bypassed" },
+            }),
+          ).toMatchObject({ status: "failed", code: "forbidden" });
+          // Stripping #field from a locked field is refused immediately, as is deleting it.
+          expect(
+            yield* runInProcess(ctx, {
+              id: "node.update",
+              actor,
+              input: {
+                id: fieldId,
+                unsetProps: [
+                  { field: SYSTEM_IDS.typeField, value: { t: "ref", v: SYSTEM_IDS.field } },
+                ],
+              },
+            }),
+          ).toMatchObject({
+            status: "failed",
+            code: "forbidden",
+            details: expect.objectContaining({ rule: "kept", id: valueNote, field: fieldId }),
+          });
+          expect(
+            yield* runInProcess(ctx, { id: "node.delete", actor, input: { id: fieldId } }),
+          ).toMatchObject({
+            status: "failed",
+            code: "forbidden",
+            details: expect.objectContaining({ rule: "kept", id: valueNote, field: fieldId }),
+          });
+        }
+        expect(ctx.index.getNode(taggedNote)).toEqual(protectedBefore.tagged);
+        expect(ctx.index.getNode(valueNote)).toEqual(protectedBefore.valued);
+      }),
+  },
+  {
     id: "move-protected-root-under-parent",
     expect: { kind: "refused" },
     run: (_surfaces, backend) =>

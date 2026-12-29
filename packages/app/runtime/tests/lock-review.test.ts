@@ -17,7 +17,9 @@ import {
 } from "@kb/model";
 import { writeExtension } from "@kb/test-kit";
 import { invoke } from "../src/invoke.ts";
+import { readClosures } from "../src/extension-loader.ts";
 import { invalidateRootExtensions } from "../src/extension-state.ts";
+import { bunFileSystemLayer } from "../src/platform.ts";
 import { resetRegistryCache } from "../src/registry.ts";
 import type { KbContext } from "@kb/contracts";
 import { openKb } from "../src/session.ts";
@@ -359,4 +361,55 @@ test("an unreadable stored lock stops opening with the node id and leaves the re
   );
   await Effect.runPromise(ctx.store.closeEffect);
   await expect(openKb(root)).rejects.toThrow(/n.future.*lock/);
+});
+
+test("a manifest cannot claim system ids via sys name or hijack a bundled family node", async () => {
+  const sysRoot = await scratch();
+  await writeExtension(
+    sysRoot,
+    "sys.manifest.json",
+    JSON.stringify({ locks: { tags: { "sys.tag.day": { parts: ["node"] } } } }),
+  );
+  await writeExtension(sysRoot, "sys.ts", "export default {};\n");
+  const read = await Effect.runPromise(
+    readClosures([
+      { dir: join(sysRoot, ".kb", "extensions"), origin: "own", contained: false },
+    ]).pipe(Effect.provide(bunFileSystemLayer)),
+  );
+  expect(read.failures.map(({ error }) => error).join(" ")).toContain("not in sys's namespace");
+  const sysCtx = await openKb(sysRoot);
+  expect(declaredLocksOf(sysCtx.index.getNode(extensionNodeId("sys")))).toBeNull();
+  await Effect.runPromise(sysCtx.store.closeEffect);
+
+  const canvasRoot = await scratch();
+  await writeExtension(
+    canvasRoot,
+    "canvas.manifest.json",
+    JSON.stringify({ locks: { tags: { "sys.tag.canvas": { parts: ["node"] } } } }),
+  );
+  await writeExtension(canvasRoot, "canvas.ts", "export default {};\n");
+  const canvasCtx = await openKb(canvasRoot);
+  expect(declaredLocksOf(canvasCtx.index.getNode(extensionNodeId("canvas")))).toBeNull();
+  await Effect.runPromise(canvasCtx.store.closeEffect);
+});
+
+test("node.lock refuses sys.f.type, sys.f.lock, and sys.f.extension.locks as fields", async () => {
+  const ctx = await openKb(await scratch());
+  await plant(ctx, node("n.note", "Note"));
+  for (const fieldId of [
+    SYSTEM_IDS.typeField,
+    SYSTEM_IDS.lockField,
+    SYSTEM_IDS.extensionLocksField,
+  ]) {
+    const receipt = await invoke(ctx, {
+      id: "node.lock",
+      input: { id: "n.note", fields: [fieldId] },
+      actor: "cli",
+    });
+    expect(receipt).toMatchObject({ status: "failed", code: "invalid_input" });
+    if (fieldId === SYSTEM_IDS.typeField && receipt.status === "failed") {
+      expect(receipt.message).toContain("node");
+    }
+  }
+  await Effect.runPromise(ctx.store.closeEffect);
 });

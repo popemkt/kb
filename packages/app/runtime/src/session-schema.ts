@@ -12,9 +12,13 @@ import {
 import { foldSeed, type FoldedSeed } from "@kb/seed";
 import { KbStore, type KbContext, type ExtensionDeclaration } from "@kb/contracts";
 import type { FileSystem } from "effect/FileSystem";
-import { derivedOf } from "@kb/bundled";
+import { BUNDLED_DECLARATIONS, derivedOf } from "@kb/bundled";
 import { reconcileSeedEffect, reloadEffect } from "@kb/operations";
 import { rootFamilies, type RootFamilies } from "./families.ts";
+
+const BUNDLED_NAMES: ReadonlySet<string> = new Set(
+  BUNDLED_DECLARATIONS.map((declaration) => declaration.name),
+);
 
 /** Each installed extension's declared locks, read from its manifest without loading its code. */
 function manifestLockRecords(
@@ -26,7 +30,7 @@ function manifestLockRecords(
     if (locks !== undefined) records.set(extensionNodeId(declaration.name), locks);
   }
   for (const row of families.inventory) {
-    if (row.shadowed !== undefined) continue;
+    if (row.shadowed !== undefined || BUNDLED_NAMES.has(row.name)) continue;
     const locks = row.manifest?.locks;
     if (locks !== undefined) records.set(extensionNodeId(row.name), locks);
   }
