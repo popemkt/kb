@@ -95,7 +95,7 @@ const seedReconcilePlan = Effect.fnUntraced(function* (
     const family = extensionNameOf(node.id);
     if (family === undefined) return node;
     const declaration = installed.get(node.id) ?? {};
-    const issue = lockDeclarationIssue(family, declaration, names);
+    const issue = lockDeclarationIssue(family, declaration, names, seed.owners);
     if (issue !== null) warnings.push(issue);
     return withDeclaredLocks(node, issue === null ? declaration : {}, warnings);
   });

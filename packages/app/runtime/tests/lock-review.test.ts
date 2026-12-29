@@ -393,6 +393,47 @@ test("a manifest cannot claim system ids via sys name or hijack a bundled family
   await Effect.runPromise(canvasCtx.store.closeEffect);
 });
 
+test("a manifest cannot lock ids seeded by another declaration, while own sys and short ids work", async () => {
+  const root = await scratch();
+  await writeExtension(
+    root,
+    "day.manifest.json",
+    JSON.stringify({ locks: { tags: { "sys.tag.day": { parts: ["node"] } } } }),
+  );
+  await writeExtension(root, "day.ts", "export default {};\n");
+  await writeExtension(
+    root,
+    "extension.manifest.json",
+    JSON.stringify({ locks: { fields: { "sys.f.extension.enabled": {} } } }),
+  );
+  await writeExtension(root, "extension.ts", "export default {};\n");
+  await writeExtension(
+    root,
+    "kitty.manifest.json",
+    JSON.stringify({
+      locks: {
+        tags: {
+          "sys.tag.kitty.expense": { parts: ["node", "values"], fields: ["sys.f.kitty.amount"] },
+          "kitty.note": { parts: ["values"], fields: ["kitty.code"] },
+        },
+        fields: { "sys.f.kitty.amount": {}, "kitty.code": {} },
+      },
+    }),
+  );
+  await writeExtension(root, "kitty.ts", "export default {};\n");
+
+  const ctx = await openKb(root);
+  expect(declaredLocksOf(ctx.index.getNode(extensionNodeId("day")))).toBeNull();
+  expect(declaredLocksOf(ctx.index.getNode(extensionNodeId("extension")))).toBeNull();
+  const kitty = declaredLocksOf(ctx.index.getNode(KITTY));
+  expect(Object.keys(kitty?.tags ?? {}).toSorted()).toEqual([
+    "kitty.note",
+    "sys.tag.kitty.expense",
+  ]);
+  expect(Object.keys(kitty?.fields ?? {}).toSorted()).toEqual(["kitty.code", "sys.f.kitty.amount"]);
+  await Effect.runPromise(ctx.store.closeEffect);
+});
+
 test("node.lock refuses sys.f.type, sys.f.lock, and sys.f.extension.locks as fields", async () => {
   const ctx = await openKb(await scratch());
   await plant(ctx, node("n.note", "Note"));
