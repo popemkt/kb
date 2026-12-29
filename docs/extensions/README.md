@@ -371,6 +371,10 @@ refuses ids outside the extension's namespace.
   extension's own fields, whose value is kept on every node.
 - `edit` is a local action id (`edit` means `ext.kitty.edit`), invoked with
   `{ id }` when a person chooses to edit a locked row, field or value.
+- `adopt` (optional, on `locks`) is a local read action id (`adopt` means
+  `ext.kitty.adopt`), invoked in read scope with `{ holder, releasedAt,
+  changed, added, gone }` when a person previews taking released data back;
+  it answers `{ problems: [{ id, message }] }` and never writes.
 - Ids must be in your namespace: `<name>.…`, or `sys.tag.<name>[.…]` for tags
   and `sys.f.<name>[.…]` for fields. A manifest naming another namespace is
   refused when kb reads the manifest, before any code runs.
@@ -383,14 +387,16 @@ refuses ids outside the extension's namespace.
   the extension or asks `kb.manifest` to learn about a lock. A manifest read
   on open only adds protection, even while untrusted or when code fails to
   bundle: what the store already holds stays protected when the extension is
-  uninstalled or its manifest narrows or drops `locks`, and kb reports what
-  it kept.
+  uninstalled or its manifest narrows or drops `locks`, and kb warns once
+  naming the release step (`kb ext release <name> --dropped` or
+  `kb ext release <name>`).
 - To lock or unlock a single node from an extension's own action, call the
   core actions (`invokeAction("node.lock", { id, parts?, fields?, edit? })`
   and `invokeAction("node.unlock", { id })`). The holder is never an input:
   the host stamps your family; you may lock only a node that is not a
-  `sys.*` system node and that no other holder holds. Writing `sys.f.lock` or
-  `sys.f.extension.locks` directly is refused at the gate, `--force` included.
+  `sys.*` system node and that no other holder holds. Writing `sys.f.lock`,
+  `sys.f.extension.locks`, or `sys.f.extension.lockRelease` directly is
+  refused at the gate, `--force` included.
 - A person can lock any of their nodes by hand (`kb lock <id>`, `kb unlock
   <id>`, with `--part` and `--field` options; whole means all four parts).
   Their lock is held by `"people"`, stops the person too until unlocked, and
@@ -402,9 +408,13 @@ refuses ids outside the extension's namespace.
   session-open reconcile. A lock holder's data changes only through its
   actions; reactions run outside any action call and must go through one of
   the family's own actions to write locked data.
-- Switching an extension off (`extension.switch` / Settings) releases its
-  locks so the owner can always reach their data; switching it back on
-  re-engages them.
+- Switching an extension off (`extension.switch` / Settings) or uninstalling
+  it leaves its data protected by default; turning it back on works as before.
+  A person releases an extension's data deliberately (`kb ext release <name>`
+  or `lock.release`), or narrows dropped manifest locks with `--dropped`.
+  Released data stays free even after turning the extension back on,
+  reinstalling, or updating, until the person takes it back (`kb ext adopt
+  <name>` or `lock.adopt`).
 - Page views contributed with `provideView` from `kb-ext-sdk/page` may pass
   `frame: "scroll" | "fixed" | "full"` (default `"fixed"`) to control how the
   pane frames the full-page view.
