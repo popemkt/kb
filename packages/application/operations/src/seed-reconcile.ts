@@ -21,6 +21,8 @@ import {
   canonicalJson,
   encodeLockDeclaration,
   declaredLocksOf,
+  placedLocksOf,
+  domainError,
   joinDeclarations,
   extensionNameOf,
   lockDeclarationIssue,
@@ -68,12 +70,25 @@ interface SeedPlan {
   readonly warnings: readonly string[];
 }
 
-function seedReconcilePlan(
+const seedReconcilePlan = Effect.fnUntraced(function* (
   nodes: readonly KbNode[],
   seed: FoldedSeed,
   manifests: readonly ExtensionLockRecord[],
   at: string,
-): SeedPlan {
+): Effect.fn.Return<SeedPlan, DomainError> {
+  for (const node of nodes) {
+    const placed = node.props[SYSTEM_IDS.lockField]?.length ?? 0;
+    const declared = node.props[SYSTEM_IDS.extensionLocksField]?.length ?? 0;
+    if (
+      (placed > 0 && placedLocksOf(node).length !== placed) ||
+      (declared > 0 && (declared !== 1 || declaredLocksOf(node) === null))
+    )
+      return yield* domainError(
+        "invalid_input",
+        `${node.id} has a lock record this version of kb cannot read. Open the store with a compatible version.`,
+        { id: node.id },
+      );
+  }
   const converted = convertLegacyLocks(nodes, at);
   const { nodes: seeded } = ensureSystemSeed([...converted.nodes], seed);
   const byId = new Map(seeded.map((node) => [node.id, node] as const));
@@ -100,7 +115,7 @@ function seedReconcilePlan(
     tx: tx.upserts.length === 0 && tx.deletes.length === 0 ? null : tx,
     warnings,
   };
-}
+});
 
 export const reconcileSeedEffect = Effect.fn("kb.reconcileSeed")(function* (
   ctx: KbContext<NodeIndex>,
@@ -108,13 +123,16 @@ export const reconcileSeedEffect = Effect.fn("kb.reconcileSeed")(function* (
   manifests: readonly ExtensionLockRecord[] = [],
 ): Effect.fn.Return<StoreTx | null, DomainError> {
   const at = yield* currentIso;
-  const initial = seedReconcilePlan(ctx.nodes, seed, manifests, at);
+  const initial = yield* seedReconcilePlan(ctx.nodes, seed, manifests, at);
   for (const warning of initial.warnings) yield* Effect.logWarning(`kb: ${warning}`);
   if (initial.tx === null) return null;
   return yield* withSeedReconcileGrant(
     persistPlannedEffect(
       ctx,
-      (stored) => Effect.succeed(seedReconcilePlan([...stored.values()], seed, manifests, at).tx),
+      (stored) =>
+        seedReconcilePlan([...stored.values()], seed, manifests, at).pipe(
+          Effect.map((plan) => plan.tx),
+        ),
       forHostBypass("seed.reconcile", { systemWrites: "system" }),
     ).pipe(
       Effect.provideService(KbStore, ctx.store),

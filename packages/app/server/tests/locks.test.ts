@@ -90,6 +90,13 @@ describe("HTTP /api/action lock enforcement", () => {
       expect(recorded.status).toBe("succeeded");
       const expenseId = (recorded.output as { output: { id: string } }).output.id;
 
+      expect(
+        await postInvoke(
+          handle.url,
+          { id: "node.lock", input: { id: expenseId, parts: ["node"], fields: ["amount"] } },
+          new URL(handle.url).origin,
+        ),
+      ).toMatchObject({ status: "failed", code: "invalid_input" });
       // Program HTTP write with forged via -> refused.
       const progRefused = await postInvoke(handle.url, {
         id: "node.update",
@@ -99,7 +106,7 @@ describe("HTTP /api/action lock enforcement", () => {
       expect(progRefused).toMatchObject({
         status: "failed",
         code: "forbidden",
-        message: `${expenseId}: kept by Kitty — change it in Kitty`,
+        message: `${expenseId}: text is locked by Kitty. Only Kitty can change it.`,
       });
 
       // Page Origin HTTP batch -> refused.

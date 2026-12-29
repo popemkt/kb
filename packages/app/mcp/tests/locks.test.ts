@@ -110,7 +110,7 @@ describe("MCP lock enforcement", () => {
       expect(refusedUpdate.isError).toBe(true);
       expect(refusedUpdate.body).toMatchObject({
         code: "forbidden",
-        message: `${expenseId}: kept by Kitty — change it in Kitty`,
+        message: `${expenseId}: text is locked by Kitty. Only Kitty can change it.`,
       });
 
       const refusedBatch = await callJson(client, "node_batch", {

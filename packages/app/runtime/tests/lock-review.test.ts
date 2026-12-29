@@ -238,3 +238,73 @@ describe("manifest declarations on open only add", () => {
     await Effect.runPromise(emptied.store.closeEffect);
   });
 });
+
+test("contradictory scope and unlocking an absent part are input errors, retrying whole unlock is safe", async () => {
+  const ctx = await openKb(await scratch());
+  await plant(ctx, field("f.amount", "Amount"), node("n", "Note"));
+  const invokeLock = (id: string, input: Record<string, unknown>) =>
+    invoke(ctx, { id, input: { id: "n", ...input }, actor: "agent", approved: true });
+  for (const action of ["node.lock", "node.unlock"]) {
+    expect(await invokeLock(action, { parts: ["node"], fields: ["f.amount"] })).toMatchObject({
+      status: "failed",
+      code: "invalid_input",
+    });
+  }
+  expect(await invokeLock("node.unlock", { parts: ["node"] })).toMatchObject({
+    status: "failed",
+    code: "invalid_input",
+  });
+  expect(await invokeLock("node.lock", { fields: ["f.amount"] })).toMatchObject({
+    status: "succeeded",
+    output: { parts: ["values"] },
+  });
+  for (const scope of [{ parts: ["fields"] }, { fields: ["f.unknown"] }]) {
+    expect(await invokeLock("node.unlock", scope)).toMatchObject({
+      status: "failed",
+      code: "invalid_input",
+    });
+  }
+  expect(await invokeLock("node.unlock", { fields: ["f.amount"] })).toMatchObject({
+    status: "succeeded",
+    output: { released: true },
+  });
+  expect(await invokeLock("node.unlock", {})).toMatchObject({
+    status: "succeeded",
+    output: { released: false },
+  });
+  await Effect.runPromise(ctx.store.closeEffect);
+});
+
+test("the lock field on an unlocked node explains the allowed operation without inventing a holder", async () => {
+  const ctx = await openKb(await scratch());
+  await plant(ctx, node("n", "Note"));
+  const receipt = await invoke(ctx, {
+    id: "node.update",
+    input: {
+      id: "n",
+      force: true,
+      setProps: [{ field: SYSTEM_IDS.lockField, value: { t: "str", v: "{}" } }],
+    },
+    actor: "cli",
+  });
+  expect(receipt).toMatchObject({
+    status: "failed",
+    code: "forbidden",
+    message: expect.stringContaining("node.lock"),
+  });
+  if (receipt.status === "failed") expect(receipt.message).not.toContain("people");
+  await Effect.runPromise(ctx.store.closeEffect);
+});
+
+test("an unreadable stored lock stops opening with the node id and leaves the record intact", async () => {
+  const root = await scratch();
+  const ctx = await openKb(root);
+  await plant(
+    ctx,
+    node("n.future", "Note", {
+      [SYSTEM_IDS.lockField]: [{ t: "str", v: '{"holder":"people","parts":["future"]}' }],
+    }),
+  );
+  await Effect.runPromise(ctx.store.closeEffect);
+  await expect(openKb(root)).rejects.toThrow(/n.future.*lock/);
+});

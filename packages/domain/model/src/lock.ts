@@ -210,7 +210,7 @@ export function fieldValueLockOf(
   );
 }
 
-function refusalFor(
+export function lockRefusalFor(
   id: NodeId,
   rule: LockRule,
   part: LockRefusalPart,
@@ -490,14 +490,14 @@ function childPlacementRefusal(
     for (const id of nextChildren) {
       if (beforeSet.has(id)) continue;
       const lock = lockedChild(id);
-      if (lock !== null) return refusalFor(id, lock, "place", delta.nodeOf);
+      if (lock !== null) return lockRefusalFor(id, lock, "place", delta.nodeOf);
     }
     return null;
   }
   const offender = movedIn(beforeChildren, nextChildren, (id) => lockedChild(id) !== null);
   if (offender === undefined) return null;
   const lock = lockedChild(offender);
-  return lock === null ? null : refusalFor(offender, lock, "place", delta.nodeOf);
+  return lock === null ? null : lockRefusalFor(offender, lock, "place", delta.nodeOf);
 }
 
 function coversField(rule: LockRule, field: NodeId): boolean {
@@ -527,7 +527,7 @@ function valueRefusalFor(
 ): LockRefusal | null {
   if (IGNORED_LOCK_FIELDS.has(field)) return null;
   const lock = firstFieldLock(locks, field, holds);
-  return lock === null ? null : refusalFor(id, lock, "value", delta.nodeOf, field);
+  return lock === null ? null : lockRefusalFor(id, lock, "value", delta.nodeOf, field);
 }
 
 function existingNodeRefusal(
@@ -539,12 +539,12 @@ function existingNodeRefusal(
 ): LockRefusal | null {
   const nodeLock = allLocks.find((rule) => rule.parts.includes("node") && !holds(rule.holder));
   if (nodeLock !== undefined) {
-    if (before.text !== next.text) return refusalFor(next.id, nodeLock, "text", delta.nodeOf);
+    if (before.text !== next.text) return lockRefusalFor(next.id, nodeLock, "text", delta.nodeOf);
     if (!sameProps(before.props[SYSTEM_IDS.typeField], next.props[SYSTEM_IDS.typeField])) {
-      return refusalFor(next.id, nodeLock, "tags", delta.nodeOf);
+      return lockRefusalFor(next.id, nodeLock, "tags", delta.nodeOf);
     }
     if (before.order !== next.order && orderMovedAgainstSiblings(before, next, delta, holds)) {
-      return refusalFor(next.id, nodeLock, "place", delta.nodeOf);
+      return lockRefusalFor(next.id, nodeLock, "place", delta.nodeOf);
     }
   }
 
@@ -552,7 +552,7 @@ function existingNodeRefusal(
     (rule) => rule.parts.includes("children") && !holds(rule.holder),
   );
   if (childrenLock !== undefined && !sameIds(before.children, next.children)) {
-    return refusalFor(next.id, childrenLock, "children", delta.nodeOf);
+    return lockRefusalFor(next.id, childrenLock, "children", delta.nodeOf);
   }
 
   const fieldsLock = allLocks.find((rule) => rule.parts.includes("fields") && !holds(rule.holder));
@@ -562,7 +562,7 @@ function existingNodeRefusal(
       if (!IGNORED_LOCK_FIELDS.has(field)) beforeCarried.add(field);
     }
     const diff = changedFieldSet(beforeCarried, carriedFieldsOf(next, delta.afterNodeOf));
-    if (diff !== null) return refusalFor(next.id, fieldsLock, "fields", delta.nodeOf, diff);
+    if (diff !== null) return lockRefusalFor(next.id, fieldsLock, "fields", delta.nodeOf, diff);
   }
 
   for (const field of changedFields(before, next)) {
@@ -616,12 +616,12 @@ function schemaFieldRefusal(
     const kept = carriedFieldsOf(next, delta.afterNodeOf);
     for (const id of carried)
       if (fields.has(id) || !kept.has(id))
-        return refusalFor(before.id, fieldRule, "fields", delta.nodeOf, id);
+        return lockRefusalFor(before.id, fieldRule, "fields", delta.nodeOf, id);
   }
   for (const id of fields) {
     const rule = firstFieldLock(locks, id, holds);
     if (rule !== null && (carried.has(id) || rule.fields.includes(id)))
-      return refusalFor(before.id, rule, "value", delta.nodeOf, id);
+      return lockRefusalFor(before.id, rule, "value", delta.nodeOf, id);
   }
   return null;
 }
@@ -651,7 +651,7 @@ function schemaRefusal(
       const changed =
         tagTransition(before, prior, after, holds) ?? tagTransition(next, after, prior, holds);
       if (changed !== undefined)
-        return refusalFor(before.id, changed, "lock", delta.nodeOf, SYSTEM_IDS.extendsField);
+        return lockRefusalFor(before.id, changed, "lock", delta.nodeOf, SYSTEM_IDS.extendsField);
     }
     const refused = schemaFieldRefusal([before, next], delta, holds, locks, fields);
     if (refused !== null) return refused;
@@ -689,14 +689,14 @@ function removalRefusal(
       const protectedScope =
         protectedPart(before, rule) ?? (next === undefined ? null : protectedPart(next, rule));
       if (protectedScope !== null)
-        return refusalFor(id, rule, protectedScope.part, delta.nodeOf, protectedScope.field);
+        return lockRefusalFor(id, rule, protectedScope.part, delta.nodeOf, protectedScope.field);
     }
     const carrier = [
       ...(delta.beforePolicy.tag.get(id) ?? []),
       ...(delta.beforePolicy.field.get(id) ?? []),
     ].find((rule) => !holds(rule.holder));
     if (carrier !== undefined)
-      return refusalFor(id, carrier, "lock", delta.nodeOf, SYSTEM_IDS.extensionLocksField);
+      return lockRefusalFor(id, carrier, "lock", delta.nodeOf, SYSTEM_IDS.extensionLocksField);
   }
   return null;
 }
@@ -780,7 +780,7 @@ export function lockTxRefusal(
     const changed =
       tagTransition(judged, nextLocks, beforeLocks, holds) ??
       (before === undefined ? undefined : tagTransition(before, beforeLocks, nextLocks, holds));
-    if (changed !== undefined) return refusalFor(next.id, changed, "tags", delta.nodeOf);
+    if (changed !== undefined) return lockRefusalFor(next.id, changed, "tags", delta.nodeOf);
     if (before !== undefined) {
       const nodeRefused = existingNodeRefusal(
         before,
@@ -837,7 +837,7 @@ function moveGestureRefusal(
     );
   }
   const lock = nodeLockOf(node, nodeOf, "node", PERSON_HOLDS);
-  return lock === null ? null : refusalFor(node.id, lock, "place", nodeOf);
+  return lock === null ? null : lockRefusalFor(node.id, lock, "place", nodeOf);
 }
 
 function untagGestureRefusal(

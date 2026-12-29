@@ -37,6 +37,7 @@
  * ({@link writeRefusalOf}).
  */
 import { Schema } from "effect";
+import { LOCK_PEOPLE } from "./lock-record.ts";
 import { SYSTEM_IDS } from "./model.ts";
 
 const LOCK_REFUSAL_PARTS = [
@@ -92,13 +93,29 @@ const refused = (sentence: string) => `${sentence} (use force to override)`;
 export function writeRefusalMessage(refusal: WriteRefusal): string {
   const { id } = refusal;
   switch (refusal.rule) {
-    case "kept":
+    case "kept": {
       if (refusal.part === "lock" && refusal.field === SYSTEM_IDS.extensionLocksField)
-        return `${id}: the lock declaration comes from the extension's manifest; only the host writes it`;
-      if (refusal.part === "lock")
-        return `${id}: kept by ${refusal.by} — change lock state with node.lock or node.unlock`;
-      if (refusal.by === "people") return `${id}: kept by people — unlock it first`;
-      return `${id}: kept by ${refusal.by} — change it in ${refusal.by}`;
+        return `${id}: only the host may write or move this extension's lock declaration. Change its manifest.`;
+      if (refusal.part === "lock" && refusal.field === SYSTEM_IDS.lockField)
+        return `${id}: use node.lock or node.unlock to change the lock record.`;
+      const part = {
+        text: "text",
+        tags: "the tag list",
+        place: "the position among siblings",
+        delete: "deletion",
+        children: "the child list",
+        fields: "the set of fields",
+        value: `the value of ${refusal.field ?? "this field"}`,
+        lock: "the lock record",
+      }[refusal.part];
+      const step =
+        refusal.holder === LOCK_PEOPLE
+          ? `Run kb unlock ${id}.`
+          : refusal.edit === undefined
+            ? `Only ${refusal.by} can change it.`
+            : `Use ${refusal.edit}.`;
+      return `${id}: ${part} is locked by ${refusal.by}. ${step}`;
+    }
     case "virtual":
       return `${id} is read from its source file, not the store; change it there`;
     case "trash":

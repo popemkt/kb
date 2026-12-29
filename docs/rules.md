@@ -1350,12 +1350,12 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — per-item origins in the gizmo
 - **node** — `01M41W57GRNCMBJG1RYJQTA68P`
 
-### GAP: locked field rows render read-only without exposing lock.edit inline
+### GAP: locked field rows render read-only without exposing LockRule.edit inline
 
-- **expected** — A locked field row exposes the lock holder's declared edit action (sys.f.lock.edit) inline in place of ManagedNote's Edit button, matching the refusal wording.
-- **current** — useFieldWrite returns readOnly: true with managed: null so locked field rows stay inert read-only with no extra chrome (per the outliner no-rerendering direction), while row-level Enter/typing invokes lock.edit.
+- **expected** — A locked field row exposes the lock holder's declared edit action (LockRule.edit) inline in place of ManagedNote's Edit button, matching the refusal wording.
+- **current** — useFieldWrite returns readOnly: true with managed: null so locked field rows stay inert read-only with no extra chrome (per the outliner no-rerendering direction), while row-level Enter/typing invokes LockRule.edit.
 - **impact** — A person inspecting a field-values-only lock (where the parent row itself is not node-locked) sees a read-only field without an inline trigger to the holder's edit action.
-- **closes** — Expose lock.edit on locked field rows (e.g. a hover action or compact trigger beside the field value) without adding an always-visible owner chip, then remove this gap.
+- **closes** — Expose LockRule.edit on locked field rows (e.g. a hover action or compact trigger beside the field value) without adding an always-visible owner chip, then remove this gap.
 - **rule** — Data-plane freedom: constrain before you lock
 - **node** — `01M9V3QSDEHH7BYN31MXQHBNDN`
 

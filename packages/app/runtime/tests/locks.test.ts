@@ -365,7 +365,7 @@ describe("core locks across callers and nested invokeAction chains", () => {
     expect(cliRefused.status).toBe("failed");
     if (cliRefused.status === "failed") {
       expect(cliRefused.code).toBe("forbidden");
-      expect(cliRefused.message).toBe(`${expenseId}: kept by Kitty — change it in Kitty`);
+      expect(cliRefused.message).toBe(`${expenseId}: text is locked by Kitty. Use ext.kitty.edit.`);
       expect(writeRefusalOf(cliRefused.details)).toMatchObject({
         rule: "kept",
         id: expenseId,

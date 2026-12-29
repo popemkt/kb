@@ -61,7 +61,9 @@ const kittyWithLocks = (): WireNode =>
   });
 
 function hydrateLocks(extra: WireNode[] = []): void {
-  const seeded = bundledSeed(AT).map((n) => ({ ...n }));
+  const seeded = bundledSeed(AT).map((node) =>
+    node.id === SYSTEM_IDS.extensionsRoot ? { ...node, children: [...node.children, KITTY] } : node,
+  );
   const nodes: WireNode[] = [
     kittyWithLocks(),
     seededField(FIELD_AMOUNT, "amount", "number", AT, { one: true }),

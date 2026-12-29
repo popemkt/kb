@@ -17,7 +17,6 @@ import {
   type KbStore,
   type ActionDefinition,
   type ActionGuard,
-  type ActionInvocation,
   type GuardCall,
   type GuardVerdict,
 } from "@kb/contracts";
@@ -32,16 +31,15 @@ import {
   joinLocks,
   extensionNodeId,
   isSysPrefixed,
-  lockHolderLabel,
+  lockRefusalFor,
+  writeRefusalMessage,
   locksOn,
   placedLocksOf,
   typeRefsOf,
   type DomainError,
   type KbNode,
-  type LockPart,
   type PlacedLockEntry,
   type StoredGraph,
-  type WriteRefusal,
 } from "@kb/model";
 import { inspectFrame, withPlacedLockWriteGrant } from "./acting-family.ts";
 import { persistPlannedEffect } from "./session.ts";
@@ -95,63 +93,30 @@ export const nodeUnlockDef = {
 
 type LockInput = z.infer<typeof lockInputSchema>;
 
-interface LockCaller {
-  /** The holder id this call locks/unlocks for. */
-  readonly holder: string;
-  readonly extension: boolean;
-  readonly person: boolean;
-}
-
-function lockCallRefusal(
-  invocation: Pick<ActionInvocation, "actor" | "approved"> | null,
-  extensionActing: boolean,
-  action: "lock" | "unlock",
-): { readonly kind: "ask" | "deny"; readonly message: string } | null {
-  if (extensionActing) return null;
-  const verb = action === "lock" ? "locking" : "unlocking";
-  if (invocation === null) {
-    return { kind: "deny", message: `${verb} a node needs a person or the host` };
-  }
-  const actor = actorKind(invocation.actor);
-  if (actor === "human" || actor === "cli") return null;
-  if (actor === "agent") {
-    if (invocation.approved === true) return null;
-    return {
-      kind: "ask",
-      message: `${verb} a node needs a person's approval`,
-    };
-  }
-  return {
-    kind: "deny",
-    message: `${verb} a node is not something a ${actor} may do`,
-  };
-}
-
-/**
- * The approval guard over `node.lock` and `node.unlock`: an extension's own
- * action (the call runs inside it) or a person's own gesture/CLI passes; an
- * unapproved agent is asked; a script or reaction is denied.
- */
+type LockAction = "lock" | "unlock";
 type ApprovalGuard = ActionGuard & { readonly before: NonNullable<ActionGuard["before"]> };
 
-function approvalGuard(action: "lock" | "unlock"): ApprovalGuard {
+function approvalGuard(action: LockAction): ApprovalGuard {
   return {
     match: action === "lock" ? nodeLockDef.id : nodeUnlockDef.id,
     before: (call: GuardCall): Effect.Effect<GuardVerdict> => {
-      const fromExtension = call.within.some((frame) => frame.family !== null);
-      const refused = lockCallRefusal(call.invocation, fromExtension, action);
-      if (refused === null) return Effect.succeed({ decision: "allow" });
+      const actor = actorKind(call.invocation.actor);
+      if (
+        call.within.some((frame) => frame.family !== null) ||
+        actor === "human" ||
+        actor === "cli" ||
+        (actor === "agent" && call.invocation.approved === true)
+      )
+        return Effect.succeed({ decision: "allow" });
+      const verb = action === "lock" ? "locking" : "unlocking";
+      const rule = "lock-approval";
       return Effect.succeed(
-        refused.kind === "ask"
-          ? {
-              decision: "ask",
-              rule: "lock-approval",
-              message: refused.message,
-            }
+        actor === "agent"
+          ? { decision: "ask", rule, message: `${verb} a node needs a person's approval` }
           : {
               decision: "deny",
-              rule: "lock-approval",
-              message: refused.message,
+              rule,
+              message: `${verb} a node is not something a ${actor} may do`,
             },
       );
     },
@@ -166,8 +131,8 @@ export const lockApprovalGuards: readonly ApprovalGuard[] = [
 
 /** The holder this call writes for, or the approval refusal that stops it. */
 const callerOf = Effect.fnUntraced(function* (
-  action: "lock" | "unlock",
-): Effect.fn.Return<LockCaller, DomainError> {
+  action: LockAction,
+): Effect.fn.Return<string, DomainError> {
   const frame = yield* inspectFrame;
   const verb = action === "lock" ? "locking" : "unlocking";
   if (frame.kind !== "live") {
@@ -177,10 +142,10 @@ const callerOf = Effect.fnUntraced(function* (
   }
   const { holder, insideExtension, provenance } = frame.state;
   if (holder !== null) {
-    return { holder: extensionNodeId(holder), extension: true, person: false };
+    return extensionNodeId(holder);
   }
   if (!insideExtension && provenance === "direct") {
-    return { holder: LOCK_PEOPLE, extension: false, person: true };
+    return LOCK_PEOPLE;
   }
   if (provenance === "unapproved") {
     return yield* domainError("approval_required", `${verb} a node needs a person's approval`, {
@@ -194,278 +159,124 @@ const callerOf = Effect.fnUntraced(function* (
   );
 });
 
-function normalizeParts(
-  raw: readonly LockPart[] | undefined,
-  fields: readonly string[] | undefined,
-): LockPart[] {
-  const picked =
-    raw === undefined ? [...LOCK_PARTS] : LOCK_PARTS.filter((part) => raw.includes(part));
-  if (picked.length === 0) throw new Error("a lock names at least one part");
-  if (fields !== undefined && fields.length > 0 && !picked.includes("values")) {
-    throw new Error("fields scope the values part");
-  }
-  return picked;
+/** Subtract the named fields before deciding whether the values part remains. */
+function narrowUnlock(
+  entry: PlacedLockEntry | undefined,
+  scope: PlacedLockEntry | undefined,
+): PlacedLockEntry | string | undefined {
+  if (scope === undefined) return undefined;
+  if (entry === undefined || scope.parts.some((part) => !entry.parts.includes(part)))
+    return "this lock does not keep that part";
+  if (scope.fields.some((field) => !entry.fields.includes(field)))
+    return "this lock does not name that field";
+  const fields = scope.parts.includes("values")
+    ? entry.fields.filter((field) => scope.fields.length > 0 && !scope.fields.includes(field))
+    : entry.fields;
+  const parts = entry.parts.filter(
+    (part) => !scope.parts.includes(part) || (part === "values" && fields.length > 0),
+  );
+  return parts.length === 0 ? undefined : { ...entry, parts, fields };
 }
 
-function otherHolderRefusal(
-  id: string,
-  rules: ReturnType<typeof locksOn>,
-  holder: string,
-  nodeOf: (node: string) => KbNode | undefined,
-): DomainError | null {
-  const other = rules.find((rule) => rule.holder !== holder);
-  if (other === undefined) return null;
-  const refusal: WriteRefusal = {
-    rule: "kept",
-    id,
-    lock: other.target,
-    holder: other.holder,
-    by: lockHolderLabel(other.holder, nodeOf),
-    part: "lock",
-    ...(other.edit === null ? {} : { edit: other.edit }),
-  };
-  return domainError("forbidden", `${id}: already held by ${refusal.by}`, refusal);
-}
-
-function fieldsValidated(
-  stored: StoredGraph,
-  fields: readonly string[] | undefined,
-): DomainError | null {
-  for (const field of fields ?? []) {
-    const node = stored.get(field);
-    if (node === undefined || !typeRefsOf(node).includes(SYSTEM_IDS.field)) {
-      return domainError("invalid_input", `field not found: ${field}`, { field });
-    }
-  }
-  return null;
-}
-
-function sortedEntries(entries: readonly PlacedLockEntry[]): PlacedLockEntry[] {
-  return [...entries].toSorted((a, b) => (a.holder < b.holder ? -1 : a.holder > b.holder ? 1 : 0));
-}
-
-function nodeWithEntries(node: KbNode, entries: readonly PlacedLockEntry[], at: string): KbNode {
+function nodeWithEntries(node: KbNode, entries: PlacedLockEntry[], at: string): KbNode {
   const props = { ...node.props };
   if (entries.length === 0) delete props[SYSTEM_IDS.lockField];
-  else {
-    props[SYSTEM_IDS.lockField] = sortedEntries(entries).map((entry) => ({
-      t: "str" as const,
-      v: encodePlacedLock(entry),
-    }));
-  }
+  else
+    props[SYSTEM_IDS.lockField] = entries
+      .toSorted((a, b) => (a.holder < b.holder ? -1 : 1))
+      .map((entry) => ({ t: "str" as const, v: encodePlacedLock(entry) }));
   return { ...node, props, updatedAt: at };
+}
+
+const changeLock = Effect.fnUntraced(function* (action: LockAction, input: LockInput) {
+  const ctx = yield* KbCtx;
+  const holder = yield* callerOf(action);
+  const { id, edit } = input;
+  const fields = [...new Set(input.fields ?? [])];
+  const parts = input.parts ?? (fields.length > 0 ? (["values"] as const) : undefined);
+  if (fields.length > 0 && parts !== undefined && !parts.includes("values"))
+    return yield* domainError("invalid_input", "fields scope the values part");
+  if (
+    edit !== undefined &&
+    (action !== "lock" || holder === LOCK_PEOPLE || edit.trim() === "" || edit.startsWith("ext."))
+  )
+    return yield* domainError(
+      "invalid_input",
+      "only an extension placing a lock can name its own local edit action",
+    );
+
+  const scope = {
+    holder,
+    fields,
+    parts: parts ?? LOCK_PARTS,
+    ...(edit === undefined ? {} : { edit }),
+  };
+  const plan = Effect.fnUntraced(function* (stored: StoredGraph) {
+    const nodeOf = (key: string) => stored.get(key);
+    const node = stored.get(id);
+    if (node === undefined) return yield* domainError("not_found", `node not found: ${id}`, { id });
+    const entries = placedLocksOf(node);
+    const current = entries.find((entry) => entry.holder === holder);
+    if (action === "lock") {
+      if (isSysPrefixed(id))
+        return yield* domainError(
+          "forbidden",
+          `${id} is a system node and cannot be locked by hand`,
+          { rule: "lock_target", id, holder },
+        );
+      for (const field of fields) {
+        const definition = stored.get(field);
+        if (definition === undefined || !typeRefsOf(definition).includes(SYSTEM_IDS.field))
+          return yield* domainError("invalid_input", `field not found: ${field}`, { field });
+      }
+    }
+    if (action === "lock" ? holder !== LOCK_PEOPLE : current === undefined) {
+      const other = locksOn(node, nodeOf).find((rule) => rule.holder !== holder);
+      if (other !== undefined) {
+        const refusal = lockRefusalFor(id, other, "lock", nodeOf);
+        return yield* domainError("forbidden", writeRefusalMessage(refusal), refusal);
+      }
+    }
+    const next =
+      action === "lock"
+        ? { holder, ...joinLocks(current, scope) }
+        : narrowUnlock(current, parts === undefined ? undefined : scope);
+    if (typeof next === "string") return yield* domainError("invalid_input", next);
+    const remaining = entries.filter((entry) => entry.holder !== holder);
+    if (next !== undefined) remaining.push(next);
+    return {
+      upserts: current === next ? [] : [nodeWithEntries(node, remaining, yield* currentIso)],
+      deletes: [],
+      answer: { holder, current, next },
+    };
+  });
+  const saved = yield* withPlacedLockWriteGrant(persistPlannedEffect(ctx, plan));
+  if (saved === null) return yield* domainError("internal", `node.${action} wrote nothing`);
+  return saved.answer;
+});
+
+function lockResult(id: string, holder: string, entry?: PlacedLockEntry) {
+  return {
+    id,
+    holder,
+    parts: [...(entry?.parts ?? [])],
+    ...(entry !== undefined && entry.fields.length > 0 ? { fields: [...entry.fields] } : {}),
+  };
 }
 
 export const nodeLockEffect = Effect.fn("node.lock")(function* (
   input: LockInput,
 ): Effect.fn.Return<z.infer<typeof nodeLockDef.outputSchema>, DomainError, KbCtx | KbStore> {
-  const ctx = yield* KbCtx;
-  const caller = yield* callerOf("lock");
-  const parts = normalizeParts(input.parts, input.fields);
-  if (caller.person && input.edit !== undefined) {
-    return yield* domainError(
-      "invalid_input",
-      "a person's lock has no edit action; unlock it instead",
-    );
-  }
-  if (input.edit !== undefined && (input.edit.trim() === "" || input.edit.startsWith("ext."))) {
-    return yield* domainError("invalid_input", "edit must be a local action id of the extension");
-  }
-  const fields = [...new Set(input.fields ?? [])];
-  if (fields.length > 0 && !parts.includes("values")) {
-    return yield* domainError("invalid_input", "fields scope the values part; add values to parts");
-  }
-  const planned = yield* withPlacedLockWriteGrant(
-    persistPlannedEffect(
-      ctx,
-      Effect.fnUntraced(function* (stored: StoredGraph) {
-        const node = stored.get(input.id);
-        if (node === undefined)
-          return yield* domainError("not_found", `node not found: ${input.id}`, { id: input.id });
-        if (caller.extension && isSysPrefixed(node.id)) {
-          return yield* domainError(
-            "forbidden",
-            `${node.id}: an extension may lock only nodes that are not system nodes`,
-            { rule: "lock_target", id: node.id, holder: caller.holder },
-          );
-        }
-        const invalid = fieldsValidated(stored, fields);
-        if (invalid !== null) return yield* invalid;
-        const rules = locksOn(node, (id) => stored.get(id));
-        if (caller.extension) {
-          const held = otherHolderRefusal(node.id, rules, caller.holder, (id) => stored.get(id));
-          if (held !== null) return yield* held;
-        }
-        const at = yield* currentIso;
-        const existing = placedLocksOf(node);
-        const entry: PlacedLockEntry = {
-          holder: caller.holder,
-          ...joinLocks(
-            existing.find((held) => held.holder === caller.holder),
-            { parts, fields, ...(input.edit === undefined ? {} : { edit: input.edit }) },
-          ),
-        };
-        const entries = [...existing.filter((held) => held.holder !== caller.holder), entry];
-        return {
-          upserts: [nodeWithEntries(node, entries, at)],
-          deletes: [],
-          answer: {
-            id: node.id,
-            holder: caller.holder,
-            parts: entry.parts,
-            ...(entry.fields.length === 0 ? {} : { fields: entry.fields }),
-            ...(entry.edit === undefined ? {} : { edit: entry.edit }),
-          },
-        };
-      }),
-    ),
-  );
-  if (planned === null) return yield* domainError("internal", "node.lock wrote nothing");
+  const { holder, next } = yield* changeLock("lock", input);
   return {
-    id: planned.answer.id,
-    holder: planned.answer.holder,
-    parts: [...planned.answer.parts],
-    ...(planned.answer.fields === undefined ? {} : { fields: [...planned.answer.fields] }),
-    ...(planned.answer.edit === undefined ? {} : { edit: planned.answer.edit }),
+    ...lockResult(input.id, holder, next),
+    ...(next?.edit === undefined ? {} : { edit: next.edit }),
   };
 });
-
-interface UnlockedEntry {
-  readonly parts: LockPart[];
-  readonly fields: string[];
-  readonly changed: boolean;
-}
-
-function narrowUnlock(
-  entry: PlacedLockEntry,
-  parts: readonly LockPart[] | undefined,
-  fields: readonly string[] | undefined,
-): UnlockedEntry | string {
-  if (parts === undefined) return { parts: [], fields: [], changed: true };
-  const scope = fields ?? [];
-  if (parts.some((part) => !entry.parts.includes(part))) return "this lock does not keep that part";
-  if (scope.some((field) => !entry.fields.includes(field)))
-    return "this lock does not name that field";
-  const remainingFields = parts.includes("values")
-    ? entry.fields.filter((field) => scope.length > 0 && !scope.includes(field))
-    : [...entry.fields];
-  const remainingParts = entry.parts.filter(
-    (part) => !parts.includes(part) || (part === "values" && remainingFields.length > 0),
-  );
-  return { parts: remainingParts, fields: remainingFields, changed: true };
-}
-
-function unlockOtherRefusal(
-  node: KbNode,
-  caller: LockCaller,
-  rules: ReturnType<typeof locksOn>,
-  nodeOf: (id: string) => KbNode | undefined,
-): DomainError | null {
-  const other = caller.extension
-    ? rules.find((rule) => rule.holder !== caller.holder)
-    : rules.find((rule) => rule.holder !== LOCK_PEOPLE);
-  if (other === undefined) return null;
-  const refusal: WriteRefusal = {
-    rule: "kept",
-    id: node.id,
-    lock: other.target,
-    holder: other.holder,
-    by: lockHolderLabel(other.holder, nodeOf),
-    part: "lock",
-    ...(other.edit === null ? {} : { edit: other.edit }),
-  };
-  return domainError("forbidden", `${node.id}: kept by ${refusal.by}`, refusal);
-}
-
-function unlockAnswer(
-  node: KbNode,
-  existing: readonly PlacedLockEntry[],
-  caller: LockCaller,
-  nextEntry: PlacedLockEntry | null,
-  outcome: { readonly changed: boolean; readonly at: string },
-) {
-  const entries = [
-    ...existing.filter((held) => held.holder !== caller.holder),
-    ...(nextEntry === null ? [] : [nextEntry]),
-  ];
-  return {
-    upserts: outcome.changed ? [nodeWithEntries(node, entries, outcome.at)] : [],
-    deletes: [],
-    answer: {
-      id: node.id,
-      holder: caller.holder,
-      released: outcome.changed,
-      parts: nextEntry === null ? [] : [...nextEntry.parts],
-      ...(nextEntry === null || nextEntry.fields.length === 0
-        ? {}
-        : { fields: [...nextEntry.fields] }),
-    },
-  };
-}
 
 export const nodeUnlockEffect = Effect.fn("node.unlock")(function* (
   input: LockInput,
 ): Effect.fn.Return<z.infer<typeof nodeUnlockDef.outputSchema>, DomainError, KbCtx | KbStore> {
-  const ctx = yield* KbCtx;
-  const caller = yield* callerOf("unlock");
-  const rawParts = input.parts;
-  const parts =
-    rawParts === undefined ? undefined : LOCK_PARTS.filter((part) => rawParts.includes(part));
-  const fields = input.fields === undefined ? undefined : [...new Set(input.fields)];
-  if (parts === undefined && fields !== undefined) {
-    return yield* domainError("invalid_input", "fields narrows the values part; name parts too");
-  }
-  if (
-    parts !== undefined &&
-    fields !== undefined &&
-    fields.length > 0 &&
-    !parts.includes("values")
-  ) {
-    return yield* domainError("invalid_input", "fields only narrows the values part");
-  }
-  const planned = yield* withPlacedLockWriteGrant(
-    persistPlannedEffect(
-      ctx,
-      Effect.fnUntraced(function* (stored: StoredGraph) {
-        const node = stored.get(input.id);
-        if (node === undefined)
-          return yield* domainError("not_found", `node not found: ${input.id}`, { id: input.id });
-        const nodeOf = (id: string) => stored.get(id);
-        const existing = placedLocksOf(node);
-        const entry = existing.find((held) => held.holder === caller.holder);
-        if (entry === undefined) {
-          const refused = unlockOtherRefusal(node, caller, locksOn(node, nodeOf), nodeOf);
-          if (refused !== null) return yield* refused;
-          return {
-            upserts: [],
-            deletes: [],
-            answer: { id: node.id, holder: caller.holder, released: false, parts: [] },
-          };
-        }
-        const narrowed = narrowUnlock(entry, parts, fields);
-        if (typeof narrowed === "string") {
-          return yield* domainError("invalid_input", narrowed);
-        }
-        const nextEntry: PlacedLockEntry | null =
-          narrowed.parts.length === 0
-            ? null
-            : {
-                holder: caller.holder,
-                parts: narrowed.parts,
-                fields: narrowed.parts.includes("values") ? narrowed.fields : [],
-                ...(entry.edit === undefined ? {} : { edit: entry.edit }),
-              };
-        const at = yield* currentIso;
-        return unlockAnswer(node, existing, caller, nextEntry, { changed: narrowed.changed, at });
-      }),
-    ),
-  );
-  if (planned === null) return yield* domainError("internal", "node.unlock wrote nothing");
-  return {
-    id: planned.answer.id,
-    holder: planned.answer.holder,
-    released: planned.answer.released,
-    parts: [...planned.answer.parts],
-    ...(planned.answer.fields === undefined ? {} : { fields: [...planned.answer.fields] }),
-  };
+  const { holder, current, next } = yield* changeLock("unlock", input);
+  return { ...lockResult(input.id, holder, next), released: current !== undefined };
 });

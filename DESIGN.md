@@ -1001,7 +1001,7 @@ type PropValue =
     nodes and fields are retired. Anything not expressible (a holder that is
     not an extension, conflicting edit actions) is kept protected as placed
     entries and warned about. A non-extension holder becomes `people`. Opening twice changes nothing and a cut-off
-    open is safe to repeat.
+    open is safe to repeat. An unreadable lock record stops reconciliation before it writes anything and identifies the affected node.
   - **Holder-only writes via host-stamped acting family.** `RunningCall`
     carries `family` (derived from the action's registered `source` via the
     single helper `familyOfSource`, shared by `invokeCall` and `kb.manifest`
@@ -1039,9 +1039,9 @@ type PropValue =
     something locks defend against. Every other caller (page replica, CLI,
     MCP, agent, HTTP, another extension, script, guard, interceptor,
     reaction, or a direct `node.batch` with a forged `via`) is refused with
-    a `WriteRefusal` (`rule: "kept"`): `"<id>: kept by <by> — change it in
-    <by>"` for CLI/agents (or `unlock it first` for people), `"Kept by
-    <by> — change it in <by>."` for a person.
+    a `WriteRefusal` (`rule: "kept"`). The CLI and agents get the part and
+    holder, with the fully qualified edit action when available, the command
+    `kb unlock <id>` for people's locks, or who can make the change.
   - **One commit gate, named exceptions, force, switched-off holder, lock
     controls, merge driver, undo, edit action, and rank.** `persistAttempt`
     runs `lockControlRefusal` and `keptTxRefusal` (which asks

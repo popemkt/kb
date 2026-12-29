@@ -90,7 +90,7 @@ function parsePlacedLock(value: unknown): PlacedLockEntry | null {
   return read(placed, value);
 }
 
-export function parseLockDeclaration(text: string | undefined): LockDeclaration | null {
+function parseLockDeclaration(text: string | undefined): LockDeclaration | null {
   const entry = read(declaration, text);
   return entry && (Object.keys(entry.tags ?? {}).length || Object.keys(entry.fields ?? {}).length)
     ? entry

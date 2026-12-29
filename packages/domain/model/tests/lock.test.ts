@@ -657,7 +657,9 @@ describe("kept WriteRefusal wording and schema", () => {
       part: "text" as const,
       edit: "ext.kitty.edit",
     };
-    expect(writeRefusalMessage(refusal)).toBe("n.exp: kept by Kitty — change it in Kitty");
+    expect(writeRefusalMessage(refusal)).toBe(
+      "n.exp: text is locked by Kitty. Use ext.kitty.edit.",
+    );
     expect(writeRefusalMessage(refusal)).not.toContain("force");
     expect(writeRefusalOf(refusal)).toEqual(refusal);
   });

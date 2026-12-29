@@ -97,12 +97,8 @@ function lockFieldRefusal(
   const rules = before === undefined ? [] : locksOn(before, nodeOf);
   const existing = rules.find((rule) => !holds(rule.holder)) ?? rules[0];
   const declaration = field === SYSTEM_IDS.extensionLocksField;
-  const holder = existing?.holder ?? (declaration ? id : LOCK_PEOPLE);
-  const by = declaration
-    ? lockHolderLabel(id, nodeOf)
-    : existing === undefined
-      ? lockHolderLabel(LOCK_PEOPLE, nodeOf)
-      : lockHolderLabel(existing.holder, nodeOf);
+  const holder = declaration ? id : (existing?.holder ?? SYSTEM_IDS.lockField);
+  const by = lockHolderLabel(holder, nodeOf);
   const refusal: WriteRefusal = {
     rule: "kept",
     id,
