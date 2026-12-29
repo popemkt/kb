@@ -4,7 +4,7 @@
  * nodes, person locks released only through unlock, approval for agents, and
  * conversion of a #311 store on open.
  */
-import { afterEach, describe, expect, test } from "bun:test";
+import { spyOn, afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +16,8 @@ import { rootFamilies } from "../src/families.ts";
 import { writeExtension, writeTrustedExtension } from "@kb/test-kit";
 import { invoke } from "../src/invoke.ts";
 import { resetRegistryCache } from "../src/registry.ts";
+import { sessionOver } from "../src/own-write.ts";
+import { reconcileSessionSchema } from "../src/session-schema.ts";
 import { openKb } from "../src/session.ts";
 import { bunFileSystemLayer } from "../src/platform.ts";
 
@@ -318,6 +320,24 @@ describe("the lock model at the store and runtime", () => {
     ];
     const raw = await openKb(root);
     await Effect.runPromise(raw.store.commitEffect({ upserts: legacy, deletes: [] }, { at: AT }));
+    const initial = await Effect.runPromise(raw.store.loadEffect);
+    const fingerprint = await Effect.runPromise(raw.store.fingerprint);
+    const pending = await Effect.runPromise(
+      sessionOver(root, raw.store, { nodes: initial, fingerprint }, []),
+    );
+    const interrupted = spyOn(raw.store, "commitEffect").mockImplementationOnce(
+      () => Effect.interrupt,
+    );
+    try {
+      const outcome = await Effect.runPromiseExit(
+        reconcileSessionSchema(pending).pipe(Effect.provide(bunFileSystemLayer)),
+      );
+      expect(outcome._tag).toBe("Failure");
+      expect(interrupted).toHaveBeenCalledTimes(1);
+      expect(await Effect.runPromise(raw.store.loadEffect)).toEqual(initial);
+    } finally {
+      interrupted.mockRestore();
+    }
     await Effect.runPromise(raw.store.closeEffect);
 
     resetRegistryCache();
@@ -328,10 +348,10 @@ describe("the lock model at the store and runtime", () => {
     expect(declaredLocksOf(ctx.index.getNode(KITTY))?.tags?.["sys.tag.kitty.expense"]).toEqual({
       parts: ["node", "fields"],
       fields: [],
-      edit: "ext.kitty.edit",
+      edit: "edit",
     });
     expect(placedLocksOf(ctx.index.getNode("n.exp"))).toEqual([
-      { holder: KITTY, parts: ["node", "fields"], fields: [], edit: "ext.kitty.edit" },
+      { holder: KITTY, parts: ["node", "fields"], fields: [], edit: "edit" },
     ]);
     expect(
       await invoke(ctx, { id: "node.update", input: { id: "n.exp", text: "No" }, actor: "cli" }),

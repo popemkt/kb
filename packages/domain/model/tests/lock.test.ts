@@ -683,14 +683,14 @@ describe("#311 store conversion", () => {
       { t: "ref", v: "sys.lock.keeps.node" },
       { t: "ref", v: "sys.lock.keeps.values" },
     ],
-    [oldIds.fields]: [{ t: "ref", v: "f.amount" }],
+    [oldIds.fields]: [{ t: "ref", v: "sys.f.kitty.amount" }],
     [oldIds.edit]: [{ t: "str", v: "ext.kitty.edit" }],
   });
   const tag = node("sys.tag.kitty.expense", "expense", {
     [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
     [oldIds.tagAttach]: [{ t: "ref", v: oldIds.lock }],
   });
-  const field = node("f.externalId", "external id", {
+  const field = node("sys.f.kitty.externalId", "external id", {
     [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],
     [oldIds.fieldAttach]: [{ t: "ref", v: oldIds.lock }],
   });
@@ -707,12 +707,12 @@ describe("#311 store conversion", () => {
     const decl = declaredLocksOf(byId.get(KITTY));
     expect(decl).toEqual({
       tags: {
-        [tag.id]: { parts: ["node", "values"], fields: ["f.amount"], edit: "ext.kitty.edit" },
+        [tag.id]: { parts: ["node", "values"], fields: ["sys.f.kitty.amount"], edit: "edit" },
       },
-      fields: { [field.id]: { edit: "ext.kitty.edit" } },
+      fields: { [field.id]: { edit: "edit" } },
     });
     expect(placedLocksOf(byId.get("n.1"))).toEqual([
-      { holder: KITTY, parts: ["node", "values"], fields: ["f.amount"], edit: "ext.kitty.edit" },
+      { holder: KITTY, parts: ["node", "values"], fields: ["sys.f.kitty.amount"], edit: "edit" },
     ]);
     // Opening twice changes nothing.
     expect(convertLegacyLocks(converted.nodes, AT).nodes).toEqual(converted.nodes);
@@ -720,7 +720,10 @@ describe("#311 store conversion", () => {
     const nodeOf = graph(...converted.nodes);
     const convertedNode = byId.get("n.1");
     if (convertedNode === undefined) throw new Error("expected converted node");
-    expect(locksOn(convertedNode, nodeOf).some((rule) => rule.holder === KITTY)).toBe(true);
+    expect(locksOn(convertedNode, nodeOf)[0]).toMatchObject({
+      holder: KITTY,
+      edit: "ext.kitty.edit",
+    });
     expect(
       lockTxRefusal(
         { upserts: [{ ...placedOn, text: "Tampered" }], removes: [] },

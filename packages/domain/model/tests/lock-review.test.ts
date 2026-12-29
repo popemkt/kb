@@ -219,12 +219,22 @@ describe("legacy field attachments convert by effective scope", () => {
         ? {}
         : { [SYSTEM_IDS.lockEditField]: [{ t: "str" as const, v: edit }] }),
     });
-  const field = node("f.amount", "amount", {
+  const field = node("sys.f.kitty.amount", "amount", {
     [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],
   });
 
   test("an extension field attachment without values protection creates no declaration, and with it a values rule", () => {
     const noValues = legacyLock("sys.lock.kitty.nodeField", KITTY, ["node"]);
+    const ignored = convertLegacyLocks(
+      [
+        extensionsRoot(KITTY),
+        node(KITTY),
+        noValues,
+        node(field.id, "amount", { [SYSTEM_IDS.locksValuesField]: [{ t: "ref", v: noValues.id }] }),
+      ],
+      AT,
+    );
+    expect(declaredLocksOf(graph(...ignored.nodes)(KITTY))).toBeNull();
     const withValues = legacyLock("sys.lock.kitty.valueField", KITTY, ["values"], "edit");
     const fieldAttached = {
       ...field,
@@ -243,8 +253,28 @@ describe("legacy field attachments convert by effective scope", () => {
     );
     const byId = new Map(converted.nodes.map((item) => [item.id, item] as const));
     expect(declaredLocksOf(byId.get(KITTY))).toEqual({
-      fields: { [field.id]: { edit: "ext.kitty.edit" } },
+      fields: { [field.id]: { edit: "edit" } },
     });
+  });
+
+  test("only a populated foreign field becomes a placed lock with a warning", () => {
+    const old = legacyLock("sys.lock.kitty.old", KITTY, ["node", "values"], "ext.kitty.edit");
+    const foreign = node("f.amount", "Amount", {
+      [SYSTEM_IDS.locksValuesField]: [{ t: "ref", v: old.id }],
+    });
+    const note = node("n", "Note", { [foreign.id]: [{ t: "num", v: 4 }] });
+    const plain = node("plain");
+    const { nodes, warnings } = convertLegacyLocks(
+      [extensionsRoot(KITTY), node(KITTY), old, foreign, note, plain],
+      AT,
+    );
+    const read = graph(...nodes);
+    expect(declaredLocksOf(read(KITTY))).toBeNull();
+    expect(placedLocksOf(read(note.id))).toEqual([
+      { holder: KITTY, parts: ["values"], fields: [foreign.id], edit: "edit" },
+    ]);
+    expect(placedLocksOf(read(plain.id))).toEqual([]);
+    expect(warnings.join(" ")).toContain(foreign.id);
   });
 
   test("a non-extension field attachment keeps only values scoped to that field on nodes carrying it", () => {
@@ -271,7 +301,7 @@ describe("legacy field attachments convert by effective scope", () => {
     );
     const byId = new Map(converted.nodes.map((item) => [item.id, item] as const));
     const entries = placedLocksOf(byId.get(carrying.id));
-    expect(entries).toEqual([{ holder, parts: ["values"], fields: [field.id] }]);
+    expect(entries).toEqual([{ holder: "people", parts: ["values"], fields: [field.id] }]);
     expect(placedLocksOf(byId.get(notCarrying.id))).toEqual([]);
     expect(converted.warnings.some((line) => line.includes(holder))).toBe(true);
   });
