@@ -17,6 +17,7 @@ import {
 } from "@kb/model";
 import { writeExtension } from "@kb/test-kit";
 import { invoke } from "../src/invoke.ts";
+import { invalidateRootExtensions } from "../src/extension-state.ts";
 import { resetRegistryCache } from "../src/registry.ts";
 import type { KbContext } from "@kb/contracts";
 import { openKb } from "../src/session.ts";
@@ -159,6 +160,57 @@ describe("node.lock and node.unlock scopes", () => {
 });
 
 describe("manifest declarations on open only add", () => {
+  const manifest = JSON.stringify({
+    locks: { tags: { "sys.tag.kitty.expense": { parts: ["node"] } } },
+  });
+  for (const broken of ["server", "page"]) {
+    test(`a valid manifest protects the first open even when its ${broken} half cannot bundle`, async () => {
+      const root = await scratch();
+      await writeExtension(root, "kitty.manifest.json", manifest);
+      await writeExtension(root, "kitty.ts", broken === "server" ? "export const = ;" : KITTY_EXT);
+      if (broken === "page") await writeExtension(root, "kitty.page.ts", "export const = ;");
+      const ctx = await openKb(root);
+      try {
+        expect(
+          declaredLocksOf(ctx.index.getNode(KITTY))?.tags?.["sys.tag.kitty.expense"]?.parts,
+        ).toEqual(["node"]);
+      } finally {
+        await Effect.runPromise(ctx.store.closeEffect);
+      }
+    });
+  }
+
+  test("a watched session notices a changed manifest even while its extension remains untrusted", async () => {
+    const root = await scratch();
+    await writeExtension(root, "kitty.ts", KITTY_EXT);
+    await writeExtension(root, "kitty.manifest.json", JSON.stringify({ description: "Kitty" }));
+    const ctx = await openKb(root);
+    try {
+      await plant(
+        ctx,
+        node("n.exp", "Dinner", {
+          [SYSTEM_IDS.typeField]: [{ t: "ref", v: "sys.tag.kitty.expense" }],
+        }),
+      );
+      const edit = (text: string) =>
+        invoke(ctx, { id: "node.update", input: { id: "n.exp", text }, actor: "cli" });
+      expect((await edit("Edited")).status).toBe("succeeded");
+      await writeExtension(root, "kitty.manifest.json", manifest);
+      // The server's ownExtensionEdits signal drops the discovery reading only.
+      invalidateRootExtensions(root);
+      expect(await edit("Changed")).toMatchObject({
+        status: "failed",
+        code: "forbidden",
+        details: { holder: KITTY, part: "text" },
+      });
+      await writeExtension(root, "kitty.manifest.json", JSON.stringify({ description: "Kitty" }));
+      invalidateRootExtensions(root);
+      expect(await edit("Changed")).toMatchObject({ status: "failed", code: "forbidden" });
+    } finally {
+      await Effect.runPromise(ctx.store.closeEffect);
+    }
+  });
+
   test("narrowing or emptying a manifest keeps the record the store holds", async () => {
     const root = await scratch();
     const full = {

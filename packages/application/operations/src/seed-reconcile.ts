@@ -47,14 +47,15 @@ export interface ExtensionLockRecord {
 function withDeclaredLocks(node: KbNode, declaration: LockDeclaration, warnings: string[]): KbNode {
   const field = SYSTEM_IDS.extensionLocksField;
   const existing = declaredLocksOf(node);
-  const merged = joinDeclarations(existing, declaration, (msg) =>
+  const requested = joinDeclarations(null, declaration);
+  const merged = joinDeclarations(existing, requested, (msg) =>
     warnings.push(`${node.id}: ${msg}`),
   );
   const text = encodeLockDeclaration(merged);
-  if (existing !== null && text !== encodeLockDeclaration(declaration)) {
+  if (existing !== null && text !== encodeLockDeclaration(requested)) {
     const kept = (["tags", "fields"] as const).flatMap((kind) =>
       Object.keys(existing[kind] ?? {}).filter(
-        (id) => canonicalJson(merged[kind]?.[id]) !== canonicalJson(declaration[kind]?.[id]),
+        (id) => canonicalJson(merged[kind]?.[id]) !== canonicalJson(requested[kind]?.[id]),
       ),
     );
     warnings.push(
@@ -91,23 +92,18 @@ const seedReconcilePlan = Effect.fnUntraced(function* (
   }
   const converted = convertLegacyLocks(nodes, at);
   const { nodes: seeded } = ensureSystemSeed([...converted.nodes], seed);
-  const byId = new Map(seeded.map((node) => [node.id, node] as const));
   const warnings = [...converted.warnings];
   const names = seeded.flatMap(({ id }) => extensionNameOf(id) ?? []);
 
-  for (const record of manifests) {
-    const node = byId.get(record.extensionId);
-    if (node === undefined) continue;
+  const installed = new Map(manifests.map((record) => [record.extensionId, record.declaration]));
+  const withDeclarations = seeded.map((node) => {
     const family = extensionNameOf(node.id);
-    if (family === undefined) continue;
-    const issue = lockDeclarationIssue(family, record.declaration, names);
-    if (issue !== null) {
-      warnings.push(issue);
-      continue;
-    }
-    byId.set(node.id, withDeclaredLocks(node, record.declaration, warnings));
-  }
-  const withDeclarations = [...byId.values()];
+    if (family === undefined) return node;
+    const declaration = installed.get(node.id) ?? {};
+    const issue = lockDeclarationIssue(family, declaration, names);
+    if (issue !== null) warnings.push(issue);
+    return withDeclaredLocks(node, issue === null ? declaration : {}, warnings);
+  });
   const typed = migrateFieldTypeValues(withDeclarations);
   const dated = migrateDateValues(typed.nodes);
   const tx = diffTx([...nodes], dated.nodes);

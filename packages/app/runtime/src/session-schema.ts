@@ -1,6 +1,7 @@
 /** The runtime owns reconciling a session with its families' folded schema. */
 import { Effect, Semaphore } from "effect";
 import {
+  canonicalJson,
   currentIso,
   extensionNodeId,
   present,
@@ -35,20 +36,16 @@ function manifestLockRecords(
   }));
 }
 
-const applySessionSeed = Effect.fn("kb.applySessionSeed")(function* (
-  ctx: KbContext,
-  seed: FoldedSeed,
-  manifests: readonly { readonly extensionId: NodeId; readonly declaration: LockDeclaration }[],
-): Effect.fn.Return<void, DomainError> {
-  yield* reconcileSeedEffect(ctx, seed, manifests);
-});
-
 /** Serialize schema transitions for a session; a waiting refresh resolves the latest families. */
 const states = new WeakMap<
   KbContext,
   {
     gate: Semaphore.Semaphore;
-    current?: { readonly declarations: readonly ExtensionDeclaration[]; readonly fold: FoldedSeed };
+    current?: {
+      readonly declarations: readonly ExtensionDeclaration[];
+      readonly fold: FoldedSeed;
+      readonly locks: string;
+    };
   }
 >();
 export const reconcileSessionSchema = Effect.fn("kb.reconcileSessionSchema")(function* (
@@ -64,12 +61,17 @@ export const reconcileSessionSchema = Effect.fn("kb.reconcileSessionSchema")(fun
     Effect.gen(function* () {
       const families = yield* rootFamilies(ctx.root);
       const { declarations } = families;
-      if (held.current?.declarations === declarations) return families;
+      // An untrusted or broken extension can change its locks without changing
+      // its seed (the same name-only placeholder in seededFrom).
+      const manifests = manifestLockRecords(families);
+      const locks = canonicalJson(manifests);
+      if (held.current?.declarations === declarations && held.current.locks === locks)
+        return families;
       yield* reloadEffect(ctx).pipe(Effect.provideService(KbStore, ctx.store));
       const fold = foldSeed(declarations, yield* currentIso);
-      yield* applySessionSeed(ctx, fold, manifestLockRecords(families));
+      yield* reconcileSeedEffect(ctx, fold, manifests);
       ctx.index.setDerived(derivedOf(declarations, fold));
-      held.current = { declarations, fold };
+      held.current = { declarations, fold, locks };
       return families;
     }),
   );

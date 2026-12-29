@@ -1,5 +1,5 @@
 import { realpathSync, statSync } from "node:fs";
-import { basename, isAbsolute, relative, resolve } from "node:path";
+import { isAbsolute, relative, resolve } from "node:path";
 import type { ExtensionFolder } from "./extension-folder.ts";
 /**
  * A repository extension's closure (DESIGN.md → Core boundary & extensions
@@ -212,11 +212,14 @@ export interface DigestedClosure extends ExtensionClosure {
  * schema and against what the closure ships (a page half where it says
  * none, or none where it says page code); or why it cannot be.
  */
-const readManifest = Effect.fn("kb.readExtensionManifest")(function* (
+export const readManifest = Effect.fn("kb.readExtensionManifest")(function* (
   path: string,
   page: boolean,
   name: string,
-): Effect.fn.Return<{ readonly text: string; readonly about: ExtensionManifest }, string> {
+): Effect.fn.Return<
+  { readonly path: string; readonly text: string; readonly about: ExtensionManifest },
+  string
+> {
   const text = yield* Effect.tryPromise({
     try: () => Bun.file(path).text(),
     catch: (error) => `its manifest cannot be read: ${String(error)}`,
@@ -244,25 +247,23 @@ const readManifest = Effect.fn("kb.readExtensionManifest")(function* (
         : `its manifest says its page tier is ${tier}, but it ships no page half`,
     );
   }
-  return { text, about: parsed.data };
+  return { path, text, about: parsed.data };
 });
 
 /**
  * The closure of the extension whose server entry is `server` and whose page
  * entry, when it has one, is `page`, each bundled relative to `root` (its
- * extensions directory), with the manifest file `manifest` when it keeps
+ * extensions directory), with the validated manifest bytes when it keeps
  * one, and its digest; or why it cannot run.
  */
 export const extensionClosure = Effect.fn("kb.extensionClosure")(function* (
   folder: ExtensionFolder,
   server: string,
   page: string | null,
-  manifest: string | null,
+  stated: Effect.Success<ReturnType<typeof readManifest>> | null,
 ): Effect.fn.Return<DigestedClosure, string> {
   const serverHalf = yield* bundleHalf(server, "server", folder);
   const pageHalf = page === null ? null : yield* bundleHalf(page, "page", folder);
-  const name = basename(server, ".ts");
-  const stated = manifest === null ? null : yield* readManifest(manifest, page !== null, name);
   const closure: ExtensionClosure = {
     server: serverHalf.code,
     page: pageHalf?.code ?? null,
@@ -272,11 +273,11 @@ export const extensionClosure = Effect.fn("kb.extensionClosure")(function* (
     [
       ...serverHalf.files,
       ...(pageHalf?.files ?? []),
-      ...(manifest === null || stated === null
+      ...(stated === null
         ? []
         : [
             {
-              path: relative(folder.dir, manifest),
+              path: relative(folder.dir, stated.path),
               bytes: new TextEncoder().encode(stated.text).length,
             },
           ]),

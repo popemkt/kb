@@ -380,10 +380,11 @@ refuses ids outside the extension's namespace.
   manifest's declaration as one record on the extension's own node
   (`sys.f.extension.locks`). Every surface — the commit gate, the page's copy
   of the store, the direct client, the CLI — reads that record; nobody loads
-  the extension or asks `kb.manifest` to learn about a lock. Without an
-  extension installed its record stays in the store and keeps protecting the
-  data; an absent `locks` key means "not declared" and leaves the stored
-  record as it is, while `"locks": {}` explicitly clears it.
+  the extension or asks `kb.manifest` to learn about a lock. A manifest read
+  on open only adds protection, even while untrusted or when code fails to
+  bundle: what the store already holds stays protected when the extension is
+  uninstalled or its manifest narrows or drops `locks`, and kb reports what
+  it kept.
 - To lock or unlock a single node from an extension's own action, call the
   core actions (`invokeAction("node.lock", { id, parts?, fields?, edit? })`
   and `invokeAction("node.unlock", { id })`). The holder is never an input:
