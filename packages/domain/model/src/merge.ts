@@ -20,8 +20,9 @@ import {
 } from "./lock-record.ts";
 import { walkUp } from "./forest.ts";
 import { formatDay, type LocalDate } from "./local-date.ts";
-import { SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
+import { CREATION_FIELDS, SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
 import { compareRootOrder } from "./order.ts";
+import { own } from "./own.ts";
 import { rankTx } from "./rank-tx.ts";
 import { StoreState } from "./store-state.ts";
 import {
@@ -115,9 +116,10 @@ class Side {
     const { was, held } = splitProvenance(props);
     const creation = creationOf({ props: held });
     let contentProps = held;
-    if (creation !== null) {
-      const { [SYSTEM_IDS.creationField]: _record, ...without } = held;
-      contentProps = without;
+    if (CREATION_FIELDS.some((field) => own(held, field) !== undefined)) {
+      contentProps = Object.fromEntries(
+        Object.entries(held).filter(([field]) => !CREATION_FIELDS.includes(field)),
+      );
     }
     return {
       content: { ...rest, props: contentProps },
@@ -174,19 +176,13 @@ function changedBy(base: unknown, ours: unknown, theirs: unknown): "ours" | "the
 
 /** The more careful answer of the two sides' creation records (DESIGN.md → Merge). */
 function mergedCreation(
-  base: CreationRecord | null,
   ours: CreationRecord | null,
   theirs: CreationRecord | null,
 ): CreationRecord | null {
-  if (ours === null && theirs === null) return null;
-  if (ours !== null && theirs !== null) {
-    if (ours.by !== theirs.by) return null;
-    return { by: ours.by, changed: ours.changed || theirs.changed };
-  }
+  if (ours !== null && theirs !== null)
+    return ours.by === theirs.by ? { by: ours.by, changed: ours.changed || theirs.changed } : null;
   const one = ours ?? theirs;
-  if (one === null) return null;
-  if (base !== null && base.by === one.by && base.changed === one.changed) return one;
-  return { by: one.by, changed: true };
+  return one === null ? null : { by: one.by, changed: true };
 }
 
 /** Content timestamps decide only ordinary props. Each lock is its own concern. */
@@ -342,7 +338,7 @@ class NodeMerge {
         ? later.updatedAt
         : (contentFrom === "theirs" ? theirs : ours).updatedAt,
       position: positionFrom === "theirs" ? theirs.position : ours.position,
-      creation: mergedCreation(before?.creation ?? null, ours.creation, theirs.creation),
+      creation: mergedCreation(ours.creation, theirs.creation),
     };
   }
 
@@ -504,9 +500,12 @@ class NodeMerge {
   /** Whether `here` made, wrote or placed the node in a way `there` does not hold. */
   private workedOn(id: NodeId, here: Side, there: Side): boolean {
     const [before, now, other] = [this.base, here, there].map((side) => side.read(id));
-    const own = (concern: "content" | "position"): boolean =>
+    const changedHere = (concern: "content" | "position"): boolean =>
       !same(before?.[concern], now?.[concern]) && !same(other?.[concern], now?.[concern]);
-    return own("content") || (own("position") && !this.conflicts.has(id, "modified-both-position"));
+    return (
+      changedHere("content") ||
+      (changedHere("position") && !this.conflicts.has(id, "modified-both-position"))
+    );
   }
 
   /**

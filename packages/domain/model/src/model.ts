@@ -363,13 +363,9 @@ export const SYSTEM_IDS = {
   trashAtField: "sys.f.trash.at",
   trashFromField: "sys.f.trash.from",
   trashRankField: "sys.f.trash.rank",
-  /**
-   * The creation record (DESIGN.md → Data model → write protection): a
-   * hidden text field the commit writes on a node an extension creates,
-   * holding `{"by":"<family>","changed":<bool>}`. It travels with the node
-   * and only the commit writes it.
-   */
-  creationField: "sys.f.creation",
+  /** Creation record (DESIGN.md → write protection): weak ref to creator + changed checkbox. */
+  createdByField: "sys.f.createdBy",
+  changedByOthersField: "sys.f.changedByOthers",
   /**
    * Whether a delete goes to Trash in this store (checkbox, one): a setting
    * of core's node, read by `isTrashOn`, which says what a store that does
@@ -489,7 +485,10 @@ export const TRASH_FIELDS: readonly NodeId[] = [
 ];
 
 /** The fields the commit writes for a node's creation record. */
-export const CREATION_FIELDS: readonly NodeId[] = [SYSTEM_IDS.creationField];
+export const CREATION_FIELDS: readonly NodeId[] = [
+  SYSTEM_IDS.createdByField,
+  SYSTEM_IDS.changedByOthersField,
+];
 
 /** Every field written by kb's commit itself rather than a caller (Trash provenance and creation record). */
 export const COMMIT_FIELDS: readonly NodeId[] = [...TRASH_FIELDS, ...CREATION_FIELDS];

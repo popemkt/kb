@@ -5,8 +5,9 @@ import {
   currentIso,
   creationChangesOf,
   extensionNameOf,
-  hostOnlyFieldRefusal,
+  extensionNodeId,
   judgedWrite,
+  lockTxRefusal,
   provenancesOf,
   rankTx,
   SYSTEM_IDS,
@@ -50,7 +51,6 @@ import { guardCommit, refusalOf } from "./interception.ts";
 import { scriptWriteRefusal } from "@kb/sandbox";
 import {
   holdsFor,
-  keptTxRefusal,
   lockControlRefusal,
   nonLockPersonWriteRefusal,
   trashRemovalRefusal,
@@ -72,19 +72,6 @@ import {
  * memory of the store, not part of the session's contract.
  */
 const seen = new WeakMap<KbContext<NodeIndex>, StoreFingerprint>();
-
-/**
- * Whether `id` is a node the seed declares (owned by a declaration's node, or
- * an extension's own node): its declaration already owns it, so the commit
- * records no creating family on it, and a person's removal of its seeded
- * default leaves a choice.
- */
-function seededIn(ctx: KbContext<NodeIndex>): (id: NodeId) => boolean {
-  return (id) =>
-    ctx.index.related(id, ":node/owner").length > 0 ||
-    (extensionNameOf(id) !== undefined &&
-      ctx.index.getNode(SYSTEM_IDS.extensionsRoot)?.children.includes(id) === true);
-}
 
 /**
  * Record that this session's index holds the store's state as `synced`
@@ -175,6 +162,8 @@ export interface PersistOptions {
    * Without it, the commit works it out of the transaction.
    */
   readonly says?: Provenances;
+  /** Nodes whose creation record must be marked changed (`node.merge`). */
+  readonly markedChanged?: readonly NodeId[];
 }
 
 /**
@@ -351,7 +340,7 @@ const makeCommitValidator = Effect.fnUntraced(function* (
         ...action,
       });
     }
-    const kept = keptTxRefusal(judged, (id) => base.get(id), holds, base, authored);
+    const kept = lockTxRefusal(judged, (id) => base.get(id), holds, base, authored);
     if (kept !== null) {
       return domainError("forbidden", writeRefusalMessage(kept), { ...kept, ...action });
     }
@@ -359,46 +348,19 @@ const makeCommitValidator = Effect.fnUntraced(function* (
   };
 });
 
-/**
- * `tx`, `chosen` by the commit's seed choices, with what the commit itself
- * writes on nodes: Trash provenance and the creation record
- * (`withCommitNotes`). Refuses a caller's write to a host-only field first.
- */
-const stagedWrite = Effect.fn("kb.persist.stagedWrite")(function* (
-  tx: StoreTx,
-  chosen: StoreTx,
-  stored: StoredGraph,
-  options: PersistOptions,
-  {
-    actor,
-    seeded,
-    action,
-  }: {
-    readonly actor: string | null;
-    readonly seeded: (id: NodeId) => boolean;
-    readonly action: { readonly action?: string };
-  },
-): Effect.fn.Return<StoreTx, DomainError> {
-  const putBack =
-    options.putsBack === "state" || options.putsBack === undefined
-      ? undefined
-      : new Set(options.putsBack.map((node) => node.id));
-  const refused = hostOnlyFieldRefusal(tx, (id) => stored.get(id), {
-    ...(options.putsBack === "state" ? { statePutBack: true } : {}),
-    ...(putBack === undefined ? {} : { putBack }),
-  });
-  if (refused !== null) {
-    return yield* domainError("forbidden", writeRefusalMessage(refused), { ...refused, ...action });
-  }
-  if (options.putsBack === "state") return chosen;
-  return withCommitNotes(chosen, stored, {
-    trash: options.says ?? (yield* provenancesOf(chosen, stored)),
-    creation: creationChangesOf(tx, stored, {
-      actor,
-      seeded,
-      ...(putBack === undefined ? {} : { putBack }),
-    }),
-  });
+const creationContextOf = Effect.fnUntraced(function* (options: PersistOptions) {
+  const actingFrame = yield* inspectFrame;
+  const live = actingFrame.kind === "live" ? actingFrame.state : null;
+  return {
+    actor: live !== null && live.holder !== null ? extensionNodeId(live.holder) : null,
+    hostUpkeep: live?.grant === "seed.reconcile" && expectedBypassOf(options) === "seed.reconcile",
+    ...(options.putsBack === undefined || options.putsBack === "state"
+      ? {}
+      : { putBack: new Set(options.putsBack.map((node) => node.id)) }),
+    ...(options.markedChanged === undefined
+      ? {}
+      : { markedChanged: new Set(options.markedChanged) }),
+  };
 });
 
 /**
@@ -426,17 +388,28 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   const { systemWrites = "checked" } = options;
   const action = call === null ? {} : { action: call.invocation.id };
   const at = yield* currentIso;
-  const actingFrame = yield* inspectFrame;
-  const actor = actingFrame.kind === "live" ? actingFrame.state.holder : null;
-  const seeded = seededIn(ctx);
   // GAP [[01M549TK1WP4E6T4QHNDRSDYQA]]: a direct client's index knows only bundled owners.
   const choices =
     systemWrites === "system"
       ? []
-      : seedRemovalNodes(tx, (id) => ctx.index.getNode(id), seeded, at);
+      : seedRemovalNodes(
+          tx,
+          (id) => ctx.index.getNode(id),
+          (id) =>
+            ctx.index.related(id, ":node/owner").length > 0 ||
+            (extensionNameOf(id) !== undefined &&
+              ctx.index.getNode(SYSTEM_IDS.extensionsRoot)?.children.includes(id) === true),
+          at,
+        );
   const chosen = choices.length === 0 ? tx : { ...tx, upserts: [...tx.upserts, ...choices] };
   const { stored } = ctx.index;
-  const write = yield* stagedWrite(tx, chosen, stored, options, { actor, seeded, action });
+  const write =
+    options.putsBack === "state"
+      ? chosen
+      : withCommitNotes(chosen, stored, {
+          trash: options.says ?? (yield* provenancesOf(chosen, stored)),
+          creation: creationChangesOf(tx, stored, yield* creationContextOf(options)),
+        });
   const finalized = rankTx(stored, write);
   const validate = yield* makeCommitValidator(ctx, call, options, tx);
   const gated = validate(finalized, stored);
@@ -508,7 +481,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
  * store held them, and what the commit says of it where the plan knows
  * ({@link PersistOptions.says}).
  */
-export interface PlannedWrite extends Pick<PersistOptions, "says"> {
+export interface PlannedWrite extends Pick<PersistOptions, "says" | "markedChanged"> {
   readonly upserts: readonly KbNode[];
   readonly deletes: readonly NodeId[];
   readonly putBack?: readonly KbNode[];
@@ -573,6 +546,7 @@ export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
         expected,
         ...(putsBack === undefined ? {} : { putsBack }),
         ...(write.says === undefined ? {} : { says: write.says }),
+        ...(write.markedChanged === undefined ? {} : { markedChanged: write.markedChanged }),
       };
       return yield* Effect.result(
         Effect.as(

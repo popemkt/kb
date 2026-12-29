@@ -168,9 +168,11 @@ export const weakReceiptReachesEarlierStoreOnce = (makeStore: StoreFactory): Pro
     values: new Map([["sys.f.capture.result", SYSTEM_IDS.weakField]]),
   });
 
-/** The hidden creation-record field reaches an older store through the ordinary seed pass, once. */
+/** The hidden creation-record fields reach an older store through the ordinary seed pass, once. */
 export const creationFieldReachesEarlierStoreOnce = (makeStore: StoreFactory): Promise<void> =>
-  additionsReachEarlierStoreOnce(makeStore, { nodes: [SYSTEM_IDS.creationField] });
+  additionsReachEarlierStoreOnce(makeStore, {
+    nodes: [SYSTEM_IDS.createdByField, SYSTEM_IDS.changedByOthersField],
+  });
 
 /**
  * A store an earlier kb seeded before the default view type existed, without

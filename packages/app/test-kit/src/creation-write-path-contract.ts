@@ -1,8 +1,8 @@
 /**
  * The creation-record write-path rows: every surface that creates a node
  * records the acting extension or none, the import/undo/Trash paths keep the
- * record, a hand write to the field is refused by every surface, and
- * `kb merge-jsonl` keeps the more careful answer.
+ * record, a hand write to the record fields is ignored (not refused) by every
+ * surface, and `kb merge-jsonl` keeps the more careful answer.
  */
 import { afterAll, describe, expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
@@ -12,10 +12,10 @@ import { z } from "zod";
 import type { ActionReceipt } from "@kb/contracts";
 import {
   SYSTEM_IDS,
-  canonicalJson,
   canonicalJsonl,
   creationOf,
   decodeStoredNode,
+  extensionNodeId,
   present,
 } from "@kb/model";
 import { reloadEffect } from "@kb/operations";
@@ -30,6 +30,10 @@ import {
   unwrapInner,
 } from "./lock-write-path-fixtures.ts";
 
+const { createdByField: CREATED_BY, changedByOthersField: CHANGED_BY_OTHERS } = SYSTEM_IDS;
+const KITTY = extensionNodeId("kitty");
+const RIVAL = extensionNodeId("rival");
+
 const IdsSchema = z.object({ ids: z.array(z.string()) });
 
 const innerSucceeded = (outer: ActionReceipt): ActionReceipt => {
@@ -39,7 +43,6 @@ const innerSucceeded = (outer: ActionReceipt): ActionReceipt => {
 };
 
 type RowExpectation =
-  | { readonly kind: "refused" }
   | { readonly kind: "allowed"; readonly holder: string }
   | { readonly kind: "exception"; readonly exception: string };
 
@@ -56,8 +59,8 @@ const ROWS: readonly CreationRow[] = [
     run: (surfaces, backend) =>
       Effect.gen(function* () {
         const { root, ctx, expenseId, boardId } = yield* openLockFixture(backend);
-        expect(creationOf(ctx.index.getNode(expenseId))).toEqual({ by: "kitty", changed: false });
-        expect(creationOf(ctx.index.getNode(boardId))).toEqual({ by: "kitty", changed: false });
+        expect(creationOf(ctx.index.getNode(expenseId))).toEqual({ by: KITTY, changed: false });
+        expect(creationOf(ctx.index.getNode(boardId))).toEqual({ by: KITTY, changed: false });
         innerSucceeded(
           yield* runInProcess(ctx, {
             id: "ext.kitty.edit",
@@ -65,7 +68,7 @@ const ROWS: readonly CreationRow[] = [
             approved: true,
           }),
         );
-        expect(creationOf(ctx.index.getNode(expenseId))).toEqual({ by: "kitty", changed: false });
+        expect(creationOf(ctx.index.getNode(expenseId))).toEqual({ by: KITTY, changed: false });
         innerSucceeded(
           yield* runInProcess(ctx, {
             id: "ext.kitty.makeNote",
@@ -79,8 +82,8 @@ const ROWS: readonly CreationRow[] = [
             input: { id: "n.mark", text: "Person edit" },
           }),
         ).toMatchObject({ status: "succeeded" });
-        expect(creationOf(ctx.index.getNode("n.mark"))).toEqual({ by: "kitty", changed: true });
-        expect(creationOf(ctx.index.getNode(boardId))).toEqual({ by: "kitty", changed: false });
+        expect(creationOf(ctx.index.getNode("n.mark"))).toEqual({ by: KITTY, changed: true });
+        expect(creationOf(ctx.index.getNode(boardId))).toEqual({ by: KITTY, changed: false });
         expect(
           yield* runOnPage(ctx, {
             id: "node.add",
@@ -138,7 +141,7 @@ const ROWS: readonly CreationRow[] = [
         );
         for (const id of IdsSchema.parse(imported.status === "succeeded" ? imported.output : null)
           .ids)
-          expect(creationOf(ctx.index.getNode(id)), id).toEqual({ by: "kitty", changed: false });
+          expect(creationOf(ctx.index.getNode(id)), id).toEqual({ by: KITTY, changed: false });
 
         const personTree = yield* runOnPage(ctx, {
           id: "node.addTree",
@@ -160,12 +163,12 @@ const ROWS: readonly CreationRow[] = [
           id: "node.update",
           input: { id: "n.note", parent: SYSTEM_IDS.trash },
         });
-        expect(creationOf(ctx.index.getNode("n.note"))).toEqual({ by: "kitty", changed: false });
+        expect(creationOf(ctx.index.getNode("n.note"))).toEqual({ by: KITTY, changed: false });
         yield* runInProcess(ctx, {
           id: "node.restore",
           input: { id: "n.note" },
         });
-        expect(creationOf(ctx.index.getNode("n.note"))).toEqual({ by: "kitty", changed: false });
+        expect(creationOf(ctx.index.getNode("n.note"))).toEqual({ by: KITTY, changed: false });
 
         const stored = present(ctx.index.getNode("n.note"), "kitty note");
         yield* runInProcess(ctx, { id: "node.delete", input: { id: "n.note" } });
@@ -173,59 +176,46 @@ const ROWS: readonly CreationRow[] = [
           id: "node.putBack",
           input: { nodes: [stored], parent: null },
         });
-        expect(creationOf(ctx.index.getNode("n.note"))).toEqual({ by: "kitty", changed: false });
+        expect(creationOf(ctx.index.getNode("n.note"))).toEqual({ by: KITTY, changed: true });
       }),
   },
   {
-    id: "creation-record-hand-writes-refused",
-    expect: { kind: "refused" },
+    id: "creation-record-hand-writes-ignored",
+    expect: { kind: "allowed", holder: "kitty" },
     run: (surfaces, backend) =>
       Effect.gen(function* () {
         const { root, ctx, unlockedId } = yield* openLockFixture(backend);
-        const forged = canonicalJson({ by: "rival", changed: true });
-        const input = {
-          id: unlockedId,
-          setProps: [
-            {
-              field: SYSTEM_IDS.creationField,
-              value: { t: "str", v: forged },
-            },
-          ],
-          force: true,
-        };
-        const hostOnly = {
-          status: "failed",
-          code: "forbidden",
-          details: expect.objectContaining({
-            rule: "host_only",
-            id: unlockedId,
-            field: SYSTEM_IDS.creationField,
-          }),
-        };
-        expect(yield* runOnPage(ctx, { id: "node.update", input })).toMatchObject(hostOnly);
+        const setProps = [
+          { field: CREATED_BY, value: { t: "ref" as const, v: RIVAL } },
+          { field: CHANGED_BY_OTHERS, value: { t: "bool" as const, v: true } },
+        ];
+        const input = { id: unlockedId, setProps, force: true };
+        expect(yield* runOnPage(ctx, { id: "node.update", input })).toMatchObject({
+          status: "succeeded",
+        });
         expect(
           yield* Effect.promise(() => surfaces.invokeCli(root, { id: "node.update", input })),
-        ).toMatchObject(hostOnly);
+        ).toMatchObject({ status: "succeeded" });
         expect(
           yield* Effect.promise(() => surfaces.invokeHttp(root, { id: "node.update", input })),
-        ).toMatchObject(hostOnly);
+        ).toMatchObject({ status: "succeeded" });
         expect(
           yield* Effect.promise(() =>
             surfaces.invokeMcp(root, "node_update", {
               id: unlockedId,
-              setProps: input.setProps,
+              setProps,
               force: true,
             }),
           ),
-        ).toMatchObject(hostOnly);
+        ).toMatchObject({ status: "succeeded" });
         const byExtension = unwrapInner(
           yield* runInProcess(ctx, {
             id: "ext.kitty.forge",
-            input: { id: unlockedId, field: SYSTEM_IDS.creationField, value: forged },
+            input: { id: unlockedId, field: CREATED_BY, value: { t: "ref", v: RIVAL } },
             approved: true,
           }),
         );
-        expect(byExtension).toMatchObject(hostOnly);
+        expect(byExtension).toMatchObject({ status: "succeeded" });
         const direct = yield* Effect.promise(() =>
           surfaces.commitDirectClient(root, (nodes) => {
             const target = present(
@@ -238,7 +228,8 @@ const ROWS: readonly CreationRow[] = [
                   ...target,
                   props: {
                     ...target.props,
-                    [SYSTEM_IDS.creationField]: [{ t: "str", v: forged }],
+                    [CREATED_BY]: [{ t: "ref", v: RIVAL }],
+                    [CHANGED_BY_OTHERS]: [{ t: "bool", v: true }],
                   },
                 },
               ],
@@ -246,8 +237,11 @@ const ROWS: readonly CreationRow[] = [
             };
           }),
         );
-        expect(direct).toMatchObject({ ok: false, code: "forbidden" });
+        expect(direct).toMatchObject({ ok: true });
+        yield* reloadEffect(ctx).pipe(Effect.provide(kbRuntimeLayer(ctx)), Effect.orDie);
         expect(creationOf(ctx.index.getNode(unlockedId))).toBeNull();
+        expect(ctx.index.getNode(unlockedId)?.props[CREATED_BY]).toBeUndefined();
+        expect(ctx.index.getNode(unlockedId)?.props[CHANGED_BY_OTHERS]).toBeUndefined();
       }),
   },
   {
@@ -268,9 +262,8 @@ const ROWS: readonly CreationRow[] = [
                 ...target,
                 props: {
                   ...target.props,
-                  [SYSTEM_IDS.creationField]: [
-                    { t: "str" as const, v: canonicalJson({ by: "kitty", changed: true }) },
-                  ],
+                  [CREATED_BY]: [{ t: "ref" as const, v: KITTY }],
+                  [CHANGED_BY_OTHERS]: [{ t: "bool" as const, v: true }],
                 },
               }
             : n,
@@ -296,7 +289,7 @@ const ROWS: readonly CreationRow[] = [
           .filter((line) => line.trim().length > 0)
           .map((line) => decodeStoredNode(JSON.parse(line)));
         expect(creationOf(merged.find((n) => n.id === expenseId))).toEqual({
-          by: "kitty",
+          by: KITTY,
           changed: true,
         });
       }),
@@ -316,9 +309,7 @@ export function creationWritePathContract(
           const label =
             row.expect.kind === "allowed"
               ? `allowed (${row.expect.holder})`
-              : row.expect.kind === "exception"
-                ? `exception (${row.expect.exception})`
-                : "refused";
+              : `exception (${row.expect.exception})`;
           test(`${row.id}: ${label}`, () => Effect.runPromise(row.run(surfaces, backend)));
         }
       });

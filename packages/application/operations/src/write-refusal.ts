@@ -229,7 +229,7 @@ export function trashRemovalRefusal(write: JudgedWrite): WriteRefusal | null {
  * hold keeps what it changes (`lockTxRefusal`), or it removes `sys.trash`,
  * the place a removed node goes.
  */
-export function keptTxRefusal(
+function keptTxRefusal(
   write: JudgedWrite,
   nodeOf: NodeReader,
   holds: HoldsLock,

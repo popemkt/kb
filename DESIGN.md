@@ -864,50 +864,65 @@ type PropValue =
   acts for the owner, and is not contributed for now ([Action
   registry](#action-registry) → Current stance).
 - **A creation record.** When a commit creates a node while an extension is
-  acting, kb writes the creating family on the node in one hidden system
-  field, `sys.f.creation` (text, one, `sys.show.never`):
-  `{"by":"<family>","changed":<bool>}`. The acting family is the one the host
-  stamped for the write (`acting-family.ts`, [Locks](#data-model--everything-is-a-node)),
-  never one a caller names. A node created by a person, the CLI, an agent, a
-  script, a sync or the host gets no record, and a seeded node is not
-  recorded again: its declaration already owns it (`:node/owner`). The record
-  is a record of origin, not a lock or access control, and never refuses
-  ordinary work. `creationOf(node)` in `@kb/model` is the one reader:
-  created by which family, and whether someone else changed it since.
-  `changed` is set the first time a write by anyone other than the creating
-  family changes the node's text, its tags, its fields, or adds a child
-  under it (a child put back by `node.putBack` is a restore, not an added
-  child); the commit's own Trash provenance and creation record are not
-  changes, and the mark never goes back by itself. The creator's own later
-  writes, moving the node to Trash and back, and a merge that keeps the node
-  do not change the record.
+  acting, kb writes the creator on the node in two hidden system fields
+  (`sys.show.never`): `sys.f.createdBy` (weak ref, one — pointing to the
+  creating node, for an extension its `sys.extension.<name>` node) and
+  `sys.f.changedByOthers` (checkbox, one — omitted until set `true`). The
+  model shapes the record as "created by `<node>`" without assuming the
+  creator must be an extension; only extensions are recorded today, from the
+  host-stamped acting family (`acting-family.ts`,
+  [Locks](#data-model--everything-is-a-node)), never from anything a caller
+  names. A node created by a person, the CLI, an agent, a script, a sync or
+  the host gets no record, and a seeded node is not recorded again: its
+  declaration already owns it (`:node/owner`). The record is a record of
+  origin, not a lock or access control, and never refuses ordinary work.
+  `creationOf(node)` in `@kb/model` is the one reader (`{ by, changed } | null`);
+  when in doubt about `changed`, it answers `true` so uninstall keeps the
+  node. `changed` speaks for its own node only, so deleting a subtree on
+  uninstall checks every node under the one it deletes.
 
-  The field travels with its node through merge, store copy and backup, and
-  only the commit writes it: a caller's write to it is refused, `--force`
-  and `systemWrites: "system"` included, by the host-only field rule
-  (`hostOnlyFieldRefusal`, `HOST_ONLY_FIELDS` in `@kb/model`'s
-  `system-write.ts`). The commit writes it beside Trash provenance in
-  `withCommitNotes` (`persistEffect`), after seed choices and before the lock
-  gate; the lock gate judges the caller's own value for it
-  (`withCallerCreation`), so a commit's mark never trips a lock. What each
+  `changed` is set the first time a write by anyone other than `by` changes
+  the node's text, its tags, its fields, or adds a child whose own creator is
+  not `by`; host upkeep (`seed.reconcile`, such as retiring an extension's
+  own field) is not "someone else", and the mark never goes back by itself.
+  A reaction runs with no holder (`withoutAuthority`), so its core actions
+  get no record on nodes it adds and mark even its own family's nodes when it
+  edits them. The creator's own later writes, and moving a node (or an
+  extension's own child) to Trash and back, do not change the record.
+
+  Both fields live in `COMMIT_FIELDS` (`TRASH_FIELDS` plus the creation
+  fields) in `@kb/model`, the one list read everywhere commit-written fields
+  are left out (undo in `restore.ts`, exports in `outline-paste`,
+  `isEmptyRow`, and the lock check's `IGNORED_LOCK_FIELDS`). `sys.f.createdBy`
+  is weak and excluded from `:node/mentions` (`REF_PROPS`) and default graph
+  `ref-prop` edges (`drawsEdgeKind`), so it never fills an extension's
+  backlinks or shows up on a page, in an export, in a graph or in a search.
+  The fields travel with the node through merge, store copy and backup, and
+  only the commit writes them beside Trash provenance in `withCommitNotes`
+  (`persistEffect`): any value a caller sends along is ignored, not refused,
+  so undo, paste and migrations never fail over a record of origin. What each
   operation does:
 
   | Operation | What the node's record says |
   |---|---|
-  | a duplicate, an import or an outline paste | a new node made by whoever copies or imports: the copier extension if one is acting, else none |
-  | `node.merge` | the target keeps its creator; a merge by someone other than the creator sets `changed` |
-  | undo of a creation, then redo (`node.putBack`) | the node comes back as the store held it, record included |
-  | moving to Trash and back | unchanged; neither move is a changed text, tag, field or added child |
+  | a duplicate, an import or an outline paste | a new node made by whoever copies or imports: the copier extension if one is acting, else none (exports omit both fields) |
+  | `node.merge` | the target keeps its creator; merging by someone else, or absorbing a node not untouched by the same creator, sets `changed` |
+  | undo of a creation, then redo (`node.putBack`) | a put-back node comes from the caller, so it proves nothing: keeps `by`, always writes `changed: true` |
+  | moving to Trash and back | unchanged; an extension's child moved to Trash and back also leaves its parent untouched |
+  | host upkeep (`seed.reconcile`) | unchanged; retiring or renaming an extension's own field is not "someone else" |
+  | a family migration copying a node | caller-supplied record is ignored; the copy is recorded as created by the migrating family (`changed: false`) |
   | `kb merge-jsonl` (and `mergeNodeSets`) | the more careful answer: same creator keeps `changed` true if either side has it; a record on one side only is kept with `changed` true; disagreeing creators leave the origin unknown (none), which uninstall keeps |
   | `store.restore` | the backup's record, as the backup held it |
 
-  A person's plain write pays one read of the field per node it writes (no
-  record, no work); an extension's write pays that same read, writes the
-  record on each node it creates, and updates the mark on any recorded node
-  another actor changes. For 10,000 created nodes the JSONL store grows by
-  73 bytes per node (`sys.f.creation`'s key, canonical value and
-  punctuation), 730,000 bytes in all; SQLite stores the same canonical JSON
-  per row with its page allocation on top.
+  A person's plain write pays one lookup of `sys.f.createdBy` per node it
+  writes (no record, no work); an extension's write pays that same lookup,
+  writes `sys.f.createdBy` on each node it creates, and sets
+  `sys.f.changedByOthers` on any recorded node another actor changes. For
+  10,000 untouched nodes created by an extension (e.g. `kitty`), the JSONL
+  store grows by 57 bytes per node (`sys.f.createdBy` only; `changed: false`
+  omits `sys.f.changedByOthers`), 570,000 bytes in all (105 bytes per node
+  when `changed: true`); SQLite stores the same canonical props per row with
+  its page allocation on top.
 - **A family may say it manages a field** (`sys.f.managedBy`, a ref to its
   extension's node, on the field node): the field holds data the family
   keeps, such as a day's period. Managing is a declaration, not a lock. The
@@ -1786,10 +1801,11 @@ Swapping ours and theirs changes nothing unless a conflict is reported:
 
 #### The creation record in a merge
 
-The creation field is not content: its sides merge by its own rule, so two
-branches that differ only there do not conflict. Same creator: `changed` is
-true if either side has it. A record on one side only: kept, with `changed`
-true. Disagreeing creators: none (origin unknown, which uninstall keeps).
+The creation fields (`sys.f.createdBy` and `sys.f.changedByOthers`) are not
+content: their sides merge by their own rule, so two branches that differ only
+there do not conflict. Same creator: `changed` is true if either side has it.
+A record on one side only: kept, with `changed` true (even when `base` held
+it). Disagreeing creators: none (origin unknown, which uninstall keeps).
 `changed` winning is the more careful answer: a node someone else changed is
 never read as untouched.
 

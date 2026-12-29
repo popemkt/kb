@@ -1,23 +1,27 @@
 /**
  * Who created a node, and whether someone else has changed it since, over
  * every store backend (DESIGN.md → Data model → write protection): what the
- * commit writes on creation, what marks a change by another, who is refused
- * writing the record, and what the cases around copies, merges, undo/redo,
- * Trash and a retried commit do.
+ * commit writes on creation, what marks a change by another, how caller
+ * writes to the record are ignored, hiding from backlinks/search/export, and
+ * what copies, merges, migrations, undo/redo, Trash, seed retirement,
+ * `store.restore`, reactions, and retried commits do.
  */
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { z } from "zod";
 import {
   ActionReceiptSchema,
+  declarationPlugin,
+  defineExtension,
   onWire,
   type ActionInvocation,
   type ActionReceipt,
+  type HostedFamilies,
   type KbContext,
+  type MigrationGraph,
 } from "@kb/contracts";
 import {
   SYSTEM_IDS,
-  canonicalJson,
   creationOf,
   extensionNodeId,
   present,
@@ -25,7 +29,9 @@ import {
   type KbNode,
   type StoreTx,
 } from "@kb/model";
-import { persistEffect } from "@kb/operations";
+import { persistEffect, storeBackupDef } from "@kb/operations";
+import { makeKernel } from "@kb/plugin";
+import { backlinksQuery } from "@kb/query";
 import {
   IN_PROCESS_WIRE,
   bunFileSystemLayer,
@@ -34,20 +40,46 @@ import {
   openKbEffect,
   resetRegistryCache,
 } from "@kb/runtime";
-import { writeTrustedExtensionEffect } from "./extension-files.ts";
+import {
+  trustExtensionEffect,
+  writeExtensionEffect,
+  writeExtensionManifestEffect,
+  writeTrustedExtensionEffect,
+} from "./extension-files.ts";
 import { raceAction } from "./writers-contract.ts";
 import { CONTRACT_AT as AT, plainNode, scratchRoot, type StoreFactory } from "./store-session.ts";
 
-const { creationField, trash } = SYSTEM_IDS;
+const { createdByField: CREATED_BY, changedByOthersField: CHANGED_BY_OTHERS, trash } = SYSTEM_IDS;
+const ALPHA = extensionNodeId("alpha");
+const BETA = extensionNodeId("beta");
+const RIVAL = extensionNodeId("rival");
+
 const IdsSchema = z.object({ ids: z.array(z.string()) });
+const ExportSchema = z.object({ text: z.string() });
 const BetaCallSchema = z.object({
   made: ActionReceiptSchema,
   edited: ActionReceiptSchema,
 });
 
-const ALPHA_EXT = `
-import { ActionPoint, Effect, defineExtension, definePlugin, extensionNamespace, invokeAction, provideAction } from "kb-ext-sdk";
-export const declaration = defineExtension({ name: "alpha", label: "Alpha" });
+const alphaExt = (retiredField = false) => `
+import { ActionPoint, Effect, defineExtension, definePlugin, extensionNamespace, invokeAction, onCommit, provideAction } from "kb-ext-sdk";
+const field = (id, text, at) => ({
+  id,
+  text,
+  props: {
+    "sys.f.type": [{ t: "ref", v: "sys.field" }],
+    "sys.f.fieldType": [{ t: "ref", v: "sys.ft.text" }],
+  },
+  children: [],
+  createdAt: at,
+  updatedAt: at,
+});
+export const declaration = defineExtension({
+  name: "alpha",
+  label: "Alpha",
+  seed: (at) => [${retiredField ? 'field("sys.f.alpha.new", "alpha new", at)' : 'field("sys.f.alpha.old", "alpha old", at)'}],
+  ${retiredField ? 'retires: [{ from: "sys.f.alpha.old", to: "sys.f.alpha.new" }],' : ""}
+});
 const any = { parse: (v) => v };
 const act = (id, effect) => provideAction({ id, title: id, description: id, mode: { kind: "write" }, inputSchema: any, outputSchema: any, effect });
 const joinFiber = (fiber) => Effect.callback((resume) => { fiber.addObserver((exit) => resume(exit)); });
@@ -61,7 +93,13 @@ const add = (input) => invokeAction("node.add", {
 export default definePlugin({
   name: declaration.name,
   namespace: extensionNamespace(declaration.name),
-  apply: (ctx) => Effect.forEach([
+  apply: (ctx) => onCommit(ctx, { created: true }, (change, host) => Effect.gen(function* () {
+    const trigger = change.writes.find((w) => w.after?.text.startsWith("react-alpha:"));
+    if (trigger === undefined) return;
+    const targetId = trigger.after.text.slice("react-alpha:".length);
+    yield* host.invoke("node.add", { id: "n.reaction-made", text: "Reaction made", parent: null });
+    yield* host.invoke("node.update", { id: targetId, text: "Reaction edited" });
+  }), "alpha-reaction").pipe(Effect.andThen(Effect.forEach([
     act("make", (input) => add(input)),
     act("makeBatch", (input) => invokeAction("node.batch", {
       calls: [
@@ -97,10 +135,10 @@ export default definePlugin({
     act("merge", (input) => invokeAction("node.merge", { id: input.id, into: input.into })),
     act("forge", (input) => invokeAction("node.update", {
       id: input.id,
-      setProps: [{ field: input.field, value: { t: "str", v: input.value } }],
+      setProps: [{ field: input.field, value: input.value }],
       force: true,
     })),
-  ], (entry) => ctx.contribute(ActionPoint, entry), { discard: true }),
+  ], (entry) => ctx.contribute(ActionPoint, entry), { discard: true }))),
 });
 `;
 
@@ -133,7 +171,6 @@ export const declaration = defineExtension({
   seed: (at) => [
     node("sys.tag.gamma.t", "gamma tag", { "sys.f.type": [{ t: "ref", v: "sys.tag" }] }, at),
   ],
-  locks: { all: { keeps: ["values"], tags: ["sys.tag.gamma.t"] } },
 });
 export default definePlugin({
   name: declaration.name,
@@ -141,6 +178,11 @@ export default definePlugin({
   apply: () => Effect.void,
 });
 `;
+
+const GAMMA_MANIFEST = {
+  description: "Gamma fixture with a values-locked tag.",
+  locks: { tags: { "sys.tag.gamma.t": { parts: ["values"] } } },
+};
 
 type CallRequest = Pick<ActionInvocation, "id" | "input"> & Partial<ActionInvocation>;
 
@@ -164,7 +206,7 @@ const opened = Effect.fn("creationContract.opened")(function* (makeStore: StoreF
   yield* store
     .commitEffect({ upserts: [], deletes: [] }, { at: AT })
     .pipe(Effect.ensuring(store.closeEffect));
-  yield* writeTrustedExtensionEffect(root, "alpha.ts", ALPHA_EXT).pipe(
+  yield* writeTrustedExtensionEffect(root, "alpha.ts", alphaExt(false)).pipe(
     Effect.mapError((cause) => new Error(String(cause))),
     Effect.orDie,
   );
@@ -172,7 +214,9 @@ const opened = Effect.fn("creationContract.opened")(function* (makeStore: StoreF
     Effect.mapError((cause) => new Error(String(cause))),
     Effect.orDie,
   );
-  yield* writeTrustedExtensionEffect(root, "gamma.ts", GAMMA_EXT).pipe(
+  yield* writeExtensionEffect(root, "gamma.ts", GAMMA_EXT);
+  yield* writeExtensionManifestEffect(root, "gamma", GAMMA_MANIFEST);
+  yield* trustExtensionEffect(root, "gamma.ts").pipe(
     Effect.mapError((cause) => new Error(String(cause))),
     Effect.orDie,
   );
@@ -185,9 +229,32 @@ const opened = Effect.fn("creationContract.opened")(function* (makeStore: StoreF
   const ctx = yield* open();
   const other = yield* open();
   yield* Effect.acquireRelease(Effect.void, () => Effect.sync(() => resetRegistryCache()));
+  const kernel = makeKernel({ host: "server" });
+  yield* kernel.load(
+    declarationPlugin(
+      defineExtension({
+        name: "alpha",
+        label: "Alpha",
+        migrations: [
+          {
+            id: "copy",
+            title: "Copy an extension node",
+            run: (graph: MigrationGraph) => {
+              const src = graph.nodes.find((n) => n.id === "n.mig-src");
+              const exists = graph.nodes.some((n) => n.id === "n.mig-copy");
+              return src === undefined || exists
+                ? { upserts: [], deletes: [] }
+                : { upserts: [{ ...src, id: "n.mig-copy" }], deletes: [] };
+            },
+          },
+        ],
+      }),
+    ),
+  );
+  const hosted: HostedFamilies = { rows: Effect.succeed([]), kernel };
   const call = (request: CallRequest) =>
     invokeReceiptEffect(ctx, onWire(IN_PROCESS_WIRE, request)).pipe(
-      Effect.provide(kbRuntimeLayer(ctx)),
+      Effect.provide(kbRuntimeLayer(ctx, undefined, hosted)),
     );
   const otherCall = (request: CallRequest) =>
     invokeReceiptEffect(other, onWire(IN_PROCESS_WIRE, request)).pipe(
@@ -214,46 +281,47 @@ const inner = (outer: ActionReceipt): ActionReceipt => {
 };
 
 const succeeded = (receipt: ActionReceipt): unknown => {
-  expect(receipt.status).toBe("succeeded");
+  expect(receipt.status, JSON.stringify(receipt)).toBe("succeeded");
   return receipt.status === "succeeded" ? receipt.output : null;
 };
-
-const failedCode = (receipt: ActionReceipt): { code: string; details?: unknown } => {
-  expect(receipt.status).toBe("failed");
-  return receipt.status === "failed" ? receipt : { code: "succeeded" };
-};
-
-const entry = (by: string, changed: boolean) => canonicalJson({ by, changed });
 
 type Property = (world: World) => Effect.Effect<void, DomainError>;
 
 const eachCaller: Property = (world) =>
   Effect.gen(function* () {
     // Seeded nodes already carry their declaration's owner; they get no record.
-    for (const id of [trash, SYSTEM_IDS.tag, SYSTEM_IDS.typeField, extensionNodeId("alpha")]) {
+    for (const id of [trash, SYSTEM_IDS.tag, SYSTEM_IDS.typeField, ALPHA]) {
       expect(creationOf(world.node(id))).toBeNull();
     }
     expect(
       succeeded(
         yield* world.call({
           id: "ext.alpha.make",
-          input: { id: "n.alpha", text: "Alpha" },
+          input: { id: "n.alpha", text: "Note" },
           approved: true,
         }),
       ),
     ).toBeDefined();
-    expect(creationOf(world.node("n.alpha"))).toEqual({ by: "alpha", changed: false });
-    expect(world.node("n.alpha")?.props[creationField]).toEqual([
-      { t: "str", v: entry("alpha", false) },
-    ]);
+    expect(creationOf(world.node("n.alpha"))).toEqual({ by: ALPHA, changed: false });
+    expect(world.node("n.alpha")?.props[CREATED_BY]).toEqual([{ t: "ref", v: ALPHA }]);
+    expect(world.node("n.alpha")?.props[CHANGED_BY_OTHERS]).toBeUndefined();
+
+    // The reference to the extension does not fill its backlinks, referrers, or search.
+    expect(
+      world.ctx.index.runDatalog(backlinksQuery(ALPHA)).map(([id]) => String(id)),
+    ).not.toContain("n.alpha");
+    expect(world.ctx.index.referrersOf([ALPHA]).get(ALPHA) ?? []).not.toContain("n.alpha");
+    expect(world.ctx.index.search("alpha").map((n) => n.id)).not.toContain("n.alpha");
+    expect(world.ctx.index.search(ALPHA).map((n) => n.id)).not.toContain("n.alpha");
+
     yield* world.call({
       id: "ext.beta.make",
       input: { id: "n.beta", text: "Beta" },
       approved: true,
     });
-    expect(creationOf(world.node("n.beta"))).toEqual({ by: "beta", changed: false });
+    expect(creationOf(world.node("n.beta"))).toEqual({ by: BETA, changed: false });
 
-    // A person, the CLI, an agent and a script/sync write record no family.
+    // A person, the CLI, an agent and a sync write record no creator.
     const callers = [
       ["n.person", "human"],
       ["n.cli", "cli"],
@@ -270,17 +338,16 @@ const eachCaller: Property = (world) =>
           }),
         ),
       ).toBeDefined();
-      expect(world.node(id)?.props[creationField], actor).toBeUndefined();
+      expect(world.node(id)?.props[CREATED_BY], actor).toBeUndefined();
+      expect(world.node(id)?.props[CHANGED_BY_OTHERS], actor).toBeUndefined();
       expect(creationOf(world.node(id))).toBeNull();
     }
     yield* world.write({ upserts: [plainNode("n.sync", "Sync")], deletes: [] });
-    expect(world.node("n.sync")?.props[creationField]).toBeUndefined();
+    expect(world.node("n.sync")?.props[CREATED_BY]).toBeUndefined();
   });
 
 const nestedAndForked: Property = (world) =>
   Effect.gen(function* () {
-    // Alpha creates one node, then calls Beta's actions: Beta made the new
-    // node, and Beta's edit marks Alpha's node as changed by another.
     yield* world.call({
       id: "ext.alpha.make",
       input: { id: "n.own", text: "Own" },
@@ -302,8 +369,9 @@ const nestedAndForked: Property = (world) =>
     );
     expect(inner(nested.made).status).toBe("succeeded");
     expect(inner(nested.edited).status).toBe("succeeded");
-    expect(creationOf(world.node("n.from-beta"))).toEqual({ by: "beta", changed: false });
-    expect(creationOf(world.node("n.own"))).toEqual({ by: "alpha", changed: true });
+    expect(creationOf(world.node("n.from-beta"))).toEqual({ by: BETA, changed: false });
+    expect(creationOf(world.node("n.own"))).toEqual({ by: ALPHA, changed: true });
+    expect(world.node("n.own")?.props[CHANGED_BY_OTHERS]).toEqual([{ t: "bool", v: true }]);
     expect(world.node("n.own")?.text).toBe("Edited by Beta");
 
     // Alpha's own later edit changes neither creator nor mark.
@@ -317,7 +385,7 @@ const nestedAndForked: Property = (world) =>
       input: { id: "n.mine", text: "Mine again" },
       approved: true,
     });
-    expect(creationOf(world.node("n.mine"))).toEqual({ by: "alpha", changed: false });
+    expect(creationOf(world.node("n.mine"))).toEqual({ by: ALPHA, changed: false });
 
     // Structured forks inherit the acting family.
     const ids = ["n.fork-1", "n.fork-2", "n.fork-3", "n.fork-4"];
@@ -327,7 +395,7 @@ const nestedAndForked: Property = (world) =>
       ),
     ).toEqual({ ok: true });
     for (const id of ids)
-      expect(creationOf(world.node(id)), id).toEqual({ by: "alpha", changed: false });
+      expect(creationOf(world.node(id)), id).toEqual({ by: ALPHA, changed: false });
   });
 
 const batches: Property = (world) =>
@@ -338,9 +406,8 @@ const batches: Property = (world) =>
       approved: true,
     });
     expect(world.node("n.batch")?.text).toBe("Batched!");
-    expect(creationOf(world.node("n.batch"))).toEqual({ by: "alpha", changed: false });
+    expect(creationOf(world.node("n.batch"))).toEqual({ by: ALPHA, changed: false });
 
-    // A batch by another caller marks the node once.
     yield* world.call({
       id: "ext.alpha.make",
       input: { id: "n.batch2", text: "Two" },
@@ -353,9 +420,8 @@ const batches: Property = (world) =>
       },
       actor: "human",
     });
-    expect(creationOf(world.node("n.batch2"))).toEqual({ by: "alpha", changed: true });
+    expect(creationOf(world.node("n.batch2"))).toEqual({ by: ALPHA, changed: true });
 
-    // A batch of an extension calling core writes as that extension.
     yield* world.call({
       id: "ext.beta.make",
       input: { id: "n.beta-batch", text: "B" },
@@ -366,7 +432,7 @@ const batches: Property = (world) =>
       input: { id: "n.beta-batch", text: "Edited by alpha" },
       approved: true,
     });
-    expect(creationOf(world.node("n.beta-batch"))).toEqual({ by: "beta", changed: true });
+    expect(creationOf(world.node("n.beta-batch"))).toEqual({ by: BETA, changed: true });
   });
 
 const changes: Property = (world) =>
@@ -378,19 +444,19 @@ const changes: Property = (world) =>
 
     yield* fresh("n.text");
     yield* personUpdate("n.text", { text: "Changed" });
-    expect(creationOf(world.node("n.text"))).toEqual({ by: "alpha", changed: true });
+    expect(creationOf(world.node("n.text"))).toEqual({ by: ALPHA, changed: true });
 
     yield* fresh("n.tag");
     yield* personUpdate("n.tag", {
       setProps: [{ field: SYSTEM_IDS.typeField, value: { t: "ref", v: SYSTEM_IDS.tag } }],
     });
-    expect(creationOf(world.node("n.tag"))).toEqual({ by: "alpha", changed: true });
+    expect(creationOf(world.node("n.tag"))).toEqual({ by: ALPHA, changed: true });
 
     yield* fresh("n.field");
     yield* personUpdate("n.field", {
       setProps: [{ field: SYSTEM_IDS.descriptionField, value: { t: "str", v: "A note" } }],
     });
-    expect(creationOf(world.node("n.field"))).toEqual({ by: "alpha", changed: true });
+    expect(creationOf(world.node("n.field"))).toEqual({ by: ALPHA, changed: true });
 
     yield* fresh("n.parent");
     yield* world.call({
@@ -398,8 +464,8 @@ const changes: Property = (world) =>
       input: { id: "n.child", text: "Person child", parent: "n.parent" },
       actor: "human",
     });
-    expect(creationOf(world.node("n.parent"))).toEqual({ by: "alpha", changed: true });
-    expect(world.node("n.child")?.props[creationField]).toBeUndefined();
+    expect(creationOf(world.node("n.parent"))).toEqual({ by: ALPHA, changed: true });
+    expect(world.node("n.child")?.props[CREATED_BY]).toBeUndefined();
 
     // The creator's own writes on its node do not mark it.
     yield* fresh("n.self");
@@ -418,8 +484,8 @@ const changes: Property = (world) =>
       input: { parent: "n.self", childId: "n.self-child", text: "Own child" },
       approved: true,
     });
-    expect(creationOf(world.node("n.self"))).toEqual({ by: "alpha", changed: false });
-    expect(creationOf(world.node("n.self-child"))).toEqual({ by: "alpha", changed: false });
+    expect(creationOf(world.node("n.self"))).toEqual({ by: ALPHA, changed: false });
+    expect(creationOf(world.node("n.self-child"))).toEqual({ by: ALPHA, changed: false });
 
     // Another extension's edit marks it too.
     yield* fresh("n.beta-edit");
@@ -428,7 +494,7 @@ const changes: Property = (world) =>
       input: { id: "n.beta-edit", text: "Beta edited" },
       approved: true,
     });
-    expect(creationOf(world.node("n.beta-edit"))).toEqual({ by: "alpha", changed: true });
+    expect(creationOf(world.node("n.beta-edit"))).toEqual({ by: ALPHA, changed: true });
 
     // The commit's record is not a value another extension's field lock
     // refuses: creating a node of a values-locked tag is ordinary work.
@@ -437,95 +503,96 @@ const changes: Property = (world) =>
       input: { id: "n.locked-tag", text: "Tagged", tags: ["sys.tag.gamma.t"] },
       approved: true,
     });
-    expect(creationOf(world.node("n.locked-tag"))).toEqual({ by: "alpha", changed: false });
+    expect(creationOf(world.node("n.locked-tag"))).toEqual({ by: ALPHA, changed: false });
   });
 
-const handWrites: Property = (world) =>
+const handWritesIgnored: Property = (world) =>
   Effect.gen(function* () {
     yield* world.call({
       id: "ext.alpha.make",
       input: { id: "n.guard", text: "Guard" },
       approved: true,
     });
-    const forged = entry("rival", true);
     for (const force of [false, true]) {
       const receipt = yield* world.call({
         id: "node.update",
         input: {
           id: "n.guard",
-          setProps: [{ field: creationField, value: { t: "str", v: forged } }],
+          setProps: [
+            { field: CREATED_BY, value: { t: "ref", v: BETA } },
+            { field: CHANGED_BY_OTHERS, value: { t: "bool", v: true } },
+          ],
           force,
         },
         actor: "human",
       });
-      expect(failedCode(receipt)).toMatchObject({
-        code: "forbidden",
-        details: { rule: "host_only", id: "n.guard", field: creationField },
-      });
+      expect(receipt.status).toBe("succeeded");
     }
-    expect(creationOf(world.node("n.guard"))).toEqual({ by: "alpha", changed: false });
+    // Caller-supplied values are ignored; no real content changed, so it stays untouched alpha.
+    expect(creationOf(world.node("n.guard"))).toEqual({ by: ALPHA, changed: false });
+    expect(world.node("n.guard")?.props[CREATED_BY]).toEqual([{ t: "ref", v: ALPHA }]);
+    expect(world.node("n.guard")?.props[CHANGED_BY_OTHERS]).toBeUndefined();
 
+    // A person creating a node with hand-written creation fields succeeds without storing them.
     const forgedCreate = yield* world.call({
       id: "node.add",
       input: {
         id: "n.forged",
         text: "Forged",
         parent: null,
-        props: [{ field: creationField, value: { t: "str", v: forged } }],
+        props: [
+          { field: CREATED_BY, value: { t: "ref", v: ALPHA } },
+          { field: CHANGED_BY_OTHERS, value: { t: "bool", v: false } },
+        ],
       },
       actor: "human",
     });
-    expect(failedCode(forgedCreate)).toMatchObject({
-      code: "forbidden",
-      details: { rule: "host_only", id: "n.forged", field: creationField },
+    expect(forgedCreate.status).toBe("succeeded");
+    expect(world.node("n.forged")?.props[CREATED_BY]).toBeUndefined();
+    expect(world.node("n.forged")?.props[CHANGED_BY_OTHERS]).toBeUndefined();
+    expect(creationOf(world.node("n.forged"))).toBeNull();
+
+    // Even the creating extension cannot rewrite its creator or clear a changed mark.
+    yield* world.call({
+      id: "node.update",
+      input: { id: "n.guard", text: "Person edited" },
+      actor: "human",
     });
-    expect(world.node("n.forged")).toBeUndefined();
+    expect(creationOf(world.node("n.guard"))).toEqual({ by: ALPHA, changed: true });
 
     const byExtension = inner(
       yield* world.call({
         id: "ext.alpha.forge",
-        input: { id: "n.guard", field: creationField, value: forged },
+        input: { id: "n.guard", field: CREATED_BY, value: { t: "ref", v: BETA } },
         approved: true,
       }),
     );
-    expect(failedCode(byExtension)).toMatchObject({
-      code: "forbidden",
-      details: { rule: "host_only", id: "n.guard", field: creationField },
-    });
+    expect(byExtension.status).toBe("succeeded");
+    expect(creationOf(world.node("n.guard"))).toEqual({ by: ALPHA, changed: true });
 
     const current = present(world.node("n.guard"), "the guarded node");
     for (const systemWrites of ["forced", "system"] as const) {
-      const refused = yield* world
-        .write(
-          {
-            upserts: [
-              {
-                ...current,
-                props: {
-                  ...current.props,
-                  [creationField]: [{ t: "str", v: forged }],
-                },
+      yield* world.write(
+        {
+          upserts: [
+            {
+              ...current,
+              props: {
+                ...current.props,
+                [CREATED_BY]: [{ t: "ref", v: RIVAL }],
+                [CHANGED_BY_OTHERS]: [{ t: "bool", v: false }],
               },
-            ],
-            deletes: [],
-          },
-          { systemWrites },
-        )
-        .pipe(
-          Effect.match({
-            onFailure: (error) => error,
-            onSuccess: () => null,
-          }),
-        );
-      expect(refused).toMatchObject({
-        code: "forbidden",
-        details: { rule: "host_only", id: "n.guard", field: creationField },
-      });
+            },
+          ],
+          deletes: [],
+        },
+        { systemWrites },
+      );
+      expect(creationOf(world.node("n.guard"))).toEqual({ by: ALPHA, changed: true });
     }
-    expect(creationOf(world.node("n.guard"))).toEqual({ by: "alpha", changed: false });
   });
 
-const copiesAndMerge: Property = (world) =>
+const copiesAndExport: Property = (world) =>
   Effect.gen(function* () {
     yield* world.call({
       id: "ext.beta.make",
@@ -540,13 +607,37 @@ const copiesAndMerge: Property = (world) =>
       input: { id: "n.copy-person", text: "Source", parent: null, props },
       actor: "human",
     });
-    expect(world.node("n.copy-person")?.props[creationField]).toBeUndefined();
+    expect(world.node("n.copy-person")?.props[CREATED_BY]).toBeUndefined();
     yield* world.call({
       id: "ext.alpha.make",
       input: { id: "n.copy-alpha", text: "Source", props },
       approved: true,
     });
-    expect(creationOf(world.node("n.copy-alpha"))).toEqual({ by: "alpha", changed: false });
+    expect(creationOf(world.node("n.copy-alpha"))).toEqual({ by: ALPHA, changed: false });
+
+    // Export with ids, then node.addTree, leaves out the creation record and succeeds.
+    for (const format of ["tana", "md"] as const) {
+      const exported = ExportSchema.parse(
+        succeeded(
+          yield* world.call({
+            id: "node.export",
+            input: { ids: ["n.copy-alpha"], format, refs: "id" },
+            actor: "human",
+          }),
+        ),
+      );
+      expect(exported.text, format).not.toContain(CREATED_BY);
+      expect(exported.text, format).not.toContain(CHANGED_BY_OTHERS);
+      expect(exported.text, format).not.toContain(ALPHA);
+      const pasted = yield* world.call({
+        id: "node.addTree",
+        input: { outline: exported.text, parent: null },
+        actor: "human",
+      });
+      for (const id of IdsSchema.parse(succeeded(pasted)).ids) {
+        expect(creationOf(world.node(id)), `${format}:${id}`).toBeNull();
+      }
+    }
 
     // Importing creates nodes for the importer.
     const imported = inner(
@@ -559,16 +650,19 @@ const copiesAndMerge: Property = (world) =>
     expect(imported.status).toBe("succeeded");
     const alphaIds = IdsSchema.parse(imported.status === "succeeded" ? imported.output : null).ids;
     for (const id of alphaIds)
-      expect(creationOf(world.node(id))).toEqual({ by: "alpha", changed: false });
+      expect(creationOf(world.node(id))).toEqual({ by: ALPHA, changed: false });
     const personTree = yield* world.call({
       id: "node.addTree",
       input: { outline: "- Imported by person", parent: null },
       actor: "human",
     });
     const personIds = IdsSchema.parse(succeeded(personTree)).ids;
-    for (const id of personIds) expect(world.node(id)?.props[creationField]).toBeUndefined();
+    for (const id of personIds) expect(world.node(id)?.props[CREATED_BY]).toBeUndefined();
+  });
 
-    // A merge keeps the target's creator, and another caller marks it.
+const merges: Property = (world) =>
+  Effect.gen(function* () {
+    // A merge by someone else marks target changed.
     yield* world.call({
       id: "ext.alpha.make",
       input: { id: "n.target", text: "Target" },
@@ -585,24 +679,44 @@ const copiesAndMerge: Property = (world) =>
       actor: "human",
     });
     expect(world.node("n.merged")).toBeUndefined();
-    expect(creationOf(world.node("n.target"))).toEqual({ by: "alpha", changed: true });
+    expect(creationOf(world.node("n.target"))).toEqual({ by: ALPHA, changed: true });
 
+    // Even when alpha merges a person's node (or beta's node) into its own,
+    // the result holds someone else's notes, so the careful answer is changed: true.
     yield* world.call({
       id: "ext.alpha.make",
       input: { id: "n.own-target", text: "Own" },
       approved: true,
     });
     yield* world.call({
-      id: "ext.beta.make",
-      input: { id: "n.own-source", text: "B" },
+      id: "node.add",
+      input: { id: "n.person-notes", text: "Person notes", parent: null },
+      actor: "human",
+    });
+    yield* world.call({
+      id: "ext.alpha.merge",
+      input: { id: "n.person-notes", into: "n.own-target" },
+      approved: true,
+    });
+    expect(creationOf(world.node("n.own-target"))).toEqual({ by: ALPHA, changed: true });
+
+    // Alpha merging its own untouched node into its own keeps changed: false.
+    yield* world.call({
+      id: "ext.alpha.make",
+      input: { id: "n.same-target", text: "Same A" },
+      approved: true,
+    });
+    yield* world.call({
+      id: "ext.alpha.make",
+      input: { id: "n.same-source", text: "Same B" },
       approved: true,
     });
     yield* world.call({
       id: "ext.alpha.merge",
-      input: { id: "n.own-source", into: "n.own-target" },
+      input: { id: "n.same-source", into: "n.same-target" },
       approved: true,
     });
-    expect(creationOf(world.node("n.own-target"))).toEqual({ by: "alpha", changed: false });
+    expect(creationOf(world.node("n.same-target"))).toEqual({ by: ALPHA, changed: false });
   });
 
 const trashAndPutBack: Property = (world) =>
@@ -617,16 +731,40 @@ const trashAndPutBack: Property = (world) =>
       input: { id: "n.trash", parent: trash },
       actor: "human",
     });
-    expect(creationOf(world.node("n.trash"))).toEqual({ by: "alpha", changed: false });
+    expect(creationOf(world.node("n.trash"))).toEqual({ by: ALPHA, changed: false });
     expect(
       succeeded(
         yield* world.call({ id: "node.restore", input: { id: "n.trash" }, actor: "human" }),
       ),
     ).toBeDefined();
-    expect(creationOf(world.node("n.trash"))).toEqual({ by: "alpha", changed: false });
+    expect(creationOf(world.node("n.trash"))).toEqual({ by: ALPHA, changed: false });
 
-    // Undo of a creation deletes the node; redo puts the stored node back,
-    // record included.
+    // An extension's child going to Trash and back leaves its parent untouched.
+    yield* world.call({
+      id: "ext.alpha.make",
+      input: { id: "n.trash-parent", text: "Parent" },
+      approved: true,
+    });
+    yield* world.call({
+      id: "ext.alpha.addChild",
+      input: { parent: "n.trash-parent", childId: "n.trash-child", text: "Child" },
+      approved: true,
+    });
+    yield* world.call({
+      id: "node.update",
+      input: { id: "n.trash-child", parent: trash },
+      actor: "human",
+    });
+    expect(creationOf(world.node("n.trash-parent"))).toEqual({ by: ALPHA, changed: false });
+    expect(
+      succeeded(
+        yield* world.call({ id: "node.restore", input: { id: "n.trash-child" }, actor: "human" }),
+      ),
+    ).toBeDefined();
+    expect(creationOf(world.node("n.trash-parent"))).toEqual({ by: ALPHA, changed: false });
+    expect(creationOf(world.node("n.trash-child"))).toEqual({ by: ALPHA, changed: false });
+
+    // PutBack comes from the caller, so it proves nothing: keep by, always write changed: true.
     yield* world.call({
       id: "ext.alpha.make",
       input: { id: "n.undo", text: "Undo" },
@@ -640,33 +778,157 @@ const trashAndPutBack: Property = (world) =>
       input: { nodes: [stored], parent: null },
       actor: "human",
     });
-    expect(creationOf(world.node("n.undo"))).toEqual({ by: "alpha", changed: false });
+    expect(creationOf(world.node("n.undo"))).toEqual({ by: ALPHA, changed: true });
 
-    // A marked record stays marked when undo puts the node back.
+    // A person putting back a new id with a hand-made clean record gets changed: true.
+    const handmade: KbNode = {
+      ...plainNode("n.handmade", "Person's words"),
+      props: { [CREATED_BY]: [{ t: "ref", v: ALPHA }] },
+    };
+    yield* world.call({
+      id: "node.putBack",
+      input: { nodes: [handmade], parent: null },
+      actor: "human",
+    });
+    expect(creationOf(world.node("n.handmade"))).toEqual({ by: ALPHA, changed: true });
+
+    // One batch by a person that deletes a changed node, puts it back with a
+    // clean record, and edits its text cannot clean the mark.
     yield* world.call({
       id: "ext.alpha.make",
-      input: { id: "n.marked", text: "Marked" },
+      input: { id: "n.launder", text: "Original" },
+      approved: true,
+    });
+    const cleanSnapshot = present(world.node("n.launder"), "clean snapshot");
+    yield* world.call({
+      id: "node.update",
+      input: { id: "n.launder", text: "Person edited" },
+      actor: "human",
+    });
+    expect(creationOf(world.node("n.launder"))).toEqual({ by: ALPHA, changed: true });
+    yield* world.call({
+      id: "node.batch",
+      input: {
+        calls: [
+          { action: "node.delete", input: { id: "n.launder" } },
+          { action: "node.putBack", input: { nodes: [cleanSnapshot], parent: null } },
+          { action: "node.update", input: { id: "n.launder", text: "Person's own words" } },
+        ],
+      },
+      actor: "human",
+    });
+    expect(world.node("n.launder")?.text).toBe("Person's own words");
+    expect(creationOf(world.node("n.launder"))).toEqual({ by: ALPHA, changed: true });
+  });
+
+const upkeepMigrationsRestoreAndReactions: Property = (world) =>
+  Effect.gen(function* () {
+    // A migration that copies an extension's node previews and applies cleanly,
+    // ignoring the copied record and writing the migrating family's own.
+    yield* world.call({
+      id: "ext.beta.make",
+      input: { id: "n.mig-src", text: "From Beta" },
+      approved: true,
+    });
+    succeeded(yield* world.call({ id: "store.backup", input: {} }));
+    succeeded(
+      yield* world.call({
+        id: "migration.preview",
+        input: { migration: "alpha.copy" },
+        actor: "human",
+        approved: true,
+      }),
+    );
+    succeeded(
+      yield* world.call({
+        id: "migration.apply",
+        input: { migration: "alpha.copy" },
+        actor: "human",
+        approved: true,
+      }),
+    );
+    expect(creationOf(world.node("n.mig-copy"))).toEqual({ by: ALPHA, changed: false });
+
+    // store.restore keeps the backup's record as the backup held it.
+    yield* world.call({
+      id: "ext.alpha.make",
+      input: { id: "n.backed", text: "Before backup" },
+      approved: true,
+    });
+    const { backup } = storeBackupDef.outputSchema.parse(
+      succeeded(yield* world.call({ id: "store.backup", input: {} })),
+    );
+    yield* world.call({
+      id: "node.update",
+      input: { id: "n.backed", text: "Edited after backup" },
+      actor: "human",
+    });
+    expect(creationOf(world.node("n.backed"))).toEqual({ by: ALPHA, changed: true });
+    succeeded(
+      yield* world.call({
+        id: "store.restore",
+        input: { backup: backup.id },
+        actor: "human",
+        approved: true,
+      }),
+    );
+    expect(world.node("n.backed")?.text).toBe("Before backup");
+    expect(creationOf(world.node("n.backed"))).toEqual({ by: ALPHA, changed: false });
+
+    // Reactions run with no holder: a reaction calling core actions gets no
+    // record on nodes it adds and marks even its own family's edited nodes.
+    yield* world.call({
+      id: "ext.alpha.make",
+      input: { id: "n.react-target", text: "Target" },
       approved: true,
     });
     yield* world.call({
-      id: "node.update",
-      input: { id: "n.marked", text: "Person edit" },
+      id: "node.add",
+      input: { id: "n.trigger", text: "react-alpha:n.react-target", parent: null },
       actor: "human",
     });
-    const marked = present(world.node("n.marked"), "marked node");
-    yield* world.call({ id: "node.delete", input: { id: "n.marked" }, actor: "human" });
+    expect(creationOf(world.node("n.reaction-made"))).toBeNull();
+    expect(world.node("n.react-target")?.text).toBe("Reaction edited");
+    expect(creationOf(world.node("n.react-target"))).toEqual({ by: ALPHA, changed: true });
+
+    // Host upkeep (seed.reconcile retiring an extension's own field) leaves
+    // that extension's nodes untouched.
     yield* world.call({
-      id: "node.putBack",
-      input: { nodes: [marked], parent: null },
-      actor: "human",
+      id: "ext.alpha.make",
+      input: {
+        id: "n.retire",
+        text: "Has old field",
+        props: [{ field: "sys.f.alpha.old", value: { t: "str", v: "kept" } }],
+      },
+      approved: true,
     });
-    expect(creationOf(world.node("n.marked"))).toEqual({ by: "alpha", changed: true });
+    expect(creationOf(world.node("n.retire"))).toEqual({ by: ALPHA, changed: false });
+    yield* writeTrustedExtensionEffect(world.root, "alpha.ts", alphaExt(true)).pipe(
+      Effect.mapError((cause) => new Error(String(cause))),
+      Effect.orDie,
+    );
+    resetRegistryCache();
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const reopened = yield* Effect.acquireRelease(
+          openKbEffect(world.root).pipe(Effect.provide(bunFileSystemLayer)),
+          (session) => session.store.closeEffect,
+        );
+        expect(reopened.index.getNode("n.retire")?.props["sys.f.alpha.new"]).toEqual([
+          { t: "str", v: "kept" },
+        ]);
+        expect(creationOf(reopened.index.getNode("n.retire"))).toEqual({
+          by: ALPHA,
+          changed: false,
+        });
+      }),
+    );
   });
 
 const retried: Property = (world) =>
   Effect.gen(function* () {
     // Another process writes between a putBack's plan and its commit: the
-    // action is planned again and keeps the record it put back.
+    // action is planned again and keeps the creator, marked changed: true.
     yield* world.call({
       id: "ext.alpha.make",
       input: { id: "n.race", text: "Race" },
@@ -688,8 +950,8 @@ const retried: Property = (world) =>
     );
     expect(raced.attempts).toBe(2);
     expect(raced.receipt.status).toBe("succeeded");
-    expect(creationOf(world.node("n.race"))).toEqual({ by: "alpha", changed: false });
-    expect(world.node("n.other")?.props[creationField]).toBeUndefined();
+    expect(creationOf(world.node("n.race"))).toEqual({ by: ALPHA, changed: true });
+    expect(world.node("n.other")?.props[CREATED_BY]).toBeUndefined();
 
     // A person's edit tried again after another process's extension edit
     // marks the node from the state it lands on.
@@ -713,7 +975,7 @@ const retried: Property = (world) =>
     expect(edited.attempts).toBe(2);
     expect(edited.receipt.status).toBe("succeeded");
     expect(world.node("n.retry")?.text).toBe("Person edit");
-    expect(creationOf(world.node("n.retry"))).toEqual({ by: "alpha", changed: true });
+    expect(creationOf(world.node("n.retry"))).toEqual({ by: ALPHA, changed: true });
 
     // A person's edit tried again after another person marked the node
     // keeps the mark.
@@ -736,7 +998,7 @@ const retried: Property = (world) =>
     );
     expect(kept.attempts).toBe(2);
     expect(kept.receipt.status).toBe("succeeded");
-    expect(creationOf(world.node("n.keep"))).toEqual({ by: "alpha", changed: true });
+    expect(creationOf(world.node("n.keep"))).toEqual({ by: ALPHA, changed: true });
   });
 
 const PROPERTIES: readonly (readonly [string, Property])[] = [
@@ -747,9 +1009,14 @@ const PROPERTIES: readonly (readonly [string, Property])[] = [
     "text, tags, fields and an added child mark the record; the creator's own edits do not",
     changes,
   ],
-  ["a caller writing the record by hand is refused, force included", handWrites],
-  ["copies, imports and merges give a node the copier's record or keep its own", copiesAndMerge],
-  ["Trash and putBack keep the record", trashAndPutBack],
+  ["caller writes to the record are ignored, not refused", handWritesIgnored],
+  ["copies, exports and imports give a node the right record", copiesAndExport],
+  ["merges mark the target changed whenever another party's node enters it", merges],
+  ["Trash leaves node and parent untouched; putBack keeps by with changed true", trashAndPutBack],
+  [
+    "migrations, store.restore, reactions and host upkeep each keep the record right",
+    upkeepMigrationsRestoreAndReactions,
+  ],
   ["a commit tried again after another process wrote keeps the record right", retried],
 ];
 

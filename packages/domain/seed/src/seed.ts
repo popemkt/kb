@@ -700,10 +700,18 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     configuresCore,
   );
   // The creation record (DESIGN.md → Data model → write protection): written
-  // only by the commit, hidden from every row.
-  const creationField = singleField(SYSTEM_IDS.creationField, "creation", "text", {
+  // only by the commit, hidden from every row. `created by` is weak so it
+  // never keeps the creator node alive.
+  const createdByField = singleField(SYSTEM_IDS.createdByField, "created by", "ref", {
     show: "never",
+    props: { [SYSTEM_IDS.weakField]: [{ t: "bool", v: true }] },
   });
+  const changedByOthersField = singleField(
+    SYSTEM_IDS.changedByOthersField,
+    "changed by others",
+    "checkbox",
+    { show: "never" },
+  );
   // Whether a delete goes to Trash (DESIGN.md → Removal): a setting of core's node.
   const trashEnabledField = singleField(
     SYSTEM_IDS.trashEnabledField,
@@ -807,7 +815,8 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     migrationsList,
     ...motionFields,
     extensionsWatchField,
-    creationField,
+    createdByField,
+    changedByOthersField,
     trashEnabledField,
   ];
 }

@@ -78,7 +78,6 @@ export { isLinkAddress, isWebAddress } from "./link-address.ts";
 export type { NumberSeparators, ParseContext, ParsedValue } from "./field-value.ts";
 export {
   configures,
-  hostOnlyFieldRefusal,
   isShipped,
   isWritableField,
   fieldWriting,

@@ -1,109 +1,109 @@
 /**
- * The creation record (DESIGN.md → Data model → write protection): one
- * hidden system field a commit puts on a node an extension creates, and
- * which the commit marks once someone other than that extension changes the
- * node's own text, tags or fields, or adds a child of their own under it.
- * The mark never goes back by itself; it is a record of origin, not a lock
- * or access control, and never refuses ordinary work.
- *
- * Only the commit writes it: `creationChangesOf` says what the commit writes,
- * and `withCommitNotes` lays it on the transaction with the Trash provenance.
+ * Creation record (DESIGN.md → write protection): weak creator ref
+ * (`sys.f.createdBy`) + changed checkbox (`sys.f.changedByOthers`), written
+ * only by the commit; caller-supplied values are ignored, never refused.
  */
-import { Option, Schema } from "effect";
-import { canonicalJson } from "./canonical.ts";
-import { CREATION_FIELDS, SYSTEM_IDS, type KbNode, type NodeId, type PropValue } from "./model.ts";
+import { CREATION_FIELDS, SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
+import type { NodeLike } from "./node-like.ts";
+import { own } from "./own.ts";
 import type { StoredGraph } from "./store-state.ts";
 import { changedFields, type StoreTx } from "./tx.ts";
 
-const CreationRecordSchema = Schema.Struct({
-  by: Schema.NonEmptyString,
-  changed: Schema.Boolean,
-});
-
-/** Who created a node, and whether someone else has changed it since. */
-export type CreationRecord = typeof CreationRecordSchema.Type;
-
-const decodeRecord = Schema.decodeUnknownOption(Schema.fromJsonString(CreationRecordSchema));
+export interface CreationRecord {
+  readonly by: NodeId;
+  readonly changed: boolean;
+}
 
 /**
- * The creation record on `node`, or null when it has none (a person's node,
- * a seeded node, or older data): created by which extension family, and
- * changed by others or not.
+ * Creation record on `node`, or null when unknown. `changed` speaks for this
+ * node only (uninstall checks every node under a deleted subtree). When in
+ * doubt about `changed`, returns true so uninstall keeps the node.
  */
-export function creationOf(node: Pick<KbNode, "props"> | undefined): CreationRecord | null {
-  const [value] = node?.props[SYSTEM_IDS.creationField] ?? [];
-  if (value?.t !== "str") return null;
-  return Option.getOrNull(decodeRecord(value.v));
+export function creationOf(node: Pick<NodeLike, "props"> | undefined): CreationRecord | null {
+  const by = own(node?.props, SYSTEM_IDS.createdByField);
+  if (by?.length !== 1 || by[0]?.t !== "ref" || by[0].v === "") return null;
+  const mark = own(node?.props, SYSTEM_IDS.changedByOthersField);
+  const changed =
+    mark !== undefined &&
+    mark.length > 0 &&
+    !(mark.length === 1 && mark[0]?.t === "bool" && !mark[0].v);
+  return { by: by[0].v, changed };
 }
 
-/** The value the field holds for `record`. */
-const creationValue = (record: CreationRecord): PropValue[] => [
-  { t: "str", v: canonicalJson(record) },
-];
-
-/** The props a node carries for `record`. */
-export const creationProps = (record: CreationRecord): KbNode["props"] => ({
-  [SYSTEM_IDS.creationField]: creationValue(record),
+export const creationProps = ({ by, changed }: CreationRecord): KbNode["props"] => ({
+  [SYSTEM_IDS.createdByField]: [{ t: "ref", v: by }],
+  ...(changed ? { [SYSTEM_IDS.changedByOthersField]: [{ t: "bool", v: true }] } : {}),
 });
 
-/** What the commit writes on the nodes `creationChangesOf` named: a field's values, or none to clear it. */
-export type CreationChanges = ReadonlyMap<NodeId, PropValue[] | null>;
+export type CreationChanges = ReadonlyMap<NodeId, CreationRecord | null>;
 
-/** What a commit knows of the caller when it writes creation records. */
 export interface CreationContext {
-  /** The host-stamped acting family, or null for a person, CLI, agent, script, sync or host write. */
-  readonly actor: string | null;
-  /** Whether `id` is a node the seed declares (already owned by its declaration). */
-  readonly seeded: (id: NodeId) => boolean;
-  /** The nodes `node.putBack` puts back as the store held them. */
+  readonly actor: NodeId | null;
   readonly putBack?: ReadonlySet<NodeId>;
+  readonly hostUpkeep?: boolean;
+  readonly markedChanged?: ReadonlySet<NodeId>;
 }
 
-const sameValues = (a: readonly PropValue[] | undefined, b: readonly PropValue[] | undefined) =>
-  canonicalJson(a ?? []) === canonicalJson(b ?? []);
+function matchesCreation(node: Pick<KbNode, "props">, wanted: CreationRecord | null): boolean {
+  const by = own(node.props, SYSTEM_IDS.createdByField);
+  const mark = own(node.props, SYSTEM_IDS.changedByOthersField);
+  if (wanted === null) return by === undefined && mark === undefined;
+  if (by?.length !== 1 || by[0]?.t !== "ref" || by[0].v !== wanted.by) return false;
+  return wanted.changed
+    ? mark?.length === 1 && mark[0]?.t === "bool" && mark[0].v
+    : mark === undefined;
+}
 
-/** Whether `next` is a change by someone other than the creating extension that the record remembers. */
 function changedByOthers(
   before: KbNode,
   next: KbNode,
-  putBack: ReadonlySet<NodeId> | undefined,
+  creator: NodeId,
+  priorNodes: StoredGraph,
 ): boolean {
   if (before.text !== next.text) return true;
   if (changedFields(before, next).some((field) => !CREATION_FIELDS.includes(field))) return true;
   const had = new Set(before.children);
-  return next.children.some((child) => !had.has(child) && putBack?.has(child) !== true);
+  return next.children.some(
+    (child) => !had.has(child) && creationOf(priorNodes.get(child))?.by !== creator,
+  );
 }
 
-/**
- * What the commit of `tx` over `before` writes in the creation field:
- * - a node the commit creates while an extension acts gets `{ by: actor,
- *   changed: false }`, unless it is seeded (its declaration already owns it);
- * - any other new node gets none;
- * - a node with a record keeps its creator; the first change by someone other
- *   than the creating extension sets `changed: true`, and nothing clears it.
- */
+function wantedCreation(
+  previous: KbNode | undefined,
+  next: KbNode,
+  before: StoredGraph,
+  { actor, putBack, hostUpkeep, markedChanged }: CreationContext,
+): CreationRecord | null {
+  const isPutBack = putBack?.has(next.id) === true;
+  if (previous === undefined) {
+    if (isPutBack) {
+      const held = creationOf(next);
+      return held === null ? null : { by: held.by, changed: true };
+    }
+    return actor === null ? null : { by: actor, changed: false };
+  }
+  const prior = creationOf(previous);
+  if (prior === null) return null;
+  const changed =
+    prior.changed ||
+    isPutBack ||
+    markedChanged?.has(next.id) === true ||
+    (hostUpkeep !== true &&
+      actor !== prior.by &&
+      changedByOthers(previous, next, prior.by, before));
+  return changed === prior.changed ? prior : { by: prior.by, changed: true };
+}
+
+/** What the commit of `tx` over `before` writes in `CREATION_FIELDS`. */
 export function creationChangesOf(
   tx: StoreTx,
   before: StoredGraph,
-  { actor, seeded, putBack }: CreationContext,
+  ctx: CreationContext,
 ): CreationChanges {
-  const changes = new Map<NodeId, PropValue[] | null>();
+  const changes = new Map<NodeId, CreationRecord | null>();
   for (const next of tx.upserts) {
-    if (putBack?.has(next.id) === true) continue;
-    const previous = before.get(next.id);
-    const held = next.props[SYSTEM_IDS.creationField];
-    if (previous === undefined) {
-      const wanted =
-        actor !== null && !seeded(next.id) ? creationValue({ by: actor, changed: false }) : null;
-      if (!sameValues(held, wanted ?? undefined)) changes.set(next.id, wanted);
-      continue;
-    }
-    const prior = creationOf(previous);
-    if (prior === null) continue;
-    const changed =
-      prior.changed || (actor !== prior.by && changedByOthers(previous, next, putBack));
-    const wanted = creationValue(changed === prior.changed ? prior : { ...prior, changed: true });
-    if (!sameValues(held, wanted)) changes.set(next.id, wanted);
+    const wanted = wantedCreation(before.get(next.id), next, before, ctx);
+    if (!matchesCreation(next, wanted)) changes.set(next.id, wanted);
   }
   return changes;
 }
