@@ -4,9 +4,9 @@
  * wire every command invokes actions on. Every command module builds on
  * these, so none of them is a copy.
  */
-import { closeSync, openSync, writeFileSync } from "node:fs";
+import { closeSync, constants, openSync, readSync, writeFileSync } from "node:fs";
 import { type Command, CommanderError } from "commander";
-import { Cause, Effect, type Scope, Option } from "effect";
+import { Cause, Effect, type Scope, Option, Schedule } from "effect";
 import type { FileSystem } from "effect/FileSystem";
 import {
   ActionCatalog,
@@ -205,8 +205,7 @@ export const askTerminal = Effect.fn("askTerminal")(function* <R>(
   return yield* Effect.acquireUseRelease(
     Effect.sync(() => {
       try {
-        const screen = openSync("/dev/tty", "w");
-        return { screen, keyboard: Bun.file("/dev/tty").stream().getReader() };
+        return openSync("/dev/tty", constants.O_RDWR | constants.O_NONBLOCK);
       } catch {
         return null;
       }
@@ -214,23 +213,33 @@ export const askTerminal = Effect.fn("askTerminal")(function* <R>(
     (tty) =>
       Effect.gen(function* () {
         if (tty === null) return false;
-        writeFileSync(tty.screen, `${yield* preface}${question} [y/N] `);
-        // The terminal edits the line itself and hands it over whole, at Enter.
-        const line = yield* Effect.tryPromise(() => tty.keyboard.read()).pipe(
+        writeFileSync(tty, `${yield* preface}${question} [y/N] `);
+        // A terminal cannot seek (Bun.file uses pread on Darwin). A nonblocking
+        // read lets a timeout close the descriptor without leaving a reader.
+        const buffer = new Uint8Array(1024);
+        const line = yield* Effect.try({
+          try: () => readSync(tty, buffer, 0, buffer.length, null),
+          catch: (error) =>
+            error instanceof Error && "code" in error && error.code === "EAGAIN"
+              ? "waiting"
+              : "closed",
+        }).pipe(
+          Effect.retry({
+            while: (error) => error === "waiting",
+            schedule: Schedule.spaced(50),
+          }),
           Effect.timeout(120_000),
           Effect.option,
         );
-        const answer = Option.isSome(line) ? new TextDecoder().decode(line.value.value) : "";
+        const answer = Option.isSome(line)
+          ? new TextDecoder().decode(buffer.subarray(0, line.value))
+          : "";
         return /^(y|yes)$/i.test(answer.trim());
       }),
-    // A read left waiting on the terminal would keep the process alive after
-    // the answer: the reader is cancelled, which ends it.
     (tty) =>
-      tty === null
-        ? Effect.void
-        : Effect.promise(() => tty.keyboard.cancel()).pipe(
-            Effect.ensuring(Effect.sync(() => closeSync(tty.screen))),
-          ),
+      Effect.sync(() => {
+        if (tty !== null) closeSync(tty);
+      }),
   );
 });
 
