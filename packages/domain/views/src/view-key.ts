@@ -83,15 +83,25 @@ export interface ViewKey<P> {
    * the preview's box by its kind.
    */
   readonly preview: PreviewKind | null;
+  /**
+   * The seeded nodes, any family's, that open in this view while they name
+   * no view of their own (DESIGN.md → View nodes), by id, each with what a
+   * view node would hold to show it that way. It is said here and stored
+   * nowhere, so every reader of a node's view has it from the views its host
+   * provides, and has none of it while the view's family is off.
+   */
+  readonly defaultFor: Readonly<Record<NodeId, NodeProps>>;
 }
 
 /**
  * What a key declares beyond its settings: the events it tells code run for
- * it (`ViewKey.events`), and what preview it draws (`ViewKey.preview`).
+ * it (`ViewKey.events`), what preview it draws (`ViewKey.preview`), and the
+ * nodes that open in it (`ViewKey.defaultFor`).
  */
 export interface ViewDeclares {
   readonly events?: readonly string[];
   readonly preview?: PreviewKind;
+  readonly defaultFor?: ViewKey<unknown>["defaultFor"];
 }
 
 /**
@@ -155,9 +165,9 @@ export function viewKey<P>(
   config: ViewConfigCodec<P> = STORES_NOTHING,
   declares: ViewDeclares = {},
 ): PlainViewKey<P> {
-  const events = declares.events ?? [];
-  const preview = declares.preview ?? null;
-  return { kind: "view", id, label, params, option: viewOptionId(id), config, events, preview };
+  const { events = [], preview = null, defaultFor = {} } = declares;
+  const option = viewOptionId(id);
+  return { kind: "view", id, label, params, option, config, events, preview, defaultFor };
 }
 
 /**

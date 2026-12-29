@@ -138,7 +138,7 @@ describe("getViewConfig reporting", () => {
     expect(warned).toEqual([]);
   });
 
-  it("reports a frame view node whose view is not provided, and shows no view in its place", () => {
+  it("shows the list for a frame view node whose view is not provided, and says nothing", () => {
     // A frame view whose plugin is not loaded: its option says it is one.
     const option = node("sys.view.outline.kanban", {
       [SYSTEM_IDS.viewFamilyField]: [
@@ -151,11 +151,8 @@ describe("getViewConfig reporting", () => {
     const frame = node("f", { [SYSTEM_IDS.viewsField]: [{ t: "ref", v: "v.kanban" }] });
     const nodes = wireToOutlineMap([frame, viewNode, option]);
     const schema = schemaOfGraph(nodes);
-    // The frame says it cannot be shown here (`FrameViewSlot`), and its walk offers no rows.
-    expect(frameViewOf(frame, schema, FRAME_VIEWS)).toBeNull();
-    expect(warned).toEqual([
-      "[view-config] v.kanban: sys.view.outline.kanban is no frame view provided here",
-    ]);
+    expect(frameViewOf(frame, schema, FRAME_VIEWS)?.key.option).toBe("sys.view.outline.list");
+    expect(warned).toEqual([]);
   });
 
   it("shows the list for a frame whose view node names no view, and says nothing", () => {

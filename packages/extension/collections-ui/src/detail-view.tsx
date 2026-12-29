@@ -106,7 +106,7 @@ function DetailListRow({
   const isActive = useIsActive(row.id, instanceKey);
   const isSelected = useIsSelected(row.id, instanceKey);
   const follow = useFollow();
-  const { RowText, showDetail } = frame;
+  const { RowText, bulletPress, showDetail } = frame;
   const shown = shownNode(row, context.schema);
   // The page follows the selection: the row chosen in the list is the one shown.
   useEffect(() => {
@@ -131,6 +131,7 @@ function DetailListRow({
             collapsed={row.collapsed}
             collapsible={false}
             isRef={isReferenceRow(row, isProjectedRow(instanceKey))}
+            {...bulletPress(row.id, instanceKey)}
             onClick={(e) => {
               e.stopPropagation();
               // Its page is beside it, so the bullet follows, as a card's does.

@@ -38,4 +38,8 @@ function canvasReferences(value: PropValue): NodeId[] {
 }
 
 /** The canvas field as a carrier of the reference relation: what the family declares. */
-export const CANVAS_CARRIER = { field: CANVAS_IDS.canvasField, refsOf: canvasReferences };
+export const CANVAS_CARRIER = {
+  field: CANVAS_IDS.canvasField,
+  refsOf: canvasReferences,
+  writes: "id" as const,
+};

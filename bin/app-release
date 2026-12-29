@@ -1,0 +1,59 @@
+#!/bin/sh
+# Where the kb apps are published and what they compare to update themselves.
+# Main's newest build of each app is an asset of one rolling release, tagged
+# `apps`, beside its feed, <app>.json: the version a person reads, the build
+# number the app compares with its own, and the file's name and SHA-256. An
+# installed app reads the feed at a fixed address, so the address, and the
+# feed's shape, may not change under the apps already out there.
+#   bin/app-release feed <app>      the address of <app>'s feed
+#   bin/app-release build           HEAD's build number
+#   bin/app-release publish <app> <version> <build> <file> [<inputs>]
+#                                   put <file> and its feed on the release;
+#                                   <inputs> names what the build read, so a
+#                                   later run can tell that nothing changed
+# <app> is `android` or `desktop-<platform>` (bin/release-platform). The
+# versioned kb releases are bin/release-bundle's and publish.yml's; these are
+# apart because a nightly is deleted after 14 days and an app that has not
+# changed since must still be there. `publish` needs gh, authenticated with
+# contents: write, and jq.
+set -eu
+
+repo=popemkt/kb
+tag=apps
+
+case ${1-} in
+  feed)
+    echo "https://github.com/$repo/releases/download/$tag/${2:?usage: bin/app-release feed <app>}.json"
+    ;;
+  build)
+    # The commit's time in minutes: it grows along main as a nightly's stamp
+    # does (bin/release-version), needs no history, and fits Android's
+    # versionCode, which seconds outgrow in 2036.
+    cd "$(dirname "$0")/.."
+    echo $(($(git show -s --format=%ct HEAD) / 60))
+    ;;
+  publish)
+    usage='usage: bin/app-release publish <app> <version> <build> <file> [<inputs>]'
+    app=${2:?$usage} version=${3:?$usage} build=${4:?$usage} file=${5:?$usage}
+    dir=$(mktemp -d)
+    trap 'rm -rf "$dir"' EXIT
+    digest=$(if command -v sha256sum >/dev/null 2>&1; then sha256sum "$file"; else shasum -a 256 "$file"; fi)
+    jq -n --arg version "$version" --argjson build "$build" --arg file "$(basename "$file")" \
+      --arg sha256 "${digest%% *}" --arg inputs "${6-}" \
+      '{$version, $build, $file, $sha256} + (if $inputs == "" then {} else {$inputs} end)' >"$dir/$app.json"
+    # Another app's run may make the release first.
+    gh release view "$tag" --repo "$repo" >/dev/null 2>&1 ||
+      gh release create "$tag" --repo "$repo" --target main --prerelease --title "kb apps" \
+        --notes "The newest build of each kb app, replaced as main moves. An installed app updates itself from here; the first install is in the apps' READMEs." ||
+      gh release view "$tag" --repo "$repo" >/dev/null
+    # The feed last: until it is replaced the old one names a digest the new
+    # file does not have, which an app reads as "try again later".
+    gh release upload "$tag" --repo "$repo" --clobber "$file"
+    gh release upload "$tag" --repo "$repo" --clobber "$dir/$app.json"
+    cat "$dir/$app.json"
+    ;;
+  *)
+    echo "usage: bin/app-release feed <app> | build | publish <app> <version> <build> <file> [<inputs>]" >&2
+    exit 2
+    ;;
+esac

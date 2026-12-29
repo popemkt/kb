@@ -187,6 +187,7 @@ test("raw storage-method uses stay within their file allowlist", () => {
       "src/computed-probe.ts": 'export const bad = (store: any) => store["fillEffect"]();',
       "src/binding-probe.ts":
         "export const bad = (store: any) => { const { removeEffect: rm } = store; return rm; };",
+      "src/extra-probe.ts": "export const bad = (store: any) => store.writeEffect();",
       "src/no-use.ts": '// store.commitEffect()\nexport const text = "store[\\"fillEffect\\"]()";',
     },
   };
@@ -198,11 +199,13 @@ test("raw storage-method uses stay within their file allowlist", () => {
         commitEffect: [allowed],
         fillEffect: [allowed],
         removeEffect: [allowed],
+        writeEffect: [allowed],
       },
     }),
   ).toEqual([
     `application/ops/src/binding-probe.ts (@kb/ops) uses restricted @kb/contracts:removeEffect (allowed: ${allowed})`,
     `application/ops/src/commit-probe.ts (@kb/ops) uses restricted @kb/contracts:commitEffect (allowed: ${allowed})`,
     `application/ops/src/computed-probe.ts (@kb/ops) uses restricted @kb/contracts:fillEffect (allowed: ${allowed})`,
+    `application/ops/src/extra-probe.ts (@kb/ops) uses restricted @kb/contracts:writeEffect (allowed: ${allowed})`,
   ]);
 });

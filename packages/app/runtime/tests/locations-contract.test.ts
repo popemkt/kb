@@ -15,6 +15,8 @@
  * - listing writes to no listed store, and the home write port writes no
  *   store but the home store;
  * - the tag and the field are minted once;
+ * - a list in Trash lists nothing, and holds nothing to forget; a root that
+ *   is registered or opened brings it back, with what it held, and says so;
  * - opening a served root answers its URL and ranks it first; opening a
  *   closed one starts a server for it, and a start that fails ranks
  *   nothing; opening what is missing or not a store starts nothing; opening
@@ -48,8 +50,9 @@ import {
 } from "@kb/locations";
 import { SYSTEM_IDS, domainError, type DomainError, type KbNode } from "@kb/model";
 import { readUiPresence, writeUiPresence } from "@kb/workspace-fs";
-import { KB_SOURCE_BIN, CONTRACT_AT, pointHomeAt } from "@kb/test-kit";
+import { KB_SOURCE_BIN, CONTRACT_AT, pointHomeAt, trashSetting } from "@kb/test-kit";
 import { kbRuntimeLayer } from "../src/layers.ts";
+import { heldInTrash } from "./held-in-trash.ts";
 import { openKbEffect } from "../src/open.ts";
 import { bunFileSystemLayer } from "../src/platform.ts";
 import { childProcessEnv } from "../src/child-env.ts";
@@ -385,6 +388,51 @@ function locationsContract(homeBackend: StoreBackend): void {
           expect(yield* open({ id: a.id })).toEqual({ url, path: a.path });
           expect(started).toEqual([]);
           expect((yield* order())[0]).toBe(a.id);
+        }),
+      ));
+
+    test("a list in Trash lists nothing, and comes back with a root that is registered or opened", () =>
+      run(
+        Effect.gen(function* () {
+          const a = yield* register(yield* storeRoot("a"));
+          const b = yield* register(yield* storeRoot("b"));
+          const url = yield* answerFor(a.path);
+          const restored = [{ id: LOCATION_IDS.list, text: "Locations" }];
+          const inHome = Effect.fnUntraced(function* (invocation: Omit<ActionInvocation, "actor">) {
+            const ctx = yield* openRoot(home);
+            const receipt = yield* invokeReceiptEffect(
+              ctx,
+              onWire(IN_PROCESS_WIRE, invocation),
+            ).pipe(Effect.provide(kbRuntimeLayer(ctx)));
+            expect(receipt.status).toBe("succeeded");
+          });
+          yield* inHome(trashSetting(true));
+          yield* inHome({ id: "node.delete", input: { id: LOCATION_IDS.list } });
+          expect(yield* order()).toEqual([]);
+          expect(yield* invoke("location.forget", { id: a.id })).toMatchObject({
+            status: "failed",
+            code: "not_found",
+          });
+
+          const ctx = yield* openRoot(home);
+          yield* Effect.promise(() =>
+            heldInTrash(ctx, LOCATION_IDS.list, async () => {
+              expect(await run(invoke("location.open", { path: a.path }))).toMatchObject({
+                status: "failed",
+                code: "forbidden",
+                details: { rule: "kept", part: "place", id: LOCATION_IDS.list },
+              });
+            }),
+          ).pipe(Effect.ensuring(ctx.store.closeEffect));
+          expect(yield* open({ path: a.path })).toEqual({ url, path: a.path, restored });
+          expect(yield* order()).toEqual([a.id, b.id]);
+
+          yield* inHome({ id: "node.delete", input: { id: LOCATION_IDS.list } });
+          expect(yield* output("location.register", { path: b.path })).toMatchObject({
+            id: b.id,
+            restored,
+          });
+          expect(yield* order()).toEqual([b.id, a.id]);
         }),
       ));
 

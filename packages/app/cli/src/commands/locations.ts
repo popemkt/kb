@@ -10,7 +10,7 @@ import { resolve } from "node:path";
 import type { Command } from "commander";
 import { Effect, Predicate } from "effect";
 import { onWire, type ActionReceipt, type KbContext } from "@kb/contracts";
-import { writeErr, type ActionHandlerEnv } from "@kb/runtime";
+import { restoredLines, writeErr, type ActionHandlerEnv } from "@kb/runtime";
 import { invokeCliEffect, kbAction, ACTION_INVOKE_WIRE, report } from "../command.ts";
 
 /** One location row as printed: its fields read loosely, since the action's schema is the family's. */
@@ -131,7 +131,7 @@ export function locationCommands(program: Command): void {
           const receipt = yield* call(ctx, "location.register", input);
           return report(receipt, globals, (output) => {
             const row = printedRow(output);
-            return row === null ? [] : [rowLine(row)];
+            return row === null ? [] : [rowLine(row), ...restoredLines(output)];
           });
         }),
       ),
@@ -174,6 +174,8 @@ export function locationCommands(program: Command): void {
             receipt.status === "succeeded" && Predicate.isObject(receipt.output)
               ? text(receipt.output.url)
               : "";
+          if (receipt.status === "succeeded" && globals.json !== true)
+            for (const line of restoredLines(receipt.output)) writeErr(`kb: ${line}`);
           if (url !== "" && globals.json !== true && opts.browser !== false) {
             const { openBrowser } = yield* Effect.promise(() => import("@kb/server"));
             openBrowser(url);

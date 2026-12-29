@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { SYSTEM_IDS } from "@kb/model";
 import type { ContributionEntry } from "@kb/plugin";
 import { browserHost, shownNode, type PaletteStep, type PickerCandidate } from "@kb/ui-sdk";
-import { frameFieldCandidates, groupFieldSetting, NO_FIELD } from "./view-settings-fields";
+import { groupFieldSetting, heldFieldCandidates, NO_FIELD } from "./view-settings-fields";
 
 interface FieldSetting {
   readonly id: string;
@@ -49,7 +49,7 @@ export const VIEW_SETTINGS_STEPS: readonly ContributionEntry<PaletteStep>[] = FI
         const row = anchorId === null ? undefined : nodes.get(anchorId);
         if (row === undefined) return [];
         const schema = browserHost().schema();
-        return choices(frameFieldCandidates(shownNode(row, schema).id, nodes, schema));
+        return choices(heldFieldCandidates(shownNode(row, schema).id, nodes, schema));
       },
       commit: async ({ targetNodeId, schema, pickedId }) => {
         const row = schema.get(targetNodeId);

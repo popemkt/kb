@@ -14,7 +14,6 @@ const FRAME: ComposerFrame = {
   library: libraryOf([]),
   node: () => undefined,
   sources: [],
-  saveInto: null,
   model: null,
   board: null,
   open: () => {},

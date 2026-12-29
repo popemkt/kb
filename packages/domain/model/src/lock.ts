@@ -714,6 +714,7 @@ function withCallerProvenance(
 ): KbNode {
   if (authored === undefined) return next;
   const written = authored.get(next.id) ?? before;
+  if (TRASH_FIELDS.every((field) => next.props[field] === written?.props[field])) return next;
   const props = { ...next.props };
   for (const field of TRASH_FIELDS) {
     const values = written?.props[field];

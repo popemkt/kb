@@ -4,6 +4,7 @@
  * aircraft & wave-edge sheen/gleam, wind trails, and living seagull flock.
  */
 import type { Knob, NumberKnob } from "@kb/model";
+import { amount } from "../knobs.ts";
 
 type EnumKnob = Extract<Knob, { readonly kind: "enum" }>;
 
@@ -82,45 +83,13 @@ export const GLIDING_KNOB_MAP = {
     default: 0.7,
   }),
   /** Depth parallax separation between seabed, swells, foam, shadows and aircraft. */
-  parallax: numKnob({
-    id: "parallax",
-    label: "Layer parallax",
-    min: 0,
-    max: 2,
-    step: 0.05,
-    default: 1,
-    unit: "×",
-  }),
+  parallax: amount("parallax", "Layer parallax"),
   /** Animation speed of deep seabed shoals and light dapples. */
-  seabedMotion: numKnob({
-    id: "seabed-motion",
-    label: "Seabed motion",
-    min: 0,
-    max: 2,
-    step: 0.05,
-    default: 1,
-    unit: "×",
-  }),
+  seabedMotion: amount("seabed-motion", "Seabed motion"),
   /** Animation speed of mid-water gouache wave swells and ocean currents. */
-  swellMotion: numKnob({
-    id: "swell-motion",
-    label: "Swell motion",
-    min: 0,
-    max: 2,
-    step: 0.05,
-    default: 1,
-    unit: "×",
-  }),
+  swellMotion: amount("swell-motion", "Swell motion"),
   /** Animation speed of surface chalky sea-foam ribbons and bubble lace. */
-  foamMotion: numKnob({
-    id: "foam-motion",
-    label: "Foam motion",
-    min: 0,
-    max: 2,
-    step: 0.05,
-    default: 1,
-    unit: "×",
-  }),
+  foamMotion: amount("foam-motion", "Foam motion"),
   /** Brush strength for the selected painting technique. */
   painterly: numKnob({
     id: "painterly",
@@ -169,25 +138,9 @@ export const GLIDING_KNOB_MAP = {
     step: 0.05,
     default: 1,
   }),
-  shadowSize: numKnob({
-    id: "shadow-size",
-    label: "Shadow base size",
-    min: 0.5,
-    max: 1.5,
-    step: 0.05,
-    default: 1,
-    unit: "×",
-  }),
+  shadowSize: amount("shadow-size", "Shadow base size", 0.5, 1.5),
   /** Nominal flight altitude / sun-offset distance coupling aircraft & shadow scale. */
-  shadowAltitude: numKnob({
-    id: "shadow-altitude",
-    label: "Flight altitude",
-    min: 0.4,
-    max: 1.8,
-    step: 0.05,
-    default: 1,
-    unit: "×",
-  }),
+  shadowAltitude: amount("shadow-altitude", "Flight altitude", 0.4, 1.8),
   /** Intensity of cast nacelle shadow & dark shaded flanks directly on WB-027. */
   hullShadow: numKnob({
     id: "hull-shadow",

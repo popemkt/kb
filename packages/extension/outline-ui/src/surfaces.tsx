@@ -5,6 +5,7 @@ import { useOutlineScreen } from "./use-outline-screen";
 import { HomeView, type OutlineParams, nodePath } from "@kb/views";
 import {
   browserHost,
+  currentContributions,
   commandKey,
   followToPage,
   listPinnedNavItems,
@@ -15,6 +16,7 @@ import {
   refNameIn,
   SidebarRow,
   SidebarSection,
+  SidebarSectionPoint,
   trashedOf,
   usePageGraph,
   usePane,
@@ -32,15 +34,20 @@ function openPage(id: string): void {
   followToPage();
 }
 
+/** Whether a section of the sidebar is the way to `id`. */
+const hasOwnRow = (id: string): boolean =>
+  currentContributions(SidebarSectionPoint).some(({ value }) => value.node === id);
+
 /**
  * Record `id` in Recent while an outline stands at it: not at the home
- * (`homeId`), and not at a node the graph does not hold.
+ * (`homeId`) or another node that has its own row in the sidebar, and not at
+ * a node the graph does not hold.
  */
 function useRecordRecent(id: string, homeId: string): void {
   const holds = useSchema().has(id);
   // Once per arrival: the graph moving under the page is no visit.
   useEffect(() => {
-    if (id === homeId || id === WORKSPACE_ROOT_ID || !holds) return;
+    if (id === homeId || id === WORKSPACE_ROOT_ID || hasOwnRow(id) || !holds) return;
     const schema = browserHost().schema();
     recordRecent(id, (other) => schema.has(other));
   }, [id, homeId, holds]);

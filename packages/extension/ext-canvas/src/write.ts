@@ -206,8 +206,7 @@ export const planAddEffect = Effect.fn("ext.canvas.planAdd")(function* (
   const at = yield* currentIso;
   const graph = IndexedNodes.over(stored);
   const { written } = yield* syncDomain(() => planNodeAdd(graph, input, id, at));
-  const upserts = written.map((w) => present(graph.get(w), "a planned node is in the graph"));
-  return { upserts, deletes: [] };
+  return { upserts: graph.upserts(written), deletes: [] };
 });
 
 /**

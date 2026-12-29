@@ -1,6 +1,6 @@
 import { Context } from "effect";
 import type { DatalogAnswer, Ir } from "@kb/datalog";
-import type { KbNode, NodeId, StoredGraph, StoreTx } from "@kb/model";
+import { type KbNode, type NodeId, present, type StoredGraph, type StoreTx } from "@kb/model";
 import type { DerivedRef } from "./derived.ts";
 import type { ClockSampler } from "../ir/kb-functions.ts";
 import type { TextCandidates } from "./text-search.ts";
@@ -78,14 +78,24 @@ export interface NodeIndex {
   referenceFields(node: KbNode, target: NodeId): ReadonlySet<NodeId>;
 
   /**
-   * The nodes that refer to `id`, virtual ones among them, sorted by id: each
-   * that holds a value of it as a field, or points at it by the reference
-   * relation (`:node/mentions`), whichever carrier reads it. A value of a
-   * field that does not keep what it names (`isWeakField`) is no reference
-   * here, and being a parent is none. `id` need not be a node the index
-   * holds, and one that refers to itself is among its own.
+   * The nodes that refer to each of `ids`, virtual ones among them, sorted by
+   * id: each that holds a value of it as a field, or points at it by the
+   * reference relation (`:node/mentions`), whichever carrier reads it. A value
+   * of a field that does not keep what it names (`isWeakField`) is no reference
+   * here, and being a parent is none. An id asked about need not be of a node
+   * the index holds, and a node that refers to itself is among its own.
+   *
+   * Every node is looked at once however many ids are asked about, and nothing
+   * is kept, so ask of all of them together.
    */
-  referrersOf(id: NodeId): readonly NodeId[];
+  referrersOf(ids: Iterable<NodeId>): ReadonlyMap<NodeId, readonly NodeId[]>;
+
+  /**
+   * The ids `node` refers to, as {@link referrersOf} counts them. Asked of any
+   * node, as `referencesOf` is, so a plan can ask it of a node it has written
+   * and nobody has stored.
+   */
+  refersTo(node: KbNode): ReadonlySet<NodeId>;
 
   /** Every node the index answers over — stored plus virtual. */
   allNodes(): Iterable<KbNode>;
@@ -120,9 +130,10 @@ export interface NodeIndex {
   /**
    * Case-insensitive substring search over node text and node title
    * (`nodeTitleOf`: DESIGN.md → Data model → tag behaviours), sorted by id.
-   * What is in Trash ({@link trashed}) is no hit, so it takes no place of `limit`.
+   * What is in Trash ({@link trashed}) is no hit, so it takes no place of
+   * `limit`, but where the caller asks for it too (`withTrashed`).
    */
-  search(text: string, limit?: number): Array<KbNode>;
+  search(text: string, limit?: number, withTrashed?: boolean): Array<KbNode>;
 
   /**
    * Index-only nodes: they answer queries and never reach the store. A
@@ -137,6 +148,24 @@ export interface NodeIndex {
 /** The stored nodes of `index` that are not in Trash: what a list of nodes read by code is read from. */
 export const liveNodes = (index: NodeIndex): KbNode[] =>
   index.storedNodes().filter(({ id }) => !index.trashed.has(id));
+
+const ASKED = "who refers to each of them was asked of the index";
+
+/**
+ * The nodes outside `members` that refer to one of them, each once, sorted by
+ * id: who would miss them, were they gone. A node is asked of with everything
+ * that would go with it (`goingWith` in `@kb/model`), since a reference to one
+ * under it breaks as one to it does. `referrers` is what the index answered of
+ * them and of any others ({@link NodeIndex.referrersOf}), asked once for all.
+ */
+export function referrersInto(
+  referrers: ReadonlyMap<NodeId, readonly NodeId[]>,
+  members: ReadonlySet<NodeId>,
+): readonly NodeId[] {
+  return [...new Set([...members].flatMap((id) => present(referrers.get(id), ASKED)))]
+    .filter((id) => !members.has(id))
+    .toSorted();
+}
 
 /** One query as an engine is asked it: datalog, and the inputs after `$` its `:in` names. */
 export interface AskedQuery {

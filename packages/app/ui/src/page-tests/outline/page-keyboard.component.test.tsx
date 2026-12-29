@@ -7,6 +7,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Window } from "happy-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { WireNode } from "@kb/contracts";
 import { present, SYSTEM_IDS } from "@kb/model";
 import {
   asInstance,
@@ -431,20 +432,32 @@ describe("the page's keyboard", () => {
 
   describe("once another writer deletes a row", () => {
     const [id = "", beside] = fixtureGraph.nodes.find((node) => node.id === PAGE)?.children ?? [];
-    const deletedElsewhere = async (change: "tx" | "resync"): Promise<void> => {
+    /** `trash`: a delta that puts it in Trash, as a store that keeps what is deleted sends. */
+    const deletedElsewhere = async (change: "tx" | "resync" | "trash"): Promise<void> => {
       const left = fixtureGraph.nodes
         .filter((node) => node.id !== id)
         .map((node) => ({ ...node, children: node.children.filter((child) => child !== id) }));
       await act(async () => {
         const graph = useGraphStore.getState();
-        if (change === "tx") {
+        if (change === "trash") {
+          const trash: WireNode = {
+            ...present(
+              graph.wireNodes.find((node) => node.id === PAGE),
+              "the page",
+            ),
+            id: SYSTEM_IDS.trash,
+            props: {},
+            children: [id],
+          };
+          graph.applyTx([...left.filter((node) => node.id === PAGE), trash], [], { rev: 2 });
+        } else if (change === "tx") {
           const parent = left.filter((node) => node.id === PAGE);
           graph.applyTx(parent, [id], { rev: 2 });
         } else graph.refreshFromWire(left, 2);
       });
       await settle();
     };
-    it.each(["tx", "resync"] as const)(
+    it.each(["tx", "resync", "trash"] as const)(
       "is the page's when that row was being written in, whose words stay in reach (%s)",
       async (change) => {
         await open();
@@ -454,17 +467,21 @@ describe("the page's keyboard", () => {
         await deletedElsewhere(change);
         expect([store().activeNodeId, store().selectedNodeId]).toEqual([null, null]);
         expect(document.activeElement).toBe(column());
-        const why = "The row you were writing in was deleted.";
+        const went = change === "trash" ? "moved to Trash" : "deleted";
+        const why = `The row you were writing in was ${went}.`;
         expect(said()).toEqual([[why, { of: id, what: "Text", text }]]);
       },
     );
 
-    it("stays with the row beside it when it was only selected, without a word", async () => {
-      await open();
-      await press("ArrowDown");
-      expect(store().selectedNodeId).toBe(id);
-      await deletedElsewhere("tx");
-      expect([store().selectedNodeId, said()]).toEqual([beside, []]);
-    });
+    it.each(["tx", "trash"] as const)(
+      "stays with the row beside it when it was only selected, without a word (%s)",
+      async (change) => {
+        await open();
+        await press("ArrowDown");
+        expect(store().selectedNodeId).toBe(id);
+        await deletedElsewhere(change);
+        expect([store().selectedNodeId, said()]).toEqual([beside, []]);
+      },
+    );
   });
 });

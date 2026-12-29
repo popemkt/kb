@@ -75,6 +75,17 @@ describe("a double-click over a page-head backdrop", () => {
     expect(event.defaultPrevented).toBe(false);
   });
 
+  test("the double-click uses the same local coordinates as a scene's press target", () => {
+    stop();
+    const frame = byId("frame");
+    Object.defineProperties(frame, { offsetWidth: { value: 400 }, offsetHeight: { value: 150 } });
+    stop = watchBackdropDoubleClick(frame, (at) => {
+      if (at.x === 200 && at.y === 50) opened++;
+    });
+    dblclick(byId("empty"), 400, 100);
+    expect(opened).toBe(1);
+  });
+
   test("outside the frame, or outside what covers it, is not the backdrop's", () => {
     dblclick(byId("empty"), 400, 600);
     dblclick(byId("outside"), 400, 100);

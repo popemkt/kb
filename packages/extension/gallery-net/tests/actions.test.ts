@@ -2,14 +2,22 @@
  * The handlers against a fake network and a fake core: a search reads the
  * source node and asks its adapter; a link source is refused; a save
  * downloads within the adapter's hosts and writes only through
- * `asset.upload` and `node.add`; the network posture holds (https only,
- * bounded redirects, bounded bodies).
+ * `asset.upload` and core's write path; the network posture holds (https only,
+ * bounded redirects, bounded bodies). Where a picture goes when `save into` is
+ * in Trash is held over real stores (`standing-places.test.ts`).
  */
 import { describe, expect, test } from "bun:test";
 import { Effect, Exit } from "effect";
-import { CoreInvoke, KbCtx, type ActionRequest, type ActionReceipt } from "@kb/contracts";
-import { SYSTEM_IDS, extensionNodeId, type KbNode } from "@kb/model";
-import { GALLERY_IDS, GALLERY_SOURCE_IDS, type SourceResult } from "@kb/gallery";
+import {
+  CoreInvoke,
+  GraphWrites,
+  KbCtx,
+  type ActionRequest,
+  type ActionReceipt,
+  type GraphWritesPort,
+} from "@kb/contracts";
+import { StoreState, SYSTEM_IDS, extensionNodeId, present, type KbNode } from "@kb/model";
+import { GALLERY_IDS, GALLERY_SOURCE_IDS, galleryExtension, type SourceResult } from "@kb/gallery";
 import { starterOutline } from "../src/starter.ts";
 import {
   base64Of,
@@ -45,12 +53,35 @@ const graph = new Map<string, KbNode>(
     node(extensionNodeId("gallery"), "gallery", {
       [GALLERY_IDS.saveIntoField]: [{ t: "ref", v: "library" }],
     }),
+    node("library", "Library", {}),
+    node("01LIB", "Starter library", {}),
+    ...(galleryExtension.seed?.(AT) ?? []),
   ].map((n) => [n.id, n]),
 );
 // The handlers read the session through `index.getNode` only.
 const ctx = { index: { getNode: (id: string) => graph.get(id) } } as unknown as KbCtx["Service"];
 
-function run<A, E>(effect: Effect.Effect<A, E, KbCtx>, calls: ActionRequest[] = []) {
+/** A visual as the write path was given it: its node, and the node that lists it. */
+interface Made {
+  readonly node: KbNode;
+  readonly under: string | undefined;
+}
+
+function run<A, E>(
+  effect: Effect.Effect<A, E, KbCtx | GraphWrites>,
+  calls: ActionRequest[] = [],
+  made: Made[] = [],
+) {
+  const commit: GraphWritesPort["commit"] = (plan) =>
+    Effect.map(plan(StoreState.of(graph.values())), (write) => {
+      for (const upsert of write?.upserts ?? [])
+        if (!graph.has(upsert.id))
+          made.push({
+            node: upsert,
+            under: write?.upserts.find(({ children }) => children.includes(upsert.id))?.id,
+          });
+      return write;
+    });
   const invoke = (request: ActionRequest): Effect.Effect<ActionReceipt> => {
     calls.push(request);
     const output = OUTPUTS[request.id] ?? { id: "01NEW" };
@@ -58,7 +89,11 @@ function run<A, E>(effect: Effect.Effect<A, E, KbCtx>, calls: ActionRequest[] = 
     return Effect.succeed(receipt);
   };
   return Effect.runPromiseExit(
-    effect.pipe(Effect.provideService(KbCtx, ctx), Effect.provideService(CoreInvoke, invoke)),
+    effect.pipe(
+      Effect.provideService(KbCtx, ctx),
+      Effect.provideService(GraphWrites, { commit }),
+      Effect.provideService(CoreInvoke, invoke),
+    ),
   );
 }
 
@@ -145,21 +180,29 @@ describe("ext.gallery.save", () => {
       [blob]: { headers: { "content-type": "image/jpeg" }, body: new Uint8Array([1, 2, 3]) },
     });
     const calls: ActionRequest[] = [];
+    const made: Made[] = [];
     const exit = await run(
       saveEffect(net.send)({ source: GALLERY_SOURCE_IDS.civitai, result: RESULT }),
       calls,
+      made,
     );
-    expect(Exit.isSuccess(exit) && exit.value).toEqual({ id: "01NEW", asset: "assets/01X.jpg" });
-    expect(calls.map((c) => c.id)).toEqual(["asset.upload", "node.add"]);
+    const [visual] = made;
+    expect(Exit.isSuccess(exit) && exit.value).toEqual({
+      id: present(visual, "a visual").node.id,
+      asset: "assets/01X.jpg",
+    });
+    expect(calls.map((c) => c.id)).toEqual(["asset.upload"]);
     expect(calls[0]?.input).toEqual({
       bytes: base64Of(new Uint8Array([1, 2, 3])),
       encoding: "base64",
       ext: "jpg",
     });
-    expect(calls[1]?.input).toMatchObject({
-      text: RESULT.title,
-      tags: [GALLERY_IDS.visualTag],
-      parent: "library",
+    expect(visual).toMatchObject({
+      under: "library",
+      node: {
+        text: RESULT.title,
+        props: { [SYSTEM_IDS.typeField]: [{ t: "ref", v: GALLERY_IDS.visualTag }] },
+      },
     });
   });
 
@@ -221,11 +264,12 @@ const hop = (n: number) => `https://a.test/${n}`;
 describe("ext.gallery.starter", () => {
   test("pastes the starter, names its Library where saves go, then files its pictures there", async () => {
     const calls: ActionRequest[] = [];
-    const exit = await run(starterEffect(), calls);
+    const made: Made[] = [];
+    const exit = await run(starterEffect(), calls, made);
     expect(Exit.isSuccess(exit) && exit.value).toEqual({
       library: "01LIB",
       ids: ["01STYLES", "01LIB"],
-      visuals: STARTER_VISUALS.map(() => "01NEW"),
+      visuals: made.map(({ node: { id } }) => id),
     });
     expect(calls.slice(0, 2).map((c) => c.id)).toEqual(["node.addTree", "node.update"]);
     expect(calls[0]?.input).toEqual({ outline: STARTER.text, parent: null });
@@ -233,19 +277,14 @@ describe("ext.gallery.starter", () => {
       id: extensionNodeId("gallery"),
       setProps: [{ field: GALLERY_IDS.saveIntoField, value: { t: "ref", v: "01LIB" } }],
     });
-    const adds = calls.filter((c) => c.id === "node.add");
-    expect(adds).toHaveLength(STARTER_VISUALS.length);
+    expect(made).toHaveLength(STARTER_VISUALS.length);
     expect(calls.filter((c) => c.id === "asset.upload")).toHaveLength(STARTER_VISUALS.length);
-    const wave = adds[0]?.input as {
-      text: string;
-      parent: string;
-      props: { field: string; value: { v: unknown } }[];
-    };
-    expect(wave.text).toBe("The Great Wave off Kanagawa");
-    expect(wave.parent).toBe("01LIB");
-    expect(
-      wave.props.filter((p) => p.field === GALLERY_IDS.stylesField).map((p) => p.value.v),
-    ).toEqual(STARTER_VISUALS[0].styles.map((name) => `style:${name}`));
+    const wave = present(made[0], "a picture");
+    expect(wave.node.text).toBe("The Great Wave off Kanagawa");
+    expect(wave.under).toBe("01LIB");
+    expect(wave.node.props[GALLERY_IDS.stylesField]?.map((p) => p.v)).toEqual(
+      STARTER_VISUALS[0].styles.map((name) => `style:${name}`),
+    );
   });
 
   test("every picture it ships is a JPEG, filed only under styles the starter adds", () => {
@@ -295,17 +334,24 @@ describe("ext.gallery.capture", () => {
       [LINK]: { headers: { "content-type": "image/jpeg" }, body: new Uint8Array([7, 8]) },
     });
     const calls: ActionRequest[] = [];
-    const exit = await run(captureEffect(net.send)({ url: LINK, text: "Great Wave" }), calls);
-    expect(Exit.isSuccess(exit) && exit.value).toEqual({ id: "01NEW", asset: "assets/01X.jpg" });
-    expect(calls.map((c) => c.id)).toEqual(["asset.upload", "node.add"]);
-    expect(calls[1]?.input).toMatchObject({
-      text: "Great Wave",
-      tags: [GALLERY_IDS.visualTag],
-      parent: "library",
-      props: [
-        { field: GALLERY_IDS.mediaField, value: { t: "str", v: "![Great Wave](assets/01X.jpg)" } },
-        { field: GALLERY_IDS.sourceField, value: { t: "str", v: LINK } },
-      ],
+    const made: Made[] = [];
+    const exit = await run(captureEffect(net.send)({ url: LINK, text: "Great Wave" }), calls, made);
+    const [visual] = made;
+    expect(Exit.isSuccess(exit) && exit.value).toEqual({
+      id: present(visual, "a visual").node.id,
+      asset: "assets/01X.jpg",
+    });
+    expect(calls.map((c) => c.id)).toEqual(["asset.upload"]);
+    expect(visual).toMatchObject({
+      under: "library",
+      node: {
+        text: "Great Wave",
+        props: {
+          [SYSTEM_IDS.typeField]: [{ t: "ref", v: GALLERY_IDS.visualTag }],
+          [GALLERY_IDS.mediaField]: [{ t: "str", v: "![Great Wave](assets/01X.jpg)" }],
+          [GALLERY_IDS.sourceField]: [{ t: "str", v: LINK }],
+        },
+      },
     });
   });
 

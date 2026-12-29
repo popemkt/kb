@@ -1,0 +1,4 @@
+{
+  "reason": "A drag of rows can land off the outline, on a place that says which node they go under (Trash's row in the sidebar): the outline's drag asks the kit for the place under the pointer and lights it (dropPlaceAt, lightDropPlace), so the two sides hold one mark between them.",
+  "raise": { "surface": { "@kb/ui-sdk": 2 } }
+}

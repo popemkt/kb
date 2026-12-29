@@ -33,8 +33,8 @@ const editable = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA");
 
-/** Keep pictures and links as visuals under `saveInto`; each answers its id, or null. */
-function useCapture(saveInto: string | null, onCaptured: (id: string) => void) {
+/** Keep pictures and links as visuals; each answers its id, or null. */
+function useCapture(onCaptured: (id: string) => void) {
   const [busy, setBusy] = useState(0);
   const run = async (work: () => Promise<string | null>) => {
     setBusy((n) => n + 1);
@@ -49,27 +49,21 @@ function useCapture(saveInto: string | null, onCaptured: (id: string) => void) {
     for (const file of pictures) {
       void run(async () => {
         const picture = await uploadPicture(file);
-        return picture === null ? null : addVisual(picture, nameOfFile(file), saveInto);
+        return picture === null ? null : addVisual(picture, nameOfFile(file));
       });
     }
   };
   const link = (text: string, image: boolean): boolean => {
     const found = linkOf(text, image);
     if (found === null) return false;
-    void run(() => addLinkVisual(found, saveInto));
+    void run(() => addLinkVisual(found));
     return true;
   };
   return { busy, files, link };
 }
 
-function CaptureZone({
-  frame,
-  onCaptured,
-}: {
-  readonly frame: ComposerFrame;
-  readonly onCaptured: (id: string) => void;
-}) {
-  const { busy, files, link } = useCapture(frame.saveInto, onCaptured);
+function CaptureZone({ onCaptured }: { readonly onCaptured: (id: string) => void }) {
+  const { busy, files, link } = useCapture(onCaptured);
   const [url, setUrl] = useState("");
   const [over, setOver] = useState(false);
   // A paste anywhere on the page captures, unless it is typed into a field.
@@ -340,7 +334,7 @@ function Capture({ frame, from }: { readonly frame: ComposerFrame; readonly from
           narrow ? "border-b border-border" : "w-72 border-r border-border",
         )}
       >
-        <CaptureZone frame={frame} onCaptured={(id) => setCurrent((c) => c ?? id)} />
+        <CaptureZone onCaptured={(id) => setCurrent((c) => c ?? id)} />
         <p className="px-3 pb-3 text-label text-faint-foreground tabular-nums">
           {inbox.length === 0 ? "The inbox is empty" : `${inbox.length} to triage`}
         </p>

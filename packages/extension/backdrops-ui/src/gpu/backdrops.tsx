@@ -65,7 +65,7 @@ export function DiscFieldBackdrop(props: BackdropProps) {
   return <GpuBackdropHost scene="discField" backdrop={props} />;
 }
 
-/** Long-exposure light streaking across a deep navy field (`light-trails/`). */
+/** A long exposure of light, gathering in a burn and parting blue and gold (`light-trails/`). */
 export function LightTrailsBackdrop(props: BackdropProps) {
   return <GpuBackdropHost scene="lightTrails" backdrop={props} />;
 }

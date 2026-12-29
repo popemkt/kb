@@ -6,9 +6,9 @@
  * that must keep working: a node merely *tagged* `pinned` is not pinned.
  */
 import { describe, expect, it } from "vitest";
-import { isPinned, listPinnedNavItems, pinnedRefIds, pinnedRefIdsFor } from "./pinned";
+import { isPinned, listPinnedNavItems } from "./pinned";
 import type { NodeMap, OutlineNode } from "./types";
-import { SYSTEM_IDS } from "@kb/model";
+import { pinnedRefIds, pinnedRefIdsFor, SYSTEM_IDS } from "@kb/model";
 
 function outline(partial: Partial<OutlineNode> & Pick<OutlineNode, "id" | "text">): OutlineNode {
   return {

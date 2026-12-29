@@ -214,6 +214,14 @@ button:disabled {
   opacity: 0.5;
 }
 
+.app {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 label {
   display: flex;
   flex-direction: column;
@@ -242,15 +250,6 @@ input:focus,
 textarea:focus {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
-}
-
-code {
-  font-family: var(--app-font-mono, ui-monospace, monospace);
-  font-size: 13px;
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: var(--muted);
-  overflow-wrap: anywhere;
 }
 
 .filters {

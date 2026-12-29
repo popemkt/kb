@@ -9,7 +9,6 @@ import {
   nodeName,
   plainWords,
   refName,
-  refStateOf,
   type RefState,
 } from "@kb/model";
 import {
@@ -21,6 +20,7 @@ import {
   NotFound,
   RefName,
   refLookOf,
+  refStateIn,
   rowsOfKind,
   tagChipColors,
   tagColorOf,
@@ -57,7 +57,7 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
   const labelFor = useCallback((id: string): string => refName(id, (ref) => byId.get(ref)), [byId]);
   const follow = useFollow();
   const schema = useSchema();
-  const stateOf = (id: string): RefState => refStateOf(id, (ref) => byId.get(ref));
+  const stateOf = (id: string): RefState => refStateIn(schema, id);
 
   // The scope's query is answered by the replica's engine; until it is, the
   // members read as those the tags, extends and pins give.

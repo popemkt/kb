@@ -160,6 +160,7 @@ export const SYSTEM_IDS = {
   cmdAddTag: "sys.cmd.add-tag",
   cmdDefineField: "sys.cmd.define-field",
   cmdGoQuery: "sys.cmd.go-query",
+  cmdGoTrash: "sys.cmd.go-trash",
   cmdNewQuery: "sys.cmd.new-query",
   /** Device prefs + shell commands (DESIGN-RESKIN §1.7 W8a). */
   cmdSettings: "sys.cmd.settings",
@@ -219,6 +220,12 @@ export const SYSTEM_IDS = {
    * a node, the way every other sort key does.
    */
   nodeTextField: "sys.f.node.text",
+  /**
+   * Who refers to a node or to one under it, as a field a view can name. It
+   * holds no values either: the answer is the graph's (`referrersInto` in
+   * `@kb/query`), read where the field is shown.
+   */
+  nodeReferrersField: "sys.f.node.referrers",
   /**
    * View nodes (`view-node.ts`; DESIGN → Kinds, roles and options → View
    * nodes). A node carrying `sys.f.view` — a ref to one of `sys.views`'
@@ -356,6 +363,12 @@ export const SYSTEM_IDS = {
   trashAtField: "sys.f.trash.at",
   trashFromField: "sys.f.trash.from",
   trashRankField: "sys.f.trash.rank",
+  /**
+   * Whether a delete goes to Trash in this store (checkbox, one): a setting
+   * of core's node, read by `isTrashOn`, which says what a store that does
+   * not say means. Only a person changes it (DESIGN.md → Removal).
+   */
+  trashEnabledField: "sys.f.trash.enabled",
   /**
    * Locks (DESIGN.md → Data model → Locks, `lock.ts`): one system field on
    * a locked node holds its placed entries (text, many, JSON: holder, parts,

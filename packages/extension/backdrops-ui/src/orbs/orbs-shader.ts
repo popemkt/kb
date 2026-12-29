@@ -21,6 +21,7 @@ import { Matrix3, Vector2, Vector3, Vector4 } from "three/webgpu";
 import type { PictureSampler, TslNode } from "@kb/scene-gpu";
 import type { Grounds } from "../gpu/gpu-scene";
 import { gnoise } from "../gpu/noise";
+import { orbOptics } from "./orbs";
 
 type F = TslNode<"float">;
 type V2 = TslNode<"vec2">;
@@ -34,11 +35,16 @@ function sphere() {
   };
 }
 
-export function orbUniforms() {
+// Only build a shader node for the bodies present in this composition.
+const plane = (count: number) =>
+  Array.from({ length: count }, () => uniform(new Vector4(0, 0, 1, 0)));
+
+export function orbUniforms(far: number, foreground: number) {
   return {
     rising: sphere(),
     departing: sphere(),
-    far: uniform(new Vector3()),
+    far: plane(far),
+    foreground: plane(foreground),
     aspect: uniform(1),
     dark: uniform(1),
     glow: uniform(1),
@@ -265,17 +271,35 @@ function atmosphere(u: Uniforms, p: V2) {
   const navy = ink(u, vec3(0.057, 0.078, 0.26), vec3(0.96, 0.965, 1));
   const blue = ink(u, vec3(0.072, 0.217, 0.515), vec3(0.74, 0.835, 1));
   const field = mix(navy, blue, high).add(vec3(0.093, 0.033, 0.155).mul(mist).mul(u.dark));
-  const pass = p.sub(u.far.xy);
-  const blur = smoothstep(0.01, 0.96, length(pass)).oneMinus().mul(u.far.z);
-  const far = ink(u, vec3(0.25, 0.36, 0.84), vec3(0.56, 0.63, 0.96));
-  const air = u.turn.mul(mix(field, far, blur.mul(0.21)));
-  return air;
+  return u.turn.mul(field);
+}
+
+/** Soft volumes at either end of the focus range. The same broad light
+ * crosses their faces, seen through blue air in the distance and spilling
+ * across the extreme edges of the frame in front of the pair. */
+function defocused(u: Uniforms, p: V2, behind: V3, depth: keyof typeof orbOptics) {
+  const { blur, warmth } = orbOptics[depth];
+  const indigo = u.turn.mul(ink(u, vec3(0.105, 0.135, 0.53), vec3(0.42, 0.51, 0.94)));
+  const violet = u.turn.mul(ink(u, vec3(0.45, 0.4, 0.99), vec3(0.66, 0.61, 1)));
+  const peach = warm(u, ink(u, vec3(1.12, 0.54, 0.63), vec3(1.02, 0.69, 0.76)));
+  return u[depth].reduce((air, body) => {
+    const q = p.sub(body.xy).div(body.z).toVar();
+    const d = length(q).toVar();
+    const at = q.sub(vec2(body.x.mul(-2.8).clamp(-0.56, 0.56), 0.68));
+    const heat = cloud(at.mul(1.99)).mul(u.glow.mul(0.25).add(0.75));
+    const face = mix(indigo, violet, smoothstep(-0.81, 1.1, q.y.add(d.mul(0.48))));
+    const colour = mix(face, peach, heat.mul(warmth));
+    const veil = smoothstep(1 - blur, 1 + blur, d)
+      .oneMinus()
+      .mul(body.w);
+    return mix(air, colour, veil);
+  }, behind);
 }
 
 export function orbFragment(u: Uniforms): TslNode<"vec4"> {
   return Fn(() => {
     const p = vec2(uv().x.sub(0.5).mul(u.aspect), uv().y.sub(0.5)).toVar();
-    const air = atmosphere(u, p);
+    const air = defocused(u, p, atmosphere(u, p), "far");
     const rising = surface(p, u.rising, u.departing);
     const departing = surface(p, u.departing, u.rising);
     const crossing = rising.facing.mul(departing.facing).mul(u.bridge).mul(0.72);
@@ -294,7 +318,9 @@ export function orbFragment(u: Uniforms): TslNode<"vec4"> {
     // Dark air takes the colour out of the sinking sphere before the
     // field itself goes dark. Keep the same arc throughout the mist.
     const mist = smoothstep(0.157, 0.407, p.y.negate()).mul(u.dark);
-    const rgb = mix(front, back, mist).max(0).min(1);
+    const rgb = defocused(u, p, mix(front, back, mist), "foreground")
+      .max(0)
+      .min(1);
     // One shallow slope through the whole field. Taper the incline on
     // wide pages so the mist always reaches paper before the last row.
     const tilt = smoothstep(-1.3, 1.3, p.x.sub(0.36)).sub(0.5).mul(0.066);

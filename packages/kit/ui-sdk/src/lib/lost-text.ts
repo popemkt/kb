@@ -1,6 +1,6 @@
 /**
  * Words a person wrote that nothing on the page has now: a write of them the
- * server refused, or the row they were being written in deleted elsewhere. The
+ * server refused, or the row they were being written in taken away elsewhere. The
  * toast that says so keeps them and offers them to be copied (DESIGN-UI.md →
  * Replica sync → Push lane).
  */
@@ -26,12 +26,14 @@ export function toastHolding(message: string, held: HeldText): void {
   toast(message, "error", copy);
 }
 
-/** Say that the node `held.of` a person was writing in was deleted by someone else, keeping what they wrote. */
-export function toastRowDeleted(held: HeldText): void {
-  const message =
-    held.what === "Document"
-      ? "The document you were editing was deleted."
-      : "The row you were writing in was deleted.";
+/**
+ * Say that somebody else took away the node `held.of` a person was writing in,
+ * and where it `went`, keeping what they wrote.
+ */
+export function toastRowTaken(held: HeldText, went: "deleted" | "moved to Trash"): void {
+  const written =
+    held.what === "Document" ? "document you were editing" : "row you were writing in";
+  const message = `The ${written} was ${went}.`;
   if (held.text.trim() === "") toast(message);
   else toastHolding(message, held);
 }

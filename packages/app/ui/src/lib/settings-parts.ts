@@ -23,6 +23,10 @@ export const PART_WORDS: Readonly<Record<SettingsPart, { label: string; lede: st
     label: "Extensions",
     lede: "What kb is built from, and what you have added. Turn one off and its actions, views and MCP tools leave every tab; its nodes stay.",
   },
+  devices: {
+    label: "Devices",
+    lede: "The phones and computers that may send what they capture to this kb.",
+  },
   advanced: {
     label: "Advanced",
     lede: "The listeners asked in turn, the repository extensions refused, and the same settings from the CLI.",

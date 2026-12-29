@@ -15,7 +15,22 @@ import {
 } from "../lib/bullet-mode.ts";
 import type { OutlineNode } from "../lib/types";
 
-interface BulletProps extends OutlineBulletOptions {
+/** The presses on a node's bullet beside its click, which who draws its row hears. */
+export interface BulletPress {
+  /**
+   * Open the node's menu: a right click on the bullet, or a finger held on
+   * it (`usePressGesture`). A surface with no menu for the node passes none.
+   */
+  readonly onMenu?: (() => void) | undefined;
+  /**
+   * Take the press its node may be dragged by (the outline's rows move by
+   * it): a mouse's as it goes down, a finger's once it is held, so a swipe
+   * that starts on a bullet scrolls the page.
+   */
+  readonly onCarry?: ((press: CarryPress) => void) | undefined;
+}
+
+interface BulletProps extends OutlineBulletOptions, BulletPress {
   node: OutlineNode;
   onClick: (e: React.MouseEvent) => void;
   /**
@@ -23,17 +38,6 @@ interface BulletProps extends OutlineBulletOptions {
    * drawn leaves the keyboard with whoever has it (`pressKeepsKeyboard`).
    */
   onMouseDown?: ((e: React.MouseEvent) => void) | undefined;
-  /**
-   * Open the node's menu: a right click on the bullet, or a finger held on
-   * it (`usePressGesture`). A surface with no menu for the node passes none.
-   */
-  onMenu?: (() => void) | undefined;
-  /**
-   * Take the press its node may be dragged by (the outline's rows move by
-   * it): a mouse's as it goes down, a finger's once it is held, so a swipe
-   * that starts on a bullet scrolls the page.
-   */
-  onCarry?: ((press: CarryPress) => void) | undefined;
 }
 
 /**

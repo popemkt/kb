@@ -1,0 +1,17 @@
+#!/bin/sh
+# The tag of the newest nightly GitHub holds, or nothing:
+#   bin/newest-nightly [<since>]
+# With <since>, a time as GitHub writes one (2026-12-28T05:28:13Z), only a
+# nightly published from then on. What a workflow that starts after Nightly
+# asks: given when that run started, nothing means it published none (its
+# commit had one already, or was not green), so there is nothing to do.
+# Needs gh, authenticated, and jq.
+set -eu
+
+# Apart from the filter, so a list GitHub did not give fails here instead of
+# reading as "no nightly". The rolling release of the apps (bin/app-release)
+# is a prerelease too, which the tag tells from a nightly.
+releases=$(gh release list --limit 30 --json tagName,publishedAt)
+printf '%s\n' "$releases" | jq -r --arg since "${1-}" '
+  map(select(.tagName | contains("-nightly."))) | max_by(.publishedAt) // empty |
+  select(.publishedAt >= $since) | .tagName'

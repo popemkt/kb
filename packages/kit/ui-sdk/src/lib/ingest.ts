@@ -22,6 +22,7 @@ import type { OutlineFormatId } from "@kb/outline-paste";
 import { browserHost } from "../host";
 import { isImageFile } from "./image-files";
 import type { AddedTree, HeldFromStart, TakenRow } from "./page-writes";
+import { takesNewRows } from "./takes-rows";
 import { KB_TEXT_TYPE } from "./text-copy";
 import { toast, wordsOf } from "./toast";
 
@@ -160,12 +161,14 @@ export interface IngestClaim {
 /**
  * The claim on `ingested` at `site` among `handlers`: by priority, the first
  * whose match holds and that makes something. Null when every one declines.
- * A handler that throws declines too, and the person is told.
+ * A handler that throws declines too, and the person is told; so does one
+ * that makes what the site has no room for (`fits`).
  */
 export function claimOf(
   handlers: readonly IngestHandler[],
   ingested: Ingested,
   site: IngestSite,
+  fits: (outcome: IngestOutcome) => boolean = () => true,
 ): IngestClaim | null {
   for (const handler of byPriority(handlers)) {
     if (!holds(handler.match, ingested)) continue;
@@ -176,7 +179,7 @@ export function claimOf(
       toast(`A ${ingested.gesture} handler failed and was skipped: ${wordsOf(error)}`);
       continue;
     }
-    if (outcome !== null) return { handler, outcome };
+    if (outcome !== null && fits(outcome)) return { handler, outcome };
   }
   return null;
 }
@@ -214,7 +217,7 @@ function emptyRowAt({ nodeId, text }: IngestSite, made: MadeRows): TakenRow | nu
     .wireNodes()
     .find((n) => n.id === nodeId);
   const madeWith = made.madeWith(nodeId);
-  return node !== undefined && isEmptyRow({ ...node, text }, madeWith)
+  return node !== undefined && isEmptyRow({ ...node, text }, { props: madeWith })
     ? { id: nodeId, madeWith }
     : null;
 }
@@ -357,7 +360,10 @@ export function ingestPort(
     accepts: (gesture, types) => handlers().some(({ match }) => takes(match, gesture, types)),
     offer: (ingested, insertText) => {
       const at = site();
-      const claim = claimOf(handlers(), ingested, at);
+      // Rows go after the row, in its frame.
+      const fits = (outcome: IngestOutcome) =>
+        !("tree" in outcome) || takesNewRows(placeOf(at.nodeId).parent);
+      const claim = claimOf(handlers(), ingested, at, fits);
       if (claim === null) return false;
       void commitIngest(claim.outcome, at, insertText, made).catch((error: unknown) => {
         toast(`Nothing was made of that ${ingested.gesture}: ${wordsOf(error)}`);

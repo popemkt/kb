@@ -1,15 +1,15 @@
 {
-  "reason": "Unified host-stamped execution frame with live re-check on store commit, operation-specific bypass grants and unapproved-agent lock-scoped rules (acting-family.ts, seed-reconcile.ts, write-refusal.ts; +1 net export on @kb/operations for @kb/runtime-only hooks), one gate judging the finalized transaction after seed choices, the commit's Trash provenance and rank repairs (judgedWrite/keptTxRefusal: moving a node into Trash is a removal for the node and everything under it, Trash itself is never removed, and lock aspects ignore the commit's Trash provenance fields), finalized post-rankTx validation in BrowserStore, JSONL and SQLite stores, and unified root/child sibling-place lock check in @kb/model (merged with main's Trash: exact measured deltas: cli-closure +15926 bytes, page-eager +7817 bytes).",
+  "reason": "The host stamps the acting family and grants exceptions for individual operations. One commit gate checks locks after Trash provenance and rank repairs, before guards and again under write exclusion in the browser, JSONL and SQLite stores. The gate checks removal of whole subtrees and distinguishes moves from rank repairs. The operations package exposes one more runtime hook. Measured with main’s delete-to-Trash planner and purge action.",
   "raise": {
     "surface": {
       "@kb/operations": 1
     },
     "cli-closure": {
-      "bytes": 15926,
+      "bytes": 16322,
       "modules": 2
     },
     "page-eager": {
-      "bytes": 7817
+      "bytes": 8397
     }
   }
 }

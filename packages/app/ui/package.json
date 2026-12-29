@@ -93,6 +93,7 @@
     "tailwindcss": "catalog:",
     "three": "catalog:",
     "ulid": "catalog:",
+    "uqr": "catalog:",
     "zod": "catalog:",
     "zustand": "catalog:"
   },

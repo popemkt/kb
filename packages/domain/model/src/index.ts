@@ -187,6 +187,7 @@ export {
   strValueOf,
   tagIdsNamed,
   typeRefsOf,
+  type Made,
   type NodeLike,
 } from "./node-like.ts";
 export { isScaffolding } from "./scaffolding.ts";
@@ -197,9 +198,12 @@ export {
   shownWalk,
   type ShownRow,
 } from "./contextual-ref.ts";
+export { pinnedRefIds, pinnedRefIdsFor, pinsOf } from "./pins.ts";
 export { own } from "./own.ts";
 export { selectionRoots } from "./selection.ts";
 export {
+  inTrashOf,
+  isTrashOn,
   meantBy,
   movesTrash,
   splitProvenance,
@@ -207,15 +211,30 @@ export {
   trashProvenanceOf,
   trashRootOf,
   trashedIn,
+  comesOutBefore,
+  comesOutWith,
+  type InTrash,
 } from "./trash.ts";
 export {
   judgedWrite,
   outOfTrash,
   planReturn,
   provenancesOf,
+  removedBy,
+  wayOutOfTrash,
   withProvenances,
 } from "./trash-write.ts";
-export type { JudgedWrite, Provenances } from "./trash-write.ts";
+export type { JudgedWrite, Provenances, WayOut } from "./trash-write.ts";
+export {
+  goingWith,
+  keepsNothing,
+  planPurge,
+  planRemoval,
+  subtreesOf,
+  type Keeps,
+  type Removal,
+} from "./removal.ts";
+export { writtenIn, type Written } from "./written.ts";
 export { descriptionOf, descriptionValueOf } from "./description.ts";
 export {
   isA,
@@ -231,7 +250,7 @@ export { closesCycle, type NodeLookup } from "./ref-chain.ts";
 export { IndexedNodes } from "./node-graph.ts";
 export { StoreState, type StoredGraph } from "./store-state.ts";
 export type { NodeGraph } from "./node-graph.ts";
-export { isUnder } from "./forest.ts";
+export { isUnder, walkUp } from "./forest.ts";
 export { compareRootOrder, rankBetween, rankForInsert, rankOf, siblingSlots } from "./order.ts";
 export { rankTx } from "./rank-tx.ts";
 export type { RankSlot, SiblingGroups, Slots } from "./order.ts";

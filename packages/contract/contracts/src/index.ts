@@ -34,6 +34,7 @@ export {
   envelopeOf,
   invocationCaller,
   isCaptureCaller,
+  SeenSchema,
   SESSION_META_KEY,
   sessionOfMeta,
   viaOn,
@@ -216,6 +217,7 @@ export {
   KbVersionSchema,
   SavedQuerySchema,
   NO_EMBEDDING,
+  PropValueSchema,
   ServerIdentitySchema,
   ServerMessageSchema,
   UI_DEFAULT_PORT,
@@ -301,6 +303,7 @@ export {
   WRITE_LOCK_RETRY,
   WRITE_LOCK_WAIT,
   takeWriteLock,
+  waitForLock,
   writeLockEnd,
 } from "./write-lock-wait.ts";
 
@@ -363,6 +366,14 @@ export {
   type CapturePlan,
   type CapturePlanner,
 } from "./capture-target.ts";
+
+export {
+  chosenPlace,
+  NamedNodeSchema,
+  RestoredSchema,
+  sayingRestored,
+  type Place,
+} from "./place.ts";
 
 export { orderedRoles } from "./extension-report.ts";
 

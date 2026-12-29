@@ -1,0 +1,4 @@
+{
+  "reason": "Core seeds one command node more, \"Go to Trash\", which every command folds: 64 bytes of the command line's eager graph.",
+  "raise": { "cli-closure": { "bytes": 64 } }
+}

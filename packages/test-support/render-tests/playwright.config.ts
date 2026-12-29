@@ -53,10 +53,11 @@ const WEBKIT: Use = {
 };
 
 /**
- * The specs that need the macOS runner (`macos` project); every other spec is
- * `portable` and CI may run it on Linux (docs/ci.md → Scheduling and
- * selection), where a runner without a GPU still gives WebGPU through
- * SwiftShader's Vulkan. A spec is listed because of what it reads there:
+ * The specs only a GPU can answer, so only the `macos` project has them, and
+ * CI asks it of each nightly (docs/ci.md → What waits for a Mac). Every other
+ * spec is `portable`, asked of each change on Linux, where a runner without a
+ * GPU still gives WebGPU through SwiftShader's Vulkan. A spec is listed
+ * because of what it reads:
  * - Metal: `backdrop-load` compiles and first paints every GPU backdrop on
  *   it, so a shader Metal refuses fails there. The other backdrop specs
  *   measure what the page does with a backdrop that already draws, which is
@@ -65,33 +66,36 @@ const WEBKIT: Use = {
  *   draws it: `backdrop-rest` holds it to whichever of the two it runs on;
  * - a GPU at all: `canvas3d`, `lab`, `render-force3d` and
  *   `unicorn-cold-start` take SwiftShader's GPU process down, and
- *   `canvas3d-webgl2` and `query-budget` run past their time limits on it (CI
- *   probe 51637089147);
- * - macOS's fonts, scrollbars and colour: `typography`, `scrollbars`
- *   and `design-system` measure what the platform lays out;
- * - `query-builder` and `view-settings` pass there 5 to 8 times slower.
- * A new spec is portable until it is listed; a portable spec that fails on
- * Linux is listed with the reason, not retried.
+ *   `canvas3d-webgl2` runs past its time limit on it (CI probe 51637089147).
+ * A new spec is portable until it is listed. Listed, no change waits for its
+ * answer, so a portable spec that fails on Linux is made to pass there unless
+ * it is the GPU it lacks; it is never retried.
  */
-const MACOS_SPECS =
-  /\/(backdrop-load|backdrop-navigation|canvas3d[^/]*|design-system|lab|query-budget|query-builder|scrollbars|render-force3d|typography|unicorn-cold-start|view-settings)\.e2e\.ts$/;
+const GPU_SPECS =
+  /\/(backdrop-load|backdrop-navigation|canvas3d[^/]*|lab|render-force3d|unicorn-cold-start)\.e2e\.ts$/;
+
+/**
+ * The specs that measure what the platform lays out, its fonts, its
+ * scrollbars and its colour: portable, and once more on macOS.
+ */
+const PLATFORM_SPECS = /\/(design-system|scrollbars|typography)\.e2e\.ts$/;
 
 interface Project {
   readonly name: string;
-  readonly testMatch?: RegExp;
+  readonly testMatch?: RegExp[];
   readonly testIgnore?: RegExp;
   readonly grep?: RegExp;
   readonly use: Use;
 }
 
 /**
- * Chromium runs every spec: `macos` the ones named above, `portable` the
- * rest. WebKit runs the tests tagged `@webkit` again, whichever spec they are
+ * Chromium runs every spec: `portable` those that need no GPU, `macos` those
+ * that do and the platform's again. WebKit runs the tests tagged `@webkit` again, whichever spec they are
  * in: one of each thing a person does that a browser has its own way of doing.
  */
 const PROJECTS: readonly Project[] = [
-  { name: "macos", testMatch: MACOS_SPECS, use: CHROMIUM },
-  { name: "portable", testIgnore: MACOS_SPECS, use: CHROMIUM },
+  { name: "macos", testMatch: [GPU_SPECS, PLATFORM_SPECS], use: CHROMIUM },
+  { name: "portable", testIgnore: GPU_SPECS, use: CHROMIUM },
   { name: "webkit", grep: /@webkit/, use: WEBKIT },
 ];
 
@@ -131,7 +135,7 @@ if (shard !== undefined) {
   config.projects = PROJECTS.map((project) => {
     const projectFiles = files.filter(
       (file) =>
-        (project.testMatch?.test(`/${file}`) ?? true) &&
+        (project.testMatch?.some((specs) => specs.test(`/${file}`)) ?? true) &&
         !(project.testIgnore?.test(`/${file}`) ?? false),
     );
     return {

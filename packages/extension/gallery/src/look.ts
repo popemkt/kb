@@ -176,10 +176,21 @@ export type LookWrite =
         readonly unsetProps?: ReadonlyArray<{ readonly field: string }>;
       };
     }
-  | { readonly id: "node.delete"; readonly input: { readonly id: string } };
+  | {
+      readonly id: "node.delete";
+      readonly input: {
+        readonly id: string;
+        readonly made: { readonly props: readonly PropWrite[] };
+      };
+    };
 
 const sameProps = (a: readonly PropWrite[], b: readonly PropWrite[]): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
+
+/** What a pin is made with beside its note: the visual it holds. */
+const pinProps = ({ visual }: Pin): readonly PropWrite[] => [
+  { field: GALLERY_IDS.referenceField, value: { t: "ref", v: visual } },
+];
 
 /**
  * The writes that make what is saved (`saved`, null for a new look) say
@@ -223,7 +234,8 @@ export function lookWrites(
   const kept = new Set(draft.pins.flatMap((pin) => (pin.id === null ? [] : [pin.id])));
   for (const pin of saved.pins) {
     if (pin.id !== null && !kept.has(pin.id))
-      writes.push({ id: "node.delete", input: { id: pin.id } });
+      // Its visual is still in the library; a note is the person's, and is kept in Trash.
+      writes.push({ id: "node.delete", input: { id: pin.id, made: { props: pinProps(pin) } } });
   }
   const before = new Map(saved.pins.map((pin) => [pin.id, pin]));
   draft.pins.forEach((pin, index) => {
@@ -234,7 +246,7 @@ export function lookWrites(
         input: {
           text: pin.note,
           parent: lookId,
-          props: [{ field: GALLERY_IDS.referenceField, value: { t: "ref", v: pin.visual } }],
+          props: pinProps(pin),
         },
       });
     } else if (before.get(pin.id)?.note !== pin.note) {

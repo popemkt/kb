@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { SYSTEM_IDS, extensionNodeId, seededField, type KbNode, type StoredGraph } from "@kb/model";
+import { SYSTEM_IDS, extensionNodeId, seededField, type KbNode } from "@kb/model";
 
 export const CAPTURE_IDS = {
   settings: extensionNodeId("core"),
@@ -58,6 +58,9 @@ export function digestText(text: string) {
 }
 
 /** The records filed under `list`. */
-export function recordsIn(stored: StoredGraph, list: string): KbNode[] {
-  return (stored.get(list)?.children ?? []).flatMap((id) => stored.get(id) ?? []);
+export function recordsIn<Row extends Pick<KbNode, "children">>(
+  rows: { readonly get: (id: string) => Row | undefined },
+  list: string,
+): Row[] {
+  return (rows.get(list)?.children ?? []).flatMap((id) => rows.get(id) ?? []);
 }

@@ -21,8 +21,10 @@ import { isUnder } from "./forest.ts";
 import { SYSTEM_IDS, type KbNode, type NodeId, type PropValue } from "./model.ts";
 import type { NodeGraph } from "./node-graph.ts";
 import { rankForInsert, type SiblingGroups } from "./order.ts";
+import { present } from "./present.ts";
 import { ResolveError, resolveFieldIn, resolveTagIn } from "./resolve.ts";
 import { childTagsOf, fillOnTagging, gainedTags } from "./tag-behaviour.ts";
+import { trashRootOf } from "./trash.ts";
 
 /** One value set on a field, the field by name or id. */
 export interface PropEntry {
@@ -186,7 +188,7 @@ export function planNodeAdd(
   const parent = parentId === undefined ? undefined : nodes.get(parentId);
   const tags = [
     ...(input.tags ?? []).map((tagName) => resolveTagIn(nodes, tagName)),
-    ...childTagsOf(parent, (nodeId) => nodes.get(nodeId)),
+    ...childTagsOf(nodes, parent),
   ];
   const tagged = tags.reduce(
     (refs, tag) => withValue(refs, { t: "ref", v: tag }),
@@ -225,6 +227,36 @@ interface NodePutBackPlanInput {
   readonly position?: number | undefined;
 }
 
+/** The node each of the nodes put back goes under, and the one of them it follows there. */
+type PutBackPlaces = ReadonlyMap<
+  NodeId,
+  { readonly parent: NodeId | null; readonly after?: NodeId | undefined }
+>;
+
+/** Where each of `held` goes, by its own lists, `top` under `parent` and each after the one it is under. */
+function putBackPlaces(
+  held: ReadonlyMap<NodeId, KbNode>,
+  top: NodeId,
+  parent: NodeId | null,
+): PutBackPlaces {
+  const places = new Map<NodeId, { parent: NodeId | null; after?: NodeId | undefined }>([
+    [top, { parent }],
+  ]);
+  // Each node placed is read in its turn, so this grows as it is walked.
+  for (const id of places.keys()) {
+    let after: NodeId | undefined;
+    for (const child of held.get(id)?.children ?? []) {
+      if (!held.has(child) || places.has(child)) continue;
+      places.set(child, { parent: id, after });
+      after = child;
+    }
+  }
+  const loose = [...held.keys()].find((id) => !places.has(id));
+  if (loose !== undefined)
+    throw new ResolveError("invalid_input", `node ${loose} is not under ${top}`, { id: loose });
+  return places;
+}
+
 /**
  * What putting a node back means, stated once: the first of `input.nodes` at
  * its place, and under it the others as their own lists say, each whole,
@@ -234,52 +266,65 @@ interface NodePutBackPlanInput {
  * them is left out of the list that names it: it is gone, or stands
  * somewhere else and is moved back by a write of its own.
  *
- * It answers the nodes as it put them back and every id it wrote into
- * `nodes`. It throws {@link ResolveError}, and a refused one writes nothing.
+ * One of them that is in Trash was kept when the rest went, or someone put it
+ * there. It is moved out to the place it is given, as it stands: what it holds
+ * by now stays, and what is under it by now comes with it.
+ *
+ * It answers every id that is back, the nodes among them it put back as they
+ * were given, and every id it wrote into `nodes`. It throws
+ * {@link ResolveError}, and a refused one writes nothing.
  */
 export function planNodePutBack(
   nodes: NodeGraph,
   input: NodePutBackPlanInput,
   at: string,
-): { putBack: KbNode[]; written: NodeId[] } {
+): { back: NodeId[]; putBack: KbNode[]; written: NodeId[] } {
   const { parent, position } = input;
   const held = new Map(input.nodes.map((node) => [node.id, node]));
   const [top] = input.nodes;
   if (top === undefined || held.size < input.nodes.length) {
     throw new ResolveError("invalid_input", "a node to put back is given once");
   }
-  for (const id of held.keys()) {
-    if (nodes.has(id)) throw new ResolveError("ambiguous", `node id already exists: ${id}`, { id });
-  }
+  /** Those of them that are in Trash. */
+  const standing = new Set([...held.keys()].filter((id) => nodes.has(id)));
+  const taken = [...standing].find((id) => trashRootOf(nodes, id) === undefined);
+  if (taken !== undefined)
+    throw new ResolveError("ambiguous", `node id already exists: ${taken}`, { id: taken });
   if (parent !== undefined && !nodes.has(parent)) {
     throw new ResolveError("not_found", `node not found: ${parent}`, { id: parent });
   }
+  const places = putBackPlaces(held, top.id, parent ?? null);
 
-  const filed = new Set<NodeId>([top.id]);
-  const putBack: KbNode[] = [
-    {
-      ...top,
-      children: [...top.children],
-      order: placedRank(nodes, parent ?? null, top, position),
-    },
-  ];
-  // Each node filed is read in its turn, so the list grows as it is walked.
-  for (const node of putBack) {
-    node.children = node.children.filter((id) => {
-      const child = held.get(id);
-      if (child === undefined || filed.has(id)) return false;
-      filed.add(id);
-      putBack.push({ ...child });
-      return true;
-    });
+  const putBack: KbNode[] = [];
+  const written = new Set<NodeId>();
+  // Each after the node it is under, which is there by then.
+  for (const [id, { parent: under, after }] of places) {
+    const list = (under === null ? undefined : nodes.get(under)?.children) ?? [];
+    const index = after === undefined ? 0 : list.indexOf(after) + 1;
+    const place = { parent: under, position: id === top.id ? position : index };
+    if (standing.has(id)) {
+      if (nodes.parentOf(id) === under) continue;
+      const stands = present(nodes.get(id), "a node in Trash is there");
+      for (const wrote of planNodeMove(nodes, stands, place, at)) written.add(wrote);
+      continue;
+    }
+    const given = present(held.get(id), "a node to put back is given");
+    const node: KbNode = {
+      ...given,
+      // Those in Trash come into the list as they are moved there.
+      children: given.children.filter(
+        (child) => places.get(child)?.parent === id && !standing.has(child),
+      ),
+      ...(id === top.id ? { order: placedRank(nodes, under, given, position) } : {}),
+    };
+    // Filed before it is put, so the node never passes through the roots. The list of one put back names it already.
+    if (under !== null && (id === top.id || standing.has(under))) {
+      nodes.insertChild(under, id, place.position, at);
+      written.add(under);
+    }
+    nodes.put(node);
+    putBack.push(node);
+    written.add(id);
   }
-  const loose = [...held.keys()].find((id) => !filed.has(id));
-  if (loose !== undefined) {
-    throw new ResolveError("invalid_input", `node ${loose} is not under ${top.id}`, { id: loose });
-  }
-
-  // Filed before it is put, so the node never passes through the roots.
-  if (parent !== undefined) nodes.insertChild(parent, top.id, position, at);
-  for (const node of putBack) nodes.put(node);
-  return { putBack, written: [...filed, ...(parent === undefined ? [] : [parent])] };
+  return { back: [...places.keys()], putBack, written: [...written] };
 }

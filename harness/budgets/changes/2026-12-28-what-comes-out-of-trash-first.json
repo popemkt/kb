@@ -1,0 +1,4 @@
+{
+  "reason": "Which node a restore has to wait for is one reading in the model (comesOutBefore), asked by node.restore and, before it restores several, by the page. node.restore read it by hand.",
+  "raise": { "surface": { "@kb/model": 1 }, "cli-closure": { "bytes": 64 } }
+}

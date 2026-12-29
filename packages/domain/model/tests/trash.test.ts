@@ -3,8 +3,10 @@ import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import {
   IndexedNodes,
+  inTrashOf,
   isWeakField,
   outOfTrash,
+  wayOutOfTrash,
   planNodeMove,
   planReturn,
   rankTx,
@@ -133,6 +135,24 @@ describe("where a root came from", () => {
     });
   });
 
+  test("is said of a node in Trash by its root, whether it is the root or under it", () => {
+    const said = { [trashAtField]: at, [trashFromField]: from };
+    const noDay = { [trashFromField]: from };
+    const state = StoreState.of([
+      node(trash, ["root", "none"]),
+      node("root", ["under"], said),
+      // What it said as a root of its own is not where it is now.
+      node("under", [], { [trashAtField]: [{ t: "str", v: "2001-02-03" }] }),
+      node("none", [], noDay),
+      node("live"),
+    ]);
+    const root = { root: "root", at: "2026-12-27", from: "home" };
+    expect(inTrashOf(state, "root")).toEqual(root);
+    expect(inTrashOf(state, "under")).toEqual(root);
+    expect(inTrashOf(state, "none")).toEqual({ root: "none", at: null, from: null });
+    for (const id of ["live", "gone", trash]) expect(inTrashOf(state, id)).toBeUndefined();
+  });
+
   test("is not known without a day, or with one that is no date", () => {
     expect(trashProvenanceOf(undefined)).toBeUndefined();
     expect(trashProvenanceOf(node("n"))).toBeUndefined();
@@ -185,6 +205,11 @@ describe("the way out of Trash", () => {
     for (const id of ["unsaid", "gone", "inside", "itself"])
       expect([id, planReturn(nodes, id, AT)]).toEqual([id, null]);
     expect(under(nodes, trash)).toHaveLength(4);
+    // A place kb chose comes out all the same, to the top level; what it was under comes first.
+    expect(wayOutOfTrash(nodes, "part")).toEqual([{ id: "itself", to: null }]);
+    expect(wayOutOfTrash(nodes, "inside")).toEqual([{ id: "unsaid", to: null }, { id: "inside" }]);
+    for (const id of ["unsaid", "gone", "inside", "part"]) outOfTrash(nodes, id, AT);
+    expect(under(nodes, trash)).toEqual([]);
   });
 
   test("brings what a place is under out before the place itself", () => {
@@ -196,6 +221,7 @@ describe("the way out of Trash", () => {
       node("other"),
       node("journal"),
     ]);
+    expect(wayOutOfTrash(nodes, "note")).toEqual([{ id: "week" }, { id: "day" }]);
     const { restored, written } = outOfTrash(nodes, "note", AT);
     expect(restored).toEqual(["week", "day"]);
     expect(new Set(written)).toEqual(new Set([trash, "journal", "week", "day"]));
@@ -211,6 +237,7 @@ describe("the way out of Trash", () => {
       node("a", [], said("b")),
       node("b", [], said("a")),
     ]);
+    expect(wayOutOfTrash(nodes, "a")).toEqual([{ id: "b", to: null }, { id: "a" }]);
     expect(outOfTrash(nodes, "a", AT).restored).toEqual(["b", "a"]);
     expect(under(nodes, "b")).toEqual(["a"]);
     expect(nodes.parentOf("b")).toBeUndefined();

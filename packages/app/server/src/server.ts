@@ -441,8 +441,8 @@ const takeOpenedRoot = Effect.fn("kb.takeOpenedRoot")(function* (served: {
   openedBy: SurfaceWire;
 }): Effect.fn.Return<void> {
   const { ctx, layer, openedBy } = served;
-  const unlisted = yield* registerOpenedRoot(ctx, openedBy).pipe(Effect.provide(layer));
-  if (unlisted !== null) writeErr(`kb ui: this root is not among your locations: ${unlisted}`);
+  const told = yield* registerOpenedRoot(ctx, openedBy).pipe(Effect.provide(layer));
+  for (const line of told) writeErr(`kb ui: ${line}`);
 });
 
 /** A browser listener tells other processes where to find its tabs. */

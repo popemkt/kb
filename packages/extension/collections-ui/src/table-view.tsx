@@ -10,8 +10,12 @@ import {
   EDGE_FADE_CLASS,
   type FieldContext,
   type FieldEditorProps,
+  type FieldValuesOf,
+  fieldValuesOf,
   frameRows,
   type FrameSubject,
+  type GraphRead,
+  isReadOffGraph,
   type NodeMap,
   NodeRow,
   Reveal,
@@ -71,7 +75,7 @@ export function TableView({
   context: contextProp,
   widthPref: widthPrefProp,
 }: TableViewProps) {
-  const { frameId, rowKey, rowIds, pages, made, revealMorePages, RowText } = frame;
+  const { frameId, rowKey, rowIds, pages, made, revealMorePages, RowText, bulletPress } = frame;
   const Field = useFieldEditor();
   const graph = useGraphRead();
   const nodes = nodesProp ?? graph.outline;
@@ -107,6 +111,15 @@ export function TableView({
 
   const displayedChildren = rows.rendered;
   const hasMore = rows.hasMore;
+  const valuesOf = useMemo(
+    () =>
+      fieldValuesOf(
+        displayedChildren.map((row) => shownNode(row, schema)),
+        columns,
+        graph,
+      ),
+    [displayedChildren, columns, schema, graph],
+  );
 
   const [localColwidth, setLocalColwidth] = useState<Record<string, number>>({});
   const [resizing, setResizing] = useState<string | null>(null);
@@ -197,7 +210,7 @@ export function TableView({
                 fieldId={col.fieldId}
                 width={localColwidth[col.fieldId] ?? settings.colwidth[col.fieldId] ?? 160}
                 sort={settings.sort}
-                onSort={handleHeaderSortClick}
+                onSort={isReadOffGraph(col.fieldId) ? null : handleHeaderSortClick}
                 onResize={handleResizeStart}
                 label={col.label}
                 state={refStateIn(schema, col.fieldId)}
@@ -215,7 +228,9 @@ export function TableView({
                 childKey={childKey}
                 columns={columns}
                 context={context}
+                valuesOf={valuesOf}
                 RowText={RowText}
+                bulletPress={bulletPress}
                 Field={Field}
               />
             );
@@ -232,6 +247,7 @@ export function TableView({
                 settings={settings.calc}
                 rows={rows.ordered}
                 schema={schema}
+                graph={graph}
               />
             ))}
           </tr>
@@ -257,8 +273,8 @@ export function TableView({
 }
 
 /**
- * A column's head: its name, which sorts by it, and the handle that sets its
- * width. The name starts where the words of the column's cells start, so a
+ * A column's head: its name, which sorts by it where the rows can be ordered
+ * by its field, and the handle that sets its width. The name starts where the words of the column's cells start, so a
  * head stands in the same columns they do: the Name column's cells are lines
  * of the outline, after a bullet; a field's are values, a text inset in.
  */
@@ -277,13 +293,17 @@ function ColumnHead({
   state: RefState;
   width: number;
   sort: readonly SortSpec[];
-  onSort: (fieldId: string) => void;
+  /** Null for a field rows are not ordered by (`isReadOffGraph`). */
+  onSort: ((fieldId: string) => void) | null;
   onResize: (fieldId: string, width: number, e: React.MouseEvent) => void;
 }) {
   const head = (
     <div
-      className="flex h-6 cursor-pointer items-center gap-1 hover:text-foreground"
-      onClick={() => onSort(fieldId)}
+      className={cn(
+        "flex h-6 items-center gap-1",
+        onSort !== null && "cursor-pointer hover:text-foreground",
+      )}
+      onClick={() => onSort?.(fieldId)}
     >
       <RefName className="truncate" name={label} state={state} />
       <SortIndicator sort={sort} fieldId={fieldId} />
@@ -309,14 +329,18 @@ const TableRow = memo(function TableRow({
   childKey,
   columns,
   context,
+  valuesOf,
   RowText,
+  bulletPress,
   Field,
 }: {
   child: OutlineNode;
   childKey: string;
   columns: TableColumnSpec[];
   context: FieldContext;
+  valuesOf: FieldValuesOf;
   RowText: FrameSubject["RowText"];
+  bulletPress: FrameSubject["bulletPress"];
   Field: ComponentType<FieldEditorProps>;
 }) {
   const isActive = useIsActive(child.id, childKey);
@@ -341,12 +365,13 @@ const TableRow = memo(function TableRow({
 
   return (
     <tr
-      className="border-b border-foreground/[0.03] hover:bg-foreground/[0.02] transition-colors"
+      className="group/node border-b border-foreground/[0.03] hover:bg-foreground/[0.02] transition-colors"
       data-node-id={child.id}
       data-instance-key={childKey}
       {...fieldsSectionProps(shown.id, childKey)}
     >
-      <td className="px-1 py-0.5 align-top">
+      {/* Its end is left to the next column, whose values hang their bullets into it. */}
+      <td className="py-0.5 pr-3.5 pl-1 align-top">
         <NodeRow
           depth={0}
           nodeId={child.id}
@@ -360,6 +385,7 @@ const TableRow = memo(function TableRow({
               collapsed={!open}
               collapsible={chrome.isExpandable}
               isRef={chrome.bulletIsRef}
+              {...bulletPress(child.id, childKey)}
               onMouseDown={pressKeepsKeyboard}
               onClick={(e) => {
                 const intent = bulletClickIntent(e, true);
@@ -382,7 +408,7 @@ const TableRow = memo(function TableRow({
             nodeId={shown.id}
             fieldId={col.fieldId}
             label={col.label}
-            values={shown.props[col.fieldId] ?? []}
+            values={valuesOf(shown, col.fieldId)}
             context={context}
           />
         </td>
@@ -407,12 +433,14 @@ function CalcCell({
   settings,
   rows,
   schema,
+  graph,
 }: {
   frameId: string;
   column: TableColumnSpec;
   settings: Readonly<Record<string, Calculation>>;
   rows: readonly OutlineNode[];
   schema: SchemaIndex;
+  graph: GraphRead;
 }) {
   const calc = settings[column.fieldId];
   const type = fieldTypeOf(schema.get(column.fieldId)?.props, (id) => schema.get(id));
@@ -447,9 +475,11 @@ function CalcCell({
   // A stored calculation the column no longer offers shows nothing, and stays.
   if (!items.some(({ id }) => id === calc))
     return <td className={cell} data-calc-cell={column.fieldId} />;
+  const counted = rows.map((row) => shownNode(row, schema));
+  const valuesOf = fieldValuesOf(counted, [column], graph);
   const result = calculate(
     calc,
-    rows.map((row) => shownNode(row, schema).props[column.fieldId]?.[0]),
+    counted.map((node) => valuesOf(node, column.fieldId)[0]),
   );
   const shown = result === null ? "–" : shownResult(result);
   return (

@@ -1,6 +1,7 @@
 import { Predicate } from "effect";
 import { requiresApproval, type ActionMode, type ActionReceipt } from "@kb/contracts";
-import { excerptOf, isSysPrefixed } from "@kb/model";
+import { isSysPrefixed } from "@kb/model";
+import { restoredLines } from "@kb/runtime";
 
 /** An action's declared mode: its kind, then the approval it declares and whether it reaches outside its root. */
 export function formatMode(mode: ActionMode): string {
@@ -14,7 +15,7 @@ export function formatMode(mode: ActionMode): string {
 
 export function formatReceipt(
   receipt: ActionReceipt,
-  opts: { json: boolean; command?: string } = { json: false },
+  opts: { json: boolean } = { json: false },
 ): string {
   if (opts.json) {
     return JSON.stringify(receipt, null, 2);
@@ -26,7 +27,7 @@ export function formatReceipt(
     return `error [${receipt.code}] ${receipt.message}${details}`;
   }
 
-  return formatSuccess(receipt.id, receipt.output, opts.command);
+  return formatOutput(receipt.id, receipt.output);
 }
 
 /**
@@ -40,14 +41,8 @@ export function filledLines(receipt: ActionReceipt): readonly string[] {
   );
 }
 
-function asObject(output: unknown): { [key: PropertyKey]: unknown } | null {
+export function asObject(output: unknown): { [key: PropertyKey]: unknown } | null {
   return Predicate.isObject(output) ? output : null;
-}
-
-function formatChildrenCommand(output: unknown): string | null {
-  const node = asObject(output)?.node;
-  if (!Predicate.isObject(node) || !Array.isArray(node.children)) return null;
-  return formatOutlineChildren(node);
 }
 
 function formatNodeGet(output: unknown): string {
@@ -59,15 +54,8 @@ function formatGraphResult(output: unknown): string {
   return formatTable(asObject(output)?.rows);
 }
 
-function asString(value: unknown, fallback = ""): string {
+export function asString(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value : fallback;
-}
-
-/** What came out of Trash for the place kb chose, a line each: an answer's `restored`. */
-export function restoredLines(output: unknown): string[] {
-  const restored = asObject(output)?.restored;
-  if (!Array.isArray(restored)) return [];
-  return restored.map((node) => `restored ${excerptOf(asString(asObject(node)?.text))} from Trash`);
 }
 
 function formatNodeAdd(output: unknown): string {
@@ -128,22 +116,13 @@ function formatNodeUnlock(output: unknown): string {
   return `unlocked ${id}${parts}`;
 }
 
-function formatNodeDelete(output: unknown): string {
-  const o = asObject(output);
-  const id = asString(o?.id);
-  return o?.outcome === "absent" ? `nothing to delete: there is no node ${id}` : `deleted ${id}`;
-}
-
 function formatDefine(actionId: string, output: unknown): string {
   const kind = actionId.startsWith("field") ? "field" : "tag";
   return `defined ${kind} ${asString(asObject(output)?.id)}`;
 }
 
-function formatSuccess(actionId: string, output: unknown, command?: string): string {
-  if (command === "children") {
-    const formatted = formatChildrenCommand(output);
-    if (formatted !== null) return formatted;
-  }
+/** An action's output as a person reads it: as text where that has a form, else as JSON. */
+export function formatOutput(actionId: string, output: unknown): string {
   if (actionId === "node.get") return formatNodeGet(output);
   if (actionId === "graph.query" || actionId === "graph.run" || actionId === "graph.search") {
     return formatGraphResult(output);
@@ -154,7 +133,6 @@ function formatSuccess(actionId: string, output: unknown, command?: string): str
   if (actionId === "node.update") return formatNodeUpdate(output);
   if (actionId === "node.lock") return formatNodeLock(output);
   if (actionId === "node.unlock") return formatNodeUnlock(output);
-  if (actionId === "node.delete") return formatNodeDelete(output);
   if (actionId === "field.define" || actionId === "tag.define")
     return formatDefine(actionId, output);
   return JSON.stringify(output, null, 2);
@@ -180,23 +158,6 @@ function formatOutline(node: unknown, depth: number): string {
       lines.push(formatOutline(c, depth + 1));
     }
   }
-  return lines.join("\n");
-}
-
-function formatOutlineChildren(node: Record<string, unknown>): string {
-  const id = asString(node.id, "?");
-  const text = asString(node.text);
-  const kids = Array.isArray(node.children) ? node.children : [];
-  const lines = [`${text}  [${id}]`];
-  for (const child of kids) {
-    if (!Predicate.isObject(child)) continue;
-    if (child.missing === true) lines.push(`  - [${asString(child.id)}] (missing)`);
-    else {
-      const locked = lockSummary(child.locks);
-      lines.push(`  - ${asString(child.text)}  [${asString(child.id, "?")}]${locked}`);
-    }
-  }
-  if (kids.length === 0) lines.push("  (no children)");
   return lines.join("\n");
 }
 

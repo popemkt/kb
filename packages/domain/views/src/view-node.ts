@@ -19,8 +19,8 @@ import {
   type DomainError,
   type KbNode,
   type NodeId,
+  type NodeGraph,
   type PropValue,
-  type SiblingGroups,
 } from "@kb/model";
 import { issueText, paramsIssues, type ViewIssue, type ViewKey } from "./view-key.ts";
 
@@ -120,28 +120,31 @@ export interface ViewProposal {
   readonly id?: string | undefined;
 }
 
-/** A planned view node: the node, what it checked as, and the tx that writes it. */
+/** A planned view node: the node, what it checked as, and the ids of what writing it writes. */
 export interface PlannedView {
   readonly node: KbNode;
   readonly host: KbNode | null;
   readonly params: unknown;
-  readonly upserts: readonly KbNode[];
+  readonly written: readonly NodeId[];
 }
 
+/** Where kb files a view node: the Views list, or the top level in a store without one. */
+export const viewsPlaceIn = (nodes: { has(id: NodeId): boolean }): NodeId | null =>
+  nodes.has(SYSTEM_IDS.viewsList) ? SYSTEM_IDS.viewsList : null;
+
 /**
- * The write a view proposal makes over a graph as it reads now: nodes found
- * by `nodeOf`, and the new node ranked among its siblings in `groups`. The
- * view node is filed at the end of the Views list (a store without one files
- * it at the forest roots), and the host names it among its views.
+ * The write a view proposal makes, planned into `nodes`: the view node at the
+ * end of `parent` ({@link viewsPlaceIn}, which its caller has brought out of
+ * Trash), and the host naming it among its views.
  */
 export const planViewProposal = Effect.fn("view.propose.plan")(function* (
-  nodeOf: (id: NodeId) => KbNode | undefined,
-  groups: SiblingGroups<KbNode>,
+  nodes: NodeGraph,
+  parent: NodeId | null,
   key: ViewKey<unknown>,
   proposal: ViewProposal,
 ): Effect.fn.Return<PlannedView, DomainError> {
   const hostId = proposal.host;
-  const host = hostId === undefined ? null : (nodeOf(hostId) ?? null);
+  const host = hostId === undefined ? null : (nodes.get(hostId) ?? null);
   if (hostId !== undefined && host === null)
     return yield* domainError("not_found", `node not found: ${hostId}`, { id: hostId });
   const checked = viewNodeFor(key, proposal.params, host?.id ?? null);
@@ -154,9 +157,8 @@ export const planViewProposal = Effect.fn("view.propose.plan")(function* (
 
   const at = yield* currentIso;
   const id = proposal.id ?? (yield* freshId);
-  if (nodeOf(id) !== undefined)
+  if (nodes.has(id))
     return yield* domainError("ambiguous", `node id already exists: ${id}`, { id });
-  const list = nodeOf(SYSTEM_IDS.viewsList);
   const draft: KbNode = {
     id,
     text: proposal.text,
@@ -165,13 +167,17 @@ export const planViewProposal = Effect.fn("view.propose.plan")(function* (
     createdAt: at,
     updatedAt: at,
   };
-  const node: KbNode = {
-    ...draft,
-    order: placedRank(groups, list?.id ?? null, draft, undefined),
-  };
-  const upserts: KbNode[] = [node];
-  if (list !== undefined)
-    upserts.push({ ...list, children: [...list.children, id], updatedAt: at });
-  if (host !== null) upserts.push(naming(host, id, proposal.default, at));
-  return { node, host, params: checked.success.params, upserts };
+  const node: KbNode = { ...draft, order: placedRank(nodes, parent, draft, undefined) };
+  nodes.put(node);
+  const written = [id];
+  if (parent !== null) {
+    nodes.insertChild(parent, id, undefined, at);
+    written.push(parent);
+  }
+  if (host !== null) {
+    // Read again: it may be the parent, which has the new node now.
+    nodes.put(naming(nodes.get(host.id) ?? host, id, proposal.default, at));
+    written.push(host.id);
+  }
+  return { node, host, params: checked.success.params, written };
 });
