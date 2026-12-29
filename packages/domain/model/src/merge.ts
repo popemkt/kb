@@ -16,6 +16,7 @@ import {
   joinLocks,
   encodeLockDeclaration,
   encodePlacedLock,
+  unreadableLockOn,
 } from "./lock-record.ts";
 import { walkUp } from "./forest.ts";
 import { formatDay, type LocalDate } from "./local-date.ts";
@@ -174,11 +175,17 @@ function withoutLocks(content: Content): Content {
 }
 
 function mergeLocks(
+  id: NodeId,
   base: Content | undefined,
   ours: Content,
   theirs: Content,
   conflict: () => void,
 ): Props {
+  for (const side of [base, ours, theirs]) {
+    if (unreadableLockOn(side)) {
+      throw new Error(`${id} has a lock record this version of kb cannot read`);
+    }
+  }
   const choose = <T>(
     prior: T | undefined,
     a: T | undefined,
@@ -298,7 +305,7 @@ class NodeMerge {
             ...chosen,
             props: {
               ...chosen.props,
-              ...mergeLocks(before?.content, ours.content, theirs.content, () =>
+              ...mergeLocks(id, before?.content, ours.content, theirs.content, () =>
                 this.conflicts.add(id, "modified-both-lock"),
               ),
             },

@@ -295,29 +295,33 @@ interface GraphDelta {
   afterRootIds?: readonly NodeId[];
 }
 
-/** An additive slot never needs the graph walk. An inherited declaration
- * can be gained as well as lost, even if no instance was written. */
+/**
+ * Whether a write changes a tag's inheritance/template or takes a field away
+ * or retypes it: one reading of `before → next`, with `next` undefined on
+ * removal. Additive template slots never need the graph walk; an inherited
+ * declaration can be gained as well as lost even when no instance was written.
+ */
 function schemaImpact(delta: GraphDelta, removes: readonly NodeId[]) {
   const fields = new Set<NodeId>();
   let tags = false;
-  for (const id of removes) {
-    const node = delta.nodeOf(id);
-    if (node === undefined) continue;
-    const kinds = typeRefsOf(node);
-    if (kinds.includes(SYSTEM_IDS.field)) fields.add(id);
-    if (kinds.includes(SYSTEM_IDS.tag)) tags = true;
-  }
-  for (const next of delta.tx.upserts) {
-    const before = delta.nodeOf(next.id);
-    if (before === undefined || before.props === next.props) continue;
-    const { fieldTypeField, fieldsField, extendsField } = SYSTEM_IDS;
-    if (!sameProps(before.props[fieldTypeField], next.props[fieldTypeField])) fields.add(next.id);
-    if (!sameProps(before.props[extendsField], next.props[extendsField])) tags = true;
-    if (before.props[fieldsField] !== undefined) {
-      const after = refValuesOf(next, fieldsField);
-      if (refValuesOf(before, fieldsField).some((id) => !after.includes(id))) tags = true;
+  const { field, fieldTypeField, fieldsField, extendsField } = SYSTEM_IDS;
+  const inspect = (before: KbNode | undefined, next: KbNode | undefined) => {
+    if (before === undefined || before.props === next?.props) return;
+    if (
+      (typeRefsOf(before).includes(field) && !typeRefsOf(next).includes(field)) ||
+      !sameProps(before.props[fieldTypeField], next?.props[fieldTypeField])
+    ) {
+      fields.add(before.id);
     }
-  }
+    if (
+      !sameProps(before.props[extendsField], next?.props[extendsField]) ||
+      refValuesOf(before, fieldsField).some((id) => !refValuesOf(next, fieldsField).includes(id))
+    ) {
+      tags = true;
+    }
+  };
+  for (const id of removes) inspect(delta.nodeOf(id), undefined);
+  for (const next of delta.tx.upserts) inspect(delta.nodeOf(next.id), next);
   return { tags, fields };
 }
 
@@ -463,14 +467,6 @@ function orderMovedAgainstSiblings(
   );
 }
 
-function isSubsequence(before: readonly NodeId[], next: readonly NodeId[]): boolean {
-  let i = 0;
-  for (const id of next) {
-    if (i < before.length && before[i] === id) i += 1;
-  }
-  return i === before.length;
-}
-
 function carriesPlacedLock(node: Pick<KbNode, "props"> | undefined): boolean {
   return (node?.props[SYSTEM_IDS.lockField]?.length ?? 0) > 0;
 }
@@ -582,10 +578,8 @@ function childPlacementRefusal(
   const firstLocked = (
     ids: readonly NodeId[],
     ruleOf: (id: NodeId) => LockRule | null,
-    exclude?: ReadonlySet<NodeId>,
   ): LockRefusal | null => {
     for (const id of ids) {
-      if (exclude?.has(id) === true) continue;
       const lock = ruleOf(id);
       if (lock !== null) return lockRefusalFor(id, lock, "place", delta.nodeOf);
     }
@@ -610,10 +604,6 @@ function childPlacementRefusal(
       tagNodePartLockOn(delta.afterNodeOf(childId), delta.afterChains, delta.afterPolicy, holds)
     );
   };
-  if (isSubsequence(beforeSpan, nextSpan))
-    return firstLocked(nextSpan, lockedChild, new Set(beforeSpan));
-  if (isSubsequence(nextSpan, beforeSpan))
-    return firstLocked(beforeSpan, lockedChild, new Set(nextSpan));
 
   const offender = movedIn(beforeSpan, nextSpan, (id) => lockedChild(id) !== null);
   if (offender === undefined) return null;
@@ -703,7 +693,8 @@ function protectedPart(
   if (rule.parts.includes("fields")) return { part: "fields" };
   const field = heldFieldsOf(node).find((id) => coversField(rule, id));
   if (field !== undefined) return { part: "value", field };
-  return rule.source === "placed" ? { part: "value" } : null;
+  if (rule.source !== "placed") return null;
+  return rule.fields.length > 0 ? { part: "value", field: rule.fields[0] } : { part: "delete" };
 }
 
 function tagTransition(
@@ -741,7 +732,8 @@ function schemaFieldRefusal(
   }
   for (const id of fields) {
     const rule = firstFieldLock(locks, id, holds);
-    if (rule !== null && (carried.has(id) || rule.fields.includes(id)))
+    const hasValue = !IGNORED_LOCK_FIELDS.has(id) && (before.props[id]?.length ?? 0) > 0;
+    if (rule !== null && (hasValue || (rule.source === "placed" && rule.fields.includes(id))))
       return lockRefusalFor(before.id, rule, "value", delta.nodeOf, id);
   }
   return null;

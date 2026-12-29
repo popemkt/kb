@@ -1,7 +1,7 @@
 /** Stored lock records and their common coverage (DESIGN.md → Locks). */
 import { z } from "zod";
 import { canonicalJson } from "./canonical.ts";
-import { SYSTEM_IDS, type NodeId } from "./model.ts";
+import { SYSTEM_IDS, isSysPrefixed, type NodeId } from "./model.ts";
 import type { NodeLike } from "./node-like.ts";
 
 /** Every part a lock may protect, in canonical order. */
@@ -30,7 +30,7 @@ export interface LockDeclaration {
 }
 
 /** Whether `id` is in extension `family`'s own namespace. */
-export function lockIdNamespaceIssue(
+function lockIdNamespaceIssue(
   id: NodeId,
   family: string,
   kind: "tag" | "field",
@@ -38,7 +38,11 @@ export function lockIdNamespaceIssue(
 ): string | null {
   const matches = (name: string) => {
     const prefix = kind === "tag" ? `sys.tag.${name}` : `sys.f.${name}`;
-    return id === prefix || id.startsWith(prefix + ".") || id.startsWith(name + ".");
+    return (
+      id === prefix ||
+      id.startsWith(prefix + ".") ||
+      (!isSysPrefixed(id) && id.startsWith(name + "."))
+    );
   };
   return matches(family) && !families.some((name) => name.length > family.length && matches(name))
     ? null
@@ -115,6 +119,21 @@ export function placedByHolder(node: Pick<NodeLike, "props"> | undefined) {
 export function declaredLocksOf(node: Pick<NodeLike, "props"> | undefined): LockDeclaration | null {
   const raw = node?.props[SYSTEM_IDS.extensionLocksField]?.find((value) => value.t === "str");
   return raw?.t === "str" ? parseLockDeclaration(raw.v) : null;
+}
+
+/** Whether `node` holds a lock value this version cannot read, or two placed entries for one holder. */
+export function unreadableLockOn(node: Pick<NodeLike, "props"> | undefined): boolean {
+  const placedCount = node?.props[SYSTEM_IDS.lockField]?.length ?? 0;
+  if (placedCount > 0) {
+    const entries = placedLocksOf(node);
+    if (
+      entries.length !== placedCount ||
+      new Set(entries.map((entry) => entry.holder)).size !== placedCount
+    )
+      return true;
+  }
+  const declared = node?.props[SYSTEM_IDS.extensionLocksField]?.length ?? 0;
+  return declared > 0 && (declared !== 1 || declaredLocksOf(node) === null);
 }
 
 function write(entry: LockTagDeclaration) {

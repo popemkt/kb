@@ -11,8 +11,10 @@ import {
   convertLegacyLocks,
   declaredLocksOf,
   extensionNodeId,
+  lockGestureRefusal,
   lockTxRefusal,
   placedLocksOf,
+  writeRefusalMessage,
   type KbNode,
   type LockPart,
   type NodeId,
@@ -394,4 +396,134 @@ test("child placement skips sibling scans when no active lock keeps node, and on
   };
   expect(countReads(nodeLockGraph, delOne)).toEqual({ refusal: null, siblingReads: 1 });
   expect(countReads(nodeLockGraph, moveOne)).toEqual({ refusal: null, siblingReads: 1 });
+});
+
+describe("stripping #tag or #field cannot bypass schema protection", () => {
+  test("stripping #tag then deleting a tag extending a declared locked tag is refused", () => {
+    const expenseTag = "sys.tag.kitty.expense";
+    const kitty = node(
+      KITTY,
+      "Kitty",
+      declaration({ tags: { [expenseTag]: { parts: ["node"] } } }),
+    );
+    const myTag = node("n.mytag", "mytag", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+      [SYSTEM_IDS.extendsField]: [{ t: "ref", v: expenseTag }],
+    });
+    const note = node("n.note", "Note", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: myTag.id }],
+    });
+    const stripped = node(myTag.id, myTag.text, {
+      [SYSTEM_IDS.extendsField]: [{ t: "ref", v: expenseTag }],
+    });
+    const afterStrip = [extensionsRoot(KITTY), kitty, stripped, note];
+    expect(
+      lockTxRefusal(
+        { upserts: [], removes: [myTag.id] },
+        graph(...afterStrip),
+        PERSON,
+        stateOf(...afterStrip),
+      ),
+    ).toMatchObject({ rule: "kept", id: note.id, part: "lock" });
+  });
+
+  test("stripping #tag then deleting a tag whose template a fields lock counts is refused", () => {
+    const field = node("f.note", "note", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],
+    });
+    const tmpl = node("n.tmpl", "tmpl", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+      [SYSTEM_IDS.fieldsField]: [{ t: "ref", v: field.id }],
+    });
+    const locked = node("n.locked", "Locked", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: tmpl.id }],
+      ...lockField("people", ["fields"]),
+    });
+    const stripped = node(tmpl.id, tmpl.text, {
+      [SYSTEM_IDS.fieldsField]: [{ t: "ref", v: field.id }],
+    });
+    const afterStrip = [field, stripped, locked];
+    expect(
+      lockTxRefusal(
+        { upserts: [], removes: [tmpl.id] },
+        graph(...afterStrip),
+        PERSON,
+        stateOf(...afterStrip),
+      ),
+    ).toMatchObject({ rule: "kept", id: locked.id, part: "fields", field: field.id });
+  });
+
+  test("stripping #field from a field named by a values lock is refused", () => {
+    const field = node("f.amount", "amount", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],
+    });
+    const locked = node("n.locked", "Locked", lockField("people", ["values"], [field.id]));
+    const nodes = [field, locked];
+    expect(
+      lockTxRefusal(
+        { upserts: [node(field.id, field.text)], removes: [] },
+        graph(...nodes),
+        PERSON,
+        stateOf(...nodes),
+      ),
+    ).toMatchObject({ rule: "kept", id: locked.id, part: "value", field: field.id });
+  });
+});
+
+test("deleting a field named only by a declared values rule is allowed when no node holds a value", () => {
+  const emptyField = node("f.empty", "empty", {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],
+  });
+  const tag = node("sys.tag.kitty.expense", "expense", {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+    [SYSTEM_IDS.fieldsField]: [{ t: "ref", v: emptyField.id }],
+  });
+  const kitty = node(
+    KITTY,
+    "Kitty",
+    declaration({ tags: { [tag.id]: { parts: ["values"], fields: [emptyField.id] } } }),
+  );
+  const emptyNote = node("n.empty", "Empty", {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }],
+  });
+  const nodes = [extensionsRoot(KITTY), kitty, tag, emptyField, emptyNote];
+  expect(
+    lockTxRefusal(
+      { upserts: [], removes: [emptyField.id] },
+      graph(...nodes),
+      PERSON,
+      stateOf(...nodes),
+    ),
+  ).toBeNull();
+});
+
+test("removing a node-locked child from its parent list is refused with place", () => {
+  const child = node("n.child", "Child", lockField("people", ["node"]));
+  const parent = node("n.parent", "Parent", {}, [child.id]);
+  const nodes = [parent, child];
+  expect(
+    lockTxRefusal(
+      { upserts: [{ ...parent, children: [] }], removes: [] },
+      graph(...nodes),
+      PERSON,
+      stateOf(...nodes),
+    ),
+  ).toMatchObject({ rule: "kept", id: child.id, part: "place" });
+  expect(
+    lockGestureRefusal({ kind: "move", id: child.id, parentId: parent.id }, graph(...nodes)),
+  ).toMatchObject({ rule: "kept", id: child.id, part: "place" });
+});
+
+test("deleting a parent of a note with a values lock over everything says deletion", () => {
+  const child = node("n.child", "Child", lockField("people", ["values"]));
+  const parent = node("n.parent", "Parent", {}, [child.id]);
+  const nodes = [parent, child];
+  const refusal = lockTxRefusal(
+    { upserts: [], removes: [parent.id, child.id] },
+    graph(...nodes),
+    PERSON,
+    stateOf(...nodes),
+  );
+  expect(refusal).toMatchObject({ rule: "kept", id: child.id, part: "delete" });
+  if (refusal !== null) expect(writeRefusalMessage(refusal)).toContain("deletion is locked");
 });

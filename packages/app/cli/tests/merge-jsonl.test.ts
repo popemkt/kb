@@ -442,4 +442,27 @@ describe("nodes.jsonl merge driver", () => {
     expect(conflicted.code).toBe(1);
     expect(conflicted.stderr).toContain("01EXP: modified-both-same-stamp");
   });
+
+  test("falls back to a text merge and preserves an unreadable lock record", async () => {
+    const unknown = '{"holder":"people","parts":["future"]}';
+    const base: KbNode = {
+      ...node("01FUT", "Original"),
+      props: { [SYSTEM_IDS.lockField]: [{ t: "str", v: unknown }] },
+    };
+    await writeStore([base]);
+    await git("add", "-A");
+    await git("commit", "-qm", "base");
+
+    await branchWith("theirs-future", [
+      { ...base, text: "Edited on theirs", updatedAt: "2026-02-01T00:00:00.000Z" },
+    ]);
+    await writeStore([base, node("01OURS", "Ours")]);
+    await git("commit", "-qam", "ours");
+
+    const merge = await git("merge", "--no-edit", "theirs-future");
+    expect(merge.code).toBe(1);
+    expect(merge.stderr).toContain("01FUT");
+    const contents = await readStore();
+    expect(contents).toContain('\\"future\\"');
+  });
 });
