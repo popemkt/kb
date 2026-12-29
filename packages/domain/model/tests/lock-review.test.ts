@@ -336,3 +336,62 @@ test("only the holder may add or remove a tag protecting existing values, includ
     expect(lockTxRefusal(write, graph(...base, empty), PERSON, stateOf(...base, empty))).toBeNull();
   }
 });
+
+test("child placement skips sibling scans when no active lock keeps node, and on single-row edits", () => {
+  const todoTag = node("n.tag.todo", "todo", {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+  });
+  const sibIds = Array.from({ length: 200 }, (_, i) => `n.sib-${i}`);
+  const siblings = sibIds.map((id) =>
+    node(id, id, { [SYSTEM_IDS.typeField]: [{ t: "ref", v: todoTag.id }] }),
+  );
+  const parent = node("n.parent", "Parent", {}, sibIds);
+  const countReads = (nodes: KbNode[], write: { upserts: KbNode[]; removes: NodeId[] }) => {
+    const base = graph(...nodes);
+    const stored = stateOf(...nodes);
+    let siblingReads = 0;
+    const reader = (id: NodeId) => {
+      if (id.startsWith("n.sib-")) siblingReads += 1;
+      return base(id);
+    };
+    const refusal = lockTxRefusal(write, reader, PERSON, stored);
+    return { refusal, siblingReads };
+  };
+
+  // Active non-node locks (values tag lock + placed children lock): bulk reverse reads 0 siblings.
+  const valuesKitty = node(
+    KITTY,
+    "Kitty",
+    declaration({ tags: { "sys.tag.kitty.expense": { parts: ["values"] } } }),
+  );
+  const pinned = node("n.pinned", "Pinned", lockField("people", ["children"]));
+  const nonNodeGraph = [extensionsRoot(KITTY), valuesKitty, pinned, todoTag, parent, ...siblings];
+  const reversed = { upserts: [{ ...parent, children: sibIds.toReversed() }], removes: [] };
+  expect(countReads(nonNodeGraph, reversed)).toEqual({ refusal: null, siblingReads: 0 });
+
+  // Active unrelated node locks: single-row delete and single-row move inspect only the moved row.
+  const nodeKitty = node(
+    KITTY,
+    "Kitty",
+    declaration({ tags: { "sys.tag.kitty.expense": { parts: ["node"] } } }),
+  );
+  const lockedOther = node("n.other", "Other", lockField("people", ["node"]));
+  const nodeLockGraph = [
+    extensionsRoot(KITTY),
+    nodeKitty,
+    lockedOther,
+    todoTag,
+    parent,
+    ...siblings,
+  ];
+  const delOne = {
+    upserts: [{ ...parent, children: sibIds.filter((id) => id !== "n.sib-100") }],
+    removes: ["n.sib-100"],
+  };
+  const moveOne = {
+    upserts: [{ ...parent, children: ["n.sib-100", ...sibIds.filter((id) => id !== "n.sib-100")] }],
+    removes: [],
+  };
+  expect(countReads(nodeLockGraph, delOne)).toEqual({ refusal: null, siblingReads: 1 });
+  expect(countReads(nodeLockGraph, moveOne)).toEqual({ refusal: null, siblingReads: 1 });
+});

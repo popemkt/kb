@@ -14,6 +14,7 @@ import {
   mkNode,
   dottedHolders,
   AMOUNT_FIELD,
+  EXPENSE_TAG,
   EXT_ID_FIELD,
   EXTRA_FIELD,
   FREE_NOTE_FIELD,
@@ -34,6 +35,47 @@ const innerSucceeded = (outer: ActionReceipt): ActionReceipt => {
 };
 
 export const LOCK_MODEL_WRITE_PATHS: readonly WritePathRow[] = [
+  {
+    id: "move-protected-root-under-parent",
+    expect: { kind: "refused" },
+    run: (_surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx, unlockedId } = yield* openLockFixture(backend);
+        const topExpense = "n.top-expense";
+        const topPerson = "n.top-person";
+        yield* commitFixtureNodes(ctx, [
+          mkNode(topExpense, "Top expense", {
+            [SYSTEM_IDS.typeField]: [{ t: "ref", v: EXPENSE_TAG }],
+          }),
+        ]);
+        expect(
+          yield* runInProcess(ctx, {
+            id: "node.add",
+            input: { id: topPerson, text: "Top person", parent: null },
+          }),
+        ).toMatchObject({ status: "succeeded" });
+        expect(
+          yield* runInProcess(ctx, {
+            id: "node.lock",
+            input: { id: topPerson, parts: ["node"] },
+          }),
+        ).toMatchObject({ status: "succeeded" });
+        const before = yield* snapshotOf(ctx);
+        for (const id of [topExpense, topPerson]) {
+          expect(ctx.index.stored.parentOf(id)).toBeUndefined();
+          const receipt = yield* runInProcess(ctx, {
+            id: "node.update",
+            input: { id, parent: unlockedId },
+          });
+          expect(receipt).toMatchObject({
+            status: "failed",
+            code: "forbidden",
+            details: expect.objectContaining({ rule: "kept", id, part: "place" }),
+          });
+        }
+        yield* expectUnchanged(ctx, before);
+      }),
+  },
   {
     id: "dotted-holder",
     expect: { kind: "refused" },

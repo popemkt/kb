@@ -249,7 +249,7 @@ export function personWriteRefusal(
   holds: HoldsLock = () => false,
 ): WriteRefusal | null {
   return (
-    keptTxRefusal(write, (id) => index.getNode(id), holds) ??
+    keptTxRefusal(write, (id) => index.getNode(id), holds, index.stored) ??
     virtualWriteRefusal(write, index) ??
     systemTxRefusal(write, (id) => index.getNode(id))
   );

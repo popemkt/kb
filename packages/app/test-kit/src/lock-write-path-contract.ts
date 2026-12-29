@@ -744,6 +744,12 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
           mkNode("p.legacy", "Old view", {
             [SYSTEM_IDS.typeField]: [{ t: "ref", v: LEGACY_PERSPECTIVE_TAG }],
             [PERSPECTIVE_RENDERER_FIELD]: [{ t: "ref", v: legacyTree }],
+            [LOCK_FIELD]: [
+              {
+                t: "str",
+                v: lockEntry(extensionNodeId("kitty"), ["node", "fields", "values"]),
+              },
+            ],
           }),
         ]);
         const beforeExt = yield* snapshotOf(ctx);

@@ -471,6 +471,95 @@ function isSubsequence(before: readonly NodeId[], next: readonly NodeId[]): bool
   return i === before.length;
 }
 
+function carriesPlacedLock(node: Pick<KbNode, "props"> | undefined): boolean {
+  return (node?.props[SYSTEM_IDS.lockField]?.length ?? 0) > 0;
+}
+
+function policyHasNodeLock(policy: LockPolicy, holds: HoldsLock): boolean {
+  for (const rules of policy.tag.values()) {
+    if (rules.some((rule) => rule.parts.includes("node") && !holds(rule.holder))) return true;
+  }
+  return false;
+}
+
+function placedNodePartLockOn(
+  node: KbNode | undefined,
+  nodeOf: LockLookup,
+  holds: HoldsLock,
+): LockRule | null {
+  if (!carriesPlacedLock(node)) return null;
+  for (const entry of placedLocksOf(node)) {
+    if (
+      entry.parts.includes("node") &&
+      !holds(entry.holder) &&
+      isHolderActive(entry.holder, nodeOf)
+    )
+      return placedRule(entry);
+  }
+  return null;
+}
+
+function tagNodePartLockOn(
+  node: KbNode | undefined,
+  chains: TagChains,
+  policy: LockPolicy,
+  holds: HoldsLock,
+): LockRule | null {
+  if (node === undefined || node.props[SYSTEM_IDS.typeField] === undefined) return null;
+  for (const kind of chains.kindsOf(node)) {
+    for (const rule of policy.tag.get(kind) ?? []) {
+      if (rule.parts.includes("node") && !holds(rule.holder)) return rule;
+    }
+  }
+  return null;
+}
+
+/** Active unheld placed `node`-part locks in the before/after graph, or `null` without `stored`. */
+function placedNodeLocksOf(delta: GraphDelta, holds: HoldsLock): Map<NodeId, LockRule> | null {
+  if (delta.stored === undefined) return null;
+  const locks = new Map<NodeId, LockRule>();
+  const inspect = (id: NodeId) => {
+    if (locks.has(id)) return;
+    const rule =
+      placedNodePartLockOn(delta.nodeOf(id), delta.nodeOf, holds) ??
+      placedNodePartLockOn(delta.afterNodeOf(id), delta.afterNodeOf, holds);
+    if (rule !== null) locks.set(id, rule);
+  };
+  for (const node of delta.stored.holding(SYSTEM_IDS.lockField)) inspect(node.id);
+  for (const node of delta.tx.upserts) if (carriesPlacedLock(node)) inspect(node.id);
+  return locks;
+}
+
+/** Slice away the unchanged prefix and suffix of two sibling lists. */
+function changedSpan(
+  before: readonly NodeId[],
+  next: readonly NodeId[],
+): readonly [readonly NodeId[], readonly NodeId[]] {
+  let start = 0;
+  const limit = Math.min(before.length, next.length);
+  while (start < limit && before[start] === next[start]) start += 1;
+  let beforeEnd = before.length;
+  let nextEnd = next.length;
+  while (beforeEnd > start && nextEnd > start && before[beforeEnd - 1] === next[nextEnd - 1]) {
+    beforeEnd -= 1;
+    nextEnd -= 1;
+  }
+  return [before.slice(start, beforeEnd), next.slice(start, nextEnd)];
+}
+
+/** When `before` → `next` (already span-trimmed) shifts one element across the rest, return that id. */
+function singleMovedId(before: readonly NodeId[], next: readonly NodeId[]): NodeId | undefined {
+  const len = before.length;
+  if (len !== next.length || len < 2) return undefined;
+  if (before[0] === next[len - 1] && before.every((id, i) => i === 0 || id === next[i - 1])) {
+    return before[0];
+  }
+  if (next[0] === before[len - 1] && next.every((id, i) => i === 0 || id === before[i - 1])) {
+    return next[0];
+  }
+  return undefined;
+}
+
 /** Check whether `before` → `next` violates placement for children `node`-locked before or after the write. */
 function childPlacementRefusal(
   beforeChildren: readonly NodeId[],
@@ -479,22 +568,54 @@ function childPlacementRefusal(
   holds: HoldsLock,
 ): LockRefusal | null {
   if (sameIds(beforeChildren, nextChildren)) return null;
-  const lockedChild = (childId: NodeId): LockRule | null => {
-    const before = delta.nodeOf(childId);
-    const next = delta.afterNodeOf(childId);
-    const all = unionRules(cachedBeforeLocks(before, delta), cachedAfterLocks(next, delta));
-    return all.find((rule) => rule.parts.includes("node") && !holds(rule.holder)) ?? null;
-  };
-  if (isSubsequence(beforeChildren, nextChildren)) {
-    const beforeSet = new Set(beforeChildren);
-    for (const id of nextChildren) {
-      if (beforeSet.has(id)) continue;
-      const lock = lockedChild(id);
+  const tagCanLock =
+    policyHasNodeLock(delta.beforePolicy, holds) || policyHasNodeLock(delta.afterPolicy, holds);
+  const directLockedChild = (childId: NodeId): LockRule | null =>
+    placedNodePartLockOn(delta.nodeOf(childId), delta.nodeOf, holds) ??
+    placedNodePartLockOn(delta.afterNodeOf(childId), delta.afterNodeOf, holds) ??
+    (tagCanLock
+      ? (tagNodePartLockOn(delta.nodeOf(childId), delta.beforeChains, delta.beforePolicy, holds) ??
+        tagNodePartLockOn(delta.afterNodeOf(childId), delta.afterChains, delta.afterPolicy, holds))
+      : null);
+
+  const [beforeSpan, nextSpan] = changedSpan(beforeChildren, nextChildren);
+  const firstLocked = (
+    ids: readonly NodeId[],
+    ruleOf: (id: NodeId) => LockRule | null,
+    exclude?: ReadonlySet<NodeId>,
+  ): LockRefusal | null => {
+    for (const id of ids) {
+      if (exclude?.has(id) === true) continue;
+      const lock = ruleOf(id);
       if (lock !== null) return lockRefusalFor(id, lock, "place", delta.nodeOf);
     }
     return null;
-  }
-  const offender = movedIn(beforeChildren, nextChildren, (id) => lockedChild(id) !== null);
+  };
+  if (beforeSpan.length === 0) return firstLocked(nextSpan, directLockedChild);
+  if (nextSpan.length === 0) return firstLocked(beforeSpan, directLockedChild);
+  const moved = singleMovedId(beforeSpan, nextSpan);
+  if (moved !== undefined && directLockedChild(moved) === null) return null;
+
+  const placedNodeLocks = placedNodeLocksOf(delta, holds);
+  if (!tagCanLock && placedNodeLocks !== null && placedNodeLocks.size === 0) return null;
+  const lockedChild = (childId: NodeId): LockRule | null => {
+    const placed =
+      placedNodeLocks !== null
+        ? (placedNodeLocks.get(childId) ?? null)
+        : (placedNodePartLockOn(delta.nodeOf(childId), delta.nodeOf, holds) ??
+          placedNodePartLockOn(delta.afterNodeOf(childId), delta.afterNodeOf, holds));
+    if (placed !== null || !tagCanLock) return placed;
+    return (
+      tagNodePartLockOn(delta.nodeOf(childId), delta.beforeChains, delta.beforePolicy, holds) ??
+      tagNodePartLockOn(delta.afterNodeOf(childId), delta.afterChains, delta.afterPolicy, holds)
+    );
+  };
+  if (isSubsequence(beforeSpan, nextSpan))
+    return firstLocked(nextSpan, lockedChild, new Set(beforeSpan));
+  if (isSubsequence(nextSpan, beforeSpan))
+    return firstLocked(beforeSpan, lockedChild, new Set(nextSpan));
+
+  const offender = movedIn(beforeSpan, nextSpan, (id) => lockedChild(id) !== null);
   if (offender === undefined) return null;
   const lock = lockedChild(offender);
   return lock === null ? null : lockRefusalFor(offender, lock, "place", delta.nodeOf);

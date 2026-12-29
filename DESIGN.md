@@ -894,14 +894,14 @@ type PropValue =
     `sys.f.extension.locks` (text, one, `sys.show.never`), one JSON record
     the host writes from the extension's manifest when a store opens:
     `{ tags: { <tagId>: { parts, fields?, edit? } }, fields: { <fieldId>:
-    { edit? } } }`. A tag entry keeps the named parts of every node of
+{ edit? } } }`. A tag entry keeps the named parts of every node of
     that tag (extending tags inherit it through `tagChains`), scoping
     `values` by its `fields`; a field entry keeps that field's value on
     every node. The manifest is `<name>.manifest.json` beside the entry,
     read before the extension's code is trusted or runs; every id it names
     must belong to the longest matching extension namespace (`<name>.…`, or
     `sys.tag.<name>[.…]` / `sys.f.<name>[.…]`), and a bad manifest is
-    refused when read. An absent `locks` key is *not declared*: the store
+    refused when read. An absent `locks` key is _not declared_: the store
     keeps any record it already holds (so conversion or an uninstalled
     family stays protected). A manifest can only add protection, even if
     untrusted or its code cannot bundle. The host reports retained rules
@@ -915,7 +915,7 @@ type PropValue =
     undo, moves it, while a protected node that comes out inside something
     else keeps its parent). `children` keeps the direct child list (adding,
     removing, reordering). `fields` keeps the set of fields carried (`keys
-    with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
+with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     slot is a value change, not a field change; adding a template slot stays
     allowed as additive schema). `values` keeps the covered fields' values.
     Every part ignores `updatedAt`, the lock fields, and `sys.f.type` (which
@@ -960,7 +960,7 @@ type PropValue =
     extensions or the SDK); any other write, `--force` included, is refused
     at the gate. `lockControlRefusal` also keeps the extension-switch
     controls: switching an extension off (`sys.f.extension.enabled =
-    false` on its node) releases all its locks across every surface so the
+false` on its node) releases all its locks across every surface so the
     owner can always reach their data by a deliberate, visible step (and
     switching it back on re-engages them), so automation (extension,
     migration, reaction, script) may not change the switch or delete an
@@ -987,7 +987,7 @@ type PropValue =
     and unlocking alike (`lockApprovalGuards`: ask for an unapproved agent,
     deny scripts/reactions, allow extension work and a person's own
     gesture/CLI); scripts and reactions never lock or unlock. `kb lock
-    <id>` / `kb unlock <id>` take repeatable `--part` and `--field` options
+<id>` / `kb unlock <id>` take repeatable `--part` and `--field` options
     (a field alone locks/releases the `values` part scoped to it); `kb get`
     (and `node.get`'s output) shows each active lock's parts, fields and
     holder label. Undo/redo of a person's lock/unlock replays
@@ -1789,13 +1789,13 @@ A node goes with everything under it. What should stay is moved out first. The
 answer is `{id, outcome}`, and the first line that fits decides it. A batch and a
 `node.merge` answer the same of each node they take away, as `removed`:
 
-| The node                                                | What is written                                      | `outcome` |
-| ------------------------------------------------------- | ---------------------------------------------------- | --------- |
-| is not there                                            | nothing, unless a list still names it (below)        | `absent`  |
-| keeps nothing, and Trash is on or it is there already   | it leaves the store                                  | `deleted` |
-| is in Trash already                                     | nothing                                              | `trashed` |
-| any other, where Trash is on                            | it goes to the top of Trash                          | `trashed` |
-| any other, where Trash is off                           | it leaves the store, and every list lets go of it    | `deleted` |
+| The node                                              | What is written                                   | `outcome` |
+| ----------------------------------------------------- | ------------------------------------------------- | --------- |
+| is not there                                          | nothing, unless a list still names it (below)     | `absent`  |
+| keeps nothing, and Trash is on or it is there already | it leaves the store                               | `deleted` |
+| is in Trash already                                   | nothing                                           | `trashed` |
+| any other, where Trash is on                          | it goes to the top of Trash                       | `trashed` |
+| any other, where Trash is off                         | it leaves the store, and every list lets go of it | `deleted` |
 
 A delete made twice is therefore no failure, and the second one writes nothing.
 The page's undo takes one back, out of Trash or
@@ -2020,8 +2020,9 @@ keeps something.
 - **A purge is one removal.** The same [locks](#data-model--everything-is-a-node)
   apply to the whole request, including every descendant and any pins
   removed with them. If a lock refuses any part, nothing goes. The Trash
-  page and `kb trash empty` name the roots that must stay and why, and
-  ask for approval to purge only the others.
+  page and `kb trash empty` name the roots whose own nodes must stay and why,
+  and ask for approval to purge only the others; a lock on Pinned itself
+  still refuses the purge at commit.
 - **What is in use stays**, forced or not: a field that holds a value on a node
   that does not go with it, or a tag that such a node has. The value would have
   no field, and nobody could see it. Any other reference to a deleted node
@@ -2160,8 +2161,8 @@ node is there by, the day that one went, and the parent it left.
   its reach ([Grants](#grants-and-the-script-actor)).
 - **`kb` says it in one line** under what `kb get`, `kb children` and `kb add`
   print, with the nodes by their names: `in Trash since 2026-12-27, from Plan for
-  spring`, and of a node inside a root, `under Old draft, which is in Trash since
-  2026-12-27, from Plan for spring`.
+spring`, and of a node inside a root, `under Old draft, which is in Trash since
+2026-12-27, from Plan for spring`.
 - **Rows carry which of the nodes they name are there**, as `trashed`, their ids,
   each once (`trashedAmong`): those of a `graph.query`, which leaves nothing out,
   and of a `graph.search` that asks for what is in Trash too (`trashed: true`).
@@ -2396,6 +2397,7 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
   that is the frame's by default, the group's default, and the outline's list.
   Only a location that asks for a view by name is told that it cannot be shown
   here ([Layout views](#layout-views)).
+
 - **A view may be the default of a seeded node**, its own family's or another's:
   its key says so (`defaultFor`: by the node's id, what a view node would hold
   to show it that way). It is what the node opens in while it names no view of
@@ -7651,6 +7653,7 @@ GAP [[01M413SP3QSSQJMKKDK3W3J6G8]].
   trusts GitHub over HTTPS, as its first download did, and the digest only
   shows that the file arrived whole. A store's own kb is not part of this: a
   host is updated where it is installed.
+
 - **Agent onboarding**: CLAUDE.md/AGENTS.md section — node model, field/tag
   conventions, 5 example invocations.
 
@@ -8329,7 +8332,7 @@ are `docs/brainstorms/2026-10-17-kb-locations/README.md`.
   no row. The next root that is opened or registered brings the list back, with
   the locations in it ([A place kb chooses is never in
   Trash](#a-place-kb-chooses-is-never-in-trash)), and `kb init`, `kb ui`, `kb
-  open` and `kb locations add` say so.
+open` and `kb locations add` say so.
 - **Status is derived, never stored.** A row is `served`, `closed`,
   `missing`, `not-a-store` or `broken`, with the URL when served, the
   backend when it is a store, and a reason otherwise. Each is read from the
