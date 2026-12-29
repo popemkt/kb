@@ -10,6 +10,8 @@ import app.kb.capture.pairing.Pairings
 import app.kb.capture.queue.CaptureQueue
 import app.kb.capture.queue.QueuedCapture
 import app.kb.capture.queue.Status
+import app.kb.capture.update.Updates
+import java.io.File
 import kotlinx.serialization.Serializable
 
 /** A paired store as the shell's page lists it. [ok] is false while its captures cannot go out. */
@@ -38,9 +40,13 @@ data class EntryView(
     val attempts: Int = 0,
 )
 
+/** The app's own version, whether it [follows] a feed of newer ones, and the one that [waiting] to be installed is. */
+@Serializable
+data class AppView(val version: String, val follows: Boolean, val waiting: String?)
+
 /** Everything the shell's page shows, newest capture first. */
 @Serializable
-data class ShellState(val stores: List<StoreView>, val entries: List<EntryView>, val pending: Int, val failed: Int)
+data class ShellState(val stores: List<StoreView>, val entries: List<EntryView>, val pending: Int, val failed: Int, val app: AppView)
 
 /** What pairing came to, as the page shows it. */
 @Serializable
@@ -49,7 +55,8 @@ data class PairView(val ok: Boolean, val message: String, val store: StoreView? 
 /**
  * What the shell's own page may ask of the capture core: the paired stores,
  * pairing and forgetting one, and the queue with its three moves (queue a
- * note, retry a failed capture, discard one). Plain data in and out, so the
+ * note, retry a failed capture, discard one), and the app's own update.
+ * Plain data in and out, so the
  * page's plugin ([ShellPlugin]) only translates, and this is tested on the
  * JVM. The core it drives is unchanged: [CaptureQueue], [Pairings], [Pairer]
  * and the delivery that [deliverSoon] starts.
@@ -60,6 +67,9 @@ class Shell(
     private val pairer: Pairer,
     private val deliverSoon: () -> Unit,
     private val deviceName: String,
+    private val updates: Updates,
+    private val install: (File) -> Unit,
+    private val version: String,
 ) {
     fun state(): ShellState {
         val stores = pairings.all.value
@@ -69,6 +79,7 @@ class Shell(
             entries = entries.map { entryView(it, stores) },
             pending = entries.count { it.state.status == Status.Pending },
             failed = entries.count { it.state.status == Status.Failed },
+            app = AppView(version, updates.follows, updates.waiting.value?.version),
         )
     }
 
@@ -97,6 +108,16 @@ class Shell(
     }
 
     fun discard(id: String) = queue.discard(id)
+
+    /** Asks for a newer version of the app now, and fetches it. */
+    fun checkUpdate() {
+        updates.check()
+    }
+
+    /** Installs the version that waits, which closes the app. */
+    fun update() {
+        updates.waiting.value?.let { install(it.apk) }
+    }
 
     private fun storeView(p: Pairing, current: Boolean) =
         StoreView(

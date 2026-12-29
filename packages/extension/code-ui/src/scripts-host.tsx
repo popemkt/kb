@@ -15,7 +15,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { CodeIcon } from "@phosphor-icons/react";
-import { grantSentence, scriptIdsOf, scriptOf, type ScriptSource } from "@kb/code";
+import { grantSentence, scriptsNamedBy, type NamedScript } from "@kb/code";
 import { overlayMask } from "./overlay-mask";
 import { ENGINE_LIMITS, engineKindFor, type RunStatus } from "@kb/sandbox";
 import {
@@ -25,6 +25,7 @@ import {
   logWarn,
   toast,
   useGeneration,
+  trashedOf,
   useNodes,
   useSandboxPorts,
   useSandboxTrust,
@@ -35,12 +36,6 @@ import {
   type SandboxRun,
   failureText,
 } from "@kb/ui-sdk";
-
-/** One script attached to one subject: what runs, and the node it runs for. */
-interface Attached {
-  readonly subject: string;
-  readonly script: string;
-}
 
 /** How a script stands, in a few words. */
 function stateText(trusted: boolean | null, status: RunStatus | null): string {
@@ -80,14 +75,7 @@ function RowButton({
 type RowProps = Omit<ScriptHostProps, "subjects"> & { readonly overlay: HTMLElement | null };
 
 // GAP [[01M54DFMDJFYRDM8ZZXQB749PQ]] canvas script overlays take no gestures: the frame lets every one pass
-function ScriptRow({
-  subject,
-  script,
-  view,
-  events,
-  layout,
-  overlay,
-}: { readonly subject: string; readonly script: ScriptSource } & RowProps) {
+function ScriptRow({ subject, script, view, events, layout, overlay }: NamedScript & RowProps) {
   const generation = useGeneration();
   const [status, setStatus] = useState<RunStatus | null>(null);
   const [open, setOpen] = useState(false);
@@ -196,15 +184,6 @@ function ScriptRow({
   );
 }
 
-/** One attached script by its node; nothing while the node is not a script kb can run. */
-function AttachedScript({ attached, ...rest }: { readonly attached: Attached } & RowProps) {
-  const nodes = useNodes();
-  const script = scriptOf(attached.script, (id) => nodes.get(id));
-  return script === null ? null : (
-    <ScriptRow subject={attached.subject} script={script} {...rest} />
-  );
-}
-
 export function ScriptsHost({ subjects, view, events, layout }: ScriptHostProps) {
   const nodes = useNodes();
   const [overlay, setOverlay] = useState<HTMLElement | null>(null);
@@ -218,10 +197,11 @@ export function ScriptsHost({ subjects, view, events, layout }: ScriptHostProps)
       }
     });
   }, [overlay, layout]);
-  const attached: Attached[] = subjects.flatMap((subject) =>
-    scriptIdsOf(nodes.get(subject)).map((script) => ({ subject, script })),
-  );
-  if (attached.length === 0) return null;
+  const named = scriptsNamedBy(subjects, {
+    getNode: (id) => nodes.get(id),
+    trashed: trashedOf(nodes),
+  });
+  if (named.length === 0) return null;
   return (
     <>
       <div
@@ -235,10 +215,11 @@ export function ScriptsHost({ subjects, view, events, layout }: ScriptHostProps)
         data-scripts-host="true"
       >
         <ul className="flex flex-col gap-1.5">
-          {attached.map((one) => (
-            <AttachedScript
-              key={`${one.subject}:${one.script}`}
-              attached={one}
+          {named.map(({ subject, script }) => (
+            <ScriptRow
+              key={`${subject}:${script.id}`}
+              subject={subject}
+              script={script}
               view={view}
               events={events}
               layout={layout}

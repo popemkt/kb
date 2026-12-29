@@ -188,7 +188,7 @@ describe("a page that holds no token", () => {
   test("pairing on the page wire uses the action's input-only envelope", async () => {
     await trustExtension(root, "pairing-policy.ts");
     const ctx = await openKb(root);
-    const issued = await invoke(ctx, { id: CAPTURE_PAIR_CODE, input: {} });
+    const issued = await invoke(ctx, { id: CAPTURE_PAIR_CODE, input: {}, approved: true });
     if (issued.status !== "succeeded") throw new Error(JSON.stringify(issued));
     const { code } = issued.output as { code: string };
     const pairing = await post(

@@ -1,0 +1,27 @@
+name: Install a browser for the render suite
+description: >-
+  The browser Playwright drives in the render suite, from the Actions cache
+  where it is there. The dependencies come first (./.github/actions/setup).
+
+inputs:
+  browser:
+    description: The browser, by Playwright's name for it (chromium, webkit).
+    default: chromium
+
+runs:
+  using: composite
+  steps:
+    - name: Cache the browser
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: ${{ runner.os == 'macOS' && '~/Library/Caches/ms-playwright' || '~/.cache/ms-playwright' }}
+        key: playwright-${{ inputs.browser }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+
+    # --with-deps installs the browser's system libraries on Linux; macOS has
+    # none to add.
+    - name: Install the browser
+      shell: nix develop -c bash -e {0}
+      env:
+        BROWSER: ${{ inputs.browser }}
+      run: bunx playwright install --with-deps "$BROWSER"
+      working-directory: packages/test-support/render-tests

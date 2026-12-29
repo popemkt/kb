@@ -12,7 +12,7 @@
 import { DatalogError } from "./datalog-error.ts";
 import { callForm, checkArguments, type Callable } from "./call.ts";
 import { functionNamed, holds, readsGraph, type DatalogFunction, type Host } from "./functions.ts";
-import { resolved, type Facts, type Relation } from "./facts.ts";
+import { resolved, type Ends, type Facts, type Relation } from "./facts.ts";
 import {
   bindable,
   misfit,
@@ -21,7 +21,7 @@ import {
   type ProgramClause,
   type Rules,
 } from "./program.ts";
-import { reached, reaching } from "./reach.ts";
+import type { End, Walks } from "./reach.ts";
 import { TupleMap, TupleSet } from "./tuples.ts";
 import { Entity, includes, itemsOf, sameValue, type Value } from "./values.ts";
 
@@ -37,6 +37,10 @@ export interface World extends Host {
   readonly rule: RuleReader;
   /** {@link rule} where only every row will do: what a `not` asks. */
   readonly whole: RuleReader;
+  readonly walks: Walks;
+  readonly ends: Ends;
+  /** The nodes the program leaves out, none for most. */
+  readonly leftOut: ReadonlySet<Value>;
 }
 
 /** The rule `name`, asked with the arguments `given` says are known: its rows that agree with them. */
@@ -385,6 +389,8 @@ function planOf(clause: ProgramClause, scope: Scope, world: World): Planned {
       return planOr(clause, scope, world);
     case "not":
       return planNot(clause, scope, world);
+    case "kept":
+      return planKept(clause, scope, world);
     default: {
       const _exhaustive: never = clause;
       return _exhaustive;
@@ -563,23 +569,20 @@ function ofEntity(
   };
 }
 
-function planReach(clause: Of<"reach">, scope: Scope, { facts }: World): Planned {
+const NOWHERE: ReadonlySet<Entity> = new Set();
+
+function planReach(clause: Of<"reach">, scope: Scope, { facts, walks }: World): Planned {
   const edge = facts.relation(clause.edge);
   const [from, to] = [scope.slot(clause.from), scope.slot(clause.to)];
   const { frame } = scope;
   const slots = new Set([from, to]);
-  /** Walk from the end in `slot`, once per node met there. */
-  const walker = (slot: number, walk: typeof reached): (() => ReadonlySet<Entity>) => {
-    const walks = new Map<Entity, ReadonlySet<Entity>>();
+  /** Walk from the node that stands at `end`. */
+  const walker = (end: End): (() => ReadonlySet<Entity>) => {
+    const slot = scope.slot(clause[end]);
+    const walk = walks.along(clause.edge, clause.maxHops, end);
     return () => {
       const start = frame[slot];
-      if (!(start instanceof Entity)) return new Set();
-      let met = walks.get(start);
-      if (met === undefined) {
-        met = walk(edge, start, clause.maxHops);
-        walks.set(start, met);
-      }
-      return met;
+      return start instanceof Entity ? walk(start) : NOWHERE;
     };
   };
   return {
@@ -594,7 +597,7 @@ function planReach(clause: Of<"reach">, scope: Scope, { facts }: World): Planned
     },
     step: ({ bound, next }) => {
       if (bound.has(from) || !bound.has(to)) {
-        const ahead = walker(from, reached);
+        const ahead = walker("from");
         const onward: Step =
           bound.has(to) || from === to
             ? () => {
@@ -617,7 +620,7 @@ function planReach(clause: Of<"reach">, scope: Scope, { facts }: World): Planned
           return false;
         };
       }
-      const behind = walker(to, reaching);
+      const behind = walker("to");
       return () => {
         for (const e of behind()) {
           frame[from] = e;
@@ -905,6 +908,25 @@ function planOr(clause: Of<"or">, scope: Scope, world: World): Planned {
       if (asks) return () => steps.some((step) => step()) && next();
       return () => steps.some((step) => step());
     },
+  };
+}
+
+/** A test of one node, as a call of it is. */
+function planKept({ name }: Of<"kept">, scope: Scope, { leftOut }: World): Planned {
+  const slot = scope.slot(name);
+  const { frame } = scope;
+  const slots = new Set([slot]);
+  return {
+    slots,
+    binds: NOTHING,
+    needs: slots,
+    settles: [],
+    repeats: false,
+    cost: () => CHECK,
+    step:
+      ({ next }) =>
+      () =>
+        !leftOut.has(frame[slot]) && next(),
   };
 }
 

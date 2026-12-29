@@ -12,6 +12,7 @@ import {
   nameIn,
   type OutlineNode,
   type SchemaIndex,
+  trashedOf,
 } from "@kb/ui-sdk";
 import { otherBacklinks, rowBreadcrumbs } from "./backlinks";
 
@@ -80,7 +81,7 @@ function surroundingIds(schema: SchemaIndex, target: OutlineNode): Set<string> {
   return subtree;
 }
 
-/** Reads plain-text matches outside the target's tree and the replica's mention edges. */
+/** Reads plain-text matches outside the target's tree, the replica's mention edges and Trash. */
 type MentionRead = (run: EdnRunner, schema: SchemaIndex) => UnlinkedMentionRow[];
 
 /** The rows of `schema` that name `title` in plain text, in its order. */
@@ -138,6 +139,7 @@ export function unlinkedMentionsOf(nodeId: string): MentionRead {
 
     const excluded = surroundingIds(schema, target);
     for (const row of otherBacklinks(run, nodeId)) excluded.add(row.id);
-    return rows.filter(({ node }) => !excluded.has(node.id));
+    const trashed = trashedOf(schema);
+    return rows.filter(({ node }) => !excluded.has(node.id) && !trashed.has(node.id));
   };
 }

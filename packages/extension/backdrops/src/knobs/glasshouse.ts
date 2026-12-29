@@ -1,8 +1,5 @@
 import type { NumberKnob } from "@kb/model";
-
-function amount(id: string, label: string): NumberKnob {
-  return { kind: "number", id, label, min: 0, max: 2, step: 0.05, default: 1, unit: "×" };
-}
+import { amount } from "../knobs.ts";
 
 export const GLASSHOUSE = {
   opening: {

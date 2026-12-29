@@ -550,7 +550,7 @@ export class SubscriptionHub {
   /** Run one query against the index; a datalog failure is an answer too. */
   private evaluate(query: string, group: QueryGroup): QueryAnswer {
     try {
-      const result = this.ctx.index.answerDatalog(query);
+      const result = this.ctx.index.answerDatalog({ edn: query });
       if (group.answer?.result === result) return { ok: true, answer: group.answer };
       group.answer = { result, hash: rowsHash(result.rows) };
       return { ok: true, answer: group.answer };

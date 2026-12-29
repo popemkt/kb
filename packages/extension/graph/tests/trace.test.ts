@@ -59,6 +59,8 @@ function dedupe(raw: { source: string; target: string; kind: LensEdge["kind"] }[
   return [...seen.values()];
 }
 
+const NO_TRASH = { trashed: new Set<string>() };
+
 /** The reference distance: plain BFS over the undirected view. */
 function bfsDistance(edges: readonly LensEdge[], from: string, to: string): number | null {
   const adjacency = adjacencyOf(edges);
@@ -130,9 +132,9 @@ describe("trace", () => {
       node({ id: "b", text: "B" }),
     ];
     const request = { from: "a", to: "b", kinds: ["child"] } as const;
-    const shown = visibleNodes(nodes);
+    const shown = visibleNodes(nodes, NO_TRASH);
     expect(traceOf(shown, request).paths).toEqual([]);
-    const whole = visibleNodes(nodes, { includeSystem: true });
+    const whole = visibleNodes(nodes, { ...NO_TRASH, includeSystem: true });
     expect(traceOf(whole, request).paths[0]?.nodes).toEqual(["a", "sys.hub", "b"]);
   });
 
@@ -146,8 +148,8 @@ describe("trace", () => {
       node({ id: "sys.s", text: "s", children: ["x"] }),
     ];
     const request = { from: "a", to: "b", kinds: ["child"], k: 2 } as const;
-    const server = traceOf(visibleNodes(nodes), request);
-    const page = traceOf(visibleNodes(nodes), request);
+    const server = traceOf(visibleNodes(nodes, NO_TRASH), request);
+    const page = traceOf(visibleNodes(nodes, NO_TRASH), request);
     expect(server).toEqual(page);
     expect(server.paths.map((path) => path.hubCost)).toEqual([Math.log(2), Math.log(2)]);
   });
@@ -236,7 +238,7 @@ describe("trace", () => {
       node({ id: "b", text: "B" }),
       node({ id: "f.rule", text: "rule", props: { "sys.f.type": [{ t: "ref", v: "sys.field" }] } }),
     ];
-    const within = new Set(visibleNodes(nodes).map((n) => n.id));
+    const within = new Set(visibleNodes(nodes, NO_TRASH).map((n) => n.id));
     const why = (options: Partial<TraceRequest>) =>
       traceOf(nodes, { from: "a", to: "b", ...options }).reason?.message;
     expect(why({})).toBeUndefined();
@@ -358,7 +360,7 @@ describe("suggest", () => {
       node({ id: "d", text: "D", children: ["c"] }),
     ];
     const kinds = new Set(ALL_EDGE_KINDS);
-    const shown = projectionOf(visibleNodes(nodes), kinds);
+    const shown = projectionOf(visibleNodes(nodes, NO_TRASH), kinds);
     const whole = projectionOf(nodes, kinds);
     expect(suggest(shown, "a").map((s) => s.id)).toContain("b");
     expect(trace(shown, "a", "b").paths[0]?.nodes).toEqual(["a", "t", "b"]);
@@ -377,7 +379,7 @@ describe("suggest", () => {
     ];
     const kinds = new Set(["ref-prop"] as const);
     expect(trace(projectionOf(nodes, kinds), "a", "b").paths[0]?.nodes).toEqual(["a", "f", "b"]);
-    expect(trace(projectionOf(visibleNodes(nodes), kinds), "a", "b").paths).toEqual([]);
+    expect(trace(projectionOf(visibleNodes(nodes, NO_TRASH), kinds), "a", "b").paths).toEqual([]);
   });
 
   test("the projection reads a node's tags apart from the kinds drawn", () => {

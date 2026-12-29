@@ -42,6 +42,30 @@ describe("the studio's Interact", () => {
     expect(subscribers.size).toBe(0);
   });
 
+  test("a repeating target is active only while Interact is on", () => {
+    const point = { x: 4, y: 5 };
+    const target: { hits?: (at: typeof point) => boolean } = {};
+    const gate = gatedPointer({
+      now: () => null,
+      onPress: (_hear, hit) => {
+        if (hit) target.hits = hit;
+        return () => {
+          delete target.hits;
+        };
+      },
+    });
+    const stop = gate.pointer.onPress?.(
+      () => undefined,
+      (at) => at.x === 4,
+    );
+    expect(target.hits?.(point)).toBe(false);
+    gate.open(true);
+    expect(target.hits?.(point)).toBe(true);
+    expect(target.hits?.({ x: 9, y: 5 })).toBe(false);
+    stop?.();
+    expect(target.hits).toBeUndefined();
+  });
+
   test("the pointer reaches the scene only while Interact is on, through one source", () => {
     const gate = gatedPointer({ now: () => ({ x: 12, y: 34 }) });
     const { pointer } = gate;

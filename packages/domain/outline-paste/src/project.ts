@@ -6,13 +6,13 @@
  */
 import {
   SYSTEM_IDS,
+  TRASH_FIELDS,
   chipTagsOf,
   fieldShowOf,
   fieldsInOrder,
   goneMention,
   isDocumentOf,
   refName,
-  refStateOf,
   nodeWrittenTextOf,
   selectionRoots,
   shownWalk,
@@ -42,14 +42,17 @@ export interface ProjectOptions {
 /** One item's parts, before its line in tree order is known. */
 type Parts = Pick<OutlineItem, "text" | "document" | "tags" | "fields">;
 
-/** The fields a node holds, in the order fields are listed in, less its kinds (`sys.f.type`, written as tags). */
+/** The fields a row is written without: its kinds, written as tags, and where a node in Trash was, which is no copy's. */
+const UNWRITTEN: ReadonlySet<NodeId> = new Set([SYSTEM_IDS.typeField, ...TRASH_FIELDS]);
+
+/** The fields a node holds that a row is written with, in the order fields are listed in. */
 function heldFields(
   node: NodeLike,
   nodeOf: OutlineGraph["nodeOf"],
 ): [NodeId, NodeLike["props"][string]][] {
   return fieldsInOrder(node, nodeOf).flatMap((field) => {
     const values = node.props[field] ?? [];
-    return field === SYSTEM_IDS.typeField || values.length === 0 ? [] : [[field, values]];
+    return UNWRITTEN.has(field) || values.length === 0 ? [] : [[field, values]];
   });
 }
 
@@ -59,7 +62,7 @@ function reading({ shown }: ShownRow<NodeLike>, nodes: OutlineGraph, withMarks: 
   const text = nodeWrittenTextOf(shown.id, shown, nodeOf);
   const document = isDocumentOf(shown, nodeOf);
   if (!withMarks) return { text, document, tags: [], fields: [] };
-  const isGone = (id: NodeId): boolean => refStateOf(id, nodeOf) === "gone";
+  const isGone = (id: NodeId): boolean => nodeOf(id) === undefined;
   const drawn = heldFields(shown, nodeOf).filter(
     ([field]) => fieldShowOf(nodeOf(field)?.props) !== "never",
   );

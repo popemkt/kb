@@ -16,12 +16,14 @@ export interface PointerPlace {
 }
 
 type Press = (at: PointerPlace) => void;
+type RepeatAt = (at: PointerPlace) => boolean;
 
 export interface PointerSource {
   /** Where the pointer is over the frame now; null when it is not over it. */
   readonly now: () => PointerPlace | null;
-  /** A primary click or tap in blank space. The page keeps the event. */
-  readonly onPress?: (hear: Press) => () => void;
+  /** A primary click or tap in blank space. A repeatable target receives
+   * every click without waiting for a double-click. The page keeps the event. */
+  readonly onPress?: (hear: Press, repeatAt?: RepeatAt) => () => void;
 }
 
 /** The nearest ancestor of `frame` whose box covers the frame's own, else the document element. */
@@ -70,7 +72,7 @@ export function placeOver(
 }
 
 /** The scale a transform above `frame` draws it at: its box on screen over its own size. */
-function scaleOf(frame: HTMLElement, box: DOMRect): FrameScale {
+export function scaleOf(frame: HTMLElement, box: DOMRect): FrameScale {
   const { offsetWidth, offsetHeight } = frame;
   return offsetWidth > 0 && offsetHeight > 0 && box.width > 0 && box.height > 0
     ? { x: box.width / offsetWidth, y: box.height / offsetHeight }
@@ -91,7 +93,11 @@ export interface PointerTracker extends PointerSource {
  * since the layout around it moved. A move that changes no size (an
  * ancestor's transform) is measured at the pointer's next move.
  */
-export function trackPointerOver(frame: HTMLElement, pressed?: Press): PointerTracker {
+export function trackPointerOver(
+  frame: HTMLElement,
+  pressed?: Press,
+  repeatAt?: RepeatAt,
+): PointerTracker {
   let client: { x: number; y: number } | null = null;
   let box = frame.getBoundingClientRect();
   let scale = scaleOf(frame, box);
@@ -109,7 +115,7 @@ export function trackPointerOver(frame: HTMLElement, pressed?: Press): PointerTr
   };
   // The frame is inert. Accept only a bare ancestor under it, never
   // a sibling (including unmarked controls, text, panels or an editor).
-  // Let a second click take the gesture for the backdrop actions.
+  // Only a repeatable target takes precedence over the backdrop actions.
   let pending: ReturnType<typeof setTimeout> | undefined;
   const press = (event: MouseEvent) => {
     clearTimeout(pending);
@@ -121,17 +127,19 @@ export function trackPointerOver(frame: HTMLElement, pressed?: Press): PointerTr
       event.metaKey ||
       event.shiftKey ||
       event.ctrlKey ||
-      event.detail !== 1 ||
+      event.detail < 1 ||
       !(event.target instanceof HTMLElement) ||
       !event.target.contains(frame)
     )
       return;
     measure();
     const at = placeOver(box, { x: event.clientX, y: event.clientY }, scale);
-    if (at !== null)
-      pending = setTimeout(() => {
-        if (!event.defaultPrevented) pressed(at);
-      }, 215);
+    if (at === null) return;
+    const deliver = () => {
+      if (cover !== null && !event.defaultPrevented) pressed(at);
+    };
+    if (repeatAt?.(at) === true) queueMicrotask(deliver);
+    else if (event.detail === 1) pending = setTimeout(deliver, 215);
   };
   const unlisten = () => {
     clearTimeout(pending);
@@ -169,6 +177,7 @@ export function trackPointerOver(frame: HTMLElement, pressed?: Press): PointerTr
       observer?.disconnect();
       view?.removeEventListener("scroll", measure, { capture: true });
       unlisten();
+      cover = null;
       client = null;
     },
   };
@@ -183,30 +192,39 @@ export function trackPointerOver(frame: HTMLElement, pressed?: Press): PointerTr
 export function usePointerOver(): readonly [
   source: PointerSource,
   attach: (frame: HTMLElement | null) => (() => void) | undefined,
+  repeatAt: RepeatAt,
 ] {
   // The tracker is the source's own, held in the closure both share.
   const [pointer] = useState(() => {
     let tracker: PointerTracker | null = null;
-    const listeners = new Set<Press>();
+    const listeners = new Map<Press, RepeatAt | undefined>();
+    const repeatAt: RepeatAt = (at) => {
+      for (const hit of listeners.values()) if (hit?.(at) === true) return true;
+      return false;
+    };
     const source: PointerSource = {
       now: () => tracker?.now() ?? null,
-      onPress: (hear) => {
-        listeners.add(hear);
+      onPress: (hear, hit) => {
+        listeners.set(hear, hit);
         return () => listeners.delete(hear);
       },
     };
     const attach = (frame: HTMLElement | null) => {
       if (frame === null) return undefined;
-      const tracking = trackPointerOver(frame, (at) => {
-        for (const hear of listeners) hear(at);
-      });
+      const tracking = trackPointerOver(
+        frame,
+        (at) => {
+          for (const hear of listeners.keys()) hear(at);
+        },
+        repeatAt,
+      );
       tracker = tracking;
       return () => {
         tracking.stop();
         if (tracker === tracking) tracker = null;
       };
     };
-    return [source, attach] as const;
+    return [source, attach, repeatAt] as const;
   });
   return pointer;
 }

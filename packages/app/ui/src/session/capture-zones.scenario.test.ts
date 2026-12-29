@@ -8,20 +8,22 @@
  * and never decides again in the store's zone. Driven through the real
  * live client, runtime and graph store against a server scripted to place
  * exactly as `node.add` does, the node stays where the tab showed it, the
- * store's day is never made, and no hold is left behind.
+ * store's day is never made, and no hold is left behind. The same is asked of
+ * a restore of a node with no place to go back to, whose place is its `to`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bundledPlugin, type WireNode } from "@kb/contracts";
 import { dayKeyAt, daysExtension } from "@kb/days";
-import { coreExtension } from "@kb/operations";
+import { SYSTEM_IDS } from "@kb/model";
 import { definePlugin } from "@kb/plugin";
-import { CaptureTargetService, syncUiPlugins, topLevelCapture } from "@kb/ui-sdk";
+import { CaptureTargetService, syncUiPlugins } from "@kb/ui-sdk";
 import { setPostAction } from "@/api/action";
 import { fixtureGraph } from "@/api/fixture-graph";
 import { createLiveClient } from "@/api/live";
 import type { KbWsClient } from "@/api/ws";
 import { browserReplica, invoke, resetPushLaneForTests } from "@/session/runtime";
 import { useGraphStore } from "@/stores/graph.store";
+import { syncPagePlugins } from "@/test-support/page-plugins";
 import { FakeWsSocket } from "@/test-support/ws";
 
 /** 20:30 UTC on 2026-11-11: already 03:30 on the 12th in the tab, 15:30 on the 11th in the store. */
@@ -67,10 +69,6 @@ const tabDays = definePlugin({
       return TAB_DAY;
     }),
 });
-const core = definePlugin({
-  name: coreExtension.name,
-  apply: (ctx) => ctx.provide(CaptureTargetService, topLevelCapture),
-});
 
 /**
  * `pending`, once fake time lets it settle. The tab's day is made by a write
@@ -92,7 +90,7 @@ describe("a capture across the tab's and the store's midnight", () => {
     resetPushLaneForTests();
     pushes.length = 0;
     useGraphStore.getState().hydrateFromWire(structuredClone(fixtureGraph.nodes), 1, "api");
-    syncUiPlugins([bundledPlugin(coreExtension, core), bundledPlugin(daysExtension, tabDays)]);
+    syncPagePlugins([bundledPlugin(daysExtension, tabDays)]);
     setPostAction((invocation) =>
       invocation.id === "kb.manifest"
         ? Promise.resolve({
@@ -129,6 +127,12 @@ describe("a capture across the tab's and the store's midnight", () => {
   /** Where the server's `node.add` puts a node: the parent it was given, else the store's day. */
   const serverPlace = (input: Record<string, unknown>) =>
     "parent" in input ? (input.parent as string | null) : STORE_DAY;
+
+  /** Another writer's commit reaches the tab at `rev`. */
+  async function deliver(rev: number, upserts: WireNode[]) {
+    socket.deliver({ op: "tx", rev, upserts, deletes: [] });
+    await vi.advanceTimersByTimeAsync(0);
+  }
 
   /** The server commits push `i` at `rev`: its frame, then its receipt. */
   async function serve(i: number, rev: number, upserts: WireNode[]) {
@@ -178,6 +182,42 @@ describe("a capture across the tab's and the store's midnight", () => {
     expect(pushes[1]?.input).toMatchObject({ id: CAPTURED, parent: TAB_DAY });
     // As it crosses the wire: JSON keeps the place.
     expect(JSON.parse(JSON.stringify(pushes[1]?.input))).toMatchObject({ parent: TAB_DAY });
+  });
+
+  it("restores a node with no place to go back to where the tab showed it", async () => {
+    // What it was under is gone.
+    const lost: WireNode = {
+      ...wire("n.lost", "lost"),
+      props: {
+        [SYSTEM_IDS.trashAtField]: [{ t: "str", v: dayIn(STORE_ZONE) }],
+        [SYSTEM_IDS.trashFromField]: [{ t: "ref", v: "n.gone" }],
+      },
+    };
+    await deliver(2, [lost, wire(SYSTEM_IDS.trash, "Trash", ["n.lost"])]);
+    const receipt = await settled(invoke("node.restore", { id: "n.lost" }));
+    expect(receipt).toMatchObject({ output: { parent: TAB_DAY, how: "placed" } });
+    expect(shown(TAB_DAY)?.children).toEqual(["n.lost"]);
+    await serve(0, 3, [wire(TAB_DAY, dayIn(TAB_ZONE))]);
+    expect(pushes[1]).toMatchObject({ id: "node.restore" });
+    expect(pushes[1]?.input).toEqual({ id: "n.lost", to: TAB_DAY });
+    await serve(1, 4, [wire(TAB_DAY, dayIn(TAB_ZONE), ["n.lost"]), wire("n.lost", "lost")]);
+    expect(shown(TAB_DAY)?.children).toEqual(["n.lost"]);
+  });
+
+  it("leaves a restore that goes back to say only what it was asked", async () => {
+    const [list] = fixtureGraph.nodes;
+    const kept: WireNode = {
+      ...wire("n.kept", "kept"),
+      props: {
+        [SYSTEM_IDS.trashAtField]: [{ t: "str", v: dayIn(STORE_ZONE) }],
+        [SYSTEM_IDS.trashFromField]: [{ t: "ref", v: list?.id ?? "" }],
+      },
+    };
+    await deliver(2, [kept, wire(SYSTEM_IDS.trash, "Trash", ["n.kept"])]);
+    expect(await settled(invoke("node.restore", { id: "n.kept" }))).toMatchObject({
+      output: { parent: list?.id, how: "back" },
+    });
+    expect(pushes[0]?.input).toEqual({ id: "n.kept" });
   });
 
   it("pushes a place it was given, or chose itself, as given", async () => {

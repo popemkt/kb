@@ -158,7 +158,14 @@ export type ExtensionAction = ActionDefinition & {
  * namespacing and optional bare-id `aliases`. Must be deterministic.
  */
 export interface TemplateContext {
+  /** Every node by its id, those in Trash too: what a row names, and the name of whatever a node names. */
   nodes: Map<NodeId, KbNode>;
+  /**
+   * The stored nodes that are not in Trash: what a template finds beside its
+   * rows, it finds here. A node made of a file, as a saved query's is, is in
+   * {@link nodes} alone.
+   */
+  shown: readonly KbNode[];
   /** Unique-text lookup among sys.field nodes; undefined if absent or ambiguous. */
   fieldIdByName(name: string): NodeId | undefined;
 }
@@ -379,6 +386,13 @@ export interface ViewKey<P> {
    * controls acting in place; null, none.
    */
   readonly preview: "still" | "live" | null;
+  /**
+   * The seeded nodes, any family's, that open in the view while they name no
+   * view of their own, by id, each with what a view node would hold to show
+   * it that way. A node another view is the default of makes the declaration
+   * not fold.
+   */
+  readonly defaultFor: Readonly<Record<NodeId, Readonly<Record<NodeId, readonly PropValue[]>>>>;
 }
 
 /**
@@ -498,6 +512,8 @@ export interface SeedRetirement {
   readonly after?: string;
   readonly to?: NodeId;
   readonly text?: string;
+  /** What the seed wrote on `from` under each field before: a node that still holds it takes what it writes now. */
+  readonly values?: KbNode["props"];
 }
 
 /** One kind of declared option: the field whose children its options are, and their ids' prefix. */
@@ -941,7 +957,11 @@ export declare function viewKey<P>(
   label: string,
   params: effect.Schema.Decoder<P>,
   config?: ViewConfigCodec<P>,
-  declares?: { readonly events?: readonly string[]; readonly preview?: "still" | "live" },
+  declares?: {
+    readonly events?: readonly string[];
+    readonly preview?: "still" | "live";
+    readonly defaultFor?: Readonly<Record<NodeId, Readonly<Record<NodeId, readonly PropValue[]>>>>;
+  },
 ): PlainViewKey<P>;
 export declare function viewDef<P>(key: ViewKey<P>, text?: ViewText<P>): ViewDef<P>;
 export declare const NoParams: effect.Schema.Decoder<NoParams>;

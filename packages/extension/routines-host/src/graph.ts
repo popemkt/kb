@@ -34,7 +34,10 @@ export interface TailPage {
   readonly changes: readonly TailChange[];
 }
 export interface RoutineHost {
+  /** The nodes sync reads. One in Trash reads as deleted: it is not among them. */
   readonly read: Effect.Effect<ReadonlyMap<string, NodeLike>, SyncError>;
+  /** Each account in Trash: it sends nothing more, and what was sent through it is ended through it. */
+  readonly removedAccounts: Effect.Effect<ReadonlyMap<string, NodeLike>, SyncError>;
   readonly changes: (since: number) => Effect.Effect<TailPage, SyncError>;
   readonly trusted: (digest: string) => Effect.Effect<boolean, SyncError>;
   /** Write `status` on node `id`'s sync fields, only where a value changes; a node gone takes none. */
@@ -83,6 +86,11 @@ function writtenCalendar(written: {
     return null;
   }
 }
+/** What is of `kinds`, by what a node is (`:node/is`), subtypes included: a #meeting that extends a routine is one. */
+const queryOf = (kinds: readonly string[]): string =>
+  "[:find ?id :where [?n :node/id ?id] [?n :node/is ?t] (or " +
+  kinds.map((kind) => '[?t :node/id "' + kind + '"]').join(" ") +
+  ")]";
 const unavailable = () => new SyncError({ status: 500, code: "graph_unavailable" });
 const invalid = () => new SyncError({ status: 502, code: "invalid_graph_response" });
 
@@ -126,19 +134,27 @@ export function makeRoutineHost(host: UiHostService): RoutineHost {
       });
     return undefined;
   });
-  const read = Effect.fn("routines.graph.read")(function* () {
-    const kinds = [T.routine, T.calendar, T.account];
-    // What a node is (`:node/is`), subtypes included: a #meeting that extends a routine is read.
-    const query =
-      "[:find ?id :where [?n :node/id ?id] [?n :node/is ?t] (or " +
-      kinds.map((kind) => '[?t :node/id "' + kind + '"]').join(" ") +
-      ")]";
+  /** The nodes that are of `kinds`. Those `shown` leave out what is in Trash. */
+  const idsOf = Effect.fn("routines.graph.ids")(function* (
+    kinds: readonly string[],
+    shown: boolean,
+  ) {
     const result = z
       .object({ rows: z.array(z.tuple([z.string()])) })
-      .safeParse(yield* call("graph.query", { query }));
+      .safeParse(yield* call("graph.query", { query: queryOf(kinds), shown }));
     if (!result.success) return yield* invalid();
+    return result.data.rows.map(([id]) => id).toSorted((a, b) => a.localeCompare(b));
+  });
+  const removedAccounts = Effect.fn("routines.graph.removed")(function* () {
+    const shown = new Set(yield* idsOf([T.account], true));
+    const removed = new Map<string, NodeLike>();
+    for (const id of yield* idsOf([T.account], false))
+      if (!shown.has(id)) removed.set(id, { ...(yield* node(id)), children: [] });
+    return removed;
+  });
+  const read = Effect.fn("routines.graph.read")(function* () {
     const nodes = new Map<string, NodeLike>();
-    for (const [id] of result.data.rows.toSorted(([a], [b]) => a.localeCompare(b))) {
+    for (const id of yield* idsOf([T.routine, T.calendar, T.account], true)) {
       const raw = yield* call("node.get", { id, depth: 1 });
       const parsed = z.object({ node: Tree }).safeParse(raw);
       if (!parsed.success) return yield* invalid();
@@ -164,6 +180,7 @@ export function makeRoutineHost(host: UiHostService): RoutineHost {
   });
   return {
     read: read(),
+    removedAccounts: removedAccounts(),
     changes: Effect.fn("routines.graph.changes")(function* (since) {
       const page = yield* Schema.decodeUnknownEffect(Changes)(
         yield* call("graph.changes", { since, fields: CALENDAR_FIELDS }),

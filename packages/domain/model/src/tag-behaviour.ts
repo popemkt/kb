@@ -12,6 +12,7 @@
 import { documentTitle } from "./block.ts";
 import { cardinalityOf, fieldTypeOf } from "./field-type.ts";
 import { conformsToType, withValue } from "./field-value.ts";
+import { walkUp } from "./forest.ts";
 import { goneMention, replaceMentions } from "./mention.ts";
 import { sameValue, SYSTEM_IDS, type NodeId, type PropValue } from "./model.ts";
 import type { NodeLike } from "./node-like.ts";
@@ -20,6 +21,7 @@ import type { PropEdits } from "./node-write.ts";
 import { own } from "./own.ts";
 import type { NodeLookup } from "./ref-chain.ts";
 import { kindsOf, templateFieldsOf } from "./tag-kinds.ts";
+import { trashRootOf } from "./trash.ts";
 import { viewIdOfOption, viewOptionOf, type ViewHostOf } from "./view-node.ts";
 
 /** The first value `field` holds on the first of `kinds` that holds one, nearest first. */
@@ -31,21 +33,27 @@ function nearestSetting(kinds: readonly NodeId[], field: NodeId, nodeOf: NodeLoo
   return undefined;
 }
 
-/**
- * The tags a node added under `parent` also gets: each child tag its kinds
- * name (`sys.f.tag.childTag`), nearest kind first, each once.
- */
-export function childTagsOf(parent: Pick<NodeLike, "props"> | undefined, nodeOf: NodeLookup) {
-  const tags = new Set<NodeId>();
-  for (const kind of kindsOf(parent, nodeOf))
-    for (const tag of refValuesOf(nodeOf(kind), SYSTEM_IDS.tagChildTagField)) tags.add(tag);
-  return [...tags];
-}
-
-/** What filling reads: nodes by id and each node's parent. */
+/** What a tag gives a new node is read from: nodes by id and each node's parent. */
 export interface FillGraph {
   get(id: NodeId): Pick<NodeLike, "props"> | undefined;
   parentOf(id: NodeId): NodeId | undefined;
+}
+
+/**
+ * The tags a node added under `parent` also gets: each child tag its kinds
+ * name (`sys.f.tag.childTag`), nearest kind first, each once. A tag in Trash
+ * gives none, and is given to none: nothing there acts (DESIGN.md → Removal).
+ */
+export function childTagsOf(
+  nodes: FillGraph,
+  parent: Pick<NodeLike, "props"> | undefined,
+): NodeId[] {
+  const nodeOf = (id: NodeId) => nodes.get(id);
+  const acts = (tag: NodeId) => trashRootOf(nodes, tag) === undefined;
+  const given = kindsOf(parent, nodeOf)
+    .filter(acts)
+    .flatMap((kind) => refValuesOf(nodeOf(kind), SYSTEM_IDS.tagChildTagField));
+  return [...new Set(given)].filter(acts);
 }
 
 /** The values of `source` on the nearest of `from` and its ancestors that holds ones `type` accepts. */
@@ -55,9 +63,7 @@ function nearestValues(
   source: NodeId,
   accepts: (value: PropValue) => boolean,
 ): PropValue[] {
-  const seen = new Set<NodeId>();
-  for (let at = from; at !== undefined && !seen.has(at); at = nodes.parentOf(at)) {
-    seen.add(at);
+  for (const at of walkUp(from, (id) => nodes.parentOf(id))) {
     const held = (own(nodes.get(at)?.props, source) ?? []).filter(accepts);
     if (held.length > 0) return held;
   }
@@ -69,8 +75,9 @@ function nearestValues(
  * node's ancestors, where the node holds none of it and the field names a
  * field to fill from (`sys.f.fillFrom`): the values of the nearest
  * ancestor, from `parent` up, holding values of that field the field can
- * hold, the first only for a one-valued field. `props` is left as it was;
- * the same object comes back when nothing fills.
+ * hold, the first only for a one-valued field. A field in Trash fills
+ * nothing. `props` is left as it was; the same object comes back when
+ * nothing fills.
  */
 export function fillOnTagging(
   nodes: FillGraph,
@@ -84,7 +91,7 @@ export function fillOnTagging(
     if ((own(props, field)?.length ?? 0) > 0) continue;
     const fieldNode = nodes.get(field);
     const source = refValuesOf(fieldNode, SYSTEM_IDS.fillFromField)[0];
-    if (source === undefined) continue;
+    if (source === undefined || trashRootOf(nodes, field) !== undefined) continue;
     const type = fieldTypeOf(fieldNode?.props, nodeOf);
     const values = nearestValues(
       nodes,

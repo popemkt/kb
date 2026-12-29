@@ -6,7 +6,7 @@
  * where they were, as after Delete. It then says where they went
  * (`aboutToWrite`), which a page that shows them there need not.
  */
-import { aboutToWrite, browserHost, type MovePlace, nameIn, textOr } from "@kb/ui-sdk";
+import { aboutToWrite, browserHost, type MovePlace, wentTo } from "@kb/ui-sdk";
 import { useOutlineStore } from "./outline.store";
 
 /**
@@ -39,9 +39,5 @@ export async function moveRows(
   const shown = made.references.length > 0 || useOutlineStore.getState().selectedRows().length > 0;
   // Not drawn where they went: the selection stays near where they were.
   if (!shown) after.selectNode(fallback?.nodeId ?? null, fallback?.instanceKey);
-  const where =
-    place.parent === null
-      ? "the top level"
-      : textOr(nameIn(browserHost().schema(), place.parent), "a node");
-  say(`${ids.length === 1 ? "Moved" : `Moved ${ids.length} nodes`} to ${where}`, shown);
+  say(wentTo("Moved", ids.length, place.parent), shown);
 }

@@ -1,0 +1,4 @@
+{
+  "reason": "A sidebar section can name the node whose page it is the way to, which the extension SDK's declarations, carried by the command line, say too.",
+  "raise": { "cli-closure": { "bytes": 160 } }
+}

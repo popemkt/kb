@@ -22,6 +22,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import app.kb.capture.KbCapture
 import app.kb.capture.R
 import app.kb.capture.delivery.DeliveryWorker
+import app.kb.capture.update.UpdateWorker
 import com.getcapacitor.BridgeActivity
 
 /**
@@ -74,6 +75,7 @@ class ShellActivity : BridgeActivity() {
         super.onCreate(savedInstanceState)
         shellView.setBackgroundColor(getColor(R.color.kb_background))
         askToNotify()
+        UpdateWorker.schedule(this)
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {

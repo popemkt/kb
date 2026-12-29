@@ -1,9 +1,9 @@
 /** The dialect these tests write their queries in, and a run of one: what a host puts together from the package. */
 import {
-  answerProgram,
   parseEdn,
   printEdn,
   programOf,
+  runProgram,
   takes,
   type DatalogAnswer,
   type DatalogFunction,
@@ -47,7 +47,7 @@ export const print = (ir: IrQuery): string => printEdn(ir, DIALECT);
 
 /** What `ir` answers over `facts`. */
 export const answered = (facts: Facts, ir: Ir, ...inputs: readonly unknown[]): DatalogAnswer =>
-  answerProgram(programOf(ir, DIALECT, inputs), { facts, functions: FUNCTIONS });
+  runProgram(programOf(ir, DIALECT, inputs), { facts, functions: FUNCTIONS }).answer;
 
 /** The rows a query answers over `facts`. */
 export const rowsOf = (facts: Facts, edn: string, ...inputs: readonly unknown[]): unknown[][] =>

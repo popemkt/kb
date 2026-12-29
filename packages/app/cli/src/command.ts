@@ -31,7 +31,7 @@ import {
 import { type FailureCode, ResolveError, isDomainError, receiptCodeOf } from "@kb/model";
 import { UsageError, type PlannedAction } from "./map.ts";
 import { EXIT_FAILED, EXIT_OK, EXIT_USAGE } from "./exit.ts";
-import { filledLines, formatReceipt } from "./format.ts";
+import { filledLines, formatOutput, formatReceipt } from "./format.ts";
 
 export interface GlobalOpts {
   json?: boolean;
@@ -147,15 +147,20 @@ export const ACTION_INVOKE_WIRE: SurfaceWire = {
   ...processVia,
 };
 
+/** What a command reads its action's output as, a line each. */
+type Lines = (output: unknown) => readonly string[];
+
 /**
  * Print a command's receipt: as is under --json, the failure as the CLI
  * reports every one, and otherwise the `lines` a command reads its output
- * as. The exit code is the receipt's.
+ * as, and its `notes` on it apart from them, where no script reads. The exit
+ * code is the receipt's.
  */
 export function report(
   receipt: ActionReceipt,
   globals: GlobalOpts,
-  lines: (output: unknown) => readonly string[],
+  lines: Lines,
+  notes: Lines = () => [],
 ): number {
   if (globals.json === true || receipt.status === "failed") {
     writeOut(formatReceipt(receipt, { json: globals.json === true }));
@@ -163,6 +168,7 @@ export function report(
   }
   for (const line of filledLines(receipt)) writeErr(line);
   for (const line of lines(receipt.output)) writeOut(line);
+  for (const line of notes(receipt.output)) writeErr(line);
   return EXIT_OK;
 }
 
@@ -177,7 +183,7 @@ export function outputLines<T>(
     };
   },
   lines: (output: T) => readonly string[],
-): (output: unknown) => readonly string[] {
+): Lines {
   return (output) => {
     const parsed = def.outputSchema.safeParse(output);
     return parsed.success
@@ -228,10 +234,14 @@ export const askTerminal = Effect.fn("askTerminal")(function* <R>(
   );
 });
 
-/** Invoke through the CLI; only a terminal confirmation can approve a call. */
+/**
+ * Invoke through the CLI; only a terminal confirmation can approve a call.
+ * The person is shown the call, after the lines a command has to say of it.
+ */
 export const invokeCliEffect = Effect.fn("invokeCliEffect")(function* (
   ctx: KbContext,
   invocation: ActionInvocation,
+  shown: readonly string[] = [],
 ) {
   const { approved: _approved, ...call } = invocation;
   const receipt = yield* invokeReceiptEffect(ctx, call);
@@ -243,34 +253,30 @@ export const invokeCliEffect = Effect.fn("invokeCliEffect")(function* (
       // unload the families the approved retry runs on.
       const title =
         (yield* ActionCatalog)().find((entry) => entry.id === call.id)?.title ?? call.id;
-      return `${typeof call.actor === "string" ? call.actor : JSON.stringify(call.actor)}: ${title} (${call.id}) ${JSON.stringify(call.input)}\n${receipt.message}\n`;
+      const actor = typeof call.actor === "string" ? call.actor : JSON.stringify(call.actor);
+      const asked = `${actor}: ${title} (${call.id}) ${JSON.stringify(call.input)}`;
+      return [...shown, asked, receipt.message, ""].join("\n");
     }),
     "Approve this call?",
   );
   return approved ? yield* invokeReceiptEffect(ctx, { ...call, approved: true }) : receipt;
 });
 
-/** Run a planned registry action and write formatted stdout. */
+/**
+ * Run a planned registry action and print its receipt ({@link report}), its
+ * output as the `lines` a command reads it as, or as any command prints that
+ * action's, with its `notes`.
+ */
 export function runPlanEffect(
   ctx: KbContext,
-  plan: PlannedAction,
+  { id, input }: PlannedAction,
   globals: GlobalOpts,
-  opts: { command?: string } = {},
+  lines: Lines = (output) => [formatOutput(id, output)],
+  notes?: Lines,
 ): Effect.Effect<number, Error, ActionHandlerEnv> {
-  return Effect.gen(function* () {
-    const receipt = yield* invokeCliEffect(
-      ctx,
-      onWire(ACTION_INVOKE_WIRE, { id: plan.id, input: plan.input }),
-    );
-
-    writeOut(
-      formatReceipt(receipt, {
-        json: globals.json === true,
-        command: opts.command,
-      }),
-    );
-    return receipt.status === "succeeded" ? EXIT_OK : EXIT_FAILED;
-  });
+  return invokeCliEffect(ctx, onWire(ACTION_INVOKE_WIRE, { id, input })).pipe(
+    Effect.map((receipt) => report(receipt, globals, lines, notes)),
+  );
 }
 
 /** Commander's collector for a repeatable option. */

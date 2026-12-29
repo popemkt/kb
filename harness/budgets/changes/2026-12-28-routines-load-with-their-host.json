@@ -1,0 +1,11 @@
+{
+  "reason": "kb ui took two names of the routines family (its declaration and its error) by importing the whole package on demand, beside the declaration every command folds, so the bundler kept all of the package in what every command loads. The family's host half hands its declaration over with its entry now, and the provider says itself that an account has to be connected (`authNeeded`), one name more. Only kb ui loads either, and the command is smaller by what they held there.",
+  "raise": {
+    "surface": {
+      "@kb/routines-gcal": 1
+    },
+    "cli-closure": {
+      "bytes": -120924
+    }
+  }
+}

@@ -31,12 +31,7 @@ export {
 export { GLASSHOUSE } from "./knobs/glasshouse.ts";
 export { MOVING_KNOBS, SEED_KNOB, SPEED_KNOB } from "./knobs.ts";
 export { LENS_MASS_KNOB, LENS_HUE_KNOB, LENS_STARS_KNOB, LENS_KNOBS } from "./knobs/lens.ts";
-export {
-  TOON_SEA_WAVES_KNOB,
-  TOON_SEA_CLOUDS_KNOB,
-  TOON_SEA_FOAM_KNOB,
-  TOON_SEA_KNOBS,
-} from "./knobs/toon-sea.ts";
+export { TOON_SEA, TOON_SEA_KNOBS } from "./knobs/toon-sea.ts";
 export { SILK_HUE_KNOB, SILK_IRIDESCENCE_KNOB, SILK_KNOBS } from "./knobs/silk.ts";
 export {
   GEOMETRY_PARALLAX_KNOB,
@@ -60,12 +55,7 @@ export {
   MEDALLION_GLYPHS_KNOB,
   WOLF_MEDALLION_KNOBS,
 } from "./knobs/wolf-medallion.ts";
-export {
-  TRAILS_STRANDS_KNOB,
-  TRAILS_FAN_KNOB,
-  TRAILS_KNOT_KNOB,
-  LIGHT_TRAILS_KNOBS,
-} from "./knobs/light-trails.ts";
+export { LIGHT_TRAILS, TRAIL_PALETTES } from "./knobs/light-trails.ts";
 export {
   DISC_FIELD_SIZE_KNOB,
   DISC_FIELD_SPRAY_KNOB,

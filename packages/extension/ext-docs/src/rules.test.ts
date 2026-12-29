@@ -14,6 +14,21 @@ function node(id: string, text: string, props: KbNode["props"]): KbNode {
 }
 
 describe("rules template", () => {
+  test("leaves out a gap that is not shown, and reads its tag wherever that is", () => {
+    const gap = (id: string, text: string) =>
+      node(id, text, { "sys.f.type": [{ t: "ref", v: GAP_TAG_ID }] });
+    const tag = node(GAP_TAG_ID, "gap", { "sys.f.type": [{ t: "ref", v: "sys.tag" }] });
+    const live = gap(ACTIVE_GAP_ID, "GAP: active");
+    const trashed = gap(CLOSED_GAP_ID, "GAP: in Trash");
+    const markdown = rules([], {
+      nodes: new Map([tag, live, trashed].map((entry) => [entry.id, entry])),
+      shown: [live],
+      fieldIdByName: () => undefined,
+    });
+    expect(markdown).toContain("### GAP: active");
+    expect(markdown).not.toContain("GAP: in Trash");
+  });
+
   test("renders done gaps under Closed instead of active Gaps", () => {
     const nodes = [
       node(GAP_TAG_ID, "gap", { "sys.f.type": [{ t: "ref", v: "sys.tag" }] }),
@@ -27,6 +42,7 @@ describe("rules template", () => {
     ];
     const ctx: TemplateContext = {
       nodes: new Map(nodes.map((entry) => [entry.id, entry])),
+      shown: nodes,
       fieldIdByName: (name) => (name === "status" ? STATUS_FIELD_ID : undefined),
     };
 

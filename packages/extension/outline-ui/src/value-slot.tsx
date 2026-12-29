@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import {
   asElement,
+  cn,
   emptyValueForType,
   isCompositionKey,
   routePointerClick,
@@ -104,6 +105,7 @@ function loneField(value: PropValue | null, onCommit: (next: PropValue) => void)
     holder: null,
     values: value === null ? [] : [value],
     many: false,
+    readOnly: false,
     add: onCommit,
     remove: () => undefined,
     create: () => Promise.resolve(null),
@@ -131,6 +133,9 @@ function loneField(value: PropValue | null, onCommit: (next: PropValue) => void)
  * opens by Enter, F2, a click or the first character typed, never because the
  * focus arrived; `autoOpen` opens the ones the user minted. Openness is one
  * state, here.
+ *
+ * Of a read-only field (`FieldHandle.readOnly`) it is the same slot, at rest
+ * for good: it is read, focused, followed and left as any other.
  */
 export function ValueSlot({
   value,
@@ -161,7 +166,11 @@ export function ValueSlot({
   return (
     <div
       // A value the keyboard is on reads as selected, the way a row does.
-      className="min-w-0 rounded-sm focus:bg-primary/8"
+      className={cn(
+        "min-w-0 rounded-sm focus:bg-primary/8",
+        // Words that open no editor are not under a caret.
+        field.readOnly && "[&_.cursor-text]:cursor-default",
+      )}
       data-value-slot={name}
       {...pointMark(ValueKindPoint)}
       data-editing={slot.editing ? "true" : undefined}
@@ -236,10 +245,13 @@ function useSlotEditing(
   /**
    * Activate the slot: open its editor — with the caret at `at`, for a caret
    * editor, and `seed` as the text when a key opened it — or, for a toggle,
-   * flip it, the keyboard staying on the value.
+   * flip it, the keyboard staying on the value. Every way in to an edit
+   * comes through here, so a read-only field's value takes the keyboard and
+   * stays at rest.
    */
   const begin = (at: number | "end" = "end", seed?: string) => {
-    if (spec.editor === "toggle") {
+    if (field.readOnly) element.current?.focus();
+    else if (spec.editor === "toggle") {
       const land = landingsOf(element.current, field).stay();
       onCommit(toggledValue(shown));
       land("changed");
@@ -402,7 +414,7 @@ function useSlotGestures(args: SlotArgs) {
       editAtEnd: () => (spec.editor === "toggle" ? el.focus() : begin("end")),
       // A field that holds many, from a value it holds, adds the next; any
       // other slot is where its value is set.
-      add: () => (field.many && !args.isNew ? field.addValue() : begin("end")),
+      add: () => (field.many && !args.isNew && !field.readOnly ? field.addValue() : begin("end")),
     });
   });
 
@@ -425,7 +437,7 @@ function useSlotGestures(args: SlotArgs) {
 
   const tab = useRowTab();
   const isStop = mode.tabStop === "slot" && !editing;
-  const asks = isStop && blank;
+  const asks = isStop && blank && !field.readOnly;
 
   const props = {
     ref: element,
@@ -463,6 +475,7 @@ function useSlotGestures(args: SlotArgs) {
       // reaches here if they let it.
       const intent = valueSlotIntent(e, {
         editing,
+        readOnly: field.readOnly,
         keys: mode.keys,
         composing: isCompositionKey(e.nativeEvent, composing.current),
         canFollow: target !== null,

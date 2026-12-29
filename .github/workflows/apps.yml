@@ -1,0 +1,176 @@
+name: Apps
+
+# The desktop and Android apps that installed ones update themselves to
+# (bin/app-release), built from each nightly once it is out. Nothing waits for
+# them: a merge, a nightly and a stable release are finished, and a Mac is
+# asked about the nightly, whether or not an app builds, and a build that
+# fails here is red here only. The next nightly tries again.
+
+on:
+  workflow_run:
+    workflows: [Nightly]
+    types: [completed]
+  # For the newest nightly, again.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# GitHub keeps one run waiting per group and a newer one replaces it, so after
+# a burst of nightlies the newest is built next.
+concurrency:
+  group: apps
+  cancel-in-progress: false
+
+jobs:
+  # The nightly the run that just ended published; none when it published
+  # nothing.
+  published:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.newest.outputs.tag }}
+    steps:
+      - name: Check out bin/newest-nightly
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Name the newest nightly
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SINCE: ${{ github.event.workflow_run.run_started_at }}
+        run: |
+          tag=$(bin/newest-nightly "$SINCE")
+          echo "${tag:-no nightly since ${SINCE:-ever}}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  # It shows the store's own page, so few commits change it: it is built only
+  # when something it reads has (bin/ci-scope --inputs) since the build that
+  # is published.
+  android:
+    needs: published
+    if: needs.published.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ needs.published.outputs.tag }}
+    defaults:
+      run:
+        shell: nix develop .#android -c bash -e {0}
+    steps:
+      - name: Check out the nightly's commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.published.outputs.tag }}
+          persist-credentials: false
+      - name: Compare with the published app
+        id: app
+        shell: bash
+        run: |
+          inputs=$(bin/ci-scope --inputs)
+          published=$(curl -fsSL "$(bin/app-release feed android)" | jq -r .inputs) ||
+            echo "::notice::no published app to compare with"
+          echo "inputs=$inputs" >>"$GITHUB_OUTPUT"
+          if [ "$inputs" = "$published" ]; then
+            echo "::notice::the Android app has not changed; nothing to publish"
+          else
+            echo "changed=true" >>"$GITHUB_OUTPUT"
+          fi
+      - name: Set up
+        if: steps.app.outputs.changed
+        uses: ./.github/actions/setup-android
+      - name: Build and sign the app
+        if: steps.app.outputs.changed
+        env:
+          KB_ANDROID_KEYSTORE: ${{ secrets.KB_ANDROID_KEYSTORE }}
+          KB_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KB_ANDROID_KEYSTORE_PASSWORD }}
+        run: bin/release-android "${TAG#v}"
+      - name: Attest build provenance
+        if: steps.app.outputs.changed
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: out/kb.apk
+      - name: Publish the app
+        if: steps.app.outputs.changed
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUTS: ${{ steps.app.outputs.inputs }}
+        run: bin/app-release publish android "${TAG#v}" "$(bin/app-release build)" out/kb.apk "$INPUTS"
+
+  # On a Mac, since Electrobun builds for no other platform than its own.
+  desktop-build:
+    needs: published
+    if: needs.published.outputs.tag != ''
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      TAG: ${{ needs.published.outputs.tag }}
+    steps:
+      - name: Check out the nightly's commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.published.outputs.tag }}
+          persist-credentials: false
+      - name: Set up
+        uses: ./.github/actions/setup
+      # The app runs the bundle it carries, so one that does not work on a Mac
+      # reaches no desktop. Validate Macs asks the same of the nightly, but
+      # waiting for its answer would tie the two together.
+      - name: Smoke-test the published bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --dir dist-release \
+            --pattern "kb-${TAG#v}.tar.gz" --pattern "kb-${TAG#v}.tar.gz.sha256"
+          nix develop -c bin/release-smoke "dist-release/kb-${TAG#v}.tar.gz"
+      - name: Build the app
+        run: |
+          mkdir -p out
+          tar -xzf "dist-release/kb-${TAG#v}.tar.gz" -C out
+          nix develop -c bin/release-desktop "${TAG#v}"
+      - name: Upload the app
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kb-desktop
+          path: out/kb-desktop-aarch64-darwin.tar.gz
+          if-no-files-found: error
+
+  # Apart from the job that builds it, so nothing that ran the build holds a
+  # token that writes releases.
+  desktop:
+    needs: [published, desktop-build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ needs.published.outputs.tag }}
+    steps:
+      - name: Check out the nightly's commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.published.outputs.tag }}
+          persist-credentials: false
+      - name: Download the app
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: kb-desktop
+          path: out
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: out/kb-desktop-aarch64-darwin.tar.gz
+      - name: Publish the app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bin/app-release publish desktop-aarch64-darwin "${TAG#v}" "$(bin/app-release build)" \
+            out/kb-desktop-aarch64-darwin.tar.gz

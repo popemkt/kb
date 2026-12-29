@@ -3,8 +3,8 @@
  * is answered by kb, whatever it says, or it is not answered at all
  * ({@link Unreached}): the page never takes the second for a refusal.
  */
+import { AWAY } from "@/lib/away";
 
-const AWAY = "kb is not reachable. Try again when it is back.";
 /** kb took the request, and what came of it did not arrive. */
 export const MAY_BE_DONE =
   "kb did not finish answering, so this may have been done. Look before you do it again.";

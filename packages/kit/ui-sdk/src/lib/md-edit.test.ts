@@ -201,6 +201,20 @@ describe("renderInlineMarkdown — one DOM for reading and editing", () => {
     expect(serializeEditable(el)).toBe(text);
   });
 
+  it("draws a reference to a node in Trash as the link it is, its name read back without the state", () => {
+    const el = makeEl();
+    const text = "See [[n.b|Ship]]";
+    renderInlineMarkdown(el, text, {
+      read: ({ id, label }) => ({ name: label ?? id, state: "trashed" }),
+      ink: () => "red",
+    });
+    const ref = el.querySelector("a[data-kb-ref-id]");
+    expect(ref?.getAttribute("data-ref-state")).toBe("trashed");
+    expect(ref?.getAttribute("title")).toBe("In Trash");
+    expect(ref?.textContent).toBe("Ship, In Trash");
+    expect(serializeEditable(el)).toBe(text);
+  });
+
   it("builds the same tree React renders (InlineMarkdown)", () => {
     for (const text of corpus) {
       const el = makeEl();

@@ -17,6 +17,7 @@ import {
   processProbe,
 } from "../../core/kb-command.ts";
 import {
+  AppInstall,
   CaptureClient,
   CredentialKeychain,
   DeviceSettings,
@@ -24,7 +25,8 @@ import {
   FocusKeeper,
   KbCli,
 } from "../../core/services.ts";
-import { electrobunShell } from "./shell.ts";
+import type { Installed } from "../../core/updates.ts";
+import { bundleOf, electrobunShell } from "./shell.ts";
 
 /**
  * A build constant (`electrobun.config.ts` → `define`): the `bin/kb` of the
@@ -32,6 +34,9 @@ import { electrobunShell } from "./shell.ts";
  * environment variable, so nothing at run time can set or clear it.
  */
 declare const KB_DESKTOP_CHECKOUT_KB: string;
+
+/** A build constant too: the published build this is and its feed, null in a build nobody published. */
+declare const KB_DESKTOP_RELEASE: Installed["release"];
 
 /** The app's bundle id (`electrobun.config.ts`), so focus return skips kb itself. */
 const BUNDLE_ID = "dev.kb.desktop";
@@ -44,7 +49,7 @@ const env = kbEnvironment({
   path: PATH,
   home: homedir(),
   user: USER,
-  // The Bun the app runs on, which the build pins to its own version.
+  // The Bun the app runs on, which Electrobun ships.
   runtimes: [process.execPath],
 });
 const places = {
@@ -58,6 +63,10 @@ const places = {
 const services = Layer.mergeAll(
   Layer.succeed(DesktopShell, shell),
   Layer.succeed(DeviceSettings, config),
+  Layer.succeed(AppInstall, {
+    release: KB_DESKTOP_RELEASE,
+    bundle: bundleOf(process.execPath, process.platform),
+  }),
   // The kb is resolved when a command first needs it, and again when the
   // candidates change or the kb in use stops answering (kbProcessRunner).
   Layer.effect(

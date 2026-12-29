@@ -6,12 +6,21 @@
  * `[[ref]]` follows; an id nothing replaced is dropped everywhere; it is
  * idempotent, so a build without the rows re-seeding the old node and a
  * merge with a clone that still holds it both converge on the next open;
- * a label the seed changed reaches a node nobody edited, renamed or not;
+ * a label or a value the seed changed reaches a node nobody edited, renamed
+ * or not;
  * and a row the fold cannot honour is a bundling defect.
  */
 import { describe, expect, test } from "bun:test";
+import fc from "fast-check";
 import { BUNDLED_DECLARATIONS } from "@kb/bundled";
-import { mergeNodeSets, SYSTEM_IDS, type KbNode, type NodeId, present } from "@kb/model";
+import {
+  mergeNodeSets,
+  SYSTEM_IDS,
+  TRASH_FIELDS,
+  type KbNode,
+  type NodeId,
+  present,
+} from "@kb/model";
 
 import { foldSeed, type SeedSource } from "../src/seed-fold.ts";
 import { ensureSystemSeed } from "../src/seed.ts";
@@ -216,7 +225,7 @@ describe("the seed's retirement table", () => {
         ? { ...n, props: { "sys.probe.f.look": [{ t: "ref" as const, v: "sys.probe.look.dim" }] } }
         : n,
     );
-    const merged = mergeNodeSets(base, ours, theirs).nodes;
+    const merged = mergeNodeSets(base, ours, theirs, { year: 2026, month: 10, day: 27 }).nodes;
     const opened = ensureSystemSeed(merged, fold(AFTER));
     for (const old of OLD) expect(named(opened.nodes).has(old), old).toBe(false);
     expect(ensureSystemSeed(opened.nodes, fold(AFTER)).seeded).toBe(false);
@@ -285,6 +294,10 @@ describe("the seed's retirement table", () => {
     );
     expect(retiring([{ from: "sys.probe.f.tone", to: "sys.probe.f.tone", text: "tone" }])).toThrow(
       'probe retires the label "tone", which the seed still writes on sys.probe.f.tone',
+    );
+    const values = { [SYSTEM_IDS.typeField]: [{ t: "ref" as const, v: SYSTEM_IDS.field }] };
+    expect(retiring([{ from: "sys.probe.f.tone", to: "sys.probe.f.tone", values }])).toThrow(
+      "probe retires the values of sys.f.type the seed still writes on sys.probe.f.tone",
     );
   });
 });
@@ -375,5 +388,65 @@ describe("a label the seed retires", () => {
     expect(opened.get("sys.f.routines.rrule")?.text).toBe("repeat");
     const renamed = seeded.map((n) => (n.id === "sys.tag.routine" ? { ...n, text: "habit" } : n));
     expect(byId(ensureSystemSeed(renamed, all).nodes).get("sys.tag.routine")?.text).toBe("habit");
+  });
+});
+
+const strs = (values: readonly string[]) => values.map((v) => ({ t: "str" as const, v }));
+
+/** Every value a probe's setting may hold, none among them. */
+const settings: fc.Arbitrary<readonly string[]> = fc.subarray(["old", "new", "mine"]);
+
+describe("values the seed retires", () => {
+  const SETTING = "sys.probe.f.setting";
+  const KEPT = { "sys.probe.f.kept": [{ t: "str" as const, v: "kept" }] };
+  const probe = (values: readonly string[], retires: SeedSource["retires"] = []): SeedSource => ({
+    name: "probe",
+    label: "Probe",
+    seed: () => [node("sys.probe.a", "A", { props: { [SETTING]: strs(values), ...KEPT } })],
+    retires,
+  });
+  const before = probe(["old"]);
+  const after = probe(
+    ["new"],
+    [{ from: "sys.probe.a", to: "sys.probe.a", values: { [SETTING]: strs(["old"]) } }],
+  );
+
+  test("reach a node whose owner holds what the seed wrote, and no other, once", () => {
+    fc.assert(
+      fc.property(settings, (held) => {
+        const stored = ensureSystemSeed([], fold(before)).nodes.map((n) =>
+          n.id === "sys.probe.a" ? { ...n, props: { ...n.props, [SETTING]: strs(held) } } : n,
+        );
+        const opened = ensureSystemSeed(stored, fold(after));
+        const shipped = held.length === 1 && held[0] === "old";
+        expect(byId(opened.nodes).get("sys.probe.a")?.props).toEqual({
+          [SETTING]: strs(shipped ? ["new"] : held),
+          ...KEPT,
+        });
+        expect(opened.seeded).toBe(shipped);
+        expect(ensureSystemSeed(opened.nodes, fold(after)).seeded).toBe(false);
+      }),
+    );
+  });
+
+  test("core's: a store seeded with where a node in Trash was as chips tucks it", () => {
+    const core = foldSeed(BUNDLED_DECLARATIONS, AT);
+    const show = (id: NodeId) => (nodes: readonly KbNode[]) =>
+      byId(nodes)
+        .get(id)
+        ?.props[SYSTEM_IDS.showField]?.map(({ v }) => v);
+    const [since, under, at] = TRASH_FIELDS.map(show);
+    const seeded = ensureSystemSeed([], core).nodes.map((n) => {
+      if (!TRASH_FIELDS.includes(n.id)) return n;
+      const { [SYSTEM_IDS.showField]: _now, ...props } = n.props;
+      const chip = { [SYSTEM_IDS.showField]: [{ t: "ref" as const, v: SYSTEM_IDS.showHidden }] };
+      return { ...n, props: n.id === SYSTEM_IDS.trashAtField ? props : { ...props, ...chip } };
+    });
+    const opened = ensureSystemSeed(seeded, core).nodes;
+    expect([since, under, at].map((of) => of?.(opened))).toEqual([
+      [SYSTEM_IDS.showTucked],
+      [SYSTEM_IDS.showTucked],
+      [SYSTEM_IDS.showNever],
+    ]);
   });
 });

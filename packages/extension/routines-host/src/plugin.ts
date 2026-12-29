@@ -1,5 +1,5 @@
 import { Context, Layer, Effect } from "effect";
-import { type SecretStore, UiHost, hostEntry } from "@kb/contracts";
+import { type ExtensionEntry, type SecretStore, UiHost, hostEntry } from "@kb/contracts";
 import {
   routinesExtension,
   type SyncError,
@@ -49,7 +49,7 @@ export interface ServiceSetup {
   readonly automation: Effect.Effect<SetupAutomation>;
   readonly automate: (project: string) => Effect.Effect<void, SyncError>;
 }
-export interface RoutinesPluginOptions {
+export interface RoutinesEntryOptions {
   readonly client: (
     binding: CalendarBinding,
     trusted: Effect.Effect<boolean, SyncError>,
@@ -62,12 +62,15 @@ export interface RoutinesPluginOptions {
   readonly origin: string;
 }
 /**
- * The routines' host entry: the engine, run while `kb ui` runs, serving the
- * family's `sync` capability (`routinesExtension.host`) and its status
- * channel. Anywhere else it waits, pending, and does nothing.
+ * The family as a host loads it, with its host entry: the engine, run while
+ * `kb ui` runs, serving the family's `sync` capability
+ * (`routinesExtension.host`) and its status channel. Anywhere else it waits,
+ * pending, and does nothing. The declaration comes with it, so that the host
+ * does not import the family's own package on demand, which would put all of
+ * it in what every command loads.
  */
-export function routinesPlugin(options: RoutinesPluginOptions) {
-  return hostEntry(routinesExtension, {
+export function routinesEntry(options: RoutinesEntryOptions): ExtensionEntry {
+  const entry = hostEntry(routinesExtension, {
     inject: [UiHost],
     apply: (host) =>
       Effect.gen(function* () {
@@ -103,4 +106,5 @@ export function routinesPlugin(options: RoutinesPluginOptions) {
         yield* engine.run;
       }),
   });
+  return { declaration: routinesExtension, entry };
 }

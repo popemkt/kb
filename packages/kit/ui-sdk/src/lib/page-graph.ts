@@ -10,13 +10,13 @@
  * the index and the schema stay the whole graph (r5 §2.5).
  */
 import type { WireNode } from "@kb/contracts";
-import { nodeName, listOntologyNodes, SYSTEM_IDS } from "@kb/model";
+import { nodeName, SYSTEM_IDS } from "@kb/model";
 import type { SidebarNavItem } from "../components/sidebar-row";
 import type { NodeIndex } from "../query";
 import type { QueryAnswers } from "./replica-queries";
 import { partOfGraph } from "./graph-projection";
 import type { HeldFromStart } from "./page-writes";
-import { schemaOf, type SchemaIndex } from "./schema";
+import { rowsOfKind, schemaOf, type SchemaIndex } from "./schema";
 import { type NodeMap, WORKSPACE_ROOT_ID } from "./types";
 
 /**
@@ -176,7 +176,7 @@ export function inScope(state: ScopeSource, id: string): boolean {
  * ontology sorts as "Untitled ontology", not as its id).
  */
 export function listOntologyItems(schema: SchemaIndex): SidebarNavItem[] {
-  return listOntologyNodes(schema.naming(SYSTEM_IDS.ontologyTag))
+  return rowsOfKind(schema, SYSTEM_IDS.ontologyTag)
     .map((n) => ({
       id: n.id,
       label: nodeName(n.id, (id) => schema.get(id)) || "Untitled ontology",

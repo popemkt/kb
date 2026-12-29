@@ -47,10 +47,16 @@ async function holdersOf(root: string, key: string): Promise<KbNode[]> {
   return reopened.nodes.filter((node) => holds(node, key));
 }
 
-function output(receipt: ActionReceipt): { id: string; made: string[] } {
+interface Answer {
+  readonly id: string;
+  readonly made: string[];
+  readonly restored?: readonly { readonly id: string; readonly text: string }[];
+}
+
+function output(receipt: ActionReceipt): Answer {
   if (receipt.status !== "succeeded")
     throw new Error(`${receipt.status}: ${JSON.stringify(receipt)}`);
-  return receipt.output as { id: string; made: string[] };
+  return receipt.output as Answer;
 }
 
 /** A plain `node.add` that hand-makes a `#day` keyed `key` (the day `2026-11-10` unless said). */
@@ -141,6 +147,50 @@ function daysContract(backend: StoreBackend) {
       const referrers = back.rows.map((row) => row[0]);
       expect(referrers).toContain(due);
       expect(referrers).not.toContain(note);
+    });
+
+    test("a day in Trash comes out, with what it is under, however much of it is there", async () => {
+      const ctx = await freshKb();
+      const ask = async (day = "2026-11-10") => {
+        const { head } = ctx.log;
+        const answer = output(await invoke(ctx, { id: "ext.days.today", input: { day } }));
+        return { ...answer, commits: ctx.log.head - head };
+      };
+      const toTrash = async (id: string) =>
+        output(await invoke(ctx, { id: "node.update", input: { id, parent: SYSTEM_IDS.trash } }));
+      const inTrash = () => present(ctx.index.getNode(SYSTEM_IDS.trash), "Trash").children;
+      const textOf = (id: string) => present(ctx.index.getNode(id), id).text;
+
+      const { id, made } = await ask();
+      const periods = made.toReversed();
+      const above = (at: string): string[] => {
+        const parent = ctx.index.stored.parentOf(at);
+        return parent === undefined ? [at] : [at, ...above(parent)];
+      };
+      expect(above(id)).toEqual(periods);
+      expect(await ask()).toEqual({ id, made: [], commits: 0 });
+      // Each alone, then a day in Trash before its week, and its week before the journal.
+      for (const gone of [...periods.map((period) => [period]), periods]) {
+        for (const period of gone) await toTrash(period);
+        const restored = gone.toReversed().map((each) => ({ id: each, text: textOf(each) }));
+        expect(await ask()).toEqual({ id, made: [], restored, commits: 1 });
+        expect(inTrash()).toEqual([]);
+        expect(above(id)).toEqual(periods);
+      }
+
+      // A day that has no node is made under its week, which comes out for it.
+      const [, week = "", , journal = ""] = periods;
+      await toTrash(week);
+      const wednesday = await ask("2026-11-11");
+      expect(wednesday).toMatchObject({ restored: [{ id: week }], commits: 1 });
+      expect(above(wednesday.id).slice(1)).toEqual([week, ...periods.slice(2)]);
+
+      // So is a year, under the journal the setting names.
+      await toTrash(journal);
+      const later = await ask("2027-11-10");
+      expect(later.restored).toEqual([{ id: journal, text: textOf(journal) }]);
+      expect(above(later.id).at(-1)).toBe(journal);
+      expect(inTrash()).toEqual([]);
     });
 
     test("a renamed, moved day is still that day", async () => {
@@ -389,7 +439,8 @@ function daysContract(backend: StoreBackend) {
       const ask = { id: "ext.days.today", input: { day: "2026-11-10" } };
       expect(output(await invoke(await openKb(ours), ask)).id).toBe(periodNodeId("2026-11-10"));
       expect(output(await invoke(await openKb(theirs), ask)).id).toBe(periodNodeId("2026-11-10"));
-      const merged = mergeNodeSets(base, (await openKb(ours)).nodes, (await openKb(theirs)).nodes);
+      const [here, there] = [(await openKb(ours)).nodes, (await openKb(theirs)).nodes];
+      const merged = mergeNodeSets(base, here, there, { year: 2026, month: 11, day: 10 });
       for (const key of ["2026-11-10", "2026-W46", "2026"]) {
         const holders = merged.nodes.filter((node) => holds(node, key));
         expect(holders.map((node) => node.id)).toEqual([periodNodeId(key)]);

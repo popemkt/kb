@@ -5,18 +5,10 @@
  * defaults the look as it was drawn before it had a knob.
  */
 import type { Knob, NumberKnob } from "@kb/model";
+import { amount } from "../knobs.ts";
 
 /** How far above its disk the camera looks down, whichever look: the rig's inclination, scaled. */
-export const BLACK_HOLE_TILT_KNOB: NumberKnob = {
-  kind: "number",
-  id: "tilt",
-  label: "Tilt",
-  min: 0.75,
-  max: 1.75,
-  step: 0.05,
-  default: 1,
-  unit: "×",
-};
+export const BLACK_HOLE_TILT_KNOB = amount("tilt", "Tilt", 0.75, 1.75);
 
 /** Gargantua's Doppler beaming: how much brighter the gas coming toward us is than the gas going away. */
 export const GARGANTUA_BEAMING_KNOB: NumberKnob = {
@@ -30,40 +22,13 @@ export const GARGANTUA_BEAMING_KNOB: NumberKnob = {
 };
 
 /** Gargantua's gas temperature: redder below 1, whiter and bluer above. */
-export const GARGANTUA_HEAT_KNOB: NumberKnob = {
-  kind: "number",
-  id: "heat",
-  label: "Heat",
-  min: 0.6,
-  max: 1.6,
-  step: 0.05,
-  default: 1,
-  unit: "×",
-};
+export const GARGANTUA_HEAT_KNOB = amount("heat", "Heat", 0.6, 1.6);
 
 /** Warp's streaks: how hard the turbulence pushes the disk's ramp, so how bright and broken its bands run. */
-export const WARP_STREAKS_KNOB: NumberKnob = {
-  kind: "number",
-  id: "streaks",
-  label: "Streaks",
-  min: 0.5,
-  max: 1.5,
-  step: 0.05,
-  default: 1,
-  unit: "×",
-};
+export const WARP_STREAKS_KNOB = amount("streaks", "Streaks", 0.5, 1.5);
 
 /** Warp's pull: how far out the hole bends what lies behind it, so how high the arch and wide the wash. */
-export const WARP_PULL_KNOB: NumberKnob = {
-  kind: "number",
-  id: "pull",
-  label: "Pull",
-  min: 0.7,
-  max: 1.4,
-  step: 0.05,
-  default: 1,
-  unit: "×",
-};
+export const WARP_PULL_KNOB = amount("pull", "Pull", 0.7, 1.4);
 
 export const BLACK_HOLE_KNOBS: readonly Knob[] = [BLACK_HOLE_TILT_KNOB];
 export const GARGANTUA_KNOBS: readonly Knob[] = [GARGANTUA_BEAMING_KNOB, GARGANTUA_HEAT_KNOB];

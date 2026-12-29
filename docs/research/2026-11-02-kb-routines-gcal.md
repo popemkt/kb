@@ -196,10 +196,31 @@ is sent.
   calendar makes no write anywhere, its former Google calendars included,
   and their series end once it sends again. A deleted node sends nothing
   now, so its former calendar ends at once. Its status is written on the
-  calendar node (Status on nodes); a deleted node's has nowhere to go. The
+  calendar node (Status on nodes), in Trash too; that of a node deleted for
+  good has nowhere to go. The
   `calendar.app.created` scope cannot list the calendars kb
   made (`calendarList.list` does not accept it), so Google cannot answer
   this alone.
+- What is in Trash reads as deleted, so its copy in Google goes with the next
+  pass, and a restore publishes it again at the ids it had: an event, a
+  calendar, or anything that holds one. More than five that would go in one
+  pass are held as any deletions are (The plan, per kb calendar): their copies stay in
+  Google until each is released, and the calendar says `Deletion held` where it
+  is, in Trash or not. Nothing on the calendar page releases one yet (gap
+  `01MAXEMZ9DXD5NMKMVWRQEKSR8`). An account in Trash takes what its
+  calendars sent with it, and that is still ended through it
+  (`RoutineHost.removedAccounts`): its binding is the one the person trusts, and
+  its secrets stay where they are until it is deleted for good. A calendar
+  whose account is there says so on the calendar page, and sends again once
+  the account is out. One deleted for good before that pass takes with it what
+  kb would end them through, so the copies stay in Google, and the calendar
+  says `auth_needed`.
+- An occurrence with a person's notes goes to Trash when its day is unticked
+  or moved back. Ticking or moving that day again takes the same one out
+  (`makeFact` in `calendar-edits.ts`), so the event is not given a second for
+  one day, which it could be neither shown nor sent with. Only the page takes
+  that care: a second one added by a command, or restored beside one made
+  since, is not refused (gap `01MAXEN1T5X1VQ32H4Z138PKSA`).
 - Two cases stay out of reach (gap `01M7KTB23TP44SDM0D9XY3E5GM`): a
   re-point the host did not see whose write has left the kept tail (more
   than 1,024 transactions committed before the host next starts, or a

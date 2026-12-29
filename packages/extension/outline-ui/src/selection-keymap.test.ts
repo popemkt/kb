@@ -35,14 +35,23 @@ const instances: VisibleInstance[] = [
  * `unknown` has no entry at all, which is how a
  * selection that outran the node map reaches the mapper.
  */
+const LEAF: SelectionNodeInfo = {
+  canOpen: false,
+  collapsed: true,
+  childIds: [],
+  parentId: "root",
+  isReference: false,
+  arranges: true,
+  outdents: true,
+};
 const nodeInfos: Record<string, SelectionNodeInfo> = {
-  a: { canOpen: false, collapsed: true, childIds: [], parentId: null, isReference: false },
-  b: { canOpen: true, collapsed: false, childIds: ["b1"], parentId: "root", isReference: false },
-  c: { canOpen: false, collapsed: true, childIds: [], parentId: "root", isReference: false },
-  d: { canOpen: true, collapsed: true, childIds: ["d1"], parentId: "root", isReference: false },
-  e: { canOpen: true, collapsed: true, childIds: [], parentId: "root", isReference: false },
-  ref: { canOpen: true, collapsed: true, childIds: ["x"], parentId: "root", isReference: true },
-  eOpen: { canOpen: true, collapsed: false, childIds: [], parentId: "root", isReference: false },
+  a: { ...LEAF, parentId: null },
+  b: { ...LEAF, canOpen: true, collapsed: false, childIds: ["b1"] },
+  c: LEAF,
+  d: { ...LEAF, canOpen: true, childIds: ["d1"] },
+  e: { ...LEAF, canOpen: true },
+  ref: { ...LEAF, canOpen: true, childIds: ["x"], isReference: true },
+  eOpen: { ...LEAF, canOpen: true, collapsed: false },
 };
 
 function ctx(

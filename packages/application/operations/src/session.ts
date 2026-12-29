@@ -4,16 +4,19 @@ import { Clock, Effect, Random, Result } from "effect";
 import {
   currentIso,
   extensionNameOf,
-  lockTxRefusal,
+  judgedWrite,
+  provenancesOf,
   SYSTEM_IDS,
   type DomainError,
   domainError,
   seenError,
   txIntegrityError,
   writeRefusalMessage,
+  withProvenances,
   writesOf,
   type KbNode,
   type NodeId,
+  type Provenances,
   type StoredGraph,
   type StoreTx,
 } from "@kb/model";
@@ -34,7 +37,12 @@ import {
 import { CurrentCommitFrame, isRepeat } from "./commit-frame.ts";
 import { guardCommit, refusalOf } from "./interception.ts";
 import { scriptWriteRefusal } from "@kb/sandbox";
-import { holdsFor, lockControlRefusal, personWriteRefusal } from "./write-refusal.ts";
+import {
+  holdsFor,
+  keptTxRefusal,
+  lockControlRefusal,
+  personWriteRefusal,
+} from "./write-refusal.ts";
 
 /**
  * The store as this session last saw it.
@@ -133,6 +141,12 @@ export interface PersistOptions {
    * for the values it held.
    */
   readonly putsBack?: "state" | readonly KbNode[];
+  /**
+   * What the commit says of where nodes were, where the plan worked it out:
+   * several calls committed as one say what each alone would (`node.batch`).
+   * Without it, the commit works it out of the transaction.
+   */
+  readonly says?: Provenances;
 }
 
 /**
@@ -172,6 +186,12 @@ export interface PersistOptions {
  * the store is touched, whoever planned it. A commit made with the owner's
  * force, or by kb's own code writing its own schema, says so in
  * `systemWrites`; nothing skips the check by not calling it.
+ *
+ * What the commit says of a node that goes into Trash or leaves it
+ * (`provenancesOf`) is worked out here too, so an action, a raw
+ * transaction and the page's own copy say it alike. It is after the
+ * refusals, which judge what the caller wrote, and after the seed choices, which record
+ * what a person cleared. A store put back whole is as it was.
  *
  * Inside a script's invocation, what the commit writes is bounded to the
  * script's subject (`scriptWriteRefusal`), so no action can write past it.
@@ -275,7 +295,8 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   const { systemWrites = "checked" } = options;
   if (systemWrites !== "system") {
     const holds = holdsFor(call);
-    const controlRefused = lockControlRefusal(tx, ctx.index, call, holds);
+    const judged = judgedWrite(tx, ctx.index.stored);
+    const controlRefused = lockControlRefusal(judged, ctx.index, call, holds);
     if (controlRefused !== null) {
       return yield* domainError("forbidden", controlRefused.message, {
         ...controlRefused.details,
@@ -284,8 +305,8 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
     }
     const refused =
       systemWrites === "checked"
-        ? personWriteRefusal(tx, ctx.index, holds)
-        : lockTxRefusal(tx, (id) => ctx.index.getNode(id), holds);
+        ? personWriteRefusal(judged, ctx.index, holds)
+        : keptTxRefusal(judged, (id) => ctx.index.getNode(id), holds);
     if (refused !== null) {
       return yield* domainError("forbidden", writeRefusalMessage(refused), {
         ...refused,
@@ -325,7 +346,12 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
               ctx.index.getNode(SYSTEM_IDS.extensionsRoot)?.children.includes(id) === true),
           at,
         );
-  const write = choices.length === 0 ? tx : { ...tx, upserts: [...tx.upserts, ...choices] };
+  const chosen = choices.length === 0 ? tx : { ...tx, upserts: [...tx.upserts, ...choices] };
+  const { stored } = ctx.index;
+  const write =
+    options.putsBack === "state"
+      ? chosen
+      : withProvenances(chosen, stored, options.says ?? (yield* provenancesOf(chosen, stored)));
   const commit = yield* store.commitEffect(
     write,
     { at, origin, ...callRecord(call?.invocation) },
@@ -354,8 +380,12 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   return commit;
 });
 
-/** What a plan answers: the transaction, and which of its nodes it puts back as a store held them. */
-export interface PlannedWrite {
+/**
+ * What a plan answers: the transaction, which of its nodes it puts back as a
+ * store held them, and what the commit says of it where the plan knows
+ * ({@link PersistOptions.says}).
+ */
+export interface PlannedWrite extends Pick<PersistOptions, "says"> {
   readonly upserts: readonly KbNode[];
   readonly deletes: readonly NodeId[];
   readonly putBack?: readonly KbNode[];
@@ -408,8 +438,7 @@ export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
         return Result.succeed(write);
       const tx: StoreTx = { upserts: [...write.upserts], deletes: [...write.deletes] };
       const saw = (yield* CurrentCall)?.invocation.seen;
-      const nodeOf = (id: NodeId) => stored.get(id);
-      const other = saw === undefined ? null : seenError(saw, writesOf(tx, nodeOf), nodeOf);
+      const other = saw === undefined ? null : seenError(saw, tx, stored);
       if (other !== null) {
         const { message, ...where } = other;
         return yield* domainError("conflict", message, where);
@@ -421,6 +450,7 @@ export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
             ...options,
             expected,
             ...(putsBack === undefined ? {} : { putsBack }),
+            ...(write.says === undefined ? {} : { says: write.says }),
           }),
           write,
         ),

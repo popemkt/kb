@@ -6,14 +6,13 @@
 const cap = window.Capacitor;
 const call = (method, options = {}) => cap.nativePromise("KbShell", method, options);
 
-const PAIR_CODE_COMMAND = `kb --root <store> --json action-invoke '{"id":"capture.pairCode"}'`;
-
-let state = { stores: [], entries: [], pending: 0, failed: 0 };
+let state = { stores: [], entries: [], pending: 0, failed: 0, app: { version: "", follows: false, waiting: null } };
 let filter = "pending";
 let pairing = { open: false, busy: false, message: null, url: "https://", code: "" };
 let appliedPairPrefill = null;
 let draft = "";
 let note = null;
+let checking = false;
 
 const view = document.getElementById("view");
 
@@ -61,6 +60,29 @@ function clearPairHash(expectedHash) {
   }
 }
 
+/** The app's version, and the way to a newer one when it follows a feed. */
+function appView() {
+  const { version, follows, waiting } = state.app;
+  const check = async () => {
+    note = null;
+    checking = true;
+    render();
+    await act("checkUpdate");
+    checking = false;
+    if (!state.app.waiting && note === null) note = { bad: false, text: "Up to date" };
+    render();
+  };
+  return h(
+    "footer",
+    { class: "app" },
+    h("span", { class: "mono meta" }, version),
+    follows &&
+      (waiting
+        ? h("button", { class: "primary", onclick: () => act("update") }, `Update to ${waiting}`)
+        : h("button", { class: "ghost", disabled: checking, onclick: check }, checking ? "Checking…" : "Check for updates")),
+  );
+}
+
 function storesView(params) {
   const prefillUrl = params.get("url");
   const prefillCode = params.get("code");
@@ -99,9 +121,7 @@ function storesView(params) {
       h(
         "p",
         { class: "meta" },
-        "On the machine that serves the store, issue a one-use code: ",
-        h("code", {}, PAIR_CODE_COMMAND),
-        ". Then enter the address you open the store's kb at, and the code.",
+        "Open the store's kb on another screen, choose Settings → Devices → Pair a device, and point this phone's camera at the code. Or type the address and the code it shows.",
       ),
       h(
         "label",
@@ -178,6 +198,7 @@ function storesView(params) {
     stores.length === 0 || pairing.open
       ? form()
       : h("button", { onclick: () => ((pairing.open = true), render()) }, "Pair a store"),
+    appView(),
   ];
 }
 

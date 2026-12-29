@@ -2,19 +2,41 @@
  * The handlers of the gallery's server actions. A search
  * reads the source node, picks its kind's adapter and asks the source. A
  * save downloads the result's image from a host the adapter names and then
- * goes through core's own actions, `asset.upload` and `node.add`, so the
- * asset rules (types, size, SVG sanitising) and the write rules (tags,
- * typed values, the integrity check) have one owner each and the gallery
- * restates neither. Capture keeps a picture a link names, and the starter
- * files the pictures it ships, the same way.
+ * goes through core's `asset.upload` and its write path (`GraphWrites`,
+ * planned as `node.add` plans one), so the asset rules (types, size, SVG
+ * sanitising) and the write rules (tags, typed values, the integrity check)
+ * have one owner each and the gallery restates neither. Capture keeps a
+ * picture a link names, and the starter files the pictures it ships, the same
+ * way.
  */
 import { Effect } from "effect";
 import type { z } from "zod";
-import { CoreInvoke, KbCtx, type ActionRequest } from "@kb/contracts";
-import { domainError, extensionNodeId, type DomainError, type KbNode } from "@kb/model";
+import {
+  chosenPlace,
+  CoreInvoke,
+  GraphWrites,
+  KbCtx,
+  sayingRestored,
+  type ActionRequest,
+  type Place,
+} from "@kb/contracts";
+import {
+  currentIso,
+  domainError,
+  extensionNodeId,
+  freshId,
+  IndexedNodes,
+  planNodeAdd,
+  present,
+  syncDomain,
+  type DomainError,
+  type KbNode,
+  type PropEntry,
+} from "@kb/model";
 import {
   GALLERY_IDS,
   isTagged,
+  saveIntoOf,
   type galleryCaptureDef,
   type SourceResult,
   type gallerySaveDef,
@@ -153,50 +175,52 @@ function pathOf(output: unknown): string | null {
     : null;
 }
 
-function idOf(output: unknown): string | null {
-  return typeof output === "object" &&
-    output !== null &&
-    "id" in output &&
-    typeof output.id === "string"
-    ? output.id
-    : null;
-}
-
 /** What a kept picture becomes: a visual named `text`, with `props` around its asset. */
 interface Kept {
   readonly text: string;
-  readonly props: (asset: string) => readonly unknown[];
+  readonly props: (asset: string) => readonly PropEntry[];
   /** Where it goes; the gallery's `save into` when absent. */
   readonly parent?: string | undefined;
 }
 
+/** A picture as the gallery kept it: its visual, its asset, and what came out of Trash for it. */
+type Filed = z.infer<typeof gallerySaveDef.outputSchema>;
+
 /**
  * The one way the gallery files a picture: its bytes (base64) written
- * through `asset.upload`, and a visual added around the asset through
- * `node.add`.
+ * through `asset.upload`, and a visual added around the asset, in the write
+ * that brings `save into` out of Trash where it is there.
  */
 const file = Effect.fn("gallery.file")(function* (data: string, ext: string, visual: Kept) {
   const uploaded = pathOf(
     yield* call({ id: "asset.upload", input: { bytes: data, encoding: "base64", ext } }),
   );
   if (uploaded === null) return yield* domainError("internal", "asset.upload answered no path");
-  const ctx = yield* KbCtx;
-  const parent =
-    visual.parent ??
-    refOf(ctx.index.getNode(extensionNodeId("gallery")), GALLERY_IDS.saveIntoField);
-  const added = idOf(
-    yield* call({
-      id: "node.add",
-      input: {
-        text: visual.text,
-        tags: [GALLERY_IDS.visualTag],
-        props: visual.props(uploaded),
-        parent,
-      },
+  const id = yield* freshId;
+  const at = yield* currentIso;
+  const add = {
+    text: visual.text,
+    tags: [GALLERY_IDS.visualTag],
+    props: [...visual.props(uploaded)],
+  };
+  const filed = yield* (yield* GraphWrites).commit(
+    Effect.fnUntraced(function* (stored) {
+      const place: Place =
+        visual.parent === undefined
+          ? yield* chosenPlace(
+              { parent: saveIntoOf(stored.get(extensionNodeId("gallery"))), upserts: [] },
+              stored,
+            )
+          : { parent: visual.parent, upserts: [], restored: [] };
+      const nodes = IndexedNodes.over(stored, place.upserts);
+      const { written } = yield* syncDomain(() =>
+        planNodeAdd(nodes, { ...add, parent: place.parent ?? undefined }, id, at),
+      );
+      const answer: Filed = { id, asset: uploaded, ...sayingRestored(place) };
+      return { upserts: nodes.upserts(written), deletes: [], answer };
     }),
   );
-  if (added === null) return yield* domainError("internal", "node.add answered no id");
-  return { id: added, asset: uploaded };
+  return present(filed, "an add always writes").answer;
 });
 
 /** A picture from the network, downloaded from a host `allowed` names, then filed. */
@@ -213,7 +237,7 @@ const keep = Effect.fn("gallery.keep")(function* (
 export function saveEffect(send: SourceFetch) {
   return Effect.fn("ext.gallery.save")(function* (
     input: z.infer<typeof gallerySaveDef.inputSchema>,
-  ): Effect.fn.Return<{ id: string; asset: string }, DomainError, KbCtx> {
+  ): Effect.fn.Return<Filed, DomainError, KbCtx | GraphWrites> {
     const { adapter } = yield* adapterOf(input.source);
     // A saved visual links its page; a caller's result is held to what a search admits.
     if (!admitted(adapter, input.result))
@@ -252,7 +276,7 @@ export function captureHosts(host: string): boolean {
 export function captureEffect(send: SourceFetch) {
   return Effect.fn("ext.gallery.capture")(function* (
     input: z.infer<typeof galleryCaptureDef.inputSchema>,
-  ): Effect.fn.Return<{ id: string; asset: string }, DomainError, KbCtx> {
+  ): Effect.fn.Return<Filed, DomainError, KbCtx | GraphWrites> {
     if (!reachable(input.url, captureHosts))
       return yield* domainError(
         "forbidden",
@@ -296,7 +320,7 @@ const loadStarter = () =>
 export const starterEffect = Effect.fn("ext.gallery.starter")(function* (): Effect.fn.Return<
   { library: string; ids: string[]; visuals: string[] },
   DomainError,
-  KbCtx
+  GraphWrites
 > {
   const [{ starterOutline }, { STARTER_VISUALS }] = yield* loadStarter();
   const outline = starterOutline();
@@ -324,7 +348,7 @@ export const starterEffect = Effect.fn("ext.gallery.starter")(function* (): Effe
           const id = line === undefined ? null : idAtLine(added, line);
           return id === null
             ? []
-            : [{ field: GALLERY_IDS.stylesField, value: { t: "ref", v: id } }];
+            : [{ field: GALLERY_IDS.stylesField, value: { t: "ref" as const, v: id } }];
         }),
       ],
       parent: library,

@@ -26,6 +26,7 @@ import {
   childProcessEnv,
   openKbScoped,
   registerOpenedRoot,
+  savedQueryNodes,
   writeErr,
 } from "@kb/runtime";
 import { makeKernel, type Kernel, type Plugin } from "@kb/plugin";
@@ -57,7 +58,7 @@ import { requestGuard, type RequestGuard } from "./guard.ts";
 import { listen, pendingRequests, requestHealth, type BindOptions } from "@kb/listener";
 import { handleHttpRequest } from "./http.ts";
 import { channelsOf, loadServerPlugins, type HostedExtensions } from "./plugins.ts";
-import { SavedQuerySet, listSavedQueriesEffect, savedQueryNodes } from "./saved-queries.ts";
+import { SavedQuerySet, listSavedQueriesEffect } from "./saved-queries.ts";
 import { serverRuntimeLayer } from "./screens.ts";
 import { ClientGone, SubscriptionHub, type ClientSend, type WsData } from "./session.ts";
 import { FtsTextCandidates } from "./text-candidates.ts";
@@ -440,8 +441,8 @@ const takeOpenedRoot = Effect.fn("kb.takeOpenedRoot")(function* (served: {
   openedBy: SurfaceWire;
 }): Effect.fn.Return<void> {
   const { ctx, layer, openedBy } = served;
-  const unlisted = yield* registerOpenedRoot(ctx, openedBy).pipe(Effect.provide(layer));
-  if (unlisted !== null) writeErr(`kb ui: this root is not among your locations: ${unlisted}`);
+  const told = yield* registerOpenedRoot(ctx, openedBy).pipe(Effect.provide(layer));
+  for (const line of told) writeErr(`kb ui: ${line}`);
 });
 
 /** A browser listener tells other processes where to find its tabs. */
@@ -618,7 +619,6 @@ const startUiIn = Effect.fn("kb.startUiIn")(function* (
   const observation = yield* observeExtensions(ctx, hosted, hub);
   yield* Scope.addFinalizer(lifetime, Effect.sync(observation.unsubscribe));
   const queries = new SavedQuerySet(ctx);
-  queries.adopt(savedQueryNodes(yield* listSavedQueriesEffect(opts.root)));
 
   const layer = serverRuntimeLayer(ctx, hub.screens, hosted);
   // The directory has to be there to be watched, and `kb ui` is the surface

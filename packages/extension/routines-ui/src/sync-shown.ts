@@ -16,6 +16,7 @@ export const SYNC_DOTS: Readonly<Record<SyncShown, string>> = {
 const NOT_SENDING: Readonly<Record<string, string>> = {
   preview: "the calendar is in preview",
   paused: "the calendar is paused",
+  "cut off": "the calendar's account is in Trash",
 };
 
 /** When the engine says it synced, as the box says a time; what is no instant stays as written. */
@@ -27,8 +28,8 @@ function syncedAt(at: string, zone: string): string {
 /**
  * What an instance's dot shows, and what it says when hovered: its status
  * while its calendar sends, and that nothing is sent while the calendar is
- * in preview or paused (whatever status the engine last wrote), or when the
- * routine is on no calendar. When it synced is said on the wall clock of
+ * in preview, paused or without its account (whatever status the engine last
+ * wrote), or when the routine is on no calendar. When it synced is said on the wall clock of
  * `zone`, as the box's other times are.
  */
 export function syncShown(

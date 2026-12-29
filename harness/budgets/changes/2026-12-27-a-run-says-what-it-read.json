@@ -1,0 +1,7 @@
+{
+  "reason": "A run of the query engine answers with what it read, and makes each of its walks along an edge once, for every step and for the read set that asks for it (`Walks`, @kb/datalog's `reach.ts`), rather than once a step and again after the run. The CLI's eager graph is 2,493,451 bytes from 2,493,311, and the page's query worker 205,754 from 205,671.",
+  "raise": {
+    "cli-closure": { "bytes": 140 },
+    "page-eager": { "worker": 83 }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "reason": "A merge of two clones knows Trash (DESIGN.md → Merge → Trash in a merge): what a node's place says of where it was, what comes back whole, what is reported and since when a root is there, and one module that finds where an id is written as plain text. The command's graph carries the merge, since the git driver is one of its commands.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 5829,
+      "modules": 1
+    }
+  }
+}

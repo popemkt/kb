@@ -12,7 +12,7 @@ import { type KbNode, SYSTEM_IDS } from "@kb/model";
 import { answerOf, GraphIndex, derivedWith } from "@kb/query";
 import { type GraphSource, useGraphReadThrough } from "./graph-read";
 import { ReplicaQueries } from "./replica-queries";
-import { schemaOf, schemaOfGraph } from "./schema";
+import { schemaOf, schemaOfGraph, trashedOf } from "./schema";
 import type { NodeMap } from "./types";
 
 const IDS = "[:find ?id :where [?n :node/id ?id]]";
@@ -26,6 +26,31 @@ function node(id: string): KbNode {
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
   };
+}
+
+/** A graph's snapshots as a source, one after another. */
+function snapshots(first: KbNode[]) {
+  const listeners = new Set<() => void>();
+  let wireNodes = first;
+  const schema = () => schemaOf({ wireNodes });
+  const source: GraphSource = {
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    nodes: schema,
+    schema,
+    queries: () => null,
+    isVirtual: () => false,
+    ownerOf: () => null,
+    referrersInto: () => new Map(),
+  };
+  const move = (next: KbNode[]) =>
+    act(() => {
+      wireNodes = next;
+      for (const listener of listeners) listener();
+    });
+  return { source, move };
 }
 
 const turns = async () => {
@@ -96,6 +121,7 @@ describe("a graph view's query reads (component)", () => {
       queries: () => queries,
       isVirtual: () => false,
       ownerOf: () => null,
+      referrersInto: () => new Map(),
     };
     function Ids() {
       const graph = useGraphReadThrough(source);
@@ -133,24 +159,7 @@ describe("a graph view's query reads (component)", () => {
       text,
       props: { [SYSTEM_IDS.typeField]: [{ t: "ref", v: "t.x" }] },
     });
-    const listeners = new Set<() => void>();
-    let wireNodes: KbNode[] = [tagged("a"), node("b")];
-    const move = (next: KbNode[]) =>
-      act(() => {
-        wireNodes = next;
-        for (const listener of listeners) listener();
-      });
-    const source: GraphSource = {
-      subscribe: (listener) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-      nodes: () => schemaOf({ wireNodes }),
-      schema: () => schemaOf({ wireNodes }),
-      queries: () => null,
-      isVirtual: () => false,
-      ownerOf: () => null,
-    };
+    const { source, move } = snapshots([tagged("a"), node("b")]);
     const rendered = vi.fn();
     function Named() {
       rendered();
@@ -173,28 +182,11 @@ describe("a graph view's query reads (component)", () => {
   });
 
   it("depends on what a row shows, and on nothing else it says", () => {
-    const listeners = new Set<() => void>();
     const showing = (target: string): KbNode => ({
       ...node("a"),
       props: { [SYSTEM_IDS.refTargetField]: [{ t: "ref", v: target }] },
     });
-    let wireNodes: KbNode[] = [node("a"), node("b"), node("c")];
-    const move = (next: KbNode[]) =>
-      act(() => {
-        wireNodes = next;
-        for (const listener of listeners) listener();
-      });
-    const source: GraphSource = {
-      subscribe: (listener) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-      nodes: () => schemaOf({ wireNodes }),
-      schema: () => schemaOf({ wireNodes }),
-      queries: () => null,
-      isVirtual: () => false,
-      ownerOf: () => null,
-    };
+    const { source, move } = snapshots([node("a"), node("b"), node("c")]);
     const rendered = vi.fn();
     function Shown() {
       rendered();
@@ -212,5 +204,69 @@ describe("a graph view's query reads (component)", () => {
     expect(container.textContent).toBe("c");
     move([node("b"), node("c")]);
     expect(container.textContent).toBe("undefined");
+  });
+
+  it("asks who refers to the nodes it read all at once, and depends on those answers", () => {
+    const { source, move } = snapshots([node("a")]);
+    let by: Record<string, string[]> = { a: ["x"], b: [] };
+    const referrersInto = vi.fn(() => new Map(Object.entries(by)));
+    const asking: GraphSource = { ...source, referrersInto };
+    const rendered = vi.fn();
+    function Referred() {
+      rendered();
+      const { referrersInto: into } = useGraphReadThrough(asking);
+      const said = ["a", "b"].map((id) => into([id]).get(id)?.join("+"));
+      return createElement("p", null, said.join(","));
+    }
+    act(() => root.render(createElement(Referred)));
+    expect(container.textContent).toBe("x,");
+    rendered.mockClear();
+    referrersInto.mockClear();
+    by = { a: ["x"], b: [], c: ["y"] };
+    move([node("a"), node("c")]);
+    expect(rendered).not.toHaveBeenCalled();
+    expect(referrersInto.mock.calls).toEqual([[["a", "b"]]]);
+    by = { a: ["x", "z"], b: [] };
+    move([node("a")]);
+    expect(container.textContent).toBe("x+z,");
+  });
+
+  it("depends on whether one row is in Trash, and on no other's", () => {
+    const [trash, a, b] = [node(SYSTEM_IDS.trash), node("a"), node("b")];
+    const { source, move } = snapshots([trash, a, b]);
+    const rendered = vi.fn();
+    function Root() {
+      rendered();
+      const { schema } = useGraphReadThrough(source);
+      return createElement("p", null, String(schema.trashRootOf("a")));
+    }
+    act(() => root.render(createElement(Root)));
+    expect(container.textContent).toBe("undefined");
+    rendered.mockClear();
+    move([{ ...trash, children: ["b"] }, a, b]);
+    expect(rendered).not.toHaveBeenCalled();
+    move([{ ...trash, children: ["b"] }, a, { ...b, children: ["a"] }]);
+    expect(container.textContent).toBe("b");
+  });
+
+  it("depends on what is in Trash, and not on what those nodes say", () => {
+    const [trash, gone] = [node(SYSTEM_IDS.trash), node("gone")];
+    const { source, move } = snapshots([{ ...trash, children: ["gone"] }, gone, node("a")]);
+    const rendered = vi.fn();
+    function Gone() {
+      rendered();
+      const { schema } = useGraphReadThrough(source);
+      return createElement("p", null, [...trashedOf(schema).keys()].join(","));
+    }
+    act(() => root.render(createElement(Gone)));
+    expect(container.textContent).toBe("gone");
+    rendered.mockClear();
+    move([{ ...trash, children: ["gone"] }, { ...gone, text: "typed" }, node("a")]);
+    move([{ ...trash, children: ["gone"] }, gone, node("a"), node("new")]);
+    expect(rendered).not.toHaveBeenCalled();
+    move([{ ...trash, children: ["gone", "a"] }, gone, node("a"), node("new")]);
+    expect(container.textContent).toBe("gone,a");
+    move([trash, gone, node("a"), node("new")]);
+    expect(container.textContent).toBe("");
   });
 });

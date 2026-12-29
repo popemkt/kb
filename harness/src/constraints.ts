@@ -447,7 +447,7 @@ export const SANCTIONED_TSCONFIG_DELTAS: Record<string, Record<string, string>> 
 export const UI_SRC = "packages/app/ui/src";
 
 /** A surface folder under `components/`: one page family and its chrome. */
-type UiSurface = "layout" | "ontology" | "palette" | "prefs" | "procedure" | "sidebar";
+type UiSurface = "layout" | "ontology" | "palette" | "prefs" | "procedure" | "sidebar" | "trash";
 
 export const UI_SURFACES: readonly UiSurface[] = [
   "layout",
@@ -456,6 +456,7 @@ export const UI_SURFACES: readonly UiSurface[] = [
   "prefs",
   "procedure",
   "sidebar",
+  "trash",
 ];
 
 /**
@@ -555,6 +556,7 @@ export const UI_ALLOWS: Record<Exclude<UiZone, UiTestZone>, readonly UiZone[]> =
     "components/prefs",
     "components/procedure",
     "components/sidebar",
+    "components/trash",
     "stores",
     "actions",
     "session",
@@ -593,6 +595,7 @@ export const UI_ALLOWS: Record<Exclude<UiZone, UiTestZone>, readonly UiZone[]> =
   "components/palette": ["components/palette", "primitives", "stores", "actions", "lib"],
   "components/prefs": ["components/prefs", "primitives", "stores", "actions", "lib"],
   "components/sidebar": ["components/sidebar", "primitives", "stores", "actions", "lib"],
+  "components/trash": ["components/trash", "primitives", "stores", "actions", "lib"],
 };
 
 /**

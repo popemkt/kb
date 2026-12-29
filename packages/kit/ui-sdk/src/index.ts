@@ -20,7 +20,6 @@ export {
   useViewToolbarChosen,
   useFollow,
   useFrameView,
-  useFrameViewNode,
   useFrameViews,
   useGeneration,
   useGraphRead,
@@ -208,7 +207,7 @@ export { ChoiceMenu, type ChoiceMenuProps } from "./components/choice-menu";
 export { PickerList } from "./components/picker-list";
 export { SearchField } from "./components/search-field";
 export { useTextTriggers } from "./components/use-text-triggers";
-export { Reveal } from "./components/reveal";
+export { Reveal, RowActions } from "./components/reveal";
 export { PrefFieldRow } from "./components/pref-field-row";
 export { SETTING_VALUE_CLASS } from "./components/setting-value";
 export { OntologyPicker } from "./components/ontology-picker";
@@ -226,6 +225,7 @@ export { ViewNotLoaded, ViewUnavailable } from "./components/view-unavailable";
 // The graph as the page holds it: nodes, values, the schema and its field
 // types, references, instances, perspectives, and the replica's one query seam.
 export {
+  rowState,
   rowText,
   rowTitle,
   rowIsDocument,
@@ -296,7 +296,7 @@ export {
   projectedRowKey,
   projectedRowOf,
 } from "./lib/instance-key";
-export { isPinned, listPinnedNavItems, pinnedRefIdsFor } from "./lib/pinned";
+export { isPinned, listPinnedNavItems } from "./lib/pinned";
 export { rowsAbout } from "./lib/selection";
 export {
   closesCycleOf,
@@ -325,15 +325,17 @@ export {
   frameConfigOf,
   frameReport,
   type FrameView,
-  frameViewLabelOf,
   frameViewOf,
   getViewConfig,
 } from "./lib/frame-view";
 export {
   applyViewFilters,
+  type FieldValuesOf,
+  fieldValuesOf,
   flattenBoardOrder,
   groupChildrenForBoard,
   groupWhere,
+  isReadOffGraph,
   resolveTableColumns,
   sortChildrenForTable,
   type GroupSteps,
@@ -424,9 +426,14 @@ export {
   fieldContextOf,
   type FieldContextSource,
   type SchemaIndex,
+  liveRows,
+  rowsOfKind,
   schemaOf,
   schemaOfGraph,
+  trashedOf,
 } from "./lib/schema";
+export { viewHostsIn } from "./lib/view-hosts";
+export { arrangesRow, mayDropUnder, outdentsRow, takesNewRows } from "./lib/takes-rows";
 export {
   DEBUG_FIELDS_STORAGE_KEY,
   EXPANDED_STORAGE_KEY,
@@ -452,6 +459,7 @@ export {
   queryFamilyViewNodes,
   queryRecords,
   type QueryRecords,
+  referrersInto,
   RemoteIndex,
   type Timers,
 } from "./query";
@@ -655,9 +663,17 @@ export {
   type Timing,
   TIMING_FALLBACK,
 } from "./lib/timing";
-export { aboutToWrite, deleteNodes } from "./lib/said-writes";
+export {
+  aboutToWrite,
+  deleteNodes,
+  deleteOf,
+  restoreNodes,
+  restoreOf,
+  wentTo,
+} from "./lib/said-writes";
 export { setToastSink, toast, type HeldText, type ToastAction, wordsOf } from "./lib/toast";
-export { toastHolding, toastRowDeleted, useHeldDraft } from "./lib/lost-text";
+export { dropPlaceAt, lightDropPlace } from "./lib/drop-place";
+export { toastHolding, toastRowTaken, useHeldDraft } from "./lib/lost-text";
 export { copyText, putFlavours, writeFlavours, type ClipboardFlavours } from "./lib/copy";
 export { useFocusReturn, usePickerKeys } from "./lib/use-picker";
 export {

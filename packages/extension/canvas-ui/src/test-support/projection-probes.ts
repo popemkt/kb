@@ -739,6 +739,7 @@ function wordsSvg(el: Element): DrawnLook["words"] {
 function parsedSvg(doc: CanvasDoc): Document {
   const svg = canvasSvg(doc, {
     nameOf: () => undefined,
+    stateOf: () => "gone",
     bound: (edge) => !edgeUnbound(edge, new Map()),
   });
   return new window.DOMParser().parseFromString(svg, "image/svg+xml");

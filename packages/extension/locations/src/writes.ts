@@ -9,10 +9,17 @@
  * Sibling ranks). Pinning is the home store's Pinned list, as for any node.
  */
 import {
+  contextualTargetOf,
+  IndexedNodes,
   nodeName,
+  pinnedRefIds,
+  pinnedRefIdsFor,
+  planRemoval,
   SYSTEM_IDS,
   seededField,
   seededTag,
+  trashedIn,
+  type Keeps,
   type KbNode,
   type PropValue,
 } from "@kb/model";
@@ -42,25 +49,23 @@ function pathsOf(node: KbNode): string[] {
   );
 }
 
-/** The targets of the home store's Pinned list, in its order. */
-function pinnedTargets(byId: ReadonlyMap<string, KbNode>): string[] {
-  return (byId.get(SYSTEM_IDS.pinnedRoot)?.children ?? []).flatMap((refId) => {
-    const target = byId.get(refId)?.props[SYSTEM_IDS.refTargetField]?.[0];
-    return target?.t === "ref" ? [target.v] : [];
-  });
-}
-
 /**
  * The home store's locations in the order a picker lists them: the pinned
  * ones first, in Pinned order, then the Locations list's order, then any
- * node tagged by hand that the list does not hold.
+ * node tagged by hand that the list does not hold. One in Trash is
+ * forgotten, by itself or with the whole list, so it is none of them.
  */
 export function locationEntries(nodes: readonly KbNode[]): LocationEntry[] {
   const byId = new Map(nodes.map((node) => [node.id, node]));
-  const listed = byId.get(LOCATION_IDS.list)?.children ?? [];
-  const tagged = nodes.filter(isLocation).map((node) => node.id);
-  const pinned = new Set(pinnedTargets(byId));
-  const order = [...new Set([...listed, ...tagged])].flatMap((id) => {
+  const trashed = trashedIn(byId);
+  const list = trashed.has(LOCATION_IDS.list) ? undefined : byId.get(LOCATION_IDS.list);
+  const tagged = nodes
+    .filter((node) => isLocation(node) && !trashed.has(node.id))
+    .map((node) => node.id);
+  const pinned = new Set(
+    pinnedRefIds(byId, trashed).map((row) => contextualTargetOf(byId.get(row))),
+  );
+  const order = [...new Set([...(list?.children ?? []), ...tagged])].flatMap((id) => {
     const node = byId.get(id);
     return node !== undefined && isLocation(node) ? [node] : [];
   });
@@ -134,7 +139,8 @@ export interface LocationWrite {
  * store without them needs, then the location, made under `id` with `label`
  * (else a default) unless a location already has that path, and the
  * location first in the list. Registering it again writes nothing; a label
- * given for a known location renames it.
+ * given for a known location renames it. `nodes` hold the Locations list
+ * outside Trash, or none: the caller brings it out, with the locations in it.
  */
 export function registerWrites(
   nodes: readonly KbNode[],
@@ -177,29 +183,29 @@ export function registerWrites(
 }
 
 /**
- * What forgetting the location `id` writes: the node deleted, with the list
- * entry and any Pinned reference to it, or null when `id` is no location.
- * The directory it names is never touched.
+ * What forgetting the location `id` writes: its removal, as a delete's
+ * (`planRemoval`), and that of each row of the Pinned list that shows it;
+ * null when `id` is no location. `referrersOf` says who refers to a node of
+ * the home store. The directory the location names is never touched.
  */
 export function forgetWrites(
   nodes: readonly KbNode[],
   id: string,
+  referrersOf: Keeps["referrersOf"],
   at: string,
 ): LocationWrite | null {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const node = byId.get(id);
   if (node === undefined || !isLocation(node)) return null;
-  const pins = (byId.get(SYSTEM_IDS.pinnedRoot)?.children ?? []).filter((refId) => {
-    const target = byId.get(refId)?.props[SYSTEM_IDS.refTargetField]?.[0];
-    return target?.t === "ref" && target.v === id;
-  });
-  const gone = new Set([id, ...pins]);
-  const upserts = [LOCATION_IDS.list, SYSTEM_IDS.pinnedRoot].flatMap((parentId) => {
-    const parent = byId.get(parentId);
-    if (parent === undefined || !parent.children.some((child) => gone.has(child))) return [];
-    return [
-      { ...parent, children: parent.children.filter((child) => !gone.has(child)), updatedAt: at },
-    ];
-  });
-  return { id, upserts, deletes: [...gone] };
+  const graph = IndexedNodes.of(nodes);
+  const rows = [id, ...pinnedRefIdsFor(byId, id)];
+  const keeps = { going: new Map(rows.map((one) => [one, undefined])), referrersOf };
+  const removals = rows.map((one) => planRemoval(graph, one, keeps, at));
+  const written = new Set(removals.flatMap((removal) => removal.written));
+  return {
+    id,
+    upserts: [...written].flatMap((one) => graph.get(one) ?? []),
+    // A pin goes with its node where that is for good, and is asked for here too.
+    deletes: [...new Set(removals.flatMap((removal) => removal.deletes))],
+  };
 }

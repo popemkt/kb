@@ -29,13 +29,16 @@ import {
   type NodeLinkGraphs,
   type NodeLinkNode,
   queryFamilyViewNodes,
+  schemaOf,
   tagColorOf,
   tagPalette,
   type TagBadge,
   type TagPalette,
+  trashedOf,
   UNTAGGED_COLOR,
 } from "@kb/ui-sdk";
 import { chipTagsOf, refName, refStateOf, SYSTEM_IDS } from "@kb/model";
+import { drawable } from "./graph-connections";
 import { pictureOf } from "./graph-picture";
 
 /** A tag a graph node wears, as its card says it. */
@@ -155,8 +158,8 @@ export function buildParentMap(
 interface LensCluster {
   key: string;
   label: string;
-  /** Of the node it is of; absent for one that is of none. */
-  state?: RefState;
+  /** The node it is of; absent for one that is of none. */
+  of?: string;
 }
 
 function resolveCluster(
@@ -167,11 +170,7 @@ function resolveCluster(
 ): LensCluster {
   const none = { key: "none", label: "All nodes" };
   const untagged = { key: "untagged", label: "Untagged" };
-  const node = (id: string): LensCluster => ({
-    key: id,
-    label: nameOf(id, byId),
-    state: refStateOf(id, (ref) => byId.get(ref)),
-  });
+  const node = (id: string): LensCluster => ({ key: id, label: nameOf(id, byId), of: id });
   const mode = (clusterBy || DEFAULT_CLUSTER_BY).trim();
   if (mode === "tag") {
     const tag = firstTagOf(wire, byId);
@@ -237,13 +236,16 @@ function resolveNodeSet(
   opts: ExtractLensOptions = {},
 ): { nodeSet: Set<string>; queryError: string | null } {
   const { includeSystemNodes: includeSystem = false, restrictTo } = opts;
-  const candidates = visibleNodes(wireNodes, { includeSystem }).filter(
-    (n) => !restrictTo || restrictTo.has(n.id),
+  const edn = perspective.query.trim();
+  // A query's rows are without what is in Trash already, unless it asks about it.
+  const candidates = edn
+    ? visibleNodes(wireNodes, { trashed: new Set(), includeSystem })
+    : drawable(wireNodes, includeSystem);
+  const all = new Set(
+    candidates.flatMap(({ id }) => (!restrictTo || restrictTo.has(id) ? [id] : [])),
   );
-  const all = new Set(candidates.map((n) => n.id));
   const drawn = (ids: Set<string>) =>
     rootedSet(wireNodes, tracedSet(wireNodes, ids, perspective), perspective);
-  const edn = perspective.query.trim();
   if (!edn) return { nodeSet: drawn(all), queryError: null };
   try {
     return { nodeSet: drawn(idsFromQueryRows(run(edn), all)), queryError: null };
@@ -381,6 +383,8 @@ export function extractLensGraph(
 
   const parentOf = buildParentMap(wireNodes, keep);
   const palette = tagPalette(wireNodes);
+  const trashed = trashedOf(schemaOf({ wireNodes }));
+  const stateOf = (id: string): RefState => refStateOf(id, (ref) => byId.get(ref), trashed);
   const nodes: LensNode[] = [];
   for (const id of keep) {
     const wire = byId.get(id);
@@ -409,7 +413,7 @@ export function extractLensGraph(
       (tag): LensTag => ({
         id: tag,
         name: nameOf(tag, byId),
-        state: refStateOf(tag, (ref) => byId.get(ref)),
+        state: stateOf(tag),
       }),
     );
     nodes.push({
@@ -420,10 +424,10 @@ export function extractLensGraph(
       weight,
       colorKey: category.key,
       colorLabel: category.label,
-      ...(category.state !== undefined && { colorState: category.state }),
+      ...(category.of !== undefined && { colorState: stateOf(category.of) }),
       clusterKey: cluster.key,
       clusterLabel: cluster.label,
-      ...(cluster.state !== undefined && { clusterState: cluster.state }),
+      ...(cluster.of !== undefined && { clusterState: stateOf(cluster.of) }),
       tags,
       degree: degrees.get(id) ?? 0,
     });

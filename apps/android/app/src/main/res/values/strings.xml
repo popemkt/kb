@@ -7,4 +7,8 @@
     <string name="tile_label">kb capture</string>
     <string name="channel_delivery">Capture delivery</string>
     <string name="channel_delivery_description">A capture the store refused, or a store that stopped accepting this phone.</string>
+    <string name="channel_updates">Updates</string>
+    <string name="channel_updates_description">A new version of kb that needs your word to install.</string>
+    <string name="update_ready">Update kb</string>
+    <string name="update_refused">kb could not be updated</string>
 </resources>

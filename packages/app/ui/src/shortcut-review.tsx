@@ -21,5 +21,13 @@ export function ShortcutReview() {
     await confirmShortcut(reviewed);
     closeShortcutReview();
   }
-  return <ActionReviewDialog invocation={invocation} answer={answer} close={closeShortcutReview} />;
+  return (
+    <ActionReviewDialog
+      title="Review & trust"
+      invocation={invocation}
+      answer={answer}
+      close={closeShortcutReview}
+      className="sm:max-w-3xl"
+    />
+  );
 }

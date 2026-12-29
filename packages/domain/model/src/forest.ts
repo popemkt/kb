@@ -5,8 +5,8 @@ import type { TxOver } from "./tx-over.ts";
 /**
  * The outline is a forest: every child exists, has one parent and is listed
  * once by it, no node is its own ancestor, and no node outlives the subtree
- * it was deleted from. {@link forestError} says whether a transaction leaves
- * one, and what is wrong when it does not.
+ * it was deleted from unless the transaction writes it. {@link forestError}
+ * says whether a transaction leaves one, and what is wrong when it does not.
  */
 
 /** What stops the state `next` reads from being a forest, naming the first thing wrong; null when it is one. */
@@ -112,4 +112,29 @@ function cycleAbove(
     for (const id of path) ends.add(id);
   }
   return undefined;
+}
+
+/**
+ * `from`, then each node above it, nearest first. A set edited by hand can
+ * hold a cycle, so the walk ends at a node it has passed.
+ */
+export function* walkUp(
+  from: NodeId | null | undefined,
+  parentOf: (id: NodeId) => NodeId | null | undefined,
+): IterableIterator<NodeId> {
+  const passed = new Set<NodeId>();
+  for (let at = from; at !== null && at !== undefined && !passed.has(at); at = parentOf(at)) {
+    passed.add(at);
+    yield at;
+  }
+}
+
+/** Whether `id` is `above`, or is under it. */
+export function isUnder(
+  nodes: { parentOf(id: NodeId): NodeId | null | undefined },
+  id: NodeId,
+  above: NodeId,
+): boolean {
+  for (const at of walkUp(id, (node) => nodes.parentOf(node))) if (at === above) return true;
+  return false;
 }

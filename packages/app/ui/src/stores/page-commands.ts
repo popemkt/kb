@@ -8,7 +8,7 @@
  * against it, so the context is built in one place (`pageCommandContext`),
  * and the node menu reads it through the page's host (`nodeCommands`).
  */
-import { findPane } from "@kb/views";
+import { layoutPanes } from "@kb/views";
 import {
   browserHost,
   currentContributions,
@@ -32,17 +32,21 @@ import { usePrefsStore } from "@/stores/prefs.store";
 import { useUiStore } from "@/stores/ui.store";
 import { currentWorkspace } from "@/stores/workspace.store";
 
-function focusedPaneSubject(zoom: string): string | null {
-  const workspace = currentWorkspace();
-  const path = findPane(workspace.layout, workspace.focused)?.path;
-  if (path === undefined) return null;
-  const subject = paneSubjectAt(currentContributions(RoutePoint), path, zoom);
-  return subject === WORKSPACE_ROOT_ID ? null : (subject ?? null);
+/** The node each pane is shown for, by the pane's id; one shown for the whole of kb has none. */
+export function paneSubjects(): ReadonlyMap<string, string> {
+  const routes = currentContributions(RoutePoint);
+  const zoom = useGraphStore.getState().rootNodeId;
+  return new Map(
+    layoutPanes(currentWorkspace().layout).flatMap(({ id, path }) => {
+      const subject = paneSubjectAt(routes, path, zoom);
+      return subject === undefined || subject === WORKSPACE_ROOT_ID ? [] : [[id, subject]];
+    }),
+  );
 }
 
 export function pageCommandApi(): OutlineCommandApi {
   const graph = useGraphStore.getState();
-  const paneSubjectId = focusedPaneSubject(graph.rootNodeId);
+  const paneSubjectId = paneSubjects().get(currentWorkspace().focused) ?? null;
   return {
     selectedNodeId: pageEditor().getState().selectedNodeId,
     paneSubjectId,

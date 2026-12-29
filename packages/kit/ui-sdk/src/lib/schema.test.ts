@@ -3,8 +3,9 @@ import type { WireNode } from "@kb/contracts";
 import { partOfGraph, wireToOutlineMap } from "./graph-projection";
 import { isRowOpen } from "./graph-view";
 import { placeOfInstance } from "./instance-key";
-import { schemaOf, schemaOfGraph } from "./schema";
-import { SYSTEM_IDS } from "@kb/model";
+import { liveRows, rowsOfKind, schemaOf, schemaOfGraph, trashedOf } from "./schema";
+import { WORKSPACE_ROOT_ID } from "./types";
+import { applyTx, type KbNode, SYSTEM_IDS } from "@kb/model";
 
 const ISO = "2026-10-16T00:00:00.000Z";
 
@@ -106,5 +107,52 @@ describe("schemaOfGraph", () => {
       schemaOf({ wireNodes }),
     );
     expect(() => schemaOfGraph(scoped)).toThrow(/scoped projection/);
+  });
+});
+
+describe("what a list the page draws leaves out", () => {
+  const tag = { [SYSTEM_IDS.typeField]: [{ t: "ref" as const, v: SYSTEM_IDS.tag }] };
+  const schema = schemaOf({
+    wireNodes: [
+      wire(SYSTEM_IDS.trash, ["t.gone", "n.gone"]),
+      wire("t.gone", [], tag),
+      wire("t.live", [], tag),
+      wire("n.gone", ["n.under"]),
+      wire("n.under"),
+      wire("n.live"),
+      wire("n.of-tag", [], { [SYSTEM_IDS.typeField]: [{ t: "ref", v: "t.gone" }] }),
+    ],
+  });
+
+  it("is what is in Trash, read once a version, and each still a row by its id", () => {
+    expect([...trashedOf(schema)]).toEqual([
+      ["t.gone", "t.gone"],
+      ["n.gone", "n.gone"],
+      ["n.under", "n.gone"],
+    ]);
+    expect(trashedOf(schema)).toBe(trashedOf(schema));
+    expect(schema.get("n.under")?.text).toBe("n.under");
+  });
+
+  it("is one reading until something can have gone in or come out", () => {
+    let wireNodes: KbNode[] = [wire(SYSTEM_IDS.trash, ["n.gone"]), wire("n.gone"), wire("n.live")];
+    /** What is in Trash after `written`. */
+    const after = (...written: WireNode[]) => {
+      wireNodes = [...applyTx(wireNodes, { upserts: written, deletes: [] }).values()];
+      return trashedOf(schemaOf({ wireNodes }));
+    };
+    const trashed = after();
+    expect(after({ ...wire("n.live"), text: "typed" })).toBe(trashed);
+    // A parent there may list a row before it is made, so a row made is read, and mostly says the same.
+    expect(after(wire("n.new"))).toBe(trashed);
+    expect(after(wire("n.gone", ["n.late"]))).toBe(trashed);
+    expect([...after(wire("n.late")).keys()]).toEqual(["n.gone", "n.late"]);
+    expect([...after(wire(SYSTEM_IDS.trash)).keys()]).toEqual([]);
+  });
+
+  it("is no row a walk lists, and no tag or field a picker offers", () => {
+    const listed = liveRows(schema).map(({ id }) => id);
+    expect(listed).toEqual([WORKSPACE_ROOT_ID, SYSTEM_IDS.trash, "t.live", "n.live", "n.of-tag"]);
+    expect(rowsOfKind(schema, SYSTEM_IDS.tag).map(({ id }) => id)).toEqual(["t.live"]);
   });
 });

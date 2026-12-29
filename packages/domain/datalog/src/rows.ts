@@ -10,7 +10,7 @@
 import { DatalogError } from "./datalog-error.ts";
 import { callForm, checkArguments } from "./call.ts";
 import { aggregateNamed, readsOrder } from "./aggregates.ts";
-import type { Facts, Relation } from "./facts.ts";
+import type { Ends, Facts, Relation } from "./facts.ts";
 import type { Scope, Step } from "./plan.ts";
 import type { FindItem, Program, ProgramClause } from "./program.ts";
 import { pullOf } from "./pull.ts";
@@ -30,10 +30,11 @@ type Kept = Value[];
 export function rowsOf(
   program: Program,
   scope: Scope,
-  facts: Facts,
+  world: { readonly facts: Facts; readonly ends: Ends },
   repeats: (wanted: ReadonlySet<number>) => boolean,
 ): Rows {
   const { frame } = scope;
+  const { facts } = world;
   const nodes = nodesIn(program.where, facts);
   const found = program.find.map((item) => {
     const name = variableOf(item);
@@ -64,7 +65,7 @@ export function rowsOf(
       ...positionsOf(totalled, false),
     ]),
   ]);
-  const rowsFrom = rowsIn(program, facts, inOrder);
+  const rowsFrom = rowsIn(program, world, inOrder);
   const bindings: Kept[] = [];
   return {
     wanted: new Set([...slots, ...listed.flatMap(({ parent, child }) => [parent, child])]),
@@ -166,12 +167,12 @@ function totalOf(item: Extract<FindItem, { kind: "aggregate" }>): {
 /** Distinct bindings as the rows they are, in order: one each, or with an aggregate one for all that agree on the rest. */
 function rowsIn(
   { find, keys, shape }: Program,
-  facts: Facts,
+  world: { readonly facts: Facts; readonly ends: Ends },
   inOrder: Order,
 ): (bindings: Kept[]) => unknown[][] {
   const cells = find.map((item, at) => ({
     at,
-    shown: item.kind === "pull" ? pullOf(item.pattern, facts) : plain,
+    shown: item.kind === "pull" ? pullOf(item.pattern, world) : plain,
   }));
   /** `kept` itself, turned into its row: an answer is most of what a run allocates, so it is made once. */
   const rowOf = (kept: Kept): unknown[] => {

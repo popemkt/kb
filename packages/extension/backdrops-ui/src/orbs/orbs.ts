@@ -2,7 +2,7 @@
 import { ORBS_GLOW_KNOB, ORBS_HUE_KNOB, ORBS_SIZE_KNOB, ORBS_MOTION } from "@kb/backdrops";
 import { knobValue, type KnobValues } from "@kb/model";
 import type { Anchor } from "../gpu/framing";
-import { damp, smoothstep, TAU } from "../scene/math";
+import { damp, lerp, smoothstep, TAU } from "../scene/math";
 import type { Reactions } from "../scene/reactions";
 import type { Variation } from "../scene/seed";
 
@@ -27,18 +27,17 @@ export function orbsLook(knobs: KnobValues) {
 
 type Look = ReturnType<typeof orbsLook>;
 
-// The anchor is the rising orb. Across a narrow head the same diagonal fits
-// higher, with enough room for both the light and the opening between them.
-export const ORB_FRAMING = {
-  panel: { x: 0.15, y: 0.73, scale: 0.54, presence: 1 },
-  wide: { x: 0.43, y: 1.075, scale: 1, presence: 1 },
-};
-
 interface Point {
   readonly x: number;
   readonly y: number;
 }
 
+export const orbOptics = {
+  far: { blur: 0.32, warmth: 0.86 },
+  foreground: { blur: 0.27, warmth: 0.69 },
+};
+
+const SIZE_INSET = 0.24;
 const LIFT_HARMONIC = 0.24;
 const MAX_DENT = 0.24;
 
@@ -62,7 +61,53 @@ export function layoutOrbs(vary: Variation) {
       offset: rng.range(0, TAU),
     };
   };
+  // Pick the diagonal and the two ends independently of the paths.
+  // The rising centre is the scene's content anchor at either width.
+  const side = -vary.sign("direction");
+  const reach = vary.range("reach", 0.15, 0.82);
+  const lift = vary.range("lift", -0.09, 0.13);
+  const span = vary.range("offset", 0.36, 1.03);
+  const upperLift = vary.range("height", -0.115, 0.055);
+  const framing = (x: number, y: number, scale: number, separation: number, rise: number) => ({
+    x: side * x,
+    y: y - lift * scale,
+    scale,
+    presence: 1,
+    separation: side * (x + separation),
+    rise: rise + (upperLift - lift) * scale,
+  });
+  // Sparse studies have open sky. In deeper ones a second wash of
+  // colour can enter from the opposite edge of the frame.
+  const [distant, close] = vary.pick("depth", [
+    [0, 0],
+    [0, 0],
+    [1, 0],
+    [1, 0],
+    [0, 1],
+    [2, 0],
+    [1, 1],
+    [1, 1],
+    [2, 1],
+    [2, 2],
+  ] as const);
+  // Fill the open diagonal first, below the departing orb and then above the rising one.
+  const lens = (name: string, count: number, low: number, high: number) =>
+    Array.from({ length: count }, (_, index) => {
+      const rng = vary.stream(name + index);
+      return {
+        side: index === 0 ? -side : side,
+        radius: rng.range(low, high),
+        shift: rng.range(-1, 1),
+        phase: rng.range(0, TAU),
+        period: rng.range(0.85, 1.17),
+      };
+    });
   return {
+    panel: framing(0.08 + reach * 0.26, 0.73, 0.54, 0.19 + span * 0.22, 0.765),
+    wide: framing(reach, 1.075, 1, span, 1.615),
+    side,
+    far: lens("far", distant, 0.17, 0.34),
+    foreground: lens("foreground", close, 0.48, 0.72),
     rising: path("rising", 0.78, 0.925),
     departing: path("departing", 0.72, -1.16),
     weather: vary.phase("weather"),
@@ -71,6 +116,7 @@ export function layoutOrbs(vary: Variation) {
 }
 
 type Pair = ReturnType<typeof layoutOrbs>;
+type Frame = Anchor & { readonly aspect: number };
 
 /** The pulse travels outward: the source answers first, then the air follows it. */
 export function orbMotion() {
@@ -109,15 +155,10 @@ function atMost(value: number, limit: number): number {
   return Math.min(value, limit) - (overlap * overlap) / (4 * width);
 }
 
-export function placeOrbs(
-  pair: Pair,
-  anchor: Anchor & { readonly aspect: number },
-  look: Look,
-  motion: Motion,
-) {
+export function placeOrbs(pair: Pair, anchor: Frame, look: Look, motion: Motion) {
   const { time: t } = motion;
   const { scale } = anchor;
-  const wide = smoothstep(ORB_FRAMING.panel.scale, ORB_FRAMING.wide.scale, scale);
+  const wide = (scale - pair.panel.scale) / (pair.wide.scale - pair.panel.scale);
   const swell = motion.warmth * look.pulse;
   const eyeX = motion.x * look.pointer;
   const eyeY = motion.y * look.pointer;
@@ -155,14 +196,17 @@ export function placeOrbs(
   const inset = 1 - look.size;
   const near = sphere(
     pair.rising,
-    { x: inset * -0.24, y: inset * 0.63 },
+    { x: -pair.side * SIZE_INSET * inset, y: inset * 0.63 },
     1,
     0.121,
     pair.rising.radius,
   );
   const rising = {
     ...near,
-    x: atMost(near.x, anchor.aspect / 2 - 0.014 - near.r * near.lightX),
+    x: atMost(
+      -atMost(-near.x, anchor.aspect / 2 - 0.085),
+      anchor.aspect / 2 - 0.014 - near.r * near.lightX,
+    ),
     y: atMost(-atMost(-near.y, near.r + 0.115), 0.405 - near.r),
   };
   // On a wide head a longer arc occasionally brings the distant
@@ -171,8 +215,10 @@ export function placeOrbs(
   const upper = sphere(
     pair.departing,
     {
-      x: -1.1 - 0.31 * wide + 0.65 * inset + 0.17 * approach,
-      y: 1.5 + 0.115 * wide - 0.75 * inset - 0.145 * approach,
+      x:
+        -lerp(pair.panel.separation, pair.wide.separation, wide) / scale +
+        pair.side * (0.65 * inset + 0.17 * approach),
+      y: lerp(pair.panel.rise, pair.wide.rise, wide) / scale - 0.75 * inset - 0.145 * approach,
     },
     0.45,
     0.055 + wide * 0.009,
@@ -180,13 +226,19 @@ export function placeOrbs(
   );
   // Their facing surfaces give a little before contact. Let the departing
   // orb yield up the diagonal so both remain round at the largest settings.
-  const distance = Math.hypot(rising.x - upper.x, rising.y - upper.y);
+  const horizontal = -atMost(-pair.side * (rising.x - upper.x), -0.16 * scale);
+  const bottom = Math.min(0.41, upper.r * 1.12);
+  const vertical = -atMost(-upper.y, bottom - upper.r - 0.5) - rising.y;
+  const distance = Math.hypot(horizontal, vertical);
   const gap = distance / (rising.r + upper.r) - 1;
-  const yieldBy = -atMost(gap - 0.045, 0) / (1 + gap);
+  // Reserve a visible arc at the top. At the limit the remaining
+  // displacement runs sideways, keeping the same separation.
+  const reach = (rising.r + upper.r) * (1 + gap - atMost(gap - 0.045, 0));
+  const y = atMost(rising.y + (vertical * reach) / distance, 0.42 + upper.r);
   const departing = {
     ...upper,
-    x: upper.x + yieldBy * (upper.x - rising.x),
-    y: upper.y + yieldBy * (upper.y - rising.y),
+    x: rising.x - pair.side * Math.sqrt(Math.max(0, reach * reach - (y - rising.y) ** 2)),
+    y,
   };
   const close = 1 - smoothstep(0.018, 0.41, gap);
   const weather = pair.weather;
@@ -200,15 +252,67 @@ export function placeOrbs(
     afterglow: motion.afterglow * look.pulse,
     echo: motion.echo * look.pulse,
     current: t * 0.018 + weather,
-    far: {
-      x:
-        anchor.x -
-        0.87 * smoothstep(3, 6, anchor.aspect) -
-        scale * (1.32 + 0.16 * look.drift * wave(t, 107, weather) + eyeX * 0.009),
-      y: 0.32 + 0.055 * look.drift * wave(t, 83, weather + 1.1),
-      presence: wide,
-    },
+    ...outOfFocus(pair, anchor, look, { time: t, x: eyeX, y: eyeY }, [rising, departing]),
   };
+}
+
+/** The far plane follows the space between the two subjects. The near
+ * plane follows the frame edge. Neither is a target for the brush. */
+function outOfFocus(
+  pair: Pair,
+  frame: Frame,
+  look: Look,
+  eye: Pick<Motion, "time" | "x" | "y">,
+  subjects: readonly (Point & { r: number })[],
+) {
+  const { time } = eye;
+  const { scale, aspect } = frame;
+  const flank = smoothstep(2.6, 7.2, aspect);
+  const wide = smoothstep(1.2, 2.9, aspect);
+  const far = pair.far.map((path, i) => {
+    const t = time / path.period;
+    const offset = i === 0 ? 0.31 + 0.22 * path.shift : 1.13 + 0.18 * path.shift;
+    return {
+      x:
+        path.side * (scale * offset + flank * (1.55 + path.shift * 0.58)) +
+        scale * (0.076 * look.drift * wave(t, 69, path.phase) - eye.x * 0.009),
+      y:
+        (i === 0 ? 0.102 : 0.32) +
+        0.085 * path.shift +
+        scale * (0.036 * look.drift * wave(t, 81, path.phase) - eye.y * 0.006),
+      r: scale * path.radius,
+      presence: (i === 0 ? 0.51 : 0.62) * (0.71 + 0.29 * wide),
+    };
+  });
+  const foreground = pair.foreground.map((path, i) => {
+    const t = time / path.period;
+    const r = path.radius * scale;
+    const slide = 0.137 * look.drift * wave(t, 17.5, path.phase) - eye.x * 0.093;
+    const lift = 0.072 * look.drift * wave(t, 19.1, path.phase + 1.6) - eye.y * 0.062;
+    const y = (i === 0 ? -0.145 : 0.48) + scale * (0.17 * path.shift + lift);
+    let outward =
+      aspect / 2 + r * (0.51 - 0.31 * wide + 0.085 * path.shift) + path.side * scale * slide;
+    const presence = (i === 0 ? 0.86 : 0.69) * (0.59 + 0.41 * wide);
+    // Allow just the fringe to cross a moving silhouette. Linearising
+    // smoothstep at its centre gives the radius at roughly 31% opacity.
+    const fringe = r * (1 + (0.5 - 0.31 / presence) * (4 / 3) * orbOptics.foreground.blur);
+    for (const subject of subjects) {
+      const reach = subject.r + fringe;
+      // Continue along the tangent near the poles to avoid a sudden
+      // sideways rush as one orb clears the other.
+      const dy = Math.abs(y - subject.y);
+      const chord = Math.min(dy, 0.8 * reach);
+      const across = Math.sqrt(reach * reach - chord * chord) - (4 / 3) * (dy - chord);
+      outward = -atMost(-outward, -path.side * subject.x - across);
+    }
+    return {
+      x: path.side * outward,
+      y,
+      r,
+      presence,
+    };
+  });
+  return { far, foreground };
 }
 
 /** One patch of compressible material per sphere. The brush sets the

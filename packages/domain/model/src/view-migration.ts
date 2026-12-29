@@ -224,7 +224,8 @@ export interface LegacyViews {
   readonly docs: readonly LegacyDocsView[];
   readonly at: string;
   readonly retirements: readonly SeedRetirement[];
-  readonly seededText: (id: NodeId) => string | undefined;
+  /** What the seed writes of a node now. */
+  readonly seeded: (id: NodeId) => KbNode | undefined;
 }
 
 /** What a migration did beyond the nodes it returns. */
@@ -336,7 +337,7 @@ export function migrateToViewNodes(nodes: KbNode[], legacy: LegacyViews): ViewMi
   if (views !== undefined && filed.length > 0)
     out[list] = { ...views, children: [...views.children, ...filed] };
   const final = new Map(out.map((node) => [node.id, node]));
-  const retirement = retireSeeded(final, rows, legacy.seededText);
+  const retirement = retireSeeded(final, rows, legacy.seeded);
   changed ||= retirement.changed;
   return { nodes: changed ? [...final.values()] : nodes, changed, imported, warnings };
 }

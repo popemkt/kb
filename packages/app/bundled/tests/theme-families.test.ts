@@ -195,7 +195,7 @@ describe("one family per whole theme", () => {
         ? { ...node, props: { [SYSTEM_IDS.backdropField]: [hollow] }, updatedAt: LATER }
         : node,
     );
-    const merged = mergeNodeSets(OLDER_STORE, ours, theirs);
+    const merged = mergeNodeSets(OLDER_STORE, ours, theirs, { year: 2026, month: 1, day: 1 });
     expect(merged.conflicts).toEqual([]);
 
     const opened = ensureSystemSeed(merged.nodes, NEWER_FOLD);

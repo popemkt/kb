@@ -147,6 +147,38 @@ describe("trackPointerOver", () => {
     }
   });
 
+  it("delivers a quick run only on a repeatable target and keeps the page's veto", async () => {
+    vi.stubGlobal("HTMLElement", dom.HTMLElement);
+    const { inner, frame } = page();
+    const heard = vi.fn();
+    const tracker = trackPointerOver(frame, heard, (at) => at.x < 60);
+    const click = (detail: number, clientX: number) => {
+      const event = new dom.MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+        detail,
+        clientX,
+        clientY: 90,
+      });
+      inner.dispatchEvent(event);
+      return event;
+    };
+    try {
+      for (const count of [1, 2, 3]) expect(click(count, 130).defaultPrevented).toBe(false);
+      click(4, 130).preventDefault();
+      click(2, 280);
+      await Promise.resolve();
+      expect(heard).toHaveBeenCalledTimes(3);
+      expect(heard).toHaveBeenCalledWith({ x: 30, y: 40 });
+      click(1, 130);
+      tracker.stop();
+      await Promise.resolve();
+      expect(heard).toHaveBeenCalledTimes(3);
+    } finally {
+      tracker.stop();
+    }
+  });
+
   it("answers now() from what it measured, reading no layout", () => {
     const { inner, frame, at, point } = page();
     const tracker = trackPointerOver(frame);

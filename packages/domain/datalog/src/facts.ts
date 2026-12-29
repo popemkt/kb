@@ -78,8 +78,11 @@ interface End {
   readonly single: boolean;
 }
 
-/** Each attribute of `facts` from the end its name says; from its other end, what an entity holds is who holds it, by id. */
-export function endsIn(facts: Facts): (attr: string) => End {
+/** Each attribute of a graph from the end its name says. */
+export type Ends = (attr: string) => End;
+
+/** The {@link Ends} of `facts`; from its other end, what an entity holds is who holds it, by id, but for those `leftOut`. */
+export function endsIn(facts: Facts, leftOut: ReadonlySet<Entity>): Ends {
   const ends = new Map<string, End>();
   return (attr) => {
     let end = ends.get(attr);
@@ -89,7 +92,13 @@ export function endsIn(facts: Facts): (attr: string) => End {
       end =
         stated === null
           ? { of: (e) => relation.of(e), single: relation.one !== null || relation.single }
-          : { of: (e) => [...relation.holding(e)].toSorted(totalOrder), single: false };
+          : {
+              of: (e) =>
+                Array.from(relation.holding(e))
+                  .filter((each) => !leftOut.has(each))
+                  .toSorted(totalOrder),
+              single: false,
+            };
       ends.set(attr, end);
     }
     return end;

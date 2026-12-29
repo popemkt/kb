@@ -10,10 +10,10 @@ import { ComposerFrameContext, type ComposerFrame } from "./frame";
 import { SceneSurface } from "./workflows/scene";
 
 const FRAME: ComposerFrame = {
+  listed: [],
   library: libraryOf([]),
   node: () => undefined,
   sources: [],
-  saveInto: null,
   model: null,
   board: null,
   open: () => {},

@@ -29,8 +29,10 @@ import {
 } from "../lib/md-edit.ts";
 import { routePointerClick, type Follow } from "../lib/follow";
 import type { OpenTrigger, TextTrigger, TriggerPick } from "../lib/text-triggers";
+import type { RefState } from "@kb/model";
 import { rowTextReadOnlyReason, shownNode, shownNodeId } from "../lib/contextual-ref";
 import { refLookOf } from "../lib/ref-look";
+import { refStateLook } from "../lib/ref-state";
 import type { SchemaIndex } from "../lib/schema";
 import type { TagOpening } from "../lib/tag-opening";
 import type { NodeMap, TagBadge } from "../lib/types";
@@ -100,6 +102,11 @@ export interface NodeTextHostProps extends NodeTextHostBinding {
    * `content`.
    */
   shown?: string | undefined;
+  /**
+   * The state of the node the text is of, where the surface shows it by a
+   * reference: while no one edits it, the text wears it (`refStateLook`).
+   */
+  state?: RefState;
   textClassName?: string;
   /** The surface's own control at the end of the first line, after the tags. */
   trailing?: ReactNode;
@@ -209,6 +216,7 @@ export function NodeTextHost({
   initialCaret,
   display,
   shown = content,
+  state: worn = "live",
   textClassName,
   trailing,
   onBlur,
@@ -575,6 +583,7 @@ export function NodeTextHost({
     [triggers, onKeyDown, textHistory],
   );
 
+  const { attrs, said } = refStateLook(worn, shown);
   const showPadlock = readOnly && !isActive;
   const textClass = cn(
     KB_TEXT_CLASS,
@@ -645,8 +654,9 @@ export function NodeTextHost({
         ) : (
           (display ?? shownAsText)(
             // The same element and tree, owned by React while nothing edits it.
-            <div ref={editorRef} key="view" className={textClass} role="presentation">
+            <div ref={editorRef} key="view" className={textClass} role="presentation" {...attrs}>
               {shown ? <InlineMarkdown text={shown} refs={refs} /> : "\u200B"}
+              {said !== "" && <span className="sr-only">{said}</span>}
             </div>,
           )
         )}

@@ -1,0 +1,4 @@
+{
+  "reason": "What a node's scripts are is one reading, which leaves out those in Trash: the host that lists them and the page that runs them ask it with who names each (scriptsNamedBy), and the name for what it answers is one more of the family's. The properties of what acts by itself (trash-acts.test.ts) switch Trash on by the call the world of the Trash contracts makes (trashSetting).",
+  "raise": { "surface": { "@kb/code": 1, "@kb/test-kit": 1 } }
+}

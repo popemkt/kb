@@ -78,16 +78,24 @@ test("is refused whole when the commit refuses any part of it", async () => {
   expect(node("sys.field")).toBeDefined();
 });
 
-test("moves a system node it holds as a placement would, keeping its rank", async () => {
-  const { call, node } = await opened();
-  // A system node under a person's node, as only its owner's force puts it:
-  // the merge moves it after the other's children, which keeps its rank.
+test("moves a system node it holds no more than a placement would", async () => {
+  const { ctx, call, node } = await opened();
+  // A system node under a person's node, as only its owner's force puts it,
+  // keeps its place there, so what holds it is not merged into another.
   await call("node.update", { id: "sys.field", parent: "n.source", force: true });
-  const rank = node("sys.field")?.order;
-  await call("node.merge", { id: "n.source", into: "n.target" });
-  expect(node("n.target")?.text).toBe("target source");
-  expect(node("n.target")?.children.at(-1)).toBe("sys.field");
-  expect(node("sys.field")?.order).toBe(rank);
+  for (const refused of [
+    { id: "node.merge", input: { id: "n.source", into: "n.target" } },
+    { id: "node.update", input: { id: "sys.field", parent: "n.target" } },
+  ])
+    expect(await invoke(ctx, refused)).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: { rule: "place", id: "sys.field" },
+    });
+  expect(node("n.source")?.children).toContain("sys.field");
+  // Taking in one it is held beside moves nothing of the owner's.
+  await call("node.merge", { id: "n.a", into: "n.source" });
+  expect(node("n.source")?.children).toContain("sys.field");
 });
 
 test("refuses a merge into the node itself or its own descendant", async () => {

@@ -1,6 +1,7 @@
 /** Apply a declared retirement table without rewriting user edits. */
 import type { KbNode, NodeId, PropValue } from "./model.ts";
 import type { SeedRetirement } from "./seed-retirement.ts";
+import { changedFields } from "./tx.ts";
 
 /** What each retired id becomes: its replacement, or null where nothing replaced it. */
 type Replacements = ReadonlyMap<NodeId, NodeId | null>;
@@ -85,6 +86,27 @@ function remapText(text: string, to: Replacements): string {
 }
 
 /**
+ * `node` with what the seed wrote on it before, and `row` retires, as it
+ * writes it `now`; the same node where the owner changed all of that.
+ */
+function renewed(
+  node: KbNode,
+  now: KbNode,
+  { text: was, values = {} }: Pick<SeedRetirement, "text" | "values">,
+): KbNode {
+  const chosen = changedFields({ props: values }, node);
+  const old = Object.keys(values).filter((field) => !chosen.includes(field));
+  if (node.text !== was && old.length === 0) return node;
+  const kept = Object.entries(node.props).filter(([field]) => !old.includes(field));
+  const written = Object.entries(now.props).filter(([field]) => old.includes(field));
+  return {
+    ...node,
+    text: node.text === was ? now.text : node.text,
+    props: Object.fromEntries([...kept, ...written]),
+  };
+}
+
+/**
  * Apply `rows` to the store's nodes, by id, in place, before the seed is
  * merged in:
  *
@@ -99,15 +121,15 @@ function remapText(text: string, to: Replacements): string {
  *   `[[ref]]` in text follows too. Where nothing replaced an id, its key,
  *   values and child entries are dropped (a mention in text is left, and
  *   shows as missing).
- * - a replacement that still reads a retired label takes the text the seed
- *   writes on it now (`seededText`).
+ * - a replacement that still reads a retired label, or holds retired values,
+ *   takes what the seed writes on it now (`seeded`).
  *
  * Returns the ids deleted and whether anything changed.
  */
 export function retireSeeded(
   byId: Map<NodeId, KbNode>,
   rows: readonly SeedRetirement[],
-  seededText: (id: NodeId) => string | undefined,
+  seeded: (id: NodeId) => KbNode | undefined,
 ): { readonly deletes: NodeId[]; readonly changed: boolean } {
   const renames = rows.filter(({ from, to }) => from !== to);
   const to: Replacements = new Map(renames.map(({ from, to: next }) => [from, next ?? null]));
@@ -139,12 +161,13 @@ export function retireSeeded(
     byId.set(id, { ...node, props, children: [...children], text });
     changed = true;
   }
-  for (const { to: next, text: was } of rows) {
-    if (next === undefined || was === undefined) continue;
-    const node = byId.get(next);
-    const now = seededText(next);
-    if (node === undefined || now === undefined || node.text !== was) continue;
-    byId.set(next, { ...node, text: now });
+  for (const row of rows) {
+    const node = row.to === undefined ? undefined : byId.get(row.to);
+    const now = node === undefined ? undefined : seeded(node.id);
+    if (node === undefined || now === undefined) continue;
+    const next = renewed(node, now, row);
+    if (next === node) continue;
+    byId.set(node.id, next);
     changed = true;
   }
   return { deletes, changed };

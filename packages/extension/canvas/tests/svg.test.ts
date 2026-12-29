@@ -37,7 +37,11 @@ const doc: CanvasDoc = {
 };
 
 /** A source for documents with no card and no edge: nothing to read. */
-const NO_SOURCE = { nameOf: () => undefined, bound: () => false };
+const NO_SOURCE: Parameters<typeof canvasSvg>[1] = {
+  nameOf: () => undefined,
+  stateOf: () => "gone",
+  bound: () => false,
+};
 
 /** A file item showing `path`. */
 const file = (id: string, path: string): CanvasNode => ({
@@ -52,7 +56,7 @@ const file = (id: string, path: string): CanvasNode => ({
 
 describe("canvasSvg", () => {
   test("defines every token it paints with in its own style", () => {
-    const svg = canvasSvg(doc, { nameOf: () => "card", bound: () => true });
+    const svg = canvasSvg(doc, { nameOf: () => "card", stateOf: () => "live", bound: () => true });
     const rule = /<style>svg \{([^}]*)\}<\/style>/.exec(svg)?.[1] ?? "";
     const defined = new Set([...rule.matchAll(/(--[\w-]+):/g)].map((m) => m[1]));
     const used = new Set([...svg.matchAll(/var\((--[\w-]+)\)/g)].map((m) => m[1]));
@@ -60,8 +64,16 @@ describe("canvasSvg", () => {
     expect([...used].filter((token) => !defined.has(token))).toEqual([]);
   });
 
+  test("a card whose node is in Trash says its name, struck through", () => {
+    const card = doc.nodes.filter(({ id }) => id === "k");
+    const drawn = (stateOf: () => "live" | "trashed") =>
+      canvasSvg({ nodes: card, edges: [] }, { nameOf: () => "Plan", stateOf, bound: () => true });
+    expect(drawn(() => "trashed")).toMatch(/line-through[^>]*><tspan[^>]*>Plan</);
+    expect(drawn(() => "live")).not.toContain("line-through");
+  });
+
   test("an empty canvas is an empty drawing with its margin", () => {
-    const svg = canvasSvg({ nodes: [], edges: [] }, { nameOf: () => undefined, bound: () => true });
+    const svg = canvasSvg({ nodes: [], edges: [] }, { ...NO_SOURCE, bound: () => true });
     expect(svg).toContain('viewBox="0 0 48 48"');
     expect(svg).not.toContain("data-card-id");
   });

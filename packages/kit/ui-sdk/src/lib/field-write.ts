@@ -9,7 +9,9 @@
  * under a note naming the family (`ManagedNote`), and a person edits them
  * after one deliberate step. That is friction, not a lock: the commit
  * admits the person's write as it would the family's, and the family's
- * constraints judge both (DESIGN.md → Data-plane freedom).
+ * constraints judge both (DESIGN.md → Data-plane freedom). Where only the
+ * values are drawn, as in a table's cell, there is no place for the note, so
+ * the field stays at rest there and its node's own page has the step.
  */
 import { useState } from "react";
 import { fieldValueLockOf, fieldWriting } from "@kb/model";
@@ -29,12 +31,17 @@ export interface ManagedWrite {
 interface FieldWrite {
   /** Whether the row draws its values without editing them. */
   readonly readOnly: boolean;
-  /** Set when a family manages the field; null for a field nobody manages. */
+  /** The step to offer: set for a field a family manages, except where only its values are drawn. */
   readonly managed: ManagedWrite | null;
 }
 
 /** How the row of `fieldId` on `nodeId` may be written; the step is the row's own. */
-export function useFieldWrite(nodeId: string, fieldId: string, schema: SchemaIndex): FieldWrite {
+export function useFieldWrite(
+  nodeId: string,
+  fieldId: string,
+  schema: SchemaIndex,
+  valueOnly = false,
+): FieldWrite {
   const [editing, setEditing] = useState(false);
   const nodeOf = (id: string) => schema.get(id);
   const node = schema.get(nodeId);
@@ -44,6 +51,7 @@ export function useFieldWrite(nodeId: string, fieldId: string, schema: SchemaInd
   }
   const writing = fieldWriting(node ?? { id: nodeId }, fieldId, schema.get(fieldId));
   if (writing.kind !== "managed") return { readOnly: writing.kind === "closed", managed: null };
+  if (valueOnly) return { readOnly: true, managed: null };
   const by = formatPropValue({ t: "ref", v: writing.family }, schema);
   return { readOnly: !editing, managed: { by, editing, setEditing } };
 }

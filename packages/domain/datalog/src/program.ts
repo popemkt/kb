@@ -71,7 +71,9 @@ export type ProgramClause =
       readonly kind: "not";
       readonly join: readonly string[];
       readonly clauses: readonly ProgramClause[];
-    };
+    }
+  /** That the program does not leave this node out ({@link LeftOut}): no query writes it, `leavingOut` does. */
+  | { readonly kind: "kept"; readonly name: string };
 
 /** A pull's items: an attribute, or `*`; `nested` says how far a reference is followed. */
 export interface PullItem {
@@ -121,6 +123,13 @@ interface Listed {
   readonly member: string;
 }
 
+/** The nodes a program leaves out: every one under the node named `top`, by the attributes its host names nodes and lists members by. */
+export interface LeftOut {
+  readonly id: string;
+  readonly member: string;
+  readonly top: string;
+}
+
 export interface Program {
   /** Rows, a column (`[?x ...]`), one row (`[?a ?b]`) or one value (`?x .`). */
   readonly shape: "rows" | "column" | "row" | "value";
@@ -135,6 +144,8 @@ export interface Program {
   readonly where: readonly ProgramClause[];
   /** The `children` clauses of `where` itself, as written: rows stand by where these children do first. */
   readonly listed: readonly Listed[];
+  /** What it leaves out (`leavingOut`); null as a query is read. */
+  readonly leftOut: LeftOut | null;
 }
 
 /** `ir`, a query of `dialect`, over the `inputs` it is asked with, one for each its `:in` names after `$`. */
@@ -152,7 +163,7 @@ function ednOf(text: string, what: string): Edn {
   return edn;
 }
 
-const variable = (name: string): Arg => ({ t: "var", name });
+export const variable = (name: string): Arg => ({ t: "var", name });
 
 type Names = ReadonlySet<string>;
 
@@ -241,6 +252,7 @@ function fromIr(ir: IrQuery, { member }: Listing, given: readonly Value[]): Prog
     listed: ir.where
       .filter((c) => c.kind === "children")
       .map(({ parent, child }) => ({ parent, child, member })),
+    leftOut: null,
   };
 }
 
@@ -432,6 +444,7 @@ function fromEdn(query: Edn, listing: Listing, values: readonly Value[]): Progra
     rules,
     where,
     listed: listedIn(where, listing),
+    leftOut: null,
   };
 }
 
@@ -500,7 +513,7 @@ function refuseRepeats(section: string, names: readonly string[]): void {
 }
 
 /** The variables a find position reads. */
-function foundBy(item: FindItem): string[] {
+export function foundBy(item: FindItem): string[] {
   if (item.kind === "aggregate") return namesOf(item.args);
   return [item.kind === "var" ? item.name : item.of];
 }
@@ -906,6 +919,7 @@ export function bindable(clause: ProgramClause, rules: Rules): readonly string[]
       return clause.join.filter((name, i) => i >= clause.needed && bound.every((b) => b.has(name)));
     }
     case "not":
+    case "kept":
       return [];
     case "pattern":
     case "reach":
@@ -954,6 +968,8 @@ function variablesOf(clause: ProgramClause): readonly string[] {
     case "or":
     case "not":
       return clause.join;
+    case "kept":
+      return [clause.name];
     default: {
       const _exhaustive: never = clause;
       return _exhaustive;
@@ -961,7 +977,7 @@ function variablesOf(clause: ProgramClause): readonly string[] {
   }
 }
 
-function namesOf(args: readonly Arg[]): string[] {
+export function namesOf(args: readonly Arg[]): string[] {
   return args.flatMap((arg) => (arg.t === "var" ? [arg.name] : []));
 }
 

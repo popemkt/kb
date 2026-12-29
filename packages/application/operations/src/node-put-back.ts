@@ -11,7 +11,9 @@ import {
   currentIso,
   type DomainError,
   IndexedNodes,
+  type NodeId,
   planNodePutBack,
+  present,
   type StoredGraph,
   syncDomain,
 } from "@kb/model";
@@ -22,10 +24,12 @@ export const nodePutBackDef = {
   id: "node.putBack",
   title: "Put a node back",
   description:
-    "Put a deleted node back as the store held it, with what was under it, to take a delete " +
-    "back: nodes is the node, then every node that was under it, each whole (its text, props, " +
-    "children and dates as they were). Its values are kept as they are, even one whose node or " +
-    "field is gone; a child not among nodes is left out. To make a new node, use node.add.",
+    "Put a node that was deleted for good back as the store held it, with what was under it, to " +
+    "take that delete back; one that went to Trash comes back with node.restore. nodes is the " +
+    "node, then every node that was under it, each whole (its text, props, children and dates as " +
+    "they were). Its values are kept as they are, even one whose node or field is gone; a child " +
+    "not among nodes is left out. One of them that is in Trash comes out to its place as it is " +
+    "now. To make a new node, use node.add.",
   mode: { kind: "write" } as const,
   inputSchema: z.object({
     nodes: z.array(WireNodeSchema).min(1),
@@ -36,7 +40,7 @@ export const nodePutBackDef = {
     force: z.boolean().optional(),
   }),
   outputSchema: z.object({
-    /** The nodes put back: the node, then those under it. */
+    /** The nodes that are back: the node, then those under it. */
     ids: z.array(z.string()),
   }),
 } satisfies ActionDefinition;
@@ -48,12 +52,12 @@ export const planPutBack = Effect.fn("node.putBack.plan")(function* (
   stored: StoredGraph,
   input: Omit<NodePutBackInput, "force">,
   at: string,
-): Effect.fn.Return<PlannedWrite, DomainError> {
+): Effect.fn.Return<PlannedWrite & { readonly back: readonly NodeId[] }, DomainError> {
   const graph = IndexedNodes.over(stored);
-  const { putBack, written } = yield* syncDomain(() =>
+  const { back, putBack, written } = yield* syncDomain(() =>
     planNodePutBack(graph, { ...input, parent: input.parent ?? undefined }, at),
   );
-  return { upserts: written.flatMap((id) => graph.get(id) ?? []), deletes: [], putBack };
+  return { back, upserts: graph.upserts(written), deletes: [], putBack };
 });
 
 export const nodePutBackEffect = Effect.fn("node.putBack")(function* (
@@ -66,5 +70,5 @@ export const nodePutBackEffect = Effect.fn("node.putBack")(function* (
     (stored) => planPutBack(stored, input, at),
     forcedBy(input),
   );
-  return { ids: (planned?.putBack ?? []).map((node) => node.id) };
+  return { ids: [...present(planned, "putting back always writes").back] };
 });
