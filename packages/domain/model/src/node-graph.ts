@@ -19,8 +19,9 @@ import { StoreState, type StoredGraph } from "./store-state.ts";
  * before the new one (child added), as `planNodeMove` does; `insertChild`
  * files only a node that has no parent yet. A child id may name no node (a dangling child): it is never a group member.
  *
- * There is no `delete`: a plan only adds nodes or moves them, and
- * `node.delete` plans nothing over a graph — it hands its ids to the commit.
+ * There is no `delete`: a plan only adds nodes or moves them. A removal takes
+ * the node out of the lists that name it and answers the ids that go
+ * (`planRemoval`), which are the commit's to delete: the graph still holds them.
  *
  * Nothing a reader is handed can change the graph: a node is a value nobody
  * writes into, and a group is a read-only view. **A view is valid until the next

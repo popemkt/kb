@@ -405,7 +405,7 @@ describe("node command palette", () => {
     // The definition and the tagging are one write, and one undo step.
     const { undoStack } = useGraphStore.getState();
     expect(undoStack).toHaveLength(1);
-    expect(undoStack.at(-1)?.inverse.map((a) => a.id)).toEqual(["node.delete", "node.update"]);
+    expect(undoStack.at(-1)?.inverse.map((a) => a.id)).toEqual(["node.update", "node.delete"]);
   });
 
   it("removes a tag from the rows of a range that carry it", async () => {

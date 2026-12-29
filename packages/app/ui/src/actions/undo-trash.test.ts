@@ -3,21 +3,28 @@
  * action-level): the row is back in its place and holds what it held, and a
  * redo puts it there again. Where a row was is the commit's to say, in the
  * page's own copy as in a store, so a step of the history never writes it.
+ * What the page made and takes back is not kept there (DESIGN.md → Removal).
  */
 import fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
-import { bundledSeed } from "@kb/bundled";
-import { SYSTEM_IDS, TRASH_FIELDS, trashProvenanceOf, trashRootOf, type KbNode } from "@kb/model";
+import {
+  extensionNodeId,
+  present,
+  SYSTEM_IDS,
+  TRASH_FIELDS,
+  trashProvenanceOf,
+  trashRootOf,
+  type KbNode,
+} from "@kb/model";
 import { setToastSink } from "@kb/ui-sdk";
-import { mutations } from "@/actions/mutations";
+import { dropEmptyRow, mutations } from "@/actions/mutations";
+import { invokeLocal } from "@/session/runtime";
 import { useGraphStore } from "@/stores/graph.store";
 import { resetOutlineStore } from "@/test-support/outline-store";
+import { trashNodes } from "@/test-support/trash-nodes";
 
 const AT = "2026-01-01T00:00:00.000Z";
 const { trash, trashFromField } = SYSTEM_IDS;
-/** Trash and the fields a row there is written with, as kb ships them. */
-const seed = bundledSeed(AT).filter(({ id }) => id === trash || TRASH_FIELDS.includes(id));
-
 const row = (id: string, order: string, ...children: string[]): KbNode => ({
   id,
   text: id,
@@ -27,6 +34,8 @@ const row = (id: string, order: string, ...children: string[]): KbNode => ({
   createdAt: AT,
   updatedAt: AT,
 });
+/** A field of the person's own. */
+const NOTE = "f.note";
 const ROWS = ["n.a", "n.b", "n.c", "n.c1", "n.c2", "n.d"] as const;
 const rows = (): KbNode[] => [
   row("n.a", "x1"),
@@ -70,15 +79,21 @@ beforeEach(() => {
   told.length = 0;
   setToastSink((message) => told.push(message));
 });
-function open() {
+/** Start again over the rows, in a store whose deletes go to Trash or are final. */
+function open(trashOn: boolean) {
   resetOutlineStore();
-  useGraphStore.getState().hydrateFromWire([...structuredClone(seed), ...rows()], 1, "fixtures");
+  const note = {
+    ...row(NOTE, "y2"),
+    props: { [SYSTEM_IDS.typeField]: [{ t: "ref" as const, v: SYSTEM_IDS.field }] },
+  };
+  const nodes = [...trashNodes(trashOn), note, ...rows()];
+  useGraphStore.getState().hydrateFromWire(nodes, 1, "fixtures");
 }
 
 const toTrash = (...ids: string[]) => mutations.moveNodes(ids, { parent: trash });
 
 describe("undoing a move into Trash", () => {
-  beforeEach(open);
+  beforeEach(() => open(false));
 
   it("gives the row back its place, and a redo puts it in Trash with where it was", async () => {
     const before = graph();
@@ -116,6 +131,86 @@ describe("undoing a move into Trash", () => {
   });
 });
 
+describe("what the page made, where deletes go to Trash", () => {
+  beforeEach(() => open(true));
+  const inTrash = () => present(nodeOf(trash), "Trash").children;
+  /** Twenty rows, each under the one before it or beside it. */
+  const LINES = Array.from({ length: 20 }, (_, i) => `${i % 3 === 0 ? "" : "  "}- line ${i}`);
+  const paste = async () => {
+    const place = { parent: "n.a", position: 0 };
+    return present(await mutations.addTree(LINES.join("\n"), "md", place), "a paste").ids;
+  };
+
+  it("goes for good when it is taken back", async () => {
+    const before = graph();
+    const ids = await paste();
+    expect(ids).toHaveLength(LINES.length);
+    expect(await mutations.undo()).toBe(true);
+    expect(graph()).toEqual(before);
+    expect(await mutations.redo()).toBe(true);
+    expect(ids.every((id) => nodeOf(id) !== undefined)).toBe(true);
+    expect(await mutations.undo()).toBe(true);
+    expect(graph()).toEqual(before);
+    expect(told).toEqual([]);
+  });
+
+  it("goes for good when its rows name each other, and stays when someone names one", async () => {
+    const before = graph();
+    const place = { parent: "n.a", position: 0 };
+    const text = `- one\n  - ${NOTE}:: see [[two]]\n- two\n  - ${NOTE}:: [[one]], [[three]]\n  - three`;
+    const [one, two, three] = present(await mutations.addTree(text, "tana", place), "a paste").ids;
+    expect([one, two].map((id) => nodeOf(id ?? "")?.props[NOTE])).toEqual([
+      [{ t: "str", v: `see [[${two}|two]]` }],
+      [{ t: "str", v: `[[${one}|one]], [[${three}|three]]` }],
+    ]);
+    expect(await mutations.undo()).toBe(true);
+    expect(graph()).toEqual(before);
+    expect(await mutations.redo()).toBe(true);
+    await invokeLocal({ id: "node.update", input: { id: "n.b", text: `see [[${one}]]` } });
+    expect(await mutations.undo()).toBe(true);
+    // What stays names the others, so they stay too.
+    expect(new Set(inTrash())).toEqual(new Set([one, two, three]));
+    expect(told).toEqual([]);
+  });
+
+  it("is kept whole where someone has written in it since", async () => {
+    const [first = "", second = "", third = ""] = await paste();
+    await invokeLocal({ id: "node.update", input: { id: second, text: "their words" } });
+    await invokeLocal({ id: "node.add", input: { id: "n.theirs", text: "", parent: third } });
+    expect(await mutations.undo()).toBe(true);
+    // Each is judged alone, those under a row before it.
+    expect(new Set(inTrash())).toEqual(new Set([second, third]));
+    expect(nodeOf(second)?.text).toBe("their words");
+    expect(nodeOf(third)?.children).toEqual(["n.theirs"]);
+    expect(nodeOf(first)).toBeUndefined();
+    expect(await mutations.redo()).toBe(true);
+    expect(nodeOf(first)?.children.slice(0, 2)).toEqual([second, third]);
+    expect(inTrash()).toEqual([]);
+  });
+
+  it("goes for good as an empty row, with the value it was made with, and else is kept", async () => {
+    const madeWith = [{ field: NOTE, value: { t: "str" as const, v: "a value" } }];
+    const make = async () =>
+      present(await mutations.createEmptyNode("n.a", null, { tags: [], props: madeWith }), "a row");
+    const [dropped, deleted, kept] = [await make(), await make(), await make()];
+    await dropEmptyRow(dropped, madeWith);
+    expect(await mutations.deleteNode(deleted, undefined, madeWith)).toBe(true);
+    expect([nodeOf(dropped), nodeOf(deleted), inTrash()]).toEqual([undefined, undefined, []]);
+    // Nobody says what this one was made with.
+    expect(await mutations.deleteNode(kept)).toBe(true);
+    expect(inTrash()).toEqual([kept]);
+  });
+
+  it("goes for good as a draft that was made into something, and comes back empty", async () => {
+    const draft = present(await mutations.createEmptyNode("n.a", null), "a row");
+    await mutations.updateNodeContent(draft, "> status");
+    expect(await mutations.consumeDraft(draft)).toBe(true);
+    expect([nodeOf(draft), inTrash()]).toEqual([undefined, []]);
+    expect(await mutations.undo()).toBe(true);
+    expect(nodeOf(draft)?.text).toBe("");
+  });
+});
+
 /** Each gesture on a row, `to` naming another. */
 const GESTURES = {
   trash: (id: string) => toTrash(id),
@@ -123,6 +218,7 @@ const GESTURES = {
   top: (id: string) => mutations.moveNodes([id], { parent: null }),
   text: (id: string, to: string) => mutations.updateNodeContent(id, `${id} ${to}`),
   delete: (id: string) => mutations.deleteNode(id),
+  paste: (id: string) => mutations.addTree("- one\n  - two", "md", { parent: id, position: 0 }),
 } as const;
 const gesture = fc.record({
   kind: fc.constantFrom<(keyof typeof GESTURES)[]>(
@@ -132,16 +228,54 @@ const gesture = fc.record({
     "top",
     "text",
     "delete",
+    "paste",
   ),
   id: fc.constantFrom(...ROWS),
   to: fc.constantFrom(...ROWS),
 });
 
+const runs = fc.array(gesture, { minLength: 1, maxLength: 8 });
+
+/** Switch Trash on or off, as the person does in Settings. */
+const switchTrash = (on: boolean) =>
+  invokeLocal({
+    id: "node.update",
+    input: {
+      id: extensionNodeId("core"),
+      force: true,
+      setProps: [{ field: SYSTEM_IDS.trashEnabledField, value: { t: "bool", v: on } }],
+    },
+  });
+
+it("makes no delete again for good that was made before Trash was on", async () => {
+  let kept = 0;
+  await fc.assert(
+    fc.asyncProperty(runs, async (run) => {
+      open(false);
+      for (const { kind, id, to } of run)
+        if (nodeOf(id) !== undefined) await GESTURES[kind](id, to);
+      const gone = ROWS.filter((id) => nodeOf(id) === undefined);
+      told.length = 0;
+      while (await mutations.undo());
+      expect(await switchTrash(true)).toMatchObject({ status: "succeeded" });
+      while (await mutations.redo());
+      expect(told).toEqual([]);
+      // What went for good then is in Trash now, by itself or under what it went with.
+      expect(gone.map((id) => [id, rootOf(id) !== undefined])).toEqual(
+        gone.map((id) => [id, true]),
+      );
+      kept += gone.length;
+    }),
+    { numRuns: 60 },
+  );
+  expect(kept).toBeGreaterThan(10);
+}, 60_000);
+
 it("takes back and makes again any run of gestures over Trash", async () => {
   let trashed = 0;
   await fc.assert(
-    fc.asyncProperty(fc.array(gesture, { minLength: 1, maxLength: 8 }), async (run) => {
-      open();
+    fc.asyncProperty(runs, fc.boolean(), async (run, trashOn) => {
+      open(trashOn);
       const began = graph();
       for (const { kind, id, to } of run)
         if (nodeOf(id) !== undefined) await GESTURES[kind](id, to);

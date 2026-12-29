@@ -35,6 +35,7 @@ import { usePrefsStore } from "@/stores/prefs.store";
 import { useUiStore } from "@/stores/ui.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { resetOutlineStore } from "@/test-support/outline-store";
+import { trashNodes } from "@/test-support/trash-nodes";
 
 const AT = "2026-12-15T00:00:00.000Z";
 const KITTY = extensionNodeId("kitty");
@@ -192,6 +193,79 @@ describe("locks on the browser page", () => {
     await mutations.deleteNode("n.exp-child");
     expect(outlineNodes().has("n.exp-child")).toBe(false);
     expect(toasts()).toEqual([]);
+  });
+
+  it("refuses a protected removal through delete, batch and merge with Trash on", async () => {
+    hydrateLocks([
+      ...trashNodes(true),
+      wire("n.parent", "Parent", {}, ["n.exp"]),
+      wire("n.other", "Other"),
+    ]);
+    const before = useGraphStore.getState().wireNodes;
+    for (const request of [
+      { id: "node.delete", input: { id: "n.exp" } },
+      { id: "node.delete", input: { id: "n.parent" } },
+      {
+        id: "node.batch",
+        input: {
+          calls: ["n.other", "n.parent"].map((id) => ({ action: "node.delete", input: { id } })),
+        },
+      },
+      { id: "node.merge", input: { id: "n.exp", into: "n.other" } },
+    ]) {
+      expect(await invokeLocal(request)).toMatchObject({
+        status: "failed",
+        code: "forbidden",
+        details: { rule: "kept", id: "n.exp", part: "delete" },
+      });
+      expect(useGraphStore.getState().wireNodes).toEqual(before);
+    }
+  });
+
+  it("leaves the purge preview and the purge to the server even with a local copy of Trash", async () => {
+    hydrateLocks([...trashNodes(true), wire(SYSTEM_IDS.trash, "Trash", {}, ["n.exp"])]);
+    for (const id of ["trash.list", "node.purge"]) {
+      expect(await invokeLocal({ id, input: { ids: ["n.exp"] } })).toMatchObject({
+        status: "failed",
+        code: "unknown_action",
+      });
+    }
+    expect(outlineNodes().get(SYSTEM_IDS.trash)?.children).toEqual(["n.exp"]);
+  });
+
+  it("undo brings a child back under a protected note with the words written since", async () => {
+    hydrateLocks(trashNodes(true));
+    expect(await mutations.deleteNode("n.exp-child")).toBe(true);
+    expect(outlineNodes().get(SYSTEM_IDS.trash)?.children).toEqual(["n.exp-child"]);
+    expect(
+      await invokeLocal({ id: "node.update", input: { id: "n.exp-child", text: "Their note" } }),
+    ).toMatchObject({ status: "succeeded" });
+    expect(await mutations.undo()).toBe(true);
+    expect(outlineNodes().get("n.exp")?.children).toEqual(["n.exp-child"]);
+    expect(outlineNodes().get("n.exp-child")?.text).toBe("Their note");
+    expect(outlineNodes().get(SYSTEM_IDS.trash)?.children).toEqual([]);
+  });
+
+  it("undo cannot take a root out once its holder has protected it in Trash", async () => {
+    hydrateLocks(trashNodes(true));
+    expect(await mutations.deleteNode("n.exp-child")).toBe(true);
+    const { wireNodes, refreshFromWire } = useGraphStore.getState();
+    refreshFromWire(
+      wireNodes.map((node) =>
+        node.id === "n.exp-child"
+          ? {
+              ...node,
+              text: "Their note",
+              props: { ...node.props, [SYSTEM_IDS.locksField]: [{ t: "ref", v: LOCK_EXPENSE }] },
+            }
+          : node,
+      ),
+      99,
+    );
+    expect(await mutations.undo()).toBe(false);
+    expect(outlineNodes().get(SYSTEM_IDS.trash)?.children).toEqual(["n.exp-child"]);
+    expect(outlineNodes().get("n.exp-child")?.text).toBe("Their note");
+    expect(toasts()).toContainEqual(expect.stringMatching(/Kitty/));
   });
 
   it("enforces locks on Trash moves and restores through the browser store, without blocking neighbours", async () => {

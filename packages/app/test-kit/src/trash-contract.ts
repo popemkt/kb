@@ -6,15 +6,9 @@
  * that no place kb chooses is in Trash, is each asked of the actions.
  */
 import { describe, expect, test } from "bun:test";
-import { Clock, Effect, Predicate, type Scope } from "effect";
+import { Effect, Predicate } from "effect";
 import fc from "fast-check";
-import {
-  CurrentCall,
-  onWire,
-  type ActionInvocation,
-  type ActionReceipt,
-  type RunningCall,
-} from "@kb/contracts";
+import type { RunningCall } from "@kb/contracts";
 import {
   LOCK_KEEPS_OPTION_IDS,
   SYSTEM_IDS,
@@ -27,188 +21,34 @@ import {
   type DomainError,
   type KbNode,
   type NodeId,
-  type PropValue,
   type StoreTx,
 } from "@kb/model";
-import {
-  nodeRestoreDef,
-  persistEffect,
-  reloadEffect,
-  storeBackupDef,
-  trashListDef,
-} from "@kb/operations";
-import { IN_PROCESS_WIRE, invokeReceiptEffect, kbRuntimeLayer } from "@kb/runtime";
+import { nodeRestoreDef, storeBackupDef, trashListDef } from "@kb/operations";
 import { isSeedChoiceId } from "@kb/seed";
+import { plainNode, type StoreFactory } from "./store-session.ts";
+import { DELETE_PROPERTIES } from "./trash-delete-contract.ts";
+import { PURGE_PROPERTIES } from "./trash-purge-contract.ts";
 import {
-  CONTRACT_AT as AT,
-  backendRoot,
-  openSession,
-  plainNode,
-  type StoreFactory,
-} from "./store-session.ts";
+  LONG_AGO,
+  NAMES,
+  NOTHING,
+  TODAY,
+  compared,
+  holding,
+  outline,
+  planted,
+  ref,
+  restored,
+  saidOf,
+  saying,
+  succeeded,
+  type Opened,
+  type Property,
+  type Said,
+  type World,
+} from "./trash-world.ts";
 
-const { trash, trashAtField, trashFromField, trashRankField } = SYSTEM_IDS;
-
-/** The day every commit here is made on, by a clock that stands still, and one long before it. */
-const [TODAY, LONG_AGO] = ["2026-03-04", "2001-02-03"];
-const NOON = Date.parse(`${TODAY}T12:00:00.000Z`);
-const stillClock: Clock.Clock = {
-  currentTimeMillisUnsafe: () => NOON,
-  currentTimeMillis: Effect.succeed(NOON),
-  currentTimeNanosUnsafe: () => BigInt(NOON) * 1_000_000n,
-  currentTimeNanos: Effect.succeed(BigInt(NOON) * 1_000_000n),
-  monotonicTimeNanosUnsafe: () => BigInt(NOON) * 1_000_000n,
-  monotonicTimeNanos: Effect.succeed(BigInt(NOON) * 1_000_000n),
-  sleep: () => Effect.void,
-};
-
-type PersistOptions = NonNullable<Parameters<typeof persistEffect>[2]>;
-
-const str = (v: string): PropValue => ({ t: "str", v });
-const ref = (v: NodeId): PropValue => ({ t: "ref", v });
-
-/** What a node says of where it was: the day, the parent and the rank, each null where it says none. */
-type Said = readonly [at: string | null, from: NodeId | null, rank: string | null];
-const NOTHING: Said = [null, null, null];
-const saidOf = (node: Pick<KbNode, "props"> | undefined): Said => {
-  const [at, from, rank] = TRASH_FIELDS.map((field) => {
-    const [value] = node?.props[field] ?? [];
-    return value?.t === "str" || value?.t === "ref" ? value.v : null;
-  });
-  return [at ?? null, from ?? null, rank ?? null];
-};
-/** The values that say it. */
-const saying = ([at, from, rank]: Said): KbNode["props"] => ({
-  ...(at === null ? {} : { [trashAtField]: [str(at)] }),
-  ...(from === null ? {} : { [trashFromField]: [ref(from)] }),
-  ...(rank === null ? {} : { [trashRankField]: [str(rank)] }),
-});
-
-/** A session over a fresh store of the backend, and what the properties ask of it. */
-const openedTrash = Effect.fn("trashContract.opened")(function* (makeStore: StoreFactory) {
-  const root = yield* backendRoot(makeStore);
-  const ctx = yield* Effect.acquireRelease(
-    openSession(root),
-    (session) => session.store.closeEffect,
-  );
-  const nodeOf = (id: NodeId) => ctx.index.stored.get(id);
-  const parentOf = (id: NodeId): NodeId | null => ctx.index.stored.parentOf(id) ?? null;
-  /** The nodes as another process reads them from the store. */
-  const stored = Effect.gen(function* () {
-    const nodes = yield* makeStore(root).loadEffect;
-    return new Map(nodes.map((node) => [node.id, node]));
-  });
-  const call = (invocation: Pick<ActionInvocation, "id" | "input"> & Partial<ActionInvocation>) =>
-    invokeReceiptEffect(ctx, onWire(IN_PROCESS_WIRE, invocation)).pipe(
-      Effect.provide(kbRuntimeLayer(ctx)),
-    );
-  /** Commit `tx` as a caller of the commit does, inside `running` where one is given. */
-  const write = (tx: StoreTx, options: PersistOptions = {}, running: RunningCall | null = null) =>
-    persistEffect(ctx, tx, options).pipe(
-      Effect.provideService(CurrentCall, running),
-      Effect.provide(kbRuntimeLayer(ctx)),
-    );
-  /** Put nodes in the store as a hand edit or an older kb leaves them: no step of a commit runs. */
-  const plant = Effect.fn("trashContract.plant")(function* (tx: StoreTx) {
-    yield* ctx.store.commitEffect(tx, { at: AT });
-    yield* reloadEffect(ctx).pipe(Effect.provide(kbRuntimeLayer(ctx)));
-  });
-  /**
-   * `id` under `to`, or at the top level for null: the lists it leaves and
-   * joins, and the node only where it is written `own` values with the move.
-   */
-  const movedTx = (id: NodeId, to: NodeId | null, own: KbNode["props"] = {}): StoreTx => {
-    const node = present(nodeOf(id), id);
-    const from = parentOf(id);
-    const upserts = new Map<NodeId, KbNode>();
-    if (Object.keys(own).length > 0) upserts.set(id, { ...node, props: { ...node.props, ...own } });
-    if (from !== null) {
-      const list = present(nodeOf(from), from);
-      upserts.set(from, { ...list, children: list.children.filter((child) => child !== id) });
-    }
-    if (to !== null) {
-      const list = upserts.get(to) ?? present(nodeOf(to), to);
-      upserts.set(to, { ...list, children: [...list.children, id] });
-    }
-    return { upserts: [...upserts.values()], deletes: [] };
-  };
-  return { ctx, nodeOf, parentOf, stored, call, write, plant, movedTx };
-});
-type World = Effect.Success<ReturnType<typeof openedTrash>>;
-
-/** What a property asks of a world, and of `another` over the same backend where it compares two. */
-type Property = (
-  world: World,
-  another: ReturnType<typeof openedTrash>,
-) => Effect.Effect<void, DomainError, Scope.Scope>;
-
-const holding = (makeStore: StoreFactory, property: Property): Promise<void> => {
-  const opened = openedTrash(makeStore);
-  return Effect.runPromise(
-    Effect.scoped(Effect.flatMap(opened, (world) => property(world, opened))).pipe(
-      Effect.provideService(Clock.Clock, stillClock),
-    ),
-  );
-};
-
-function succeeded(receipt: ActionReceipt): unknown {
-  if (receipt.status !== "succeeded") throw new Error(JSON.stringify(receipt));
-  return receipt.output;
-}
-
-/**
- * What the rows below start from, each named by `run`: a list at the top level
- * with a tree under it, a row beside it, and two trees in Trash, one of them
- * holding a row that was a root itself before it went under it.
- */
-function outline(run: string) {
-  const id = (name: string): NodeId => `n-${name}-${run}`;
-  const said = {
-    old: [LONG_AGO, id("list"), "old"],
-    nested: [LONG_AGO, id("row"), "nested"],
-    other: [LONG_AGO, null, null],
-  } satisfies Record<string, Said>;
-  const node = (name: string, children: string[] = [], props: KbNode["props"] = {}): KbNode => ({
-    ...plainNode(id(name), name),
-    children: children.map(id),
-    props,
-  });
-  return {
-    id,
-    said,
-    roots: ["old", "other"].map(id),
-    nodes: [
-      node("list", ["first", "row", "last"]),
-      node("first"),
-      node("row", ["under"]),
-      node("under", ["leaf"]),
-      node("leaf"),
-      node("last"),
-      node("top", ["held"]),
-      node("held"),
-      node("old", ["nested", "plain"], saying(said.old)),
-      node("nested", ["deep"], saying(said.nested)),
-      node("deep"),
-      node("plain"),
-      node("other", [], saying(said.other)),
-    ],
-  };
-}
-const NAMES = outline("").nodes.map(({ text }) => text);
-
-/** Plant the outline of `run`, its roots in Trash after those there. */
-const planted = Effect.fn("trashContract.planted")(function* (world: World, run: string) {
-  const start = outline(run);
-  const place = present(world.nodeOf(trash), "a store holds Trash");
-  const list = { ...place, children: [...place.children, ...start.roots] };
-  yield* world.plant({ upserts: [...start.nodes, list], deletes: [] });
-  // Every group has its ranks, as a store that was written to has.
-  yield* world.write({
-    upserts: start.nodes.map((n) => present(world.nodeOf(n.id), n.id)),
-    deletes: [],
-  });
-  return start;
-});
+const { trash } = SYSTEM_IDS;
 
 /** A row of the table in DESIGN.md → Removal: what moves where, and what each node it changes then says. */
 interface Move {
@@ -659,9 +499,11 @@ const aMoveIntoTrashIsARemoval = Effect.fn("trashContract.removal")(function* (w
   const refusals: Readonly<Record<string, unknown>> = {
     system: { code: "forbidden", rule: "delete" },
     lock: { code: "forbidden", rule: "kept", part: "delete" },
+    script: { code: "forbidden", outside: expect.any(Array) },
     control: { code: "forbidden" },
   };
   const person = null;
+  const script = running({ subject: id("subject") });
   const rival = running({ family: "rival" });
   // A holder's own action is covered by the lock write-path harness
   // (`trash-holder-allowed`); a public CurrentCall carries no lock authority.
@@ -676,6 +518,8 @@ const aMoveIntoTrashIsARemoval = Effect.fn("trashContract.removal")(function* (w
     { takes: id("locked"), by: person, refused: "lock", forced: "lock" },
     { takes: id("over-locked"), by: person, refused: "lock", forced: "lock" },
     { takes: id("lock"), by: rival, refused: "control", forced: "control" },
+    { takes: id("outside"), by: script, refused: "script", forced: "script" },
+    { takes: id("inside"), by: script },
     { takes: id("outside"), by: person },
   ];
   for (const { takes, by, refused, forced } of cases) {
@@ -702,14 +546,16 @@ const aMoveIntoTrashIsARemoval = Effect.fn("trashContract.removal")(function* (w
       else expect([takes, trashed]).toMatchObject([takes, refusals[reason]]);
     }
   }
-  // A script deletes what its subject holds, and names no place outside it, which Trash is.
-  const script = running({ subject: id("subject") });
-  const inTrash = world.movedTx(id("inside"), trash);
-  expect(yield* verdictOf(world.write(inTrash, {}, script))).toMatchObject({
-    code: "forbidden",
-    outside: [trash],
-  });
-  expect(yield* verdictOf(world.write(deletedTx(id("inside")), {}, script))).toBe("lands");
+  // Trash takes in what a script removes, and a script writes nothing else of it.
+  const into = world.movedTx(id("inside"), trash);
+  for (const more of [{ text: "theirs" }, { props: saying([LONG_AGO, null, null]) }]) {
+    const upserts = into.upserts.map((node) => (node.id === trash ? { ...node, ...more } : node));
+    const tx = { ...into, upserts };
+    expect(yield* verdictOf(world.write(tx, { systemWrites: "forced" }, script))).toMatchObject({
+      code: "forbidden",
+      outside: [trash],
+    });
+  }
   // An action and a batch are judged the same way.
   const move = { id: `sys.${run}.one`, parent: trash };
   for (const invocation of [
@@ -762,18 +608,6 @@ const trashIsNeverRemoved = Effect.fn("trashContract.itself")(function* (world: 
     });
   }
   expect((yield* world.stored).get(trash)?.children).toEqual(["n-in"]);
-});
-
-/**
- * The store before a node goes in Trash and after it is back: every node but
- * the stamp of its last write, its rank where a move by position may give it
- * another, and the top level in order.
- */
-const compared = (nodes: ReadonlyMap<NodeId, KbNode>, ranks: boolean) => ({
-  top: siblingSlots(nodes.values(), null).map(({ id }) => id),
-  nodes: Array.from(nodes.values(), ({ updatedAt: _at, order, ...node }) =>
-    ranks ? { ...node, order } : node,
-  ).toSorted((a, b) => (a.id < b.id ? -1 : 1)),
 });
 
 /** What went into Trash comes back as it was, place among its siblings included, by a restore or by the moves that undo it. */
@@ -833,12 +667,6 @@ interface BatchCall {
 /** `calls` in one transaction. */
 const batched = (world: World, calls: readonly BatchCall[]) =>
   world.call({ id: "node.batch", input: { calls } }).pipe(Effect.map(succeeded));
-
-/** `node.restore`, and what it answers. */
-const restored = (world: World, id: NodeId, input: Record<string, unknown> = {}) =>
-  world
-    .call({ id: nodeRestoreDef.id, input: { id, ...input } })
-    .pipe(Effect.map((receipt) => nodeRestoreDef.outputSchema.parse(succeeded(receipt))));
 
 /**
  * A place in Trash is the one among the siblings that are still there, also
@@ -920,7 +748,7 @@ const sayingByHand = (name: string): BatchCall => ({
   input: { id: BOTH.id(name), text: "said", ...setting(saying([LONG_AGO, null, null])) },
 });
 
-/** There and back; made there and put in; out and in again; moved first; and what it was under gone after. */
+/** There and back; made there and put in; out and in again; moved first; and what it was under gone after, it in Trash or at the top. */
 const TOGETHER: readonly (readonly BatchCall[])[] = [
   [moving("row", trash), restoring("row")],
   [making("list"), moving("made", trash)],
@@ -928,6 +756,7 @@ const TOGETHER: readonly (readonly BatchCall[])[] = [
   [moving("old", "top"), moving("old", trash)],
   [moving("row", "top"), moving("row", trash)],
   [moving("row", trash), deleting("list")],
+  [moving("row", null), deleting("list")],
 ];
 
 const NAMED = fc.constantFrom("list", "row", "under", "top", "old", "nested", "made");
@@ -949,7 +778,7 @@ const batchCallArb: fc.Arbitrary<BatchCall> = fc.oneof(
 );
 
 /** A world that holds {@link BOTH}, where a node with no place of its own goes to the top level. */
-const withBoth = Effect.fnUntraced(function* (opened: ReturnType<typeof openedTrash>) {
+const withBoth = Effect.fnUntraced(function* (opened: Opened) {
   const world = yield* opened;
   succeeded(yield* world.call({ id: "extension.switch", input: { name: HOLDER, on: false } }));
   yield* planted(world, "both");
@@ -962,7 +791,7 @@ const withBoth = Effect.fnUntraced(function* (opened: ReturnType<typeof openedTr
  * call that is refused alone is not made in the batch, and a restore that has a
  * place chosen for it says there the place it was given.
  */
-const aBatchIsItsCallsOneByOne: Property = Effect.fn("trashContract.batch")(
+const aBatchIsItsCallsOneByOne: Property[2] = Effect.fn("trashContract.batch")(
   function* (_world, another) {
     const seen = { entered: 0, left: 0 };
     const same = Effect.fn("trashContract.batch.same")(function* (steps: readonly BatchCall[]) {
@@ -977,12 +806,7 @@ const aBatchIsItsCallsOneByOne: Property = Effect.fn("trashContract.batch")(
         const to = placed?.how === "placed" ? { to: placed.parent } : {};
         calls.push({ ...call, input: { ...call.input, ...to } });
       }
-      if (calls.length > 0) {
-        const receipt = yield* together.call({ id: "node.batch", input: { calls } });
-        // The outline's own rule: one write does not take a node to the top level from a tree it deletes.
-        if (receipt.status === "failed" && receipt.message.includes("would orphan")) return;
-        succeeded(receipt);
-      }
+      if (calls.length > 0) yield* batched(together, calls);
       const one = compared(yield* alone.stored, true);
       expect(compared(yield* together.stored, true)).toEqual(one);
       expect([...(yield* together.stored).keys()].filter(isSeedChoiceId)).toEqual([]);
@@ -1006,6 +830,89 @@ const aBatchIsItsCallsOneByOne: Property = Effect.fn("trashContract.batch")(
     for (const count of Object.values(seen)) expect(count).toBeGreaterThan(0);
   },
 );
+
+/** What became of a node of a tree that was deleted: gone, or in Trash, by itself or under the nearest above it that is, and written in since. */
+type Fate = Readonly<Record<"kept" | "alone" | "since", boolean>>;
+const aFate: fc.Arbitrary<Fate> = fc.record({
+  kept: fc.boolean(),
+  alone: fc.boolean(),
+  since: fc.boolean(),
+});
+const TREE = ["list", "first", "row", "last", "under", "leaf"] as const;
+
+/** What {@link aTreePutBackComesOut} files under a node in Trash, by its id. */
+const isSince = (id: NodeId): boolean => id.endsWith("-since");
+
+/** A deleted tree put back is whole again where it was. What Trash kept of it comes out as it stands, with what was put in it since. */
+const aTreePutBackComesOut: Property[2] = Effect.fn("trashContract.comesOut")(function* (world) {
+  let run = 0;
+  const seen = { gone: 0, under: 0, since: 0 };
+  const comesBack = Effect.fnUntraced(function* (fates: readonly Fate[]) {
+    const { id } = yield* planted(world, `out-${++run}`);
+    const was = yield* world.stored;
+    const given = TREE.map((name) => present(was.get(id(name)), name));
+    const fateOf = new Map(given.map((node, at) => [node.id, present(fates[at], "a fate")]));
+    const isKept = (each: NodeId) => fateOf.get(each)?.kept === true;
+    /** What someone wrote in a node, and filed under it, once it was in Trash. */
+    const sinceIn = (each: NodeId) => (fateOf.get(each)?.since === true ? [`${each}-since`] : []);
+    const lists = new Map<NodeId, NodeId[]>(given.map((node) => [node.id, sinceIn(node.id)]));
+    const roots: NodeId[] = [];
+    const file = (node: KbNode, above: NodeId | null) => {
+      const isRoot = above === null || fateOf.get(node.id)?.alone === true;
+      if (isKept(node.id)) (isRoot ? roots : lists.get(above))?.push(node.id);
+      for (const child of node.children)
+        file(present(was.get(child), child), isKept(node.id) ? node.id : above);
+    };
+    const [top] = given;
+    file(present(top, "the tree"), null);
+    seen.gone += given.filter((node) => !isKept(node.id)).length;
+    seen.under += given.filter((node) => isKept(node.id)).length - roots.length;
+    const words = (node: KbNode) =>
+      sinceIn(node.id).length > 0 ? `${node.text}, theirs` : node.text;
+    const standing = given.filter((node) => isKept(node.id));
+    seen.since += standing.filter((node) => words(node) !== node.text).length;
+    const place = present(was.get(trash), "Trash");
+    yield* world.write({
+      upserts: [
+        ...standing.map((node) => ({
+          ...node,
+          text: words(node),
+          children: lists.get(node.id) ?? [],
+        })),
+        ...standing.flatMap((node) => sinceIn(node.id)).map((each) => plainNode(each, "theirs")),
+        { ...place, children: [...roots, ...place.children] },
+      ],
+      deletes: given.flatMap((node) => (isKept(node.id) ? [] : [node.id])),
+    });
+
+    const position = compared(was, true).top.indexOf(id("list"));
+    const answer = succeeded(
+      yield* world.call({ id: "node.putBack", input: { nodes: given, parent: null, position } }),
+    );
+    expect(answer).toEqual({ ids: TREE.map(id) });
+    const now = yield* world.stored;
+    for (const node of given) {
+      const back = present(now.get(node.id), node.id);
+      expect(back.children.filter((child) => !isSince(child))).toEqual(node.children);
+      expect(back.children.filter(isSince)).toEqual(isKept(node.id) ? sinceIn(node.id) : []);
+      expect(back.text).toBe(isKept(node.id) ? words(node) : node.text);
+      expect(saidOf(back)).toEqual(NOTHING);
+    }
+    expect(compared(now, true).top).toEqual(compared(was, true).top);
+    expect(present(now.get(trash), "Trash").children).toEqual(place.children);
+  });
+  const context = yield* Effect.context();
+  yield* Effect.promise(() =>
+    fc.assert(
+      fc.asyncProperty(
+        fc.array(aFate, { minLength: TREE.length, maxLength: TREE.length }),
+        (fates) => Effect.runPromiseWith(context)(comesBack(fates)),
+      ),
+      { numRuns: 25 },
+    ),
+  );
+  for (const count of Object.values(seen)) expect(count).toBeGreaterThan(0);
+});
 
 /** A refused restore, by what it says of itself. */
 const refusedWith = (details: unknown) => ({ status: "failed", code: "invalid_move", details });
@@ -1239,6 +1146,8 @@ const theListIsWhatIsThere = Effect.fn("trashContract.list")(function* (world: W
         count: 5,
         first: [named("a", "a deep"), named("b", "b old deep"), named("d", "d plain")],
       },
+      // It is a tag of one of them.
+      refused: "old is used on 1 node. Take it off that node first, or leave it in Trash.",
     },
     {
       ...named("other", "nested"),
@@ -1246,6 +1155,7 @@ const theListIsWhatIsThere = Effect.fn("trashContract.list")(function* (world: W
       at: LONG_AGO,
       from: null,
       referrers: { count: 1, first: [named("c", "c other")] },
+      refused: null,
     },
     {
       ...named("row"),
@@ -1253,8 +1163,18 @@ const theListIsWhatIsThere = Effect.fn("trashContract.list")(function* (world: W
       at: TODAY,
       from: { id: id("list"), text: null },
       referrers: none,
+      refused: null,
     },
   ]);
+
+  // One a hand edit left in the list, and took out of the store, is not there.
+  const was = yield* listed;
+  const list = present(world.nodeOf(trash), "Trash");
+  yield* world.plant({
+    upserts: [{ ...list, children: ["n-none", ...list.children] }],
+    deletes: [],
+  });
+  expect(yield* listed).toEqual(was);
 
   // One that says no day is one nothing is known of.
   const row = present(world.nodeOf(id("row")), "row");
@@ -1281,50 +1201,70 @@ const aDayWrittenByHandStaysBehind = Effect.fn("trashContract.byHand")(function*
   expect(saidOf((yield* world.stored).get(id("row")))).toEqual([TODAY, from, rank]);
 });
 
-const PROPERTIES: readonly (readonly [string, Property])[] = [
+/** Each with the setting of its store: what a delete does is no part of these but where they make one, which is then final. */
+const PROPERTIES: readonly Property[] = [
   ...Object.entries(WAYS).map(
-    ([way, move]) =>
-      [
-        `a node that ${way} puts in Trash says where it was and today, and one it takes out says nothing`,
-        eachMoveSaysWhereANodeWas(move),
-      ] as const,
+    ([way, move]): Property => [
+      `a node that ${way} puts in Trash says where it was and today, and one it takes out says nothing`,
+      "on",
+      eachMoveSaysWhereANodeWas(move),
+    ],
   ),
-  ["an action answers with the node as the commit left it", anAnswerIsWhatIsStored],
+  ["an action answers with the node as the commit left it", "on", anAnswerIsWhatIsStored],
   [
     "a merge of two nodes takes what was under one into Trash, or out of it",
+    "off",
     aMergeMovesWhatWasUnderIt,
   ],
   [
     "a node new to the store in Trash keeps the place it came with, since today",
+    "on",
     aNodeNewInTrashKeepsItsPlace,
   ],
   [
     "a seeded node put in Trash and taken out is no choice against its seed",
+    "on",
     theCommitRecordsNoSeedChoice,
   ],
-  ["a store put back whole says what the backup said", aStorePutBackSaysWhatItSaid],
-  ["a store that holds no Trash is written as ever", aStoreWithoutTrashIsWrittenAsEver],
-  ["every reading of being in Trash agrees after any moves", everyReadingAgrees],
+  ["a store put back whole says what the backup said", "off", aStorePutBackSaysWhatItSaid],
+  ["a store that holds no Trash is written as ever", "off", aStoreWithoutTrashIsWrittenAsEver],
+  ["every reading of being in Trash agrees after any moves", "on", everyReadingAgrees],
   [
     "what may not be deleted may not be put in Trash, for the same reason",
+    "on",
     aMoveIntoTrashIsARemoval,
   ],
-  ["Trash itself is never removed, forced or not", trashIsNeverRemoved],
-  ["a node put in Trash comes back as it was, by a restore or an undo", aRestoreGivesTheStoreBack],
+  ["Trash itself is never removed, forced or not", "on", trashIsNeverRemoved],
+  [
+    "a node put in Trash comes back as it was, by a restore or an undo",
+    "on",
+    aRestoreGivesTheStoreBack,
+  ],
   [
     "a place in Trash is among the same siblings once they are ranked anew",
+    "off",
     aPlaceFollowsItsSiblings,
   ],
-  ["a batch leaves the nodes as its calls made one by one do", aBatchIsItsCallsOneByOne],
-  ["a restore goes back, or where it is told, or says why not", aRestoreGoesWhereItCan],
-  ["a place kb chooses is never in Trash", noChosenPlaceIsInTrash],
-  ["the list is what is there, and who refers to it from outside", theListIsWhatIsThere],
-  ["a day written by hand does not come back with a node", aDayWrittenByHandStaysBehind],
+  ...(["on", "off"] as const).map(
+    (onOrOff): Property => [
+      "a batch leaves the nodes as its calls made one by one do",
+      onOrOff,
+      aBatchIsItsCallsOneByOne,
+    ],
+  ),
+  ["a deleted tree put back is whole, with what Trash kept of it", "off", aTreePutBackComesOut],
+  ["a restore goes back, or where it is told, or says why not", "off", aRestoreGoesWhereItCan],
+  ["a place kb chooses is never in Trash", "off", noChosenPlaceIsInTrash],
+  ["the list is what is there, and who refers to it from outside", "off", theListIsWhatIsThere],
+  ["a day written by hand does not come back with a node", "on", aDayWrittenByHandStaysBehind],
+  ...DELETE_PROPERTIES,
+  ...PURGE_PROPERTIES,
 ];
 
 /** Trash over the adapter `makeStore` opens. */
 export function trashContract(name: string, makeStore: StoreFactory): void {
   describe(`${name}: Trash`, () => {
-    for (const [title, property] of PROPERTIES) test(title, () => holding(makeStore, property));
+    for (const property of PROPERTIES)
+      test(`${property[0]} (Trash ${property[1]})`, () => holding(makeStore, property));
   });
 }

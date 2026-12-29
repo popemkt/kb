@@ -172,6 +172,7 @@ export {
   strValueOf,
   tagIdsNamed,
   typeRefsOf,
+  type Made,
   type NodeLike,
 } from "./node-like.ts";
 export { isScaffolding } from "./scaffolding.ts";
@@ -185,6 +186,7 @@ export {
 export { own } from "./own.ts";
 export { selectionRoots } from "./selection.ts";
 export {
+  isTrashOn,
   meantBy,
   movesTrash,
   splitProvenance,
@@ -198,9 +200,12 @@ export {
   outOfTrash,
   planReturn,
   provenancesOf,
+  removedBy,
   withProvenances,
 } from "./trash-write.ts";
 export type { JudgedWrite, Provenances } from "./trash-write.ts";
+export { planPurge, planRemoval, subtreesOf, type Keeps, type Removal } from "./removal.ts";
+export { writtenIn, type Written } from "./written.ts";
 export { descriptionOf, descriptionValueOf } from "./description.ts";
 export {
   isA,

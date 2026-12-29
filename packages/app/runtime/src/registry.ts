@@ -24,6 +24,7 @@ import {
   extensionPagePath,
   extensionRow,
   familyOn,
+  guardAction,
   type NodeLookup,
   type ActionContribution,
   type ActionDefinition,
@@ -52,6 +53,7 @@ import {
   reactionsFrom,
   invokeReceiptWith,
   invokeWith,
+  trashSettingsGuard,
   type RegisteredAction,
 } from "@kb/operations";
 
@@ -168,9 +170,9 @@ function registryLifetime(kernel: Kernel): RegistryLifetime {
 /**
  * Core's server entry, bound as its bundled declaration grants (DESIGN.md →
  * Provider roles): its actions, contributed like anyone else's but in the
- * root namespace, its declaration's views, loaded as a child, and the
- * default of the role it owns here: `ui.capture-target` answers the top
- * level.
+ * root namespace, its guard of what decides what Trash keeps, its
+ * declaration's views, loaded as a child, and the default of the role it owns
+ * here: `ui.capture-target` answers the top level.
  */
 const corePlugin = bundledPlugin(
   coreExtension,
@@ -192,6 +194,7 @@ const corePlugin = bundledPlugin(
               }),
             { discard: true },
           ),
+          guardAction(ctx, "every write", trashSettingsGuard, "trash-settings"),
           ctx.plugin(declarationPlugin(coreExtension)),
         ],
         { discard: true },

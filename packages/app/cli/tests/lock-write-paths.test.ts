@@ -27,6 +27,7 @@ import { startUi } from "@kb/server";
 import { KB_SOURCE_BIN, lockWritePathContract, type LockWritePathSurfaces } from "@kb/test-kit";
 import { requestUi } from "@kb/workspace-fs";
 import { z } from "zod";
+import { atTerminal } from "./terminal.ts";
 
 async function spawnKb(
   root: string,
@@ -69,6 +70,12 @@ const SURFACES: LockWritePathSurfaces = {
   async restoreCli(root, id) {
     const { stdout } = await spawnKb(root, ["--json", "restore", id]);
     return ActionReceiptSchema.parse(JSON.parse(stdout));
+  },
+
+  async emptyTrashCli(root) {
+    const { code, lines } = await atTerminal(root, process.env, "y", ["trash", "empty"]);
+    if (code !== 0) throw new Error(lines.join("\n"));
+    return lines;
   },
 
   async invokeHttp(root, request) {

@@ -357,6 +357,12 @@ export const SYSTEM_IDS = {
   trashFromField: "sys.f.trash.from",
   trashRankField: "sys.f.trash.rank",
   /**
+   * Whether a delete goes to Trash in this store (checkbox, one): a setting
+   * of core's node, read by `isTrashOn`, which says what a store that does
+   * not say means. Only a person changes it (DESIGN.md → Removal).
+   */
+  trashEnabledField: "sys.f.trash.enabled",
+  /**
    * Locks (DESIGN.md → Data model → Locks, `lock.ts`). A lock is a node of
    * `sys.tag.lock`: its holder (ref, one: an extension's node), what it
    * keeps (refs, many, to `sys.f.lock.keeps`' four children), the fields

@@ -5,8 +5,8 @@ import type { TxOver } from "./tx-over.ts";
 /**
  * The outline is a forest: every child exists, has one parent and is listed
  * once by it, no node is its own ancestor, and no node outlives the subtree
- * it was deleted from. {@link forestError} says whether a transaction leaves
- * one, and what is wrong when it does not.
+ * it was deleted from unless the transaction writes it. {@link forestError}
+ * says whether a transaction leaves one, and what is wrong when it does not.
  */
 
 /** What stops the state `next` reads from being a forest, naming the first thing wrong; null when it is one. */

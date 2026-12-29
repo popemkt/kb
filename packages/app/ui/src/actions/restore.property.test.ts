@@ -7,6 +7,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
+import { extensionNodeId, SYSTEM_IDS } from "@kb/model";
 import { restoreInvocations } from "@/actions/restore";
 import { commitLocal, invokeLocal, type LocalCommitChange } from "@/session/runtime";
 import { useGraphStore } from "@/stores/graph.store";
@@ -33,10 +34,12 @@ const str = (v: string) => ({ t: "str" as const, v });
 /** What a later kb wrote beside the keys this one knows. */
 const LATER = { later: { by: "a newer kb" } };
 
+const CORE = extensionNodeId("core");
+
 /**
  * Three roots, one two rows deep, each group ranked, and a value one row
  * holds in the field `f`, with what a later kb wrote of the row and of the
- * value.
+ * value; and a Trash with nothing in it.
  */
 const START: readonly WireNode[] = [
   node("a", "a", ["a1", "a2", "a3"]),
@@ -49,11 +52,16 @@ const START: readonly WireNode[] = [
   node("b1", "a"),
   node("c", "c"),
   node("f", "d"),
+  node(SYSTEM_IDS.trash, "e"),
 ];
 
-function seed(): void {
+/** Start again, with deletes going to Trash or not. */
+function seed(trashOn: boolean): void {
   resetOutlineStore();
-  useGraphStore.getState().hydrateFromWire(structuredClone([...START]), 1, "fixtures");
+  const core = node(CORE, "f", [], {
+    [SYSTEM_IDS.trashEnabledField]: [{ t: "bool", v: trashOn }],
+  });
+  useGraphStore.getState().hydrateFromWire(structuredClone([...START, core]), 1, "fixtures");
 }
 
 const wire = (): WireNode[] => useGraphStore.getState().wireNodes;
@@ -113,7 +121,7 @@ function actionOf(made: Write, serial: number): { id: string; input: unknown } {
 }
 
 const inverse = (commits: readonly LocalCommitChange[]) =>
-  commits.toReversed().flatMap(({ before, after }) => restoreInvocations(after, before));
+  commits.toReversed().flatMap(({ before, after }) => restoreInvocations(after, before, "undo"));
 
 const sorted = (actions: ReturnType<typeof inverse>): string[] =>
   actions.map((action) => JSON.stringify(action)).toSorted();
@@ -124,11 +132,13 @@ async function make(actions: ReturnType<typeof inverse>): Promise<void> {
   }
 }
 
+const runs = fc.array(write, { minLength: 1, maxLength: 6 });
+
 describe("a commit's inverse", () => {
   it("is what the whole graphs give, and gives back the graph it was made on", async () => {
     await fc.assert(
-      fc.asyncProperty(fc.array(write, { minLength: 1, maxLength: 6 }), async (run) => {
-        seed();
+      fc.asyncProperty(runs, fc.boolean(), async (run, trashOn) => {
+        seed(trashOn);
         const inverses: ReturnType<typeof inverse>[] = [];
         const began = graph();
         for (const [serial, made] of run.entries()) {
@@ -138,7 +148,7 @@ describe("a commit's inverse", () => {
           if (commits.length === 0) continue;
           expect(commits).toHaveLength(1);
           const undo = inverse(commits);
-          expect(sorted(undo)).toEqual(sorted(restoreInvocations(wire(), before)));
+          expect(sorted(undo)).toEqual(sorted(restoreInvocations(wire(), before, "undo")));
           inverses.unshift(undo);
         }
         await make(inverses.flat());
@@ -149,13 +159,13 @@ describe("a commit's inverse", () => {
   });
 
   it("holds a text edit's row alone, and the rows above it", async () => {
-    seed();
+    seed(false);
     const { commits } = await commitLocal({ id: "node.update", input: { id: "a11", text: "x" } });
     expect(commits.map(({ before }) => before.map((one) => one.id))).toEqual([["a11", "a1", "a"]]);
   });
 
   it("leaves a row where someone has moved it since its text was edited", async () => {
-    seed();
+    seed(false);
     const { commits } = await commitLocal({ id: "node.update", input: { id: "a2", text: "x" } });
     await invokeLocal({ id: "node.update", input: { id: "a2", parent: "b", position: 0 } });
     await make(inverse(commits));
