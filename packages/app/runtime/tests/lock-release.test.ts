@@ -6,6 +6,7 @@ import { Effect } from "effect";
 import {
   SYSTEM_IDS,
   canonicalJson,
+  creationOf,
   declaredLocksOf,
   extensionNodeId,
   mergeNodeSets,
@@ -290,6 +291,43 @@ for (const backend of STORE_BACKENDS) {
             approved: true,
           }),
         ).toMatchObject({ status: "succeeded", output: { status: "succeeded" } });
+      } finally {
+        await Effect.runPromise(ctx.store.closeEffect);
+      }
+    });
+
+    test("adoption reviews edits since release independently of who made them", async () => {
+      const { ctx } = await makeStore(backend);
+      const record = (id: string) => creationOf(ctx.index.getNode(id));
+      const own = { by: KITTY, changed: false };
+      try {
+        expect(record("n.exp1")).toEqual(own);
+        expect(record("n.exp2")).toEqual(own);
+        await tick();
+        expect(await confirm(ctx, "lock.release")).toMatchObject({ output: { released: true } });
+        expect(record(KITTY)).toBeNull();
+        expect(record("n.exp1")).toEqual(own);
+        expect(await review(ctx)).toMatchObject({ output: { changed: [], added: [], gone: 0 } });
+
+        await tick();
+        expect(
+          await invoke(ctx, {
+            id: "ext.kitty.edit",
+            input: { id: "n.exp1", text: "Edited by Kitty" },
+            actor: "human",
+            approved: true,
+          }),
+        ).toMatchObject({ output: { status: "succeeded" } });
+        expect(await edit(ctx, "n.exp2", "Edited by a person")).toMatchObject({
+          status: "succeeded",
+        });
+        expect(await review(ctx)).toMatchObject({
+          output: { changed: [{ id: "n.exp1" }, { id: "n.exp2" }], added: [], gone: 0 },
+        });
+        expect(await confirm(ctx, "lock.adopt")).toMatchObject({ output: { adopted: true } });
+        expect(record(KITTY)).toBeNull();
+        expect(record("n.exp1")).toEqual(own);
+        expect(record("n.exp2")).toEqual({ by: KITTY, changed: true });
       } finally {
         await Effect.runPromise(ctx.store.closeEffect);
       }
@@ -620,6 +658,9 @@ for (const backend of STORE_BACKENDS) {
             approved: true,
           }),
         ).toMatchObject({ status: "succeeded", output: { released: true } });
+        const recreated = present(ghostCtx.index.getNode(extensionNodeId("ghost")), "holder");
+        expect(creationOf(recreated)).toBeNull();
+        expect(creationOf(ghostCtx.index.getNode("n.ghost"))).toBeNull();
         expect(await edit(ghostCtx, "n.ghost", "Yes")).toMatchObject({ status: "succeeded" });
       } finally {
         await Effect.runPromise(ghostCtx.store.closeEffect);

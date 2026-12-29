@@ -8,6 +8,7 @@ import { expect, test } from "bun:test";
 import { Effect, Fiber } from "effect";
 import { acquireFileWriteLockEffect, releaseFileWriteLock } from "@kb/file-write";
 import {
+  creationRecordContract,
   logContract,
   storeContract,
   tailContract,
@@ -33,6 +34,7 @@ storeContract("JsonlStore", {
 });
 reactionContract("JsonlStore", (root) => new JsonlStore(root));
 trashContract("JsonlStore", (root) => new JsonlStore(root));
+creationRecordContract("JsonlStore", (root) => new JsonlStore(root));
 
 const scratchRoot = Effect.acquireRelease(
   Effect.promise(() => mkdtemp(join(tmpdir(), "kb-tail-contract-"))),

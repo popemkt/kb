@@ -5,9 +5,9 @@
  * collapsed row's children are written.
  */
 import {
+  COMMIT_FIELDS,
   LOCK_FIELDS,
   SYSTEM_IDS,
-  TRASH_FIELDS,
   chipTagsOf,
   fieldShowOf,
   fieldsInOrder,
@@ -43,11 +43,11 @@ export interface ProjectOptions {
 /** One item's parts, before its line in tree order is known. */
 type Parts = Pick<OutlineItem, "text" | "document" | "tags" | "fields">;
 
-/** The fields a row is written without: kinds written as tags, lock records and Trash provenance. */
+/** The fields a row is written without: kinds written as tags, lock records and commit-written notes. */
 const UNWRITTEN: ReadonlySet<NodeId> = new Set([
   SYSTEM_IDS.typeField,
   ...LOCK_FIELDS,
-  ...TRASH_FIELDS,
+  ...COMMIT_FIELDS,
 ]);
 
 /** The fields a node holds that a row is written with, in the order fields are listed in. */

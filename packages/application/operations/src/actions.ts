@@ -25,6 +25,7 @@ import {
   ActorSchema,
   PersonRefSchema,
   SYSTEM_IDS,
+  creationOf,
   currentIso,
   domainError,
   fieldsInOrder,
@@ -729,11 +730,19 @@ const planNodeMerge = Effect.fn("node.merge.plan")(function* (
   const removal = yield* syncDomain(() => planRemoval(graph, input.id, keeps, at));
   // One that stays holds its children no more, also where it was in Trash already and does not move.
   const stays = removal.outcome === "deleted" ? [] : [input.id];
+  const targetCreation = creationOf(target);
+  const sourceCreation = creationOf(source);
+  const markedChanged =
+    targetCreation !== null &&
+    (sourceCreation === null || sourceCreation.by !== targetCreation.by || sourceCreation.changed)
+      ? [input.into]
+      : undefined;
   return {
     node: present(graph.get(input.into), "a merge keeps its target"),
     outcome: removal.outcome,
     upserts: graph.upserts([input.into, ...placed, ...stays, ...removal.written]),
     deletes: [...removal.deletes],
+    ...(markedChanged === undefined ? {} : { markedChanged }),
   };
 });
 

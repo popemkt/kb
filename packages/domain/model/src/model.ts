@@ -363,6 +363,9 @@ export const SYSTEM_IDS = {
   trashAtField: "sys.f.trash.at",
   trashFromField: "sys.f.trash.from",
   trashRankField: "sys.f.trash.rank",
+  /** Creation record (DESIGN.md → write protection): weak ref to creator + changed checkbox. */
+  createdByField: "sys.f.createdBy",
+  changedByOthersField: "sys.f.changedByOthers",
   /**
    * Whether a delete goes to Trash in this store (checkbox, one): a setting
    * of core's node, read by `isTrashOn`, which says what a store that does
@@ -474,6 +477,22 @@ export const SYSTEM_IDS = {
    */
   extensionsWatchField: "sys.f.extensions.watch",
 } as const;
+
+/** The fields that say where a root was: what core writes as a node goes into Trash and clears as it leaves. */
+export const TRASH_FIELDS: readonly NodeId[] = [
+  SYSTEM_IDS.trashAtField,
+  SYSTEM_IDS.trashFromField,
+  SYSTEM_IDS.trashRankField,
+];
+
+/** The fields the commit writes for a node's creation record. */
+export const CREATION_FIELDS: readonly NodeId[] = [
+  SYSTEM_IDS.createdByField,
+  SYSTEM_IDS.changedByOthersField,
+];
+
+/** Every field written by kb's commit itself rather than a caller (Trash provenance and creation record). */
+export const COMMIT_FIELDS: readonly NodeId[] = [...TRASH_FIELDS, ...CREATION_FIELDS];
 
 /** Lock metadata travels only with whole stores. Each action writes its own field. */
 export const LOCK_FIELDS = [

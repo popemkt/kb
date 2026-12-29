@@ -24,7 +24,12 @@ import {
   openKb,
 } from "@kb/runtime";
 import { startUi } from "@kb/server";
-import { KB_SOURCE_BIN, lockWritePathContract, type LockWritePathSurfaces } from "@kb/test-kit";
+import {
+  creationWritePathContract,
+  KB_SOURCE_BIN,
+  lockWritePathContract,
+  type LockWritePathSurfaces,
+} from "@kb/test-kit";
 import { requestUi } from "@kb/workspace-fs";
 import { z } from "zod";
 import { atTerminal } from "./terminal.ts";
@@ -192,3 +197,4 @@ const SURFACES: LockWritePathSurfaces = {
 };
 
 lockWritePathContract(SURFACES, { backends: ["jsonl", "sqlite"] });
+creationWritePathContract(SURFACES, ["jsonl", "sqlite"]);

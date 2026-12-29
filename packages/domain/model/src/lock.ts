@@ -33,6 +33,7 @@ import {
   type PlacedLockEntry,
 } from "./lock-record.ts";
 import {
+  CREATION_FIELDS,
   LOCK_FIELDS,
   SYSTEM_IDS,
   extensionNameOf,
@@ -77,7 +78,11 @@ export type HoldsLock = (holder: string) => boolean;
 type LockNodeOf = (id: NodeId) => Pick<NodeLike, "text" | "props"> | undefined;
 
 /** Fields every aspect ignores as content changes. */
-const IGNORED_LOCK_FIELDS: ReadonlySet<NodeId> = new Set([SYSTEM_IDS.typeField, ...LOCK_FIELDS]);
+const IGNORED_LOCK_FIELDS: ReadonlySet<NodeId> = new Set([
+  SYSTEM_IDS.typeField,
+  ...LOCK_FIELDS,
+  ...CREATION_FIELDS,
+]);
 
 interface LockPolicy {
   readonly tag: Map<NodeId, LockRule[]>;

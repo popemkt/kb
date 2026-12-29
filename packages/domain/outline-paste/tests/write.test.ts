@@ -343,7 +343,7 @@ describe("a tag and fields that are deleted", () => {
   });
 });
 
-test("copies and exports omit lock records and Trash provenance", () => {
+test("copies and exports omit lock records and commit-written fields", () => {
   const row: NodeLike = {
     id: "row",
     text: "Row",
@@ -351,6 +351,11 @@ test("copies and exports omit lock records and Trash provenance", () => {
     props: {
       [SYSTEM_IDS.lockField]: [{ t: "str", v: '{"holder":"people","parts":["node"]}' }],
       [SYSTEM_IDS.extensionLocksField]: [{ t: "str", v: '{"fields":{"a":{}}}' }],
+      [SYSTEM_IDS.extensionLockReleaseField]: [
+        { t: "str", v: '{"at":"2026-12-30T00:00:00Z","count":1}' },
+      ],
+      [SYSTEM_IDS.createdByField]: [{ t: "ref", v: "sys.extension.keeper" }],
+      [SYSTEM_IDS.changedByOthersField]: [{ t: "bool", v: true }],
       [SYSTEM_IDS.trashAtField]: [{ t: "str", v: "2026-12-27" }],
       [SYSTEM_IDS.trashFromField]: [{ t: "ref", v: "home" }],
       [SYSTEM_IDS.trashRankField]: [{ t: "str", v: "a0" }],

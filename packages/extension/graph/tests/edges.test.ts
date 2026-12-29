@@ -70,6 +70,20 @@ describe("collectEdges", () => {
     expect(kindsDrawn(ALL_EDGE_KINDS)).toEqual(["prop:sys.f.type", "prop:field.of"]);
   });
 
+  test("ref-prop leaves out the creation record ref so an extension does not become a hub", () => {
+    const created = [
+      node({
+        id: "x",
+        text: "Note",
+        props: { "sys.f.createdBy": [{ t: "ref", v: "sys.extension.alpha" }] },
+      }),
+      node({ id: "sys.extension.alpha", text: "Alpha" }),
+    ];
+    expect(
+      collectEdges(created, new Set(["x", "sys.extension.alpha"]), new Set(DEFAULT_EDGE_KINDS)),
+    ).toEqual([]);
+  });
+
   test("a ref prop is not also a mention: a typed mention folds into its relation", () => {
     expect(edges("mention", "ref-prop")).toEqual([
       { source: "b", target: "c", kind: "mention", weight: 1 },
