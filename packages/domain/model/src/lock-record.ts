@@ -53,16 +53,23 @@ export function lockDeclarationIssue(
   family: string,
   declaration: LockDeclaration,
   families: readonly string[] = [],
+  owners?: ReadonlyMap<NodeId, string>,
 ): string | null {
+  const validate = (id: NodeId, kind: "tag" | "field"): string | null => {
+    const issue = lockIdNamespaceIssue(id, family, kind, families);
+    if (issue !== null) return `locks: ${issue}`;
+    const owner = owners?.get(id);
+    return owner !== undefined && owner !== family ? `locks: ${id} is seeded by ${owner}` : null;
+  };
   const fields = Object.keys(declaration.fields ?? {});
   for (const [id, entry] of Object.entries(declaration.tags ?? {})) {
-    const issue = lockIdNamespaceIssue(id, family, "tag", families);
-    if (issue !== null) return `locks: ${issue}`;
+    const issue = validate(id, "tag");
+    if (issue !== null) return issue;
     fields.push(...(entry.fields ?? []));
   }
   for (const id of fields) {
-    const issue = lockIdNamespaceIssue(id, family, "field", families);
-    if (issue !== null) return `locks: ${issue}`;
+    const issue = validate(id, "field");
+    if (issue !== null) return issue;
   }
   return null;
 }

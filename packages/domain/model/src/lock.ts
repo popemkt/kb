@@ -308,7 +308,11 @@ function schemaImpact(delta: GraphDelta, removes: readonly NodeId[]) {
   let tags = false;
   const { field, fieldTypeField, fieldsField, extendsField } = SYSTEM_IDS;
   const inspect = (before: KbNode | undefined, next: KbNode | undefined) => {
-    if (before === undefined || before.props === next?.props) return;
+    if (before === undefined) {
+      if (refValuesOf(next, extendsField).length > 0) tags = true;
+      return;
+    }
+    if (before.props === next?.props) return;
     if (
       (typeRefsOf(before).includes(field) && !typeRefsOf(next).includes(field)) ||
       !sameProps(before.props[fieldTypeField], next?.props[fieldTypeField])
@@ -733,10 +737,17 @@ function schemaFieldRefusal(
         return lockRefusalFor(before.id, fieldRule, "fields", delta.nodeOf, id);
   }
   for (const id of fields) {
-    const rule = firstFieldLock(locks, id, holds);
-    const hasValue = !IGNORED_LOCK_FIELDS.has(id) && (before.props[id]?.length ?? 0) > 0;
-    if (rule !== null && (hasValue || (rule.source === "placed" && rule.fields.includes(id))))
-      return lockRefusalFor(before.id, rule, "value", delta.nodeOf, id);
+    if (IGNORED_LOCK_FIELDS.has(id)) continue;
+    const hasValue = (before.props[id]?.length ?? 0) > 0;
+    const hasSlot = carried.has(id);
+    const rule = locks.find(
+      (candidate) =>
+        candidate.parts.includes("values") &&
+        coversField(candidate, id) &&
+        !holds(candidate.holder) &&
+        (hasValue || (candidate.source === "placed" && (hasSlot || candidate.fields.includes(id)))),
+    );
+    if (rule !== undefined) return lockRefusalFor(before.id, rule, "value", delta.nodeOf, id);
   }
   return null;
 }

@@ -36,6 +36,63 @@ const innerSucceeded = (outer: ActionReceipt): ActionReceipt => {
 
 export const LOCK_MODEL_WRITE_PATHS: readonly WritePathRow[] = [
   {
+    id: "recreate-tag-extending-locked",
+    expect: { kind: "refused" },
+    run: (_surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx } = yield* openLockFixture(backend);
+        const reusedTag = "n.reused-tag";
+        const victim = "n.reused-victim";
+        const trash = ctx.index.getNode(SYSTEM_IDS.trash);
+        yield* commitFixtureNodes(ctx, [
+          ...(trash === undefined
+            ? []
+            : [
+                {
+                  ...trash,
+                  props: {
+                    ...trash.props,
+                    [SYSTEM_IDS.trashEnabledField]: [{ t: "bool" as const, v: false }],
+                  },
+                },
+              ]),
+          mkNode(reusedTag, "Reused tag", {
+            [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+          }),
+          mkNode(victim, "Victim note", {
+            [SYSTEM_IDS.typeField]: [{ t: "ref", v: reusedTag }],
+          }),
+        ]);
+        expect(
+          yield* runInProcess(ctx, {
+            id: "node.delete",
+            actor: "agent",
+            input: { id: reusedTag },
+          }),
+        ).toMatchObject({ status: "succeeded" });
+        const afterDelete = yield* snapshotOf(ctx);
+        expect(
+          yield* runInProcess(ctx, {
+            id: "node.add",
+            actor: "agent",
+            input: {
+              id: reusedTag,
+              text: "Reused tag",
+              props: [
+                { field: SYSTEM_IDS.typeField, value: { t: "ref", v: SYSTEM_IDS.tag } },
+                { field: SYSTEM_IDS.extendsField, value: { t: "ref", v: EXPENSE_TAG } },
+              ],
+            },
+          }),
+        ).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: expect.objectContaining({ rule: "kept", id: victim, part: "lock" }),
+        });
+        yield* expectUnchanged(ctx, afterDelete);
+      }),
+  },
+  {
     id: "strip-schema-kind-then-delete",
     expect: { kind: "refused" },
     run: (_surfaces, backend) =>

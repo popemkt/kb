@@ -527,3 +527,97 @@ test("deleting a parent of a note with a values lock over everything says deleti
   expect(refusal).toMatchObject({ rule: "kept", id: child.id, part: "delete" });
   if (refusal !== null) expect(writeRefusalMessage(refusal)).toContain("deletion is locked");
 });
+
+test("deleting an empty field checks every values lock and counts carried slots only for placed locks", () => {
+  const fieldA = node("f.a", "a", { [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }] });
+  const slotTag = node("n.tag.slot", "slot", {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+    [SYSTEM_IDS.fieldsField]: [{ t: "ref", v: fieldA.id }],
+  });
+  const kittyTag = node("sys.tag.kitty.expense", "expense", {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+    [SYSTEM_IDS.fieldsField]: [{ t: "ref", v: fieldA.id }],
+  });
+  const kittyDeclared = node(
+    KITTY,
+    "Kitty",
+    declaration({ tags: { [kittyTag.id]: { parts: ["values"], fields: [fieldA.id] } } }),
+  );
+  const kittyPlain = node(KITTY, "Kitty");
+
+  const runCase = (placedEntries: PropValue[], carriesSlot: boolean, withDeclared = false) => {
+    const target = node("n.target", "Target", {
+      ...(carriesSlot
+        ? { [SYSTEM_IDS.typeField]: [{ t: "ref", v: withDeclared ? kittyTag.id : slotTag.id }] }
+        : {}),
+      ...(placedEntries.length > 0 ? { [SYSTEM_IDS.lockField]: placedEntries } : {}),
+    });
+    const nodes = [
+      extensionsRoot(KITTY),
+      withDeclared ? kittyDeclared : kittyPlain,
+      slotTag,
+      kittyTag,
+      fieldA,
+      target,
+    ];
+    return lockTxRefusal(
+      { upserts: [], removes: [fieldA.id] },
+      graph(...nodes),
+      PERSON,
+      stateOf(...nodes),
+    );
+  };
+
+  const peopleAll: PropValue = {
+    t: "str",
+    v: JSON.stringify({ holder: "people", parts: ["values"] }),
+  };
+  const kittyNamed: PropValue = {
+    t: "str",
+    v: JSON.stringify({ holder: KITTY, parts: ["values"], fields: [fieldA.id] }),
+  };
+  expect(runCase([peopleAll], true)).toMatchObject({ rule: "kept", id: "n.target", field: "f.a" });
+  expect(runCase([peopleAll], false)).toBeNull();
+  expect(runCase([kittyNamed], true)).toMatchObject({
+    rule: "kept",
+    id: "n.target",
+    holder: KITTY,
+    field: "f.a",
+  });
+  expect(runCase([peopleAll, kittyNamed], true)).toMatchObject({
+    rule: "kept",
+    id: "n.target",
+    field: "f.a",
+  });
+  expect(runCase([peopleAll, kittyNamed], false)).toMatchObject({
+    rule: "kept",
+    id: "n.target",
+    holder: KITTY,
+    field: "f.a",
+  });
+  expect(runCase([], true, true)).toBeNull();
+});
+
+test("creating a tag that extends a declared locked tag is refused when notes already reference its id", () => {
+  const expenseTag = "sys.tag.kitty.expense";
+  const kitty = node(KITTY, "Kitty", declaration({ tags: { [expenseTag]: { parts: ["node"] } } }));
+  const victim = node("n.victim", "Victim", {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: "n.reused" }],
+  });
+  const created = node("n.reused", "Reused", {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+    [SYSTEM_IDS.extendsField]: [{ t: "ref", v: expenseTag }],
+  });
+  const nodes = [extensionsRoot(KITTY), kitty, victim];
+  expect(
+    lockTxRefusal({ upserts: [created], removes: [] }, graph(...nodes), PERSON, stateOf(...nodes)),
+  ).toMatchObject({ rule: "kept", id: victim.id, holder: KITTY, part: "lock" });
+  expect(
+    lockTxRefusal(
+      { upserts: [created], removes: [] },
+      graph(...nodes),
+      AS_KITTY,
+      stateOf(...nodes),
+    ),
+  ).toBeNull();
+});
