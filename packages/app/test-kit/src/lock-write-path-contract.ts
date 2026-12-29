@@ -267,6 +267,7 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
         const issued = yield* runInProcess(ctx, {
           id: "capture.pairCode",
           input: {},
+          approved: true,
         });
         expect(issued.status).toBe("succeeded");
         const { code, deviceId } = PairCodeSchema.parse(
@@ -277,8 +278,8 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
         const beforeDevice = yield* snapshotOf(ctx);
         for (const [req, id] of [
           [{ id: "capture.pair", input: { code, deviceName: "Phone" } }, deviceId],
-          [{ id: "capture.revoke", input: { deviceId } }, deviceId],
-          [{ id: "capture.pairCode", input: {} }, "sys.capture.devices"],
+          [{ id: "capture.revoke", input: { deviceId }, approved: true }, deviceId],
+          [{ id: "capture.pairCode", input: {}, approved: true }, "sys.capture.devices"],
         ] as const) {
           yield* expectRefused(ctx, beforeDevice, yield* runInProcess(ctx, req), "kept", id);
         }

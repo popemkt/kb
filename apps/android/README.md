@@ -46,8 +46,10 @@ The build needs no npm package and no Capacitor CLI:
   next to the page at build time (`kbDesignSystem`).
 
 The debug APK is signed with the SDK's generated debug key, which is enough
-for `adb install`. Nothing here signs with anyone's account or publishes to
-a store. The Gradle project is not part of the Bun workspace
+for `adb install`. `bin/release-android` builds the published APK, signed with
+kb's own key; the Apps workflow runs it when something the app is built from has
+changed ([`docs/ci.md`](../../docs/ci.md#the-apps)). Nothing is published to
+an app store. The Gradle project is not part of the Bun workspace
 (`packages/*/*`): `bun install`, `bun run verify` and Nx do not see it.
 Validate's `android` job runs the two commands above, in the same shell, on
 every change that reaches the app ([`docs/ci.md`](../../docs/ci.md)).
@@ -76,6 +78,24 @@ Nothing runs it on a schedule (GAP [[01M7YGA1ZSD4MARTYMA8K0KJVA]]).
 
 ## Install
 
+Open
+<https://github.com/popemkt/kb/releases/download/apps/kb.apk> on the phone
+and install the file, allowing installs from the browser when Android asks. A
+debug build has another key, so uninstall one first; that drops its queue and
+its pairings.
+
+From then on the app updates itself. Twice a day, on any network, it asks for
+a newer build and fetches it. Android wants your word for the first update
+(a notification, or **Update** under Stores, asks for it) and for the right to
+install apps. From Android 12 on, later ones install by themselves while the
+app is not on screen; before that, Android asks each time. **Stores** shows the
+version you have and checks at once. The rule it follows is in `DESIGN.md` →
+The apps update themselves.
+
+A published build reaches stores over HTTPS only.
+
+### A debug build
+
 1. On the phone, turn on Developer options, then **USB debugging** (or
    **Wireless debugging**).
 2. Install the APK:
@@ -93,20 +113,18 @@ Nothing runs it on a schedule (GAP [[01M7YGA1ZSD4MARTYMA8K0KJVA]]).
    open it in the phone's browser. For example, behind HTTPS on a private
    network, with `--public-origin` naming that address. Debug builds also
    accept plain `http://`. Release builds accept HTTPS only.
-2. On the host, issue a one-use pairing code for the store. It is 32
-   lowercase hex characters and is valid for 10 minutes:
-
-   ```sh
-   kb --root <store> --json action-invoke '{"id":"capture.pairCode"}'
-   ```
-
-3. Open the pairing link `kb://pair?url=<encoded-origin>&code=<code>` (for
-   example by scanning a QR code with the phone's camera), or open **Stores**
-   in the app and enter the store's URL and the code by hand. A `kb://pair`
-   link validates that `url` is an `https://` origin (`http://` is accepted
-   only in debug builds) and `code` is 32 hex characters, then opens the
-   Stores form prefilled without pairing silently. Tap **Pair** to confirm.
-   The app trades the code for this phone's credential (`capture.pair`), which
+2. Open the store's kb on another screen, choose **Settings → Devices →
+   Pair a device**, and point the phone's camera at the QR code. The phone
+   opens the same page, where **Open in the kb app** follows the pairing link
+   `kb://pair?url=<encoded-origin>&code=<code>`. Or open **Stores** in the
+   app and type the address and the code the page shows. A code works once,
+   for 10 minutes. A store served with `kb ui --capture-only` has no page;
+   issue its code in a terminal on its host
+   ([DESIGN.md → Raw capture](../../DESIGN.md#raw-capture)).
+3. Tap **Pair** to confirm. A `kb://pair` link validates that `url` is an
+   `https://` origin (`http://` is accepted only in debug builds) and `code`
+   is 32 hex characters, then opens the Stores form prefilled without pairing
+   silently. The app trades the code for this phone's credential (`capture.pair`), which
    it keeps encrypted with an Android Keystore key. The card then shows
    whether the host accepts this app's capture contract version
    (`Accepts v1 · in step with this phone`). Tap **Open** to load the store's
@@ -200,7 +218,8 @@ only when Android names the referrer.
 | `delivery/` | The host client, the delivery decisions, `Notices`, and the WorkManager worker |
 | `share/` | The share-sheet receiver |
 | `shell/` | The activity and its two WebViews (Capacitor's for the shell's page, `StoreWebView` for a store's UI, with no bridge), `Routes` (which pane shows a URL: launch, links, back, offline), `Shell` (the page's moves over the core) and the `KbShell` plugin |
-| `device/` | The widget, the quick-settings tile and the delivery notifications |
+| `device/` | The widget, the quick-settings tile and the notifications |
+| `update/` | The app's own updates: the feed and what waits, the background worker, and handing an APK to Android |
 | `assets/public/` | The shell's page: Stores, Queue and Capture |
 
 The unit tests (`app/src/test`) run on the JVM, with no emulator. They cover:
@@ -212,6 +231,8 @@ The unit tests (`app/src/test`) run on the JVM, with no emulator. They cover:
   keeps (`CrashDisk`);
 - every delivery outcome, and what it notifies, against a scripted host;
 - the shell's routing and its page's moves;
+- the app's updates: what is fetched, what is refused, and what waits across
+  a restart. What Android does with the APK is not reached;
 - the real activity, Capacitor included, on Robolectric: a store's UI loads
   only in the WebView with no bridge, even where Capacitor falls back to an
   origin-wide interface.

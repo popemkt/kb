@@ -4,13 +4,14 @@
  * window memory across a restart.
  */
 import { beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Layer } from "effect";
 import { KeychainError } from "@kb/keychain";
 import { currentHome } from "@kb/workspace-fs";
 import {
+  AppInstall,
   CaptureClient,
   CredentialKeychain,
   Desktop,
@@ -22,6 +23,7 @@ import {
   DesktopConfig,
   NO_FOCUS_RETURN,
   type CaptureSubmit,
+  type Installed,
   type KbRunner,
   type MenuEntry,
   type PairWithHost,
@@ -49,6 +51,7 @@ function fakeShell() {
   let hotkey: (() => void) | null = null;
   let openUrl: ((url: string) => void) | null = null;
   let exited = false;
+  let restarted = false;
   const shell: Shell = {
     openWindow(spec) {
       const closed: (() => void)[] = [];
@@ -95,6 +98,9 @@ function fakeShell() {
     exit() {
       exited = true;
     },
+    restart() {
+      restarted = true;
+    },
     workArea: (): WindowFrame => ({ x: 0, y: 0, width: 1440, height: 900 }),
   };
   return {
@@ -105,6 +111,7 @@ function fakeShell() {
     pressHotkey: () => hotkey?.(),
     openUrl: (url: string) => openUrl?.(url),
     exited: () => exited,
+    restarted: () => restarted,
     open: () => windows.filter((w) => !w.closed),
   };
 }
@@ -153,13 +160,17 @@ async function started(
     }),
   kb: KbRunner & { calls: string[][] } = fakeKb(),
   pair: PairWithHost = () => Effect.succeed({ ok: false, message: "no host here" } as const),
-  keychain = memoryKeychain(),
+  {
+    keychain = memoryKeychain(),
+    installed = { release: null, bundle: join(dir, "kb.app") },
+  }: { keychain?: ReturnType<typeof memoryKeychain>; installed?: Installed } = {},
 ) {
   const ui = fakeShell();
   const config = new DesktopConfig(dir);
   const services = Layer.mergeAll(
     Layer.succeed(DesktopShell, ui.shell),
     Layer.succeed(DeviceSettings, config),
+    Layer.succeed(AppInstall, installed),
     Layer.succeed(KbCli, kb),
     Layer.succeed(FocusKeeper, NO_FOCUS_RETURN),
     Layer.succeed(CaptureClient, { pair, submit }),
@@ -301,6 +312,73 @@ describe("DesktopApp", () => {
   });
 });
 
+/** The labels of a menu's own items. */
+const labels = (entries: readonly MenuEntry[]) =>
+  entries.flatMap((entry) => (entry.kind === "item" ? [entry.label] : []));
+
+describe("the app's update", () => {
+  /** The start of an app whose feed is `body` and which already has build 2 waiting, or not. */
+  const withUpdate = async (waits: boolean) => {
+    const bundle = join(dir, "kb.app");
+    mkdirSync(bundle);
+    if (waits) mkdirSync(join(dir, ".kb.app.update", "2", "kb.app", "new"), { recursive: true });
+    const feed = Bun.serve({
+      port: 0,
+      fetch: () => Response.json({ version: "2", build: 2, file: "app", sha256: "0" }),
+    });
+    const installed = { release: { build: 1, feed: feed.url.href }, bundle };
+    const run = await started([], undefined, fakeKb(), undefined, { installed });
+    return { ...run, feed, replaced: () => existsSync(join(bundle, "new")) };
+  };
+  test("one that waits is offered in the menu, and choosing it restarts into it", async () => {
+    const { ui, replaced, feed } = await withUpdate(true);
+    const item = ui
+      .menu()
+      .find((entry) => entry.kind === "item" && entry.label === "Restart to update");
+    if (item?.kind === "item") item.run();
+    while (!ui.restarted()) await Bun.sleep(5);
+    expect(replaced()).toBe(true);
+    expect(ui.open()).toEqual([]);
+    await feed.stop(true);
+  });
+
+  test("quitting puts it in place without starting it", async () => {
+    const { ui, app, replaced, feed } = await withUpdate(true);
+    await Effect.runPromise(app.quit);
+    expect(replaced()).toBe(true);
+    expect([ui.exited(), ui.restarted()]).toEqual([true, false]);
+    await feed.stop(true);
+  });
+
+  test("hosts left running keep the app they run from", async () => {
+    writeFileSync(join(dir, "settings.json"), JSON.stringify({ stopStartedHostsOnQuit: false }));
+    const { app, replaced, feed } = await withUpdate(true);
+    await Effect.runPromise(app.quit);
+    expect(replaced()).toBe(false);
+    await feed.stop(true);
+  });
+
+  test("a check the person did not ask for fails quietly; one they did says why", async () => {
+    const { ui, app, feed } = await withUpdate(false);
+    while (!labels(ui.menu()).includes("Check for updates")) await Bun.sleep(5);
+    expect(ui.alerts).toEqual([]);
+    const item = ui
+      .menu()
+      .find((entry) => entry.kind === "item" && entry.label === "Check for updates");
+    if (item?.kind === "item") item.run();
+    while (ui.alerts.length === 0) await Bun.sleep(5);
+    expect(ui.alerts[0]).toContain("update");
+    await Effect.runPromise(app.settle);
+    await feed.stop(true);
+  });
+
+  test("an app nobody published offers none", async () => {
+    const { ui, app } = await started();
+    expect(labels(ui.menu())).toEqual(["Quick capture", "Stores…", "Quit kb"]);
+    await Effect.runPromise(app.settle);
+  });
+});
+
 /** A host that refuses every pairing code. */
 const refusesCode: PairWithHost = () =>
   Effect.succeed({
@@ -366,11 +444,13 @@ describe("a paired remote store", () => {
     const memory = memoryKeychain();
     let refuseErase = true;
     const { ui, app, config, keychain } = await started([], submit, fakeKb(), pair, {
-      ...memory,
-      erase: (item) =>
-        refuseErase
-          ? Effect.fail(new KeychainError({ message: "security refused to delete the item" }))
-          : memory.erase(item),
+      keychain: {
+        ...memory,
+        erase: (item) =>
+          refuseErase
+            ? Effect.fail(new KeychainError({ message: "security refused to delete the item" }))
+            : memory.erase(item),
+      },
     });
     const { call } = await capturePanel(ui, app);
 

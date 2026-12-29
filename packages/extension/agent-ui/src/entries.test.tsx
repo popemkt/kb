@@ -45,6 +45,7 @@ function button(label: string) {
   if (found === undefined) throw new Error(label);
   return found;
 }
+const answers = () => [...container.querySelectorAll("button")].map((each) => each.textContent);
 function review(read: () => Promise<ApprovalView | null>) {
   syncUiPlugins([
     definePlugin({
@@ -63,7 +64,7 @@ it("the agent dock waits for extension evidence and submits the person's approva
   const decide = vi.fn();
   await act(async () => root.render(<Entry entry={entry} decide={decide} />));
   expect(container.textContent).toContain("The agent wants to run");
-  expect(button("Approve once").disabled).toBe(true);
+  expect(answers()).toEqual(["Decline"]);
   await act(async () =>
     evidence.resolve({
       content: <p>Pinned extension, reach and reviewed diff</p>,
@@ -74,14 +75,14 @@ it("the agent dock waits for extension evidence and submits the person's approva
   await act(async () => button("Trust this digest").click());
   expect(decide).toHaveBeenCalledExactlyOnceWith("call", true);
 });
-it("a failed dock review never enables approval and Decline still answers false", async () => {
+it("a failed dock review never offers approval and Decline still answers false", async () => {
   const evidence = Promise.withResolvers<ApprovalView | null>();
   review(() => evidence.promise);
   const decide = vi.fn();
   await act(async () => root.render(<Entry entry={entry} decide={decide} />));
   await act(async () => evidence.reject(new Error("Review failed")));
   expect(container.querySelector('[role="alert"]')?.textContent).toContain("Review failed");
-  expect(button("Approve once").disabled).toBe(true);
+  expect(answers()).toEqual(["Decline"]);
   await act(async () => button("Decline").click());
   expect(decide).toHaveBeenCalledExactlyOnceWith("call", false);
 });

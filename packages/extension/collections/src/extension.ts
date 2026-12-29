@@ -3,8 +3,8 @@
  * Extension families). A collection view lays a frame's rows out as a node
  * set (a table, a board, cards, a list with detail, a calendar) inside the outline, which hosts the frame
  * and edits its rows. The family is optional and on by default: switched
- * off, a frame whose view node names one of its views shows that it cannot
- * be shown here, and its view nodes stay. Both hosts' entries are
+ * off, a frame shown in one of its views is a list until it is on again, and
+ * its view nodes stay. Both hosts' entries are
  * {@link collectionsPlugin}: the server's directly, the page's as a child of
  * `@kb/collections-ui`'s entry.
  */

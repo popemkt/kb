@@ -10,7 +10,7 @@
  */
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   LOCK_KEEPS_OPTION_IDS,
   SYSTEM_IDS,
@@ -21,6 +21,9 @@ import {
   type LockAspect,
 } from "@kb/model";
 import { bundledSeed } from "@kb/bundled";
+import { CollectionTableView } from "@kb/collections";
+import { collectionsUiPlugin } from "@kb/collections-ui";
+import { calendarEntries, ROUTINE_FIELDS, ROUTINE_TAGS, setEntryState } from "@kb/routines";
 import type { WireNode } from "@kb/contracts";
 import { NodeTextHost, rowTextReadOnlyReason, schemaOf, type CommandContext } from "@kb/ui-sdk";
 import { outlineNodes, useOutlineStore } from "@kb/outline-ui";
@@ -35,6 +38,7 @@ import { usePrefsStore } from "@/stores/prefs.store";
 import { useUiStore } from "@/stores/ui.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { resetOutlineStore } from "@/test-support/outline-store";
+import { syncPagePlugins } from "@/test-support/page-plugins";
 import { trashNodes } from "@/test-support/trash-nodes";
 
 const AT = "2026-12-15T00:00:00.000Z";
@@ -150,6 +154,17 @@ describe("locks on the browser page", () => {
     vi.restoreAllMocks();
   });
 
+  it("refuses a view a locked frame cannot name before minting its view node", async () => {
+    hydrateLocks([
+      lockWire("lock.views", ["values"], { fields: [SYSTEM_IDS.viewsField] }),
+      wire("n.shown", "Shown", { [SYSTEM_IDS.locksField]: [{ t: "ref", v: "lock.views" }] }),
+    ]);
+    const count = useGraphStore.getState().wireNodes.length;
+    await mutations.setFrameView("n.shown", CollectionTableView);
+    expect(useGraphStore.getState().wireNodes).toHaveLength(count);
+    expect(toasts()).toEqual(["Kept by Kitty — change it in Kitty."]);
+  });
+
   it("refuses page replica writes on locked nodes/values/fields and allows untagged children", async () => {
     await mutations.updateNodeContent("n.exp", "Tampered");
     expect(present(outlineNodes().get("n.exp"), "n.exp").text).toBe("Coffee 5 EUR");
@@ -220,6 +235,69 @@ describe("locks on the browser page", () => {
       });
       expect(useGraphStore.getState().wireNodes).toEqual(before);
     }
+  });
+
+  it.each([
+    ["a restore from the Trash page", () => mutations.restoreNode("n.exp", null)],
+    ["a family filing into a list", () => mutations.readyPlace("n.exp-child")],
+    ["a pin", () => mutations.togglePins(["n.shown"])],
+    ["a frame's view", () => mutations.setFrameView("n.shown", CollectionTableView)],
+    [
+      "a proposed view",
+      () =>
+        mutations.proposeView({
+          view: CollectionTableView,
+          params: { filters: [], sort: [], display: [], colwidth: {}, pagesize: 50, calc: {} },
+        }),
+    ],
+  ] as const)("keeps a protected root in Trash on %s", async (_, write) => {
+    syncPagePlugins([collectionsUiPlugin]);
+    onTestFinished(() => syncPagePlugins([]));
+    hydrateLocks([
+      ...trashNodes(true),
+      wire("n.shown", "Shown"),
+      wire(SYSTEM_IDS.trash, "Trash", {}, ["n.exp"]),
+      wire("n.exp", "Coffee", { [SYSTEM_IDS.typeField]: [{ t: "ref", v: TAG_EXPENSE }] }, [
+        "n.exp-child",
+        SYSTEM_IDS.pinnedRoot,
+        SYSTEM_IDS.viewsList,
+      ]),
+    ]);
+    const before = useGraphStore.getState().wireNodes;
+    await write();
+    expect(toasts()).toContainEqual(expect.stringMatching(/Kitty/));
+    expect(useGraphStore.getState().wireNodes).toEqual(before);
+  });
+
+  it("refuses the calendar's first call when it would reuse a protected fact from Trash", async () => {
+    const day = "2026-11-02";
+    hydrateLocks([
+      ...trashNodes(true),
+      wire("n.event", "Training", {
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: ROUTINE_TAGS.routine }],
+        [ROUTINE_FIELDS.starts]: [{ t: "str", v: day }],
+        [ROUTINE_FIELDS.at]: [{ t: "str", v: "07:00" }],
+      }),
+      wire(SYSTEM_IDS.trash, "Trash", {}, ["n.fact"]),
+      wire("n.fact", "Training notes", {
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: ROUTINE_TAGS.occurrence }],
+        [ROUTINE_FIELDS.on]: [{ t: "str", v: day }],
+        [SYSTEM_IDS.trashAtField]: [{ t: "str", v: day }],
+        [SYSTEM_IDS.trashFromField]: [{ t: "ref", v: "n.event" }],
+        [SYSTEM_IDS.locksField]: [{ t: "ref", v: LOCK_EXPENSE }],
+      }),
+    ]);
+    const before = useGraphStore.getState().wireNodes;
+    const graph = outlineNodes();
+    const entry = present(calendarEntries(graph, day, day).entries[0], "the event");
+    const [restore] = setEntryState(entry, graph, "done", () => "n.new");
+    expect(restore).toEqual({ id: "node.restore", input: { id: "n.fact", to: "n.event" } });
+    expect(await invokeLocal(present(restore, "the first calendar write"))).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: { rule: "kept", id: "n.fact", part: "place" },
+    });
+    expect(useGraphStore.getState().wireNodes).toEqual(before);
   });
 
   it("leaves the purge preview and the purge to the server even with a local copy of Trash", async () => {

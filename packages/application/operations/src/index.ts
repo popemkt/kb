@@ -15,14 +15,18 @@ export {
 export { extensionDiffDef } from "./extension-review.ts";
 export {
   graphChangesDef,
+  graphQueryDef,
   graphRunEffect,
+  graphSearchDef,
   graphSearchEffect,
+  nodeAddDef,
   nodeAddEffect,
   nodeDeleteDef,
+  nodeGetDef,
 } from "./actions.ts";
 
 export { KB_DESIGN_SYSTEM, coreExtension } from "./core-extension.ts";
-export { nodeAddTreeEffect } from "./node-add-tree.ts";
+export { nodeAddTreeDef, nodeAddTreeEffect } from "./node-add-tree.ts";
 export { ASSET_BYTES_INPUT_MAX, ASSET_MAX_BYTES, assetUploadEffect } from "./assets.ts";
 export { GENERATED_HEADER } from "./docs/docs.ts";
 export { DocsError } from "./docs/views.ts";
@@ -77,4 +81,10 @@ export { personWriteRefusal } from "./write-refusal.ts";
 export { matchSpecificity } from "./action-match.ts";
 export { PAGE_CONTEXT_ID } from "./keyboard.ts";
 
-export { captureCredential, captureDeviceDigest } from "./capture-devices.ts";
+export {
+  captureCredential,
+  capturePairCodeDef,
+  captureRevokeDef,
+  pairedDevices,
+} from "./capture-devices.ts";
+export { captureDeviceDigest } from "./capture-pairing.ts";

@@ -397,7 +397,7 @@ function LookActions({
   const { board } = frame;
   const save = async (): Promise<string | null> => {
     setSaving(true);
-    const id = await saveLook(frame.saveInto, frame.node);
+    const id = await saveLook(frame.node);
     setSaving(false);
     return id;
   };

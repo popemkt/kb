@@ -3,7 +3,6 @@ import {
   checkEdits,
   checkOf,
   closesCycle,
-  familyDefaultViewOf,
   familyViewIdOf,
   fieldTypeValue,
   hostViewIds,
@@ -14,15 +13,20 @@ import {
   LIST_NAMES,
   type FieldType,
   type Made,
+  own,
+  refName,
   togglesChecked,
+  wayOutOfTrash,
   type Writable,
   SYSTEM_IDS,
+  pinnedRefIdsFor,
+  pinsOf,
+  trashedIn,
 } from "@kb/model";
 import {
   childInstanceKey,
   forestRootIds,
   parentInstanceKey,
-  pinnedRefIdsFor,
   type HeldBySplit,
   type HeldFromStart,
   type MatchingAdd,
@@ -34,8 +38,17 @@ import { FRAME_VIEW_FAMILY, frameSettingWrite, type ViewConfig } from "@kb/views
 import { DEFAULT_QUERY_EDN } from "@/lib/query-node";
 import { findParentWire, wireById } from "@/lib/tx";
 
+/** A node brought back before a write, so that a place kb chose takes what the write files there. */
+export interface Brought {
+  readonly action: ActionRequest;
+  /** Its name, where it comes out of Trash: what the person is told. */
+  readonly restored?: string;
+}
+
 export interface PlannedMutation {
   actions: ActionRequest[];
+  /** What is brought back before the actions, by node: the places kb chose that they file in. */
+  first?: ReadonlyMap<string, Brought>;
   /** Text to restore for a row whose draft the gesture consumed. */
   undoText?: ReadonlyMap<string, string>;
   /** Publish history and completion only after the server accepts the write. */
@@ -45,11 +58,11 @@ export interface PlannedMutation {
   /** The instance `focusId` is edited at, when the write knows it; else the editor resolves it. */
   focusInstanceKey?: string;
   /**
-   * The rows it leaves the person to write in, each with what it was made
-   * with, or null for one with words: the editor is told of them before one
-   * opens (`markTransient`).
+   * The rows it leaves the person to write in, each made empty or with words:
+   * the editor is told of them before one opens (`markTransient`), and reads
+   * what an empty one was made with off the row itself.
    */
-  made?: ReadonlyMap<string, HeldFromStart["props"] | null>;
+  made?: ReadonlyMap<string, "empty" | "words">;
 }
 
 const plan = (...actions: ActionRequest[]): PlannedMutation => ({ actions });
@@ -147,8 +160,8 @@ export function planSplit(
       actions: planInsertSibling(nodes, id, "before", newId, above).actions,
       // The row split keeps the caret, one place further down.
       made: new Map([
-        [newId, above.props],
-        [id, null],
+        [newId, "empty"],
+        [id, "words"],
       ]),
       focusId: id,
       focusCursor: 0,
@@ -180,7 +193,7 @@ export function planSplit(
         },
       },
     ],
-    made: new Map([[newId, right === "" ? holds.props : null]]),
+    made: new Map([[newId, right === "" ? "empty" : "words"]]),
     focusId: newId,
     focusCursor: 0,
     ...(drawnUnder === null ? {} : { focusInstanceKey: childInstanceKey(drawnUnder, newId) }),
@@ -207,6 +220,10 @@ export function planProposeView(proposal: ViewProposal, id: string): PlannedMuta
 /** Delete `id`. A row that holds only what the page `made` it with goes for good (DESIGN.md → Removal). */
 export const planDelete = (id: string, made?: Made): PlannedMutation =>
   plan({ id: "node.delete", input: { id, ...(made === undefined ? {} : { made }) } });
+
+/** Take `id`, in Trash by itself, out of it: back where it was, or under `to` when one is given. */
+export const planRestore = (id: string, to?: string | null): PlannedMutation =>
+  plan({ id: "node.restore", input: { id, ...(to === undefined ? {} : { to }) } });
 
 /** Delete a line whose text was a gesture's draft, which lives on in what it made: undone, it comes back empty. */
 export const planConsumeDraft = (nodes: WireNode[], id: string): PlannedMutation => ({
@@ -535,18 +552,38 @@ export function planToggleChecks(
 }
 
 /**
- * What a write files a node in list `id` after: nothing, or the list itself,
- * made again when the person deleted it. A seeded list is theirs to delete, and
- * filing something in it is asking for it back.
+ * What brings the place `id` back before something is filed in it, by node:
+ * nothing for a place that is there, what holds it in Trash for one that is
+ * (`wayOutOfTrash`: a place kb chooses never is, DESIGN.md → Removal), and a
+ * seeded list itself, made again, where the person deleted it for good. The
+ * lists are theirs to delete, and filing something in one asks for it back.
  */
-function listMadeAgain(nodes: WireNode[], id: keyof typeof LIST_NAMES): ActionRequest[] {
-  return wireById(nodes).has(id) ? [] : addNode(id, LIST_NAMES[id]).actions;
+export function placeBack(nodes: WireNode[], id: string): ReadonlyMap<string, Brought> {
+  const byId = wireById(nodes);
+  const name = own(LIST_NAMES, id);
+  if (!byId.has(id) && name !== undefined)
+    return new Map(addNode(id, name).actions.map((action) => [id, { action }]));
+  const placed = {
+    has: (of: string) => byId.has(of),
+    get: (of: string) => byId.get(of),
+    parentOf: (of: string) => findParentWire(nodes, of)?.id,
+  };
+  return new Map(
+    wayOutOfTrash(placed, id).map((step) => [
+      step.id,
+      {
+        action: { id: "node.restore", input: step },
+        restored: refName(step.id, (of) => byId.get(of)),
+      },
+    ]),
+  );
 }
 
 /**
  * Pin or unpin `targetIds` together, as one write: the ones not pinned are
  * pinned while any is not, else every pin of each goes. A pin is one contextual
- * reference at the end of the Pinned list. No focus move — pinning is a
+ * reference at the end of the Pinned list, which comes back with the pins it
+ * held where it was in Trash. No focus move — pinning is a
  * sidebar gesture, and it never takes the caret from the row the person is on.
  */
 export function planTogglePins(
@@ -555,21 +592,24 @@ export function planTogglePins(
   newId: () => string,
 ): PlannedMutation {
   const byId = wireById(nodes);
-  const pinsOf = (id: string) => pinnedRefIdsFor(byId, id);
-  const unpinned = targetIds.filter((id) => pinsOf(id).length === 0);
+  const trashed = trashedIn(byId);
+  const shownPins = (id: string) => pinnedRefIdsFor(byId, id, trashed);
+  const unpinned = targetIds.filter((id) => shownPins(id).length === 0);
   if (unpinned.length === 0) {
-    return plan(...targetIds.flatMap(pinsOf).flatMap((pin) => planDelete(pin).actions));
+    return plan(...targetIds.flatMap(shownPins).flatMap((pin) => planDelete(pin).actions));
   }
-  return plan(
-    ...listMadeAgain(nodes, SYSTEM_IDS.pinnedRoot),
-    ...unpinned.flatMap(
-      (id) =>
-        addNode(newId(), "", {
-          parent: SYSTEM_IDS.pinnedRoot,
-          props: { [SYSTEM_IDS.refTargetField]: [refTo(id)] },
-        }).actions,
-    ),
-  );
+  return {
+    first: placeBack(nodes, SYSTEM_IDS.pinnedRoot),
+    actions: unpinned
+      .filter((id) => pinsOf(byId, new Set([id])).length === 0)
+      .flatMap(
+        (id) =>
+          addNode(newId(), "", {
+            parent: SYSTEM_IDS.pinnedRoot,
+            props: { [SYSTEM_IDS.refTargetField]: [refTo(id)] },
+          }).actions,
+      ),
+  };
 }
 
 export function planDefineOntology(name: string, id: string): PlannedMutation {
@@ -663,12 +703,11 @@ function placeBeside(
 /** What a row holds from the start when nothing is asked of it there. */
 const NOTHING_HELD: HeldFromStart = { tags: [], props: [] };
 
-/** `planned`, which makes the empty row `id` holding `held`, for the person to write. */
-export const planMade = (
-  planned: PlannedMutation,
-  id: string,
-  { props }: HeldFromStart = NOTHING_HELD,
-): PlannedMutation => ({ ...planned, made: new Map([[id, props]]) });
+/** `planned`, which makes the empty row `id` for the person to write. */
+export const planMade = (planned: PlannedMutation, id: string): PlannedMutation => ({
+  ...planned,
+  made: new Map([[id, "empty"]]),
+});
 
 /** What `node.add` is given for the tags and values a new node holds from the start. */
 function heldInput(held: HeldFromStart | undefined): Partial<HeldFromStart> {
@@ -806,10 +845,10 @@ function planAddViewNode(
   text: string,
   props: WireNode["props"],
 ): PlannedMutation {
-  return plan(
-    ...listMadeAgain(nodes, SYSTEM_IDS.viewsList),
-    ...addNode(id, text, { parent: SYSTEM_IDS.viewsList, props }).actions,
-  );
+  return {
+    first: placeBack(nodes, SYSTEM_IDS.viewsList),
+    actions: addNode(id, text, { parent: SYSTEM_IDS.viewsList, props }).actions,
+  };
 }
 /**
  * What an edit of a frame's view writes: fields of its view node, each
@@ -858,13 +897,15 @@ export function planMakeDefaultView(
  * `node.update`. A view of another kind named first (a snippet, a
  * neighbourhood) is never rewritten. A frame that names no frame view node
  * gets one, filed in the Views list under `newViewId`, carrying
- * the edit — named first in `sys.f.views`, so it is the frame's default.
- * Null when the graph holds no frame view to assign.
+ * the edit — named first in `sys.f.views`, so it is the frame's default. It
+ * names the view the edit does, else the one the frame is shown in now
+ * (`shownIn`, that view's option; null: in none, and nothing is made).
  */
 export function planEditFrameView(
   nodes: WireNode[],
   frameId: string,
   edit: FrameViewEdit,
+  shownIn: string | null,
   newViewId: string,
 ): PlannedMutation | null {
   const frame = requireNode(nodes, frameId);
@@ -874,8 +915,7 @@ export function planEditFrameView(
   const props: WireNode["props"] = Object.fromEntries(
     edit.map(({ field, values }) => [field, values]),
   );
-  const option =
-    viewOptionOf({ props }) ?? familyDefaultViewOf(FRAME_VIEW_FAMILY, (id) => byId.get(id));
+  const option = viewOptionOf({ props }) ?? shownIn;
   if (option === null) return null;
   props[SYSTEM_IDS.viewField] = [refTo(option)];
   const made = planAddViewNode(nodes, newViewId, "", props);
@@ -883,7 +923,7 @@ export function planEditFrameView(
   const named = replaceProps(nodes, frameId, [
     { field: SYSTEM_IDS.viewsField, values: views.map(refTo) },
   ]);
-  return { actions: [...made.actions, ...named.actions] };
+  return { ...made, actions: [...made.actions, ...named.actions] };
 }
 /**
  * Move a row to a group (DESIGN-UI.md → Groups): the values of `field` on the

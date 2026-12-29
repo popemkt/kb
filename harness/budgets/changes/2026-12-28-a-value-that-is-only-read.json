@@ -1,0 +1,8 @@
+{
+  "reason": "A page surface is told that its field may not be written where it is drawn, and the SDK's page contract, which `kb ext` hands an extension's author as text, says so in one line and its comment.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 170
+    }
+  }
+}

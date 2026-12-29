@@ -9,6 +9,9 @@ import {
   KbCtx,
   type KbStore,
   CreateFieldsSchema,
+  type Place,
+  RestoredSchema,
+  sayingRestored,
   NodeUpdateInputSchema,
   PropInputSchema,
   PropValueSchema as StoredValueSchema,
@@ -26,7 +29,7 @@ import {
   domainError,
   fieldsInOrder,
   freshId,
-  type IndexedNodes,
+  IndexedNodes,
   isUnder,
   resolveFieldIn,
   resolveTagIn,
@@ -51,15 +54,9 @@ import {
 } from "@kb/model";
 import { persistPlannedEffect, type PersistOptions } from "./session.ts";
 import type { AdmitAdd } from "./node-add-matching.ts";
-import {
-  namedPlace,
-  type Place,
-  placedGraph,
-  placeOf,
-  RestoredSchema,
-  sayingRestored,
-} from "./place.ts";
-import { datalogRows, type NodeIndex, type QueryEngineService } from "@kb/query";
+import { InTrashSchema, sayingInTrash } from "./in-trash.ts";
+import { namedPlace, placeOf } from "./place.ts";
+import { datalogRows, trashedAmong, type NodeIndex, type QueryEngineService } from "@kb/query";
 
 type KbWriteEnv = KbCtx | KbStore;
 /** A write that may place a node where captures go. */
@@ -101,6 +98,7 @@ export const nodeAddDef = {
     id: z.string(),
     node: z.record(z.string(), z.unknown()),
     restored: RestoredSchema,
+    inTrash: InTrashSchema,
   }),
 } satisfies ActionDefinition;
 
@@ -192,7 +190,8 @@ export const nodeMergeDef = {
 export const nodeGetDef = {
   id: "node.get",
   title: "Get node",
-  description: "Pull a node subtree to depth N",
+  description:
+    "Pull a node subtree to depth N. Of a node in Trash, inTrash says which node went there (it, or one it is under), when and from where",
   mode: { kind: "read" } as const,
   inputSchema: z.object({
     id: z.string(),
@@ -200,6 +199,7 @@ export const nodeGetDef = {
   }),
   outputSchema: z.object({
     node: z.unknown(),
+    inTrash: InTrashSchema,
   }),
 } satisfies ActionDefinition;
 
@@ -233,10 +233,23 @@ export const tagDefineDef = {
   outputSchema: z.object({ id: z.string() }),
 } satisfies ActionDefinition;
 
+/** The nodes in Trash that an answer's rows name, by {@link sayingTrashed}. */
+const TrashedSchema = z
+  .array(z.string())
+  .optional()
+  .describe("the ids among these rows of nodes in Trash; absent when there are none");
+
+/** Which of the nodes `rows` name are in Trash, as an answer says it. */
+function sayingTrashed(index: NodeIndex, rows: readonly unknown[]): { trashed?: NodeId[] } {
+  const trashed = trashedAmong(index, rows);
+  return trashed.length === 0 ? {} : { trashed };
+}
+
 export const graphQueryDef = {
   id: "graph.query",
   title: "Query graph",
-  description: "Run a raw EDN datalog query → JSON rows",
+  description:
+    "Run a raw EDN datalog query → JSON rows. It leaves nothing out: trashed lists the ids among them of nodes in Trash",
   mode: { kind: "read" } as const,
   inputSchema: z.object({
     query: z.string(),
@@ -245,6 +258,7 @@ export const graphQueryDef = {
   }),
   outputSchema: z.object({
     rows: z.unknown(),
+    trashed: TrashedSchema,
   }),
 } satisfies ActionDefinition;
 
@@ -273,9 +287,11 @@ export const graphSearchDef = {
   inputSchema: z.object({
     text: z.string(),
     limit: z.number().int().nonnegative().optional(),
+    trashed: z.boolean().optional().describe("Also find what is in Trash"),
   }),
   outputSchema: z.object({
-    rows: z.unknown(),
+    rows: z.array(z.tuple([z.string(), z.string()])),
+    trashed: TrashedSchema,
   }),
 } satisfies ActionDefinition;
 
@@ -408,16 +424,17 @@ const planNodeAddEffect = Effect.fn("node.add.plan")(function* (
 > {
   const at = yield* currentIso;
   const id = input.id ?? (yield* freshId);
-  const { graph, upserts } = placedGraph(stored, made);
+  const graph = IndexedNodes.over(stored, made);
   const defined = yield* planMissingFields(graph, input.createFields, fieldsNamed(input.props), at);
   const { node, written } = yield* syncDomain(() =>
     planNodeAdd(graph, { ...input, parent: input.parent ?? undefined }, id, at),
   );
-  return { id, node, upserts: upserts([...defined, ...written]), graph };
+  return { id, node, upserts: graph.upserts([...defined, ...written]), graph };
 });
 
-/** What one add answers: its node, and what a place kb chose for it took out of Trash. */
-type Added = { id: string; node: KbNode } & ReturnType<typeof sayingRestored>;
+/** What one add answers: its node, what a place kb chose for it took out of Trash, and how one a caller named is there. */
+type Added = { id: string; node: KbNode } & ReturnType<typeof sayingRestored> &
+  ReturnType<typeof sayingInTrash>;
 
 /**
  * One add at the place `placeIn` answers over the graph it is planned from,
@@ -442,7 +459,12 @@ const commitAddEffect = Effect.fn("node.add.commit")(function* <R>(
   });
   const planned = yield* persistPlannedEffect(ctx, plan, forcedBy(input));
   const { node, place } = present(planned, "an add always writes");
-  return { id, node: asLeft(ctx, node), ...sayingRestored(place) };
+  return {
+    id,
+    node: asLeft(ctx, node),
+    ...sayingRestored(place),
+    ...sayingInTrash(ctx.index.stored, id),
+  };
 });
 
 /** `node.add`: one node at the place its input names ({@link placeOf}), the capture target's when it names none. */
@@ -538,12 +560,12 @@ export const planNodeDelete = Effect.fn("node.delete.plan")(function* (
   reads: RemovalReads,
   at: string,
 ): Effect.fn.Return<PlannedNodeWrite & Pick<Removal, "outcome">, DomainError> {
-  const { graph, upserts } = placedGraph(stored, []);
+  const graph = IndexedNodes.over(stored);
   // A node that is not stored is put, so the commit is what refuses it.
   const node = reads.nodeOf(id);
   if (node !== undefined && !graph.has(id)) graph.put(node);
   const { outcome, written, deletes } = yield* syncDomain(() => planRemoval(graph, id, reads, at));
-  return { outcome, upserts: upserts(written), deletes: [...deletes] };
+  return { outcome, upserts: graph.upserts(written), deletes: [...deletes] };
 });
 
 export const nodeDeleteEffect = Effect.fn("node.delete")(function* (
@@ -585,7 +607,7 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
   if (input.expectedText !== undefined && node.text !== input.expectedText) {
     return yield* domainError("conflict", TEXT_CHANGED, { id: input.id });
   }
-  const { graph, upserts } = placedGraph(stored, []);
+  const graph = IndexedNodes.over(stored);
   const { createFields } = input;
   const written = yield* planMissingFields(graph, createFields, fieldsNamed(input.setProps), at);
 
@@ -621,7 +643,7 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
   if (placement === undefined) {
     // Nothing is placed, so nothing is asked of where the node stands: it is written as it is.
     const edited = { ...node, updatedAt: at };
-    return { node: edited, upserts: [...upserts(written), edited], deletes: [] };
+    return { node: edited, upserts: [...graph.upserts(written), edited], deletes: [] };
   }
   // A parent that is not stored is put, so the commit is what refuses it.
   const parent = placement === null ? undefined : nodeOf(placement);
@@ -630,7 +652,7 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
   written.push(...(yield* syncDomain(() => planNodeMove(graph, node, place, at))));
   return {
     node: present(graph.get(node.id), "an edited node is in the graph"),
-    upserts: upserts(written),
+    upserts: graph.upserts(written),
     deletes: [],
   };
 });
@@ -670,7 +692,7 @@ const planNodeMerge = Effect.fn("node.merge.plan")(function* (
       { id: input.id, into: input.into },
     );
   }
-  const { graph, upserts } = placedGraph(stored, []);
+  const graph = IndexedNodes.over(stored);
   const source = yield* syncDomain(() => requireNode(ctx, input.id));
   const target = yield* syncDomain(() => requireNode(ctx, input.into));
   // Its children go to the other, so it is removed without them. One that is
@@ -693,7 +715,7 @@ const planNodeMerge = Effect.fn("node.merge.plan")(function* (
   return {
     node: present(graph.get(input.into), "a merge keeps its target"),
     outcome: removal.outcome,
-    upserts: upserts([input.into, ...placed, ...stays, ...removal.written]),
+    upserts: graph.upserts([input.into, ...placed, ...stays, ...removal.written]),
     deletes: [...removal.deletes],
   };
 });
@@ -718,10 +740,13 @@ export const nodeMergeEffect = Effect.fn("node.merge")(function* (
 
 export const nodeGetEffect = Effect.fn("node.get")(function* (
   input: z.infer<typeof nodeGetDef.inputSchema>,
-): Effect.fn.Return<{ node: unknown }, DomainError, KbCtx> {
+): Effect.fn.Return<z.infer<typeof nodeGetDef.outputSchema>, DomainError, KbCtx> {
   const ctx = yield* KbCtx;
   yield* syncDomain(() => requireNode(ctx, input.id));
-  return { node: pullSubtree(ctx, input.id, input.depth) };
+  return {
+    node: pullSubtree(ctx, input.id, input.depth),
+    ...sayingInTrash(ctx.index.stored, input.id),
+  };
 });
 
 /** The node `field.define` adds for `name`: a typed `sys.field` at the top level. */
@@ -856,10 +881,15 @@ export const tagDefineEffect = Effect.fn("tag.define")(function* (
 
 export const graphQueryEffect = Effect.fn("graph.query")(function* (
   input: z.infer<typeof graphQueryDef.inputSchema>,
-): Effect.fn.Return<{ rows: unknown }, DomainError, QueryEngineService> {
+): Effect.fn.Return<
+  z.infer<typeof graphQueryDef.outputSchema>,
+  DomainError,
+  QueryEngineService | KbCtx
+> {
+  const { index } = yield* KbCtx;
   const { query: edn, inputs, shown } = input;
   const rows = yield* datalogRows({ edn, inputs, shown });
-  return { rows };
+  return { rows, ...sayingTrashed(index, rows) };
 });
 
 export const graphRunEffect = Effect.fn("graph.run")(function* (
@@ -943,10 +973,15 @@ export const graphChangesEffect = Effect.fn("graph.changes")(function* (
 
 export const graphSearchEffect = Effect.fn("graph.search")(function* (
   input: z.infer<typeof graphSearchDef.inputSchema>,
-): Effect.fn.Return<{ rows: unknown[][] }, DomainError, KbCtx> {
+): Effect.fn.Return<z.infer<typeof graphSearchDef.outputSchema>, DomainError, KbCtx> {
   const { index } = yield* KbCtx;
   const nodeOf = (id: string) => index.getNode(id);
+  const found = index.search(input.text, input.limit, input.trashed);
   return {
-    rows: index.search(input.text, input.limit).map((n) => [n.id, nodeTitleOf(n.id, n, nodeOf)]),
+    rows: found.map((n) => [n.id, nodeTitleOf(n.id, n, nodeOf)]),
+    ...sayingTrashed(
+      index,
+      found.map(({ id }) => id),
+    ),
   };
 });

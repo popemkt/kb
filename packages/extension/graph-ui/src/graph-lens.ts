@@ -29,10 +29,12 @@ import {
   type NodeLinkGraphs,
   type NodeLinkNode,
   queryFamilyViewNodes,
+  schemaOf,
   tagColorOf,
   tagPalette,
   type TagBadge,
   type TagPalette,
+  trashedOf,
   UNTAGGED_COLOR,
 } from "@kb/ui-sdk";
 import { chipTagsOf, refName, refStateOf, SYSTEM_IDS } from "@kb/model";
@@ -156,8 +158,8 @@ export function buildParentMap(
 interface LensCluster {
   key: string;
   label: string;
-  /** Of the node it is of; absent for one that is of none. */
-  state?: RefState;
+  /** The node it is of; absent for one that is of none. */
+  of?: string;
 }
 
 function resolveCluster(
@@ -168,11 +170,7 @@ function resolveCluster(
 ): LensCluster {
   const none = { key: "none", label: "All nodes" };
   const untagged = { key: "untagged", label: "Untagged" };
-  const node = (id: string): LensCluster => ({
-    key: id,
-    label: nameOf(id, byId),
-    state: refStateOf(id, (ref) => byId.get(ref)),
-  });
+  const node = (id: string): LensCluster => ({ key: id, label: nameOf(id, byId), of: id });
   const mode = (clusterBy || DEFAULT_CLUSTER_BY).trim();
   if (mode === "tag") {
     const tag = firstTagOf(wire, byId);
@@ -385,6 +383,8 @@ export function extractLensGraph(
 
   const parentOf = buildParentMap(wireNodes, keep);
   const palette = tagPalette(wireNodes);
+  const trashed = trashedOf(schemaOf({ wireNodes }));
+  const stateOf = (id: string): RefState => refStateOf(id, (ref) => byId.get(ref), trashed);
   const nodes: LensNode[] = [];
   for (const id of keep) {
     const wire = byId.get(id);
@@ -413,7 +413,7 @@ export function extractLensGraph(
       (tag): LensTag => ({
         id: tag,
         name: nameOf(tag, byId),
-        state: refStateOf(tag, (ref) => byId.get(ref)),
+        state: stateOf(tag),
       }),
     );
     nodes.push({
@@ -424,10 +424,10 @@ export function extractLensGraph(
       weight,
       colorKey: category.key,
       colorLabel: category.label,
-      ...(category.state !== undefined && { colorState: category.state }),
+      ...(category.of !== undefined && { colorState: stateOf(category.of) }),
       clusterKey: cluster.key,
       clusterLabel: cluster.label,
-      ...(cluster.state !== undefined && { clusterState: cluster.state }),
+      ...(cluster.of !== undefined && { clusterState: stateOf(cluster.of) }),
       tags,
       degree: degrees.get(id) ?? 0,
     });

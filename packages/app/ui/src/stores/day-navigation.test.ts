@@ -2,9 +2,11 @@ import { Schema } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bundledPlugin } from "@kb/contracts";
 import { DAYS_IDS, daysExtension } from "@kb/days";
+import { SYSTEM_IDS } from "@kb/model";
 import { daysUiPlugin } from "@kb/days-ui";
 import { definePlugin } from "@kb/plugin";
 import {
+  capturePlace,
   getPath,
   provideRoute,
   RoutePoint,
@@ -12,6 +14,7 @@ import {
   syncUiPlugins,
   type BrowserHost,
   type OutlineNode,
+  watchLanding,
 } from "@kb/ui-sdk";
 import { installDomGlobals, testBrowserHost, testHostPlugin } from "@kb/ui-test-kit";
 import { viewKey } from "@kb/views";
@@ -80,13 +83,13 @@ function dayPage(path: string, rows: OutlineNode[], answer: Answer) {
   const told: string[] = [];
   setToastSink((message) => told.push(message));
   restore = dom.restore;
-  return { invoke, told };
+  return { host, invoke, told };
 }
 
 const made = (id: string): Answer => ({
   status: "succeeded",
   id: DAYS_IDS.todayAction,
-  output: { id },
+  output: { id, made: [] },
 });
 const AWAY: Answer = {
   status: "failed",
@@ -141,5 +144,102 @@ describe("a day while kb is away", () => {
     await runKeyCommand(step.command, null);
     expect(getPath()).toBe(EMPTY_PATH);
     expect(told).toEqual([`${step.what} did not open: kb is not reachable.`]);
+  });
+});
+
+/** `node` standing under `parentId`, with `children`. */
+const placed = (node: OutlineNode, parentId: string | null, children: string[] = []) => ({
+  ...node,
+  parentId,
+  children,
+});
+
+describe("a day in Trash", () => {
+  const TODAY = "2026-11-23";
+  const HELD = "n.held";
+  /** A journal that holds its year, week and `days`, in Trash or out of it. */
+  const journal = (inTrash: boolean, ...days: OutlineNode[]) => [
+    placed(
+      row(DAYS_IDS.family, "Days", { [DAYS_IDS.journalField]: [{ t: "ref", v: "n.journal" }] }),
+      null,
+    ),
+    placed(row(SYSTEM_IDS.trash, "Trash"), null, inTrash ? ["n.journal"] : []),
+    placed(row("n.journal", "Daily notes"), inTrash ? SYSTEM_IDS.trash : null, ["n.year"]),
+    placed(day("n.year", "2026"), "n.journal", ["n.week"]),
+    placed(
+      day("n.week", "2026-W48"),
+      "n.year",
+      days.map(({ id }) => id),
+    ),
+    ...days.map((each) => placed(each, "n.week")),
+  ];
+  const held = day(HELD, TODAY);
+  const brought: Answer = {
+    status: "succeeded",
+    id: DAYS_IDS.todayAction,
+    output: { id: HELD, made: [], restored: [{ id: "n.journal", text: "Daily notes" }] },
+  };
+
+  /** The page at `path` with the journal in Trash; it hears that the server brought it out after its answer. */
+  function trashedPage(path: string, days: OutlineNode[]) {
+    const page = dayPage(path, journal(true, ...days), brought);
+    page.invoke.mockImplementation(() => {
+      setTimeout(() => page.host.setNodes(journal(false, held)));
+      return Promise.resolve(brought);
+    });
+    const isOut = () => page.host.schema().trashRootOf(HELD) === undefined;
+    return { ...page, isOut };
+  }
+
+  it("comes out when a person goes to today, which opens once the page holds it", async () => {
+    const { invoke, isOut } = trashedPage(EMPTY_PATH, [held]);
+    await runKeyCommand(DAYS_IDS.todayCommand, null);
+    expect(invoke).toHaveBeenCalledWith(DAYS_IDS.todayAction, { day: TODAY });
+    expect(getPath()).toBe(`/node/${HELD}`);
+    expect(isOut()).toBe(true);
+  });
+
+  it("comes out for a capture, which waits for it, and is not asked for again", async () => {
+    const { invoke, isOut } = trashedPage(EMPTY_PATH, [held]);
+    expect(await capturePlace()).toEqual({ parent: HELD });
+    expect(isOut()).toBe(true);
+    expect(await capturePlace()).toEqual({ parent: HELD });
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays there while kb is away, and the capture goes to the top level", async () => {
+    const { told } = dayPage(EMPTY_PATH, journal(true, held), AWAY);
+    expect(await capturePlace()).toEqual({ parent: null });
+    expect(told).toEqual([
+      "Added at the top level, as its usual place did not open: kb is not reachable.",
+    ]);
+  });
+
+  it.each([
+    ["is there", [held]],
+    ["would be made there", []],
+  ])("a page that loads restores nothing where today %s", async (_, days) => {
+    const { invoke, told } = trashedPage("/", days);
+    await watchLanding()();
+    expect(getPath()).toBe("/");
+    expect(invoke).not.toHaveBeenCalled();
+    expect(told).toEqual([]);
+  });
+
+  it("a page that loads opens today where only another day is in Trash", async () => {
+    const [family, trash, ...rest] = journal(false, held);
+    const other = day("n.other", "2026-11-20");
+    dayPage(
+      "/",
+      [
+        family,
+        placed(trash ?? held, null, ["n.other"]),
+        ...rest,
+        placed(other, SYSTEM_IDS.trash),
+      ].filter((node) => node !== undefined),
+      AWAY,
+    );
+    await watchLanding()();
+    expect(getPath()).toBe(`/node/${HELD}`);
   });
 });

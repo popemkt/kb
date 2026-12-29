@@ -55,6 +55,30 @@ export interface SelectionNodeInfo {
   parentId: string | null;
   /** Whether the row is a reference: its place is its own, its words are the node's it points at. */
   isReference: boolean;
+  /** Whether the row may be arranged where it stands (`arrangesRow`). */
+  arranges: boolean;
+  /** Whether the row may be moved out a level (`outdentsRow`). */
+  outdents: boolean;
+}
+
+/** What gives a row a place in the outline or takes it one, in either keymap, and what the row must allow. */
+const ARRANGING: Partial<Record<string, "arranges" | "outdents">> = {
+  split: "arranges",
+  createAfter: "arranges",
+  createBefore: "arranges",
+  indent: "arranges",
+  outdent: "outdents",
+  moveUp: "arranges",
+  moveDown: "arranges",
+};
+
+/** Whether `type` would arrange a row that stays as it is: a row in Trash, whose key does nothing. */
+export function keepsItsPlace(
+  type: string,
+  row: Pick<SelectionNodeInfo, "arranges" | "outdents">,
+): boolean {
+  const needs = ARRANGING[type];
+  return needs !== undefined && !row[needs];
 }
 
 export interface SelectionKeyContext {
@@ -273,15 +297,17 @@ export function mapSelectionKey(
   if (binding === undefined) return null;
   const { run } = binding.value;
   if (!("intent" in run)) return keyCallOf(run, selectedNodeId);
-  const intent = SELECTION_INTENTS.get(run.intent);
-  if (intent === undefined) return null;
-  return intent({
-    ctx,
-    key: ev.key,
-    nodeId: selectedNodeId,
-    instanceKey: selectedInstanceKey,
-    info: ctx.getNode?.(selectedNodeId, selectedInstanceKey),
-  });
+  const info = ctx.getNode?.(selectedNodeId, selectedInstanceKey);
+  const action =
+    SELECTION_INTENTS.get(run.intent)?.({
+      ctx,
+      key: ev.key,
+      nodeId: selectedNodeId,
+      instanceKey: selectedInstanceKey,
+      info,
+    }) ?? null;
+  // Not the selection's then: Tab goes on through the page, to what the row offers.
+  return action !== null && info !== undefined && keepsItsPlace(action.type, info) ? null : action;
 }
 
 /** What a key means with no row selected: a row to select, text to write on a new row, or the page above. */

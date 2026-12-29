@@ -24,6 +24,7 @@ import {
   planAddRootNode,
   planAddTag,
   planAddTagField,
+  placeBack,
   planConsumeDraft,
   planDefineField,
   planDefineOntology,
@@ -57,6 +58,7 @@ import {
   planRemoveTag,
   planRemoveTagField,
   planReplaceField,
+  planRestore,
   planSetFieldTargetQuery,
   planSetFieldType,
   planSetProp,
@@ -67,6 +69,7 @@ import {
   planUnsetProp,
   planUpdateText,
   type BlockStays,
+  type Brought,
   type FrameViewEdit,
   type PlannedMutation,
 } from "@/actions/plan";
@@ -186,6 +189,8 @@ function inverseOf(
  */
 interface Gesture {
   actions: ActionRequest[];
+  /** Two writes of one gesture that file in one place bring it back once. */
+  first: Map<string, Brought>;
   undoText: Map<string, string>;
   completion?: PlannedMutation["completion"];
   closed: boolean;
@@ -201,13 +206,14 @@ function editedText(): string | null {
   return contextualTargetOf(indexed(activeNodeId)) ?? activeNodeId;
 }
 
-/** The refusals that say what a step would change is no longer as the step left it. */
-const CHANGED_SINCE: ReadonlySet<string> = new Set([
-  "conflict",
-  "not_found",
-  "invalid_input",
-  "ambiguous",
-  "invalid_move",
+/** What became of what a step would change, by the refusals that say it is no longer as the step left it. */
+const CHANGED = "what it changed has been changed since.";
+const SINCE: ReadonlyMap<string, string> = new Map([
+  ["conflict", CHANGED],
+  ["not_found", "what it changed is gone."],
+  ["invalid_input", CHANGED],
+  ["ambiguous", CHANGED],
+  ["invalid_move", CHANGED],
 ]);
 
 /** The history step being taken. The next waits for it: it may be the way back of the same write. */
@@ -263,7 +269,7 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
     const passed = () => step.inverse !== back;
     // oxlint-disable-next-line eslint/no-await-in-loop -- one step is taken: the next is tried only when this one is refused
     const result = await runOptimistic({ actions: requestsOf(inverse) }, (failure) => {
-      const said = `Could not ${direction}: ${CHANGED_SINCE.has(failure.code) ? "what it changed has been changed since." : failureText(failure)}`;
+      const said = `Could not ${direction}: ${SINCE.get(failure.code) ?? failureText(failure)}`;
       if (passed()) return null;
       if (step.refused === undefined) return said;
       unsaid.push(said);
@@ -305,6 +311,7 @@ async function runPlanIn(
 ): Promise<RunOptimisticResult> {
   if (gesture !== null && !gesture.closed) {
     gesture.actions.push(...plan.actions);
+    for (const [id, brought] of plan.first ?? []) gesture.first.set(id, brought);
     for (const [id, text] of plan.undoText ?? []) gesture.undoText.set(id, text);
     if (plan.completion !== undefined) gesture.completion = plan.completion;
     return { ok: true };
@@ -316,7 +323,7 @@ async function runPlanIn(
   if (plan.completion === "confirmed" && (await result.confirmed) !== true) return { ok: false };
   const { focusId, focusCursor = 0, focusInstanceKey } = result;
   // Before it opens: a view that pages its rows draws a row made wherever it falls.
-  for (const [id, madeWith] of plan.made ?? []) editor().markTransient(id, madeWith);
+  for (const [id, made] of plan.made ?? []) editor().markTransient(id, made);
   // Its row where the page is being edited: at the instance the write names,
   // else the one the editor resolves.
   if (focusId !== undefined) editor().activateNode(focusId, focusCursor, focusInstanceKey);
@@ -346,25 +353,37 @@ async function editFrameViewIn(
   edit: FrameViewEdit,
 ): Promise<void> {
   const newViewId = ulid();
-  const plan = planEditFrameView(wire(), frameId, edit, newViewId);
+  const { frame: shown, schema, views } = frameRead(frameId);
+  const shownIn = kit.frameViewOf(shown, schema, views)?.key.option ?? null;
+  const plan = planEditFrameView(wire(), frameId, edit, shownIn, newViewId);
   if (plan === null) return;
   // A frame that names no view node gets one, then names it: ask the naming
   // first, so a refused one leaves no view node behind.
   const frame = indexed(frameId);
   if (plan.actions.length > 1 && frame !== undefined) {
-    const views = {
+    const props = {
       ...frame.props,
       [SYSTEM_IDS.viewsField]: [{ t: "ref" as const, v: newViewId }],
     };
-    if (!landsAhead({ upserts: [{ ...frame, props: views }], deletes: [] })) return;
+    if (!landsAhead({ upserts: [{ ...frame, props }], deletes: [] })) return;
   }
   await applyPlan(plan);
 }
 
-/** The frame settings a frame's view node holds now. */
+/** What the kit reads a frame's view and settings from: the frame, the schema, and the frame views provided. */
 // GAP [[01MANJR4CVWBVVKNJYVWN033F3]] `kit` and `viewSpecs` are imported whole: by name, the cohesion ledger counts groups it may not add
+function frameRead(frameId: string) {
+  return {
+    frame: shownNodes().get(frameId),
+    schema: kit.schemaOf(useGraphStore.getState()),
+    views: kit.providedFrameViews().map(({ key }) => key),
+  };
+}
+
+/** The settings a frame is shown with now. */
 function frameConfig(frameId: string): ViewConfig {
-  return kit.frameConfigOf(shownNodes().get(frameId), kit.schemaOf(useGraphStore.getState()));
+  const { frame, schema, views } = frameRead(frameId);
+  return kit.frameConfigOf(frame, schema, views);
 }
 
 /** A write the page has made. */
@@ -456,7 +475,7 @@ function textAndCreateWrites({ applyPlan, writes }: WriteScope) {
           : parentId === WORKSPACE_ROOT_ID
             ? planAddRootNode("", id, held)
             : planAddChild(wire(), parentId, id, "", held);
-      return (await applyPlan(planMade(planned, id, held))) ? id : null;
+      return (await applyPlan(planMade(planned, id))) ? id : null;
     },
 
     async addMatchingNode(add: MatchingAdd): Promise<string | null> {
@@ -468,7 +487,7 @@ function textAndCreateWrites({ applyPlan, writes }: WriteScope) {
       const id = ulid();
       // Directly above it in its group, a top-level row's included.
       const planned = planInsertSibling(wire(), beforeId, "before", id, held);
-      return (await applyPlan(planMade(planned, id, held))) ? id : null;
+      return (await applyPlan(planMade(planned, id))) ? id : null;
     },
   };
 }
@@ -562,6 +581,12 @@ function treeStructureWrites({ inGesture, applyPlan }: WriteScope) {
       });
     },
 
+    restoreNode: (id: string, to?: string | null): Promise<boolean> =>
+      applyPlan(planRestore(id, to)),
+
+    readyPlace: async (id: string): Promise<boolean> =>
+      (await runOptimistic({ first: placeBack(wire(), id), actions: [] })).ok,
+
     consumeDraft: (id: string): Promise<boolean> => applyPlan(planConsumeDraft(wire(), id)),
 
     async mergeNextIntoThis(thisId: string, nextId: string): Promise<void> {
@@ -633,14 +658,20 @@ function gestureAndPropWrites({ inGesture, runPlan, applyPlan, writes }: WriteSc
       if (inGesture()) return made(writes());
       // Only the writes made through this gesture's own handle join it: an
       // edit made elsewhere in the tab meanwhile is a write of its own.
-      const open: Gesture = { actions: [], undoText: new Map(), closed: false };
+      const open: Gesture = {
+        actions: [],
+        first: new Map(),
+        undoText: new Map(),
+        closed: false,
+      };
       let result: T;
       try {
         result = await made(writesIn(open));
       } finally {
         open.closed = true;
       }
-      if (open.actions.length > 0 && !(await runPlanIn(null, open)).ok) return null;
+      if (open.actions.length + open.first.size > 0 && !(await runPlanIn(null, open)).ok)
+        return null;
       return result;
     },
 

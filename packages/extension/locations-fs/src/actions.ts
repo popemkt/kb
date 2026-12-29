@@ -6,10 +6,26 @@
  * `@kb/locations` and only committed here, in a session over the home store.
  */
 import { Effect, type Scope } from "effect";
-import { KbCtx, KbRoots, type KbContext, type KbRootsPort } from "@kb/contracts";
-import { currentIso, domainError, freshId, type DomainError, type KbNode } from "@kb/model";
+import {
+  chosenPlace,
+  KbCtx,
+  KbRoots,
+  sayingRestored,
+  type KbContext,
+  type KbRootsPort,
+} from "@kb/contracts";
+import {
+  currentIso,
+  domainError,
+  freshId,
+  IndexedNodes,
+  type DomainError,
+  type KbNode,
+  type StoredGraph,
+} from "@kb/model";
 import {
   forgetWrites,
+  LOCATION_IDS,
   locationEntries,
   registerWrites,
   type LocationEntry,
@@ -114,6 +130,25 @@ function commitHome(
   return roots.writeHome(home, (stored) => Effect.succeed(plan([...stored.values()])));
 }
 
+/**
+ * What registering a root writes over the home store's `stored`: the list out
+ * of Trash first (`chosenPlace`), so the locations in it are listed again and
+ * the root is one of them or joins them.
+ */
+const planRegister = Effect.fn("ext.locations.register.plan")(function* (
+  stored: StoredGraph,
+  request: Parameters<typeof registerWrites>[1],
+  at: string,
+) {
+  const list = stored.has(LOCATION_IDS.list) ? LOCATION_IDS.list : null;
+  const place = yield* chosenPlace({ parent: list, upserts: [] }, stored);
+  const nodes = IndexedNodes.over(stored, place.upserts);
+  const write = registerWrites([...nodes.values()], request, at);
+  for (const node of write.upserts) nodes.put(node);
+  const upserts = nodes.upserts(write.upserts.map((node) => node.id));
+  return { ...write, upserts, place };
+});
+
 /** One warning for each well-formed location that names a root an earlier one already names. */
 function duplicateWarnings(rows: readonly LocationRow[]): string[] {
   const first = new Map<string, LocationRow>();
@@ -146,7 +181,11 @@ export const locationListEffect = Effect.fn("ext.locations.list")(function* (
 export const locationRegisterEffect = Effect.fn("ext.locations.register")(function* (input: {
   readonly path: string;
   readonly label?: string;
-}): Effect.fn.Return<LocationRow, DomainError, KbRoots | KbCtx | Scope.Scope> {
+}): Effect.fn.Return<
+  LocationRow & ReturnType<typeof sayingRestored>,
+  DomainError,
+  KbRoots | KbCtx | Scope.Scope
+> {
   const roots = yield* KbRoots;
   const target = yield* roots.probe(input.path);
   if (target.state.kind !== "store")
@@ -164,13 +203,12 @@ export const locationRegisterEffect = Effect.fn("ext.locations.register")(functi
     ...(input.label === undefined ? {} : { label: input.label }),
   };
   const at = yield* currentIso;
-  const write = yield* commitHome(roots, home.session, (nodes) =>
-    registerWrites(nodes, request, at),
-  );
+  const write = yield* roots.writeHome(home.session, (stored) => planRegister(stored, request, at));
   const entry = locationEntries(home.session.nodes).find(({ id }) => id === write?.id);
-  if (entry === undefined)
+  if (write === null || entry === undefined)
     return yield* domainError("internal", `${target.path} was registered but is not listed`);
-  return yield* rowOf(roots, entry, yield* currentRoot(roots));
+  const row = yield* rowOf(roots, entry, yield* currentRoot(roots));
+  return { ...row, ...sayingRestored(write.place) };
 }, Effect.scoped);
 
 export const locationForgetEffect = Effect.fn("ext.locations.forget")(function* (input: {
@@ -237,6 +275,6 @@ export const locationOpenEffect = Effect.fn("ext.locations.open")(function* (inp
     const url = yield* roots.serve(probe.path);
     return { url, path: probe.path };
   }
-  yield* locationRegisterEffect({ path: probe.path });
-  return { url: served, path: probe.path };
+  const { restored = [] } = yield* locationRegisterEffect({ path: probe.path });
+  return { url: served, path: probe.path, ...sayingRestored({ restored }) };
 });

@@ -1,0 +1,11 @@
+{
+  "reason": "Ticking, skipping or moving a day of an event looks for a fact of that day in Trash, and takes it out instead of making a second. It is in the module that makes an event's node calls, which the family's setup reads for every command. The page's first load measures 9 bytes more with it.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 552
+    },
+    "page-eager": {
+      "bytes": 9
+    }
+  }
+}

@@ -66,10 +66,9 @@ export interface UnheldViewTarget {
 }
 
 /**
- * The view the data names for a node is broken: a host's view node that is
- * gone or names no view kb knows, or a store default view type that is
- * missing or names none. The node is there and opens, as a view that cannot
- * be shown here, saying why (`broken`, the warning the resolver reported).
+ * The store's default view type names no view type. The node is there and
+ * opens, as a view that cannot be shown here, saying why (`broken`, the
+ * warning the resolver reported).
  */
 export interface BrokenViewTarget {
   readonly key: null;
@@ -80,7 +79,7 @@ export interface BrokenViewTarget {
 
 export type NodeViewTarget = HeldViewTarget | UnheldViewTarget | BrokenViewTarget;
 
-type Catalog = Pick<ViewCatalogOf<CatalogItem>, "keyOf" | "listedOf">;
+type Catalog = Pick<ViewCatalogOf<CatalogItem>, "items" | "keyOf" | "listedOf">;
 
 /** What resolving reads: the host's catalog, the graph, and where a warning goes. */
 interface Resolving {
@@ -159,30 +158,25 @@ function readInPlace(
  * - `view` names a view type (its option): that view, with the settings a
  *   view node holding none reads as, shown for the node;
  * - `view` names a view node: that view node, shown for the node;
- * - no `view`, and the node is a view node: that view node, shown for no node;
- * - no `view`: the node's default view (the first view node it names), or,
- *   when it names none, the first of its tags' default view types this host
- *   holds a key for (`tagViewsOf`), else the store's default view
- *   type, which `sys.views` names (`defaultViewTypeOf`), each opened as if
- *   `view` named it.
+ * - no `view`: the first of these this host holds a key for, each opened as
+ *   if `view` named it (DESIGN.md → View nodes, "A node opens in the first
+ *   view of a chain that can be shown"): the node's default view, the first
+ *   view node it names (a view node: itself, shown for no node); the view it
+ *   opens in while it names none (`ViewKey.defaultFor`); its tags' default
+ *   view types (`tagViewsOf`); and the store's, which `sys.views` names
+ *   (`defaultViewTypeOf`).
  *
- * A tag's default this host holds no key for (its family switched off, or
- * not bundled) is passed over, so the node opens as if the tag named none;
- * one that names no view type is reported and passed over. A node always
- * has a view to open in: where the store's default view type
- * is one this host holds no key for (its family is switched off, or not
- * bundled), or the store names none, the node is read
- * ({@link NodeReadView}, core's) in its place. So is a held view whose page
- * is another view the host does not hold (a frame view's page is the
- * outline at the frame).
+ * So one this host holds no key for (its family switched off, or not bundled)
+ * is passed over, and so is one that is broken (a view node that is gone, or
+ * names no view), which is reported. A node always has a view to open in:
+ * where the chain ends without one the node is read ({@link NodeReadView},
+ * core's). So is a held view whose page is another view the host does not
+ * hold (a frame view's page is the outline at the frame).
  *
- * A view the host holds no key for resolves to its name (`key: null`,
- * {@link viewNamed}), not to a failure: the node is there, and its view is
- * one this host cannot draw, because no plugin here draws it or its family
- * is switched off. A view the data names that is broken is reported and
- * resolves as one ({@link BrokenViewTarget}), never as a failure, so a broken
- * definition never makes a node unopenable. What fails is the location
- * only: a node that is not there, or a `view` that names no view.
+ * A `view` the host holds no key for resolves to its name (`key: null`,
+ * {@link viewNamed}), not to a failure: the node is there, and the view asked
+ * for is one this host cannot draw. What fails is the location only: a node
+ * that is not there, or a `view` that names no view.
  */
 export function resolveNodeView(
   params: NodeParams,
@@ -194,9 +188,7 @@ export function resolveNodeView(
   if (node === undefined) return Result.fail(`no node ${params.node}`);
   const r: Resolving = { catalog, lookup, report };
   if (params.view !== undefined) return throughNamed(params.view, params.node, r);
-  const opened = isViewNode(node)
-    ? throughViewNode(params.node, null, r)
-    : throughDefault(node, params.node, r);
+  const opened = throughDefault(node, params.node, r);
   if (Result.isSuccess(opened)) return opened;
   report(opened.failure);
   return Result.succeed({ key: null, listed: null, broken: opened.failure, subject: params.node });
@@ -208,19 +200,17 @@ function throughNamed(view: string, node: NodeId, r: Resolving): Opened {
   return type === null ? throughViewNode(view, node, r) : throughType(type, node, node, r);
 }
 
-/**
- * `node` (carried by `carrier`) in its default view: the first view node it
- * names, else its first tag's default view type this host holds
- * ({@link heldTagViewOf}), else the store's default view type.
- */
+/** `node` (carried by `carrier`) in the first view of its chain this host holds ({@link resolveNodeView}). */
 function throughDefault(carrier: Carrier, node: NodeId, r: Resolving): Opened {
-  const viewId = defaultViewIdOf(carrier);
-  if (viewId !== null) return throughViewNode(viewId, node, r);
-  const tagged =
-    heldTagViewOf(carrier, "default", r.catalog.keyOf, r.lookup, r.report)?.key ?? null;
-  if (tagged !== null)
-    return shownPage(pageOf(tagged, {}, node, null, r.report), node, { subject: node }, r);
-  return throughDefaultType(node, node, r);
+  const [viewId, host] = isViewNode(carrier) ? [node, null] : [defaultViewIdOf(carrier), node];
+  const named = viewId === null ? null : throughViewNode(viewId, host, r);
+  if (named !== null && Result.isFailure(named)) r.report(named.failure);
+  else if (named !== null && named.success.key !== null) return named;
+  const own = r.catalog.items.find(({ key }) => key.defaultFor[node] !== undefined)?.key;
+  const key = own ?? heldTagViewOf(carrier, "default", r.catalog.keyOf, r.lookup, r.report)?.key;
+  if (key === undefined) return throughDefaultType(node, node, r);
+  const page = pageOf(key, key.defaultFor[node] ?? {}, node, null, r.report);
+  return shownPage(page, node, { subject: node }, r);
 }
 
 /** A tag's view in some role a host holds: the tag, and the view's key. */

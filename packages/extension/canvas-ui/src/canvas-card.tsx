@@ -16,6 +16,7 @@ import {
   ingestPort,
   PASTE_KB_TEXT,
   PASTE_TEXT,
+  refStateIn,
 } from "@kb/ui-sdk";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from "react";
 import { type CanvasKbNode, type CanvasTextNode, itemPaint, withBox } from "@kb/canvas";
@@ -143,6 +144,7 @@ export function KbNodeCard({ card, projection, box, editing, onEdit, hold }: KbC
             instanceKey={instanceKey}
             content={node.text}
             shown={rowTitle(node, binding.schema)}
+            state={refStateIn(binding.schema, card.nodeId)}
             isActive={isActive}
             tags={node.tags}
             onActivate={handleActivate}

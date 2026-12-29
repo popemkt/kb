@@ -10,7 +10,8 @@ const Token = Schema.Struct({
   expires_in: Schema.Int,
   refresh_token: Schema.optionalKey(Schema.String),
 });
-const auth = () => new SyncError({ status: 401, code: "auth_needed" });
+/** The account has to be connected, for the first time or again. */
+export const authNeeded = () => new SyncError({ status: 401, code: "auth_needed" });
 const TokenError = Schema.Struct({ error: Schema.String });
 /**
  * What the token endpoint's `error` says, as kb's codes: a client Google
@@ -38,8 +39,8 @@ const secret = Effect.fn("routines.oauth.secret")(function* (
   reference: string,
 ) {
   const parsed = parseSecretRef(reference);
-  if (parsed === null) return yield* auth();
-  return yield* source.resolve(parsed).pipe(Effect.mapError(auth));
+  if (parsed === null) return yield* authNeeded();
+  return yield* source.resolve(parsed).pipe(Effect.mapError(authNeeded));
 });
 const googlePost = Effect.fn("routines.oauth.post")(function* (
   fetcher: typeof fetch,
@@ -67,7 +68,7 @@ const tokenRequest = Effect.fn("routines.oauth.tokenRequest")(function* (
     return yield* new SyncError({ status: 401, code: code ?? "auth_needed" });
   }
   const raw = yield* readJson(response);
-  return yield* Schema.decodeUnknownEffect(Token)(raw).pipe(Effect.mapError(auth));
+  return yield* Schema.decodeUnknownEffect(Token)(raw).pipe(Effect.mapError(authNeeded));
 });
 
 /** A Google OAuth client id, as the Console shows it. */
@@ -145,7 +146,7 @@ export const makeGoogleTokens = Effect.fn("routines.oauth.tokens")(function* (
       yield* options
         .sink(options.account.refreshToken)
         .write(token.refresh_token)
-        .pipe(Effect.mapError(auth));
+        .pipe(Effect.mapError(authNeeded));
     cached = {
       token: token.access_token,
       until: (yield* Clock.currentTimeMillis) + Math.max(0, token.expires_in - 60) * 1000,
@@ -157,7 +158,7 @@ export const makeGoogleTokens = Effect.fn("routines.oauth.tokens")(function* (
       if (!(yield* options.trusted))
         return yield* new SyncError({ status: 403, code: "untrusted" });
       if (cached === null || cached.until <= (yield* Clock.currentTimeMillis)) yield* refresh;
-      if (cached === null) return yield* auth();
+      if (cached === null) return yield* authNeeded();
       return cached.token;
     }),
   );
@@ -189,7 +190,7 @@ export const beginGoogleConnect = Effect.fn("routines.oauth.begin")(function* (
   redirectUri: string,
 ) {
   if (!(yield* options.trusted)) return yield* new SyncError({ status: 403, code: "untrusted" });
-  if (parseSecretRef(options.account.refreshToken) === null) return yield* auth();
+  if (parseSecretRef(options.account.refreshToken) === null) return yield* authNeeded();
   const client = yield* secret(options.secrets, options.account.clientId);
   const state = base64Url(crypto.getRandomValues(new Uint8Array(24)));
   const verifier = base64Url(crypto.getRandomValues(new Uint8Array(48)));

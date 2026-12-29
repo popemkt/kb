@@ -224,8 +224,7 @@ const planCall = Effect.fn("node.batch.call")(function* (
   const { written } = yield* syncDomain(() =>
     planNodeAdd(graph, { ...input, parent: input.parent ?? undefined }, id, at),
   );
-  const upserts = [...defined, ...written].flatMap((w) => graph.get(w) ?? []);
-  return { id, write: { upserts, deletes: [] } };
+  return { id, write: { upserts: graph.upserts([...defined, ...written]), deletes: [] } };
 });
 
 /** What the callers have in the fields that say where a node was, of each node the commit says something of. */

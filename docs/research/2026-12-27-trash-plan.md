@@ -54,6 +54,7 @@ delete writes:
 | `trashRootOf(graph, id)` | the child of `sys.trash` that `id` is, or is under; undefined when it is not in Trash |
 | `trashedIn(graph)` | the same for every node at once (id to root), walked down from `sys.trash`; the page keeps one per graph snapshot |
 | `trashProvenanceOf(root)` | where a root (the node, not its id) came from and when, or that it is not known |
+| `inTrashOf(nodes, id)` | how `id` is in Trash, for an answer about it: its root, the day that one went and the parent it left; undefined when it is not there |
 | `removedBy(tx, before)` | every node a write takes from the person: those it deletes, and whole subtrees it moves into Trash |
 | `planReturn(nodes, id, at)` | puts a root back where it was, into the graph a write is planned in; null when it has no place to go back to |
 | `outOfTrash(nodes, id, at)` | brings `id` out of Trash there, root by root, for a place kb chose, and answers the roots |
@@ -70,10 +71,11 @@ delete writes:
 
 | Id | Name shown | Type | What it is |
 |---|---|---|---|
-| `sys.trash` | Trash | node | the place. It opens in the store's default view until phase 6 gives it a table over `trash.at` and `trash.from`: the table is the collections family's view, and core's seed names no family's view (`DESIGN.md`, View nodes) |
-| `sys.f.trash.at` | in Trash since | date | the day it was put there. A day, not a moment: kb's date fields hold only `YYYY-MM-DD` |
-| `sys.f.trash.from` | was under | ref, hidden | the parent it left. Absent while `at` is present means it was at the top level |
-| `sys.f.trash.rank` | was at | text, hidden | its order among its old siblings |
+| `sys.trash` | Trash | node | the place. It opens in a table over `trash.at`, `trash.from` and `node.referrers`, which the collections family says is its default, since core's seed names no family's view (`DESIGN.md`, View nodes) |
+| `sys.f.node.referrers` | referred to by | ref | who refers to a node or to one under it, as a column a view can name (phase 6). It holds no values: the page reads them off the graph, as `trash.list` does |
+| `sys.f.trash.at` | in Trash since | date, tucked | the day it was put there. A day, not a moment: kb's date fields hold only `YYYY-MM-DD` |
+| `sys.f.trash.from` | was under | ref, tucked | the parent it left. Absent while `at` is present means it was at the top level |
+| `sys.f.trash.rank` | was at | text, never shown | its order among its old siblings |
 
 With clean-up, in phase 8 and not before:
 
@@ -99,7 +101,7 @@ known date. It is never cleaned up, and is restored by placement.
 
 | Id | Name shown | Type | Unset means |
 |---|---|---|---|
-| `sys.f.trash.enabled` | trash | checkbox | on, from the last commit of phase 7; off until then, decided in one line (`TRASH_UNLESS_SAID`, `trash.ts`) |
+| `sys.f.trash.enabled` | trash | checkbox | off, until [phase 7b](#phase-7b-what-an-extension-made-then-on-by-default-s) turns it on in one line (`TRASH_UNLESS_SAID`, `trash.ts`) |
 | `sys.f.trash.days` | days kept in Trash | number | 30 |
 
 `days` is seeded in phase 8, with the code that reads it. `0` means never. Any
@@ -249,17 +251,17 @@ add and capture that names no place. When the place it is given is in Trash,
 its root is restored in the same write, and first the root its `from` is in,
 until the place is live. The answer names what was restored (`restored`, with
 each node's name), but not a capture's receipt: a phone has nowhere to say it.
-`ext.days.today` asks the same function.
+`ext.days.today` asks for the day it found by the same function (`chosenPlace`).
 
 The page decides its place itself and tells the server by name, so the server
-takes it as named. Until phase 7 the page answers the top level for an add made
-in the tab while its place is in Trash, and its own captures still go to the day
-where it is (GAP `01MAW5WW1X3MZA0XBHC9WVSQGX`).
+takes it as named. The page asks `ext.days.today` for a day that is in Trash
+before it names it, and shows what came out. This is a write of its own, so
+undoing the capture leaves the day out.
 
 **A place the person names** is taken as named. Adding under a node in Trash is
-allowed, since additive edits always are, and the answer says so: `added
-01KX9… under Reading list, which is in Trash`. It counts as an edit, so the
-30 days start again. A capture is the exception (section 8).
+allowed, since additive edits always are, and the answer says so (`inTrash`,
+section 7.1). It counts as an edit, so the 30 days start again. A capture is the
+exception (section 8).
 
 **Delete for good.** Refused for a node that is not in Trash. Refused as a
 whole when a node in it is a field with values, or a tag with members, outside
@@ -667,18 +669,51 @@ error [conflict] “Seed list” was added after you last saw it, so it was not 
 Nothing was deleted · kb trash shows what is there now
 ```
 
-`kb search --trashed` includes what is in Trash. `kb get` on a trashed node
-adds `in Trash since 2026-12-27, from Plan for spring`. `kb query` is raw and
-hides nothing; when its rows name trashed nodes it says so on stderr:
-`2 of these are in Trash`.
+One node, in the last line of `kb get` and `kb children`, and under what `kb
+add` prints:
+
+```
+$ kb get 01KX4…
+- Old draft  [01KX4…]
+  - Costs  [01KX6…]
+in Trash since 2026-12-27, from Plan for spring
+
+$ kb add "Sums" --parent 01KX6…
+added 01KX9…  Sums
+under Old draft, which is in Trash since 2026-12-27, from Plan for spring
+```
+
+It ends as a line of `kb trash` does where there is no parent to name: `from the
+top level`, or `where it was is deleted`. One that nothing dates is `in Trash,
+no date`.
+
+`kb query` is raw and hides nothing; when its rows name nodes in Trash it says so
+on stderr, after them: `2 of these are in Trash`, `1 of these is in Trash`.
+
+`kb search` finds nothing that is in Trash. With `--trashed` it does, in the
+order any hit has, and says on the hit's own row what `kb get` says of it:
+
+```
+$ kb search draft --trashed
+01KX4…  Old draft          in Trash since 2026-12-27, from Plan for spring
+01KX7…  Draft of a letter
+```
+
+With `--json` nothing is said beside the answer, which carries it: `inTrash` for
+one node, `trashed` for rows (section 7.2).
 
 ### 7.2 MCP
 
 `node_delete`: "Move a node, with everything under it, to Trash. It can be
 restored with node_restore. In a store whose Trash is off it is deleted for
 good; the answer's outcome says which." `node_restore` and `trash_list` are
-listed. `node.purge` says in its description that a person runs it. A raw
-`graph_query` answer carries `trashed: [ids]`.
+listed. `node.purge` says in its description that a person runs it.
+
+`node_get`, `node_add` and `node_addTree` answer `inTrash: {root, at, from}` of
+a node in Trash: the root it is there by, that one's day and the parent it left,
+by their ids. A raw `graph_query` answer carries `trashed: [ids]`, those of its
+rows that are in Trash, and so does a `graph_search` asked with `trashed: true`.
+Neither field is there when there is nothing to say.
 
 ### 7.3 Page
 
@@ -691,17 +726,22 @@ listed. `node.purge` says in its description that a person runs it. A raw
 - **A reference to a node that is gone** has one look everywhere: struck, muted,
   its last known name when the reference stores one, else the word "deleted". A
   canvas card stores no name, so it reads "deleted".
-- **A trashed node, opened,** has a banner: "In Trash · Restore · Delete for
-  good".
-- **The Trash page** is `sys.trash` opened: its table, each row's going day or
-  reason, Restore and Delete for good per row, Empty Trash above. It has a row
-  in the sidebar. It is an ordinary node with a view.
-- **Delete for good** opens a dialog that names what still refers to the node
-  (the same `trash.list` answer as the CLI). The delete key inside Trash opens
-  that dialog.
-- **Dragging into Trash and out** deletes and restores, on the sidebar's Trash
-  row (the home outline leaves out every `sys.*` node). Undo and redo over it
-  are moves (section 4).
+- **A trashed node, opened,** has a banner over its page: "In Trash · Restore ·
+  Delete for good". One that went there under another says with which, and
+  Restore takes that one out. It offers no Delete for good, which would be of a
+  node the page does not show.
+- **The Trash page** is `sys.trash` opened: its table, with where each was, since
+  when and who refers to it, Restore and Delete for good per row, Empty Trash
+  above. When a row goes, or why it stays, comes with phase 8. It has a row in
+  the sidebar, which with Trash off is there only while something is in it. It is
+  an ordinary node with a view.
+- **Delete for good** opens the review every approval has, for `node.purge`. It
+  names what still refers to the node (the same `trash.list` answer as the CLI),
+  and it is asked again, with what changed, where the answer is not what was
+  approved. The delete key inside Trash opens it.
+- **Dragging into Trash** is a drop on the sidebar's Trash row (the home outline
+  leaves out every `sys.*` node), and dragging out is a drop on an outline in
+  another pane. Both are moves, for the undo history too (section 4).
 - Icons with tooltips; no helper lines (the owner's standing rule).
 
 ### 7.4 Where trashed nodes are hidden, and how
@@ -725,7 +765,7 @@ the graph, and leave it out where the list is made, not where it is drawn. A
 scan that many lists share leaves it out for all of them: the nodes of a tag
 (`nodesOfKind`), an ontology's members, the nodes a graph draws, the threads
 on a canvas. The days themselves are not among them: a day in Trash keeps its
-place in the calendar until phase 7 says what opening it does.
+key and its place in the calendar, and asking for it brings it out (section 8).
 
 The question is put to the query as the engine runs it (`Program`), not to its
 text, so there is no query the engine runs that it cannot be put to.
@@ -759,11 +799,12 @@ resolving names, since a trashed node's name still shows.
 
 | Family | What it needs |
 |---|---|
-| days | A day, week or year in Trash keeps its key, so no second one can be made, and the family's setting still names a journal in Trash. Opening today or capturing to it restores it, and what it is under, with a notice (`outOfTrash`, section 2.5): deleting "Daily notes" and then capturing brings all of it back. Merely loading the app restores nothing |
-| routines, Google | a trashed event, calendar or account reads as removed: its copy in Google goes, and a restore publishes it again. `routines-host/src/graph.ts` reads raw rows, so it filters |
-| locations | `forget` goes through `planRemoval`; the register leaves trashed places out (both in phase 4, since a forgotten place would else stay listed) |
+| days | A day, week or year in Trash keeps its key, so no second one can be made, and the family's setting still names a journal in Trash. Opening today or capturing to it restores it, and what it is under, with a notice (`chosenPlace`, section 2.5): deleting "Daily notes" and then capturing brings all of it back. Merely loading the app restores nothing, and stays home where today is in Trash |
+| routines, Google | a trashed event, calendar or account reads as removed: its copy in Google goes, and a restore publishes it again. `routines-host/src/graph.ts` reads raw rows, so it filters. A tick, skip or move of a day whose own is in Trash takes that one out (`makeFact`), so the page cannot make a second. No commit guard says so for a command or a restore: the family is `kb ui`'s alone and has no part in what a command loads (gap `01MAXEN1T5X1VQ32H4Z138PKSA`). More than five endings in one pass are held, which the calendar says, in Trash too |
+| shortcuts | one in Trash holds no key, and one it replaced has its own back |
+| locations | `forget` goes through `planRemoval`; the register leaves trashed places out (both in phase 4, since a forgotten place would else stay listed). The list in Trash lists nothing, and comes out for the next root that is opened, which `kb` says |
 | canvas | cards of trashed nodes stay, in the trashed look; canvas lists and comments leave them out (phase 5) |
-| gallery, pins, Views | leave them out (phase 5); a dropped pin with no note vanishes, one with a note goes to Trash |
+| gallery, pins, Views | leave them out (phase 5); a dropped pin with no note vanishes, one with a note goes to Trash. A list itself in Trash (Pinned, Views, the gallery's `save into`) comes out for the next thing filed there, with a notice |
 | capture | a parent named in advance that is in Trash is refused, naming it: the phone keeps the capture, and nobody would read a remark in the answer |
 | check, docs | a rule in Trash is not in `docs/rules.md` and not audited |
 | extensions, scripts | a script may trash inside its subject; a reaction that wants "trashed or restored" listens for `fields: ["sys.f.trash.at"]`, which exists today |
@@ -798,7 +839,10 @@ copy run there too.
 7. A restore with `from` moved, gone, in Trash, or gone with the capture target
    inside what is restored; a nested node with and without `to`.
 8. **A place kb chooses is never in Trash**: an add and a capture with no
-   place, with the day, its week, its year and the journal each in Trash.
+   place, with the day, its week, its year and the journal each in Trash; and
+   each list kb files into by itself, there by itself and with what holds it
+   (`standing-places.test.ts`, and for the page
+   `standing-places.contract.test.ts`).
 
 **Rules**
 
@@ -846,7 +890,7 @@ ways round.
 ## 10. The phases
 
 Each is one pull request, green and useful alone. The setting's unset value is
-**off** until phase 7 turns it on by one constant, so no one meets a half-built
+**off** until phase 7b turns it on by one constant, so no one meets a half-built
 Trash; a store can be switched on by hand from phase 4 to try it. Nothing is
 seeded before the code that reads it.
 
@@ -910,7 +954,7 @@ property test that `referrersOf` equals a plain scan; `seed.golden.jsonl`;
 ### Phase 4. Delete goes there (M)
 
 - `planRemoval` reads the setting; `sys.f.trash.enabled`, unset meaning off until
-  phase 7; core's commit guard
+  phase 7b; core's commit guard
   (`app/runtime/src/registry.ts`, where core's plugin is); `node.purge` with
   `seen`; `kb rm --purge`, `kb trash empty`; the stale-view rule; a script's
   reach (`contract/sandbox/src/script-reach.ts`, section 4);
@@ -964,48 +1008,106 @@ person is shown them over an outline with a tenth of it in Trash.
 
 ### Beside phase 6. What kb says of a node in Trash (S)
 
-- A surface that does show a node in Trash says that it is there: `kb add`
-  under a parent in Trash, `kb get`, `kb query` and the `trashed` ids of
+- Done: a surface that does show a node in Trash says that it is there: `kb
+  add` under a parent in Trash, `kb get`, `kb query` and the `trashed` ids of
   `graph_query`; and `kb search --trashed` (sections 2.5, 7.1 and 7.2). It
-  stands on phases 4 and 5 and touches no page code, so it can go with phase 6
-  or before it.
+  stands on phases 4 and 5 and touches no page code.
+- One reading for all of them, beside where Trash is defined: `inTrashOf`
+  (`model/src/trash.ts`), which `trash.list` now reads through too. Which of an
+  answer's rows are there is `trashedAmong` (`query/src/ir/shown-query.ts`),
+  beside the reading that hides them.
+- What was decided on the way, and is changed above:
+  - `kb add` says it in a line under `added …`, as it says since phase 3 what it
+    brought out of Trash, and names the root and not the parent: the parent is
+    what the person just typed, and the root is what `kb restore` takes.
+  - `inTrash` holds ids and no names. A script may read its subject and not what
+    stands above it, and the words of a node beyond its reach are not its to
+    read. The CLI, which reads the whole store, puts the names in.
+  - `kb children` says what `kb get` says, since it is the same answer.
+  - `kb search --trashed` says on each row how the hit is there, since a list that
+    mixes the two would leave a person to ask of each.
+- Left as they are: a query whose rows hold no id, but a text or a count, says
+  nothing, since nothing in them names a node; and an add inside a `node.batch`,
+  whose answer has no line for one step's place.
 
 *Red without it:* the CLI output tests against section 7.1 word for word, and
 the MCP tests of `graph_query`.
 
 ### Phase 6. The page (L)
 
-- The table `sys.trash` opens in. The family that provides the table names it
-  for Trash in its declaration, as a family names the view a tag's nodes open
-  in, and the fold writes it as `sys.f.views` on `sys.trash`; a store that has
-  Trash already gains it on opening (the seed fills an absent slot). The view
-  node is not under `sys.trash`, or it would be in Trash.
-- The trashed look, the Trash page and sidebar row, the banner, the dialog, the
-  delete key, drag, focus after a delete, undo and redo, touch words. Loaded
-  on demand, inside the page-bundle budget. `DESIGN-UI.md` updated.
+- Done: the table `sys.trash` opens in. The family that provides the table says
+  on the table's key that it is Trash's by default, and no store holds it, so it
+  cannot be removed, and with that family switched off Trash opens as a list
+  (`DESIGN.md`, View nodes).
+- Done: the trashed look, the Trash page and sidebar row, the banner, the dialog,
+  the delete key, drag, focus after a delete, undo and redo, touch words. What
+  only Trash draws loads when it is drawn; what any page needs to have it
+  (its row in the sidebar, the two commands) is a raise of the page-bundle
+  budget. What stands is in `DESIGN-UI.md`, Trash.
 
 *Useful alone:* everything the CLI does, on the page.
-*Red without it:* component tests per item; `restore.test.ts` over Trash;
-`page-bundle.test.ts`; the whole UI suite, since `tokens.test.ts` reads every
-package.
+*Red without it:* component tests per item; `undo-trash.test.ts`;
+`page-bundle.test.ts`; the render test `trash.e2e.ts`, end to end in a browser;
+the whole UI suite, since `tokens.test.ts` reads every package.
 
-### Phase 7. Families, then on by default (M)
+### Phase 7. Families (M)
 
-- Section 8: `days/src/plan.ts`, `days-ui/src/today.ts`,
-  `capture-submit.ts`, duplicates on restoring an occurrence, a shortcut in
-  Trash that still has its key. Last commit: unset means on.
-- Phase 3 brings the capture target's place out of Trash for an add, an outline
-  and a capture that name none, on the server. What is left is
-  `ext.days.today`, which has to do the same for a day that is in Trash; the
-  page's captures, which name the day and so must ask for it first
-  (`ui-sdk/src/lib/capture-target.ts`, GAP `01MAW5WW1X3MZA0XBHC9WVSQGX`), with
-  the notice; that loading the app restores nothing, though landing on today asks
-  for the day; a journal setting that names a journal in Trash; and a capture
-  whose named parent is in Trash, which is refused.
+- Done: section 8. `ext.days.today` brings a day out of Trash, and the week, year
+  or journal that holds it or is to hold it, as phase 3 does on the server for an
+  add, an outline and a capture that name no place; the function that does it
+  moved to `@kb/contracts`, where a family can ask for it.
+- Done: the page's captures ask for the day first (`days-ui/src/today.ts`,
+  `ui-sdk/src/lib/capture-target.ts`), the notice shows, and landing on today
+  asks for nothing in Trash. A capture whose named parent is in Trash is refused.
+- Done: a removed account, calendar or event leaves Google and comes back
+  (`routines-host/src/{graph,engine}.ts`), one fact for one day of an event
+  (`routines/src/calendar-edits.ts`), and a shortcut in Trash holds no key
+  (`keybindings/src/stored.ts`).
+- Done: nothing in Trash acts by itself: a script a node names, the child tag a
+  tag gives, a field that fills itself and a paired device rest there with it.
+- Done: every list kb files into by itself comes out of Trash for what is filed
+  there, and says so: Pinned, Views, the gallery's `save into` and Locations, as a
+  day does. One contract holds them all. The capture devices do not: bringing them
+  out would let every device in the list back in, so no code is issued until a
+  person restores it.
 
-*Red without it:* `days-today.test.ts` and `plan.test.ts` with a day, a week
-and the journal in Trash, `capture-target.test.ts`, the families' own suites;
-every removal test in the repository run with the setting on and off.
+*Useful alone:* a store whose Trash is on can be used with every family. In one
+that does not say, a delete is still final.
+*Red without it:* `days-today.test.ts` with a day, a week, a year and the
+journal in Trash, `day-navigation.test.ts`, `capture-target.test.ts`,
+`raw-capture.test.ts`, `routines-trash.test.ts` (the engine over a store and a
+calendar that is not Google's), `trash-acts.test.ts`, `standing-places.test.ts`
+and `standing-places.contract.test.ts`, the families' own suites.
+
+### Phase 7b. What an extension made, then on by default (S)
+
+An extension that takes away what it made and writes it again, as a sync or a
+report does, would leave a copy in Trash each time: `made` counts only with a
+person behind the call, and nothing cleans up before phase 8. So before an unset
+setting can mean on, one rule more:
+
+> **What an extension made, and nobody else has touched or refers to, is gone
+> when that extension deletes it.** It is not kept in Trash.
+
+- Who made a node is read from the store, never from what the call says of
+  itself: `creationOf`, the creation record of #355, which this waits for. The
+  rule is one more reason that a node keeps nothing (`keepsNothing`,
+  `model/src/removal.ts`), so a delete, a batch and a merge have it alike.
+- The last commit: unset means on, and this repository's own store says off. The
+  spec and Settings then say on for a store that does not say.
+
+*Useful alone:* Trash is there for everyone, and holds only what somebody would
+miss.
+*Red without it*, over every store:
+- an extension writes ten rows, deletes them and writes them again, five times:
+  Trash is as it was;
+- the same row with a word, a tag, a value or a child of a person's or of another
+  extension's, one that a person moved, and one that something not going with it
+  refers to: each goes to Trash whole;
+- a row that a person or another extension made, deleted by this one: to Trash;
+- a call that only claims to be the maker, and a node made before there was a
+  record: to Trash;
+- every removal test of the repository, in a store that does not say.
 
 ### Phase 8. Clean-up (M)
 

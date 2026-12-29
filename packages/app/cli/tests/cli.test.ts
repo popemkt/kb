@@ -125,6 +125,7 @@ describe("arg → invocation mapping", () => {
       id: "graph.search",
       input: { text: "todo" },
     });
+    expect(mapSearch("todo", { trashed: true }).input).toEqual({ text: "todo", trashed: true });
     expect(mapBacklinks("sys.tag").id).toBe("graph.query");
     expect((mapBacklinks("sys.tag").input as { query: string }).query).toContain('"sys.tag"');
     expect(mapChildren("n1").input).toEqual({ id: "n1", depth: 1 });
@@ -211,6 +212,10 @@ describe("arg → invocation mapping", () => {
     expect(() => parsePropArg("estimate", typeOf, writer)).toThrow(UsageError);
   });
 });
+
+/** What asks for the ids of the nodes directly under `id`. */
+const childrenQuery = (id: string) =>
+  `[:find ?id :where [?p :node/id "${id}"] [?p :node/child ?n] [?n :node/id ?id]]`;
 
 describe("cli e2e (tmpdir)", () => {
   let root: string;
@@ -398,6 +403,129 @@ describe("cli e2e (tmpdir)", () => {
       `n.draft  Old draft     2 nodes  ${at}  where it was is deleted  referred to by 2 nodes: And the costs, See Old draft`,
       "n.list   Reading list  1 node   no date",
     ]);
+  });
+
+  test("children names a node and what is directly under it", async () => {
+    await withADraft();
+    expect(await lines("children", "n.plan")).toEqual([
+      "Plan for spring  [n.plan]",
+      "  - Old draft  [n.draft]",
+    ]);
+    expect(await lines("children", "n.list")).toEqual([
+      "Reading list  [n.list]",
+      "  (no children)",
+    ]);
+  });
+
+  test("get, children and add say of a node in Trash that it is there, since when and from where", async () => {
+    await withADraft();
+    for (const id of ["n.draft", "n.list"])
+      expect((await kb(["mv", id, "sys.trash"])).code).toBe(0);
+    const output = async (...args: string[]) => JSON.parse((await kb(args)).stdout).output;
+    const [{ at }] = (await output("trash")).items;
+    const draft = `in Trash since ${at}, from Plan for spring`;
+    const under = `under Old draft, which is ${draft}`;
+    const inTrash = { root: "n.draft", at, from: "n.plan" };
+    expect(await lines("get", "n.draft")).toEqual([
+      expect.stringMatching(/^- Old draft {2}\[n\.draft\] /),
+      "  - Costs  [n.costs]",
+      draft,
+    ]);
+    expect(await lines("get", "n.costs")).toEqual(["- Costs  [n.costs]", under]);
+    expect(await lines("children", "n.draft")).toEqual([
+      "Old draft  [n.draft]",
+      "  - Costs  [n.costs]",
+      draft,
+    ]);
+    expect((await output("get", "n.draft")).inTrash).toEqual(inTrash);
+    expect((await output("get", "n.costs")).inTrash).toEqual(inTrash);
+
+    expect(await lines("add", "Sums", "--id", "n.sums", "--parent", "n.costs")).toEqual([
+      "added n.sums  Sums",
+      under,
+    ]);
+    const outline = join(root, "outline.md");
+    await writeFile(outline, "- Beds\n  - Seeds\n");
+    const args = ["--outline", outline, "--parent", "n.draft"];
+    expect(await lines("add", ...args)).toEqual([
+      "added 2 nodes",
+      expect.stringMatching(/^ {2}line 1 {2}/),
+      expect.stringMatching(/^ {2}line 2 {2}/),
+      under,
+    ]);
+    expect((await output("add", ...args)).inTrash).toEqual(inTrash);
+    expect((await output("add", "More", "--parent", "n.draft")).inTrash).toEqual(inTrash);
+
+    // What nothing says is not guessed at: a place that is gone for good, and a day nobody wrote.
+    expect((await lines("get", "n.list")).at(-1)).toBe(`in Trash since ${at}, from the top level`);
+    expect((await kb(["unset", "n.list", "sys.f.trash.at"])).code).toBe(0);
+    expect((await lines("get", "n.list")).at(-1)).toBe("in Trash, no date");
+    // A live node, and what is added under one, say nothing of Trash.
+    expect(await lines("get", "n.plan")).toEqual(["- Plan for spring  [n.plan]"]);
+    expect(await output("get", "n.plan")).not.toHaveProperty("inTrash");
+    expect(await lines("add", "Next", "--id", "n.next", "--parent", "n.plan")).toEqual([
+      "added n.next  Next",
+    ]);
+    expect((await kb(["rm", "n.plan"])).code).toBe(0);
+    expect((await lines("get", "n.draft")).at(-1)).toBe(
+      `in Trash since ${at}, where it was is deleted`,
+    );
+  });
+
+  test("search finds what is in Trash where it is asked to, and says how each is there", async () => {
+    await withADraft();
+    await kb(["add", "Draft of a letter", "--id", "n.letter", "--top"]);
+    await kb(["add", "Draft costs", "--id", "n.sums", "--parent", "n.draft"]);
+    expect((await kb(["mv", "n.draft", "sys.trash"])).code).toBe(0);
+    const [{ at }] = JSON.parse((await kb(["trash"])).stdout).output.items;
+    const live = ["n.letter  Draft of a letter", "n.see     See [[n.draft]]"];
+    expect(await lines("search", "draft")).toEqual(live);
+    const there = `in Trash since ${at}, from Plan for spring`;
+    const found = await said(["search", "draft", "--trashed"]);
+    expect(found).toMatchObject({ code: 0, stderr: "" });
+    expect(found.stdout.split("\n").map((line) => line.trimEnd())).toEqual([
+      `n.draft   Old draft          ${there}`,
+      ...live,
+      `n.sums    Draft costs        under Old draft, which is ${there}`,
+      "",
+    ]);
+    const output = async (...args: string[]) =>
+      JSON.parse((await kb(["search", "draft", ...args])).stdout).output;
+    const rows = [
+      ["n.letter", "Draft of a letter"],
+      ["n.see", "See [[n.draft]]"],
+    ];
+    expect(await output()).toEqual({ rows });
+    expect(await output("--trashed")).toEqual({
+      rows: [["n.draft", "Old draft"], ...rows, ["n.sums", "Draft costs"]],
+      trashed: ["n.draft", "n.sums"],
+    });
+  });
+
+  test("query says beside its rows, and not among them, which are in Trash", async () => {
+    await withADraft();
+    const answered = { code: 0, stdout: "n.costs\n", stderr: "" };
+    const draft = childrenQuery("n.draft");
+    expect(await said(["query", draft])).toEqual(answered);
+    expect((await kb(["mv", "n.draft", "sys.trash"])).code).toBe(0);
+    expect(await said(["query", draft])).toEqual({
+      ...answered,
+      stderr: "1 of these is in Trash\n",
+    });
+    const all =
+      '[:find ?id :where [?n :node/id ?id] [(clojure.string/starts-with? ?id "n.")] (not [_ :node/child ?n])]';
+    expect((await kb(["mv", "n.list", "sys.trash"])).code).toBe(0);
+    const inTrash = childrenQuery("sys.trash");
+    expect((await said(["query", inTrash])).stderr).toBe("2 of these are in Trash\n");
+    // A script that reads JSON is told by the data, and by nothing beside it.
+    const json = await kb(["query", inTrash]);
+    expect(json.stderr).toBe("");
+    const { rows, trashed } = JSON.parse(json.stdout).output;
+    expect(trashed).toEqual(rows.flat());
+    expect(trashed.toSorted()).toEqual(["n.draft", "n.list"]);
+    const live = await kb(["query", all]);
+    expect(JSON.parse(live.stdout).output).not.toHaveProperty("trashed");
+    expect((await said(["query", all])).stderr).toBe("");
   });
 
   test("trash and restore say how a node gets there, and where to see it", async () => {

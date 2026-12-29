@@ -64,19 +64,22 @@ import {
   hasText,
   readTokenColor,
   toRenderableColor,
+  trashedOf,
   wrapGraphLabel,
   nodeTagColors,
   type OutlineNode,
   type TagBadge,
 } from "@kb/ui-sdk";
 import type { ColorToken } from "@kb/contracts";
-import { nodeName } from "@kb/model";
+import { nodeName, refStateOf, type RefState } from "@kb/model";
 
 /** What a card shows, independent of how it is drawn; `style` is how its look paints it. */
 export type CardFace =
   | {
       readonly kind: "note";
       readonly text: string;
+      /** Of the node: in Trash, its words are struck through. */
+      readonly state: RefState;
       readonly tags: readonly TagBadge[];
       readonly style: ItemPaint;
     }
@@ -127,7 +130,8 @@ export function cardFaceOf(
     const node = nodes.get(item.nodeId);
     if (node === undefined) return bare();
     const text = nodeName(item.nodeId, (id) => nodes.get(id)) || "Untitled";
-    return { kind: "note", text, tags: node.tags, style };
+    const state = refStateOf(item.nodeId, (id) => nodes.get(id), trashedOf(nodes));
+    return { kind: "note", text, state, tags: node.tags, style };
   }
   if (isTextNode(item)) return { kind: "text", text: item.text, style };
   if (isShapeNode(item)) return { kind: "shape", item, label: item.label ?? "", style };
@@ -419,13 +423,13 @@ function setFont(ctx: Ctx, face: string, size: number, weight = 400): void {
   ctx.font = `${weight} ${size}px ${face}`;
 }
 
-/** A line through `text`, set in `size` from `x` about its middle `y`, in the ink it was painted in. */
-function strike(ctx: Ctx, text: string, x: number, y: number, size: number): void {
+/** A line `width` wide through `text`, set from `x` about its middle `y`, in the ink it was painted in. */
+function strike(ctx: Ctx, text: string, x: number, y: number, width: number): void {
   ctx.beginPath();
   ctx.moveTo(x, y);
   ctx.lineTo(x + ctx.measureText(text).width, y);
   ctx.strokeStyle = ctx.fillStyle;
-  ctx.lineWidth = Math.max(1, size / 14);
+  ctx.lineWidth = Math.max(1, width);
   ctx.stroke();
 }
 
@@ -453,7 +457,7 @@ function paintTags(
     ctx.fillStyle = ink;
     ctx.textBaseline = "middle";
     ctx.fillText(tag.name, x + 6, top + line / 2 + 0.5);
-    if (gone) strike(ctx, tag.name, x + 6, top + line / 2 + 0.5, size);
+    if (tag.state !== "live") strike(ctx, tag.name, x + 6, top + line / 2 + 0.5, size / 14);
     x -= 4;
   }
   return right - x;
@@ -462,6 +466,11 @@ function paintTags(
 function paintLines(ctx: Ctx, lines: readonly string[], x: number, top: number, line: number) {
   ctx.textBaseline = "middle";
   lines.forEach((text, i) => ctx.fillText(text, x, top + line * i + line / 2));
+}
+
+/** A line through each of `lines`, painted by {@link paintLines} so. */
+function strikeLines(ctx: Ctx, lines: readonly string[], x: number, top: number, line: number) {
+  lines.forEach((text, i) => strike(ctx, text, x, top + line * i + line / 2, line / 21));
 }
 
 /** The tone an outline, and the heads a line wears, are drawn in: the selection's while selected. */
@@ -541,7 +550,9 @@ function paintNote(
   const text = hasText(face.text) ? face.text : "untitled";
   const { ink } = face.style;
   ctx.fillStyle = toneColor(look, hasText(face.text) ? ink.words : ink.hint);
-  paintLines(ctx, wrapText(ctx, text, Math.max(20, width), max), textX, PAD, line);
+  const lines = wrapText(ctx, text, Math.max(20, width), max);
+  paintLines(ctx, lines, textX, PAD, line);
+  if (face.state !== "live") strikeLines(ctx, lines, textX, PAD, line);
 }
 
 /** A link's card: its title over its host, with a card's chrome, in its words' and its hint's ink. */
@@ -705,7 +716,7 @@ function paintBare(
   const [line = ""] = wrapText(ctx, words, Math.max(20, box.width - PAD * 2), 1);
   const leading = size * BARE_LEADING;
   paintLines(ctx, [line], PAD, PAD, leading);
-  if (state === "gone") strike(ctx, line, PAD, PAD + leading / 2, size);
+  if (state !== "live") strikeLines(ctx, [line], PAD, PAD, leading);
 }
 
 /** The words a face shows, as a standing label says them; an image says none. */

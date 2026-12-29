@@ -5,7 +5,17 @@
  * instance or its series, resizing it, ticking or skipping an instance, and
  * saving an edit each make the fewest node calls that say it.
  */
-import { canonicalJson, parseDay, SYSTEM_IDS, type NodeLike, type PropValue } from "@kb/model";
+import {
+  canonicalJson,
+  firstStr,
+  isA,
+  parseDay,
+  SYSTEM_IDS,
+  trashedIn,
+  trashProvenanceOf,
+  type NodeLike,
+  type PropValue,
+} from "@kb/model";
 import { clockMinutes, clockText, type CalendarEntry } from "./calendar.ts";
 import {
   occurrenceWrite,
@@ -18,11 +28,11 @@ import {
 } from "./config.ts";
 import type { Occurrence } from "./model.ts";
 import { daysBetween, shiftDay, shiftRule } from "./repeat.ts";
-import { ROUTINE_TAGS as T } from "./seed.ts";
+import { ROUTINE_FIELDS as F, ROUTINE_TAGS as T } from "./seed.ts";
 
 /** One call of the page's invoke path that writes a node. */
 export interface NodeCall {
-  readonly id: "node.add" | "node.update" | "node.delete";
+  readonly id: "node.add" | "node.update" | "node.delete" | "node.restore";
   readonly input: Readonly<Record<string, unknown>>;
 }
 
@@ -88,7 +98,7 @@ export function editRoutine(
   return [updateNode(id, changed, text)];
 }
 
-/** Delete a node a person made: a routine with its occurrence facts, or a setup. */
+/** Delete a setup, once the account it signed in is given up. */
 export function deleteNode(id: string): NodeCall {
   return { id: "node.delete", input: { id } };
 }
@@ -122,6 +132,43 @@ function addOccurrence(
   };
 }
 
+/** The fact of `entry`'s day that went from this event to Trash, with what a person wrote in it. */
+function factInTrash(
+  entry: CalendarEntry,
+  nodes: ReadonlyMap<string, NodeLike>,
+): NodeLike | undefined {
+  return [...trashedIn(nodes).keys()]
+    .flatMap((id) => nodes.get(id) ?? [])
+    .find(
+      (node) =>
+        trashProvenanceOf(node)?.from === entry.routine &&
+        firstStr(F.on)(node.props) === entry.on &&
+        isA(node, T.occurrence, (id) => nodes.get(id)),
+    );
+}
+
+/**
+ * Record `settings` for a day the event holds no fact for: in a new one, or in
+ * the one in Trash ({@link factInTrash}), taken out for it. So no second fact
+ * is made for a day whose first can still be restored: an event with two for
+ * one day is neither shown nor sent.
+ */
+// GAP [[01MAXEN1T5X1VQ32H4Z138PKSA]] only the page asks this: a command, or a restore, can still make a second
+function makeFact(
+  entry: CalendarEntry,
+  nodes: ReadonlyMap<string, NodeLike>,
+  settings: Partial<OccurrenceSettings>,
+  mint: () => string,
+): readonly NodeCall[] {
+  const kept = factInTrash(entry, nodes);
+  if (kept === undefined)
+    return [addOccurrence(mint(), entry.routine, { on: entry.on, ...settings })];
+  return [
+    { id: "node.restore", input: { id: kept.id, to: entry.routine } },
+    updateNode(kept.id, occurrenceWrite({ movedTo: "", at: "", ...settings })),
+  ];
+}
+
 function factOf(entry: CalendarEntry, nodes: ReadonlyMap<string, NodeLike>): Occurrence | null {
   const node = nodes.get(entry.routine);
   if (node === undefined) return null;
@@ -130,7 +177,7 @@ function factOf(entry: CalendarEntry, nodes: ReadonlyMap<string, NodeLike>): Occ
 
 /**
  * Tick an instance done or skip it (`state`), or take that back (null): the
- * fact keyed by its original day is made, changed or removed. A done or
+ * fact keyed by its original day is made ({@link makeFact}), changed or removed. A done or
  * skipped instance that had been moved keeps its move, and taking the state
  * back leaves it moved.
  */
@@ -141,8 +188,7 @@ export function setEntryState(
   mint: () => string,
 ): readonly NodeCall[] {
   const fact = factOf(entry, nodes);
-  if (fact === null)
-    return state === null ? [] : [addOccurrence(mint(), entry.routine, { on: entry.on, state })];
+  if (fact === null) return state === null ? [] : makeFact(entry, nodes, { state }, mint);
   if (state !== null) return [updateNode(fact.id, occurrenceWrite({ state }))];
   if (fact.movedTo === null) return [dropOccurrence(fact)];
   return [updateNode(fact.id, occurrenceWrite({ state: "moved" }))];
@@ -160,24 +206,16 @@ export function resizeEntry(entry: CalendarEntry, duration: number): readonly No
  */
 function moveOne(
   entry: CalendarEntry,
+  nodes: ReadonlyMap<string, NodeLike>,
   routineAt: string | null,
-  fact: Occurrence | null,
   to: Place,
   mint: () => string,
 ): readonly NodeCall[] {
+  const fact = factOf(entry, nodes);
   const home = to.day === entry.on && to.at === routineAt;
   const at = to.at === null || to.at === routineAt ? "" : to.at;
   if (fact === null)
-    return home
-      ? []
-      : [
-          addOccurrence(mint(), entry.routine, {
-            on: entry.on,
-            state: "moved",
-            movedTo: to.day,
-            at,
-          }),
-        ];
+    return home ? [] : makeFact(entry, nodes, { state: "moved", movedTo: to.day, at }, mint);
   if (home)
     return fact.state === "moved"
       ? [dropOccurrence(fact)]
@@ -269,5 +307,5 @@ export function moveEntry(
   if (node === undefined) return { calls: [] };
   if (!entry.series || scope === "series") return moveSeries(entry, node, nodes, to);
   const { routine } = readRoutine(node, routineZone(node, nodes));
-  return { calls: moveOne(entry, routine.at, factOf(entry, nodes), to, mint) };
+  return { calls: moveOne(entry, nodes, routine.at, to, mint) };
 }

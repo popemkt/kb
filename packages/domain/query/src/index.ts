@@ -1,7 +1,7 @@
 export { GraphIndex } from "./index/graph-index.ts";
 export { derivedWith, nodeMentions } from "./index/derived.ts";
 export type { DerivedRef, DerivedSources, KeyRef, ValueRefCarrier } from "./index/derived.ts";
-export { KbIndexService, liveNodes } from "./index/index.ts";
+export { KbIndexService, liveNodes, referrersInto } from "./index/index.ts";
 export type { SearchDocument, TextCandidates } from "./index/text-search.ts";
 export type { AskedQuery, KbIndex, NodeIndex } from "./index/index.ts";
 export { ReadMemo } from "./index/read-memo.ts";
@@ -21,6 +21,7 @@ export type { EnginePort, FromEngine, Timers, ToEngine } from "./index/remote.ts
 export { parseEdn } from "./ir/kb-dialect.ts";
 export { printEdn } from "./ir/kb-print.ts";
 export { QUERY_CARRIER } from "./ir/query-references.ts";
+export { trashedAmong } from "./ir/shown-query.ts";
 export { canonicalConditions, lift, lowerIr } from "./ir/conditions.ts";
 export { readMatch, readQuery, requirementsOf, unheld } from "./ir/requirements.ts";
 export { conditionGraph, conditionsMatcher } from "./ir/evaluate.ts";

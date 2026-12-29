@@ -8,7 +8,8 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { KB_SOURCE_BIN, pointHomeAt } from "@kb/test-kit";
+import { invoke, openKb } from "@kb/runtime";
+import { KB_SOURCE_BIN, pointHomeAt, trashSetting } from "@kb/test-kit";
 import { main } from "../src/cli.ts";
 
 let scratch: string;
@@ -25,15 +26,25 @@ afterEach(async () => {
   await rm(scratch, { recursive: true, force: true });
 });
 
-async function kb(root: string, args: string[]): Promise<{ code: number; stdout: string }> {
+interface Ran {
+  readonly code: number;
+  readonly stdout: string;
+}
+/** What the last command wrote to stderr. */
+let told = "";
+async function kb(root: string, args: string[]): Promise<Ran> {
   const stdout: string[] = [];
+  told = "";
   const write = process.stdout.write.bind(process.stdout);
   const errWrite = process.stderr.write.bind(process.stderr);
   process.stdout.write = (chunk: string | Uint8Array) => {
     stdout.push(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk));
     return true;
   };
-  process.stderr.write = () => true;
+  process.stderr.write = (chunk: string | Uint8Array) => {
+    told += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk);
+    return true;
+  };
   try {
     process.exitCode = 0;
     const code = await main(["bun", "kb", "--root", root, ...args]);
@@ -104,6 +115,25 @@ describe("kb locations", () => {
     expect(forgot).toEqual({ code: 0, stdout: `forgot Beta  ${beta}\n` });
     expect(await readdir(join(beta, ".kb"))).toEqual(files);
     expect((await kb(alpha, ["locations"])).stdout).toBe(`* alpha\tclosed\t${alpha}\n`);
+  });
+
+  test("a list in Trash is said to come back, by add and by a root a person makes", async () => {
+    const alpha = await initRoot("alpha");
+    const home = join(scratch, "home");
+    const on = await invoke(await openKb(home), trashSetting(true));
+    expect(on.status).toBe("succeeded");
+    const bin = async () => expect((await kb(home, ["rm", "locations"])).code).toBe(0);
+
+    await bin();
+    expect((await kb(alpha, ["locations"])).stdout).toBe("");
+    const added = await kb(alpha, ["locations", "add"]);
+    expect(added.stdout).toBe(`* alpha\tclosed\t${alpha}\nrestored Locations from Trash\n`);
+
+    await bin();
+    await initRoot("beta");
+    expect(told).toContain("kb init: restored Locations from Trash\n");
+    const listed = (await kb(alpha, ["locations"])).stdout.split("\n").filter(Boolean);
+    expect(listed.map((line) => line.split("\t")[0])).toEqual(["  beta", "* alpha"]);
   });
 
   test("a root that holds no store is refused, and forgetting what is not listed fails", async () => {

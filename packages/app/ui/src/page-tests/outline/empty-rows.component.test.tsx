@@ -8,7 +8,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Window } from "happy-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { present } from "@kb/model";
+import type { WireNode } from "@kb/contracts";
+import { present, SYSTEM_IDS } from "@kb/model";
 import { outlineInstanceKey, syncUiPlugins, WORKSPACE_ROOT_ID } from "@kb/ui-sdk";
 import { installDomGlobals } from "@kb/ui-test-kit";
 import {
@@ -26,6 +27,7 @@ import { outlineUiPlugin } from "@/test-support/outline-plugin";
 import { resetOutlineStore } from "@/test-support/outline-store";
 import { syncPagePlugins } from "@/test-support/page-plugins";
 import { rankedFixture } from "@/test-support/ranked-fixture";
+import { inTrash, withTrash } from "@/test-support/trash-graph";
 
 beforeAll(() => syncPagePlugins([outlineUiPlugin]));
 afterAll(() => syncUiPlugins([]));
@@ -58,25 +60,49 @@ const edit = async (id: string, at: number) => {
 };
 const select = (id: string) => act(async () => store().selectNode(id, keyOf(id)));
 
-const MADE: Record<string, () => Promise<void>> = {
-  "New node": async () => {
-    await act(async () => void (await createTransientNode("n.root-a", null)));
+const [CLIENT, FOR] = ["f.client", "f.for"];
+const ref = (v: string) => [{ t: "ref" as const, v }];
+const wire = (id: string, props: WireNode["props"], children: string[] = []): WireNode => ({
+  id,
+  text: id,
+  props,
+  children,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+});
+const { typeField, tag, field, fieldsField, fillFromField, tagChildTagField } = SYSTEM_IDS;
+/** A project whose rows are jobs, each for the project's client. */
+const project = [
+  wire(CLIENT, { [typeField]: ref(field) }),
+  wire(FOR, { [typeField]: ref(field), [fillFromField]: ref(CLIENT) }),
+  wire("t.job", { [typeField]: ref(tag), [fieldsField]: ref(FOR) }),
+  wire("t.project", { [typeField]: ref(tag), [tagChildTagField]: ref("t.job") }),
+  wire("n.project", { [typeField]: ref("t.project"), [CLIENT]: [{ t: "str", v: "ACME" }] }, [
+    "n.job",
+  ]),
+  wire("n.job", { [typeField]: ref("t.job"), [FOR]: [{ t: "str", v: "ACME" }] }),
+];
+
+/** Each way an empty row is made, beside `row` or under `parent`. */
+const MADE: Record<string, (row?: string, parent?: string) => Promise<void>> = {
+  "New node": async (_row, parent = "n.root-a") => {
+    await act(async () => void (await createTransientNode(parent, null)));
     await settle();
   },
-  "Enter at the end": async () => {
-    await edit(ROW, textOf(ROW)?.length ?? 0);
+  "Enter at the end": async (row = ROW) => {
+    await edit(row, textOf(row)?.length ?? 0);
     await press("Enter");
   },
-  "Enter at the start": async () => {
-    await edit(ROW, 0);
+  "Enter at the start": async (row = ROW) => {
+    await edit(row, 0);
     await press("Enter");
   },
-  o: async () => {
-    await select(ROW);
+  o: async (row = ROW) => {
+    await select(row);
     await press("o");
   },
-  "Shift+O": async () => {
-    await select(ROW);
+  "Shift+O": async (row = ROW) => {
+    await select(row);
     await press("O", { shiftKey: true });
   },
 };
@@ -122,6 +148,32 @@ describe("the outline's rows", () => {
       await leave();
       await vi.waitFor(() => expect(ids()).toEqual(before));
     });
+  });
+
+  describe.each(Object.entries(MADE))("made by %s where kb fills a field of it", (_made, make) => {
+    it.each([["Backspace", () => press("Backspace")] as const, ...Object.entries(LEFT)])(
+      "leaves nothing in Trash with %s",
+      async (left, leave) => {
+        const nodes = withTrash([...rankedFixture(), ...project], true);
+        await act(async () => useGraphStore.getState().hydrateFromWire(nodes, 1, "fixtures"));
+        await store().expandAllInScope();
+        const before = ids();
+        await make("n.job", "n.project");
+        const made = present(
+          ids().find((id) => !before.includes(id)),
+          "the new row",
+        );
+        expect(outlineNodes().get(made)?.props[FOR]).toEqual([{ t: "str", v: "ACME" }]);
+        // Enter at the start leaves the caret in the row it was pressed in.
+        if (left === "Backspace") await edit(made, 0);
+        await leave();
+        await vi.waitFor(() =>
+          expect(outlineNodes().get("n.project")?.children).toEqual(["n.job"]),
+        );
+        expect(inTrash()).toEqual([]);
+        expect(ids()).toEqual(before);
+      },
+    );
   });
 
   it("leaves the row it was opened from selected, for one Escape", async () => {
@@ -211,7 +263,15 @@ describe("the outline's rows", () => {
     );
   });
 
-  describe("the selection, once its rows are gone", () => {
+  describe.each([
+    ["deleted", false],
+    ["put in Trash", true],
+  ])("the selection, once its rows are %s", (_, kept) => {
+    beforeEach(async () => {
+      const nodes = withTrash(rankedFixture(), kept);
+      await act(async () => useGraphStore.getState().hydrateFromWire(nodes, 1, "fixtures"));
+      await store().expandAllInScope();
+    });
     const beside = (id: string) => ({
       before: store().getPreviousVisibleInstance(keyOf(id))?.nodeId,
       after: store().getNextVisibleInstance(keyOf(id))?.nodeId,
@@ -222,6 +282,7 @@ describe("the outline's rows", () => {
       await select("n.root-b");
       await press("Delete");
       expect(store().selectedNodeId).toBe(before);
+      expect(useGraphStore.getState().wireNodes.some(({ id }) => id === "n.root-b")).toBe(kept);
       const next = beside(before ?? "").before;
       // The node menu, the slash menu and an agent write through no step of the selection's.
       await act(async () => void (await mutations.deleteNode(before ?? "")));
@@ -231,11 +292,11 @@ describe("the outline's rows", () => {
     it("goes to the row after them when nothing is before", async () => {
       const first = present(store().getVisibleInstances()[0], "the first row");
       await select(first.nodeId);
-      const kept = store()
+      const next = store()
         .getVisibleInstances()
         .find((row) => !row.instanceKey.startsWith(first.instanceKey));
       await act(async () => void (await mutations.deleteNode(first.nodeId)));
-      expect(store().selectedNodeId).toBe(kept?.nodeId);
+      expect(store().selectedNodeId).toBe(next?.nodeId);
     });
   });
 });

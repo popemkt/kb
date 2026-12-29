@@ -47,6 +47,9 @@ import {
  */
 export const KB_DESIGN_SYSTEM: SeedOption = { id: "kb", label: "kb" };
 
+/** How the seed had a field shown before it was tucked: as a chip. */
+const AS_CHIP = { [SYSTEM_IDS.showField]: [{ t: "ref" as const, v: SYSTEM_IDS.showHidden }] };
+
 export const coreExtension = defineExtension({
   name: "core",
   label: "Core",
@@ -95,6 +98,9 @@ export const coreExtension = defineExtension({
     { from: SYSTEM_IDS.cmdExtensions, to: SYSTEM_IDS.cmdExtensions, text: "Extensions" },
     // ⌘K's "Add tag" makes a new tag; the node menu's adds one to a node.
     { from: SYSTEM_IDS.cmdAddTag, to: SYSTEM_IDS.cmdAddTag, text: "Add tag" },
+    // Where a node in Trash was stood on its page, under the bar that says it.
+    { from: SYSTEM_IDS.trashFromField, to: SYSTEM_IDS.trashFromField, values: AS_CHIP },
+    { from: SYSTEM_IDS.trashRankField, to: SYSTEM_IDS.trashRankField, values: AS_CHIP },
   ],
   context: CORE_CONTEXT_REFERENCES,
   // What core migrates of a person's data: line breaks an earlier editor

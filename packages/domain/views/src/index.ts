@@ -103,6 +103,7 @@ export {
 export {
   planViewProposal,
   viewNodeFor,
+  viewsPlaceIn,
   type PlannedView,
   type ViewNodeProposal,
   type ViewProposal,

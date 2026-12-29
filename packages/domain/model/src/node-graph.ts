@@ -111,6 +111,8 @@ export class IndexedNodes implements NodeGraph {
   readonly #base: StoredGraph;
   /** The base's version this graph was made over. */
   readonly #over: number;
+  /** The nodes it was made with ({@link over}). */
+  readonly #made: NodeId[] = [];
   readonly #shells = new Map<NodeId, Shell>();
   /** Each written node's children, written in place by `insertChild`: the only record of them. */
   readonly #children = new Map<NodeId, NodeId[]>();
@@ -134,9 +136,25 @@ export class IndexedNodes implements NodeGraph {
     this.#over = base.version;
   }
 
-  /** A graph over `stored`, valid until `stored` next moves. */
-  static over(stored: StoredGraph): IndexedNodes {
-    return new IndexedNodes(stored);
+  /**
+   * A graph over `stored`, valid until `stored` next moves, with the nodes
+   * `made` for the plan put already: it sees them, and they land with what it
+   * writes ({@link upserts}).
+   */
+  static over(stored: StoredGraph, made: readonly KbNode[] = []): IndexedNodes {
+    const nodes = new IndexedNodes(stored);
+    for (const node of made) {
+      nodes.put(node);
+      nodes.#made.push(node.id);
+    }
+    return nodes;
+  }
+
+  /** What the plan's write upserts: the nodes made for it, then those of `wrote`, each as it is held now. */
+  upserts(wrote: Iterable<NodeId>): KbNode[] {
+    return [...new Set([...this.#made, ...wrote])].map((id) =>
+      present(this.get(id), "a written node is in the graph"),
+    );
   }
 
   /** A graph over a node set nobody has indexed. */

@@ -1,0 +1,6 @@
+{
+  "reason": "A view's key may say which seeded node opens in it while that node names no view of its own (defaultFor), and with which settings. The fold refuses two views for one node, and the collections family's table says so of Trash. Every command folds the seed and reads the view keys.",
+  "raise": {
+    "cli-closure": { "bytes": 1023 }
+  }
+}

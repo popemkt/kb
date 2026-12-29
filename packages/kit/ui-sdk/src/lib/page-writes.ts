@@ -198,6 +198,21 @@ export interface PageWrites {
     madeWith?: HeldFromStart["props"],
   ) => Promise<boolean>;
   /**
+   * Take a node that is in Trash by itself out of it (`node.restore`), back
+   * where it was, or under `to` (null: the top level). One with no place to go
+   * back to is given one (`restoreNodes`). Answers whether it landed.
+   */
+  readonly restoreNode: (id: string, to?: string | null) => Promise<boolean>;
+  /**
+   * Bring the place `id`, which a family files things in by itself, out of
+   * Trash if it is there, and say what came out: asked right before the
+   * write that files something in it (DESIGN.md → Removal, "A place kb
+   * chooses is never in Trash"). A write of its own and no undo step, so
+   * taking back what is filed there leaves the place out. False when it was
+   * refused, which is said.
+   */
+  readonly readyPlace: (id: string) => Promise<boolean>;
+  /**
    * Delete a line whose text was a gesture's draft (`>` and a field's name),
    * which its undo brings back empty. The write is done, and is a step, once
    * the server has taken it.

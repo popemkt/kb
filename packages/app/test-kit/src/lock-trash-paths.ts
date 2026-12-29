@@ -3,19 +3,14 @@ import { expect } from "bun:test";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { ActionReceipt, ActionRequest } from "@kb/contracts";
-import {
-  SYSTEM_IDS,
-  TRASH_FIELDS,
-  extensionNodeId,
-  present,
-  trashProvenanceOf,
-  trashRootOf,
-} from "@kb/model";
+import { SYSTEM_IDS, TRASH_FIELDS, present, trashProvenanceOf, trashRootOf } from "@kb/model";
 import { reloadEffect, trashListDef } from "@kb/operations";
 import { kbRuntimeLayer, openKb, type StoreBackend } from "@kb/runtime";
 import type { WritePathRow } from "./lock-write-path-contract.ts";
 import {
   aspectFixture,
+  attachLockInStore,
+  BOARD_LOCK,
   exercisedActions,
   expectRefused,
   expectUnchanged,
@@ -26,7 +21,7 @@ import {
   unwrapInner,
   type LockFixture,
 } from "./lock-write-path-fixtures.ts";
-import { PERSON, succeeded } from "./trash-world.ts";
+import { PERSON, succeeded, trashSetting } from "./trash-world.ts";
 
 const IdSchema = z.object({ id: z.string() });
 
@@ -70,16 +65,7 @@ const innerSucceeded = (outer: ActionReceipt): ActionReceipt => {
 const withTrash = Effect.fn("lockContract.withTrash")(function* (backend: StoreBackend) {
   const fixture = yield* openLockFixture(backend);
   const { ctx } = fixture;
-  succeeded(
-    yield* runInProcess(ctx, {
-      id: "node.update",
-      input: {
-        id: extensionNodeId("core"),
-        setProps: [{ field: SYSTEM_IDS.trashEnabledField, value: { t: "bool", v: true } }],
-      },
-      ...PERSON,
-    }),
-  );
+  succeeded(yield* runInProcess(ctx, trashSetting(true)));
   return fixture;
 });
 
@@ -95,6 +81,63 @@ const purge = Effect.fn("lockContract.purge")(function* (ctx: LockFixture["ctx"]
 });
 
 export const TRASH_WRITE_PATHS: readonly WritePathRow[] = [
+  {
+    id: "trash-purge-removes-pins",
+    expect: { kind: "refused" },
+    run: (_surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx, unlockedId } = yield* withTrash(backend);
+        const { pinnedRoot, refTargetField, locksField } = SYSTEM_IDS;
+        const pin = "n.pin";
+        succeeded(
+          yield* runInProcess(ctx, {
+            id: "node.add",
+            input: {
+              id: pin,
+              text: "",
+              parent: pinnedRoot,
+              props: [{ field: refTargetField, value: { t: "ref", v: unlockedId } }],
+            },
+          }),
+        );
+        yield* attachLockInStore(ctx, pinnedRoot, locksField, BOARD_LOCK);
+        succeeded(yield* runInProcess(ctx, { id: "node.delete", input: { id: unlockedId } }));
+        expect(ctx.index.getNode(pinnedRoot)?.children).toContain(pin);
+        const before = yield* snapshotOf(ctx);
+        const receipt = yield* purge(ctx, [unlockedId]);
+        yield* expectRefused(ctx, before, receipt, "kept", pinnedRoot);
+        expect(receipt).toMatchObject({ details: { part: "children" } });
+      }),
+  },
+  {
+    id: "trash-named-parent",
+    expect: { kind: "refused" },
+    run: (_surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx, boardId, expenseId } = yield* withTrash(backend);
+        for (const id of [boardId, expenseId]) {
+          innerSucceeded(
+            yield* runInProcess(ctx, { id: "ext.kitty.remove", input: { id }, approved: true }),
+          );
+        }
+        for (const [id, input] of [
+          ["node.add", { text: "Note" }],
+          ["node.addTree", { outline: "- Note" }],
+        ] as const) {
+          const before = yield* snapshotOf(ctx);
+          yield* expectRefused(
+            ctx,
+            before,
+            yield* runInProcess(ctx, { id, input: { ...input, parent: boardId } }),
+            "kept",
+            boardId,
+          );
+          const receipt = yield* runInProcess(ctx, { id, input: { ...input, parent: expenseId } });
+          expect(succeeded(receipt)).toMatchObject({ inTrash: { root: expenseId } });
+          expect(trashRootOf(ctx.index.stored, expenseId)).toBe(expenseId);
+        }
+      }),
+  },
   {
     id: "trash-on-delete-batch-merge",
     expect: { kind: "refused" },

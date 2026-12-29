@@ -28,7 +28,7 @@ const NONE = {
   docs: [],
   at: AT,
   retirements: fold.retired,
-  seededText: (id: string) => fold.nodes.find((seeded) => seeded.id === id)?.text,
+  seeded: (id: string) => fold.nodes.find((held) => held.id === id),
 };
 const ref = (v: string): PropValue => ({ t: "ref", v });
 const str = (v: string): PropValue => ({ t: "str", v });

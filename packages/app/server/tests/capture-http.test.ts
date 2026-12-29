@@ -20,6 +20,7 @@ import {
   provideAction,
   type ExtensionEntry,
 } from "@kb/contracts";
+import { pairedDevices } from "@kb/operations";
 import { definePlugin } from "@kb/plugin";
 import { STORE_BACKENDS, bunFileSystemLayer, createStore, invoke, openKb } from "@kb/runtime";
 import { FakeTab } from "@kb/test-kit";
@@ -57,7 +58,7 @@ for (const backend of STORE_BACKENDS) {
       expect((await fetch(`${handle.url}/api/graph`)).status).toBe(403);
       expect((await post(CAPTURE_PAIR_CODE)).status).toBe(403);
 
-      const issued = await invoke(ctx, { id: CAPTURE_PAIR_CODE, input: {} });
+      const issued = await invoke(ctx, { id: CAPTURE_PAIR_CODE, input: {}, approved: true });
       if (issued.status !== "succeeded") throw new Error(JSON.stringify(issued));
       const { code } = issued.output as { code: string };
       const input = { code, deviceName: "Phone" };
@@ -92,7 +93,9 @@ for (const backend of STORE_BACKENDS) {
         status: "failed",
         code: "conflict",
       });
-      expect(await invoke(ctx, { id: CAPTURE_REVOKE, input: { deviceId } })).toMatchObject({
+      expect(
+        await invoke(ctx, { id: CAPTURE_REVOKE, input: { deviceId }, approved: true }),
+      ).toMatchObject({
         status: "succeeded",
       });
       expect((await post(CAPTURE_SUBMIT, share, token)).status).toBe(403);
@@ -101,6 +104,83 @@ for (const backend of STORE_BACKENDS) {
       expect(JSON.stringify(ctx.nodes)).not.toContain(code);
     } finally {
       await Effect.runPromise(handle.stop);
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+}
+
+for (const backend of STORE_BACKENDS) {
+  test(`a person issues and revokes a device's credential from the page, and no program does (${backend})`, async () => {
+    const root = await mkdtemp(join(tmpdir(), "kb-capture-person-"));
+    await Effect.runPromise(createStore(root, backend).pipe(Effect.provide(bunFileSystemLayer)));
+    const ctx = await openKb(root);
+    const ui = await Effect.runPromise(startUi({ root, port: 0, openBrowser: false }));
+    const call = async (from: "page" | "program", id: string, input: unknown, envelope = {}) => {
+      const response = await fetch(`${ui.url}/api/action`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...(from === "page" ? { origin: ui.url } : {}),
+        },
+        body: JSON.stringify({ id, input, approved: true, ...envelope }),
+      });
+      return read(response);
+    };
+    const issue = async () => {
+      const receipt = await call("page", CAPTURE_PAIR_CODE, {});
+      if (receipt.status !== "succeeded") throw new Error(JSON.stringify(receipt));
+      return Schema.decodeUnknownSync(
+        Schema.Struct({ code: Schema.String, deviceId: Schema.String }),
+      )(receipt.output);
+    };
+    const pair = (code: string, deviceName: string) =>
+      call("program", CAPTURE_PAIR, { code, deviceName });
+    const stored = async () => (await openKb(root)).index.stored;
+    const paired = async () => pairedDevices(await stored()).map((device) => device.text);
+    const records = async () => (await stored()).get("sys.capture.devices")?.children.length;
+    const asked = { status: "failed", code: "approval_required" };
+    try {
+      expect(await call("program", CAPTURE_PAIR_CODE, {})).toMatchObject(asked);
+      // What the page relays for an agent is the agent's, not the person's click.
+      const relayed = { caller: "program" };
+      expect(await call("page", CAPTURE_PAIR_CODE, {}, relayed)).toMatchObject(asked);
+      expect(await records()).toBe(0);
+
+      const phone = await issue();
+      const laptop = await issue();
+      expect(await paired()).toEqual([]);
+      expect(await pair(phone.code, "Phone")).toMatchObject({ status: "succeeded" });
+      expect(await paired()).toEqual(["Phone"]);
+
+      const revoke = { deviceId: phone.deviceId };
+      expect(await call("program", CAPTURE_REVOKE, revoke)).toMatchObject(asked);
+      expect(await paired()).toEqual(["Phone"]);
+      expect(await call("page", CAPTURE_REVOKE, revoke)).toMatchObject({ status: "succeeded" });
+      expect(await paired()).toEqual([]);
+
+      // A code nobody used in time stops working, and the next one takes its record.
+      const past = { t: "str", v: "2026-01-01T00:00:00.000Z" };
+      const expiry = "sys.f.capture.expiry";
+      const expired = await invoke(ctx, {
+        id: "node.update",
+        input: {
+          id: laptop.deviceId,
+          unsetProps: [{ field: expiry }],
+          setProps: [{ field: expiry, value: past }],
+          force: true,
+        },
+      });
+      expect(expired).toMatchObject({ status: "succeeded" });
+      expect(await pair(laptop.code, "Laptop")).toMatchObject({ code: "forbidden" });
+      const before = await records();
+      const again = await issue();
+      expect(again.deviceId).toBe(laptop.deviceId);
+      expect(await records()).toBe(before);
+      expect(await pair(laptop.code, "Laptop")).toMatchObject({ code: "forbidden" });
+      expect(await pair(again.code, "Laptop")).toMatchObject({ status: "succeeded" });
+      expect(await paired()).toEqual(["Laptop"]);
+    } finally {
+      await Effect.runPromise(ui.stop);
       await rm(root, { recursive: true, force: true });
     }
   });
@@ -203,7 +283,7 @@ test("a new action declaring device access is admitted with no server edit, and 
   const tab = await Effect.runPromise(FakeTab.open(mainUi.at, "tab.capture-test"));
   try {
     // Pair against the main kb ui listener (one store URL serves both UI and capture).
-    const issued = await invoke(ctx, { id: CAPTURE_PAIR_CODE, input: {} });
+    const issued = await invoke(ctx, { id: CAPTURE_PAIR_CODE, input: {}, approved: true });
     if (issued.status !== "succeeded") throw new Error(JSON.stringify(issued));
     const { code } = issued.output as { code: string };
     const pairRes = await postAction(mainUi.url, CAPTURE_PAIR, { code, deviceName: "Android" });

@@ -93,6 +93,7 @@ import { servedModules } from "@/served-modules";
 
 import { servedManifest } from "@/lib/manifest";
 import { storedShortcutsUiPlugin } from "@/stored-shortcuts";
+import { trashUiPlugin } from "@/components/trash/plugin";
 import { screenUiPlugin } from "@/screen";
 import { invokeSettled } from "@/session/runtime";
 import { serverReading } from "@/stores/server-reading";
@@ -116,6 +117,7 @@ export const CORE_UI_PLUGINS: readonly Plugin[] = [
   webMcpUiPlugin,
   screenUiPlugin,
   storedShortcutsUiPlugin,
+  trashUiPlugin,
 ];
 
 /**

@@ -487,7 +487,9 @@ be kept, never how it is sent.
     which does not. Only a view has the place to say what is missing. A part
     of a page (`LazyPart`, or `deferred`: a dialog, a section under a row,
     the grid a second pane opens, a theme's art) keeps what stands there
-    while it loads, and leaves the page around it as it is; a part that
+    while it loads, and leaves the page around it as it is. One a person
+    asked for with a press is not to appear by itself later, so who opened it
+    hears that kb is away (`onAway`), lets it go and says so. A part that
     crashes is still its view's crash (`tests-render/server-away.e2e.ts`).
   - _A page holds kb's graph, or it has not loaded._ Nothing stands in for a
     person's graph. When the first `GET /api/graph` gets no answer, the
@@ -701,9 +703,11 @@ row that has no rows yet ([Outline layout](#a-ghost-row-is-an-add-row)).
 
 **A row left empty goes.** An empty row has no text but spaces, no children
 and no value but its tags and those it was made with: the value of the group,
-or what the query asks, that an add row or Enter gave it (`@kb/model`'s
-`isEmptyRow`). Every empty row the session makes is marked, however it is
-made: New node, `o`, `Shift+O`, a view's add row, ⌘K's Add node, and Enter at
+or what the query asks, that an add row or Enter gave it, and what kb filled a
+field of its tag with (`@kb/model`'s `isEmptyRow`). What it was made with is read
+off the row once the write that made it is in the page's graph
+(`markTransient`), so nothing has to tell it. Every empty row the session makes
+is marked, however it is made: New node, `o`, `Shift+O`, a view's add row, ⌘K's Add node, and Enter at
 either end of a text. When the caret or the selection moves to another row,
 when Escape leaves its text, when the selection is cleared, or when the page
 changes, `pruneLeft` takes away every marked row that is empty then, whatever
@@ -871,12 +875,15 @@ pressed while focus rests on a dialog is the dialog's. Chrome the
 keyboard skips, such as the bullet, leaves its keys to the selection. Focus hand-offs are specified per operation (split → new
 node at 0; indent/outdent → same offset; merge → the join boundary) and
 tested. A deletion selects the row drawn before the rows it took, else the one
-after (`rowBeside`). The outline does it as it follows the graph, so it is the
+after (`rowBeside`), and so does whatever takes rows into Trash or out of it
+([Trash](#trash)), since they leave the list they were drawn in (`staysAfter`).
+The outline does it as it follows the graph, so it is the
 same for a key, the node menu, the slash menu, another tab and an agent, but
 for the row being written in: when somebody else deletes that one, no row
 takes the caret, so the next letters land in no row they were not meant for.
 The page's column holds the keyboard, and a toast says _The row you were
-writing in was deleted._ and holds its text (_Copy text_). A page
+writing in was deleted._, or _was moved to Trash._, and holds its text
+(_Copy text_). A page
 that goes off screen lets go of its selected row (`leaveOutlinePage`), so no
 key reaches a row that is not drawn. A merge (Backspace at a row's start, Delete at the
 end of the row above) joins two rows that both join (`joins`): each shows
@@ -994,7 +1001,9 @@ separate from reading definitions.
 
 Stored shortcuts use the existing admission and normal command/action runners.
 A binding on a free chord needs no replacement confirmation; reserved typing,
-Escape and palette keys remain protected by that admission. Taking a shipped
+Escape and palette keys remain protected by that admission. A shortcut in Trash
+is none: it holds no key, one it replaced has its own back, and restoring it
+takes the key again. Taking a shipped
 or another family's held binding requires one explicit confirmation from the
 person in the UI, whoever wrote the shortcut node. Until then the override is
 pending and inactive, including untouched and ambiguous legacy rows.
@@ -1238,7 +1247,10 @@ in the same write. The CLI and MCP make the same moves with `node.update`
   the top or bottom of the scroller the page scrolls. Escape puts the rows
   down where they were, and so does the platform taking the touch away. Over
   a row being moved, or one under it, no line is shown and a drop moves
-  nothing. Each drop lands where its line was.
+  nothing. Each drop lands where its line was. A place off the outline can take
+  rows too: it says which node they go under (`dropPlaceProps`), and is lit,
+  with an edge, while a drop on it would land. [Trash's row](#trash) in the
+  sidebar is the one there is.
 - After a move, the rows moved stay selected where they landed when they
   are drawn there, else the selection goes to the row before where they
   were, as after Delete, and a toast says where they went; a move that
@@ -1248,7 +1260,8 @@ in the same write. The CLI and MCP make the same moves with `node.update`
 ⌘Z, and the page shows what a write did, so a toast is only for what it does
 not show (a row moved where it is not drawn). Where nothing hovers
 (`nothingHovers`, `hover: none`) every delete and every move of rows
-anywhere says what it did, with Undo beside it: "Deleted Colophon · Undo",
+anywhere says what it did, with Undo beside it: "Moved to Trash · Undo"
+("Deleted Colophon · Undo" where nothing keeps it, [Trash](#trash)),
 "Moved to Garden plan · Undo". Undo is the page's undo, offered only while
 that write is still the last one the page made, so it never takes back
 another. A caller says what its write did and whether the page shows it
@@ -1411,7 +1424,10 @@ of a node kb ships brings it back and leaves its seed choice (DESIGN.md →
 Extension families). Undoing a move into Trash is a move back to the place the
 row had, and a redo one into Trash again: where the row was is left out of both,
 since the commit clears it as the row leaves and says it anew as it goes in
-(DESIGN.md → Removal).
+(DESIGN.md → Removal). So of rows that go in at once, one that was under
+another goes before it (`inPlacingOrder`): taken in with it, the row would
+have come from inside. Every other row is placed left to right, whatever
+order the store holds them in.
 What the step made goes for good, also where deletes go to Trash: an undo
 deletes each row saying what it was made with (`made`, DESIGN.md → Removal),
 what is under it first, and what names it before it. One that someone has
@@ -1841,9 +1857,10 @@ with neither, the page's title. It opens the description where the command's
 node is drawn in the focused pane (`describe`): the row selected or edited
 on it there, else that pane's title; a selection left in another pane is
 not where the person is (`mayBeInHost`). On a node with none it opens an empty slot there, editing,
-which leaves nothing behind when it is left empty. A description no one
-may write without force (a system node's) is drawn as words, and the
-command is not offered there.
+which leaves nothing behind when it is left empty. A description that may
+not be written there (a system node's) is a read-only field's value
+([Field values](#field-values-one-slot-grammar)), and the command is not
+offered.
 
 ### Outline layout
 
@@ -1934,6 +1951,13 @@ any, take that depth's columns.
 - **A table's head stands in its cells' columns.** The Name column's rows
   are lines, so its head is one too (`OutlineLine`), after an empty glyph
   column. Every other head starts where its column's values start.
+- **A column may be read off the graph.** _Referred to by_
+  (`sys.f.node.referrers`, DESIGN.md → Data model) holds no values: a table's
+  cell or a card draws who refers to the row or to one under it, the first
+  three and the count of the rest ("+12"), and none of them is edited there.
+  What it says is not the row's own, so its head sorts nothing. The index walks
+  the whole graph to answer, once for any number of rows, so a view asks for the
+  rows it draws, all of them together, and for no other (`fieldValuesOf`).
 - **A calendar's chip has no columns.** Its inked edge is its mark, so its
   line sets both widths to nothing and its words have the chip's whole width.
 
@@ -2077,7 +2101,8 @@ hover anywhere else.
   button in a `Reveal`, or in any other group that is `kb-finger-targets` (a
   date picker's months, a chip's remove, a canvas page's way back), takes a
   press 44px wide by its line's height. Neighbours stand that far apart. The
-  view toolbar is all buttons side by side, so its own are drawn that wide.
+  view toolbar is all buttons side by side, so its own are drawn that wide. A
+  button of words (`Button`) is drawn 32px tall there.
 
 **A value's remove and add stand inside its own column** (`.kb-value-actions`),
 at the end of the value's first line, in a row, on a card and in a table's cell
@@ -2104,7 +2129,9 @@ on the pointer.
   the value out.
 
 **Row actions take no width** (`RowActions`). A row's own actions, such as
-Link on an unlinked mention, are laid over the right end of its first line. They sit on the page's own ground, faded in
+Link on an unlinked mention, are laid over the right end of its first line.
+Where every row of a list has them ([Trash](#trash)) a finger sees them on the
+row it tapped (`touch`), so none covers a row's words at rest. They sit on the page's own ground, faded in
 from the left, so the words under them stay legible up to them; a value's
 actions and a row's draw that ground the same way (`kb-laid-ground`), in forced
 colours too. Showing them never moves or rewraps a word of the row. The fade
@@ -2365,20 +2392,117 @@ opens a sibling, where an expanded ordinary row opens its first child, because
 reference needs both a host row and a target, and the global palette has no
 two-step for that.
 
+### Trash
+
+What is deleted on the page goes where [DESIGN.md → Removal](DESIGN.md#removal)
+says: to Trash in a store that keeps it (`sys.f.trash.enabled`), else for good.
+The page adds no rule of its own. It says which it is, and asks before what
+cannot be taken back.
+
+- **The words say what will happen.** Delete, in the node menu, reads _Move to
+  Trash_ where deletes are kept, _Delete node_ where they are not or of a row
+  that holds nothing to keep (`keepsNothing`, `@kb/model`), and _Delete for
+  good_ on what is in Trash already. It is one command, so its keys do the
+  same: Backspace or Delete on selected rows in Trash asks to delete them for
+  good. What was done is said as
+  ["A delete or a move can be taken back without a key"](#outline-editor-i1)
+  has it: _Moved to Trash_, or _Deleted Colophon_ for a row that is kept
+  nowhere, as an empty one never is (`deleteNodes`, `@kb/ui-sdk`). Rows in Trash
+  selected beside others are left where they are. Every control that
+  deletes a node, or restores one, calls the same two: `deleteOf` or
+  `restoreOf` for its words, `deleteNodes` or `restoreNodes` for the write. So
+  what it does can be undone and is said the same way, and none offers what a
+  lock refuses: the node's menu, the end of a row in Trash, the bar over its
+  page, an event's editor. In the editor only a delete that is final takes
+  another press.
+- **Deleting to Trash asks nothing**, since undo takes it back. **Deleting for
+  good is asked first**, always, whoever on the page wants it
+  (`BrowserHost.askPurge`). The question is the
+  [review of an action](#settings) every approval has
+  (`ActionReviewPoint`, for `node.purge`), over what the server answers of the
+  nodes (`trash.list`, which `kb rm --purge` prints): one by its name with how
+  many nodes it holds, several by how many nodes they are; then who still
+  refers to them (_Still referred to by_); then the names of several (_Goes for
+  good_); and what cannot go, with why (_Stays in Trash_), which the approval
+  leaves out. A call an agent or a script makes is shown the same way and
+  approved as it was made: where one of its nodes cannot go none does, so only
+  those are named and nothing can be approved. Each list is five names and a
+  count of the rest, so none puts the next out of sight. The keyboard opens on
+  Cancel. While kb is away nothing is asked, and a toast says so: the question
+  would open by itself later.
+- **What is approved is what was shown.** The approval carries the server's
+  `seen`, so one that finds something else in Trash by then deletes nothing. The
+  question is then asked again, with what changed or has gone from Trash since
+  first (_Changed since_), which is announced.
+- **Nothing takes it back.** It is no step of the undo history, and the toast
+  that says it is done has no Undo. A step from before, such as the move that put
+  the node in Trash, can no longer be taken back, and says that what it changed
+  is gone. The toast counts every node that went. A pane that showed one of them,
+  whichever it is, goes to Trash.
+- **Restore** (`node.restore`) puts a node back where it was, and says where that
+  is, since the page it left does not show it. It is a node command beside Delete,
+  on what is in Trash by itself: what is under it comes out with it, or alone by
+  Move to…. Several go in one step, which one undo takes back, each after what
+  it was under. One whose place is gone goes where a new node does, in the same
+  step (`node.restore`'s `to`). Where what one was under is in Trash and was not
+  asked for, nothing goes, and the toast that says so offers it as well
+  (_Restore Colophon too_).
+
+- **Trash is a page as any node's is**: `sys.trash`, opened in the table that
+  is its default view (DESIGN.md → [What Trash is](DESIGN.md#what-trash-is)), with where each
+  node was, since when, and who refers to it. Its rows are the outline's, so they
+  are selected, walked, edited and opened as every table's are. Each ends in
+  Restore and Delete for good ([row actions](#a-quiet-action-shows-and-presses-together),
+  `TrashRowActions`): shown while the row is pointed at or has the focus, a finger's
+  tap on it included, and Tab stops only at those of the row the keyboard is on. Once a row is gone the selection is on
+  the one beside it.
+- **What is in Trash keeps its place there.** A delete put it there and wrote
+  down where it was, so no gesture makes a row in Trash or arranges one
+  (`takesNewRows`, `@kb/ui-sdk`'s `lib/takes-rows.ts`, the one reading): it
+  offers no add row, in any view, and no Indent or Outdent; Enter, `o`, a
+  merge and a move past a sibling do nothing on a row there; a list pasted
+  into one is its text. Tab and Shift+Tab are the page's on such a row, so
+  Tab goes on from it to its Restore. What is under one of them is arranged
+  there as anywhere, but never moved out a level into Trash, and a drag drops
+  nothing among what is in Trash or under it but what is there already
+  (`mayDropUnder`): the sidebar's row is the way in.
+- **Its row in the sidebar** stands after the page's other places and before
+  what is pinned, while deletes go to Trash, or while something is in it where
+  they are final. Rows dragged onto it go there, first in it, as a delete puts
+  them, with Trash on or off ([a drag](#outline-editor-i1), `dropPlaceProps`). A row dragged from Trash to an
+  outline in another pane comes out of it where it is dropped. Both are moves, so
+  undo and redo take them as any other. ⌘K goes there too, by _Go to Trash_
+  (`sys.cmd.go-trash`), offered while the row is drawn.
+- **A pane says it over the page** (`PaneTrash`), above the page's scroll, for
+  whichever page shows the node: a canvas or a dashboard has it too. Over a node
+  in Trash the bar reads _In Trash_, with Restore and Delete for good. A node
+  that went there under another says with which, a link to it, and Restore takes
+  that one out, by its name to a finger, which sees no tooltip; what is deleted
+  for good is then chosen on its own page or by the node's menu, so the bar never
+  offers to delete one node while it names another. Over Trash itself it holds _Empty Trash_, while anything is in it,
+  which asks about all of it. The page stays open through a restore, and the bar goes.
+
 ### References to what is deleted
 
 A reference is stored by id, so a node can be deleted while others still
 point at it. Every surface that names what it points at shows that in one
-way: **the last name the reference stores, struck through in the muted ink;
-with no name stored, the word "deleted", drawn the same.** An id is never
-shown, in the words, a tooltip or an accessible name, and nothing is left
-out: a value, a tag or a pin that is there is drawn.
+way, struck through:
 
-- **The state is `RefState`** (`@kb/model`'s `display-text.ts`): `live` or
-  `gone`, asked of the graph by id (`refStateOf`) at the one place that reads
-  it for a surface (`refStateIn`, a `TagBadge`'s, a pin's, a board
-  column's, a graph node's cluster). A surface is handed the state and tests
-  it for `gone`; it never looks the node up to decide. The words are
+- **A node in Trash keeps its name and its ink**, with a small trash mark
+  after it, whose tooltip says _In Trash_. It still opens, on the node where
+  it is.
+- **A node that is gone** reads as the last name the reference stores, in the
+  muted ink; with no name stored, as the word "deleted", drawn the same.
+
+An id is never shown, in the words, a tooltip or an accessible name, and
+nothing is left out: a value, a tag or a pin that is there is drawn.
+
+- **The state is `RefState`** (`@kb/model`'s `display-text.ts`): `live`,
+  `trashed` or `gone`, asked of the graph by id (`refStateOf`) at the one
+  place that reads it for a surface (`refStateIn`, a `TagBadge`'s, a pin's, a
+  board column's, a graph node's cluster, `rowState` for a row that shows
+  another node). A surface is handed the state, and tests it for `gone` where
+  it would open the node; it never looks the node up to decide. The words are
   `refName`'s, or `mentionReading`'s for one written in text (DESIGN.md → Display text).
 - **The look is one function**, `refStateLook` (`lib/ref-state.ts`). The
   inline tree draws a pill with it, and every surface that draws a name
@@ -2387,18 +2511,23 @@ out: a value, a tag or a pin that is there is drawn.
   row, a query's slots, a view's filter, the field a References heading names,
   a chart's heading, an ontology's chips, a graph's legend. It sets
   `data-ref-state`, which `tokens.css` styles.
-- **It is heard as well as seen.** After a last known name a screen reader
-  is given ", deleted" as text (`.sr-only`, left out of a copy), and the
-  pointer's tooltip says _Deleted_. It is text and not an `aria-label`,
+- **It is heard as well as seen.** After a name a screen reader is given
+  ", In Trash" or ", deleted" as text (`.sr-only`, left out of a copy), and
+  the pointer's tooltip says the same. It is text and not an `aria-label`,
   because a name inside a line, a button or a chip is part of what that
   says. The bare word needs neither.
-- **It opens nothing.** A pill is no link, in its ink or its element (a
+- **One that is gone opens nothing.** A pill is no link, in its ink or its element (a
   `span`, never an `a`), so a click on it is a click on the text around it. A chip does not navigate; it is
   still taken off the node. A chip or a bullet takes no colour from a tag
   that is gone, which the workspace's palette does not hold (`tagColorOf`).
   A pinned row opens the Pinned list, where the pin can be removed.
-- **Painted surfaces say it with their own strike.** A canvas card stores no
-  name, so it reads "deleted": `barePaint` (`@kb/canvas`) gives its words,
+- **A row or a card that shows the node wears the state on its words.** A
+  contextual reference to a node in Trash, and a canvas card of one, show the
+  node as they did, so its words are struck and marked while no one edits
+  them. A pin is left out while its node is in Trash, and is back with it.
+- **Painted surfaces say it with their own strike**, without the mark: the
+  words tell the two apart. A canvas card stores no
+  name, so one whose node is gone reads "deleted": `barePaint` (`@kb/canvas`) gives its words,
   their ink and the state, and the 2D stage, the 3D texture and the SVG
   export draw from it. A graph draws no node or edge for a target that is
   gone; a cluster of nodes that share one is labelled "deleted". Grouped by
@@ -2406,7 +2535,7 @@ out: a value, a tag or a pin that is there is drawn.
   only when it has no other.
 
 `packages/app/ui/src/gone-reference.contract.test.tsx` holds each of these to
-this with one check. A surface that joins them joins it by a row of its own.
+this with one check for each state. A surface that joins them joins it by a row of its own.
 The canvas look contract holds the three painters.
 
 ### Lists in steps
@@ -2628,6 +2757,17 @@ opens with the caret at its end, a picked one opens its picker, and a checkbox
 is only focused, since its box alone flips it; flipped, the value keeps the
 keyboard. Blank space under a field's values is its last value's. A drag over
 the words that ends there selects them (`pressBlank`).
+
+**Where a field may not be written, its values are read and followed.** A
+managed field at rest, a locked one and one of a node kb owns
+(`useFieldWrite`, [Node-scoped commands](#node-scoped-commands-debug-fields-pin))
+draw their values in the same slots, and the field says so to each
+(`FieldHandle.readOnly`): a press lands on the value, a pointer segment and
+⌘Enter follow it, and the arrows, Tab and Escape go on from it, but nothing
+opens, flips or takes a value out, and an empty one asks for nothing. A key
+that would have written stays in the slot, so the row behind does not act on
+it. It holds on every surface, since they all draw the one slot: a table's
+cell, a card, a field row, a description.
 
 **Add value…** is the Add verb reached from the row's ⌘K menu, for a field
 whose row is off screen or collapsed. It lists the fields the row draws as
@@ -4344,9 +4484,18 @@ The rules that hold everywhere, so no surface re-invents them:
   bottom on a phone, of what the person sees (`useVisibleFrame`), so it stands
   above the keyboard on the screen. Its header and its `actions` (the buttons
   it is for) stay in view and only its body scrolls, so a dialog's primary
-  action is never below the fold; the action review still draws its answer
-  buttons in its body (GAP [[01M7HY51KS03P1CFM90JH4CS8Z]]). It is not the
-  native `<dialog>`, whose top layer would leave the popovers and pickers a
+  action is never below the fold. As it closes, the keyboard goes back to
+  what had it as it opened. A review of a call (`useActionReview`) is what it
+  shows and the answer to it, in two parts: a dialog, for a call the person
+  makes, puts the answer in its actions, and the card that asks for someone
+  else's call puts it under the evidence. Nothing is approved before it is
+  read, so the approving button is drawn once it is, at the other end from the
+  declining one: neither ever stands where the other was. An answer that
+  leaves the question open, refused or asked again, puts the keyboard on the
+  declining button (`ApprovalDecision`). The dialog is seen at the size of
+  what it shows, or after a moment that says it is still being read
+  (`kb-late`), and asked again it keeps what it shows until that is read anew.
+  A modal is not the native `<dialog>`, whose top layer would leave the popovers and pickers a
   modal opens, which render outside it, inert behind it. The routines'
   editors, the action review, an extension's removal confirmation and Copy
   as… are all it.
@@ -4524,7 +4673,12 @@ both are answered from the node ⌘K menu rather than from a device switch.
   its values at rest with a note under them, "managed by Days", and an
   **Edit** that makes that row editable until **Done**. It is friction, not
   a lock: the family's constraints judge the write when it commits, and a
-  refusal is worded for the person like any other. `useFieldWrite`
+  refusal is worded for the person like any other. Where only the values are
+  drawn, in a table's cell, there is no place for the note: the
+  field stays at rest there, and the step is on the node's own page. At
+  rest its values are read and followed, and nothing edits them
+  ([Field values](#field-values-one-slot-grammar)).
+  `useFieldWrite`
   (`@kb/ui-sdk`) is the one reading of the write rule on the page, and its
   `ManagedNote` is drawn by the outline's field editor and, under a
   family's own row, by `provideFieldEditor`, so a family's row never has to
@@ -4533,7 +4687,10 @@ both are answered from the node ⌘K menu rather than from a device switch.
   seeded `pinned` node's **children** are contextual references (`sys.f.ref.target`) to the pinned
   nodes, and that list _is_ the sidebar section. `mutations.togglePins`
   appends such children or deletes them, and nothing else. A list the person
-  deleted is made again by the next pin, in the pin's own write. What
+  put in Trash is no section, and the next pin brings it back with the pins it
+  held; one deleted for good is made again. Either is in the pin's own write
+  (DESIGN.md → [A place kb chooses is never in
+  Trash](./DESIGN.md#a-place-kb-chooses-is-never-in-trash)). What
   follows is what a `pinned` supertag could not give (DESIGN.md →
   [Kinds, roles and options](./DESIGN.md#kinds-roles-and-options)):
   - **Order is data.** A tag is a set, so the sidebar had to invent an order
@@ -4542,9 +4699,11 @@ both are answered from the node ⌘K menu rather than from a device switch.
     dragging, because `pinned` is an ordinary node you can open and rearrange.
   - **One node kind, reused.** A pin _is_ a contextual reference: the row the
     outline already renders, backlinks already count, and ⌘K already mints.
-  - **A pin outlives its node.** The list keeps the reference, so the section
-    keeps its row
-    ([References to what is deleted](#references-to-what-is-deleted)).
+  - **A pin goes with its node.** It is there while the node is, and is left
+    out while that is in Trash, where the node menu offers no Pin. Once the node is deleted for good, the pin goes
+    too, but one a person wrote in or filed something under stays a row
+    ([Removal](DESIGN.md#removal),
+    [References to what is deleted](#references-to-what-is-deleted)).
   - **Nothing is written to the pinned node.** That is why the toggle no
     longer refuses `sys.*` targets — tagging edited the node's kind slot, so
     pinning `sys.queries` was a write to it; pointing at a node is not.
@@ -4561,6 +4720,8 @@ both are answered from the node ⌘K menu rather than from a device switch.
   `loadIdSet` encoding, in order), never written to the store, so the CLI
   and MCP never read it and viewing a node writes nothing to the graph. An
   id the graph no longer holds is not drawn, and the next visit drops it;
+  a node whose page a section of the sidebar is the way to (`SidebarSection.node`:
+  Trash) is no visit, as the home is none, since its row is always there;
   one [in Trash](DESIGN.md#out-of-sight) is not drawn either, and is back
   when the node is. The pickers that make a reference lead with it (The one
   node picker), and so does ⌘K ([The node menu](#the-node-menu)).
@@ -4621,7 +4782,7 @@ The groups, in the menu's order (`NODE_MENU_GROUPS`):
 | `arrange` | where it sits                       | Indent, Outdent, Move to…, Move and leave reference…                                                                                                                                                                                                          |
 | `mark`    | what marks it                       | Pin / Unpin, Show / Hide debug fields                                                                                                                                                                                                                         |
 | `view`    | how its views show it               | View as: …, Make default view: …, Edit query, Add chart, Filter…, Group by…, Sort by…, Expand reference…, Count words                                                                                                                                         |
-| `remove`  | removing it                         | Delete node                                                                                                                                                                                                                                                   |
+| `remove`  | removing it                         | Restore, Delete ([Trash](#trash) has its words)                                                                                                                                                                                                                                                   |
 
 “Group by…” and “Sort by…” open field pickers on frames whose views
 declare those settings. Each pick writes the
@@ -4645,7 +4806,12 @@ With nothing typed it leads with the nodes the person was last at
 …", which opens the node menu of the node it acts on, then every command of
 kb's own. With words typed its rows are the one picker engine's, over every
 node: kb's own `sys.*` nodes only for a query that starts with `sys.`, or
-when nothing else answers. A row starts with the node's bullet, and at its
+when nothing else answers, and never a view node with no name of its own
+that a node names, which is only how that node is shown (_Table · Books_
+beside _Books_). Two that answer as well keep their order: the node's
+commands, kb's own, then the node's commands that remove it, so a word that
+names both, _trash_, goes to Trash on Enter and deletes nothing. A row
+starts with the node's bullet, and at its
 end says what the node is, a tag or a field, or else where it lives
 (`placeOf`); two rows that would still read alike add when they were last
 edited. No row shows an id. A command starts with a prompt sign, and one
@@ -5018,14 +5184,13 @@ how the stored name resolves to the key among them.
   names the view, and `frameViewOf` (`@kb/ui-sdk`'s `lib/frame-view.ts`)
   looks that node up in the schema (`frameViewNodeOf`, the one test of what
   a frame's view node is, which every reader shares), resolves its view
-  among the frame views provided, the group's default (DESIGN.md → View nodes) when the frame has no frame
-  view node (it names none, or only nodes that name no frame view), and
+  among the frame views provided, or the next of the chain that can be shown
+  (DESIGN.md → View nodes) when there is none, and
   decodes the view
-  node's props through that view's params, so the view gets exactly the
-  settings it reads. A frame whose view node names a view not provided here
-  (its family switched off) shows the kit's one "cannot be shown here" state
-  (`ViewNotLoaded`, drawn inline), named by its option node, and offers the
-  row walk no rows; its view node stays. A host
+  node's props, over what its default view says, through that view's params,
+  so the view gets exactly the
+  settings it reads. So a frame whose view's family is switched off is a list,
+  with a list's rows and keys, and its view node stays. A host
   that already selected the view node from the store (`useFrameView`) hands
   it to `frameViewThrough`, the same resolution without the lookup. What
   `frameRows` does with the rows follows from the params: every view
@@ -5040,9 +5205,13 @@ how the stored name resolves to the key among them.
   model → field visibility), since the toolbar draws and writes them; its
   debug fields show them where it is filed. What the toolbar offers, and
   where it stands, is [The view toolbar](#the-view-toolbar). A field is
-  picked from the rows' fields, those their tags template first; a view
-  naming no fields shows those the rows' tags declare, and "Default" names
-  none again. A board with no group
+  picked from those the frame's default view names (DESIGN.md → View nodes),
+  then the rows' own, those their tags template first; one that is read off
+  the graph, such as who refers to a row, is only shown, since no row holds a
+  value to sort, group or filter by. A view
+  naming no fields shows its default view's, else those the rows' tags
+  declare, and "Default", offered while it names others, names none again. A
+  board with no group
   field lays its rows out as lanes (_Lanes_, below). A view node is
   one node however many hosts name it, so editing it — from any host's
   toolbar or its own row — edits it for every host that names it; a host
@@ -5561,7 +5730,9 @@ until "Save workspace".
   Outline layout). It is a button, so Tab reaches it. A click on the bullet stays as resolved.
 - **The bullet's menu.** A right click on a row's bullet, or a finger held on
   it for `LONG_PRESS_MS` (`usePressGesture`, `@kb/ui-sdk`), opens the node
-  menu on it, as ⌘K does. A row that is not being edited is selected first. A
+  menu on it, as ⌘K does, wherever the row is drawn: a list, a table, a card
+  or a lane (`FrameSubject.bulletPress`). A row that is not being edited is
+  selected first. A
   long press opens it under the finger, so the rest of that touch is the
   hold's: moving drags the row ("A drag", Outline editor), and the click the
   finger lifts with lands nowhere, on the bullet or on the menu opened over
@@ -5874,8 +6045,8 @@ There is one mechanism, not a second path beside the core plugins:
   without a reload. A slot that embedded one of its views shows its fallback. A path the plugin owned then resolves like any unmatched path: it
   is not found (`components/ui/not-found.tsx`).
 - A family the server reports that the page has no entry for is inert: its
-  views are listed by the server's entries and open as "cannot be shown
-  here". An entry the server does not report is never loaded.
+  views are listed by the server's entries, and a location that asks for one
+  opens as "cannot be shown here". An entry the server does not report is never loaded.
 
 ### Settings
 
@@ -5897,11 +6068,11 @@ the settings. The record of why is
   an outline frame's view and filters) stay in the view and wear
   `ViewOptionsGlyph` (sliders). `eslint/no-restricted-imports` in
   `.oxlintrc.json` refuses the gear icons anywhere but `SettingsTrigger`.
-- **Four parts, each a path.** `SettingsView`'s one param is the part
+- **Five parts, each a path.** `SettingsView`'s one param is the part
   (`SETTINGS_PARTS`, `@kb/views`): _General_ at `/settings`, _Appearance_,
-  _Extensions_ and _Advanced_ at `/settings/<part>`
-  (`lib/settings-parts.ts`). A rail names the parts (a row above the page
-  in a narrow window), and the part is the path, so a part is linked to
+  _Extensions_, _Devices_ and _Advanced_ at `/settings/<part>`
+  (`lib/settings-parts.ts`). A rail names the parts (above the page in a
+  narrow window, in as many rows as they need), and the part is the path, so a part is linked to
   and history moves between parts. The paths the page had before lead to
   their part, `/extensions` to Extensions and `/preferences` to
   Appearance, and the page then replaces the path with the part's own.
@@ -6050,6 +6221,23 @@ the settings. The record of why is
   `#<address>` scrolls that section or group into view and opens its
   fold. The Migrations line uses it, as does the banner's link to a
   card.
+- **Devices** lists what may capture into this kb
+  ([DESIGN → Raw capture](DESIGN.md#raw-capture)), read from the graph
+  (`pairedDevices`, the reading that admits them), so one shows here as it
+  pairs. Each has its name, the day it paired, and _Remove_, which asks
+  first.
+  - _Pair a device_ issues a code and shows it as a QR code, and as the
+    address and the code to type. The dialog says until when the code
+    works, offers another once it has expired, and names the device once
+    the code let it in. The apps pair over HTTPS only, so a page opened
+    another way says that.
+  - **The QR code is this page's own address**,
+    `/settings/devices#pair=<code>`: every camera opens an `https:` link,
+    and not every one opens the app's `kb://`. What follows the `#` never
+    reaches a server. Opened by it on a phone, the page offers _Open in the
+    kb app_, the [pairing link](#phone-pairing-deep-link) with the same
+    code. It is drawn black on white in every theme, since a camera reads
+    it.
 - **Advanced** holds the points whose listeners are asked in turn
   (identity providers, interceptors, guards), per kernel and in that
   order; the repository extensions refused, where an untrusted one names
@@ -6106,8 +6294,12 @@ Action-specific evidence comes from `ui.action-reviews`: the contribution names
 its action and asynchronously reads its review. While evidence is loading, has
 failed, or belongs to an older invocation, approval is disabled; decline stays
 available. A contribution may return null for an input it does not describe,
-which retains the default action review. Core Settings contributes the extension
+which retains the default action review. A review of the person's own call may
+also say what of it can be done: the approval then makes the call as it was
+shown (`ApprovalView.invocation`), and there is no button to approve one with
+nothing left to do. Core Settings contributes the extension
 review for `sandbox.trust`; its diff must match the reviewed file-set digest.
+[Trash](#trash) contributes the one for `node.purge`.
 
 ### Procedure page
 
@@ -6660,7 +6852,8 @@ which also lists the workflows judged and not built.
   sources, image and 3D; the page offers a starter, which the server adds
   (`ext.gallery.starter`; `starter.ts` in the server half: facets of
   styles, and a `Library` that becomes where saves go, the gallery's
-  `save into` setting), so its vocabulary is never in a page's download.
+  `save into` setting, brought out of Trash by the next picture that is kept),
+  so its vocabulary is never in a page's download.
   The library starts with a dozen
   public-domain works (`starter-visuals.ts`, beside it: Hokusai to
   Dorothea Lange, from Wikimedia Commons, credited with their pages) and
@@ -6832,14 +7025,16 @@ as they are, since a person's Cloud project registered them.
   Google is not sent. A date UNTIL bounds the day; a UTC UNTIL bounds each
   instance's start. A routine the engine could not send is listed above the
   grid with its reason, and opens in the editor.
-- **Every edit is a node write.** A gesture becomes `node.add`,
-  `node.update` or `node.delete` calls (`calendar-edits.ts`), made in order
+- **Every edit is a node write.** A gesture becomes `node.add`, `node.update`,
+  `node.delete` or `node.restore` calls (`calendar-edits.ts`), made in order
   through the page's invoke path; the engine sees the write and pushes it.
   - Moving one instance of a series writes its `#occurrence` (state moved,
     moved to, at).
   - Taking an instance's tick, skip or move back deletes that fact, saying
     what the calendar wrote in it (`made`, DESIGN.md → Removal), so one a
-    person has added notes to is kept in Trash, where that is on.
+    person has added notes to is kept in Trash, where that is on. Ticking,
+    skipping or moving that day again takes that one out of Trash, with its
+    notes, so an event has one fact for one day (`makeFact`).
   - Moving the series, or a one-off, moves everything by the dragged
     instance's displacement. That covers the routine's start and time, its
     rule's weekdays, each fact's original day, and each moved instance's
@@ -7114,12 +7309,20 @@ edited` (`sys.f.days.touched`: `hidden` or `shown`; empty reads
   following a date value opens that day's node, made if need be through
   `ext.days.today`. If days fails, the role's recovery
   demotes it and core's default leads nowhere.
-- **A day the page holds opens from the page.** Only a day it does not hold
-  is asked of the server, so today opens with kb away too, once it has been
-  made. A day that is refused, or that kb is not there to make, does not
-  open, and a toast says why in the refusal's own words ("Today did not
-  open: kb is not reachable. Try again when it is back."), from the Today
-  row, its command, the day steps, a followed date and `@` alike.
+- **A day the page holds opens from the page.** Only a day it does not hold,
+  or holds in Trash, is asked of the server, so today opens with kb away too,
+  once it has been made. A day that is refused, or that kb is not there to
+  make, does not open, and a toast says why in the refusal's own words ("Today
+  did not open: kb is not reachable. Try again when it is back."), from the
+  Today row, its command, the day steps, a followed date and `@` alike.
+- **A day in Trash comes out for whoever asks for it.** The Today row, its
+  command, a day step, a followed date, a picked `@` date and a capture bring it
+  out, with what holds it there: the week, the year or the journal
+  (DESIGN.md → [A place kb chooses is never in
+  Trash](./DESIGN.md#a-place-kb-chooses-is-never-in-trash)). The page names what
+  came out in a toast (_Restored Daily notes from Trash_), as it does for every
+  action that answers it, and opens the day once it holds it out of Trash. A page
+  that loads asks for nothing in Trash (`todayInTrash`): it stays home.
 - **The Today row** sits under Home in the sidebar (`order: 5`) and opens
   today's node, making it if need be. It is the active row while today's
   node is open.
@@ -7136,9 +7339,9 @@ edited` (`sys.f.days.touched`: `hidden` or `shown`; empty reads
   Core owns it and stays home, and days replaces it. Days answers today's
   node, making it if need be, unless the family's setting `open on`
   (`sys.f.days.openOn`: `today` or `home`; empty reads as `today`) says
-  home. The shell asks once per page load, when the graph and the
-  families' plugins are first in (`landOnce`), so switching days on later,
-  or reloading a plugin, never moves the page. The shell asks only for a
+  home, or today is in Trash. The shell asks once per page load, when the graph
+  and the families' plugins are first in (`landOnce`), so switching days on
+  later, or reloading a plugin, never moves the page. The shell asks only for a
   page that has stood at `/` since its load began, with nothing in its URL,
   and moves only if the page has not moved by the time the answer comes.
   The sidebar is drawn before the load is done, so Home, pressed there on
@@ -9647,7 +9850,8 @@ only kb knows:
   colours.
 - **A colour that is data keeps its colour**: an empty box painted in place,
   such as a swatch, a legend's dot or a bullet, and a theme's sample, which
-  shows that theme.
+  shows that theme. So does a mark after a name (a link's, and that of a node in
+  Trash), which is cut out of the name's own ink.
 
 ### Enforcement
 
@@ -9939,11 +10143,12 @@ kb's datastore or query model.
 
 ### Phone pairing deep link
 
-A pairing QR code or link encodes `kb://pair?url=<encoded-origin>&code=<code>`,
+A pairing link is `kb://pair?url=<encoded-origin>&code=<code>`,
 reusing the Android app's existing `kb://` scheme (`apps/android/README.md` →
 Pair a store; `DESIGN.md` → Phone app). `url` must be an `https://` origin
 (`http://` is accepted only in debug builds, matching the app's network
 security policy) with no path, query, fragment or userinfo, and `code` must be
-a 32-character hex code from `capture.pairCode`. Opening the link prefills the
+a 32-character hex code from `capture.pairCode`. [Settings → Devices](#settings)
+makes the link. Opening it prefills the
 app's Stores pair form and never pairs silently: the person confirms with
 **Pair**.

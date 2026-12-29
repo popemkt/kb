@@ -4,6 +4,20 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+/**
+ * What a published build is told of itself, as `-P` properties
+ * (`bin/release-android`): its version, its build number and the feed it
+ * follows. A build made by hand is told nothing, so it keeps the version
+ * below and never replaces itself with a published one.
+ */
+val kbVersion = providers.gradleProperty("kbVersion")
+val kbBuild = providers.gradleProperty("kbBuild")
+val kbFeed = providers.gradleProperty("kbFeed")
+
+/** The key published builds are signed with. Android installs an update only when its key is the installed app's. */
+val keystore = providers.environmentVariable("KB_ANDROID_KEYSTORE_FILE")
+val keystorePassword = providers.environmentVariable("KB_ANDROID_KEYSTORE_PASSWORD")
+
 android {
     namespace = "app.kb.capture"
     // Held to the SDK `nix/android-shell.nix` composes: the store path is
@@ -15,13 +29,30 @@ android {
         applicationId = "app.kb.capture"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = kbBuild.map { it.toInt() }.getOrElse(2)
+        versionName = kbVersion.getOrElse("0.2.0")
+        buildConfigField("String", "FEED", "\"${kbFeed.getOrElse("")}\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    signingConfigs {
+        if (keystore.isPresent) {
+            create("published") {
+                storeFile = file(keystore.get())
+                storePassword = keystorePassword.get()
+                keyAlias = "kb"
+                keyPassword = keystorePassword.get()
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("published")
         }
     }
 

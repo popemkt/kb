@@ -6,13 +6,16 @@
  */
 import { Effect } from "effect";
 import { z } from "zod";
-import { type ActionDefinition, KbCtx, SeenSchema } from "@kb/contracts";
+import { type ActionDefinition, KbCtx, NamedNodeSchema, SeenSchema } from "@kb/contracts";
 import {
   addDays,
   currentLocalDate,
   domainError,
   type DomainError,
   formatDay,
+  goingWith,
+  isContextualRef,
+  inTrashOf,
   isTrashOn,
   type NodeId,
   own,
@@ -22,13 +25,12 @@ import {
   type StoredGraph,
   subtreesOf,
   SYSTEM_IDS,
-  trashProvenanceOf,
   trashRootOf,
   typeRefsOf,
+  walkUp,
   writeRefusalMessage,
 } from "@kb/model";
-import type { NodeIndex } from "@kb/query";
-import { NamedNodeSchema } from "./place.ts";
+import { type NodeIndex, referrersInto } from "@kb/query";
 import { nameIn } from "./trash.ts";
 import { personWriteRefusal } from "./write-refusal.ts";
 
@@ -45,16 +47,26 @@ export const ReferrersSchema = z.object({
 type Referrers = ReturnType<NodeIndex["referrersOf"]>;
 const ASKED = "who refers to a node was asked before";
 
+/**
+ * What a person knows `id`, which refers to something, by: its name, or, of a
+ * row that only shows another node and has no words of its own, the name of
+ * what it is under.
+ */
+function knownBy(index: NodeIndex, id: NodeId): string {
+  const nodeOf = (at: NodeId) => index.getNode(at);
+  const isBare = (at: NodeId) => isContextualRef(nodeOf(at)) && nodeOf(at)?.text.trim() === "";
+  const above = [...walkUp(id, (at) => index.stored.parentOf(at))];
+  return refName(above.find((at) => !isBare(at)) ?? id, nodeOf);
+}
+
 /** The nodes outside `going` that refer to one of it, by what `referrers` says of each. */
 export function referrersTo(
   index: NodeIndex,
   referrers: Referrers,
   going: ReadonlySet<NodeId>,
 ): z.infer<typeof ReferrersSchema> {
-  const by = [...new Set([...going].flatMap((id) => present(referrers.get(id), ASKED)))]
-    .filter((id) => !going.has(id))
-    .toSorted();
-  const named = (id: NodeId) => ({ id, text: refName(id, (at) => index.getNode(at)) });
+  const by = referrersInto(referrers, going);
+  const named = (id: NodeId) => ({ id, text: knownBy(index, id) });
   return { count: by.length, first: by.slice(0, NAMED_REFERRERS).map(named) };
 }
 
@@ -199,30 +211,27 @@ export const trashListEffect = Effect.fn("trash.list")(function* ({
 > {
   const { index } = yield* KbCtx;
   const { stored } = index;
-  const saidOf = (id: NodeId) => trashProvenanceOf(stored.get(trashRootOf(stored, id) ?? id));
+  const standing = (id: NodeId) => present(inTrashOf(stored, id), "what is listed is in Trash");
   const since = formatDay(addDays(yield* currentLocalDate, -(olderThanDays ?? 0)));
   const items = new Map(
     [...(yield* inTrash(stored, ids ?? rootsIn(index)))].filter(
-      ([id]) => olderThanDays === undefined || (saidOf(id)?.at ?? since) < since,
+      ([id]) => olderThanDays === undefined || (standing(id).at ?? since) < since,
     ),
   );
-  const all = [...items.values()].flatMap((members) => [...members]);
+  const all = goingWith(stored, items.keys());
   const referrers = index.referrersOf(all);
   const stays = refusals(index, referrers, items);
+  const nameOf = (id: NodeId) => refName(id, (of) => index.getNode(of));
   const itemOf = ([id, members]: [NodeId, ReadonlySet<NodeId>]): TrashItem => {
-    const said = saidOf(id);
-    const parent = stored.parentOf(id);
-    const from = (parent === SYSTEM_IDS.trash ? said?.from : parent) ?? null;
+    const { root, at, from: left } = standing(id);
+    const from = root === id ? left : (stored.parentOf(id) ?? null);
     return {
       id,
-      text: refName(id, (at) => index.getNode(at)),
+      text: nameOf(id),
       nodes: members.size,
-      at: said?.at ?? null,
-      from:
-        from === null
-          ? null
-          : { id: from, text: stored.has(from) ? refName(from, (at) => index.getNode(at)) : null },
-      referrers: referrersTo(index, referrers, members),
+      at,
+      from: from === null ? null : { id: from, text: stored.has(from) ? nameOf(from) : null },
+      referrers: referrersTo(index, referrers, goingWith(stored, [id])),
       refused: stays.get(id) ?? null,
     };
   };
@@ -230,7 +239,7 @@ export const trashListEffect = Effect.fn("trash.list")(function* ({
   if (ids === undefined && olderThanDays === undefined) return list;
   return {
     ...list,
-    referrers: referrersTo(index, referrers, new Set(all)),
-    seen: seenOf(all.map((id) => ({ before: stored.get(id), after: undefined }))),
+    referrers: referrersTo(index, referrers, all),
+    seen: seenOf([...all].map((id) => ({ before: stored.get(id), after: undefined }))),
   };
 });

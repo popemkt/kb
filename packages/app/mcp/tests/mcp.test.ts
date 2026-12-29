@@ -244,6 +244,53 @@ describe("MCP surface", () => {
     await server.close();
   });
 
+  test("graph_query and graph_search say which of what they answer is in Trash, and node_get how", async () => {
+    const { client, close } = await connect(root);
+    try {
+      const call = async (name: string, args: Record<string, unknown>) => {
+        const { isError, body } = await callJson(client, name, args);
+        expect(isError).toBe(false);
+        return body as Record<string, unknown>;
+      };
+      await call("node_add", { id: "n.kept", text: "pear, kept", parent: null });
+      await call("node_add", { id: "n.gone", text: "pear, gone", parent: "n.kept" });
+      await call("node_add", { id: "n.gone.child", text: "pear, under it", parent: "n.gone" });
+      const query =
+        '[:find ?id ?text :where [?n :node/id ?id] [?n :node/text ?text] [(clojure.string/starts-with? ?text "pear")]]';
+      const kept = ["n.kept", "pear, kept"];
+      const all = [["n.gone", "pear, gone"], ["n.gone.child", "pear, under it"], kept];
+      // Nothing is there: nothing is said of it.
+      expect(await call("graph_query", { query })).toEqual({ rows: all });
+      await call("node_update", { id: "n.gone", parent: "sys.trash" });
+
+      const trashed = ["n.gone", "n.gone.child"];
+      expect(await call("graph_query", { query })).toEqual({ rows: all, trashed });
+      expect(await call("graph_query", { query, shown: true })).toEqual({ rows: [kept] });
+      expect(await call("graph_search", { text: "pear" })).toEqual({ rows: [kept] });
+      expect(await call("graph_search", { text: "pear", trashed: true })).toEqual({
+        rows: all,
+        trashed,
+      });
+      expect((await call("node_get", { id: "n.gone.child" })).inTrash).toEqual({
+        root: "n.gone",
+        at: expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
+        from: "n.kept",
+      });
+
+      // What says so is in the tools as an agent reads them, before it asks.
+      const { tools } = await client.listTools();
+      const described = (name: string) => tools.find((tool) => tool.name === name)?.description;
+      expect(described("graph_query")).toContain(
+        "trashed lists the ids among them of nodes in Trash",
+      );
+      expect(described("node_get")).toContain(
+        "Of a node in Trash, inTrash says which node went there",
+      );
+    } finally {
+      await close();
+    }
+  });
+
   test("graph_query with malformed EDN returns isError invalid_input", async () => {
     const server = await run(createMcpServer(root));
     const client = new Client({ name: "kb-mcp-test", version: "0.0.0" });

@@ -6,7 +6,6 @@ import {
   canonicalJson,
   decodeStoredNode,
   domainError,
-  isDomainError,
   rankTx,
   writesOf,
   StoreState,
@@ -240,30 +239,21 @@ function loadNodes(
   path: string,
   kept: KeptState<StoreState>,
 ): Effect.Effect<KbNode[], DomainError> {
-  return Effect.suspend(() =>
-    Effect.try({
-      try: () => {
-        const db = connection.peek();
-        if (db === null) {
-          const refusal = connection.refusal();
-          if (refusal !== null) throw refusal;
-          return [];
-        }
-        // One read transaction, so the mark names exactly the rows read: a
-        // commit brings the kept state forward from that mark.
-        const { mark, nodes } = db.transaction(() => ({
-          mark: commitMark(db),
-          nodes: storedNodes(db, path),
-        }))();
-        if (mark !== null) kept.keep(mark, StoreState.of(nodes));
-        return nodes;
-      },
-      catch: (err) =>
-        isDomainError(err)
-          ? err
-          : domainError("internal", err instanceof Error ? err.message : String(err)),
-    }),
-  );
+  return connection.read((db) => {
+    if (db === null) {
+      const refusal = connection.refusal();
+      if (refusal !== null) throw refusal;
+      return [];
+    }
+    // One read transaction, so the mark names exactly the rows read: a
+    // commit brings the kept state forward from that mark.
+    const { mark, nodes } = db.transaction(() => ({
+      mark: commitMark(db),
+      nodes: storedNodes(db, path),
+    }))();
+    if (mark !== null) kept.keep(mark, StoreState.of(nodes));
+    return nodes;
+  });
 }
 
 /**

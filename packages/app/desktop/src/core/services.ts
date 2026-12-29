@@ -11,10 +11,16 @@ import type { DesktopConfig } from "./config.ts";
 import type { FocusReturn } from "./focus.ts";
 import type { KbRunner } from "./kb-command.ts";
 import type { Shell } from "./shell.ts";
+import type { Installed } from "./updates.ts";
 
 /** The native shell the app draws in. */
 export class DesktopShell extends Context.Service<DesktopShell, Shell>()(
   "@kb/desktop/DesktopShell",
+) {}
+
+/** The app on this machine's disk: which published build it is, and where it stands. */
+export class AppInstall extends Context.Service<AppInstall, Installed>()(
+  "@kb/desktop/AppInstall",
 ) {}
 
 /** The desktop's settings and window state on this device. */

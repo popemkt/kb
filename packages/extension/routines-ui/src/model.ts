@@ -6,7 +6,7 @@
  */
 import { useMemo } from "react";
 import { calendarChipInk } from "@kb/calendar-kit";
-import { addDays, formatDay, nodesOfKind, parseDay, type NodeLike } from "@kb/model";
+import { addDays, formatDay, nodesOfKind, parseDay, trashedIn, type NodeLike } from "@kb/model";
 import {
   calendarEntries,
   DEFAULT_ROUTINE_ZONE,
@@ -22,7 +22,7 @@ import { displayDay } from "./layout";
 export interface CalendarChoice {
   readonly id: string;
   readonly name: string;
-  /** Whether it sends to Google: `on`, or held in `preview` or `paused`. */
+  /** Whether it sends to Google: `on`, held in `preview` or `paused`, or `cut off` while its account is in Trash. */
   readonly mode: string;
   /** The zone its routines' times are in, unless a routine names its own. */
   readonly zone: string;
@@ -48,12 +48,14 @@ export function inkOf(calendar: CalendarChoice | undefined): string {
 }
 
 function calendarsOf(nodes: ReadonlyMap<string, NodeLike>): readonly CalendarChoice[] {
+  const trashed = trashedIn(nodes);
   return nodesOfKind(nodes, ROUTINE_TAGS.calendar)
     .toSorted((a, b) => a.id.localeCompare(b.id))
     .map((node, ink) => {
       let read: { mode: string; zone: string } = { mode: "invalid", zone: DEFAULT_ROUTINE_ZONE };
       try {
-        read = readCalendar(node);
+        const { account, mode, zone } = readCalendar(node);
+        read = { mode: trashed.has(account) ? "cut off" : mode, zone };
       } catch {
         // A calendar the engine cannot read is listed, so a routine on it can still be opened.
       }

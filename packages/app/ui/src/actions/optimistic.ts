@@ -10,6 +10,7 @@ import {
   type PushHow,
   type RefusalWords,
   sayRefused,
+  sayRestored,
 } from "@/session/runtime";
 import { useGraphStore } from "@/stores/graph.store"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
 
@@ -90,7 +91,8 @@ export async function writeHere(
 }
 
 /**
- * Run the canonical actions locally, as one write (`oneWrite`); the browser
+ * Run the canonical actions locally, as one write (`oneWrite`), after what
+ * brings the places they file in back, which is then said; the browser
  * runtime owns ordered push. `words` says a refusal, here or by the server
  * later, in place of the usual ones, or that nothing is said of it here.
  */
@@ -107,8 +109,9 @@ export async function runOptimistic(
     return invoked.receipt;
   };
 
+  const first = [...(plan.first?.values() ?? [])];
   const outputs: unknown[] = [];
-  for (const action of oneWrite(plan.actions)) {
+  for (const action of oneWrite([...first.map((back) => back.action), ...plan.actions])) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- plans are deliberately ordered (split and merge depend on prior writes)
     const receipt = await write(action);
     if (receipt.status === "failed") {
@@ -119,6 +122,7 @@ export async function runOptimistic(
     }
     outputs.push(receipt.output);
   }
+  sayRestored(first.flatMap(({ restored }) => restored ?? []));
 
   return {
     ok: true,

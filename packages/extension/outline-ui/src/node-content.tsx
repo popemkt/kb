@@ -3,10 +3,13 @@ import type { ViewKey } from "@kb/views";
 import {
   browserHost,
   type Follow,
+  lazy,
+  LazyPart,
   NodeTextHost,
   type NodeTextHostBinding,
   type NodeTextHostProps,
   type OutlineNode,
+  rowState,
   rowText,
   rowTitle,
   schemaOf,
@@ -18,6 +21,11 @@ import { outlineTriggers } from "./outline-triggers";
 import { openReferencesOf, opensInPlace } from "./open-references";
 import { useOutlineStore } from "./outline.store";
 import { RowView } from "./row-view";
+
+/** What a row of Trash offers, which no other row draws. */
+const TrashRowActions = lazy(() =>
+  import("./trash-row-actions").then((m) => ({ default: m.TrashRowActions })),
+);
 
 /** The text host's `display`: the row's text, placed by the row view `view`. */
 function drawnAs(view: ViewKey<unknown>, nodeId: string, markdown: string) {
@@ -42,7 +50,8 @@ function drawnAs(view: ViewKey<unknown>, nodeId: string, markdown: string) {
  * node's tag names a row view (`useRowView`), the text is drawn inside it
  * while no one edits the row. A follow that shows in place (Alt-click)
  * opens the reference under the row, or closes it, where the row opens
- * references in place (`open-references`).
+ * references in place (`open-references`). A row that is in Trash by itself
+ * ends in what can be done with it (DESIGN-UI.md → Trash).
  */
 export function NodeContent({
   node,
@@ -52,6 +61,7 @@ export function NodeContent({
   | keyof NodeTextHostBinding
   | "nodeId"
   | "content"
+  | "state"
   | "onChange"
   | "writeText"
   | "readText"
@@ -93,13 +103,14 @@ export function NodeContent({
     },
     [inPlace, textNodeId, onFollow],
   );
-  return (
+  const text = (
     <NodeTextHost
       {...hostProps}
       {...binding}
       nodeId={node.id}
       content={content}
       shown={rowTitle(node, binding.schema)}
+      state={rowState(node, binding.schema)}
       display={
         rowView === undefined || rowView === null
           ? undefined
@@ -118,5 +129,14 @@ export function NodeContent({
         void browserHost().writes.removeTag(textNodeId, tagId);
       }}
     />
+  );
+  if (instanceKey === undefined || schema.trashRootOf(node.id) !== node.id) return text;
+  return (
+    <>
+      {text}
+      <LazyPart>
+        <TrashRowActions nodeId={node.id} instanceKey={instanceKey} />
+      </LazyPart>
+    </>
   );
 }

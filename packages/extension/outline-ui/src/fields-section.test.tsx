@@ -127,4 +127,9 @@ describe("field value stack", () => {
     expect(html).not.toContain("Remove this value");
     expect(html).not.toContain('data-add-value="true"');
   });
+
+  it("an unset field asks for a value only where it may be written", () => {
+    expect(render([])).toContain('aria-label="Set value"');
+    expect(render([], true)).not.toContain("Set value");
+  });
 });

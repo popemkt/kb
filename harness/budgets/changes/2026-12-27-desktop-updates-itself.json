@@ -1,0 +1,8 @@
+{
+  "reason": "The desktop app updates itself: its tests drive the updates (updatesOf, Updates) and say which build is installed (AppInstall, Installed).",
+  "raise": {
+    "surface": {
+      "@kb/desktop": 3
+    }
+  }
+}

@@ -7,6 +7,8 @@ import { describe, expect, test } from "bun:test";
 import {
   extensionNodeId,
   IndexedNodes,
+  pinnedRefIds,
+  pinnedRefIdsFor,
   planRemoval,
   SYSTEM_IDS,
   type KbNode,
@@ -81,5 +83,25 @@ describe("a removal", () => {
         outcome: "deleted",
         deletes: expect.arrayContaining([SYSTEM_IDS.trash]),
       });
+  });
+
+  test("takes a pin with its node, also out of a list in Trash, which pins nothing", () => {
+    const pin = node("pin", {
+      props: { [SYSTEM_IDS.refTargetField]: [{ t: "ref", v: "n-pinned" }] },
+    });
+    const list = node(SYSTEM_IDS.pinnedRoot, { text: "Pinned", children: ["pin"] });
+    const listed = store(false, node("n-pinned", { text: "words" }), pin, list);
+    expect(pinnedRefIds(listed)).toEqual(["pin"]);
+    expect(pinnedRefIdsFor(listed, "n-pinned")).toEqual(["pin"]);
+
+    const trashed = IndexedNodes.of([
+      node(SYSTEM_IDS.trash, { children: [SYSTEM_IDS.pinnedRoot] }),
+      node("n-pinned", { text: "words" }),
+      pin,
+      list,
+    ]);
+    expect(pinnedRefIds(trashed)).toEqual([]);
+    expect(pinnedRefIdsFor(trashed, "n-pinned")).toEqual([]);
+    expect(removed(trashed, "n-pinned").deletes).toEqual(["n-pinned", "pin"]);
   });
 });

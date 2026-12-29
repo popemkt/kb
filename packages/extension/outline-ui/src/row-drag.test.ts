@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { NodeMap, OutlineNode } from "@kb/ui-sdk";
-import { dropOver, type DropRow, edgeStep, ghostAt, underMoved } from "./row-drag";
+import { dropOn, dropOver, type DropRow, edgeStep, ghostAt, underMoved } from "./row-drag";
 
 const row = (over: Partial<DropRow> = {}): DropRow => ({
   id: "n.row",
@@ -68,6 +68,23 @@ describe("a drop over a row", () => {
 
 const node = (id: string, parentId: string | null): OutlineNode =>
   ({ id, parentId, children: [] }) as unknown as OutlineNode;
+
+describe("a drop on a place off the outline", () => {
+  const nodes: NodeMap = new Map([
+    ["a", node("a", "n.trash")],
+    ["b", node("b", null)],
+  ]);
+
+  it("lands first under its node, with no line", () => {
+    const first = { place: { parent: "n.trash", after: null }, line: null, into: null };
+    expect(dropOn("n.trash", nodes, new Set(["b"]))).toEqual(first);
+    expect(dropOn("n.trash", nodes, new Set(["a", "b"]))).toEqual(first);
+  });
+
+  it("moves nothing when the rows are there already", () => {
+    expect(dropOn("n.trash", nodes, new Set(["a"]))).toBeNull();
+  });
+});
 
 describe("where the rows moved cannot go", () => {
   const nodes: NodeMap = new Map([

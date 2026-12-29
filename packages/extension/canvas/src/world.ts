@@ -8,7 +8,15 @@
  * nodes they hold with {@link canvasWorld}, so a lint or a description
  * cannot read kb one way on the server and another in the page.
  */
-import { nodeName, typeRefsOf, type KbNode, type NodeId } from "@kb/model";
+import {
+  nodeName,
+  refStateOf,
+  trashedIn,
+  typeRefsOf,
+  type KbNode,
+  type NodeId,
+  type RefState,
+} from "@kb/model";
 import { readCanvasCamera, type CanvasCamera } from "./camera.ts";
 import { threadsByCanvas, type CanvasThread } from "./comments.ts";
 import { EMPTY_CANVAS_DOC, parseCanvasDoc, type CanvasDoc } from "./doc.ts";
@@ -18,6 +26,8 @@ import { canvasViewIdOf } from "./view.ts";
 export interface CanvasWorld {
   /** What a node is called (`nodeName`), "" for one with no words; undefined when the store does not hold it. */
   readonly nameOf: (id: NodeId) => string | undefined;
+  /** Whether the node an item stands for is there, in Trash or gone. */
+  readonly stateOf: (id: NodeId) => RefState;
   /**
    * A canvas's document: an empty one for a canvas that holds none kb can
    * read; undefined for a node that is no canvas, or is not there.
@@ -48,8 +58,10 @@ export function canvasWorld(nodes: Iterable<WorldNode>): CanvasWorld {
     return docs.get(id);
   };
   let threads: Map<NodeId, CanvasThread[]> | undefined;
+  let trashed: ReadonlyMap<NodeId, NodeId> | undefined;
   return {
     nameOf: (id) => (byId.has(id) ? nodeName(id, (other) => byId.get(other)) : undefined),
+    stateOf: (id) => refStateOf(id, (other) => byId.get(other), (trashed ??= trashedIn(byId))),
     docOf,
     parentOf: (id) => parents.get(id),
     childrenOf: (id) => byId.get(id)?.children ?? [],

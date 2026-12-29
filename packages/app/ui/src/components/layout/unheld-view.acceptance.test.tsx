@@ -2,8 +2,8 @@
  * A view the server lists that no plugin on the page holds, through the real
  * App: a sketch board, from an extension the server loaded (a repository
  * extension, or a family newer than this page) that has no browser entry
- * here. A sketch view node (synced from another machine, or proposed by an
- * agent against the server's list) is a node that exists, so it opens as the
+ * here. A location that asks for it (a sketch view node synced from another
+ * machine, or proposed by an agent against the server's list) opens as the
  * "cannot be shown here" state naming the view by the server's label, never
  * as a node that is not found; and the pane switcher names it "Sketch", not
  * by its id.
@@ -12,10 +12,10 @@
  * nowhere, but its option node is seeded whatever loads: it opens as the
  * same state, named by that option, and the switcher names it the same way.
  *
- * A view the data names that is broken (a host's view node that is gone)
- * opens as the same state too, saying why, never as a node not found. A node
- * naming no view in a store naming no default view type (this graph holds no
- * `sys.views`) is read, in core's read view.
+ * A node that names such a view for itself, or one that is gone, opens
+ * without it, by the chain every node opens by. This graph holds no
+ * `sys.views`, so no default view type is named, and each is read, in core's
+ * read view.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -177,6 +177,16 @@ describe("a view the page cannot draw (acceptance)", () => {
     expect(container.querySelector('[data-not-found="Node"]')).toBeNull();
   });
 
+  it.each(["n.host", "n.studio", "n.orphaned"])(
+    "opens %s without the view it names, which is not here",
+    async (id) => {
+      await act(async () => navigate(`/node/${id}`));
+      await until(() => container.querySelector(`[data-node-read="${id}"]`) !== null);
+      expect(container.textContent).not.toContain("This view cannot be shown here");
+      expect(container.querySelector('[data-not-found="Node"]')).toBeNull();
+    },
+  );
+
   it("reads a node naming no view, where no default view type is named, and logs the gap", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     await act(async () => navigate("/node/n.plain"));
@@ -187,13 +197,6 @@ describe("a view the page cannot draw (acceptance)", () => {
     const logged = warn.mock.calls.flat().join("\n");
     warn.mockRestore();
     expect(logged).toContain(`names no default view type (${SYSTEM_IDS.viewDefaultField})`);
-  });
-
-  it("opens a host whose view node is gone as a view it cannot show, saying why", async () => {
-    await act(async () => navigate("/node/n.orphaned"));
-    await until(() => container.textContent.includes("This view cannot be shown here"));
-    expect(container.textContent).toContain("v.gone is no view node");
-    expect(container.querySelector('[data-not-found="Node"]')).toBeNull();
   });
 
   /** The labels the pane switcher offers for `path`, shown for a host titled `title`. */

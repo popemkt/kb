@@ -2,8 +2,9 @@ import { act, createElement, Suspense, type ReactElement, type ReactNode } from 
 import { createRoot, type Root } from "react-dom/client";
 import { Window } from "happy-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { watchForNewBuild } from "../lib/stale-build";
+import { type BuildEnv, watchForNewBuild } from "../lib/stale-build";
 import { deferred, lazy } from "./deferred";
+import { LazyPart } from "./lazy-part";
 import { ViewError, ViewErrorBoundary } from "./view-error-boundary";
 
 function Boom({ fail }: { fail: boolean }): ReactElement {
@@ -17,6 +18,16 @@ function Gone(): ReactElement {
     "Failed to fetch dynamically imported module: https://kb/static/composer-page-CSoHrcCV.js",
   );
 }
+
+/** A page of a build, but for where its server is. */
+const AWAY_PAGE: Omit<BuildEnv, "away" | "reachable" | "onReachable"> = {
+  build: "/static/index-part.js",
+  storage: { getItem: () => null, setItem: () => {} },
+  reload: () => {},
+  idle: () => Promise.resolve(),
+  carry: () => {},
+  announce: () => {},
+};
 
 function Shell({ children }: { children: ReactNode }): ReactElement {
   return createElement(
@@ -225,18 +236,13 @@ describe("ViewErrorBoundary", () => {
   it("keeps a part's fallback while its server is away, and the page around it, and draws it after", async () => {
     const server = { up: false, back: new Set<() => void>() };
     const stop = watchForNewBuild(new EventTarget(), {
-      build: "/static/index-part.js",
-      storage: { getItem: () => null, setItem: () => {} },
-      reload: () => {},
-      idle: () => Promise.resolve(),
+      ...AWAY_PAGE,
       away: () => !server.up,
       reachable: () => Promise.resolve(server.up),
       onReachable: (back) => {
         server.back.add(back);
         return () => void server.back.delete(back);
       },
-      carry: () => {},
-      announce: () => {},
     });
     const Late = deferred(
       () => Promise.resolve(() => createElement("div", { "data-testid": "ok" }, "late")),
@@ -251,6 +257,44 @@ describe("ViewErrorBoundary", () => {
       for (const back of server.back) back();
     });
     expect(container.textContent).toBe("kb chromelate");
+    stop();
+  });
+
+  it("tells who asked for a part that its server is away, who may let it go and ask again", async () => {
+    const server = { up: false, back: new Set<() => void>() };
+    const stop = watchForNewBuild(new EventTarget(), {
+      ...AWAY_PAGE,
+      away: () => !server.up,
+      reachable: () => Promise.resolve(server.up),
+      onReachable: (back) => {
+        server.back.add(back);
+        return () => void server.back.delete(back);
+      },
+    });
+    const Asked = lazy(() => Promise.resolve({ default: () => createElement("p", null, "asked") }));
+    let away = 0;
+    const press = () =>
+      act(async () => {
+        root.render(
+          createElement(LazyPart, {
+            onAway: () => {
+              away += 1;
+              root.render(null);
+            },
+            children: createElement(Asked),
+          }),
+        );
+      });
+    await press();
+    expect([away, container.textContent]).toEqual([1, ""]);
+    server.up = true;
+    // Nothing of it comes by itself.
+    await act(async () => {
+      for (const back of server.back) back();
+    });
+    expect(container.textContent).toBe("");
+    await press();
+    expect([away, container.textContent]).toEqual([1, "asked"]);
     stop();
   });
 

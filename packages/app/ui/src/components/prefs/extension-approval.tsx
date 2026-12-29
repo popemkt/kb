@@ -121,7 +121,7 @@ export function ExtensionEvidence({
 }) {
   const pin = row.origin.kind === "install" ? row.origin.selection.locked : null;
   return (
-    <div className="mt-2 space-y-3 text-label">
+    <div className="space-y-3 text-label">
       <p className="text-ui font-medium">Review {row.label}</p>
       {row.manifest?.description !== undefined && (
         <p className="text-muted-foreground">{row.manifest.description}</p>

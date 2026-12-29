@@ -22,7 +22,7 @@ import {
   type World,
 } from "./trash-world.ts";
 
-const { trash, typeField } = SYSTEM_IDS;
+const { pinnedRoot, refTargetField, trash, typeField } = SYSTEM_IDS;
 const A_VALUE: KbNode["props"][string] = [{ t: "str", v: "a value" }];
 
 /** What is in Trash, or the part of it asked for. */
@@ -74,6 +74,55 @@ const whatWasShownGoes = Effect.fn("trashContract.purged")(function* (world: Wor
     ]);
     expect(held(yield* world.stored)).toEqual(held(new Map(mended)));
   }
+});
+
+/**
+ * The pin of a node that goes for good goes with it: it neither counts nor
+ * refers to it. A pin someone wrote in or filed something under is a row as any
+ * other, so it stays, and a row that only shows the node is known by what it is under.
+ */
+const pinsGoWithTheirNode = Effect.fn("trashContract.pins")(function* (world: World) {
+  const { id } = yield* planted(world, "pins");
+  const shows = (name: string, of: string, over: Partial<KbNode> = {}): KbNode => ({
+    ...plainNode(id(name), ""),
+    props: { [refTargetField]: [ref(id(of))] },
+    ...over,
+  });
+  const pins = [
+    shows("pin-old", "old"),
+    shows("pin-deep", "deep"),
+    shows("pin-last", "last"),
+    shows("pin-named", "old", { text: "a name of its own" }),
+    shows("pin-over", "deep", { children: [id("note")] }),
+  ];
+  const list = world.nodeOf(pinnedRoot) ?? plainNode(pinnedRoot, "Pinned");
+  const pinned = { ...list, children: [...list.children, ...pins.map((pin) => pin.id)] };
+  const upserts = [...pins, plainNode(id("note"), "note"), shows("shown", "nested"), pinned];
+  yield* world.write({ upserts, deletes: [] });
+  yield* world.write(world.movedTx(id("shown"), id("row")));
+
+  const { items, referrers, seen } = yield* listed(world, { ids: [id("old")] });
+  const stay = {
+    count: 3,
+    first: [
+      { id: id("pin-named"), text: "a name of its own" },
+      { id: id("pin-over"), text: "Pinned" },
+      { id: id("shown"), text: "row" },
+    ],
+  };
+  expect([items[0]?.nodes, items[0]?.referrers, referrers]).toEqual([4, stay, stay]);
+  expect(Object.keys(present(seen, "seen").gone)).toEqual(
+    expect.arrayContaining([id("pin-old"), id("pin-deep")]),
+  );
+  const purge = yield* asked(world, [id("old")]);
+  expect(succeeded(yield* world.call(purge))).toEqual({ deleted: 4, referrers: stay });
+  const left = (yield* world.stored).get(pinnedRoot)?.children;
+  expect(left).toEqual([...list.children, ...["pin-last", "pin-named", "pin-over"].map(id)]);
+  expect((yield* world.stored).has(id("pin-old"))).toBe(false);
+  // A delete that is final takes the pin too; one to Trash leaves it, to show again when its node is back.
+  succeeded(yield* world.call({ id: "node.delete", input: { id: id("last") }, ...PERSON }));
+  const stored = yield* world.stored;
+  expect(stored.has(id("pin-last"))).toBe(stored.has(id("last")));
 });
 
 /** What is done to a node between the time it is shown and the time a person says yes. */
@@ -310,6 +359,8 @@ const theListIsWhatIsAskedFor = Effect.fn("trashContract.asks")(function* (world
 export const PURGE_PROPERTIES: readonly Property[] = [
   ["what was shown is what goes for good", "on", whatWasShownGoes],
   ["what was shown is what goes for good", "off", whatWasShownGoes],
+  ["a pin goes for good with its node", "on", pinsGoWithTheirNode],
+  ["a pin goes for good with its node", "off", pinsGoWithTheirNode],
   ["nothing goes for good but by a person's yes to it", "on", nothingElseIsPurged],
   ["a field or a tag in use does not go for good", "on", whatIsUsedStays],
   ["the list says what was asked of it", "off", theListIsWhatIsAskedFor],

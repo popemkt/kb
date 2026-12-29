@@ -34,15 +34,20 @@ type DisplayLookup = (id: NodeId) => Pick<NodeLike, "text" | "props"> | undefine
 export const UNTITLED = "Untitled";
 
 /**
- * Whether the node a reference names can still be read: `live`, or `gone`,
- * deleted since. A surface shows the state and never works it out
- * (DESIGN-UI.md → References to what is deleted).
+ * Whether the node a reference names can still be read: `live`; `trashed`,
+ * there and in Trash; or `gone`, deleted for good. A surface shows the state
+ * and never works it out (DESIGN-UI.md → References to what is deleted).
  */
-export type RefState = "live" | "gone";
+export type RefState = "live" | "trashed" | "gone";
 
-/** The state of a reference to `id`. */
-export function refStateOf(id: NodeId, nodeOf: (id: NodeId) => unknown): RefState {
-  return nodeOf(id) === undefined ? "gone" : "live";
+/** The state of a reference to `id`, in a graph with `trashed` in Trash (`trashedIn`). */
+export function refStateOf(
+  id: NodeId,
+  nodeOf: (id: NodeId) => unknown,
+  trashed: { has(id: NodeId): boolean },
+): RefState {
+  if (nodeOf(id) === undefined) return "gone";
+  return trashed.has(id) ? "trashed" : "live";
 }
 
 /**
@@ -68,14 +73,14 @@ interface Mention {
   readonly label: string | undefined;
 }
 
-/**
- * What a token in text says, and the state of what it names: `words` when
- * it never named a node (`[[Reading list]]`), so there is nothing to open
- * and nothing was deleted.
- */
+/** What a token in text says. */
 export interface MentionReading {
   readonly name: string;
-  readonly state: RefState | "words";
+  /**
+   * Whether it never named a node (`[[Reading list]]`), so there is nothing
+   * to open and nothing was deleted: it is in no {@link RefState}.
+   */
+  readonly words: boolean;
 }
 
 /**
@@ -91,11 +96,10 @@ export function mentionReading(
   seen: ReadonlySet<NodeId> = new Set(),
 ): MentionReading {
   const written = label?.trim() ?? "";
-  const state = refStateOf(id, nodeOf);
-  if (state === "gone" && written !== DELETED && !isNodeIdShaped(id)) {
-    return { name: written === "" ? id : written, state: "words" };
+  if (nodeOf(id) === undefined && written !== DELETED && !isNodeIdShaped(id)) {
+    return { name: written === "" ? id : written, words: true };
   }
-  return { name: written === "" ? refName(id, nodeOf, seen) : written, state };
+  return { name: written === "" ? refName(id, nodeOf, seen) : written, words: false };
 }
 
 /**
@@ -116,9 +120,9 @@ function refWritten(
   seen: ReadonlySet<NodeId>,
 ): string {
   if (form === "id") return span.open;
-  const { name, state } = mentionReading(span.seg, nodeOf, seen);
+  const { name } = mentionReading(span.seg, nodeOf, seen);
   // With no name left, the word that says so is no page to link to.
-  const nameless = name === DELETED && state === "gone";
+  const nameless = name === DELETED && nodeOf(span.seg.id) === undefined;
   return form === "link" && !nameless && !NOT_IN_LINK.test(name) ? `[[${name}]]` : name;
 }
 

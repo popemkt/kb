@@ -130,10 +130,13 @@ describe("a write to a system node", () => {
     });
   });
 
-  test("takes a person's field in its tag's template, and keeps the seeded ones in order", () => {
+  test.each([
+    ["field in its tag's template", SYSTEM_IDS.fieldsField],
+    ["view among those it is shown in", SYSTEM_IDS.viewsField],
+  ])("takes a person's %s, and keeps the seeded ones in order", (_what, field) => {
     const template = (...ids: string[]) => ({
       ...before,
-      props: { [SYSTEM_IDS.fieldsField]: ids.map((v) => ({ t: "ref" as const, v })) },
+      props: { [field]: ids.map((v) => ({ t: "ref" as const, v })) },
     });
     const seeded = template("sys.f.a", "sys.f.b");
     expect(
@@ -146,7 +149,7 @@ describe("a write to a system node", () => {
       expect(systemWriteRefusal(seeded, next, fieldOf)).toEqual({
         rule: "list",
         id: AGENT,
-        field: SYSTEM_IDS.fieldsField,
+        field,
       });
     }
   });
