@@ -39,6 +39,7 @@ import {
   domainError,
   migrationRecordId,
   migrationStateId,
+  withoutCreationFields,
   writeChange,
   writesOf,
   type DomainError,
@@ -186,18 +187,18 @@ function recordWrite(
   return [node, ...filed];
 }
 
-/** The graph a migration reads at `at`: `nodes` without the migrations' ledger. */
+/** The graph a migration reads at `at`: `nodes` without the migrations' ledger or creation fields. */
 // GAP [[01MAV475HEZWTYGT280S4WM9S5]]: each plan makes the whole graph and its map again.
 function graphOf(nodes: readonly KbNode[], at: string): MigrationGraph {
-  const kept = nodes.flatMap((node) =>
-    isLedger(node.id)
-      ? []
-      : [
-          node.children.some(isLedger)
-            ? { ...node, children: node.children.filter((child) => !isLedger(child)) }
-            : node,
-        ],
-  );
+  const kept = nodes.flatMap((node) => {
+    if (isLedger(node.id)) return [];
+    const stripped = withoutCreationFields(node);
+    return [
+      stripped.children.some(isLedger)
+        ? { ...stripped, children: stripped.children.filter((child) => !isLedger(child)) }
+        : stripped,
+    ];
+  });
   const byId = new Map(kept.map((node) => [node.id, node]));
   return { nodes: kept, nodeOf: (id) => byId.get(id), at };
 }
@@ -224,7 +225,7 @@ const planOf = Effect.fn("migration.planOf")(function* (
         migration: id,
       }),
   });
-  const upserts = yield* decodeNodes(planned.upserts).pipe(
+  const upserts = (yield* decodeNodes(planned.upserts).pipe(
     Effect.mapError((cause) =>
       domainError(
         "invalid_input",
@@ -234,7 +235,7 @@ const planOf = Effect.fn("migration.planOf")(function* (
         },
       ),
     ),
-  );
+  )).map(withoutCreationFields);
   const touched = [...upserts.map((node) => node.id), ...planned.deletes].filter(isLedger);
   if (touched.length > 0)
     return yield* domainError(
@@ -672,9 +673,13 @@ export const migrationApplyEffect = Effect.fn("migration.apply")(function* (
             );
           const record = { ...previewed, state: "applied" } as const;
           applied = { record, plan };
+          const markedChanged = plan.upserts
+            .filter((node) => !stored.has(node.id))
+            .map((node) => node.id);
           return {
             upserts: [...plan.upserts, ...recordWrite(nodes, id, migration.title, record, now)],
             deletes: [...plan.deletes],
+            ...(markedChanged.length === 0 ? {} : { markedChanged }),
           };
         }),
       // Kb's own write: the plan may write a family's system nodes, and writes the record.

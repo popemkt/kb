@@ -885,10 +885,16 @@ type PropValue =
   the node's text, its tags, its fields, or adds a child whose own creator is
   not `by`; host upkeep (`seed.reconcile`, such as retiring an extension's
   own field) is not "someone else", and the mark never goes back by itself.
-  A reaction runs with no holder (`withoutAuthority`), so its core actions
-  get no record on nodes it adds and mark even its own family's nodes when it
-  edits them. The creator's own later writes, and moving a node (or an
-  extension's own child) to Trash and back, do not change the record.
+  "Changed by others" means changed by anything other than the extension's
+  own actions — what a person types in the extension's own screens goes
+  through its actions, so it counts as the extension's (the delete preview
+  says so in plain words). A reaction runs with no holder (`withoutAuthority`),
+  so its core actions get no record on nodes it adds and mark even its own
+  family's nodes when it edits them. The creator's own later writes, and
+  moving a node (or an extension's own child) to Trash and back, do not
+  change the record. The record cannot see an edit made by hand in
+  `nodes.jsonl` or by an older kb (merging such an edit gives a node with
+  the person's new text and `changed: false`).
 
   Both fields live in `COMMIT_FIELDS` (`TRASH_FIELDS` plus the creation
   fields) in `@kb/model`, the one list read everywhere commit-written fields
@@ -900,17 +906,21 @@ type PropValue =
   The fields travel with the node through merge, store copy and backup, and
   only the commit writes them beside Trash provenance in `withCommitNotes`
   (`persistEffect`): any value a caller sends along is ignored, not refused,
-  so undo, paste and migrations never fail over a record of origin. What each
-  operation does:
+  so undo, paste and migrations never fail over a record of origin — with
+  one exception: when an extension's own action creates a new node and sends
+  `sys.f.changedByOthers: true` along (for example copying a person-edited
+  note to a new id), that mark is kept; everything else a caller sends
+  (the creator, a missing mark, or a mark on an existing node) stays ignored.
+  What each operation does:
 
   | Operation | What the node's record says |
   |---|---|
-  | a duplicate, an import or an outline paste | a new node made by whoever copies or imports: the copier extension if one is acting, else none (exports omit both fields) |
+  | a duplicate, an import or an outline paste | a new node made by whoever copies or imports: the copier extension if one is acting (keeping `changed: true` if sent on create), else none (exports omit both fields) |
   | `node.merge` | the target keeps its creator; merging by someone else, or absorbing a node not untouched by the same creator, sets `changed` |
   | undo of a creation, then redo (`node.putBack`) | a put-back node comes from the caller, so it proves nothing: keeps `by`, always writes `changed: true` |
   | moving to Trash and back | unchanged; an extension's child moved to Trash and back also leaves its parent untouched |
   | host upkeep (`seed.reconcile`) | unchanged; retiring or renaming an extension's own field is not "someone else" |
-  | a family migration copying a node | caller-supplied record is ignored; the copy is recorded as created by the migrating family (`changed: false`) |
+  | a family migration | a node a migration creates is recorded as the family's, changed by others (`changed: true`), because it may be made from a person's words; a node a migration only edits keeps its record; creation fields are omitted from the migration's input graph and planned upserts so `migration.verify` compares only content |
   | `kb merge-jsonl` (and `mergeNodeSets`) | the more careful answer: same creator keeps `changed` true if either side has it; a record on one side only is kept with `changed` true; disagreeing creators leave the origin unknown (none), which uninstall keeps |
   | `store.restore` | the backup's record, as the backup held it |
 

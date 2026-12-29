@@ -162,7 +162,7 @@ export interface PersistOptions {
    * Without it, the commit works it out of the transaction.
    */
   readonly says?: Provenances;
-  /** Nodes whose creation record must be marked changed (`node.merge`). */
+  /** Nodes whose creation record must be marked changed (`node.merge`, `migration.apply`). */
   readonly markedChanged?: readonly NodeId[];
 }
 

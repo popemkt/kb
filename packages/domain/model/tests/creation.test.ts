@@ -7,6 +7,8 @@
 import { describe, expect, test } from "bun:test";
 import {
   SYSTEM_IDS,
+  StoreState,
+  creationChangesOf,
   creationOf,
   extensionNodeId,
   isEmptyRow,
@@ -104,6 +106,42 @@ describe("the creation record", () => {
   test("a blank row carrying only its creation record still counts as empty", () => {
     expect(isEmptyRow(recorded("n.blank", "", KITTY, false))).toBe(true);
     expect(isEmptyRow(recorded("n.blank", "   ", KITTY, true))).toBe(true);
+  });
+
+  test("creationChangesOf keeps changedByOthers only when an extension creates a node", () => {
+    const empty = StoreState.of([]);
+    // Extension creating a new node with changedByOthers: true keeps the mark, ignoring any forged creator.
+    const copied = node("n.copy", "Copied", {
+      [CREATED_BY]: [{ t: "ref", v: RIVAL }],
+      [CHANGED_BY_OTHERS]: [{ t: "bool", v: true }],
+    });
+    expect(
+      creationChangesOf({ upserts: [copied], deletes: [] }, empty, { actor: KITTY }).get("n.copy"),
+    ).toEqual({ by: KITTY, changed: true });
+
+    // Person creating a new node with changedByOthers: true gets no record.
+    expect(
+      creationChangesOf({ upserts: [copied], deletes: [] }, empty, { actor: null }).get("n.copy"),
+    ).toBeNull();
+
+    // Existing untouched node ignores caller-supplied changedByOthers: true (no content changed).
+    const existing = recorded("n.held", "Held", KITTY, false);
+    const before = StoreState.of([existing]);
+    const markedOnly = recorded("n.held", "Held", KITTY, true);
+    expect(
+      creationChangesOf({ upserts: [markedOnly], deletes: [] }, before, { actor: KITTY }).get(
+        "n.held",
+      ),
+    ).toEqual({ by: KITTY, changed: false });
+
+    // markedChanged also marks a newly created node (migrations).
+    const fresh = node("n.mig", "Migrated");
+    expect(
+      creationChangesOf({ upserts: [fresh], deletes: [] }, empty, {
+        actor: KITTY,
+        markedChanged: new Set(["n.mig"]),
+      }).get("n.mig"),
+    ).toEqual({ by: KITTY, changed: true });
   });
 });
 

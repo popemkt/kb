@@ -84,7 +84,7 @@ export {
   systemTxRefusal,
   systemWriteRefusal,
 } from "./system-write.ts";
-export { creationChangesOf, creationOf } from "./creation.ts";
+export { creationChangesOf, creationOf, withoutCreationFields } from "./creation.ts";
 export { settingsOf } from "./settings.ts";
 export type { Setting } from "./settings.ts";
 export { formatSecretRef, parseSecretRef, secretRefLabel } from "./secret-ref.ts";

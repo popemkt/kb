@@ -35,6 +35,20 @@ export const creationProps = ({ by, changed }: CreationRecord): KbNode["props"] 
   ...(changed ? { [SYSTEM_IDS.changedByOthersField]: [{ t: "bool", v: true }] } : {}),
 });
 
+/** `node` without `CREATION_FIELDS` in its props, or `node` itself when neither is present. */
+export function withoutCreationFields<N extends Pick<KbNode, "props">>(node: N): N {
+  if (!CREATION_FIELDS.some((field) => own(node.props, field) !== undefined)) return node;
+  const props = Object.fromEntries(
+    Object.entries(node.props).filter(([field]) => !CREATION_FIELDS.includes(field)),
+  );
+  return { ...node, props };
+}
+
+function callerMarkedChanged(node: Pick<NodeLike, "props">): boolean {
+  const mark = own(node.props, SYSTEM_IDS.changedByOthersField);
+  return mark?.length === 1 && mark[0]?.t === "bool" && mark[0].v;
+}
+
 export type CreationChanges = ReadonlyMap<NodeId, CreationRecord | null>;
 
 export interface CreationContext {
@@ -74,19 +88,22 @@ function wantedCreation(
   before: StoredGraph,
   { actor, putBack, hostUpkeep, markedChanged }: CreationContext,
 ): CreationRecord | null {
-  const isPutBack = putBack?.has(next.id) === true;
   if (previous === undefined) {
-    if (isPutBack) {
+    if (putBack?.has(next.id) === true) {
       const held = creationOf(next);
       return held === null ? null : { by: held.by, changed: true };
     }
-    return actor === null ? null : { by: actor, changed: false };
+    return actor === null
+      ? null
+      : {
+          by: actor,
+          changed: markedChanged?.has(next.id) === true || callerMarkedChanged(next),
+        };
   }
   const prior = creationOf(previous);
   if (prior === null) return null;
   const changed =
     prior.changed ||
-    isPutBack ||
     markedChanged?.has(next.id) === true ||
     (hostUpkeep !== true &&
       actor !== prior.by &&

@@ -1,7 +1,7 @@
 {
-  "reason": "The creation record (creation.ts in @kb/model) is written by the one commit the command and the page both run, and REF_PROPS in @kb/query skips sys.f.createdBy so created nodes do not fill extension backlinks. Measured deltas: surface @kb/model +5, @kb/test-kit +2; page-eager worker +172 bytes.",
+  "reason": "The creation record (creation.ts in @kb/model) is written by the one commit the command and the page both run, and REF_PROPS in @kb/query skips sys.f.createdBy so created nodes do not fill extension backlinks. Measured deltas: surface @kb/model +6 (includes withoutCreationFields), @kb/test-kit +2; page-eager worker +172 bytes.",
   "raise": {
-    "surface": { "@kb/model": 5, "@kb/test-kit": 2 },
+    "surface": { "@kb/model": 6, "@kb/test-kit": 2 },
     "page-eager": { "worker": 172 }
   }
 }

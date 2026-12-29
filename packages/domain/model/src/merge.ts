@@ -9,7 +9,12 @@
  * by id, and that is the unit a merge reasons about.
  */
 import { canonicalJson } from "./canonical.ts";
-import { creationOf, creationProps, type CreationRecord } from "./creation.ts";
+import {
+  creationOf,
+  creationProps,
+  withoutCreationFields,
+  type CreationRecord,
+} from "./creation.ts";
 import {
   declaredLocksOf,
   placedByHolder,
@@ -21,9 +26,8 @@ import {
 } from "./lock-record.ts";
 import { walkUp } from "./forest.ts";
 import { formatDay, type LocalDate } from "./local-date.ts";
-import { CREATION_FIELDS, SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
+import { SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
 import { compareRootOrder } from "./order.ts";
-import { own } from "./own.ts";
 import { rankTx } from "./rank-tx.ts";
 import { StoreState } from "./store-state.ts";
 import {
@@ -116,12 +120,7 @@ class Side {
     const { order, children: _children, updatedAt, props, ...rest } = node;
     const { was, held } = splitProvenance(props);
     const creation = creationOf({ props: held });
-    let contentProps = held;
-    if (CREATION_FIELDS.some((field) => own(held, field) !== undefined)) {
-      contentProps = Object.fromEntries(
-        Object.entries(held).filter(([field]) => !CREATION_FIELDS.includes(field)),
-      );
-    }
+    const contentProps = withoutCreationFields({ props: held }).props;
     return {
       content: { ...rest, props: contentProps },
       updatedAt,
