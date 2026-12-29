@@ -1,0 +1,4 @@
+{
+  "reason": "Whether a delete keeps anything (keepsNothing) is asked by the page too, so the node menu names an empty row's delete by what it does.",
+  "raise": { "surface": { "@kb/model": 1 }, "cli-closure": { "bytes": 32 } }
+}

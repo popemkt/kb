@@ -13,7 +13,6 @@ import {
   goneMention,
   isDocumentOf,
   refName,
-  refStateOf,
   nodeWrittenTextOf,
   selectionRoots,
   shownWalk,
@@ -43,8 +42,13 @@ export interface ProjectOptions {
 /** One item's parts, before its line in tree order is known. */
 type Parts = Pick<OutlineItem, "text" | "document" | "tags" | "fields">;
 
-/** The fields a row is written without: its kinds, written as tags, and where a node in Trash was, which is no copy's. */
-const UNWRITTEN: ReadonlySet<NodeId> = new Set([SYSTEM_IDS.typeField, ...TRASH_FIELDS]);
+/** The fields a row is written without: kinds written as tags, lock records and Trash provenance. */
+const UNWRITTEN: ReadonlySet<NodeId> = new Set([
+  SYSTEM_IDS.typeField,
+  SYSTEM_IDS.lockField,
+  SYSTEM_IDS.extensionLocksField,
+  ...TRASH_FIELDS,
+]);
 
 /** The fields a node holds that a row is written with, in the order fields are listed in. */
 function heldFields(
@@ -63,7 +67,7 @@ function reading({ shown }: ShownRow<NodeLike>, nodes: OutlineGraph, withMarks: 
   const text = nodeWrittenTextOf(shown.id, shown, nodeOf);
   const document = isDocumentOf(shown, nodeOf);
   if (!withMarks) return { text, document, tags: [], fields: [] };
-  const isGone = (id: NodeId): boolean => refStateOf(id, nodeOf) === "gone";
+  const isGone = (id: NodeId): boolean => nodeOf(id) === undefined;
   const drawn = heldFields(shown, nodeOf).filter(
     ([field]) => fieldShowOf(nodeOf(field)?.props) !== "never",
   );

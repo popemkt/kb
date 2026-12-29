@@ -6,7 +6,17 @@ import { Point } from "@kb/plugin";
 
 export interface ApprovalView {
   readonly content: ReactNode;
-  readonly approveLabel: string;
+  /** The words of the button that approves; null when the call has nothing left to do. */
+  readonly approveLabel: string | null;
+  /** Whether it takes something away for good, which its button is drawn for. */
+  readonly destroys?: boolean;
+  /**
+   * The call as it was shown, which is what an approval makes: where the
+   * review leaves out what cannot be done, or says what the person saw
+   * (`ActionRequest.seen`). Absent, the call as it was asked for, as it always
+   * is for one a script or an agent asks for.
+   */
+  readonly invocation?: ActionInvocation;
 }
 
 export interface ActionReview {

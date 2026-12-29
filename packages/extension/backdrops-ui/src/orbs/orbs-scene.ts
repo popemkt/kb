@@ -10,13 +10,13 @@ import {
   groundsOf,
 } from "../gpu/gpu-scene.ts";
 import { orbFrame, orbUniforms, orbFragment } from "./orbs-shader";
-import { layoutOrbs, ORB_FRAMING, orbMotion, orbContact, orbsLook, placeOrbs } from "./orbs";
+import { layoutOrbs, orbMotion, orbContact, orbsLook, placeOrbs } from "./orbs";
 
 function gradientOrbs(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
   const pair = layoutOrbs(variation(init.seed));
   const advance = orbMotion();
   const contacts = { rising: orbContact(), departing: orbContact() };
-  const u = orbUniforms();
+  const u = orbUniforms(pair.far.length, pair.foreground.length);
   const sky = offscreenPass(stage.renderer, () => orbFragment(u), { history: false });
   stage.scene.backgroundNode = orbFrame(u, sky.picture, groundsOf(stage));
   let look = orbsLook(init.knobs);
@@ -31,7 +31,8 @@ function gradientOrbs(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
     stage.invalidate();
   });
   return {
-    ...ORB_FRAMING,
+    panel: pair.panel,
+    wide: pair.wide,
     layout: (layout) => {
       ({ width, height, anchor } = layout);
       // The shader filters the nap at the actual texel footprint.
@@ -68,7 +69,11 @@ function gradientOrbs(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
         u[key].body.value.set(orb.x, orb.y, orb.r);
         u[key].light.value.set(orb.lightX, orb.lightY);
       }
-      u.far.value.set(placed.far.x, placed.far.y, placed.far.presence);
+      for (const plane of ["far", "foreground"] as const) {
+        for (const [i, body] of placed[plane].entries()) {
+          u[plane][i]?.value.set(body.x, body.y, body.r, body.presence);
+        }
+      }
       u.bridge.value = placed.bridge;
       u.turn.value.set(...hueTurn(placed.hue));
       u.current.value = placed.current;

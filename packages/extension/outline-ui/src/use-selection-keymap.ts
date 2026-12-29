@@ -1,5 +1,13 @@
 import { useEffect } from "react";
-import { browserHost, currentKeymap, isProjectedRow, keyChordEvent, shownNode } from "@kb/ui-sdk";
+import {
+  arrangesRow,
+  browserHost,
+  currentKeymap,
+  isProjectedRow,
+  keyChordEvent,
+  outdentsRow,
+  shownNode,
+} from "@kb/ui-sdk";
 import { isContextualRef } from "@kb/model";
 import { mapSelectionKey, ownsItsKeys, type SelectionKeyContext } from "./selection-keymap";
 import { SELECTION_CONTEXT_ID } from "@kb/outline";
@@ -33,6 +41,8 @@ function selectionKeyContext(row: InstanceRef): SelectionKeyContext {
         childIds: shownNode(n, browserHost().schema()).children,
         parentId: n.parentId,
         isReference: isContextualRef(n) && !isProjectedRow(instanceKey),
+        arranges: arrangesRow(outlineNodes(), id),
+        outdents: outdentsRow(outlineNodes(), id),
       };
     },
   };

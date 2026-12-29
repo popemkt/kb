@@ -1,0 +1,28 @@
+#!/bin/sh
+# Builds the Android app to publish, as out/kb.apk:
+#   nix develop .#android -c bin/release-android <version>
+# It is stamped with its version, its build number and its feed
+# (bin/app-release), so it updates itself, and signed with the published
+# builds' key: Android installs an update only when its key is the installed
+# app's, so another key means every phone installs the app anew. The key is
+# read from KB_ANDROID_KEYSTORE, a PKCS12 keystore in base64 whose one key is
+# `kb`, and KB_ANDROID_KEYSTORE_PASSWORD (docs/ci.md, Still manual).
+set -eu
+
+version=${1:?usage: bin/release-android <version>}
+if [ -z "${KB_ANDROID_KEYSTORE:-}" ] || [ -z "${KB_ANDROID_KEYSTORE_PASSWORD:-}" ]; then
+  echo "release-android: no signing key; set KB_ANDROID_KEYSTORE and KB_ANDROID_KEYSTORE_PASSWORD (docs/ci.md, Still manual)" >&2
+  exit 1
+fi
+cd "$(dirname "$0")/.."
+
+KB_ANDROID_KEYSTORE_FILE=$(mktemp)
+export KB_ANDROID_KEYSTORE_FILE
+trap 'rm -f "$KB_ANDROID_KEYSTORE_FILE"' EXIT
+printf %s "$KB_ANDROID_KEYSTORE" | base64 -d >"$KB_ANDROID_KEYSTORE_FILE"
+
+gradle -p apps/android --no-daemon assembleRelease \
+  -PkbVersion="$version" -PkbBuild="$(bin/app-release build)" -PkbFeed="$(bin/app-release feed android)"
+mkdir -p out
+cp apps/android/app/build/outputs/apk/release/app-release.apk out/kb.apk
+echo "$PWD/out/kb.apk"

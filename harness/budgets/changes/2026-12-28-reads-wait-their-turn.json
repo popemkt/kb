@@ -1,0 +1,4 @@
+{
+  "reason": "A read of a SQLite store that meets another process's lock waits its turn as a write does, so @kb/contracts exports waitForLock, the wait takeWriteLock is now one use of, and the store's connection reads through it. The CLI opens stores, so it loads the rule: 139 bytes of source.",
+  "raise": { "surface": { "@kb/contracts": 1 }, "cli-closure": { "bytes": 139 } }
+}

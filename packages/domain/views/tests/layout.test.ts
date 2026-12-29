@@ -74,6 +74,9 @@ function issues(input: unknown): string {
   return Result.isFailure(decoded) ? decoded.failure : "";
 }
 
+/** `root` opened in no view of its own: the outline at it. */
+const inOutline = (root: string) => ({ key: OutlineView, input: { root }, subject: root });
+
 describe("layout params", () => {
   test("a tabs group or a split of layouts decodes as itself", () => {
     const tree: LayoutTree = {
@@ -444,13 +447,16 @@ describe("what /node/<id> opens", () => {
     ).toEqual(
       Result.succeed({ key: NodeReadView, input: { insteadOf: "Home" }, subject: "o.scope" }),
     );
-    // As a page target, or a view node of it: broken, never a self-render.
+    // As a page target it is refused, and a view node of it is passed over: never a self-render.
     expect(open("n.plain", home)).toEqual(Result.fail(refused));
     const viewNode = new Map<string, { props: NodeProps; text?: string }>([
       ...nodes,
       ["v.home", { props: { [SYSTEM_IDS.viewField]: [{ t: "ref", v: home }] } }],
     ]);
-    expect(openIn(viewNode, "v.home")).toEqual(broken("v.home", refused));
+    expect(openIn(viewNode, "v.home")).toEqual({
+      target: Result.succeed({ key: OutlineView, input: { root: "v.home" }, subject: "v.home" }),
+      warnings: [refused],
+    });
   });
 
   test("a store naming no default view type reads the node; one naming no view type opens as broken", () => {
@@ -463,7 +469,7 @@ describe("what /node/<id> opens", () => {
     expect(openIn(withDefault("v.table"), "n.plain")).toEqual(broken("n.plain", notAType));
   });
 
-  test("a view node the data names that is gone opens as broken; one a location names fails", () => {
+  test("a view the data names that is gone is reported and passed over; one a location names fails", () => {
     const graph = new Map([
       ...nodes,
       ["n.orphaned", { props: { [SYSTEM_IDS.viewsField]: [{ t: "ref" as const, v: "v.gone" }] } }],
@@ -472,8 +478,14 @@ describe("what /node/<id> opens", () => {
         { props: { [SYSTEM_IDS.viewField]: [{ t: "ref" as const, v: "sys.view.nope" }] } },
       ],
     ]);
-    expect(openIn(graph, "n.orphaned")).toEqual(broken("n.orphaned", "v.gone is no view node"));
-    expect(openIn(graph, "v.unknown")).toEqual(broken("v.unknown", "v.unknown is no view node"));
+    expect(openIn(graph, "n.orphaned")).toEqual({
+      target: Result.succeed(inOutline("n.orphaned")),
+      warnings: ["v.gone is no view node"],
+    });
+    expect(openIn(graph, "v.unknown")).toEqual({
+      target: Result.succeed(inOutline("v.unknown")),
+      warnings: ["v.unknown is no view node"],
+    });
     // The location is wrong, not the data: there is nothing to open.
     expect(open("n.plain", "v.gone")).toEqual(Result.fail("v.gone is no view node"));
   });
@@ -530,8 +542,9 @@ describe("what /node/<id> opens", () => {
     expect(openUnheld("n.frame", "v.snippet")).toEqual(
       Result.succeed({ key: null, listed, subject: "v.snippet", viewNode: "v.snippet" }),
     );
+    // Opened as a node, it has a view of its own to pass over: what it holds is read.
     expect(openUnheld("v.snippet")).toEqual(
-      Result.succeed({ key: null, listed, subject: "v.snippet", viewNode: "v.snippet" }),
+      Result.succeed({ key: OutlineView, input: { root: "v.snippet" }, subject: "v.snippet" }),
     );
     expect(openUnheld("n.plain", OutlineSnippetView.option)).toEqual(
       Result.succeed({ key: null, listed, subject: "n.plain" }),

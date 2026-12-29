@@ -6,6 +6,9 @@ import {
   CreateFieldsSchema,
   KbCtx,
   type KbStore,
+  type Place,
+  RestoredSchema,
+  sayingRestored,
 } from "@kb/contracts";
 import {
   ResolveError,
@@ -34,6 +37,7 @@ import {
   type NodeGraph,
   type ParsedValue,
   type StoredGraph,
+  IndexedNodes,
   planNodeAdd,
   syncDomain,
   type PropEntry,
@@ -46,7 +50,8 @@ import {
   type OutlineItem,
 } from "@kb/outline-paste";
 import { forcedBy, nodeAddDef, planMissingFields } from "./actions.ts";
-import { type Place, placedGraph, placeOf, RestoredSchema, sayingRestored } from "./place.ts";
+import { InTrashSchema, sayingInTrash } from "./in-trash.ts";
+import { placeOf } from "./place.ts";
 import { persistPlannedEffect } from "./session.ts";
 
 export const nodeAddTreeDef = {
@@ -111,6 +116,8 @@ export const nodeAddTreeDef = {
       )
       .optional(),
     restored: RestoredSchema,
+    /** Of the first item: the others of the top level are where it is. */
+    inTrash: InTrashSchema,
   }),
 } satisfies ActionDefinition;
 
@@ -554,10 +561,15 @@ export const nodeAddTreeEffect = Effect.fn("node.addTree")(function* (
   let last: { readonly place: Place; readonly lines: Record<string, NodeId> } | null = null;
   const plan = Effect.fn("node.addTree.placed")(function* (stored: StoredGraph) {
     const place = yield* placeOf(input.parent, stored);
-    const { graph, upserts } = placedGraph(stored, place.upserts);
+    const graph = IndexedNodes.over(stored, place.upserts);
     const tree = yield* planNodeAddTreeEffect({ ...input, parent: place.parent }, graph);
     last = { place, lines: tree.lines };
-    return { ...tree, upserts: upserts(tree.upserts.map(({ id }) => id)), deletes: [], place };
+    return {
+      ...tree,
+      upserts: graph.upserts(tree.upserts.map(({ id }) => id)),
+      deletes: [],
+      place,
+    };
   });
   const planned = yield* persistPlannedEffect(ctx, plan, forcedBy(input)).pipe(
     Effect.mapError((err) => {
@@ -567,5 +579,12 @@ export const nodeAddTreeEffect = Effect.fn("node.addTree")(function* (
     }),
   );
   const { ids, lines, text, place } = present(planned, "an outline add always writes");
-  return { ids, lines, ...(text === undefined ? {} : { text }), ...sayingRestored(place) };
+  const first = present(ids[0], "an outline has an item");
+  return {
+    ids,
+    lines,
+    ...(text === undefined ? {} : { text }),
+    ...sayingRestored(place),
+    ...sayingInTrash(ctx.index.stored, first),
+  };
 });

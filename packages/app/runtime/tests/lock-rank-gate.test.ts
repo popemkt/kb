@@ -21,7 +21,6 @@ import {
   canonicalJsonl,
   compareRootOrder,
   extensionNodeId,
-  lockNodeId,
   present,
   type KbNode,
 } from "@kb/model";
@@ -35,7 +34,12 @@ import { bunFileSystemLayer } from "../src/platform.ts";
 import { resetRegistryCache } from "../src/registry.ts";
 import { STORE_BACKENDS, createStore, type StoreBackend } from "../src/store-selection.ts";
 
-const LOCK_ID = lockNodeId("kitty", "ranktest");
+const KITTY = extensionNodeId("kitty");
+const lockProps = (
+  parts: readonly ("node" | "children" | "fields" | "values")[],
+): KbNode["props"] => ({
+  [SYSTEM_IDS.lockField]: [{ t: "str", v: JSON.stringify({ holder: KITTY, parts }) }],
+});
 
 const dirs: string[] = [];
 
@@ -101,15 +105,7 @@ function makeNode(
 }
 
 function lockFixture(extra: readonly KbNode[]): KbNode[] {
-  return [
-    makeNode(extensionNodeId("kitty"), "Kitty"),
-    makeNode(LOCK_ID, "Kitty rank lock", {
-      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
-      [SYSTEM_IDS.lockHolderField]: [{ t: "ref", v: extensionNodeId("kitty") }],
-      [SYSTEM_IDS.lockKeepsField]: [{ t: "ref", v: SYSTEM_IDS.lockKeepsNode }],
-    }),
-    ...extra,
-  ];
+  return [makeNode(extensionNodeId("kitty"), "Kitty"), ...extra];
 }
 
 for (const backend of STORE_BACKENDS) {
@@ -120,7 +116,7 @@ for (const backend of STORE_BACKENDS) {
       const lockedRoot: KbNode = {
         id: "z.locked",
         text: "Locked root",
-        props: { [SYSTEM_IDS.locksField]: [{ t: "ref", v: LOCK_ID }] },
+        props: lockProps(["node"]),
         children: [],
         order: "a",
         createdAt: CONTRACT_AT,
@@ -184,7 +180,7 @@ for (const backend of STORE_BACKENDS) {
       const locked1: KbNode = {
         id: "n.locked.1",
         text: "Locked 1",
-        props: { [SYSTEM_IDS.locksField]: [{ t: "ref", v: LOCK_ID }] },
+        props: lockProps(["node"]),
         children: [],
         order: "aaaaaaaaaaaaa",
         createdAt: CONTRACT_AT,
@@ -193,7 +189,7 @@ for (const backend of STORE_BACKENDS) {
       const locked2: KbNode = {
         id: "n.locked.2",
         text: "Locked 2",
-        props: { [SYSTEM_IDS.locksField]: [{ t: "ref", v: LOCK_ID }] },
+        props: lockProps(["node"]),
         children: [],
         order: "m",
         createdAt: CONTRACT_AT,
@@ -264,48 +260,22 @@ for (const backend of STORE_BACKENDS) {
 
     test("moving an unlocked row past one locked row is allowed at root and under a parent, while writing the locked node's place or protecting parent children is refused", async () => {
       const ctx = await openBackend(backend);
-      const childrenLockId = lockNodeId("kitty", "parentchildren");
-      const childrenLock = makeNode(childrenLockId, "Kitty children lock", {
-        [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
-        [SYSTEM_IDS.lockHolderField]: [{ t: "ref", v: extensionNodeId("kitty") }],
-        [SYSTEM_IDS.lockKeepsField]: [{ t: "ref", v: SYSTEM_IDS.lockKeepsChildren }],
-      });
-      const lockedRoot = makeNode(
-        "r.locked",
-        "Locked root",
-        { [SYSTEM_IDS.locksField]: [{ t: "ref", v: LOCK_ID }] },
-        [],
-        "b",
-      );
+
+      const lockedRoot = makeNode("r.locked", "Locked root", lockProps(["node"]), [], "b");
       const unlockedRoot = makeNode("r.unlocked", "Unlocked root", {}, [], "c");
-      const lockedChild = makeNode(
-        "c.locked",
-        "Locked child",
-        { [SYSTEM_IDS.locksField]: [{ t: "ref", v: LOCK_ID }] },
-        [],
-        "b",
-      );
+      const lockedChild = makeNode("c.locked", "Locked child", lockProps(["node"]), [], "b");
       const unlockedChild = makeNode("c.unlocked", "Unlocked child", {}, [], "c");
       const openParent = makeNode("p.open", "Open parent", {}, [lockedChild.id, unlockedChild.id]);
-      const lockedChild2 = makeNode(
-        "c.locked2",
-        "Locked child 2",
-        { [SYSTEM_IDS.locksField]: [{ t: "ref", v: LOCK_ID }] },
-        [],
-        "b",
-      );
+      const lockedChild2 = makeNode("c.locked2", "Locked child 2", lockProps(["node"]), [], "b");
       const unlockedChild2 = makeNode("c.unlocked2", "Unlocked child 2", {}, [], "c");
-      const lockedParent = makeNode(
-        "p.locked",
-        "Children-locked parent",
-        { [SYSTEM_IDS.locksField]: [{ t: "ref", v: childrenLockId }] },
-        [lockedChild2.id, unlockedChild2.id],
-      );
+      const lockedParent = makeNode("p.locked", "Children-locked parent", lockProps(["children"]), [
+        lockedChild2.id,
+        unlockedChild2.id,
+      ]);
       await Effect.runPromise(
         ctx.store.commitEffect(
           {
             upserts: lockFixture([
-              childrenLock,
               lockedRoot,
               unlockedRoot,
               lockedChild,
@@ -364,13 +334,7 @@ for (const backend of STORE_BACKENDS) {
 
     test("a non-holder cannot move a locked child via node.update under an unlocked parent, while moving an unlocked sibling past a locked child still works", async () => {
       const ctx = await openBackend(backend);
-      const lockedChild = makeNode(
-        "c.l",
-        "Locked child",
-        { [SYSTEM_IDS.locksField]: [{ t: "ref", v: LOCK_ID }] },
-        [],
-        "b",
-      );
+      const lockedChild = makeNode("c.l", "Locked child", lockProps(["node"]), [], "b");
       const unlockedChild = makeNode("c.u", "Unlocked child", {}, [], "c");
       const openParent = makeNode("p.u", "Open parent", {}, [lockedChild.id, unlockedChild.id]);
 
@@ -416,9 +380,8 @@ for (const backend of STORE_BACKENDS) {
     });
 
     test("moving an unlocked sibling past a locked one works while missing or tied ranks are repaired in the same write", async () => {
-      const lockId = LOCK_ID;
       const locked = (id: string, order?: string) =>
-        makeNode(id, id, { [SYSTEM_IDS.locksField]: [{ t: "ref", v: lockId }] }, [], order);
+        makeNode(id, id, lockProps(["node"]), [], order);
       const unlocked = (id: string, order?: string) => makeNode(id, id, {}, [], order);
       const nodes: KbNode[] = [
         ...lockFixture([]),

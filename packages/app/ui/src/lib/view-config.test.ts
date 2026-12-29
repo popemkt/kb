@@ -78,7 +78,8 @@ describe("view-config", () => {
     );
     const schema = schemaOfWires([frame, ...options]);
     expect(frameViewOf(frame, schema, FRAME_VIEWS)?.key).toBe(CollectionBoardView);
-    expect(frameViewOf(frame, schema, [OutlineListView])).toBeNull();
+    // The board's family off: the frame is a list until it is on again.
+    expect(frameViewOf(frame, schema, [OutlineListView])?.key).toBe(OutlineListView);
   });
 
   it("shows a frame in the view its default view node names, and the list when it names none", () => {
@@ -139,11 +140,42 @@ describe("view-config", () => {
   it("decodes a frame's settings from its view node, not from its own props", () => {
     const sort = { [SYSTEM_IDS.viewPagesizeField]: [{ t: "num" as const, v: 7 }] };
     const frame = { id: "f", text: "f", props: sort, children: [], createdAt: "", updatedAt: "" };
-    expect(frameConfigOf(frame, schemaOfWires([frame])).pagesize).toBe(
+    expect(frameConfigOf(frame, schemaOfWires([frame]), FRAME_VIEWS).pagesize).toBe(
       DEFAULT_VIEW_CONFIG.pagesize,
     );
     const [host, view] = framedAs({ ...frame, props: {} }, "table", sort);
-    expect(frameConfigOf(host, schemaOfWires([host, view, ...viewOptionNodes])).pagesize).toBe(7);
+    const schema = schemaOfWires([host, view, ...viewOptionNodes]);
+    expect(frameConfigOf(host, schema, FRAME_VIEWS).pagesize).toBe(7);
+  });
+
+  it("shows a node by the settings of the view it opens in by default, until its own say otherwise", () => {
+    const trash = {
+      id: SYSTEM_IDS.trash,
+      text: "",
+      props: {},
+      children: [],
+      createdAt: "",
+      updatedAt: "",
+    };
+    const columns = CollectionTableView.defaultFor[trash.id]?.[SYSTEM_IDS.viewDisplayField];
+    const named = columns?.flatMap((value) => (value.t === "ref" ? [value.v] : []));
+    const schema = schemaOfWires([trash, ...viewOptionNodes]);
+    expect(named).toHaveLength(3);
+    const shown = frameViewOf(trash, schema, FRAME_VIEWS);
+    expect([shown?.key, shown?.params.display]).toEqual([CollectionTableView, named]);
+    expect(frameConfigOf(trash, schema, FRAME_VIEWS).display).toEqual(named);
+    // A view node of its own that says only how long a page is keeps the columns.
+    const [host, view] = framedAs(trash, "table", {
+      [SYSTEM_IDS.viewPagesizeField]: [{ t: "num" as const, v: 7 }],
+    });
+    const own = frameViewOf(host, schemaOfWires([host, view, ...viewOptionNodes]), FRAME_VIEWS);
+    expect(own?.params).toMatchObject({ display: named, pagesize: 7 });
+    // The table's family off: a list, with none of the table's settings.
+    const list = frameViewOf(trash, schema, [OutlineListView]);
+    expect([list?.key, frameConfigOf(trash, schema, [OutlineListView]).display]).toEqual([
+      OutlineListView,
+      [],
+    ]);
   });
 
   it("pairs sort refs and sort dirs correctly", () => {

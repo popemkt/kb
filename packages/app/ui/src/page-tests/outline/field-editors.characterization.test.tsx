@@ -392,6 +392,149 @@ describe("what a commit writes", () => {
   });
 });
 
+const click = (el: HTMLElement) => act(async () => el.click());
+
+describe("a value of a field that may not be written here", () => {
+  let dom: InstalledDom;
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeAll(() => {
+    dom = installDomGlobals();
+    (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+  });
+
+  afterAll(() => {
+    delete (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT;
+    dom.restore();
+  });
+
+  beforeEach(() => {
+    container = dom.window.document.createElement("div") as unknown as HTMLDivElement;
+    dom.window.document.body.appendChild(container as unknown as never);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const KINDS: readonly { kind: string; type: FieldType; fieldId: string; value: PropValue }[] = [
+    ...FIELD_TYPES.map((type) => ({ kind: type, type, fieldId: "f.value", value: FILLED[type] })),
+    {
+      kind: "color",
+      type: "text",
+      fieldId: SYSTEM_IDS.colorField,
+      value: { t: "str", v: "#112233" },
+    },
+  ];
+
+  it.each(KINDS.flatMap((row) => [row, { ...row, kind: `an unset ${row.kind}`, value: null }]))(
+    "$kind: no press and no key edits it, takes it out or reaches the row behind",
+    async ({ type, fieldId, value }) => {
+      const written: string[] = [];
+      const write = (what: string) => () => void written.push(what);
+      const leaked: string[] = [];
+      await act(async () => {
+        root.render(
+          createElement(
+            "div",
+            { onKeyDown: (e: { key: string }) => leaked.push(e.key) },
+            createElement(ValueSlot, {
+              value,
+              display: "",
+              fieldType: type,
+              fieldId,
+              context: contextFor(nodes),
+              onCommit: write("commit"),
+              onRemove: write("remove"),
+              onFollow: () => undefined,
+              field: {
+                holder: "n.holder",
+                values: value === null ? [] : [value],
+                many: true,
+                readOnly: true,
+                add: write("add"),
+                remove: write("remove"),
+                create: () => Promise.resolve(null),
+                openPicker: write("openPicker"),
+                addSlot: write("addSlot"),
+                addValue: write("addValue"),
+                leave: () => undefined,
+                claimKeyboard: () => undefined,
+                focusSlot: () => undefined,
+              },
+            }),
+          ),
+        );
+      });
+      const slot = present(container.querySelector<HTMLElement>("[data-value-slot]"), "slot");
+      await click(slot);
+      for (const control of slot.querySelectorAll<HTMLElement>("button")) await click(control);
+      for (const words of slot.querySelectorAll<HTMLElement>("span, div")) {
+        // What points somewhere is followed, which is no edit.
+        if (words.closest("a, [data-kb-ref-id], .bullet-container") === null) await click(words);
+      }
+      for (const key of ["Enter", "F2", " ", "a", "Backspace", "Delete"])
+        await act(async () => {
+          slot.dispatchEvent(
+            new dom.window.KeyboardEvent("keydown", {
+              key,
+              bubbles: true,
+              cancelable: true,
+            }) as unknown as Event,
+          );
+        });
+      expect(written).toEqual([]);
+      expect(slot.getAttribute("data-editing")).toBeNull();
+      expect(slot.getAttribute("aria-label")).toBeNull();
+      // A checkbox has nothing to open or to type in, so those keys are no value's.
+      const taken = type === "checkbox" ? ["Enter", " ", "Backspace", "Delete"] : leaked;
+      expect(leaked.filter((key) => taken.includes(key))).toEqual([]);
+    },
+  );
+
+  it("still hands the keyboard on: arrows, Tab and Escape are read as on any value", async () => {
+    const left: string[] = [];
+    await act(async () => {
+      root.render(
+        createElement(ValueSlot, {
+          value: { t: "str", v: "2026-03-04" },
+          fieldType: "date",
+          fieldId: "f.value",
+          context: contextFor(nodes),
+          onCommit: () => undefined,
+          onFollow: () => undefined,
+          field: {
+            holder: "n.holder",
+            values: [],
+            many: false,
+            readOnly: true,
+            add: () => undefined,
+            remove: () => undefined,
+            create: () => Promise.resolve(null),
+            openPicker: () => undefined,
+            addSlot: () => undefined,
+            addValue: () => undefined,
+            leave: (way) => left.push(way),
+            claimKeyboard: () => undefined,
+            focusSlot: () => undefined,
+          },
+        }),
+      );
+    });
+    const slot = present(container.querySelector<HTMLElement>("[data-value-slot]"), "slot");
+    for (const key of ["ArrowUp", "ArrowDown", "Escape"])
+      await act(async () => {
+        slot.dispatchEvent(
+          new dom.window.KeyboardEvent("keydown", { key, bubbles: true }) as unknown as Event,
+        );
+      });
+    expect(left).toEqual(["up", "down", "back"]);
+  });
+});
+
 describe("ref candidate keyboard navigation", () => {
   let dom: InstalledDom;
   let container: HTMLDivElement;

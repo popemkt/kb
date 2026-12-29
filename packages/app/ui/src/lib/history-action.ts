@@ -5,6 +5,9 @@
  */
 import type { ActionRequest } from "@kb/contracts";
 
+/** Which way a press goes through the history. */
+export type HistoryDirection = "undo" | "redo";
+
 /** One action of a step of the history. */
 export interface HistoryAction extends ActionRequest {
   /** The rows its `position` is counted over, in order, where it gives a node a place. */

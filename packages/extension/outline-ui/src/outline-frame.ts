@@ -4,7 +4,9 @@ import {
   MAIN_OUTLINE_HOST,
   outlineInstanceKey,
   projectedRowKey,
+  takesNewRows,
 } from "@kb/ui-sdk";
+import { bulletPress } from "./bullet-press";
 import { addFrameRow } from "./editing-writes";
 import { FrameRowText } from "./frame-row-text";
 import { outlineNodes, todayNow, useOutlineStore } from "./outline.store";
@@ -37,7 +39,7 @@ const NONE_MADE: FrameSubject["made"] = new Set();
 /**
  * A frame as the outline hands it to the frame view that lays it out, with
  * `pages` of its rows revealed: the outline edits each row's text and fields,
- * draws a row's children when the view asks (`RowChildren`), adds the rows
+ * hears its bullet (`bulletPress`), draws a row's children when the view asks (`RowChildren`), adds the rows
  * it asks for (`addRow`, `addFrameRow`), says where each row is drawn
  * (`rowKey`, in the pane's outline `host`), and keeps how
  * many pages are revealed, which rows it made, which row a detail view shows and which day a
@@ -69,6 +71,9 @@ export function outlineFrameSubject(
     today,
     showDay: (next) => useOutlineStore.getState().showDay(frame.frameId, next),
     RowText: FrameRowText,
-    addRow: (where) => void addFrameRow({ frameId, isQuerySource, rowKey }, where),
+    bulletPress,
+    addRow: takesNewRows(frameId)
+      ? (where) => void addFrameRow({ frameId, isQuerySource, rowKey }, where)
+      : null,
   };
 }

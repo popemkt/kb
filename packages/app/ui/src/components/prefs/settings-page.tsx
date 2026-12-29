@@ -1,6 +1,6 @@
 /**
  * The Settings page, in parts (DESIGN-UI.md → Settings): General,
- * Appearance, Extensions and Advanced, each a list of sections that fold.
+ * Appearance, Extensions, Devices and Advanced, each a list of sections that fold.
  * Every extension node's settings are drawn as `settingsOf` reads them,
  * each with the page's field editor; each extension's card (its status,
  * its source, its actions and its details) is drawn in its section, the
@@ -10,6 +10,9 @@ import { BUNDLED_DECLARATIONS } from "@kb/bundled";
 import { ExtensionAdd, RetainedExtension } from "./extension-controls";
 import { ExtensionDetails } from "./extension-card";
 import { migrationPill } from "./migration-pill";
+import { PairDevice } from "./pair-device";
+import { Device } from "./settings-devices";
+import { devicesOf } from "@/lib/capture-devices";
 import {
   MigrationLine,
   MigrationPill,
@@ -289,6 +292,7 @@ export function SettingsPage({ part }: { readonly part?: SettingsPart }) {
     general: [{ id: "general", sections: generalSections(graph, coreSettings, coreRow) }],
     appearance: [{ id: "appearance", sections: appearanceSections(graph, coreRow) }],
     extensions: [...extensionGroups(graph, nodes, report, markets), migrationsGroup(migrations)],
+    devices: [{ id: "devices", sections: devicesSections(graph) }],
     advanced: [{ id: "advanced", sections: advancedSections(report) }],
   };
   const flat = (of: SettingsPart) => groups[of].flatMap((group) => group.sections);
@@ -296,6 +300,7 @@ export function SettingsPage({ part }: { readonly part?: SettingsPart }) {
     general: flat("general"),
     appearance: flat("appearance"),
     extensions: flat("extensions"),
+    devices: flat("devices"),
     advanced: flat("advanced"),
   };
   const read = typeof report === "object" && report !== null ? report : null;
@@ -308,7 +313,7 @@ export function SettingsPage({ part }: { readonly part?: SettingsPart }) {
     >
       <nav
         aria-label="Settings parts"
-        className="-mx-2.5 mb-4 flex gap-1 md:mx-0 md:mb-0 md:flex-col"
+        className="-mx-2.5 mb-4 flex flex-wrap gap-1 md:mx-0 md:mb-0 md:flex-col md:flex-nowrap"
       >
         {SETTINGS_PARTS.map((id) => (
           <button
@@ -850,6 +855,27 @@ function migrationsGroup(reading: MigrationsReading): SectionGroup {
         <MigrationsEmpty />
       ),
   };
+}
+
+/** Devices: each that may capture here, read from the graph, so one shows or goes as it happens. */
+function devicesSections(graph: GraphRead): readonly Section[] {
+  const devices = devicesOf(graph);
+  return [
+    {
+      id: "paired-devices",
+      title: "Paired devices",
+      aside: <PairDevice graph={graph} />,
+      rows: devices.map(({ id, text, updatedAt }) => ({
+        key: id,
+        words: `device ${text}`,
+        node: <Device id={id} name={text} since={updatedAt} />,
+      })),
+      after:
+        devices.length > 0 ? undefined : (
+          <p className="py-1 text-meta text-muted-foreground">None yet</p>
+        ),
+    },
+  ];
 }
 
 /** Roles are ordinary nodes; this reading links to their provider field. */

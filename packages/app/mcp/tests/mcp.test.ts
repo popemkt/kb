@@ -1,4 +1,3 @@
-import { NO_SWITCHES, requiresApproval } from "@kb/contracts";
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { present } from "@kb/model";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -9,7 +8,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ACTION_META_KEY, createMcpServer } from "../src/mcp.ts";
 import { Effect } from "effect";
-import { registryFor, bunFileSystemLayer } from "@kb/runtime";
+import { bunFileSystemLayer } from "@kb/runtime";
 
 const run = <A, E, R>(effect: Effect.Effect<A, E, R>): Promise<A> =>
   Effect.runPromise(effect.pipe(Effect.provide(bunFileSystemLayer)) as Effect.Effect<A, E>);
@@ -45,6 +44,19 @@ async function callJson(
     isError: result.isError === true,
     body: JSON.parse(present(first, "a text content").text),
   };
+}
+
+function expectActionToolsListed(
+  names: ReadonlySet<string>,
+  actions: readonly { id: string; aliasOf?: string; decision: string }[],
+): void {
+  for (const entry of actions) {
+    const tool = entry.id.replaceAll(".", "_");
+    expect({ tool, listed: names.has(tool) }).toEqual({
+      tool,
+      listed: entry.aliasOf === undefined && entry.decision === "allow",
+    });
+  }
 }
 
 describe("MCP surface", () => {
@@ -106,13 +118,17 @@ describe("MCP surface", () => {
     const names = new Set(listed.tools.map((t) => t.name));
     expect(names.has("kb_manifest")).toBe(true);
     // A tool cannot carry a person's approval, and an alias is not listed beside its action.
-    for (const entry of (await run(registryFor(root, NO_SWITCHES))).manifestEntries()) {
-      const tool = entry.id.replaceAll(".", "_");
-      expect({ tool, listed: names.has(tool) }).toEqual({
-        tool,
-        listed: entry.aliasOf === undefined && !requiresApproval(entry.mode),
-      });
-    }
+    const manifest = await callJson(client, "kb_manifest", {});
+    const actions = (
+      manifest.body as {
+        actions: { id: string; aliasOf?: string; decision: string }[];
+      }
+    ).actions;
+    expectActionToolsListed(names, actions);
+    // Locking and unlocking require a person's approval, so an agent's MCP
+    // listing leaves them out even though the manifest names them.
+    expect(actions.find((entry) => entry.id === "node.lock")?.decision).toBe("ask");
+    expect(names.has("node_lock")).toBe(false);
 
     const nodeAddTool = listed.tools.find((t) => t.name === "node_add");
     expect(nodeAddTool?.annotations?.destructiveHint).toBe(true);
@@ -242,6 +258,53 @@ describe("MCP surface", () => {
 
     await client.close();
     await server.close();
+  });
+
+  test("graph_query and graph_search say which of what they answer is in Trash, and node_get how", async () => {
+    const { client, close } = await connect(root);
+    try {
+      const call = async (name: string, args: Record<string, unknown>) => {
+        const { isError, body } = await callJson(client, name, args);
+        expect(isError).toBe(false);
+        return body as Record<string, unknown>;
+      };
+      await call("node_add", { id: "n.kept", text: "pear, kept", parent: null });
+      await call("node_add", { id: "n.gone", text: "pear, gone", parent: "n.kept" });
+      await call("node_add", { id: "n.gone.child", text: "pear, under it", parent: "n.gone" });
+      const query =
+        '[:find ?id ?text :where [?n :node/id ?id] [?n :node/text ?text] [(clojure.string/starts-with? ?text "pear")]]';
+      const kept = ["n.kept", "pear, kept"];
+      const all = [["n.gone", "pear, gone"], ["n.gone.child", "pear, under it"], kept];
+      // Nothing is there: nothing is said of it.
+      expect(await call("graph_query", { query })).toEqual({ rows: all });
+      await call("node_update", { id: "n.gone", parent: "sys.trash" });
+
+      const trashed = ["n.gone", "n.gone.child"];
+      expect(await call("graph_query", { query })).toEqual({ rows: all, trashed });
+      expect(await call("graph_query", { query, shown: true })).toEqual({ rows: [kept] });
+      expect(await call("graph_search", { text: "pear" })).toEqual({ rows: [kept] });
+      expect(await call("graph_search", { text: "pear", trashed: true })).toEqual({
+        rows: all,
+        trashed,
+      });
+      expect((await call("node_get", { id: "n.gone.child" })).inTrash).toEqual({
+        root: "n.gone",
+        at: expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
+        from: "n.kept",
+      });
+
+      // What says so is in the tools as an agent reads them, before it asks.
+      const { tools } = await client.listTools();
+      const described = (name: string) => tools.find((tool) => tool.name === name)?.description;
+      expect(described("graph_query")).toContain(
+        "trashed lists the ids among them of nodes in Trash",
+      );
+      expect(described("node_get")).toContain(
+        "Of a node in Trash, inTrash says which node went there",
+      );
+    } finally {
+      await close();
+    }
   });
 
   test("graph_query with malformed EDN returns isError invalid_input", async () => {

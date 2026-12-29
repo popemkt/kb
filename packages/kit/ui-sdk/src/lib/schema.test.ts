@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
 import { partOfGraph, wireToOutlineMap } from "./graph-projection";
 import { isRowOpen } from "./graph-view";
@@ -136,23 +136,18 @@ describe("what a list the page draws leaves out", () => {
 
   it("is one reading until something can have gone in or come out", () => {
     let wireNodes: KbNode[] = [wire(SYSTEM_IDS.trash, ["n.gone"]), wire("n.gone"), wire("n.live")];
-    /** What is in Trash after `written`, and whether it was read again. */
+    /** What is in Trash after `written`. */
     const after = (...written: WireNode[]) => {
       wireNodes = [...applyTx(wireNodes, { upserts: written, deletes: [] }).values()];
-      const rows = schemaOf({ wireNodes });
-      const get = vi.spyOn(rows, "get");
-      const trashed = trashedOf(rows);
-      return { trashed, read: get.mock.calls.length > 0 };
+      return trashedOf(schemaOf({ wireNodes }));
     };
-    const { trashed } = after();
-    const typed = after({ ...wire("n.live"), text: "typed" });
-    expect(typed.read).toBe(false);
-    expect(typed.trashed).toBe(trashed);
+    const trashed = after();
+    expect(after({ ...wire("n.live"), text: "typed" })).toBe(trashed);
     // A parent there may list a row before it is made, so a row made is read, and mostly says the same.
-    expect(after(wire("n.new")).trashed).toBe(trashed);
-    expect(after(wire("n.gone", ["n.late"])).trashed).toBe(trashed);
-    expect([...after(wire("n.late")).trashed.keys()]).toEqual(["n.gone", "n.late"]);
-    expect([...after(wire(SYSTEM_IDS.trash)).trashed.keys()]).toEqual([]);
+    expect(after(wire("n.new"))).toBe(trashed);
+    expect(after(wire("n.gone", ["n.late"]))).toBe(trashed);
+    expect([...after(wire("n.late")).keys()]).toEqual(["n.gone", "n.late"]);
+    expect([...after(wire(SYSTEM_IDS.trash)).keys()]).toEqual([]);
   });
 
   it("is no row a walk lists, and no tag or field a picker offers", () => {

@@ -32,6 +32,7 @@ import { useUiStore } from "@/stores/ui.store";
 import { resetOutlineStore } from "@/test-support/outline-store";
 import { syncPagePlugins } from "@/test-support/page-plugins";
 import { outlineUiPlugin } from "@/test-support/outline-plugin";
+import { trashNodes } from "@/test-support/trash-nodes";
 
 beforeAll(() => syncPagePlugins([outlineUiPlugin, collectionsUiPlugin]));
 afterAll(() => syncUiPlugins([]));
@@ -206,6 +207,36 @@ describe("the add row where a frame's rows are drawn", () => {
       kept.length === 0 ? [] : ["f.status", ...kept],
     );
     expect(childrenOf("groups")).toEqual(kept.length === 0 ? ["r1"] : ["r1", added]);
+  });
+
+  it.each([
+    ["is gone, and not in Trash", {}, "gone"],
+    ["is in Trash when a person gave it a value", { "f.points": [{ t: "num", v: 5 }] }, "trash"],
+  ] as const)("Backspace in a row its group made with a value: it %s", async (_, given, where) => {
+    const shipped = trashNodes(true);
+    const ids = new Set(shipped.map(({ id }) => id));
+    const others = structuredClone(GRAPH).filter(({ id }) => !ids.has(id));
+    useGraphStore.getState().hydrateFromWire([...shipped, ...others], 1, "fixtures");
+    await act(async () =>
+      root.render(createElement(FrameViewSlot, { frameId: "groups", depth: 0 })),
+    );
+    await click("Add to Doing");
+    const added = present(
+      childrenOf("groups").find((id) => id !== "r1"),
+      "the row the group added",
+    );
+    const held = present(nodeOf(added), "the added row");
+    const props = { ...held.props, ...structuredClone(given) } as WireNode["props"];
+    await act(async () => useGraphStore.getState().applyTx([{ ...held, props }], []));
+    await act(async () => {
+      present(document.activeElement, "the row edited").dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Backspace", bubbles: true, cancelable: true }),
+      );
+    });
+    await vi.waitFor(() => expect(childrenOf("groups")).toEqual(["r1"]));
+    expect([nodeOf(added)?.props["f.status"], childrenOf(SYSTEM_IDS.trash)]).toEqual(
+      where === "gone" ? [undefined, []] : [[ref("o.doing")], [added]],
+    );
   });
 
   it("the No <field> group adds no value", async () => {

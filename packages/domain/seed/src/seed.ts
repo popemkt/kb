@@ -19,16 +19,12 @@ import {
   type MotionSettings,
 } from "@kb/appearance";
 import {
-  LOCK_KEEPS,
   LIST_NAMES,
-  LOCK_KEEPS_OPTION_IDS,
   MIGRATION_STATES,
   SYSTEM_IDS,
-  canonicalJson,
   emptyTrashNode,
   extensionNodeId,
   migrationStateId,
-  typeRefsOf,
   type KbNode,
   type NodeId,
   type PropValue,
@@ -251,6 +247,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     // Panes and layouts
     cmd(SYSTEM_IDS.cmdSaveWorkspace, "Save workspace"),
     cmd(SYSTEM_IDS.cmdClosePane, "Close pane"),
+    cmd(SYSTEM_IDS.cmdGoTrash, "Go to Trash"),
   ];
 
   // Query nodes as pure system nodes (W4). A query node is any node carrying
@@ -498,7 +495,8 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
    * Trash (DESIGN.md → Removal): the place, at the top level, and what a node
    * put there says of where it was, which core manages. That it was under a
    * node does not keep that node, nor does the day it went in keep the day:
-   * both weak.
+   * both weak. A page in Trash says what they do, and Trash's table names
+   * them, so on the node itself they are tucked; its rank is nobody's to read.
    */
   const managedByCore: KbNode["props"] = {
     [SYSTEM_IDS.managedByField]: [{ t: "ref", v: extensionNodeId("core") }],
@@ -508,66 +506,32 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     [SYSTEM_IDS.weakField]: [{ t: "bool", v: true }],
   };
   const trashFields = [
-    singleField(SYSTEM_IDS.trashAtField, "in Trash since", "date", { props: managedWeak }),
+    singleField(SYSTEM_IDS.trashAtField, "in Trash since", "date", {
+      show: "tucked",
+      props: managedWeak,
+    }),
     singleField(SYSTEM_IDS.trashFromField, "was under", "ref", {
-      show: "hidden",
+      show: "tucked",
       props: managedWeak,
     }),
     singleField(SYSTEM_IDS.trashRankField, "was at", "text", {
-      show: "hidden",
+      show: "never",
       props: managedByCore,
     }),
   ];
+  // Read off the graph where a view names it, never stored; a value put on it by hand keeps nothing.
+  const nodeReferrersField = typedField(SYSTEM_IDS.nodeReferrersField, "referred to by", "ref", {
+    props: managedWeak,
+  });
   const trash = emptyTrashNode(at);
   /*
-   * Locks (DESIGN.md → Data model → Locks): a lock is a node of `sys.tag.lock`
-   * naming its holder, which aspects it keeps, optional scoped fields, and an
-   * optional edit action id, attached by `sys.f.locks` (node), `sys.f.locks.tagged`
-   * (tag), or `sys.f.locks.values` (field). All lock wiring fields are tucked.
+   * Locks (DESIGN.md → Data model → Locks): one hidden field on a locked node
+   * holds its placed entries, and one on an extension's node holds the
+   * declaration its manifest states. Both are structure a surface owns, so
+   * the outliner never draws them (`OWNED`).
    */
-  const lockHolderField = refQueryField(
-    SYSTEM_IDS.lockHolderField,
-    "lock holder",
-    childrenTargetQuery(SYSTEM_IDS.extensionsRoot),
-    { one: true, show: "tucked" },
-  );
-  const lockKeepsOptions = LOCK_KEEPS.map((aspect) => mk(LOCK_KEEPS_OPTION_IDS[aspect], aspect));
-  const lockKeepsField: KbNode = {
-    ...typedField(SYSTEM_IDS.lockKeepsField, "lock keeps", "ref", { show: "tucked" }),
-    children: lockKeepsOptions.map((option) => option.id),
-  };
-  const lockFieldsField = refField(SYSTEM_IDS.lockFieldsField, "lock fields", SYSTEM_IDS.field, {
-    show: "tucked",
-  });
-  const lockEditField = singleField(SYSTEM_IDS.lockEditField, "lock edit", "text", {
-    show: "tucked",
-  });
-  const lockTag = seededTag(
-    SYSTEM_IDS.lockTag,
-    "lock",
-    [
-      SYSTEM_IDS.lockHolderField,
-      SYSTEM_IDS.lockKeepsField,
-      SYSTEM_IDS.lockFieldsField,
-      SYSTEM_IDS.lockEditField,
-    ],
-    at,
-  );
-  const locksField = refField(SYSTEM_IDS.locksField, "locks", SYSTEM_IDS.lockTag, {
-    show: "tucked",
-  });
-  const locksTaggedField = refField(
-    SYSTEM_IDS.locksTaggedField,
-    "locks tagged",
-    SYSTEM_IDS.lockTag,
-    { show: "tucked" },
-  );
-  const locksValuesField = refField(
-    SYSTEM_IDS.locksValuesField,
-    "locks values",
-    SYSTEM_IDS.lockTag,
-    { show: "tucked" },
-  );
+  const lockField = typedField(SYSTEM_IDS.lockField, "lock", "text", OWNED);
+  const extensionLocksField = singleField(SYSTEM_IDS.extensionLocksField, "locks", "text", OWNED);
   const roleTag = seededTag(SYSTEM_IDS.roleTag, "role", [SYSTEM_IDS.providerField], at);
   const providerField = refQueryField(
     SYSTEM_IDS.providerField,
@@ -740,6 +704,13 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
   const creationField = singleField(SYSTEM_IDS.creationField, "creation", "text", {
     show: "never",
   });
+  // Whether a delete goes to Trash (DESIGN.md → Removal): a setting of core's node.
+  const trashEnabledField = singleField(
+    SYSTEM_IDS.trashEnabledField,
+    "trash",
+    "checkbox",
+    configuresCore,
+  );
 
   return [
     field,
@@ -782,6 +753,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     viewSpanField,
     viewFilterField,
     nodeTextField,
+    nodeReferrersField,
     viewField,
     viewsField,
     viewDefaultField,
@@ -813,15 +785,8 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     weakField,
     ...trashFields,
     trash,
-    lockHolderField,
-    lockKeepsField,
-    ...lockKeepsOptions,
-    lockFieldsField,
-    lockEditField,
-    lockTag,
-    locksField,
-    locksTaggedField,
-    locksValuesField,
+    lockField,
+    extensionLocksField,
     backdropField,
     backdropHeadField,
     ...headOptions,
@@ -843,6 +808,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     ...motionFields,
     extensionsWatchField,
     creationField,
+    trashEnabledField,
   ];
 }
 
@@ -867,21 +833,19 @@ export function ensureSystemSeed(
 } {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const seed = fold.nodes;
-  const seededText = new Map(seed.map((node) => [node.id, node.text]));
+  const seedById = new Map(seed.map((node) => [node.id, node]));
 
   // Retire BEFORE seeding defaults, so an edit on an old id is kept, and an
   // unedited label the seed has since changed takes the new one.
   const { deletes, changed: retired } = retireSeeded(
     byId,
     fold.retired.filter(({ after }) => after === undefined),
-    (id) => seededText.get(id),
+    (id) => seedById.get(id),
   );
   let seeded = retired;
   const removed = seedRemovalLookup(byId, fold.retired);
 
-  const seedById = new Map<string, KbNode>();
   for (const node of seed) {
-    seedById.set(node.id, node);
     if (!byId.has(node.id) && !removed(node.id)) {
       byId.set(node.id, node);
       seeded = true;
@@ -890,7 +854,7 @@ export function ensureSystemSeed(
 
   /*
    * Union what the seed ships into each additive list a stored node holds
-   * (`ADDITIVE_FIELDS`: a tag's template and what it extends). The list is
+   * (`ADDITIVE_FIELDS`: a tag's template, say). The list is
    * the person's to add to and the owner's to grow (DESIGN.md → Data model
    * → write protection), so a field a family adds to its tag reaches a
    * store seeded before, after the person's own, and nothing of theirs is
@@ -928,88 +892,9 @@ export function ensureSystemSeed(
     seeded = true;
   }
 
-  if (reconcileDeclaredLocks(byId, seedById)) seeded = true;
-
   if (adoptSeedChildren(byId, seedById)) seeded = true;
 
   return { nodes: [...byId.values()], seeded, deletes };
-}
-
-/** Declared lock-definition fields reconciled when a family updates its lock declaration. */
-const LOCK_DECLARED_FIELDS: readonly NodeId[] = [
-  SYSTEM_IDS.lockHolderField,
-  SYSTEM_IDS.lockKeepsField,
-  SYSTEM_IDS.lockFieldsField,
-  SYSTEM_IDS.lockEditField,
-];
-
-/** Attachment fields grown when a family adds new lock targets to its seeded tags/fields. */
-const LOCK_DECLARED_ATTACHMENTS: readonly NodeId[] = [
-  SYSTEM_IDS.locksTaggedField,
-  SYSTEM_IDS.locksValuesField,
-];
-
-/**
- * Propagate lock declaration updates from `seedById` into existing seeded nodes:
- * - On seeded `sys.lock.*` nodes, reconcile the declared policy props (`holder`,
- *   `keeps`, `fields`, `edit`) while keeping person-edited `text`, `children`,
- *   and any extra props.
- * - On seeded tags and fields, union any newly declared `sys.lock.*` attachments
- *   into `sys.f.locks.tagged` / `sys.f.locks.values` without dropping existing ones.
- * Dropping a lock or detaching an existing attachment is an explicit migration.
- */
-function reconcileLockNodeProps(
-  declared: KbNode,
-  existing: KbNode,
-): Record<string, PropValue[]> | null {
-  if (!typeRefsOf(declared).includes(SYSTEM_IDS.lockTag)) return null;
-  let nextProps: Record<string, PropValue[]> | null = null;
-  for (const field of LOCK_DECLARED_FIELDS) {
-    const want = declared.props[field];
-    const have = existing.props[field];
-    if (canonicalJson(want ?? null) === canonicalJson(have ?? null)) continue;
-    nextProps ??= { ...existing.props };
-    if (want === undefined) delete nextProps[field];
-    else nextProps[field] = want;
-  }
-  return nextProps;
-}
-
-function growLockAttachments(
-  declared: KbNode,
-  currentProps: Record<string, PropValue[]>,
-): Record<string, PropValue[]> | null {
-  let nextProps: Record<string, PropValue[]> | null = null;
-  for (const field of LOCK_DECLARED_ATTACHMENTS) {
-    const declaredRefs = declared.props[field];
-    const have = currentProps[field];
-    if (declaredRefs === undefined || have === undefined) continue;
-    const held = new Set(have.flatMap((v) => (v.t === "ref" ? [v.v] : [])));
-    const missing = declaredRefs.filter((v) => v.t === "ref" && !held.has(v.v));
-    if (missing.length === 0) continue;
-    nextProps ??= { ...currentProps };
-    nextProps[field] = [...have, ...missing];
-  }
-  return nextProps;
-}
-
-function reconcileDeclaredLocks(
-  byId: Map<NodeId, KbNode>,
-  seedById: ReadonlyMap<NodeId, KbNode>,
-): boolean {
-  let changed = false;
-  for (const declared of seedById.values()) {
-    const existing = byId.get(declared.id);
-    if (existing === undefined || existing === declared) continue;
-    const lockProps = reconcileLockNodeProps(declared, existing);
-    const attachedProps = growLockAttachments(declared, lockProps ?? existing.props);
-    const merged = attachedProps ?? lockProps;
-    if (merged !== null) {
-      byId.set(declared.id, { ...existing, props: merged });
-      changed = true;
-    }
-  }
-  return changed;
 }
 
 /**

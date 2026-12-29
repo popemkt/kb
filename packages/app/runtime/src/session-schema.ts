@@ -1,6 +1,14 @@
 /** The runtime owns reconciling a session with its families' folded schema. */
 import { Effect, Semaphore } from "effect";
-import { currentIso, present, type DomainError } from "@kb/model";
+import {
+  canonicalJson,
+  currentIso,
+  extensionNodeId,
+  present,
+  type DomainError,
+  type LockDeclaration,
+  type NodeId,
+} from "@kb/model";
 import { foldSeed, type FoldedSeed } from "@kb/seed";
 import { KbStore, type KbContext, type ExtensionDeclaration } from "@kb/contracts";
 import type { FileSystem } from "effect/FileSystem";
@@ -8,19 +16,36 @@ import { derivedOf } from "@kb/bundled";
 import { reconcileSeedEffect, reloadEffect } from "@kb/operations";
 import { rootFamilies, type RootFamilies } from "./families.ts";
 
-const applySessionSeed = Effect.fn("kb.applySessionSeed")(function* (
-  ctx: KbContext,
-  seed: FoldedSeed,
-): Effect.fn.Return<void, DomainError> {
-  yield* reconcileSeedEffect(ctx, seed);
-});
+/** Each installed extension's declared locks, read from its manifest without loading its code. */
+function manifestLockRecords(
+  families: RootFamilies,
+): readonly { readonly extensionId: NodeId; readonly declaration: LockDeclaration }[] {
+  const records = new Map<NodeId, LockDeclaration>();
+  for (const declaration of families.declarations) {
+    const locks = declaration.manifest?.locks;
+    if (locks !== undefined) records.set(extensionNodeId(declaration.name), locks);
+  }
+  for (const row of families.inventory) {
+    if (row.shadowed !== undefined) continue;
+    const locks = row.manifest?.locks;
+    if (locks !== undefined) records.set(extensionNodeId(row.name), locks);
+  }
+  return [...records.entries()].map(([extensionId, declaration]) => ({
+    extensionId,
+    declaration,
+  }));
+}
 
 /** Serialize schema transitions for a session; a waiting refresh resolves the latest families. */
 const states = new WeakMap<
   KbContext,
   {
     gate: Semaphore.Semaphore;
-    current?: { readonly declarations: readonly ExtensionDeclaration[]; readonly fold: FoldedSeed };
+    current?: {
+      readonly declarations: readonly ExtensionDeclaration[];
+      readonly fold: FoldedSeed;
+      readonly locks: string;
+    };
   }
 >();
 export const reconcileSessionSchema = Effect.fn("kb.reconcileSessionSchema")(function* (
@@ -36,12 +61,17 @@ export const reconcileSessionSchema = Effect.fn("kb.reconcileSessionSchema")(fun
     Effect.gen(function* () {
       const families = yield* rootFamilies(ctx.root);
       const { declarations } = families;
-      if (held.current?.declarations === declarations) return families;
+      // An untrusted or broken extension can change its locks without changing
+      // its seed (the same name-only placeholder in seededFrom).
+      const manifests = manifestLockRecords(families);
+      const locks = canonicalJson(manifests);
+      if (held.current?.declarations === declarations && held.current.locks === locks)
+        return families;
       yield* reloadEffect(ctx).pipe(Effect.provideService(KbStore, ctx.store));
       const fold = foldSeed(declarations, yield* currentIso);
-      yield* applySessionSeed(ctx, fold);
+      yield* reconcileSeedEffect(ctx, fold, manifests);
       ctx.index.setDerived(derivedOf(declarations, fold));
-      held.current = { declarations, fold };
+      held.current = { declarations, fold, locks };
       return families;
     }),
   );

@@ -19,8 +19,9 @@ import { StoreState, type StoredGraph } from "./store-state.ts";
  * before the new one (child added), as `planNodeMove` does; `insertChild`
  * files only a node that has no parent yet. A child id may name no node (a dangling child): it is never a group member.
  *
- * There is no `delete`: a plan only adds nodes or moves them, and
- * `node.delete` plans nothing over a graph — it hands its ids to the commit.
+ * There is no `delete`: a plan only adds nodes or moves them. A removal takes
+ * the node out of the lists that name it and answers the ids that go
+ * (`planRemoval`), which are the commit's to delete: the graph still holds them.
  *
  * Nothing a reader is handed can change the graph: a node is a value nobody
  * writes into, and a group is a read-only view. **A view is valid until the next
@@ -110,6 +111,8 @@ export class IndexedNodes implements NodeGraph {
   readonly #base: StoredGraph;
   /** The base's version this graph was made over. */
   readonly #over: number;
+  /** The nodes it was made with ({@link over}). */
+  readonly #made: NodeId[] = [];
   readonly #shells = new Map<NodeId, Shell>();
   /** Each written node's children, written in place by `insertChild`: the only record of them. */
   readonly #children = new Map<NodeId, NodeId[]>();
@@ -133,9 +136,25 @@ export class IndexedNodes implements NodeGraph {
     this.#over = base.version;
   }
 
-  /** A graph over `stored`, valid until `stored` next moves. */
-  static over(stored: StoredGraph): IndexedNodes {
-    return new IndexedNodes(stored);
+  /**
+   * A graph over `stored`, valid until `stored` next moves, with the nodes
+   * `made` for the plan put already: it sees them, and they land with what it
+   * writes ({@link upserts}).
+   */
+  static over(stored: StoredGraph, made: readonly KbNode[] = []): IndexedNodes {
+    const nodes = new IndexedNodes(stored);
+    for (const node of made) {
+      nodes.put(node);
+      nodes.#made.push(node.id);
+    }
+    return nodes;
+  }
+
+  /** What the plan's write upserts: the nodes made for it, then those of `wrote`, each as it is held now. */
+  upserts(wrote: Iterable<NodeId>): KbNode[] {
+    return [...new Set([...this.#made, ...wrote])].map((id) =>
+      present(this.get(id), "a written node is in the graph"),
+    );
   }
 
   /** A graph over a node set nobody has indexed. */

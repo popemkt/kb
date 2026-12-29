@@ -10,10 +10,23 @@
  * through one index (`IndexedNodes`), never scanned per node it places.
  */
 import type { WireNode } from "@kb/contracts";
-import { IndexedNodes, TRASH_FIELDS, trashRootOf, type NodeGraph, type PropEntry } from "@kb/model";
+import {
+  IndexedNodes,
+  LOCK_PEOPLE,
+  SYSTEM_IDS,
+  TRASH_FIELDS,
+  placedLocksOf,
+  trashRootOf,
+  walkUp,
+  type Made,
+  type NodeGraph,
+  type PropEntry,
+  writtenIn,
+  type Written,
+} from "@kb/model";
 import { isSeedChoiceId } from "@kb/seed";
 import type { PropValue } from "@kb/ui-sdk";
-import { placedAmong, type HistoryAction } from "@/lib/history-action";
+import { placedAmong, type HistoryAction, type HistoryDirection } from "@/lib/history-action";
 
 const saysSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -24,13 +37,12 @@ const without = (values: readonly PropValue[], others: readonly PropValue[]): Pr
 /**
  * What gives `from`'s node the props of `to`'s: the values that differ, each
  * by itself, so another value the field has gained since stays. A field whose
- * values would come back in another order is written whole. The fields `gone`
- * removes are cleared already, and the fields `left` are not the gesture's.
+ * values would come back in another order is written whole. The fields `left`
+ * are not the gesture's.
  */
 function propEdits(
   from: WireNode,
   to: WireNode,
-  gone: ReadonlySet<string>,
   left: readonly string[],
 ): { unsetProps?: Array<{ field: string; value?: PropValue }>; setProps?: PropEntry[] } {
   if (saysSame(from.props, to.props)) return {};
@@ -43,14 +55,49 @@ function propEdits(
     if (saysSame(was, is)) continue;
     const [lost, gained] = [without(was, is), without(is, was)];
     const whole = !saysSame([...without(was, lost), ...gained], is);
-    if (whole) unsetProps.push({ field });
-    else if (!gone.has(field)) unsetProps.push(...lost.map((value) => ({ field, value })));
+    unsetProps.push(...(whole ? [{ field }] : lost.map((value) => ({ field, value }))));
     setProps.push(...(whole ? is : gained).map((value) => ({ field, value })));
   }
   return {
     ...(unsetProps.length > 0 ? { unsetProps } : {}),
     ...(setProps.length > 0 ? { setProps } : {}),
   };
+}
+
+/** What the write being taken back made `node` with: a row that holds more by now is kept in Trash. */
+const madeOf = ({ text, props }: WireNode): Made => ({
+  text,
+  props: Object.entries(props).flatMap(([field, values]) =>
+    values.map((value) => ({ field, value })),
+  ),
+});
+
+/**
+ * `removed` in the order they are deleted, so that each holds nothing and is
+ * named by nothing by the time it goes: after what is under it, and after
+ * what names it (`written`). So each is judged by itself, but for rows that
+ * name each other: those have no such order, and are judged together.
+ */
+function inDeleteOrder(removed: readonly WireNode[], written: Written): WireNode[] {
+  const byId = new Map(removed.map((node) => [node.id, node]));
+  const ordered = new Set<WireNode>();
+  const reached = new Set<string>();
+  // Its own stack, for an outline can be deeper than calls may be.
+  const stack = removed.toReversed();
+  for (let node = stack.at(-1); node !== undefined; node = stack.at(-1)) {
+    const again = reached.has(node.id);
+    reached.add(node.id);
+    const first = again
+      ? []
+      : [...node.children, ...(written.get(node.id)?.keys() ?? [])]
+          .filter((id) => !reached.has(id))
+          .flatMap((id) => byId.get(id) ?? []);
+    stack.push(...first.toReversed());
+    if (first.length > 0) continue;
+    ordered.add(node);
+    stack.pop();
+  }
+  return [...ordered];
 }
 
 /** Each id's first index in `ids`: what `findIndex` answers, for every id at once. */
@@ -131,6 +178,79 @@ function placeKeys(graph: NodeGraph, other: NodeGraph): (id: string) => string {
   };
 }
 
+/** What one node that stays is given back, in the parts it is written in. */
+interface Edit {
+  /** Its text, and the values it loses: what may name a node that goes. */
+  readonly sheds: Record<string, unknown>;
+  /** The values it gains, which may name a node that comes back. */
+  readonly gains: Record<string, unknown>;
+  /** Its place, which may be under one; null for a node that stays where it is. */
+  readonly placement: Placement | null;
+  /** Person-placed lock actions (`node.unlock` / `node.lock`) replaying `sys.f.lock`. */
+  readonly locks: readonly HistoryAction[];
+}
+
+/**
+ * Lock changes replay as lock actions, never as a raw `sys.f.lock` write:
+ * a person's entry is locked back with `node.lock` or released with
+ * `node.unlock`. A change to an extension-held entry is left to the generic
+ * path so the commit's lock refusal says why undo cannot replay it.
+ */
+function nonPeopleEntries(entries: ReturnType<typeof placedLocksOf>): string {
+  return JSON.stringify(entries.filter((entry) => entry.holder !== LOCK_PEOPLE));
+}
+
+/** What a lock diff replays as: lock actions, and the field the node.update must leave alone. */
+function lockRestore(
+  from: WireNode,
+  to: WireNode,
+): {
+  readonly left: string[];
+  readonly actions: HistoryAction[];
+} {
+  const fromEntries = placedLocksOf(from);
+  const toEntries = placedLocksOf(to);
+  if (nonPeopleEntries(fromEntries) !== nonPeopleEntries(toEntries)) {
+    return { left: [], actions: [] };
+  }
+  if (saysSame(from.props[SYSTEM_IDS.lockField], to.props[SYSTEM_IDS.lockField])) {
+    return { left: [], actions: [] };
+  }
+  const before = fromEntries.find((entry) => entry.holder === LOCK_PEOPLE);
+  const target = toEntries.find((entry) => entry.holder === LOCK_PEOPLE);
+  const actions: HistoryAction[] = [];
+  type Entry = (typeof fromEntries)[number];
+  // Named fields can be subtracted individually. Narrowing all values must
+  // release that part first and then restore the named scope.
+  const diff = (
+    id: "node.unlock" | "node.lock",
+    entry: Entry | undefined,
+    other: Entry | undefined,
+  ) => {
+    if (entry === undefined) return;
+    const parts = entry.parts.filter((part) => other?.parts.includes(part) !== true);
+    let fields = entry.fields;
+    if (entry.parts.includes("values") && other?.parts.includes("values") === true) {
+      fields = entry.fields.filter((field) => !other.fields.includes(field));
+      if (entry.fields.length === 0 && other.fields.length > 0) parts.push("values");
+      if (fields.length > 0 && (other.fields.length > 0 || id === "node.lock"))
+        parts.push("values");
+    }
+    if (parts.length > 0)
+      actions.push({
+        id,
+        input: {
+          id: to.id,
+          parts,
+          ...(fields.length > 0 && parts.includes("values") ? { fields: [...fields] } : {}),
+        },
+      });
+  };
+  diff("node.unlock", before, target);
+  diff("node.lock", target, before);
+  return { left: [SYSTEM_IDS.lockField], actions };
+}
+
 /**
  * Build inverse invocations from two graph states; actions remain the one
  * writer. Each says only what differs, a node's text, its props or its place,
@@ -139,37 +259,50 @@ function placeKeys(graph: NodeGraph, other: NodeGraph): (id: string) => string {
  * wrote for itself is not the gesture's to take back: a seed choice stays, and
  * where a node was, written as it goes into Trash and cleared as it leaves,
  * the commit writes again.
+ *
+ * In order: what stays lets go of what goes, so a delete finds nothing that
+ * names it and a value is taken off while its field is there; the deletes;
+ * what comes back; and last the values and places that need it
+ * (`inPlacingOrder`).
+ *
+ * `press` is what they are for. An undo deletes what the gesture made, and
+ * says so (`made`): that is no loss. A redo deletes what the gesture deleted,
+ * so it says nothing of it and that goes where a delete goes by now.
  */
-export function restoreInvocations(from: WireNode[], to: WireNode[]): HistoryAction[] {
+export function restoreInvocations(
+  from: WireNode[],
+  to: WireNode[],
+  press: HistoryDirection,
+): HistoryAction[] {
   const fromById = new Map(from.map((node) => [node.id, node]));
   const toById = new Map(to.map((node) => [node.id, node]));
   const isMissing = (id: string | null): boolean =>
     id !== null && toById.has(id) && !fromById.has(id);
-  const actions: HistoryAction[] = [];
   const removed = from.filter((node) => !toById.has(node.id) && !isSeedChoiceId(node.id));
-  const removedIds = new Set(removed.map((node) => node.id));
-  // Clear properties while their field definitions still resolve. Keep the
-  // deletes ahead of the placement writes so positions count surviving
-  // siblings, and what is put back ahead of the values and places that need it.
-  for (const node of from) {
-    if (removedIds.has(node.id)) continue;
-    const unsetProps = Object.keys(node.props)
-      .filter((field) => removedIds.has(field))
-      .map((field) => ({ field }));
-    if (unsetProps.length > 0) {
-      actions.push({ id: "node.update", input: { id: node.id, unsetProps } });
-    }
-  }
-  // A delete takes everything under it, rows added there since included, so
-  // what stays steps out first; its own place is given to it below.
-  for (const child of removed.flatMap((node) => node.children)) {
-    if (toById.has(child)) actions.push({ id: "node.update", input: { id: child, parent: null } });
-  }
-  for (const node of removed) {
-    actions.push({ id: "node.delete", input: { id: node.id } });
-  }
+  const written = writtenIn(
+    { get: (id) => fromById.get(id), values: () => from.values() },
+    new Set(removed.map((node) => node.id)),
+  );
   const fromGraph = IndexedNodes.of(from);
   const toGraph = IndexedNodes.of(to);
+  const edits = editsBetween(fromGraph, toGraph, to);
+  const actions: HistoryAction[] = [];
+  const update = (id: string, input: Record<string, unknown>, among?: readonly string[]): void => {
+    if (Object.keys(input).length === 0) return;
+    actions.push(placedAmong({ id: "node.update", input: { id, ...input } }, among));
+  };
+
+  const namesRemoved = new Set([...written.values()].flatMap((writers) => [...writers.keys()]));
+  for (const [id, { sheds }] of edits) if (namesRemoved.has(id)) update(id, sheds);
+  // A delete takes everything under it, rows added there since included, so
+  // what stays steps out first; its own place is given to it below.
+  for (const child of removed.flatMap((node) => node.children))
+    if (toById.has(child)) update(child, { parent: null });
+  for (const node of inDeleteOrder(removed, written)) {
+    const input = { id: node.id, ...(press === "undo" ? { made: madeOf(node) } : {}) };
+    actions.push({ id: "node.delete", input });
+  }
+
   const placementIn = placements(toGraph);
   const missing = to.filter((node) => !fromById.has(node.id));
   // Left to right, so each position is counted over siblings that are already back.
@@ -191,6 +324,70 @@ export function restoreInvocations(from: WireNode[], to: WireNode[]): HistoryAct
     }
     actions.push(placedAmong({ id: "node.putBack", input: { nodes, ...place } }, among));
   }
+  // One node.update for a node that had nothing to let go of first, which
+  // removes before it adds, like every other replacement. Unlock before the
+  // update and lock after so a lock change combined with an edit replays cleanly.
+  for (const [id, { sheds, gains, placement, locks }] of inPlacingOrder(
+    edits,
+    fromGraph,
+    toGraph,
+  )) {
+    const { place, among } = placement ?? UNMOVED;
+    for (const action of locks)
+      if (action.id === "node.unlock") actions.push(placedAmong(action, among));
+    update(id, { ...(namesRemoved.has(id) ? {} : sheds), ...gains, ...place }, among);
+    for (const action of locks)
+      if (action.id === "node.lock") actions.push(placedAmong(action, among));
+  }
+  return actions;
+}
+
+const positionIn = ({ placement }: Edit): number => placement?.place.position ?? 0;
+
+/**
+ * `edits` in the order they are made, each place counted over the siblings
+ * that are there by then: left to right. But a row that goes into Trash from
+ * under another that does goes before it, the deepest first. The commit
+ * writes where a row was as it goes in from outside, and one that is taken in
+ * with what it was under is inside already.
+ */
+function inPlacingOrder(
+  edits: ReadonlyMap<string, Edit>,
+  fromGraph: NodeGraph,
+  toGraph: NodeGraph,
+): [string, Edit][] {
+  const goesIn = (id: string): boolean =>
+    edits.has(id) && trashRootOf(toGraph, id) === id && trashRootOf(fromGraph, id) === undefined;
+  /** How many of the rows that go into Trash row `id`, one of them, is under. */
+  const under = new Map(
+    [...edits.keys()].filter(goesIn).map((id) => {
+      const above = [...walkUp(id, (at) => fromGraph.parentOf(at))];
+      return [id, above.filter(goesIn).length - 1];
+    }),
+  );
+  const depth = (id: string): number => under.get(id) ?? 0;
+  const ordered = [...edits].toSorted(
+    ([a, x], [b, y]) => depth(b) - depth(a) || positionIn(x) - positionIn(y),
+  );
+  const waiting = new Set(
+    ordered.flatMap(([id, { placement }]) => (placement === null ? [] : [id])),
+  );
+  return ordered.map(([id, edit]) => {
+    waiting.delete(id);
+    if (edit.placement === null || depth(id) === 0) return [id, edit];
+    const among = edit.placement.among.filter((other) => !waiting.has(other));
+    const place = { ...edit.placement.place, position: among.indexOf(id) };
+    return [id, { ...edit, placement: { place, among } }];
+  });
+}
+
+/** What each node that is in both states is given back, for those that differ. */
+function editsBetween(
+  fromGraph: NodeGraph,
+  toGraph: NodeGraph,
+  to: readonly WireNode[],
+): Map<string, Edit> {
+  const placementIn = placements(toGraph);
   const placeInFrom = placeKeys(fromGraph, toGraph);
   const placeInTo = placeKeys(toGraph, fromGraph);
   // A row a sibling was moved past has another index, but its own rank still: it was not moved.
@@ -200,21 +397,27 @@ export function restoreInvocations(from: WireNode[], to: WireNode[]): HistoryAct
     parentIn(fromGraph, was.id) === parentIn(toGraph, is.id);
   const crossed = (id: string): boolean =>
     (trashRootOf(fromGraph, id) === undefined) !== (trashRootOf(toGraph, id) === undefined);
-  for (const target of to) {
-    const current = fromById.get(target.id);
-    if (!current) continue;
-    const moved = placeInFrom(target.id) !== placeInTo(target.id) && !passed(current, target);
-    const { place, among } = moved ? placementIn(target.id) : UNMOVED;
-    const input = {
+  return new Map(
+    to.flatMap((target): [string, Edit][] => {
+      const current = fromGraph.get(target.id);
+      if (current === undefined) return [];
+      const moved = placeInFrom(target.id) !== placeInTo(target.id) && !passed(current, target);
+      const placement = moved ? placementIn(target.id) : null;
+      const lockReplay = lockRestore(current, target);
+      const { unsetProps, setProps } = propEdits(current, target, [
+        ...(crossed(target.id) ? TRASH_FIELDS : []),
+        ...lockReplay.left,
+      ]);
       // A text is given back over the text the write left, never over one written since.
-      ...(current.text === target.text ? {} : { text: target.text, expectedText: current.text }),
-      ...propEdits(current, target, removedIds, crossed(target.id) ? TRASH_FIELDS : []),
-      ...place,
-    };
-    if (Object.keys(input).length === 0) continue;
-    // One node.update, which removes before it adds: a restore is one
-    // transaction, like every other replacement.
-    actions.push(placedAmong({ id: "node.update", input: { id: target.id, ...input } }, among));
-  }
-  return actions;
+      const text =
+        current.text === target.text ? {} : { text: target.text, expectedText: current.text };
+      const sheds = { ...text, ...(unsetProps === undefined ? {} : { unsetProps }) };
+      const gains = setProps === undefined ? {} : { setProps };
+      return placement === null &&
+        lockReplay.actions.length === 0 &&
+        Object.keys({ ...sheds, ...gains }).length === 0
+        ? []
+        : [[target.id, { sheds, gains, placement, locks: lockReplay.actions }]];
+    }),
+  );
 }

@@ -36,6 +36,7 @@ export {
 } from "./core/kb-command.ts";
 export type { KbCandidate, KbRunner, Receipt } from "./core/kb-command.ts";
 export {
+  AppInstall,
   CaptureClient,
   CredentialKeychain,
   DesktopShell,
@@ -52,3 +53,5 @@ export {
   StoreError,
 } from "./core/stores.ts";
 export type { LocalStatus, Store, Stores } from "./core/stores.ts";
+export { updatesOf } from "./core/updates.ts";
+export type { Installed, Updates } from "./core/updates.ts";

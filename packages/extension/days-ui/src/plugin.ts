@@ -17,7 +17,7 @@ import {
 } from "@kb/ui-sdk";
 import { daysCommands } from "./command";
 import { TodaySection } from "./section";
-import { dayNode, todayNode } from "./today";
+import { dayNode, todayInTrash, todayNode } from "./today";
 
 /** "Made or edited", in a chunk of its own, fetched the first time a period's page shows it. */
 const TouchedSection = lazy(() =>
@@ -49,13 +49,14 @@ const touchedSections = PERIOD_SECTIONS.map(({ tag, period }) => ({
 
 /**
  * Where a page that loads at the root opens (DESIGN-UI.md → Days): today's
- * node unless the family's `open on` setting says home. The shell asks once
- * per page load, so switching the family on later never moves the page.
+ * node unless the family's `open on` setting says home, or today is in Trash,
+ * which a page that loads takes nothing out of. The shell asks once per page
+ * load, so switching the family on later never moves the page.
  */
 async function landOnToday(): Promise<string | null> {
   const family = browserHost().nodes().get(DAYS_IDS.family);
   const [choice] = family === undefined ? [] : refValuesOf(family, DAYS_IDS.openOnField);
-  return choice === DAYS_IDS.openOnHome ? null : todayNode();
+  return choice === DAYS_IDS.openOnHome || todayInTrash() ? null : todayNode();
 }
 
 /**

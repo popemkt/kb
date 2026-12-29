@@ -10,9 +10,10 @@
  *
  * - **Its text is the person's.** A label is cosmetic; code names the node by
  *   its id, and the seed keeps an edited label on every open.
- * - **Its lists are additive.** Its children and its tag's template
+ * - **Its lists are additive.** Its children, its tag's template, what its
+ *   tag extends and the views it is shown in
  *   ({@link ADDITIVE_FIELDS}) take a person's ids anywhere among the
- *   seeded ones, and give them back. The template keeps every `sys.*` id it
+ *   seeded ones, and give them back. Each keeps every `sys.*` id it
  *   held, in the order it held them ({@link isShipped}).
  * - **Its settings are the person's.** A system field that carries
  *   `sys.f.configures`, naming the node, their list `sys.extensions` (every
@@ -117,12 +118,14 @@ export function isWritableField(
 
 /**
  * The fields whose values on a system node are a list a person may add to: a
- * tag's template, `sys.f.fields`, and the tags it extends, `sys.f.extends`.
+ * tag's template, `sys.f.fields`, the tags it extends, `sys.f.extends`, and the
+ * views any node is shown in, `sys.f.views`.
  * The seed unions what it ships into each of them (`ensureSystemSeed`).
  */
 export const ADDITIVE_FIELDS: ReadonlySet<NodeId> = new Set([
   SYSTEM_IDS.fieldsField,
   SYSTEM_IDS.extendsField,
+  SYSTEM_IDS.viewsField,
 ]);
 
 /**

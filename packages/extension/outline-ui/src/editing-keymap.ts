@@ -14,7 +14,12 @@
  */
 import { keyCallOf, type KeyCall, type VerticalNavDecision } from "@kb/ui-sdk";
 import type { KeyChordEvent, Keymap } from "@kb/keybindings";
-import { type SelectionKeyAction, type SelectionKeyContext, stepOnto } from "./selection-keymap";
+import {
+  keepsItsPlace,
+  type SelectionKeyAction,
+  type SelectionKeyContext,
+  stepOnto,
+} from "./selection-keymap";
 import type { InstanceRef, VisibleInstance } from "./visible-instances";
 
 /** What the row looks like to the keymap. Offsets are SERIALIZED offsets. */
@@ -25,6 +30,10 @@ export interface EditingKeyContext {
    * move, split or merge.
    */
   readonly projectedRow: boolean;
+  /** Whether the row may be arranged where it stands (`arrangesRow`): not in Trash. */
+  readonly arranges: boolean;
+  /** Whether the row may be moved out a level (`outdentsRow`). */
+  readonly outdents: boolean;
   readonly nodeId: string;
   readonly instanceKey: string;
   /**
@@ -63,7 +72,8 @@ export interface EditingKeyContext {
   readonly ownsText: (nodeId: string) => boolean;
   /**
    * Whether a row may join a text merge (Backspace at its start, Delete at
-   * the end of the row above): its shown text is its own (`ownsText`), and
+   * the end of the row above): its shown text is its own (`ownsText`), it may
+   * be arranged where it stands (`arrangesRow`), and
    * its node defines no kind (`definesKind`). A tag or a field is pointed at
    * by other nodes, so a merge that took it away would leave them pointing
    * at nothing, and one into it would rename it. A merge either side of
@@ -152,10 +162,10 @@ function structural(
  * Enter. Expanded parent ⇒ first child; otherwise sibling-after (D07). A row
  * whose text is not its own is never cut: Enter only opens the next row. An
  * empty row that ends its parent's rows is the way out of them: it moves out
- * a level, rather than another blank being added under it.
+ * a level, where it may, rather than another blank being added under it.
  */
 function enterIntent(ctx: EditingKeyContext): EditingIntent {
-  if (ctx.endsItsParent && ctx.text === "" && ctx.childCount === 0) {
+  if (ctx.outdents && ctx.endsItsParent && ctx.text === "" && ctx.childCount === 0) {
     return { type: "outdent", nodeId: ctx.nodeId, cursor: 0 };
   }
   return {
@@ -316,5 +326,8 @@ export function mapEditingKey(
   if (binding === undefined) return null;
   const { run } = binding.value;
   if (!("intent" in run)) return keyCallOf(run, ctx.nodeId);
-  return EDITING_INTENTS.get(run.intent)?.(ctx) ?? null;
+  const intent = EDITING_INTENTS.get(run.intent)?.(ctx) ?? null;
+  if (intent === null || !keepsItsPlace(intent.type, ctx)) return intent;
+  // Tab goes on through the page, to what the row offers; no other key is the text's here.
+  return ev.key === "Tab" ? null : CLAIM;
 }

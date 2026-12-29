@@ -45,7 +45,7 @@ function Pick({ frame }: { readonly frame: ComposerFrame }) {
     if (file === undefined) return;
     void uploadPicture(file).then(async (kept) => {
       if (kept === null) return;
-      const id = await addVisual(kept, file.name.replace(/\.\w+$/, ""), frame.saveInto);
+      const id = await addVisual(kept, file.name.replace(/\.\w+$/, ""));
       if (id !== null) frame.open("reference", id);
     });
   };

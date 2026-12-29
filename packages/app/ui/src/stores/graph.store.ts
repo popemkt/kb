@@ -40,7 +40,7 @@ import type { GraphLoadSource } from "@/api/graph";
 import { followProvided, portSlot } from "@/stores/port-slot";
 import type { ActionRequest, WireNode } from "@kb/contracts";
 import { nodeTitleOf } from "@kb/model";
-import { uncounted, type HistoryAction } from "@/lib/history-action";
+import { uncounted, type HistoryAction, type HistoryDirection } from "@/lib/history-action";
 import { resolveScope } from "@/lib/ontology-scope";
 import { pageClock, replicaOver } from "@/session/engine";
 import { ingestBrowserTx, installBrowserNodes, replaceBrowserSession } from "@/session/runtime";
@@ -86,9 +86,6 @@ export interface UndoEntry extends PageEntry {
    */
   refused?: "now" | "later" | undefined;
 }
-
-/** Which way a press goes through the history. */
-export type HistoryDirection = "undo" | "redo";
 
 /** What one press of undo or redo tries, in this order: the steps `again`, then `entry`. */
 export interface HistoryStep {

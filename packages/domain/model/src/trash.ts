@@ -3,12 +3,14 @@
  * means. A node is in Trash when `sys.trash` is above it, which is read off
  * the outline and never stored; the child of `sys.trash` it is, or is under,
  * is its root, and the root says where it came from. This module is the one
- * owner of both readings. What a write does there, and how a root goes back,
- * is `trash-write.ts`'s, which stands on how a node is moved.
+ * owner of both readings, and of whether a store's deletes go there. What a
+ * write does there, and how a root goes back, is `trash-write.ts`'s, which
+ * stands on how a node is moved; what a delete writes is `removal.ts`'s.
  */
 import { walkUp } from "./forest.ts";
 import { parseDay } from "./local-date.ts";
-import { SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
+import { extensionNodeId, SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
+import { firstBool } from "./node-config.ts";
 import { refValuesOf, strValueOf, type NodeLike } from "./node-like.ts";
 import type { RankSlot } from "./order.ts";
 import { own } from "./own.ts";
@@ -76,6 +78,18 @@ export function meantBy<N extends { readonly id: NodeId }>(
   return live.length === 0 ? named : live;
 }
 
+/**
+ * What a store that does not say means by it: Trash is off, and a delete is
+ * final. The one place that decides it.
+ */
+const TRASH_UNLESS_SAID = false;
+
+/** Whether what is deleted goes to Trash in the store that holds `nodes`: core's setting there. */
+export function isTrashOn(nodes: Pick<StoredGraph, "get">): boolean {
+  const core = nodes.get(extensionNodeId("core"));
+  return firstBool(SYSTEM_IDS.trashEnabledField)(core?.props ?? {}) ?? TRASH_UNLESS_SAID;
+}
+
 /** Where a root in Trash came from, and when. */
 export interface TrashProvenance {
   /** The day it was put there, `YYYY-MM-DD`. */
@@ -111,6 +125,26 @@ export function trashProvenanceOf(
   return { at, ...placeSaidBy(root) };
 }
 
+/** Where a node in Trash stands: the root it is there by, and what that one says of where it came from. */
+export interface InTrash {
+  readonly root: NodeId;
+  /** The day the root was put there; null when it does not say. */
+  readonly at: string | null;
+  /** The parent the root left; null when it was at the top level, or says no day. */
+  readonly from: NodeId | null;
+}
+
+/** How `id` is in Trash, as every answer about such a node says it; undefined when it is not there. */
+export function inTrashOf(
+  nodes: Pick<StoredGraph, "get" | "parentOf">,
+  id: NodeId,
+): InTrash | undefined {
+  const root = trashRootOf(nodes, id);
+  if (root === undefined) return undefined;
+  const { at = null, from = null } = trashProvenanceOf(nodes.get(root)) ?? {};
+  return { root, at, from };
+}
+
 /** The place `root` says it held: its parent there, and its rank under it. */
 export function placeSaidBy(
   root: Pick<NodeLike, "props"> | undefined,
@@ -118,6 +152,32 @@ export function placeSaidBy(
   const [from = null] = refValuesOf(root, SYSTEM_IDS.trashFromField);
   return { from, rank: strValueOf(root, SYSTEM_IDS.trashRankField) };
 }
+
+/**
+ * The root in Trash that has to come out before `root`, another, can go back
+ * where it was: the one its place there is in Trash by. Undefined where there
+ * is none in its way.
+ */
+export function comesOutBefore(
+  root: Pick<NodeLike, "id" | "props"> | undefined,
+  rootOf: (id: NodeId) => NodeId | undefined,
+): NodeId | undefined {
+  const from = trashProvenanceOf(root)?.from ?? null;
+  const outer = from === null ? undefined : rootOf(from);
+  return outer === root?.id ? undefined : outer;
+}
+
+/**
+ * What comes out of Trash for `root`, one there by itself, to go back where it
+ * was: every root in its way ({@link comesOutBefore}), the outermost first,
+ * and `root` last. Two roots can each have been moved into the other, so the
+ * first may have no place to go back to.
+ */
+export const comesOutWith = (
+  root: NodeId | undefined,
+  nodeOf: (id: NodeId) => Pick<NodeLike, "id" | "props"> | undefined,
+  rootOf: (id: NodeId) => NodeId | undefined,
+): NodeId[] => [...walkUp(root, (at) => comesOutBefore(nodeOf(at), rootOf))].toReversed();
 
 /**
  * The places nodes in Trash hold in the group under `parent` (null: the top

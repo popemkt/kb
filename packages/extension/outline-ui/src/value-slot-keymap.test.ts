@@ -3,6 +3,7 @@ import { valueSlotIntent, type ValueSlotKeyState } from "./value-slot-keymap";
 
 const editingCaret: ValueSlotKeyState = {
   editing: true,
+  readOnly: false,
   keys: "slot",
   composing: false,
   canFollow: false,
@@ -60,6 +61,17 @@ describe("a value slot at rest", () => {
     expect(valueSlotIntent({ key: "Backspace" }, atRest)).toBe("remove");
     expect(valueSlotIntent({ key: "Delete" }, atRest)).toBe("remove");
     expect(valueSlotIntent({ key: "Escape" }, atRest)).toBe("leave");
+  });
+
+  it("of a read-only field writes nothing: a key that would is kept from the row behind", () => {
+    const read: ValueSlotKeyState = { ...atRest, readOnly: true, canFollow: true };
+    for (const key of ["Enter", "F2", " ", "x", "Backspace", "Delete"])
+      expect(valueSlotIntent({ key }, read), key).toBe("contain");
+    expect(valueSlotIntent({ key: " " }, { ...read, toggles: true })).toBe("contain");
+    expect(valueSlotIntent({ key: "ArrowDown" }, read)).toBe("next");
+    expect(valueSlotIntent({ key: "Escape" }, read)).toBe("leave");
+    expect(valueSlotIntent({ key: "Enter", ctrlKey: true }, read)).toBe("follow");
+    expect(valueSlotIntent({ key: "k", metaKey: true }, read)).toBeNull();
   });
 
   it("leaves modified keys to the app, ⌘Enter aside when the value points somewhere", () => {

@@ -1,0 +1,397 @@
+/**
+ * PR 353 round 1 review findings, model level: removal reads both graphs and
+ * counts a placed lock over an empty field; field-definition deletion and
+ * retyping follow the nodes protected in that field; and legacy field
+ * attachments convert by the scope they had.
+ */
+import { describe, expect, test } from "bun:test";
+import {
+  SYSTEM_IDS,
+  StoreState,
+  convertLegacyLocks,
+  declaredLocksOf,
+  extensionNodeId,
+  lockTxRefusal,
+  placedLocksOf,
+  type KbNode,
+  type LockPart,
+  type NodeId,
+  type PropValue,
+} from "../src/index.ts";
+
+const AT = "2026-01-01T00:00:00.000Z";
+const KITTY = extensionNodeId("kitty");
+const PERSON = () => false;
+const AS_KITTY = (holder: string) => holder === KITTY;
+
+const node = (
+  id: NodeId,
+  text = id,
+  props: Record<NodeId, PropValue[]> = {},
+  children: NodeId[] = [],
+): KbNode => ({ id, text, props, children, createdAt: AT, updatedAt: AT });
+
+const lockField = (holder: string, parts: readonly LockPart[], fields: readonly NodeId[] = []) => ({
+  [SYSTEM_IDS.lockField]: [
+    {
+      t: "str" as const,
+      v: JSON.stringify({
+        holder,
+        parts,
+        ...(fields.length === 0 ? {} : { fields }),
+      }),
+    },
+  ],
+});
+
+const declaration = (value: unknown) => ({
+  [SYSTEM_IDS.extensionLocksField]: [{ t: "str" as const, v: JSON.stringify(value) }],
+});
+
+const extensionsRoot = (...children: NodeId[]): KbNode =>
+  node(SYSTEM_IDS.extensionsRoot, "Extensions", {}, children);
+
+const graph = (...nodes: KbNode[]) => {
+  const map = new Map(nodes.map((item) => [item.id, item] as const));
+  return (id: NodeId) => map.get(id);
+};
+const stateOf = (...nodes: KbNode[]): StoreState => StoreState.of(nodes);
+
+describe("removal reads both sides and counts a placed lock on an empty field", () => {
+  test("a placed scoped values lock counts when the field is empty, a declared field lock does not", () => {
+    const placed = node(
+      "n.emptied",
+      "Emptied field",
+      lockField("people", ["values"], ["f.amount"]),
+    );
+    const fieldLocked = node("n.tracked", "Tracked", { "f.other": [{ t: "str", v: "x" }] });
+    const kitty = node(KITTY, "Kitty", declaration({ fields: { "f.tracked": {} } }));
+    const nodes = [extensionsRoot(KITTY), kitty, placed, fieldLocked];
+    const nodeOf = graph(...nodes);
+    const stored = stateOf(...nodes);
+
+    expect(
+      lockTxRefusal({ upserts: [], removes: [placed.id] }, nodeOf, PERSON, stored),
+    ).toMatchObject({ rule: "kept", id: placed.id, part: "value" });
+    // The declared field lock names f.tracked; n.tracked carries no value in it.
+    expect(
+      lockTxRefusal({ upserts: [], removes: [fieldLocked.id] }, nodeOf, PERSON, stored),
+    ).toBeNull();
+    const kittyLocked = node("n.kitty-locked", "Kitty locked", lockField(KITTY, ["values"]));
+    const kittyNodes = [...nodes, kittyLocked];
+    expect(
+      lockTxRefusal(
+        { upserts: [], removes: [kittyLocked.id] },
+        graph(...kittyNodes),
+        AS_KITTY,
+        stateOf(...kittyNodes),
+      ),
+    ).toBeNull();
+  });
+
+  test("a lock applied by the same write that moves a note into Trash still stops the removal", () => {
+    const folder = node("sys.tag.kitty.folder", "folder", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+    });
+    const kitty = node(
+      KITTY,
+      "Kitty",
+      declaration({ tags: { [folder.id]: { parts: ["children"] } } }),
+    );
+    const note = node("n.note", "Note");
+    const moved = {
+      ...note,
+      props: { [SYSTEM_IDS.typeField]: [{ t: "ref" as const, v: folder.id }] },
+    };
+    const nodes = [extensionsRoot(KITTY), kitty, folder, note];
+    expect(
+      lockTxRefusal(
+        { upserts: [moved], deletes: [], removes: [note.id] },
+        graph(...nodes),
+        PERSON,
+        stateOf(...nodes),
+      ),
+    ).toMatchObject({ rule: "kept", id: note.id, part: "children" });
+  });
+});
+
+describe("field-definition deletion and retyping follow protected nodes", () => {
+  const amount = node("f.amount", "amount", {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],
+    [SYSTEM_IDS.fieldTypeField]: [{ t: "ref", v: SYSTEM_IDS.ftText }],
+  });
+  const tag = node("sys.tag.kitty.expense", "expense", {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+    [SYSTEM_IDS.fieldsField]: [{ t: "ref", v: amount.id }],
+    [SYSTEM_IDS.lockField]: [{ t: "str", v: JSON.stringify({ holder: KITTY, parts: ["fields"] }) }],
+  });
+  const slot = node("n.slot", "Empty slot", {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }],
+  });
+  const valuesLocked = node("n.values", "Value", {
+    [SYSTEM_IDS.lockField]: [{ t: "str", v: JSON.stringify({ holder: KITTY, parts: ["values"] }) }],
+    [amount.id]: [{ t: "str", v: "held" }],
+  });
+  const kitty = node(KITTY, "Kitty", declaration({ tags: { [tag.id]: { parts: ["fields"] } } }));
+  const nodes = [extensionsRoot(KITTY), kitty, tag, amount, slot, valuesLocked];
+  const nodeOf = graph(...nodes);
+  const stored = stateOf(...nodes);
+
+  test("deleting a field is refused for a protected empty template slot and a value-locked node", () => {
+    expect(
+      lockTxRefusal({ upserts: [], removes: [amount.id] }, nodeOf, PERSON, stored),
+    ).toMatchObject({ rule: "kept", id: slot.id, part: "fields", field: amount.id });
+    expect(
+      lockTxRefusal({ upserts: [], removes: [amount.id] }, nodeOf, PERSON, stored),
+    ).not.toBeNull();
+    // Removing the field node also touches n.values, which is value-locked in it.
+    const refusal = lockTxRefusal({ upserts: [], removes: [amount.id] }, nodeOf, PERSON, stored);
+    expect(refusal?.id).toBe(slot.id);
+    const valueOnly = lockTxRefusal(
+      { upserts: [], removes: [amount.id] },
+      graph(extensionsRoot(KITTY), kitty, amount, valuesLocked),
+      PERSON,
+      stateOf(extensionsRoot(KITTY), kitty, amount, valuesLocked),
+    );
+    expect(valueOnly).toMatchObject({
+      rule: "kept",
+      id: valuesLocked.id,
+      part: "value",
+      field: amount.id,
+    });
+  });
+
+  test("retyping a field is refused for protected nodes, while renaming or an unprotected field passes", () => {
+    const retyped = {
+      ...amount,
+      props: {
+        ...amount.props,
+        [SYSTEM_IDS.fieldTypeField]: [{ t: "ref" as const, v: SYSTEM_IDS.ftNumber }],
+      },
+    };
+    expect(
+      lockTxRefusal({ upserts: [retyped], removes: [] }, nodeOf, PERSON, stored),
+    ).toMatchObject({ rule: "kept", id: slot.id, part: "fields", field: amount.id });
+    const renamed = {
+      ...amount,
+      text: "amount renamed",
+      props: { ...amount.props, "my.setting": [{ t: "str" as const, v: "own" }] },
+    };
+    expect(lockTxRefusal({ upserts: [renamed], removes: [] }, nodeOf, PERSON, stored)).toBeNull();
+    const other = node("f.other", "other", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],
+      [SYSTEM_IDS.fieldTypeField]: [{ t: "ref", v: SYSTEM_IDS.ftText }],
+    });
+    const otherRetyped = {
+      ...other,
+      props: {
+        ...other.props,
+        [SYSTEM_IDS.fieldTypeField]: [{ t: "ref" as const, v: SYSTEM_IDS.ftNumber }],
+      },
+    };
+    const otherNodes = [...nodes, other];
+    expect(
+      lockTxRefusal(
+        { upserts: [otherRetyped], removes: [] },
+        graph(...otherNodes),
+        PERSON,
+        stateOf(...otherNodes),
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("legacy field attachments convert by effective scope", () => {
+  const legacyLock = (
+    id: string,
+    holder: string,
+    keeps: readonly string[],
+    edit?: string,
+  ): KbNode =>
+    node(id, id, {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
+      [SYSTEM_IDS.lockHolderField]: [{ t: "ref", v: holder }],
+      [SYSTEM_IDS.lockKeepsField]: keeps.map((keep) => ({
+        t: "ref" as const,
+        v: `sys.lock.keeps.${keep}`,
+      })),
+      ...(edit === undefined
+        ? {}
+        : { [SYSTEM_IDS.lockEditField]: [{ t: "str" as const, v: edit }] }),
+    });
+  const field = node("sys.f.kitty.amount", "amount", {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],
+  });
+
+  test("an extension field attachment without values protection creates no declaration, and with it a values rule", () => {
+    const noValues = legacyLock("sys.lock.kitty.nodeField", KITTY, ["node"]);
+    const ignored = convertLegacyLocks(
+      [
+        extensionsRoot(KITTY),
+        node(KITTY),
+        noValues,
+        node(field.id, "amount", { [SYSTEM_IDS.locksValuesField]: [{ t: "ref", v: noValues.id }] }),
+      ],
+      AT,
+    );
+    expect(declaredLocksOf(graph(...ignored.nodes)(KITTY))).toBeNull();
+    const withValues = legacyLock("sys.lock.kitty.valueField", KITTY, ["values"], "edit");
+    const fieldAttached = {
+      ...field,
+      props: {
+        ...field.props,
+        [SYSTEM_IDS.locksValuesField]: [
+          { t: "ref" as const, v: noValues.id },
+          { t: "ref" as const, v: withValues.id },
+        ],
+      },
+    };
+    const kitty = node(KITTY, "Kitty");
+    const converted = convertLegacyLocks(
+      [extensionsRoot(KITTY), kitty, fieldAttached, noValues, withValues],
+      AT,
+    );
+    const byId = new Map(converted.nodes.map((item) => [item.id, item] as const));
+    expect(declaredLocksOf(byId.get(KITTY))).toEqual({
+      fields: { [field.id]: { edit: "edit" } },
+    });
+  });
+
+  test("only a populated foreign field becomes a placed lock with a warning", () => {
+    const old = legacyLock("sys.lock.kitty.old", KITTY, ["node", "values"], "ext.kitty.edit");
+    const foreign = node("f.amount", "Amount", {
+      [SYSTEM_IDS.locksValuesField]: [{ t: "ref", v: old.id }],
+    });
+    const note = node("n", "Note", { [foreign.id]: [{ t: "num", v: 4 }] });
+    const plain = node("plain");
+    const { nodes, warnings } = convertLegacyLocks(
+      [extensionsRoot(KITTY), node(KITTY), old, foreign, note, plain],
+      AT,
+    );
+    const read = graph(...nodes);
+    expect(declaredLocksOf(read(KITTY))).toBeNull();
+    expect(placedLocksOf(read(note.id))).toEqual([
+      { holder: KITTY, parts: ["values"], fields: [foreign.id], edit: "edit" },
+    ]);
+    expect(placedLocksOf(read(plain.id))).toEqual([]);
+    expect(warnings.join(" ")).toContain(foreign.id);
+  });
+
+  test("a non-extension field attachment keeps only values scoped to that field on nodes carrying it", () => {
+    const holder = "n.holder";
+    const valuesLock = legacyLock("sys.lock.other.values", holder, ["node", "values"]);
+    const noValues = legacyLock("sys.lock.other.node", holder, ["node"]);
+    const fieldAttached = {
+      ...field,
+      props: {
+        ...field.props,
+        [SYSTEM_IDS.locksValuesField]: [
+          { t: "ref" as const, v: valuesLock.id },
+          { t: "ref" as const, v: noValues.id },
+        ],
+      },
+    };
+    const carrying = node("n.carrying", "Carrying", {
+      [field.id]: [{ t: "num", v: 1 }],
+    });
+    const notCarrying = node("n.plain", "Plain");
+    const converted = convertLegacyLocks(
+      [node(holder, "Holder"), fieldAttached, valuesLock, noValues, carrying, notCarrying],
+      AT,
+    );
+    const byId = new Map(converted.nodes.map((item) => [item.id, item] as const));
+    const entries = placedLocksOf(byId.get(carrying.id));
+    expect(entries).toEqual([{ holder: "people", parts: ["values"], fields: [field.id] }]);
+    expect(placedLocksOf(byId.get(notCarrying.id))).toEqual([]);
+    expect(converted.warnings.some((line) => line.includes(holder))).toBe(true);
+  });
+});
+
+test("only the holder may add or remove a tag protecting existing values, including at creation", () => {
+  const tag = "sys.tag.kitty.amount";
+  const kitty = node(
+    KITTY,
+    "Kitty",
+    declaration({ tags: { [tag]: { parts: ["values"], fields: ["f.amount"] } } }),
+  );
+  const base = [extensionsRoot(KITTY), kitty];
+  const plain = node("note", "Note", { "f.amount": [{ t: "num", v: 1 }] });
+  const tagged = node(plain.id, plain.text, {
+    ...plain.props,
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag }],
+  });
+  const empty = node(plain.id, plain.text, { [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag }] });
+  for (const prior of [base, [...base, plain]]) {
+    const write = { upserts: [tagged], removes: [] };
+    expect(lockTxRefusal(write, graph(...prior), PERSON, stateOf(...prior))).toMatchObject({
+      holder: KITTY,
+    });
+    expect(lockTxRefusal(write, graph(...prior), AS_KITTY, stateOf(...prior))).toBeNull();
+  }
+  for (const write of [
+    { upserts: [empty], removes: [] },
+    { upserts: [node(plain.id)], removes: [] },
+    { upserts: [], removes: [plain.id] },
+  ]) {
+    expect(lockTxRefusal(write, graph(...base, empty), PERSON, stateOf(...base, empty))).toBeNull();
+  }
+});
+
+test("child placement skips sibling scans when no active lock keeps node, and on single-row edits", () => {
+  const todoTag = node("n.tag.todo", "todo", {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+  });
+  const sibIds = Array.from({ length: 200 }, (_, i) => `n.sib-${i}`);
+  const siblings = sibIds.map((id) =>
+    node(id, id, { [SYSTEM_IDS.typeField]: [{ t: "ref", v: todoTag.id }] }),
+  );
+  const parent = node("n.parent", "Parent", {}, sibIds);
+  const countReads = (nodes: KbNode[], write: { upserts: KbNode[]; removes: NodeId[] }) => {
+    const base = graph(...nodes);
+    const stored = stateOf(...nodes);
+    let siblingReads = 0;
+    const reader = (id: NodeId) => {
+      if (id.startsWith("n.sib-")) siblingReads += 1;
+      return base(id);
+    };
+    const refusal = lockTxRefusal(write, reader, PERSON, stored);
+    return { refusal, siblingReads };
+  };
+
+  // Active non-node locks (values tag lock + placed children lock): bulk reverse reads 0 siblings.
+  const valuesKitty = node(
+    KITTY,
+    "Kitty",
+    declaration({ tags: { "sys.tag.kitty.expense": { parts: ["values"] } } }),
+  );
+  const pinned = node("n.pinned", "Pinned", lockField("people", ["children"]));
+  const nonNodeGraph = [extensionsRoot(KITTY), valuesKitty, pinned, todoTag, parent, ...siblings];
+  const reversed = { upserts: [{ ...parent, children: sibIds.toReversed() }], removes: [] };
+  expect(countReads(nonNodeGraph, reversed)).toEqual({ refusal: null, siblingReads: 0 });
+
+  // Active unrelated node locks: single-row delete and single-row move inspect only the moved row.
+  const nodeKitty = node(
+    KITTY,
+    "Kitty",
+    declaration({ tags: { "sys.tag.kitty.expense": { parts: ["node"] } } }),
+  );
+  const lockedOther = node("n.other", "Other", lockField("people", ["node"]));
+  const nodeLockGraph = [
+    extensionsRoot(KITTY),
+    nodeKitty,
+    lockedOther,
+    todoTag,
+    parent,
+    ...siblings,
+  ];
+  const delOne = {
+    upserts: [{ ...parent, children: sibIds.filter((id) => id !== "n.sib-100") }],
+    removes: ["n.sib-100"],
+  };
+  const moveOne = {
+    upserts: [{ ...parent, children: ["n.sib-100", ...sibIds.filter((id) => id !== "n.sib-100")] }],
+    removes: [],
+  };
+  expect(countReads(nodeLockGraph, delOne)).toEqual({ refusal: null, siblingReads: 1 });
+  expect(countReads(nodeLockGraph, moveOne)).toEqual({ refusal: null, siblingReads: 1 });
+});

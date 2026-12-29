@@ -243,10 +243,7 @@ const planImport = Effect.fn("ext.canvas.import.plan")(function* (
       add({ text: record.text, props, parent: idOf(record.page) }, idOf(record.key));
     }
   });
-  const upserts = [...written].map((id) =>
-    present(graph.get(id), "a planned node is in the graph"),
-  );
-  return { upserts, deletes: [], fields };
+  return { upserts: graph.upserts(written), deletes: [], fields };
 });
 
 const canvasImportEffect = Effect.fn("ext.canvas.import")(function* (

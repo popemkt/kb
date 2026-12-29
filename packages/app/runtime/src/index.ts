@@ -11,7 +11,7 @@ export { registerOpenedRoot } from "./locations.ts";
 export { openKbEffect, openKbScoped } from "./open.ts";
 export { processVia } from "./process-via.ts";
 export { sessionOver } from "./own-write.ts";
-export { writeErr, writeOut } from "./output.ts";
+export { restoredLines, writeErr, writeOut } from "./output.ts";
 export { bunFileSystemLayer } from "./platform.ts";
 export {
   actionDefinitionEffect,

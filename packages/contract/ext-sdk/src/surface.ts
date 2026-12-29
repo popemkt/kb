@@ -386,6 +386,13 @@ export interface ViewKey<P> {
    * controls acting in place; null, none.
    */
   readonly preview: "still" | "live" | null;
+  /**
+   * The seeded nodes, any family's, that open in the view while they name no
+   * view of their own, by id, each with what a view node would hold to show
+   * it that way. A node another view is the default of makes the declaration
+   * not fold.
+   */
+  readonly defaultFor: Readonly<Record<NodeId, Readonly<Record<NodeId, readonly PropValue[]>>>>;
 }
 
 /**
@@ -460,13 +467,6 @@ export interface ExtensionDeclaration {
    */
   readonly tagRowViews?: Readonly<Record<NodeId, ViewKey<unknown>>>;
   /**
-   * The locks this extension declares (DESIGN.md → Data model → Locks): each
-   * named by a local id (`sys.lock.<name>.<lock>`), held by this extension's
-   * node, filed under it, and attached to its own tags (`tags` →
-   * `sys.f.locks.tagged`) and fields (`values` → `sys.f.locks.values`).
-   */
-  readonly locks?: Readonly<Record<string, LockDeclaration>>;
-  /**
    * The declared options it contributes, by kind (a design system, a
    * backdrop): each named by the id its page contribution answers to.
    */
@@ -479,22 +479,6 @@ export interface ExtensionDeclaration {
   readonly retires?: readonly SeedRetirement[];
 }
 
-/** Every aspect a lock may keep (`sys.f.lock.keeps`). */
-export type LockAspect = "node" | "children" | "fields" | "values";
-
-/** A lock declared by an extension (`ExtensionDeclaration.locks`). */
-export interface LockDeclaration {
-  readonly keeps: readonly LockAspect[];
-  /** Which fields' values `values` keeps; absent means every field. */
-  readonly fields?: readonly NodeId[];
-  /** This extension's own tags whose nodes this lock keeps (`sys.f.locks.tagged`). */
-  readonly tags?: readonly NodeId[];
-  /** This extension's own fields whose values this lock keeps on every node (`sys.f.locks.values`). */
-  readonly values?: readonly NodeId[];
-  /** Local action id in this extension (`ext.<name>.<edit>`) invoked with `{ id }` on edit gestures. */
-  readonly edit?: string;
-}
-
 /**
  * One row of the seed's retirement table: `from` is retired; `to`, when
  * given, replaced it (`from` itself where only the label changed); `text`,
@@ -505,6 +489,8 @@ export interface SeedRetirement {
   readonly after?: string;
   readonly to?: NodeId;
   readonly text?: string;
+  /** What the seed wrote on `from` under each field before: a node that still holds it takes what it writes now. */
+  readonly values?: KbNode["props"];
 }
 
 /** One kind of declared option: the field whose children its options are, and their ids' prefix. */
@@ -948,7 +934,11 @@ export declare function viewKey<P>(
   label: string,
   params: effect.Schema.Decoder<P>,
   config?: ViewConfigCodec<P>,
-  declares?: { readonly events?: readonly string[]; readonly preview?: "still" | "live" },
+  declares?: {
+    readonly events?: readonly string[];
+    readonly preview?: "still" | "live";
+    readonly defaultFor?: Readonly<Record<NodeId, Readonly<Record<NodeId, readonly PropValue[]>>>>;
+  },
 ): PlainViewKey<P>;
 export declare function viewDef<P>(key: ViewKey<P>, text?: ViewText<P>): ViewDef<P>;
 export declare const NoParams: effect.Schema.Decoder<NoParams>;

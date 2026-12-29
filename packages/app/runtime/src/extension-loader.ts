@@ -18,38 +18,7 @@ import {
 import { isNotFound } from "@kb/workspace-fs";
 import { serverEntriesFor } from "./bundled.ts";
 import { BUNDLED_CAPABILITIES } from "@kb/bundled";
-import { extensionClosure, type DigestedClosure } from "./extension-closure.ts";
-
-/**
- * Extension loader: discovers the extensions in `.kb/extensions/`, each a
- * server entry `<name>.ts` and, when it has one, a page entry
- * `<name>.page.tsx` (or `.page.ts`), bundles each into its closure
- * (`extensionClosure`), and imports the server half of each closure a
- * person has trusted. Each one is a family as a bundled one is: its
- * declaration and its server entry, paired by name as a bundled family's
- * are (`serverEntriesFor`), and its page half, which the `kb ui` server
- * serves to the page. Loader failures warn and skip the offending file;
- * they never crash core.
- *
- * What a module must export is @kb/ext-sdk's contract, decoded by
- * `decodeExtensionModule` — this file's job is discovery and the per-file
- * error report, not a second copy of the shape.
- *
- * An approved extension runs with the owner's power, so its closure runs
- * only once a person has trusted its digest on this machine (`CodeTrust`,
- * the record sandboxed code is trusted in, and `sandbox.trust` the
- * gesture). An untrusted one is skipped with its digest, so whoever opens a
- * root someone else wrote — a location opened for an agent, a clone — runs
- * none of its code until they have looked at it. What kb imports is the
- * closure's bytes, imported from themselves rather than from disk, so a
- * file changed after its closure was read is new code nobody has trusted.
- * Reading closures, reading trust and importing are three steps, which
- * `rootFamilies` composes: it bundles once and reads trust on every load.
- */
-function extensionsDir(root: string): string {
-  return join(root, ".kb", "extensions");
-}
-
+import { extensionClosure, readManifest, type DigestedClosure } from "./extension-closure.ts";
 import {
   ownExtensionFolder,
   type ExtensionFolder,
@@ -57,6 +26,15 @@ import {
 } from "./extension-folder.ts";
 export { ownExtensionFolder } from "./extension-folder.ts";
 export type { ExtensionFolder } from "./extension-folder.ts";
+
+/**
+ * Extension loader: discovers `.kb/extensions/` entries (`<name>.ts` and
+ * optional `<name>.page.tsx`/`.page.ts`), bundles each closure, and imports
+ * trusted server halves (`CodeTrust` / `sandbox.trust`). Loader failures warn
+ * and skip the offending file. Reading closures, reading trust, and importing
+ * are three steps composed by `rootFamilies`.
+ */
+const extensionsDir = (root: string): string => join(root, ".kb", "extensions");
 
 const PAGE_ENTRIES = [".page.tsx", ".page.ts"];
 
@@ -135,14 +113,20 @@ const importClosure = Effect.fn("kb.importClosure")(function* (
   });
 });
 
-/** The closure of each named extension; each that cannot be closed over is a failure. */
+/** A valid declaration survives a bundle failure. Only a complete closure gets a digest. */
+type Discovered = {
+  readonly path: string;
+  readonly manifest?: NonNullable<ExtensionRow["manifest"]>;
+  readonly bundled?: ClosedExtension;
+};
+
 const closed = Effect.fn("kb.extensionClosures")(function* (
   folder: ExtensionFolder,
   entries: readonly string[],
   failures: ExtensionFailure[],
-): Effect.fn.Return<ClosedExtension[]> {
+): Effect.fn.Return<Discovered[]> {
   const { dir } = folder;
-  const result: ClosedExtension[] = [];
+  const result: Discovered[] = [];
   const servers = entries.filter(isServerEntry).toSorted();
   for (const file of servers) {
     const name = file.slice(0, -".ts".length);
@@ -151,25 +135,37 @@ const closed = Effect.fn("kb.extensionClosures")(function* (
       continue;
     }
     const page = entries.find((entry) => pageOf(entry) === name);
-    const manifest = entries.includes(`${name}${MANIFEST_SUFFIX}`)
-      ? join(dir, `${name}${MANIFEST_SUFFIX}`)
-      : null;
     const path = join(dir, file);
+    const manifest = `${name}${MANIFEST_SUFFIX}`;
+    const stated = entries.includes(manifest)
+      ? yield* readManifest(join(dir, manifest), page !== undefined, name).pipe(Effect.result)
+      : Result.succeed(null);
+    if (Result.isFailure(stated)) {
+      failures.push({ file, error: stated.failure });
+      continue;
+    }
     const closure = yield* extensionClosure(
       folder,
       path,
       page === undefined ? null : join(dir, page),
-      manifest,
+      stated.success,
     ).pipe(Effect.result);
     if (Result.isFailure(closure)) failures.push({ file, error: closure.failure });
-    else
-      result.push({
-        file,
-        name,
-        path,
-        origin: folder.provenance ?? { kind: "own" },
-        closure: closure.success,
-      });
+    result.push({
+      path,
+      ...(stated.success === null ? {} : { manifest: stated.success.about }),
+      ...(Result.isFailure(closure)
+        ? {}
+        : {
+            bundled: {
+              file,
+              name,
+              path,
+              origin: folder.provenance ?? { kind: "own" },
+              closure: closure.success,
+            },
+          }),
+    });
   }
   for (const file of entries) {
     const name = pageOf(file);
@@ -239,7 +235,7 @@ export const closureOf = Effect.fn("kb.closureOf")(function* (
     (entry) => entry === file || pageOf(entry) === name || entry === `${name}${MANIFEST_SUFFIX}`,
   );
   const [found] = yield* closed(ownExtensionFolder(root), own, failures);
-  if (found !== undefined) return found.closure;
+  if (found?.bundled !== undefined) return found.bundled.closure;
   return yield* Effect.fail(
     failures.map(({ error }) => error).join("; ") || `no extension ${file}`,
   );
@@ -260,7 +256,7 @@ export const readClosures = Effect.fn("kb.readClosures")(function* (
   never,
   FileSystem
 > {
-  const closures: ClosedExtension[] = [];
+  const discovered = new Map<string, Discovered>();
   const failures: ExtensionFailure[] = [];
   const rows: ExtensionRow[] = [];
   const selected = new Map<string, string>();
@@ -319,24 +315,22 @@ export const readClosures = Effect.fn("kb.readClosures")(function* (
     for (const file of visible.filter(isServerEntry))
       selected.set(file.slice(0, -3), join(dir, file));
     const local: ExtensionFailure[] = [];
-    closures.push(...(yield* closed(folder, visible, local)));
+    for (const item of yield* closed(folder, visible, local)) discovered.set(item.path, item);
     failures.push(
       ...local.map(({ file, error }) => ({ file: join(dir, file), error: `${origin}: ${error}` })),
     );
   }
   return {
-    closures,
+    closures: [...discovered.values()].flatMap((item) => item.bundled ?? []),
     failures,
     rows: rows.map((row) => {
-      const found = closures.find((entry) => entry.path === row.source);
-      return found === undefined
-        ? row
-        : {
-            ...row,
-            digest: found.closure.digest,
-            reach: found.closure.reach,
-            ...(found.closure.about === null ? {} : { manifest: found.closure.about }),
-          };
+      const item = discovered.get(row.source);
+      const closure = item?.bundled?.closure;
+      return {
+        ...row,
+        ...(item?.manifest === undefined ? {} : { manifest: item.manifest }),
+        ...(closure === undefined ? {} : { digest: closure.digest, reach: closure.reach }),
+      };
     }),
   };
 });

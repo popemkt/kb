@@ -256,18 +256,14 @@ function useFrameViewKeys(): readonly FrameViewKey[] {
 }
 
 /**
- * The view node `frame` shows its children through, live, read from the
- * schema (the whole graph, `frameViewNodeOf`): the store is read for that
- * one node, so a host re-renders when its view node changes and not otherwise.
+ * The view `frame` shows its children in, live (`frameViewOf`). Its view node
+ * is read from the schema, the whole graph (`frameViewNodeOf`), and the store
+ * is read for that one node, so a host re-renders when it changes and not
+ * otherwise.
  */
-export function useFrameViewNode(frame: OutlineNode | undefined): OutlineNode | undefined {
-  return usePageGraph((s) => frameViewNodeOf(frame, schemaOf(s)) ?? undefined);
-}
-
-/** The view `frame` shows its children in, live (`frameViewOf`). */
 export function useFrameView(frame: OutlineNode | undefined): FrameView | null {
   const views = useFrameViewKeys();
-  const viewNode = useFrameViewNode(frame);
+  const viewNode = usePageGraph((s) => frameViewNodeOf(frame, schemaOf(s)) ?? undefined);
   const defaultOption = usePageGraph((s) =>
     familyDefaultViewOf(FRAME_VIEW_FAMILY, (id) => schemaOf(s).get(id)),
   );

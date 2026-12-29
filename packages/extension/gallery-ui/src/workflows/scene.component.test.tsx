@@ -47,7 +47,6 @@ const FRAME: ComposerFrame = {
   library: libraryOf(NODES),
   node: (id) => byId.get(id),
   sources: [],
-  saveInto: null,
   model: null,
   board: null,
   open: () => {},

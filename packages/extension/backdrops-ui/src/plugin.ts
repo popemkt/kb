@@ -196,12 +196,12 @@ const regionSceneFrame = { ...sceneFrame, span: region };
 
 /** A cel-shaded sea under anime-game clouds. */
 const toonSea: Omit<Backdrop, "key"> = {
-  presentation: sceneFrame,
+  presentation: { ...regionSceneFrame, space: 286, minSpace: 268 },
   budget: BACKDROP_BUDGETS.gpu,
   interactions: [
-    { cue: "pointer", does: "ripple rings spread from the cursor" },
+    { cue: "pointer", does: "part clouds, flare the sun, change moon phase or push a wake" },
     { cue: "editing", does: "the swell calms and the sea slows" },
-    { cue: "writes", does: "splash rings and glints burst across the sea" },
+    { cue: "writes", does: "a swell of glints travels along the reflection" },
   ],
   Component: ToonSeaBackdrop,
 };
@@ -291,16 +291,19 @@ const wolfMedallion: Omit<Backdrop, "key"> = {
 };
 
 /**
- * Long-exposure light streaking across a deep navy field: its field spans
- * the scroll region, the knot of light placed from the content.
+ * A long exposure of light sweeping across the head: its trails run past
+ * the scroll region's sides, the burn placed from the content.
  */
 const lightTrails: Omit<Backdrop, "key"> = {
   presentation: regionSceneFrame,
   budget: BACKDROP_BUDGETS.gpu,
   interactions: [
-    { cue: "pointer", does: "the trails burn brighter and lean toward the cursor" },
+    {
+      cue: "pointer",
+      does: "a stroke plucks the rays, scatters the motes and drags the veils",
+    },
     { cue: "editing", does: "the light runs more slowly" },
-    { cue: "writes", does: "light packets along the strands brighten" },
+    { cue: "writes", does: "light runs out along the rays, the motes, then the veils" },
   ],
   Component: LightTrailsBackdrop,
 };

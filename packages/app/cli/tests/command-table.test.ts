@@ -41,6 +41,8 @@ test("help, no command and an unknown one hold every command, as the table lists
     "mv",
     "trash",
     "restore",
+    "lock",
+    "unlock",
     "field",
     "tag",
     "ontology",

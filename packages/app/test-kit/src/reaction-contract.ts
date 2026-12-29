@@ -302,6 +302,34 @@ function dataMatches(makeStore: StoreFactory): Promise<void> {
   );
 }
 
+/** Going to Trash and coming out of it are writes of where a node was, which a reaction can ask for. */
+function trashMatches(makeStore: StoreFactory): Promise<void> {
+  return withReactions(makeStore, (h) =>
+    Effect.gen(function* () {
+      yield* h.write({ upserts: [plainNode("note", "note")], deletes: [] });
+      const seen: string[] = [];
+      const reaction = (name: string, match: TxReaction["match"]): TxReaction => ({
+        match,
+        react: ({ writes }) =>
+          Effect.sync(() => {
+            for (const { after } of writes) seen.push(`${name}: ${after?.id}`);
+          }),
+      });
+      yield* listen(h, {
+        trashed: reaction("trashed or restored", { fields: [SYSTEM_IDS.trashAtField] }),
+        deleted: reaction("deleted", { deleted: true }),
+      });
+      const run = (id: string, input: unknown) => h.run({ id, input, actor: "human" });
+      yield* run("node.update", { id: "note", parent: SYSTEM_IDS.trash });
+      expect(seen).toEqual(["trashed or restored: note"]);
+      yield* run("node.update", { id: "note", text: "edited there" });
+      expect(seen).toHaveLength(1);
+      yield* run("node.restore", { id: "note" });
+      expect(seen).toEqual(["trashed or restored: note", "trashed or restored: note"]);
+    }),
+  );
+}
+
 function ownWritesExcluded(makeStore: StoreFactory): Promise<void> {
   return withReactions(makeStore, (h) =>
     Effect.gen(function* () {
@@ -696,6 +724,7 @@ const PROPERTIES: readonly (readonly [string, (makeStore: StoreFactory) => Promi
   ["a committed write reacts even when the outer output subsequently fails", committedThenFailed],
   ["adopted and log-only transactions never react or replay", localCommitsOnly],
   ["data matches select only changed nodes before extension code runs", dataMatches],
+  ["a reaction can ask for what goes to Trash and what comes out", trashMatches],
   ["a reaction's own writes are excluded and retain its identity in history", ownWritesExcluded],
   ["mutual reaction chains stop at the separate depth cap", chainStops],
   ["defects and overruns leave the outer receipt and other observers intact", failureIsolation],

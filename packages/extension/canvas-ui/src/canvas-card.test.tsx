@@ -66,6 +66,9 @@ const HOLD: CardHold = {
   onPortDown: noop,
 };
 
+/** What on the page wears the state of the node it names. */
+const worn = () => document.body.querySelector("[data-ref-state]");
+
 function cardIn2d() {
   return (
     <KbNodeCard
@@ -215,5 +218,29 @@ describe("a card's node text on a canvas", () => {
     });
     expect(undo).toEqual([]);
     expect(el?.textContent).toBe("own text, restored");
+  });
+
+  test("a card whose node is in Trash wears the state on its words, but while they are edited", () => {
+    host.setNodes([{ ...shown, id: SYSTEM_IDS.trash, children: [shown.id] }, shown]);
+    const draw = (editing: boolean) =>
+      act(() =>
+        root.render(
+          <KbNodeCard
+            card={card}
+            projection="2d"
+            box={{ left: 0, top: 0, width: 280, height: 72 }}
+            editing={editing}
+            onEdit={noop}
+            hold={HOLD}
+          />,
+        ),
+      );
+    draw(false);
+    expect(worn()?.getAttribute("data-ref-state")).toBe("trashed");
+    expect(worn()?.getAttribute("title")).toBe("In Trash");
+    expect(worn()?.textContent).toBe("Root A, In Trash");
+    draw(true);
+    expect(document.body.querySelector("[contenteditable]")?.textContent).toBe("Root A");
+    expect(worn()).toBeNull();
   });
 });

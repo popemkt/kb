@@ -160,6 +160,7 @@ export const SYSTEM_IDS = {
   cmdAddTag: "sys.cmd.add-tag",
   cmdDefineField: "sys.cmd.define-field",
   cmdGoQuery: "sys.cmd.go-query",
+  cmdGoTrash: "sys.cmd.go-trash",
   cmdNewQuery: "sys.cmd.new-query",
   /** Device prefs + shell commands (DESIGN-RESKIN §1.7 W8a). */
   cmdSettings: "sys.cmd.settings",
@@ -219,6 +220,12 @@ export const SYSTEM_IDS = {
    * a node, the way every other sort key does.
    */
   nodeTextField: "sys.f.node.text",
+  /**
+   * Who refers to a node or to one under it, as a field a view can name. It
+   * holds no values either: the answer is the graph's (`referrersInto` in
+   * `@kb/query`), read where the field is shown.
+   */
+  nodeReferrersField: "sys.f.node.referrers",
   /**
    * View nodes (`view-node.ts`; DESIGN → Kinds, roles and options → View
    * nodes). A node carrying `sys.f.view` — a ref to one of `sys.views`'
@@ -364,14 +371,24 @@ export const SYSTEM_IDS = {
    */
   creationField: "sys.f.creation",
   /**
-   * Locks (DESIGN.md → Data model → Locks, `lock.ts`). A lock is a node of
-   * `sys.tag.lock`: its holder (ref, one: an extension's node), what it
-   * keeps (refs, many, to `sys.f.lock.keeps`' four children), the fields
-   * whose values it keeps (refs; none: every field), and the holder's
-   * action a surface invokes when a person asks to change what it keeps
-   * (text, one: an action id). A write that changes what a lock keeps is
-   * the holder's alone: the commit admits it only inside one of the
-   * holder's own calls.
+   * Whether a delete goes to Trash in this store (checkbox, one): a setting
+   * of core's node, read by `isTrashOn`, which says what a store that does
+   * not say means. Only a person changes it (DESIGN.md → Removal).
+   */
+  trashEnabledField: "sys.f.trash.enabled",
+  /**
+   * Locks (DESIGN.md → Data model → Locks, `lock.ts`): one system field on
+   * a locked node holds its placed entries (text, many, JSON: holder, parts,
+   * optional field scope, optional edit action); one on an extension's node
+   * holds the declaration its manifest states (text, one, JSON: own tags and
+   * fields). Only the host and the lock actions write either one. Hidden in
+   * the outliner (`sys.show.never`).
+   */
+  lockField: "sys.f.lock",
+  extensionLocksField: "sys.f.extension.locks",
+  /**
+   * The retired #311 lock model's ids. Read only by conversion
+   * (`lock-legacy.ts`) and by the retirement table; no seed writes them.
    */
   lockTag: "sys.tag.lock",
   lockHolderField: "sys.f.lock.holder",

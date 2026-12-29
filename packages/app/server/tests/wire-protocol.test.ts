@@ -176,9 +176,32 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // protocol 16 never calls. `node.add` and `node.addTree` may answer what came
 // out of Trash for them (`restored`), which such a page ignores: no new
 // protocol.
+// Protocol 17: `node.delete` puts a node in Trash where the store's Trash is
+// on (`outcome: "trashed"`). A page of protocol 16 deletes it in its own copy
+// and undoes that by `node.putBack`, which is refused for a node the store
+// still holds; and a server of protocol 16 deletes for good what a page of this
+// one shows in Trash. `made` says what a row was made with; one that does not
+// say it only has more in Trash.
+// `trash.list` takes `ids` and `olderThanDays`, and answers more; `node.purge`
+// deletes for good what is in Trash. No page calls either: no new protocol.
+// `ext.days.today` brings a day out of Trash and answers what came out
+// (`restored`), which an earlier page ignores: no new protocol.
+// `node.get`, `node.add` and `node.addTree` answer how the node is in Trash
+// (`inTrash`), which an earlier page ignores, as it does which of the nodes that
+// `graph.query` and `graph.search` answer are there (`trashed`). A search that
+// asks for those in Trash too is no page's: no new protocol.
+// `view.propose`, `location.register`, `location.open` and the gallery's and the
+// canvas camera's actions answer what came out of Trash for the place they file
+// in (`restored`), which an earlier page ignores: no new protocol.
+// `capture.pairCode` and `capture.revoke` ask for a person's approval, where
+// they were the host CLI's alone. An earlier page calls neither: no new protocol.
+// `node.lock` and `node.unlock` are new actions a previous page never calls;
+// `node.get` adds an optional `locks` summary a previous page ignores. The
+// lock fields and guard listeners live in the graph and are never sent to a
+// previous page, so the wire stays protocol 17.
 const RECORDED = {
-  protocol: 16,
-  fingerprint: "569d3f06c900f19031285084bf16cc7a7fc3c74811d87786b77785aa675d2d07",
+  protocol: 17,
+  fingerprint: "f4b3f98b04e594cb6375e8fec4c8eccef7f5de3440ced8a53d9ed93a0d6c9e95",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

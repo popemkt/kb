@@ -1,5 +1,5 @@
 /**
- * The Settings page (DESIGN-UI.md → Settings): four parts, each a list of
+ * The Settings page (DESIGN-UI.md → Settings): five parts, each a list of
  * sections that fold. Across its parts it draws every setting `settingsOf`
  * reads for each extension's node, each once, for that node and no other,
  * so a setting a family adds is on the page with nothing to update; it
@@ -111,7 +111,7 @@ describe("Settings", () => {
     dom.restore();
   });
 
-  it("names its four parts in its rail, the one shown current", () => {
+  it("names its five parts in its rail, the one shown current", () => {
     show("appearance");
     const links = [...container.querySelectorAll("[data-settings-part-link]")];
     expect(links.map((link) => link.getAttribute("data-settings-part-link"))).toEqual([

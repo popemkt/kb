@@ -7,7 +7,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Window } from "happy-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { LOCK_KEEPS_OPTION_IDS, SYSTEM_IDS, extensionNodeId } from "@kb/model";
+import { SYSTEM_IDS, extensionNodeId } from "@kb/model";
 import { schemaOfGraph, type SchemaIndex } from "../lib/schema";
 import type { OutlineNode } from "../lib/types";
 import { useFieldWrite } from "../lib/field-write";
@@ -34,25 +34,26 @@ const schema: SchemaIndex = schemaOfGraph(
     [
       node("fam.days", "Days"),
       node(KITTY, "Kitty"),
-      node("sys.lock.kitty.amount", "Kitty: amount", {
-        [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
-        [SYSTEM_IDS.lockHolderField]: [{ t: "ref", v: KITTY }],
-        [SYSTEM_IDS.lockKeepsField]: [{ t: "ref", v: LOCK_KEEPS_OPTION_IDS.values }],
-      }),
       node("f.key", "period", { [SYSTEM_IDS.managedByField]: [{ t: "ref", v: "fam.days" }] }),
       node("f.locked", "amount", {
         [SYSTEM_IDS.managedByField]: [{ t: "ref", v: KITTY }],
-        [SYSTEM_IDS.locksValuesField]: [{ t: "ref", v: "sys.lock.kitty.amount" }],
       }),
       node("f.note", "note"),
-      node("day", "Wed, Nov 11"),
+      node("day", "Wed, Nov 11", {
+        [SYSTEM_IDS.lockField]: [
+          {
+            t: "str",
+            v: JSON.stringify({ holder: KITTY, parts: ["values"], fields: ["f.locked"] }),
+          },
+        ],
+      }),
     ].map((n) => [n.id, n]),
   ),
 );
 
 /** A row as an editor draws one: its writing, and the note when managed. */
-function Row({ nodeId, fieldId }: { nodeId: string; fieldId: string }) {
-  const { readOnly, managed } = useFieldWrite(nodeId, fieldId, schema);
+function Row(props: { nodeId: string; fieldId: string; valueOnly?: boolean }) {
+  const { readOnly, managed } = useFieldWrite(props.nodeId, props.fieldId, schema, props.valueOnly);
   return createElement(
     "div",
     { "data-read-only": String(readOnly) },
@@ -86,8 +87,8 @@ describe("a managed field's row", () => {
     container.remove();
   });
 
-  const draw = (nodeId: string, fieldId: string) =>
-    act(async () => root.render(createElement(Row, { nodeId, fieldId })));
+  const draw = (nodeId: string, fieldId: string, valueOnly = false) =>
+    act(async () => root.render(createElement(Row, { nodeId, fieldId, valueOnly })));
   const readOnly = () =>
     container.querySelector("[data-read-only]")?.getAttribute("data-read-only");
   const note = () => container.querySelector("[data-managed-note]");
@@ -105,6 +106,15 @@ describe("a managed field's row", () => {
 
     await act(async () => note()?.querySelector("button")?.click());
     expect(readOnly()).toBe("true");
+  });
+
+  it("offers no step where only the values are drawn, as in a table's cell", async () => {
+    await draw("day", "f.key", true);
+    expect(readOnly()).toBe("true");
+    expect(note()).toBeNull();
+
+    await draw("day", "f.note", true);
+    expect(readOnly()).toBe("false");
   });
 
   it("a field nobody manages edits with no note", async () => {

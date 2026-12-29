@@ -45,6 +45,7 @@ test.each<[object, string]>([
   [{ tags: [1] }, '["tags"][0]'],
   [{ refCarriers: [{ field: "sample.f" }] }, '["refCarriers"][0]["refsOf"]'],
   [{ refCarriers: [{ refsOf: "none" }] }, '["refCarriers"][0]["refsOf"]'],
+  [{ refCarriers: [{ refsOf: () => [], writes: "key" }] }, '["refCarriers"][0]["writes"]'],
 ])("a declaration with %j is refused by its member", (says, member) => {
   const decoded = decodeExtensionModule(
     { declaration: { name: "sample", label: "Sample", ...says } },

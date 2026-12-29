@@ -341,7 +341,11 @@ const makeCommitValidator = Effect.fnUntraced(function* (
             : "restricted"
         : "restricted";
     const holds = holdsFor(acting);
-    const controlRefused = lockControlRefusal(judged, ctx.index, caller, holds, base);
+    const lockWrite = frame.kind === "live" ? frame.state.lockWrite : null;
+    const controlRefused = lockControlRefusal(judged, ctx.index, caller, holds, {
+      base,
+      lockWrite,
+    });
     if (controlRefused !== null) {
       return domainError("forbidden", controlRefused.message, {
         ...controlRefused.details,
@@ -559,8 +563,7 @@ export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
         return Result.succeed(write);
       const tx: StoreTx = { upserts: [...write.upserts], deletes: [...write.deletes] };
       const saw = (yield* CurrentCall)?.invocation.seen;
-      const nodeOf = (id: NodeId) => stored.get(id);
-      const other = saw === undefined ? null : seenError(saw, writesOf(tx, nodeOf), nodeOf);
+      const other = saw === undefined ? null : seenError(saw, tx, stored);
       if (other !== null) {
         const { message, ...where } = other;
         return yield* domainError("conflict", message, where);

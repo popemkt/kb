@@ -9,7 +9,6 @@ import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 import {
   addRoutine,
   DEFAULT_ROUTINE_ZONE,
-  deleteNode,
   editRoutine,
   knownZone,
   project,
@@ -17,7 +16,15 @@ import {
   routineSettings,
   type RoutineSettings,
 } from "@kb/routines";
-import { cn, Dialog, EnumSelect } from "@kb/ui-sdk";
+import {
+  browserHost,
+  cn,
+  deleteNodes,
+  deleteOf,
+  Dialog,
+  EnumSelect,
+  useGraphRead,
+} from "@kb/ui-sdk";
 import { BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from "./buttons";
 import { useCalendarClock } from "./clock";
 import type { CalendarGraph } from "./model";
@@ -261,31 +268,45 @@ function problemOf(
   return null;
 }
 
+/** Delete the event `id`, as anything on the page is; a delete that is final takes a second press. */
+function DeleteButton({ id, onDeleted }: { readonly id: string; readonly onDeleted: () => void }) {
+  const [confirmed, setConfirmed] = useState(false);
+  const { schema } = useGraphRead();
+  const does = deleteOf([id], schema);
+  if (does === null) return <span className="mr-auto" />;
+  const { label, final } = does;
+  const press = async () => {
+    if (final && !confirmed) setConfirmed(true);
+    else if (await deleteNodes(browserHost().writes, [id])) onDeleted();
+  };
+  return (
+    <button
+      type="button"
+      className={cn(BUTTON_CLASS, "mr-auto text-destructive")}
+      onClick={() => void press()}
+    >
+      {confirmed ? "Delete it and its history" : label}
+    </button>
+  );
+}
+
 /** The editor's buttons, in the dialog's footer; Save submits the form `form` names. */
 function EditorButtons({
   form,
   existing,
   ok,
-  onDelete,
   onClose,
 }: {
   readonly form: string;
-  readonly existing: boolean;
+  /** The event it edits; null for one it makes. */
+  readonly existing: string | null;
   readonly ok: boolean;
-  readonly onDelete: () => void;
   readonly onClose: () => void;
 }) {
-  const [confirmDelete, setConfirmDelete] = useState(false);
   return (
     <>
-      {existing ? (
-        <button
-          type="button"
-          className={cn(BUTTON_CLASS, "mr-auto text-destructive")}
-          onClick={() => (confirmDelete ? onDelete() : setConfirmDelete(true))}
-        >
-          {confirmDelete ? "Delete it and its history" : "Delete"}
-        </button>
+      {existing !== null ? (
+        <DeleteButton id={existing} onDeleted={onClose} />
       ) : (
         <span className="mr-auto text-meta text-muted-foreground" data-editor-keys="">
           Enter saves · Esc closes
@@ -359,13 +380,6 @@ export function RoutineEditor({
         : editRoutine(target.id, start, { title, settings });
     if (await runCalls(calls, "Could not save the event")) onClose();
   };
-  const remove = async () => {
-    if (
-      target.kind === "routine" &&
-      (await runCalls([deleteNode(target.id)], "Could not delete the event"))
-    )
-      onClose();
-  };
   const formId = useId();
   return (
     <Dialog
@@ -375,9 +389,8 @@ export function RoutineEditor({
       actions={
         <EditorButtons
           form={formId}
-          existing={target.kind === "routine"}
+          existing={target.kind === "routine" ? target.id : null}
           ok={ok}
-          onDelete={() => void remove()}
           onClose={onClose}
         />
       }

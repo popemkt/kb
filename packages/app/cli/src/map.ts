@@ -394,10 +394,10 @@ export function mapRun(name: string): PlannedAction {
   };
 }
 
-export function mapSearch(text: string): PlannedAction {
+export function mapSearch(text: string, opts: { trashed?: boolean } = {}): PlannedAction {
   return {
     id: "graph.search",
-    input: { text },
+    input: { text, ...(opts.trashed === true ? { trashed: true } : {}) },
   };
 }
 

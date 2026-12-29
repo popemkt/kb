@@ -822,7 +822,8 @@ type PropValue =
   writes three things of a `sys.*` node without `--force`, as
   [data-plane freedom](AGENTS.md#data-plane-freedom) asks: its text (a
   label is cosmetic; the seed keeps an edited one), their own ids in its
-  additive lists — its children and its tag's template, `sys.f.fields` —
+  additive lists (its children, its tag's template, `sys.f.fields`, what its
+  tag extends, and the views it is shown in, `sys.f.views`),
   where every `sys.*` id the list held stays, in its order (ownership
   follows the id, so the rule reads no record of what was seeded), and a
   value of a field that configures it (`sys.f.configures`, naming the
@@ -922,66 +923,131 @@ type PropValue =
 - **Locks** (`lock.ts` in `@kb/model`). When a family owns data that no
   constraint can validate — values mirroring something outside kb (a
   calendar sync's event id), or records kept exclusively through the
-  family's actions (an expense ledger) — it protects them with a **lock**
-  stored as ordinary data on the graph:
-  - A lock is a node of `sys.tag.lock` (`sys.lock.<family>.<name>` when
-    declared in `ExtensionDeclaration.locks`, filed under
-    `sys.extension.<family>`), carrying four tucked fields:
-    `sys.f.lock.holder` (ref, one — today an extension's node, leaving room
-    for a person or role later), `sys.f.lock.keeps` (refs to
-    `sys.lock.keeps.{node,children,fields,values}`), `sys.f.lock.fields`
-    (refs scoping `values`; absent means every field), and
-    `sys.f.lock.edit` (text, one — a local action id stored as
-    `ext.<family>.<edit>`, invoked with `{ id }` on edit gestures).
-  - Aspects: `node` keeps text, tags (`sys.f.type`), own `order`, deletion
-    (a move into Trash is a removal for the node and everything under it,
-    [Removal](#removal)), and place among siblings (`keepsOrder`); `children`
-    forbids any change to the node's children list (leaving it out allows
-    adding or editing children that no lock keeps under a locked node);
-    `fields` keeps the set of fields carried (`keys with values ∪
-templateFieldsOf(tags)`, so filling or clearing a templated slot is
-    allowed); `values` keeps the values of the covered fields. Every aspect
-    ignores `updatedAt`, `sys.f.type` (`node`'s), and the attachment fields.
-    Removing a node — deleting it or moving it into Trash — is refused when
-    any unheld lock protects any of its parts, alone or in a cascade; a
-    field-level `sys.f.locks.values` lock stops a removal only when the node
-    holds a value of that field. For the three Trash provenance fields
-    (`TRASH_FIELDS`), the caller's writes are judged while the commit's own
-    additions and clearing are not a change by the caller.
-  - Attachments: `sys.f.locks` (on any node, for that node),
-    `sys.f.locks.tagged` (on a tag, for every node of that tag via
-    `tagChains(nodeOf).kindsOf` so extending tags inherit it), and
-    `sys.f.locks.values` (on a field, for that field's values on every
-    node), all tucked. In `foldSeed`, a family may attach declared locks
-    only to tags and fields it owns, and `fields` must name known seeded
-    field definitions. Attaching or detaching a lock in any attachment
-    field is itself holder-only, as is removing a tag (including an
-    intermediate subtag carrying an inherited lock) or field node carrying
-    an active `sys.f.locks.tagged` / `sys.f.locks.values` lock, dropping a
-    `sys.f.extends` edge to an ancestor tag carrying one, or removing a
-    field from a `fields`-locked tag's effective template (adding a field to
-    a tag's template stays allowed under the additive-schema rule).
-    `lockTxRefusal` evaluates every write against both the graph before the
-    transaction and the prospective graph after it, so a batch that changes
-    inheritance or a tag's template cannot quietly drop or evade protection.
-    At runtime, automated callers (extensions, reactions, scripts,
-    migrations) may attach `sys.f.locks.tagged` / `sys.f.locks.values` only
-    to nodes owned by the lock's holder (`:node/owner`), and may attach
-    per-node `sys.f.locks` only to non-`sys.*` nodes (or `sys.*` nodes the
-    holder owns) not already locked by another holder; a trusted extension's
-    per-node locks on person nodes are released by switching it off.
-  - **Seed evolution.** On open, `ensureSystemSeed` reconciles the four
-    declared policy props (`holder`, `keeps`, `fields`, `edit`) on
-    existing seeded `sys.lock.*` nodes against the installed family's
-    declaration (preserving person-edited labels and extra props) and
-    unions newly declared `tags`/`values` attachments onto seeded tags
-    and fields. Any manual `--force` edit to those four policy fields on
-    a seeded `sys.lock.*` node therefore reverts on the next open while
-    the family is installed; switching the holding extension off
-    (`extension.switch` / Settings) is the durable owner escape hatch.
-    Removing a lock or detaching an existing attachment from a seeded tag
-    or field is an explicit family migration (`MigrationPoint`) or
-    `SeedRetirement`.
+  family's actions (an expense ledger) — or a person wants to keep a node
+  still, it protects them with a **lock** stored as ordinary data on the
+  graph, read by one evaluator:
+  - **Placed locks** live in one hidden system field on the locked node,
+    `sys.f.lock` (text, many, `sys.show.never`), one canonical JSON entry
+    per holder: `{ holder, parts, fields?, edit? }`. `holder` is `"people"`
+    for a person's lock (held by people together, not one person) or an
+    extension node id `sys.extension.<name>`; `parts` is a non-empty subset
+    of `node`, `children`, `fields`, `values`; `fields` scopes `values` to
+    those field ids (absent means every field); `edit` is the holder's
+    local action id a surface invokes on an edit gesture (resolved to
+    `ext.<family>.<edit>`). A node may carry one entry per holder.
+  - **Declared locks** live in one hidden field on the extension's own node,
+    `sys.f.extension.locks` (text, one, `sys.show.never`), one JSON record
+    the host writes from the extension's manifest when a store opens:
+    `{ tags: { <tagId>: { parts, fields?, edit? } }, fields: { <fieldId>:
+{ edit? } } }`. A tag entry keeps the named parts of every node of
+    that tag (extending tags inherit it through `tagChains`), scoping
+    `values` by its `fields`; a field entry keeps that field's value on
+    every node. The manifest is `<name>.manifest.json` beside the entry,
+    read before the extension's code is trusted or runs; every id it names
+    must belong to the longest matching extension namespace (`<name>.…`, or
+    `sys.tag.<name>[.…]` / `sys.f.<name>[.…]`), and a bad manifest is
+    refused when read. An absent `locks` key is _not declared_: the store
+    keeps any record it already holds (so conversion or an uninstalled
+    family stays protected). A manifest can only add protection, even if
+    untrusted or its code cannot bundle. The host reports retained rules
+    when the manifest narrows or drops them. An extension with a declaration
+    stays directly under `sys.extensions`.
+  - **Parts.** `node` keeps text, tags (`sys.f.type`), place among
+    siblings (`keepsOrder`: moving the node itself or reordering protected
+    siblings; an unprotected sibling may move past it) and deletion
+    (putting a node in Trash counts as deleting it and everything under it,
+    [Removal](#removal); taking a protected node out of Trash, including by
+    undo, moves it, while a protected node that comes out inside something
+    else keeps its parent). `children` keeps the direct child list (adding,
+    removing, reordering). `fields` keeps the set of fields carried (`keys
+with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
+    slot is a value change, not a field change; adding a template slot stays
+    allowed as additive schema). `values` keeps the covered fields' values.
+    Every part ignores `updatedAt`, the lock fields, and `sys.f.type` (which
+    `node` owns). For the three Trash provenance fields (`TRASH_FIELDS`),
+    the caller's writes are judged while the commit's own additions and
+    clearing are not a change by the caller. **Removing a node — deleting
+    it or moving it into Trash — is refused when any unheld lock protects
+    any of its parts**, alone or in a cascade; a placed lock counts even over an empty field. A declared
+    values rule counts only where there is a covered value. Only the
+    holder may add or remove a tag when doing so starts or stops protecting
+    existing content, including on creation and through inheritance. The four parts are `LOCK_PARTS`.
+  - **One evaluator.** `locksOn(node, nodeOf)` answers, for a node and a
+    graph, every active `LockRule` applying to it: its placed entries, the
+    declared tag rules of its kinds, and declared field rules for fields it
+    carries. `nodeLockOf`, `fieldValueLockOf`, `lockGestureRefusal`, the
+    commit gate, the CLI summary and the page read that answer; no surface
+    keeps a second rule. A rule's holder is active unless it is an
+    extension node explicitly switched off; the record lives in the graph,
+    so the page's copy and the direct client read it without loading the
+    extension or asking `kb.manifest`. A rule refusal says it is a lock
+    (`rule: "kept"`), its part, holder, label `by`, field when one is
+    involved, and the holder's edit action; a person's lock refusal says to
+    unlock it, and lock-field tampering says to use `node.lock` /
+    `node.unlock` or the host.
+  - **The gate checks both graphs and both policies.** `lockTxRefusal`
+    evaluates the write's finalized delta (`judgedWrite`, including Trash
+    provenance and `rankTx` repairs) against the graph before and after,
+    and unions both policies when a write changes one. **Schema changes**
+    are checked on every node they affect, found through the graph's tags
+    and field templates, not only on written nodes: shrinking a tag's
+    template or dropping an `extends` edge that would take a field or a
+    lock from a protected node is refused (adding a template slot stays
+    allowed), and removing a tag/field carrier with an active declaration
+    is refused. Deleting a field or changing its type also changes the
+    protected slots and values using it. Moving a node into Trash is a removal for it and everything
+    under it; `sys.trash` itself can be neither deleted nor put in Trash.
+  - **Where only the host and lock actions write.** Only the host's
+    session-open reconcile (`seed.reconcile`) and `node.lock` /
+    `node.unlock` may change `sys.f.lock`; only the host may change
+    `sys.f.extension.locks`. Both grants live in the private execution
+    frame (`acting-family.ts` inside `@kb/operations`, never exported to
+    extensions or the SDK); any other write, `--force` included, is refused
+    at the gate. `lockControlRefusal` also keeps the extension-switch
+    controls: switching an extension off (`sys.f.extension.enabled =
+false` on its node) releases all its locks across every surface so the
+    owner can always reach their data by a deliberate, visible step (and
+    switching it back on re-engages them), so automation (extension,
+    migration, reaction, script) may not change the switch or delete an
+    extension node, and an unapproved agent may not switch off an extension
+    that holds locks (an unapproved agent may switch one that holds none).
+    An extension deletion carrying a declaration is refused unless the host
+    is writing it. (PR 3 changes switching-off to keep data protected by
+    default.)
+  - **Actions and CLI.** `node.lock` locks a node (whole = all four parts,
+    or named `parts`, with `fields` scoping `values`, and an extension's
+    optional local `edit`); `node.unlock` releases the caller holder's entry
+    whole, or named parts/field values. Locking again takes the union,
+    with all values covering any narrower scope. Unlocking a named scope
+    requires that scope to be held. A whole unlock may be retried. The caller never chooses the holder:
+    the host stamps an extension action's family as the holder
+    (`sys.extension.<name>`), while a person, CLI or approved agent locks
+    for `"people"`. An extension action may lock only a node that is not a
+    system node (`sys.*`) and that no other holder holds; a person may lock
+    any node of theirs (and add a lock beside another holder's). A person's
+    own lock stops that person until they unlock, `--force` never bypasses a
+    lock; only the holder may release its lock, except that any person may
+    release a person's lock, and the commit records who did it. An agent
+    needs a person's approval through the existing approval path for locking
+    and unlocking alike (`lockApprovalGuards`: ask for an unapproved agent,
+    deny scripts/reactions, allow extension work and a person's own
+    gesture/CLI); scripts and reactions never lock or unlock. `kb lock
+<id>` / `kb unlock <id>` take repeatable `--part` and `--field` options
+    (a field alone locks/releases the `values` part scoped to it); `kb get`
+    (and `node.get`'s output) shows each active lock's parts, fields and
+    holder label. Undo/redo of a person's lock/unlock replays
+    `node.lock`/`node.unlock` from the graph diff; a holder extension's
+    write is not replayed outside its authority.
+  - **Existing stores.** Opening a store converts #311's lock nodes
+    (`sys.tag.lock`, `sys.lock.*`), option nodes and attachment fields
+    (`sys.f.locks`, `sys.f.locks.tagged`, `sys.f.locks.values`) in the same
+    open transaction as seed reconciliation: a family's lock nodes become
+    its declaration on its own tags and fields on the extension node (even when the extension is
+    no longer installed), per-node refs become placed entries, and the old
+    nodes and fields are retired. Anything not expressible (a holder that is
+    not an extension, conflicting edit actions) is kept protected as placed
+    entries and warned about. A non-extension holder becomes `people`. Opening twice changes nothing and a cut-off
+    open is safe to repeat. An unreadable lock record stops reconciliation before it writes anything and identifies the affected node.
   - **Holder-only writes via host-stamped acting family.** `RunningCall`
     carries `family` (derived from the action's registered `source` via the
     single helper `familyOfSource`, shared by `invokeCall` and `kb.manifest`
@@ -989,17 +1055,17 @@ templateFieldsOf(tags)`, so filling or clearing a templated slot is
     (the enclosing `ActionFrame[]`, outermost first) for observation by
     guards (`GuardCall` and `CommitCall`), never for lock authority. Lock
     authority, positive caller provenance (`direct`, `host`, `extension`,
-    `automated`), and operation-specific host bypass grants live in one
-    private execution frame (`acting-family.ts` inside `@kb/operations`,
-    never exported to extensions or the SDK): each host-managed scope mints
-    an opaque frozen token stored in a module-private `WeakMap` and bound
-    to a private `Context.Reference`, and revokes it on exit. Structured
-    children (`forkChild`, `forkScoped`, concurrent `Effect.all`) inherit
-    the live frame automatically; legacy Promise handlers (`handler(ctx,
-input)`) bridge the same live token across `await` through an
-    `AsyncLocalStorage` carrier installed once by `@kb/runtime`
-    (`installAsyncFrameCarrier` and `reconcileSeedEffect` are host-only
-    hooks restricted to `@kb/runtime` by `RESTRICTED_SYMBOLS` in
+    `automated`), host bypass grants, and the lock-field write grants live
+    in one private execution frame (`acting-family.ts` inside
+    `@kb/operations`, never exported to extensions or the SDK): each
+    host-managed scope mints an opaque frozen token stored in a
+    module-private `WeakMap` and bound to a private `Context.Reference`, and
+    revokes it on exit. Structured children (`forkChild`, `forkScoped`,
+    concurrent `Effect.all`) inherit the live frame automatically; legacy
+    Promise handlers (`handler(ctx, input)`) bridge the same live token
+    across `await` through an `AsyncLocalStorage` carrier installed once by
+    `@kb/runtime` (`installAsyncFrameCarrier` and `reconcileSeedEffect` are
+    host-only hooks restricted to `@kb/runtime` by `RESTRICTED_SYMBOLS` in
     `harness/src/constraints.ts`). Detached fibers, unawaited promises, and
     captured `Context` values lose authority immediately when the action
     exits; an action that hands its live context to other code while running
@@ -1019,9 +1085,9 @@ input)`) bridge the same live token across `await` through an
     something locks defend against. Every other caller (page replica, CLI,
     MCP, agent, HTTP, another extension, script, guard, interceptor,
     reaction, or a direct `node.batch` with a forged `via`) is refused with
-    a `WriteRefusal` (`rule: "kept"`): `"<id>: kept by <by> — change it in
-<by>"` for CLI/agents, `"Kept by <by> — change it in <by>."` for a
-    person.
+    a `WriteRefusal` (`rule: "kept"`). The CLI and agents get the part and
+    holder, with the fully qualified edit action when available, the command
+    `kb unlock <id>` for people's locks, or who can make the change.
   - **One commit gate, named exceptions, force, switched-off holder, lock
     controls, merge driver, undo, edit action, and rank.** `persistAttempt`
     runs `lockControlRefusal` and `keptTxRefusal` (which asks
@@ -1030,57 +1096,46 @@ input)`) bridge the same live token across `await` through an
     `system`), against the finalized delta after seed choices, the commit's
     Trash provenance and store rank repairs, before guards and again inside
     `EffectStore.commitEffect` under each store's write exclusion, so
-    `--force` does **not** bypass a lock and refusals never suggest it.
-    Moving a node into Trash is therefore a removal for the node and
-    everything under it (`removedBy`), and `sys.trash` itself can be neither
-    deleted nor put in Trash, force or not. The only lock exceptions are one short, named, host-only
-    list, each authorized by an operation-specific grant in the private
-    execution frame and unreachable from an extension, script, reaction, or
-    listener: at the commit gate, `store.restore` (replacing an existing
-    store from a verified backup, used by `store.restore` and
-    `migration.rollback`), `seed.reconcile` (session-open seed
-    reconciliation and value-shape migrations in `reconcileSessionSchema`),
-    and `views.migrate` (one-time migration of legacy view shapes; for a
-    top-level unapproved agent outside any extension, script, or reaction,
-    `views.migrate` runs without the exception so the commit gate checks it
-    like any other write); outside
-    the commit gate, `kb merge-jsonl` (the offline three-way git merge
-    driver). `store.backup` (and `copyStore` / `migrateStore`) is an
-    ordinary operation that copies a store image into an empty target and
-    never replaces an existing store. In the browser replica,
-    `BrowserStore.apply` and `BrowserStore.replace` ingest authoritative
-    server frames whose commit already passed the server gate (local writes
-    through `BrowserStore.commitEffect` validate through the same commit
-    gate). Switching the holding extension off
-    (`sys.f.extension.enabled = false` on its node) releases all of its
-    locks across every surface so the owner can always reach their data by a
-    deliberate, visible step (and switching it back on re-engages them).
-    Because switching an extension off releases its locks,
-    `lockControlRefusal` refuses any write to `sys.f.extension.enabled`, any
-    extension deletion, or any write to another holder's `sys.tag.lock` node
-    when called from inside an extension, migration, script, or reaction
-    (even with `--force`), and refuses an unapproved agent switching an
-    extension that holds locks (while letting an unapproved agent switch
-    extensions that hold no locks), so no rival extension or unapproved agent
-    can switch a holder off, tamper with its lock, edit its data, and switch
-    it back on.
-    `kb merge-jsonl` (the git merge driver) is a file-level three-way merge
-    of two committed histories with no call provenance: one-sided edits to a
-    locked node (such as the holder's own action having run on another
-    device) merge cleanly without a lock check, while two-sided conflicting
-    edits exit 3 for a human decision. Undoing a holder's write replays
-    outside the holder's authority and is refused; reversals go through the
-    holder's actions. In the UI, locked rows render identically to other
-    rows (no owner chip), using the existing read-only path
-    (`rowTextReadOnlyReason` → hover padlock and select-not-focus;
+    `--force` does **not** bypass a lock and refusals never suggest it. The
+    only lock exceptions are one short, named, host-only list, each
+    authorized by an operation-specific grant in the private execution frame
+    and unreachable from an extension, script, reaction, or listener: at the
+    commit gate, `store.restore` (replacing an existing store from a
+    verified backup, used by `store.restore` and `migration.rollback`),
+    `seed.reconcile` (session-open conversion, seed reconciliation and
+    value-shape migrations in `reconcileSessionSchema`), and `views.migrate`
+    (one-time migration of legacy view shapes; for a top-level unapproved
+    agent outside any extension, script, or reaction, `views.migrate` runs
+    without the exception so the commit gate checks it like any other
+    write); outside the commit gate, `kb merge-jsonl` (the offline
+    three-way git merge driver). `store.backup` (and `copyStore` /
+    `migrateStore`) is an ordinary operation that copies a store image into
+    an empty target and never replaces an existing store. In the browser
+    replica, `BrowserStore.apply` and `BrowserStore.replace` ingest
+    authoritative server frames whose commit already passed the server gate
+    (local writes through `BrowserStore.commitEffect` validate through the
+    same commit gate). `kb merge-jsonl` (the git merge driver) is a
+    file-level three-way merge of two committed histories with no call
+    provenance: one-sided edits to a locked node (such as the holder's own
+    action having run on another device) merge cleanly without a lock check,
+    while conflicting changes to a holder's lock keep the union and
+    report a conflict. Locks merge per holder separately from content.
+    Only whole-store copies carry placed locks. Outline copies and exports
+    omit the lock records. Undoing a
+    holder's write replays outside the holder's authority and is refused;
+    reversals go through the holder's actions. In the UI, locked rows render
+    identically to other rows (no owner chip), using the existing read-only
+    path (`rowTextReadOnlyReason` → hover padlock and select-not-focus;
     `useFieldWrite` → read-only at rest with no Edit unlock), disabling
     delete, drag, untag, add-tag and add-field ahead of the write via
     `lockGestureRefusal`, and routing Enter or typing on a locked row to
-    `lock.edit` with `{ id }` (or showing the reason when absent). `rankTx`
+    `edit` with `{ id }` (or showing the reason when absent). `rankTx`
     repairs ranks on the finalized delta before the gate and again inside the
     store before the same validator; a repair that preserves the visible
     sibling order is allowed, while one that moves a protected node is
-    refused, and an unprotected sibling may still move past it.
+    refused, and an unprotected sibling may still move past it. A store with
+    no lock entries or declarations answers the gate's fast path in one look
+    (`StoreState.hasLocks`).
 - **System nodes**, seeded on init, are ordinary nodes with reserved ids:
   `sys.field` (the type of fields), `sys.tag` (the type of tags),
   `sys.f.type` (the "type/tag" field), `sys.f.fields` (tag→templated fields).
@@ -1205,6 +1260,11 @@ input)`) bridge the same live token across `await` through an
   view-config readers resolve the sentinel to the field in sort keys and in
   column widths, so the next write of either stores the real id, with no
   migration pass.
+- **So is who refers to it** — `sys.f.node.referrers`, _referred to by_: the
+  nodes outside a node that refer to it or to one under it
+  ([What Trash is](#what-trash-is)). It holds no values either. A view that
+  names it reads them off the graph where it draws them (`fieldValuesOf` in
+  `@kb/ui-sdk`), so they are always the ones the graph has now.
 - **A node may carry a description** (descriptions): a short text that says
   what the node is for, as Tana's does, held as the value of a core field,
   `sys.f.description` (text, one), on any node. It is a field because a
@@ -1501,15 +1561,15 @@ sys.extension.<name>` answers it.
 
   A reference reads the same in both. One a node stores (a value, a tag, a
   field, a card) is an id whatever it looks like, and `refName` says it: its
-  target's name (the target's own plain reading), or, its target deleted
-  (`refStateOf` says `gone`), the word "deleted". A target with no words
+  target's name (the target's own plain reading), in Trash or not, or, its
+  target gone (`refStateOf`), the word "deleted". A target with no words
   reads as "Untitled", and one that loops back to itself through its
   targets' text reads as its id. How a page draws the state is
   [DESIGN-UI.md → References to what is deleted](DESIGN-UI.md#references-to-what-is-deleted).
 
   A token in text, `[[id|label]]`, reads as its label, trimmed, when it has
-  one, else as `refName` says. `mentionReading` answers its words and its
-  state together, so a pill and the words beside it never disagree. Only
+  one, else as `refName` says. `mentionReading` answers for every reader, so
+  a pill and the words beside it never disagree. Only
   text can hold a target that was never an id, `[[Reading list]]`: with no
   such node, a target that has no id's shape (`isNodeIdShaped`) names
   nothing. It reads as the words it was typed as, and its state is `words`,
@@ -1623,7 +1683,7 @@ writes a node whole (`put`) or files a new child under a parent
 (`insertChild`), and every answer after that includes the write. A move is one
 plan over it, `planNodeMove`: the node leaves every list that names it and
 joins the group at its new place, with the rank that place implies, whoever
-moves it (`node.update`, a batch, `node.restore`). The port
+moves it (`node.update`, a batch, `node.restore`, a delete into Trash). The port
 promises one precondition and one behaviour. The precondition is that the set
 is a forest after every write; a child id may name no node. The behaviour is
 that every answer equals a naive reading of the node set as it now stands,
@@ -1768,9 +1828,10 @@ the five above.
 
 ### Removal
 
-A node is taken away in one of two ways. **A delete is final**: `node.delete`
-takes the node out of the store. **Trash keeps**: a node moved into Trash stays
-a node, and can be put back where it was. A delete does not go through Trash.
+A node is taken away in one of two ways. **Trash keeps**: a node in Trash
+stays a node, and can be put back where it was. **Deleted for good is final**:
+the node leaves the store. Which of the two `node.delete` does is the store's
+own setting.
 
 #### Deleting a node
 
@@ -1778,11 +1839,52 @@ Deleting is an action of its own, `node.delete`, because it is the write a
 caller most needs to name on its own: a guard matches an action by its id
 ([Action registry](#action-registry) → Interception).
 
-A node is deleted with everything under it, and every list that names it lets
-go of it. What should stay is moved out first. The answer is `{id, outcome}`:
-`deleted`, or `absent` when there was no such node. A delete made twice is
-therefore no failure, and the second one writes nothing. The page's undo takes
-one back ([Putting a node back](#putting-a-node-back--nodeputback)).
+A node goes with everything under it. What should stay is moved out first. The
+answer is `{id, outcome}`, and the first line that fits decides it. A batch and a
+`node.merge` answer the same of each node they take away, as `removed`:
+
+| The node                                              | What is written                                   | `outcome` |
+| ----------------------------------------------------- | ------------------------------------------------- | --------- |
+| is not there                                          | nothing, unless a list still names it (below)     | `absent`  |
+| keeps nothing, and Trash is on or it is there already | it leaves the store                               | `deleted` |
+| is in Trash already                                   | nothing                                           | `trashed` |
+| any other, where Trash is on                          | it goes to the top of Trash                       | `trashed` |
+| any other, where Trash is off                         | it leaves the store, and every list lets go of it | `deleted` |
+
+A delete made twice is therefore no failure, and the second one writes nothing.
+The page's undo takes one back, out of Trash or
+[into the store again](#putting-a-node-back--nodeputback).
+
+- **Whether Trash is on** is a setting of the store, `sys.f.trash.enabled` on
+  `sys.extension.core`, shown as _trash_ in Settings and read by `isTrashOn`
+  (`@kb/model`'s `trash.ts`). In a store that does not say, Trash is off
+  (`TRASH_UNLESS_SAID` there). It stays off until what an extension made, and
+  takes away again itself, leaves no copy there
+  ([the plan](docs/research/2026-12-27-trash-plan.md), phase 7b). What is in
+  Trash when it is switched off stays.
+- **Keeping nothing** means that nobody loses anything: the node has no text but
+  spaces, no children, and no value but its tags, what a reference row shows
+  and where it was, it is not a `sys.*` node, and no other node
+  [refers to it](#what-trash-is). Deletes that follow one another in a
+  [batch](#batches-of-writes--nodebatch) are taken together: a row under it or
+  one that refers to it, which goes with it and keeps nothing either, holds
+  nothing back. So rows that only name each other go.
+- **Taking back what was just made is no loss either.** A caller says what it
+  put in the row when it made it (`made`: `{text?, props?}`), and a row that
+  holds only that keeps nothing. The stored node is judged by it, so one that
+  holds anything more, a tag put on its words since included, goes to Trash
+  whole. It counts only when a person is behind the call (`hasPerson`); from
+  anyone else it is ignored, or it would be a way to delete for good.
+- **Only a person changes what is kept.** Core guards every commit
+  (`trashSettingsGuard`, [Action registry](#action-registry) → Interception)
+  and asks for one when a write changes the setting, or marks a field as
+  keeping nothing (`sys.f.weak`, below). `--force` does not answer it, and MCP is
+  refused with `approval_required`.
+- **Trash is a safety net, not a security boundary.** Who is calling is
+  declared, not proven (GAP [[01M413SP3QSSQJMKKDK3W3J6G8]]). A program that
+  writes the store's files, or commits outside an action (`@kb/client`), is
+  asked nothing. And an agent can blank a node's text and then delete the empty
+  row.
 
 A list may still name a node that is gone, after a hand edit or a text merge
 that lost its line. The outline is then no forest, so the store takes no
@@ -1790,9 +1892,19 @@ write until the list is mended. Deleting the missing node mends it: the
 answer is `absent`, and the list lets go of the id. When several nodes are
 missing, one batch that deletes them all does it.
 
-One planner says what a removal writes (`planRemoval`), for the action, for
-a call of it in a batch, and for the node a `node.merge` takes in, whose
-children have gone to the other by then.
+**A pin goes for good with its node.** A row of the Pinned list is a way to
+the node it shows (`pinsOf`, `@kb/model`'s `pins.ts`), so a delete that is
+final, `node.purge`'s or one where nothing is kept, takes the node's pins too
+(`goingWith`). It answers for the node and what was under it, and does not
+count them. While the node is in Trash its pins stay in the list, to show again
+when it is back, and so does a pin someone wrote in or filed something under.
+
+One planner says what a removal writes (`planRemoval`, `@kb/model`'s
+`removal.ts`), for the action, for a call of it in a batch, for a location a
+person forgets ([Locations](#locations)), and for the node a `node.merge` takes
+in. That one is judged as the merge leaves it: its text and its children have
+gone to the other. What it still holds, a tag too, or that something refers to
+it, keeps it in Trash, with its own text to know it by.
 
 #### What Trash is
 
@@ -1813,8 +1925,11 @@ values.
   none beside a day means the top level; and `sys.f.trash.rank` (_was at_),
   its [rank](#sibling-ranks) among its siblings there. They go with its place
   ([Trash in a merge](#trash-in-a-merge)). `trashProvenanceOf` reads the three
-  as one. A root with no day, from a hand-edited file or an
-  older kb, does not say where it was.
+  as one, and `inTrashOf` answers the day and the parent for any node in Trash,
+  with the root it reads them off. A root with no day, from a hand-edited file or
+  an older kb, does not say where it was. The page over a node in Trash says the
+  first two, and Trash's table has them as columns, so on the node itself they
+  are _tucked_, and its rank, which is nobody's to read, is shown _never_.
 - **The commit says it, not the caller** (`provenancesOf`, a step of
   `persistEffect`). It compares the graph before and after the write, so an
   action, a batch, a merge of two nodes, a raw transaction and the page's own
@@ -1831,20 +1946,18 @@ values.
   | deeper into Trash, from place to place there, or elsewhere | nothing                                            |
   | anywhere, when a store is put back whole (`store.restore`) | nothing: the store says what the backup said (a backup from before Trash existed gains an empty `sys.trash`) |
 
-  It runs after the seed choices, before the lock gate and guards; the system
-  and virtual write checks judge the caller's transaction, not these fields,
-  and lock aspects ignore them. An action answers with the node as the commit
-  left it.
+  It runs after the seed choices and before the lock gate and guards.
+  The system and virtual write checks judge the caller's transaction.
+  Locks judge a caller's edits to these fields and leave the commit free
+  to add or clear them. An action answers with the node as the commit left it.
 
 - **A move into Trash is a removal.** `removedBy` names what a write takes:
   what it deletes, and what was outside Trash and is in it after the write,
   each with everything under it. Every rule about a removal is asked of that,
   as a `judgedWrite` (the nodes a write writes, and those it removes): the
-  write protection of `sys.*` nodes, locks and lock controls. So what may not
-  be deleted may not be put in Trash, for the same
-  reason and past the same `--force`. A script puts nothing in Trash:
-  `sys.trash` is a place outside its subject, as any other is
-  ([Grants](#grants-and-the-script-actor)).
+  write protection of `sys.*` nodes, locks and lock controls, and a script's
+  reach. So what may not be deleted may not be put in Trash, for the same
+  reason and past the same `--force`.
 - **Trash itself is never removed**: `sys.trash` is neither deleted nor put in
   Trash, and `--force` does not change that (`trashRemovalRefusal` in
   `@kb/operations`, which the commit gate asks before any lock exception, so
@@ -1855,8 +1968,10 @@ values.
 - **Where a node was is not copied.** Undo and redo leave it to the commit
   (DESIGN-UI.md → Undo/redo is action-level), and an outline is written
   without it ([Outline formats](#outline-formats--one-tree-one-codec-each)).
-- **Trash opens in the store's default view**, as any node that names no view
-  does ([View nodes](#view-nodes)): its roots are rows, each with its day.
+- **Trash opens in a table** of its roots, with where each was, since when and
+  who refers to it (`sys.f.node.referrers`): the collections family's table is
+  its default (`ViewKey.defaultFor`, [View nodes](#view-nodes)). With the
+  family switched off it is a list, as any node is whose view is not here.
 - **A field may say its values do not keep what they name** (`sys.f.weak`, a
   checkbox on the field node, read by `isWeakField`). Such a value is no
   reference that holds a node back when kb asks what refers to it. It is
@@ -1866,17 +1981,31 @@ values.
   [capture receipt](#raw-capture)'s _Captured node_: a receipt says what was
   captured, and does not keep it.
 - **What refers to a node** is one question every index answers,
-  `NodeIndex.referrersOf(id)`. A node refers to another when it points at it in
+  `NodeIndex.referrersOf(ids)`, of all the nodes a write or a list is about.
+  A node refers to another when it points at it in
   the reference relation (`:node/mentions`, Refs in
   [Data model](#data-model--everything-is-a-node)), whichever carrier reads
   it, or when it holds a value of it as a field. Being its parent is no
   reference, and a weak value is none. `kb backlinks`, References and what
   switching a family off would reach (`seedReferences`) read the same relation
   for another question, what links here: they count a weak value and leave out
-  who uses a field. The id asked about need not be a node's, so
-  what still names a deleted node is found too. The index works out who refers
-  to what the first time someone asks and keeps it right as writes land.
-  Nothing of it is stored, and until someone asks a write pays nothing for it.
+  who uses a field. An id asked about need not be a node's, so
+  what still names a deleted node is found too. Who refers to a node or to one
+  under it is that question asked of all that would go with it
+  (`referrersInto`), its pins among them, so what is answered is who would miss
+  it. That is what `trash.list` answers and the page shows. A row that only
+  shows the node, with no words of its own, is known there by what it is under. `NodeIndex.refersTo(node)` is the
+  same relation from the other end, asked of a node a plan has written and nobody
+  has stored. The index keeps nothing for it, so no write pays for it and no
+  first question waits for a map of the whole store. It looks at every node
+  once, however many ids are asked about, for one of them written in a text or a
+  value or held as a field, and works out what a node refers to only where it
+  finds one. Two carriers name a node whose id is not written: a date, by its
+  day's key, which is looked for beside the id, and a seeded node's owner, so
+  every seeded node is worked out. A carrier a family declares says what its
+  values write of a node, the id or a key (`ValueRefCarrier.writes`). One that
+  does not say has every value it reads worked out, so leaving it unsaid costs
+  time and never a referrer.
 
 #### Taking a node out of Trash — `node.restore`
 
@@ -1915,22 +2044,101 @@ name, how many nodes it is, the day it went in, the node it was under, and which
 nodes refer to it or to one under it, how many and the first three by name. A
 node of the same root is not among them, one of another root is. A day of null
 means nothing says where it was, and a `from` whose text is null was deleted.
+`refused` says why the item cannot be deleted for good, null when it can, and
+`on` whether deletes go to Trash at all.
+
+It can be asked for some of them: `ids`, each in Trash by itself or under one
+that is, or `olderThanDays`, what went in more than that many days ago. One with
+no day is not older than anything. The answer then also has what the call below
+needs: `referrers`, who refers to one of these items from outside all of them,
+and `seen`, what each of their nodes holds ([Action registry](#action-registry) →
+What a call saw).
+
+#### Deleting for good — `node.purge`
+
+`node.purge` takes `{ids, force?}`, nodes that are in Trash, and deletes each with
+everything under it. `deleted` is how many nodes went, and `referrers` which nodes
+still refer to one of them. No other action deletes for good what is in Trash and
+keeps something.
+
+- **It takes a person's yes.** It declares `approval: "required"`, so an agent's
+  call is refused with `approval_required`, whatever it forces. It is no call of
+  a [batch](#batches-of-writes--nodebatch).
+- **The server is asked**, for this and for the list, and never a page's own copy.
+  What a person says yes to is then what the store holds, and no undo repeats a
+  purge or takes it back.
+- **What was shown is what goes.** The call carries the `seen` that `trash.list`
+  gave with the ids; without one it is refused. It may tell of more than the
+  call names, as when one of the items was taken out of Trash since: only `ids`
+  go. A node changed since, or filed
+  under one of them since, is a `conflict`, and nothing goes. What was taken out
+  of Trash since stays out. So there is no action that empties Trash: one that
+  worked out what is there after the person said yes would take what that person
+  was never shown.
+- **A purge is one removal.** The same [locks](#data-model--everything-is-a-node)
+  apply to the whole request, including every descendant and any pins
+  removed with them. If a lock refuses any part, nothing goes. The Trash
+  page and `kb trash empty` name the roots whose own nodes must stay and why,
+  and ask for approval to purge only the others; a lock on Pinned itself
+  still refuses the purge at commit.
+- **What is in use stays**, forced or not: a field that holds a value on a node
+  that does not go with it, or a tag that such a node has. The value would have
+  no field, and nobody could see it. Any other reference to a deleted node
+  shows that it is gone.
+
+`kb rm --purge` puts the node in Trash as `kb rm` does and then asks this of it
+(where Trash is off the node is gone by then, and nobody is asked), and `kb
+trash empty` asks it of everything there, or with `--older-than 30d` of what
+went in before that. Both show the person at the terminal what would go and who
+still refers to it, before the question every such call asks ([Action
+registry](#action-registry) → Interception). What cannot go is said first, and
+left where it is. On a no, or with no terminal, what was in Trash stays there,
+and the command says so.
 
 #### A place kb chooses is never in Trash
 
-An add that names no parent, an outline or a [capture](#raw-capture) goes where
-the capture target says, and that place may be in Trash: today's node, or the
-week it is under. It is brought out in the add's own transaction (`placeOf` in
-`@kb/operations`, over `outOfTrash`): the root it is there by, and before it the
-root that one's old place is there by, until the place is live. Each goes back
-where it was, or to the top level when there is no such place. The answer names
-them, outermost first (`restored`), and `kb add` says a line for each. A
-capture's receipt does not, since a phone has nowhere to say it. A place the
-caller names is taken as named, in Trash or not.
+kb files some things without being told where: an add that names no parent, an
+outline or a [capture](#raw-capture) goes where the capture target says, a pin
+into the Pinned list, a view node into the Views list, a picture the gallery
+keeps into its `save into`, a root that is opened into the Locations list. Any
+of these places may be in Trash: today's node, or the week it is under.
 
-On the page the capture target makes its place before it answers, and the server
-is told that place by name. It answers the top level while its place is in Trash
-(`pageCapturePlanner`). GAP [[01MAW5WW1X3MZA0XBHC9WVSQGX]] says what that leaves.
+- **It is brought out in the write that files something there**, by one step
+  (`chosenPlace` in `@kb/contracts`; `placeOf` in `@kb/operations` asks it for
+  the capture target's): the root it is there by, and before it the root that
+  one's old place is there by, until the place is live (`outOfTrash`,
+  `@kb/model`). Each goes back where it was, or to the top level when there is
+  no such place, with everything it held. A family that finds a place itself
+  asks for it the same way, as `ext.days.today` does.
+- **The person is told what came out.** The answer names them, outermost first
+  (`restored`, `RestoredSchema`), `kb` says a line for each, and the page a
+  toast, whichever action answered it. A capture's receipt does not, since a
+  phone has nowhere to say it.
+- **Until then the list is out of sight whole**: what reads a standing list
+  reads none in Trash, so the sidebar shows no pins and `location.list` no
+  roots, and there is nothing in it to unpin or to forget.
+- **The capture devices stay there.** Out of Trash, every device in their list
+  may capture again, so `capture.pairCode` brings nothing out: it is refused
+  until a person restores the list.
+- **On the page** a pin and a view bring their list out in their own write, so
+  their undo puts it back there (`placeBack`). A family's page asks for its
+  place right before it files there (`PageWrites.readyPlace`), a write that is
+  no step of the history. The capture target makes its place ready before it
+  answers, and the server is told that place by name. Days asks
+  `ext.days.today` and waits until the page holds the day out of Trash
+  ([DESIGN-UI.md → Days](DESIGN-UI.md#days)). An answer that is in Trash all the
+  same is taken as a refusal, so the node goes to the top level and the person is
+  told why (`ui-sdk/src/lib/capture-target.ts`). Only a person's ask, or a
+  capture, brings a place out: a page that loads restores nothing.
+- **A place the caller names is taken as named**, in Trash or not. What kb
+  keeps for itself is not a place in this sense: the receipts of captures and
+  the record of migrations go to Trash only by force, and are read there still,
+  so that no capture is filed twice and no migration runs again.
+
+Each place is a row of one contract, over every store
+(`standing-places.test.ts`) and for the page
+(`standing-places.contract.test.ts`). An action that can answer `restored` and
+has no row there fails it.
 
 #### Out of sight
 
@@ -1974,7 +2182,7 @@ and whatever names it still finds it.
   ontology's members, the fields a relation may take, a canvas's comment
   threads and what the checks read.
 - **Search leaves it out before its limit**, so what is in Trash takes no
-  place of a hit.
+  place of a hit, unless the search [asks for it too](#said-to-be-in-trash).
 - **A name means a live node first** (`meantBy`). One in Trash is meant only
   when nothing else has the name, so a new field, tag or docs view may take
   the name of one in Trash. In the same way a view node with no text is named
@@ -1987,6 +2195,42 @@ and whatever names it still finds it.
   with the comments that went there with it, and its own backlinks are
   answered. A tag there still types its nodes and a field there still reads
   its values, so a node that is not in Trash loses nothing by what is.
+- **Nothing there acts by itself.** What kb reads and acts on without being
+  asked is out of force while it is in Trash, and in force again once it is
+  restored: a [script](#scripts) a node names, a shortcut, a routine and its
+  copy in Google Calendar, a paired capture device, the child tag a tag gives
+  and the value a field fills. Each is left out where it is read, so all that
+  runs it agrees (`trash-acts.test.ts` holds them to it).
+
+#### Said to be in Trash
+
+**What shows a node in Trash says that it is there**, so that nobody goes on
+with one unaware. It is one reading for every answer, `inTrashOf`: the root the
+node is there by, the day that one went, and the parent it left.
+
+- **An answer about one node carries it** as `inTrash`, `{root, at, from}`: that
+  of `node.get`, and of a `node.add` or a `node.addTree` under a parent in Trash,
+  which is [taken as named](#a-place-kb-chooses-is-never-in-trash). It is absent
+  for a node that is not there. An `at` of null means that nothing says since
+  when, nor from where; beside a day, a `from` of null is the top level. The
+  answer of a `node.batch` has no place to say it of one of its adds.
+- **It names nodes by id and says no words of them.** A script may read a node
+  and not the root above it, and an id alone is what it may know of a node beyond
+  its reach ([Grants](#grants-and-the-script-actor)).
+- **`kb` says it in one line** under what `kb get`, `kb children` and `kb add`
+  print, with the nodes by their names: `in Trash since 2026-12-27, from Plan for
+spring`, and of a node inside a root, `under Old draft, which is in Trash since
+2026-12-27, from Plan for spring`.
+- **Rows carry which of the nodes they name are there**, as `trashed`, their ids,
+  each once (`trashedAmong`): those of a `graph.query`, which leaves nothing out,
+  and of a `graph.search` that asks for what is in Trash too (`trashed: true`).
+  It is absent when there are none. The rows stay as they were found. A node is
+  known by its id, in a column, a list or a pull, so a row that holds only a
+  node's text, or a count, says nothing of Trash.
+- **`kb query` says how many** (`2 of these are in Trash`), apart from its rows on
+  stderr, so what reads them on stdout reads nothing else, and not under
+  `--json`, where the ids are in the answer. `kb search --trashed` says it of each
+  hit in the hit's own row, in the words of `kb get`.
 
 ### Kinds, roles and options
 
@@ -2194,6 +2438,32 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
   explicit `default` ref was the alternative and is refused: it is a second
   field that can name a view the host does not list, and it would have to be
   kept in step with the list by hand — a mirror.
+- **A node opens in the first view of a chain that can be shown**
+  (`resolveNodeView`):
+  1. the node's default view node (above);
+  2. the view that says it is the node's by default (`ViewKey.defaultFor`,
+     below);
+  3. its tags' default view types, in the order it carries them;
+  4. the store's default view type;
+  5. core's read view.
+
+  One this host holds no key for (its family switched off, or not bundled) is
+  passed over quietly. One that is broken (a view node that is gone, or names no
+  view a node opens in) is passed over and reported. So no view and no family is
+  one a node needs to open. The rows of a frame follow the same chain among the
+  frame views (`frameViewOf`, DESIGN-UI.md): its frame view node's view, the one
+  that is the frame's by default, the group's default, and the outline's list.
+  Only a location that asks for a view by name is told that it cannot be shown
+  here ([Layout views](#layout-views)).
+
+- **A view may be the default of a seeded node**, its own family's or another's:
+  its key says so (`defaultFor`: by the node's id, what a view node would hold
+  to show it that way). It is what the node opens in while it names no view of
+  its own, and nothing stores it, so no store can lose it and none has to gain
+  it. A person who sorts such a view makes the node a view node of its own, as
+  for any node that names none, and what that one leaves unsaid still reads as
+  the default says. It is judged as a tag's claim is (below): a node two views
+  are the default of, or one no source seeds, does not fold.
 - **A node that names no view opens in the default view type, which is
   data.** `sys.views` names it in `sys.f.view.default` (ref, one), which
   targets the list's own options (`VIEW_OPTION_TARGET_QUERY`), so it selects
@@ -2210,11 +2480,11 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
   - **Opening through it.** Opening a node through the default is opening it
     through that view type by name, and no code names the default.
   - **Core's read view is the floor.** A default this host holds no key
-    for (its family switched off, or not bundled), or a store that names
+    for, or a store that names
     none (a bundle in which no family provides one), opens the node in
     core's read view instead (`layout.read`, `NodeReadView`): its text and
     its descendants, read-only, saying which view it is read in place of.
-    So no family is one a node needs to open in, and the outline, which
+    So the outline, which
     provides the default, is optional. The floor is the resolver's, not the
     data's: opening never writes, so a store seeded with the outline as its
     default keeps it, and reads its nodes while the outline is off. A
@@ -2224,13 +2494,9 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
     views: the order of `sys.views` is the fold's, and a store seeded earlier
     may hold it otherwise.
 - **A tag names the view type its nodes open in, before the store's.** The
-  same field, `sys.f.view.default`, on a tag node: a node that names no view
-  opens in the first of its tags' defaults (in the order it carries them,
-  `tagViewsOf` in the role `default`) that its host holds a key for, else in the store's,
-  else core's read view. So the resolution is one chain — the node's own
-  view nodes, its tags', the store's, the floor — read by
-  `resolveNodeView`, and opening a node through it is opening it through
-  that view type by name, as before. A view node shown for every node of a
+  same field, `sys.f.view.default`, on a tag node (`tagViewsOf` in the role
+  `default`), and opening a node through it is opening it through that view
+  type by name. A view node shown for every node of a
   tag stays out of scope (above): a tag names a view _type_, which takes no
   settings from the tag.
   - **Who names it.** A family claims a tag in its declaration
@@ -2257,10 +2523,6 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
     row and a seeded tag's is the person's to write without `force`, in
     the editor or through `node.update`. Clearing it records the choice
     described in [Extension families](#extension-families).
-  - **Family off.** A tag's default this host holds no key for is passed
-    over, quietly, so a `#canvas` node opens in the store's default while
-    the canvas is off; one that names no view type a node opens in (a
-    typo, the home) is reported and passed over. Never an error.
   - **The ways a node opens are one list.** `nodeOpenings` (`@kb/views`)
     lists them in order — its default, each view node it names, each view
     type a node is shown in with its tags' defaults first (each with its
@@ -2364,8 +2626,10 @@ sys.f.display.canvas.page.preview.always` previews every canvas, both
   renderer views (`viewFamilyTargetQuery`).
 - **A view node the UI makes is filed in the Views list** (`views`, seeded,
   user-editable like the Pinned list, because every new view writes a child
-  into it). Deleted, it is made again by the page's next new view, in that
-  view's own write. Being a view node is its `sys.f.view`, never membership in
+  into it). The next new view brings it back out of Trash, with what it held, or
+  the page makes it again where it was deleted for good, in that view's own
+  write ([A place kb chooses is never in
+  Trash](#a-place-kb-chooses-is-never-in-trash)). Being a view node is its `sys.f.view`, never membership in
   that list; a view node filed anywhere else is as much one.
 - **A frame's view is the first frame view node it names.** Which of the
   frame views (list, table, board, cards, list with detail) shows a frame's children, and with
@@ -2477,10 +2741,8 @@ children: [≥2 layouts], sizes?}`). A split inside a row is a column and
 - **A node opens by one rule** (`resolveNodeView`, the `layout.node` view):
   through a named view type, read for the node from an empty view node;
   through a named view node, read for the node; as the view node itself
-  when the node is one; otherwise in the node's default view (the first it
-  names) or, when it names none, through the store's default view type, as
-  if the node named it (View nodes, above: seeded as the outline, with
-  core's read view the floor). A view whose page is another view's says so
+  when the node is one; otherwise by the chain of [View nodes](#view-nodes).
+  A view whose page is another view's says so
   in its key (`ViewKey.page`), so the resolver names no view: a frame view's
   page is the outline at the frame, and a graph renderer's page is the graph
   page drawing that view node. A page this host holds no key for (the
@@ -2493,15 +2755,15 @@ children: [≥2 layouts], sizes?}`). A split inside a row is a column and
   no node (`resolveDefaultViewType`), as an ontology's scope shows its
   nodes. With the outline loaded the home is the outline at the zoom; with
   it off, the zoom read. The sidebar's Home row is core's too.
-- **A broken definition opens, saying why; only a wrong location fails.**
-  When the view the data names for a node is broken (a host's view node
-  that is gone or names no view kb knows, a view node naming such a view,
-  or a default view type that names no view type), the resolver
-  reports it through the caller's `ConfigReport` and resolves to a broken
-  target carrying that warning (`BrokenViewTarget`), which the node route
+- **A broken definition opens; only a wrong location fails.** A broken view
+  of the node's own is reported through the caller's `ConfigReport` and passed
+  over ([View nodes](#view-nodes)). A store whose default view type names no
+  view type resolves to a broken target carrying that warning
+  (`BrokenViewTarget`), which the node route
   draws as the one "cannot be shown here" state with the warning as its
   reason. Only a node that is not there, or a `view` in the location that
-  names no view, fails, and is drawn as not found.
+  names no view, fails, and is drawn as not found. A `view` in the location
+  whose family is off draws that same state, named by its label.
 - **A layout node holds its tree as one prop.** `sys.f.layout` holds the
   tree as canonical JSON, the shape a canvas keeps its layout in, so a drag
   writes one prop atomically. "Save workspace" proposes the live
@@ -2670,7 +2932,9 @@ whether its outline is a forest, asked once and kept by every write that keeps
 one, so a transaction is checked by the nodes it writes, the subtrees it
 deletes and the ancestors of what it places. Only a transaction that breaks
 the forest, or a set that was never one (a hand edit), is read whole, to name
-what is wrong. `forest.property.test.ts` holds the answer to the one a
+what is wrong. What was under a node the transaction deletes goes with it, or is
+written by it: a row a batch takes to the top level before it deletes the tree
+stands. `forest.property.test.ts` holds the answer to the one a
 reading of every node gives.
 
 **A guard asks for the nodes it is about.** A `StoreState` also answers the
@@ -2900,10 +3164,13 @@ CREATE TABLE meta  (key TEXT PRIMARY KEY, value TEXT);   -- schema_version, rev
   for the next reader without checkpointing it into `kb.sqlite`.
 - `PRAGMA journal_mode = WAL` lets readers proceed while a writer holds the lock.
   `synchronous = NORMAL` makes the same durability trade as JSONL. All handles
-  use `busy_timeout = 0` so a contended operation leaves the host responsive.
-  A read blocked by an exclusive lock, such as on a legacy rollback-journal
-  database, fails immediately. A write waits asynchronously for `BEGIN IMMEDIATE`
-  through the shared `takeWriteLock` policy.
+  use `busy_timeout = 0` so a contended operation leaves the host responsive,
+  and both kinds wait their turn asynchronously by one rule (`waitForLock` in
+  `@kb/contracts`). A write waits for `BEGIN IMMEDIATE`, through
+  `takeWriteLock`. A load waits where another process shuts readers out for a
+  moment: the first to open a store reads a killed writer's log back, the last
+  to close it folds the log in, and a legacy rollback-journal database is
+  locked by every writer.
 - **No `.lock` file.** `BEGIN IMMEDIATE … COMMIT` takes sqlite's own write lock
   for the whole deletes → upserts → tail-record transaction. A second lock beside
   it would be two mechanisms for one concept, and the weaker one would be the
@@ -3791,7 +4058,7 @@ NodeIndex`). Every session holds the first half where its writes run
   first-class `graph.search` action. The node index matches case-insensitive
   literal substrings of stored text or display title, sorts by node id, then
   limits the results. Stored and virtual nodes participate, less
-  [what is in Trash](#out-of-sight).
+  [what is in Trash](#out-of-sight), which `kb search --trashed` finds too.
 - **Text candidates.** The server's node index lazily builds an in-memory
   SQLite FTS5 trigram index over the current text and names, for either
   store backend. It updates documents when the node or any lookup in its
@@ -4449,7 +4716,12 @@ match, {before, commit})`) answers `allow`, `ask` or `deny`. It is
     the field when it is about one, when it would replace a text that is
     another one now, take away a value its field did not hold then, or
     delete a node that changed since or that the caller never saw, such as a
-    row another writer added under a deleted one. It is judged on the state
+    row another writer added under a deleted one. A move into Trash loses
+    nothing, so it is refused only where the caller said the node goes (`gone`):
+    a row it drops for being empty is not put away with what another writer has
+    put in it since. One the caller itself puts there goes there whatever became
+    of what it was under, and is refused where Trash is off by now, since it
+    would be deleted. It is judged on the state
     the write lands on (`persistPlannedEffect`), so a write racing it is
     judged too.
     - What the write does not take away does not count: a node's place, its
@@ -4461,7 +4733,8 @@ match, {before, commit})`) answers `allow`, `ask` or `deny`. It is
     - It is about the call's own write. A call made inside it is decided on
       the graph as it finds it, and carries none.
     - A call that says nothing is not judged: a command or an agent decides
-      on the graph it reads as it runs. A text read before the call was made
+      on the graph it reads as it runs. Only `node.purge` is refused without it
+      ([Removal](#removal)). A text read before the call was made
       is said in the action's input
       ([Conditional text edits](#conditional-text-edits)).
 
@@ -5826,9 +6099,10 @@ impact <name> [--on]` prints it, and MCP and the agent offer the same read.
 
 - **The seed retires what it renames.** A seeded id is frozen data, so a
   family that renames or removes one declares a row of the retirement
-  table (`retires: [{from, to?, text?}]`, `SeedRetirement`, `@kb/model`):
-  the id a store may still hold, the seeded id that replaced it, if any,
-  and, where the seed changed the label too, the text it wrote before.
+  table (`retires: [{from, to?, text?, values?}]`, `SeedRetirement`,
+  `@kb/model`): the id a store may still hold, the seeded id that replaced
+  it, if any, and, where the seed changed the label or a value too, the text
+  or the values it wrote before.
   `ensureSystemSeed` applies the fold's immediate rows before it seeds
   (`retireSeeded`). A row can name the built-in migration that must
   first read the old values (`after: "views.migrate"`). That migration
@@ -5855,6 +6129,10 @@ impact <name> [--on]` prints it, and MCP and the agent offer the same read.
     edited it, so it takes the text the seed writes now; any other text is
     the owner's and stays. So a command, field or option renamed for people
     reaches every store on its next open;
+  - retired values (`values`, by field) follow the same rule: where the node
+    holds exactly what the row names, it takes what the seed writes there
+    now, and anything else is the owner's. So a field the seed shows
+    another way is shown that way in every store;
   - it is idempotent, applying wherever a retired id is present, so a
     store a build without the rows opened (which re-seeds the old node,
     as the seed adds what is missing, but chooses nothing with it) and a
@@ -5862,9 +6140,9 @@ impact <name> [--on]` prints it, and MCP and the agent offer the same read.
     on the next open, and a migrated store opens as a no-op;
   - the fold refuses a row it cannot honour, as a bundling defect: an id
     retired twice, a retired id it still seeds (each open would retire
-    what it then seeds again), a replacement it does not seed, a label
-    with no replacement to carry it or one it still writes there, or a
-    row that renames nothing and retires no label.
+    what it then seeds again), a replacement it does not seed, a label or
+    values with no replacement to carry them or that it still writes there,
+    or a row that renames nothing and retires neither.
 
   The graph's default perspective, `sys.lens.all-mentions` →
   `lens.all-mentions`, is the graph family's row, and ⌘K's
@@ -5965,13 +6243,13 @@ impact <name> [--on]` prints it, and MCP and the agent offer the same read.
   - the page derives it from `kb.manifest.views`: the page kernel's keys
     restricted to the ids the manifest lists. A view the manifest lists
     that no plugin on the page holds stays listed by its entry
-    (`listedOf`), so a node naming it resolves to that listing and opens as
-    "cannot be shown here", named by the server's label.
+    (`listedOf`), so a location that asks for it resolves to that listing and
+    opens as "cannot be shown here", named by the server's label.
   - a view of a family switched off is listed by no catalog, but its option
     node is seeded whatever loads. So `viewNamed` (`@kb/views`) names a view
     by its listing, else by its option node's text, which the seed wrote
-    from the key's label; a node naming it opens as the same "cannot be
-    shown here" state, and the pane switcher names it the same way.
+    from the key's label; a location that asks for it opens as the same
+    "cannot be shown here" state, and the pane switcher names it the same way.
 
   So `view.propose`, `render.view` and the manifest see only what is loaded,
   on both hosts.
@@ -6667,15 +6945,16 @@ answers `{canvasId, items, edges, reported}`.
 | `node.export`                                                                | read  | write nodes, and what is under them, as text in an outline format (`kb export`; [Outline formats](#outline-formats--one-tree-one-codec-each))                                                                                                                                                                                                                                                                                                                                               |
 | `node.batch`                                                                 | write | node writes and field definitions in one transaction ([Batches of writes](#batches-of-writes--nodebatch))                                                                                                                                                                                                                                                                                                                                                                                   |
 | `node.update`                                                                | write | edit text / set-unset props / move                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `node.delete`                                                                | write | delete a node, with everything under it (`kb rm`; [Removal](#removal))                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `node.delete`                                                                | write | put a node in Trash with everything under it, or delete it for good where Trash is off or it keeps nothing (`kb rm`; [Removal](#removal))                                                                                                                                                                                                                                                                                                                                                   |
 | `node.restore`                                                               | write | take a node out of Trash, back where it was or to a place the call names (`kb restore`; [Removal](#removal))                                                                                                                                                                                                                                                                                                                                                                                |
-| `trash.list`                                                                 | read  | what is in Trash: where each was, since when, and who refers to it (`kb trash`; [Removal](#removal))                                                                                                                                                                                                                                                                                                                                                                                        |
+| `trash.list`                                                                 | read  | what is in Trash: where each was, since when, who refers to it, and whether it can be deleted for good (`kb trash`; [Removal](#removal))                                                                                                                                                                                                                                                                                                                                                    |
+| `node.purge`                                                                 | write | delete for good what is in Trash, as it was shown; declares approval required (`kb rm --purge`, `kb trash empty`; [Removal](#removal))                                                                                                                                                                                                                                                                                                                                                      |
 | `node.putBack`                                                               | write | put a deleted node back as the store held it, with what was under it ([Putting a node back](#putting-a-node-back--nodeputback))                                                                                                                                                                                                                                                                                                                                                             |
-| `node.get`                                                                   | read  | pull subtree to depth N                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `node.get`                                                                   | read  | pull subtree to depth N, and how the node is in Trash ([Said to be in Trash](#said-to-be-in-trash))                                                                                                                                                                                                                                                                                                                                                                                         |
 | `field.define` / `tag.define`                                                | write | mint field/tag nodes (sugar over node.add)                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `graph.query`                                                                | read  | raw datalog → JSON rows                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `graph.query`                                                                | read  | raw datalog → JSON rows, and which of the nodes they name are in Trash ([Said to be in Trash](#said-to-be-in-trash))                                                                                                                                                                                                                                                                                                                                                                        |
 | `graph.run`                                                                  | read  | execute saved query from `.kb/queries/`                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `graph.search`                                                               | read  | text/prop filter convenience                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `graph.search`                                                               | read  | the nodes whose text or name holds a text, those in Trash only when asked (`kb search [--trashed]`)                                                                                                                                                                                                                                                                                                                                                                                         |
 | `graph.changes`                                                              | read  | one page of the transactions committed after a rev, oldest first: who made each (actor, tab session, via) and the nodes it wrote or deleted, `through` the rev to read on from; `complete: false` when the tail no longer reaches back ([The transaction tail](#the-transaction-tail--the-store-records-what-changed-in-order))                                                                                                                                                             |
 | `ontology.members`                                                           | read  | resolve an `#ontology` node's membership, with provenance ([Ontologies](#ontologies--a-lens-over-the-graph))                                                                                                                                                                                                                                                                                                                                                                                |
 | `asset.upload`                                                               | write | write bytes to `.kb/assets/<ulid>.<ext>`, at most `ASSET_MAX_BYTES` (25 MiB, the one limit a page also checks before reading a file); returns the `assets/…` markdown path. An `.svg` is markup that can carry script, so it is kept only as `sanitizeSvg` (`@kb/model`) writes it back: read token by token, drawing kept, scripts, handlers, foreign HTML and references outside the document left out, refused when it does not read as SVG; and it is served as an image, never inlined |
@@ -6715,25 +6994,34 @@ in its `seen` ([Action registry](#action-registry) → What a call saw).
 
 ### Putting a node back — `node.putBack`
 
-`node.putBack` takes a delete back. It takes `{nodes, parent, position?,
-force?}`: the node, then every node that was under it, each whole, as the
-store held it, and the place the node goes to. They come back as they were:
-their values, their dates, their ranks where those still fit, and the keys
-this kb does not know. Nothing is worked out of them, as `node.add` does of
-what it is told: no name is resolved, no child tag or filled field is added.
-A child that is not among `nodes` is left out of the list that names it,
+`node.putBack` takes back a delete that was final (its `outcome` was
+`deleted`); what went to Trash comes back with
+[`node.restore`](#taking-a-node-out-of-trash--noderestore). It takes `{nodes,
+parent, position?, force?}`: the node, then every node that was under it, each
+whole, as the store held it, and the place the node goes to. They come back as
+they were: their values, their dates, their ranks where those still fit, and
+the keys this kb does not know. Nothing is worked out of them, as `node.add`
+does of what it is told: no name is resolved, no child tag or filled field is
+added. A child that is not among `nodes` is left out of the list that names it,
 since it is gone or stands somewhere else.
+
+One of `nodes` that is in Trash was kept when the others went: someone had
+written in it by then, or referred to it. It is moved out to the place it is
+given, and is not written over: it holds what it holds by now, and what was put
+under it since comes with it. So a page that thought all of them gone gets all
+of them back.
 
 What the nodes held is not judged, since it is not written now. A store may
 hold what no write of today could make (a value that names a node deleted
-since, a field and an older node that uses it, a form an earlier kb wrote),
-and a delete of it must have a way back. Everything else about the write is
-judged as any write is: the outline stays a forest, no id is taken twice, the
-parent is there, and locks, the system-write rule and the commit guards hold.
-So a node that holds a value under someone else's lock comes back only inside
-the holder's own call, or once the holding extension is switched off. A value
-another call of the same batch adds is a new one, and is judged as one
-(`txIntegrityError`'s `putBack`).
+since, a field and an older node that uses it, a form an earlier kb wrote), and
+a delete of it must have a way back. Everything else about the write is judged
+as any write is: the outline stays a forest, no id is taken twice (one of
+`nodes` that is there and not in Trash is `ambiguous`), the parent is there,
+and locks, the system-write rule and the commit guards hold. So a node that
+holds a value under someone else's lock comes back only inside the holder's own
+call, or once the holding extension is switched off. A value another call of
+the same batch adds is a new one, and is judged as one (`txIntegrityError`'s
+`putBack`).
 
 kb keeps the ids a transaction deleted and not what they held, so it takes
 its caller's word for it. The action declares no `targets`, so a script
@@ -6759,25 +7047,29 @@ by its action's own definition planner (`fieldDefinitionInput`,
 `tagDefinitionInput`), so a tag made in a picker and the rows it tags are
 one transaction: a refused tagging leaves no tag behind.
 
-The calls are planned in order over one working state of the nodes, each by
-its action's own planner, and it takes each call's writes
-before the next is planned, so a later call sees an
-earlier one: two moves into one parent at `position` and `position + 1` land
-in that order, and an update of a node an earlier call deleted is refused
-as `not_found`, while a delete of a node already gone deletes nothing, as
-`node.delete` does. The state takes with each call what a commit of it alone
-would say of where a node in Trash was ([What Trash is](#what-trash-is)), so
-the calls leave the nodes as they would one by one: a node a call put in Trash
-is one a later call can put back. The rules about the commit judge what the
-callers wrote, and the commit writes the rest (`PlannedWrite.says`). A call finds a virtual node (a saved query, read from its
-file) as its action does alone, so the commit refuses a batch that writes to
-one, as it refuses the action. A failure names its call (`call N:` in the
-message, `details.call`, 0-based), with the call's own message beside it
-(`details.reason`), which is what a page shows a person. Any failure writes
-nothing. The result is committed once (`persistPlannedEffect`): one integrity
-check, one approval and guard decision over all of it, one transaction-tail
-record, one undo step. Over a store that moved while it was planned, the
-whole batch is planned again, as `node.addTree` is.
+The calls are planned in order over one working state of the nodes, each by its
+action's own planner, and it takes each call's writes before the next is
+planned, so a later call sees an earlier one: two moves into one parent at
+`position` and `position + 1` land in that order, and an update of a node an
+earlier call deleted is refused as `not_found`, while a delete of a node
+already gone deletes nothing, as `node.delete` does. The state takes with each
+call what a commit of it alone would say of where a node in Trash was ([What
+Trash is](#what-trash-is)), so the calls leave the nodes as they would one by
+one: a node a call put in Trash is one a later call can put back. Whether a
+deleted row keeps nothing is judged on that state too, together with the
+deletes right after it ([Removal](#removal)). The rules about the commit judge
+what the callers wrote, and the commit writes the rest (`PlannedWrite.says`). A
+call finds a virtual node (a saved query, read from its file) as its action
+does alone, so the commit refuses a batch that writes to one, as it refuses the
+action. A failure names its call (`call N:` in the message, `details.call`,
+0-based), with the call's own message beside it (`details.reason`), which is
+what a page shows a person. Any failure writes nothing. The answer is `{ids,
+removed}`: each call's node, and what became of each one a `node.delete` named
+([Removal](#removal)), both in call order. The result is committed once
+(`persistPlannedEffect`): one integrity check, one approval and guard decision
+over all of it, one transaction-tail record, one undo step. Over a store that
+moved while it was planned, the whole batch is planned again, as `node.addTree`
+is.
 
 A `node.update` can name fields in `requireUnset` to require that they
 currently hold no values, or in `requireSet` to require that they hold one.
@@ -7098,11 +7390,14 @@ host confirms delivery. Omitted `version` uses v1. On MCP, call `capture_submit`
 
 An explicit parent wins, including null for the top level. Otherwise the
 store's [capture target](#provider-roles) decides, using the store's day at
-delivery when Days is selected. A supplied store key must match the serving
-store. The host maps URLs to the store's configured URL field by ID, using a
-supplied title or the URL as node text and preserving separate shared text.
-A sole HTTP(S) URL in text uses the link mapping. Other text retains Unicode
-and line breaks. Files use the asset upload rules and appear in input order.
+delivery when Days is selected. A named parent that is in [Trash](#removal) is
+refused by its name, where an add there is made and says so: nobody reads a
+capture's answer, and a client keeps the share it could not deliver. A supplied
+store key must match the serving store. The host maps URLs to the store's
+configured URL field by ID, using a supplied title or the URL as node text and
+preserving separate shared text. A sole HTTP(S) URL in text uses the link
+mapping. Other text retains Unicode and line breaks. Files use the asset upload
+rules and appear in input order.
 An uploaded path must name a stored asset of this store. The host performs no
 network fetch on submission.
 
@@ -7130,7 +7425,15 @@ HTTPS and apply the regular UI and program access controls described in
 needs phone capture, serve a dedicated `kb ui --capture-only` listener over
 HTTPS. For HTTP, send the action envelope `{id, input}` to `POST /api/action`.
 See [Action registry](#action-registry) for caller admission and receipts.
-On the host, issue a ten-minute, one-use code with the CLI:
+
+**A person lets a device in, and lets it in no more.** `capture.pairCode`
+issues a ten-minute, one-use code and `capture.revoke` takes a device's
+credential, or its unused code, back. Both declare `approval: "required"`, so
+they are the person's from the page
+([Settings → Devices](DESIGN-UI.md#settings)) and from a terminal, where the
+CLI asks, and an agent's or a script's call is `approval_required`. A
+capture-only listener serves neither the page nor these actions, so its codes
+come from the terminal:
 
 ```sh
 kb --root /path/to/store --json action-invoke '{"id":"capture.pairCode"}'
@@ -7140,11 +7443,12 @@ The device gives that `code` and its `deviceName` to `capture.pair`. The
 response supplies its `token`, `deviceId`, `store` (key and name), and
 `captureContract`. The device sends `Authorization: Bearer <token>` with
 discovery and submission.
-The store keeps a digest per device. Pairing returns the plaintext token once. The store key and credentials
-are bound to the host's canonical root. Revoke by invoking `capture.revoke`
-on the host CLI with `{deviceId}`. GAP [[01M7QT8Z33KEHWZ5KNQXRWGYZ4]] tracks
-device management and portable store identity. The broader actor proof
-remains GAP [[01M413SP3QSSQJMKKDK3W3J6G8]].
+The store keeps a digest per device, and pairing returns the plaintext token
+once. A code nobody used in time leaves its record, which the next code
+takes, so records never pile up. The store key and credentials are bound to
+the host's canonical root: GAP [[01M7QT8Z33KEHWZ5KNQXRWGYZ4]] tracks a
+portable store identity. The broader actor proof remains
+GAP [[01M413SP3QSSQJMKKDK3W3J6G8]].
 
 ## Surfaces
 
@@ -7384,6 +7688,32 @@ remains GAP [[01M413SP3QSSQJMKKDK3W3J6G8]].
   Delivery); one that names another, or predates the question, is passed
   over with which side to update (`packages/app/desktop/README.md` →
   Which kb it runs).
+- **The apps update themselves.** Main's newest build of each app is an
+  asset of one rolling GitHub release, tagged `apps`, beside its **feed**, a
+  small JSON file at a fixed address: the version a person reads, a build
+  number, and the file's name and SHA-256 (`bin/app-release`). An app
+  carries its own build number and its feed's address, both stamped when it
+  is published, and follows one rule on both platforms:
+  - **Only forward.** A feed whose build number is not above the app's own is
+    no update, whatever its version says.
+  - **Fetched first, replaced later.** A newer build is downloaded, checked
+    against the digest and kept whole on the device before anything is
+    offered. What waits is read from the disk, so it survives a restart, and
+    a broken download leaves the app, and an older build that waits, as they
+    were.
+  - **Never under the person.** Replacing an app closes it. The desktop is
+    replaced when the person quits it or chooses **Restart to update**; the
+    phone in the background while the app is not on screen, or when the
+    person taps **Update**.
+  - **A build nobody published follows no feed**, so a build made by hand
+    is never replaced by a published one.
+
+  What each trusts differs. Android installs an update only when the key that
+  signed the installed app signed it too. The desktop app is not signed: it
+  trusts GitHub over HTTPS, as its first download did, and the digest only
+  shows that the file arrived whole. A store's own kb is not part of this: a
+  host is updated where it is installed.
+
 - **Agent onboarding**: CLAUDE.md/AGENTS.md section — node model, field/tag
   conventions, 5 example invocations.
 
@@ -8057,7 +8387,12 @@ are `docs/brainstorms/2026-10-17-kb-locations/README.md`.
   seeds every store, and a `#kb-location` tag in every store would invite
   tagging nodes no location action reads. The first register mints them in
   the home store, as `extension.switch` mints its field. The family seeds
-  only its ⌘K command node, `sys.cmd.location.open`.
+  only its ⌘K command node, `sys.cmd.location.open`. A location in Trash is
+  forgotten ([Removal](#removal)), by itself or with the whole list, so it is
+  no row. The next root that is opened or registered brings the list back, with
+  the locations in it ([A place kb chooses is never in
+  Trash](#a-place-kb-chooses-is-never-in-trash)), and `kb init`, `kb ui`, `kb
+open` and `kb locations add` say so.
 - **Status is derived, never stored.** A row is `served`, `closed`,
   `missing`, `not-a-store` or `broken`, with the URL when served, the
   backend when it is a store, and a reason otherwise. Each is read from the
@@ -8082,7 +8417,7 @@ are `docs/brainstorms/2026-10-17-kb-locations/README.md`.
   | ------------------- | ----- | --------------------------------------------------------------------------------------------------------------------- |
   | `location.list`     | read  | the rows, the home store's path, and warnings (no home yet, a duplicate). It writes to no listed store                |
   | `location.register` | write | `{path, label?}`: idempotent by canonical path, and ranks the location first; makes the home store when there is none |
-  | `location.forget`   | write | `{id}`: deletes the node and its list and pinned entries from home; the directory is never touched                    |
+  | `location.forget`   | write | `{id}`: removes the node and its pinned entries from home, as a delete does; the directory is never touched           |
   | `location.open`     | write | `{id}`, `{path}` or `{}` (the home store, made when there is none): the URL of the `kb ui` serving it                 |
 
 - **Opening.** A served root answers its server's URL and ranks first. A
@@ -8203,13 +8538,19 @@ is optional and on by default. Its browser half is DESIGN-UI.md →
   mis-dated day to another free date, a correction the guards admit.
 
 - **The hierarchy is made lazily, in one transaction.** `ext.days.today`
-  (`{day?}` → `{id, made}`) answers a day's node, and in the same
+  (`{day?}` → `{id, made, restored?}`) answers a day's node, and in the same
   transaction makes whatever is missing above it: the journal root, the
   year, the ISO week and the day, each found by its key first, so a week a
   person moved keeps its new days. A week belongs to the year its Thursday
   falls in, so 2027-01-01 sits under 2026 › Week 53. Nothing is made ahead
-  of time, and nothing existing moves: the family files only the nodes it
-  makes.
+  of time, and nothing existing moves but out of Trash: the family files only
+  the nodes it makes.
+- **A day a person asks for is never in Trash.** A period keeps its key there, so
+  no second one can be made, and the `journal` setting still names a journal
+  there. `ext.days.today` therefore brings the day it is asked for out of Trash,
+  and the week, year or journal that holds it or is to hold it
+  ([A place kb chooses is never in Trash](#a-place-kb-chooses-is-never-in-trash)),
+  and its answer names what came out (`restored`).
 - **A day carries the person's tag.** The family's settings `day tag`
   (`sys.f.days.dayTag`) and `week tag` (`sys.f.days.weekTag`), each a ref to
   one tag, choose the tag a new day or week gets: empty, it is `#day` or
@@ -8363,7 +8704,8 @@ is `@kb/sandbox` (`packages/contract/sandbox`); the engines are
   only where it starts; the bound holds on what it does, in three places:
   - **What it writes**, at the commit (`persistEffect` asks
     `scriptWriteRefusal`), which every write passes whichever action
-    planned it: each node the transaction deletes, and each it writes as it
+    planned it: each node the transaction removes ([Removal](#removal); where
+    one put in Trash goes is not asked), and each it writes as it
     was and as it will be, is the subject or under it, and so is each node a
     written node comes to point at (`KbIndex.referencesOf`: a child, a ref
     value, a `[[id]]` token, a canvas card — every carrier of the reference

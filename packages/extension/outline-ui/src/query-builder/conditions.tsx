@@ -223,6 +223,7 @@ function ValuesShown({
             id={option.id}
             label={refNameIn(read.schema, option.id)}
             color={optionColorOf(option, field)}
+            state={refStateIn(read.schema, option.id)}
           />
         );
       })}

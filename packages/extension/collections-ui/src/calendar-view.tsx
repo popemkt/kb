@@ -292,6 +292,7 @@ function MonthCell({
   readonly column: BoardColumn;
 }) {
   const { frame, params, fieldId } = calendar;
+  const { addRow } = frame;
   const day = dayIn(column, frame);
   const muted = !sameMonth(day, frame.day);
   const { over, handlers } = useDropTarget(calendar, column.value);
@@ -312,15 +313,13 @@ function MonthCell({
         <span className="text-label text-muted-foreground">
           <DayNumber day={day} today={frame.today} muted={muted} />
         </span>
-        {fieldId === null ? null : (
+        {fieldId === null || addRow === null ? null : (
           <Reveal by="day" touch="rest">
             <IconButton
               icon={PlusIcon}
               label={`Add to ${named}`}
               data-add-row={frame.frameId}
-              onClick={() =>
-                frame.addRow([...params.filters, ...groupWhere(fieldId, column.value)])
-              }
+              onClick={() => addRow([...params.filters, ...groupWhere(fieldId, column.value)])}
             />
           </Reveal>
         )}

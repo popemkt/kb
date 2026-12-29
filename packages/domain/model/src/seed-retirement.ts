@@ -17,19 +17,25 @@
  * anything else, that is the owner's edit and stays. A label changed under
  * the same id is a row whose `to` is its `from`.
  *
- * The table is idempotent: it applies wherever a retired id or label is
+ * And it may retire values: what the seed wrote on `from` under a field
+ * before it changed it (`values`), such as how a field is shown. The same
+ * rule holds of them, field by field: values the row names are nobody's
+ * choice, and any others are the owner's.
+ *
+ * The table is idempotent: it applies wherever a retired id, label or value is
  * present and does nothing where none is, so a store a build without the
  * row re-seeded (the old node back, nothing choosing it) is retired again
  * on the next open, and a store retired once is left alone after.
  */
-import type { NodeId } from "./model.ts";
+import type { KbNode, NodeId } from "./model.ts";
 
 export const VIEWS_MIGRATION = "views.migrate";
 
 /**
  * One row: `from` is retired; `to`, when given, is the seeded id that
- * replaced it (`from` itself where only the label changed); `text`, when
- * given, is the label the seed wrote on `from` before.
+ * replaced it (`from` itself where only what it holds changed); `text`, when
+ * given, is the label the seed wrote on `from` before, and `values` what it
+ * wrote there under each field.
  */
 export interface SeedRetirement {
   readonly from: NodeId;
@@ -37,4 +43,5 @@ export interface SeedRetirement {
   readonly after?: string;
   readonly to?: NodeId;
   readonly text?: string;
+  readonly values?: KbNode["props"];
 }

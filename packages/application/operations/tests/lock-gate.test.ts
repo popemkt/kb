@@ -24,7 +24,6 @@ import {
   SYSTEM_IDS,
   StoreState,
   extensionNodeId,
-  lockNodeId,
   present,
   rankTx,
   type DomainError,
@@ -47,10 +46,6 @@ import {
 } from "../src/acting-family.ts";
 
 const AT = "2026-12-27T00:00:00.000Z";
-const KITTY_LOCK = lockNodeId("kitty", "expense");
-const RIVAL_LOCK = lockNodeId("rival", "ledger");
-const REVIEW_LOCK = lockNodeId("review", "item");
-const REVIEW_FAMILY_LOCK = lockNodeId("review.family", "item");
 const KITTY_NODE = "n.kitty.1";
 const RIVAL_NODE = "n.rival.1";
 const REVIEW_NODE = "n.review.1";
@@ -113,6 +108,15 @@ function makeMemorySession(initial: readonly KbNode[]): KbContext {
   return ctx;
 }
 
+const locked = (holder: string): KbNode["props"] => ({
+  [SYSTEM_IDS.lockField]: [
+    {
+      t: "str",
+      v: JSON.stringify({ holder: extensionNodeId(holder), parts: ["node"] }),
+    },
+  ],
+});
+
 function lockFixtureNodes(): KbNode[] {
   const node = (id: string, text: string, props: KbNode["props"] = {}): KbNode => ({
     id,
@@ -122,12 +126,6 @@ function lockFixtureNodes(): KbNode[] {
     createdAt: AT,
     updatedAt: AT,
   });
-  const lockNode = (id: string, holder: string): KbNode =>
-    node(id, `${holder} lock`, {
-      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
-      [SYSTEM_IDS.lockHolderField]: [{ t: "ref", v: extensionNodeId(holder) }],
-      [SYSTEM_IDS.lockKeepsField]: [{ t: "ref", v: SYSTEM_IDS.lockKeepsNode }],
-    });
   return [
     node(extensionNodeId("kitty"), "Kitty"),
     node(extensionNodeId("rival"), "Rival"),
@@ -141,22 +139,10 @@ function lockFixtureNodes(): KbNode[] {
     node(SYSTEM_IDS.fieldTypeField, "fieldType"),
     node(SYSTEM_IDS.field, "field"),
     node("sys.ft.checkbox", "checkbox"),
-    lockNode(KITTY_LOCK, "kitty"),
-    lockNode(RIVAL_LOCK, "rival"),
-    lockNode(REVIEW_LOCK, "review"),
-    lockNode(REVIEW_FAMILY_LOCK, "review.family"),
-    node(KITTY_NODE, "Kitty original", {
-      [SYSTEM_IDS.locksField]: [{ t: "ref", v: KITTY_LOCK }],
-    }),
-    node(RIVAL_NODE, "Rival original", {
-      [SYSTEM_IDS.locksField]: [{ t: "ref", v: RIVAL_LOCK }],
-    }),
-    node(REVIEW_NODE, "Review original", {
-      [SYSTEM_IDS.locksField]: [{ t: "ref", v: REVIEW_LOCK }],
-    }),
-    node(REVIEW_FAMILY_NODE, "Review family original", {
-      [SYSTEM_IDS.locksField]: [{ t: "ref", v: REVIEW_FAMILY_LOCK }],
-    }),
+    node(KITTY_NODE, "Kitty original", locked("kitty")),
+    node(RIVAL_NODE, "Rival original", locked("rival")),
+    node(REVIEW_NODE, "Review original", locked("review")),
+    node(REVIEW_FAMILY_NODE, "Review family original", locked("review.family")),
   ];
 }
 
@@ -553,15 +539,20 @@ describe("host-stamped acting-family authority", () => {
         Effect.match({ onFailure: (e) => `${e.code}:${e.message}`, onSuccess: () => "succeeded" }),
       ),
     );
+    const kittyNode = present(ctx.index.getNode(KITTY_NODE), "kitty node");
     const deleteLockCode = await Effect.runPromise(
-      persistEffect(ctx, { upserts: [], deletes: [KITTY_LOCK] }, { systemWrites: "forced" }).pipe(
+      persistEffect(
+        ctx,
+        { upserts: [{ ...kittyNode, props: {} }], deletes: [] },
+        { systemWrites: "forced" },
+      ).pipe(
         Effect.provideService(KbStore, ctx.store),
         Effect.match({ onFailure: (e) => `${e.code}:${e.message}`, onSuccess: () => "succeeded" }),
       ),
     );
     expect(switchCode).toMatch(/^forbidden:/);
     expect(deleteLockCode).toMatch(/^forbidden:/);
-    expect(ctx.index.getNode(KITTY_LOCK)).toBeDefined();
+    expect(ctx.index.getNode(KITTY_NODE)?.props[SYSTEM_IDS.lockField]).toBeDefined();
   });
 
   test("a made-up frame token is refused for locks, lock controls, and host bypasses", async () => {

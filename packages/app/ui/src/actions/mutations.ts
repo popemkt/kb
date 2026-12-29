@@ -24,6 +24,7 @@ import {
   planAddRootNode,
   planAddTag,
   planAddTagField,
+  placeBack,
   planConsumeDraft,
   planDefineField,
   planDefineOntology,
@@ -57,6 +58,7 @@ import {
   planRemoveTag,
   planRemoveTagField,
   planReplaceField,
+  planRestore,
   planSetFieldTargetQuery,
   planSetFieldType,
   planSetProp,
@@ -67,6 +69,7 @@ import {
   planUnsetProp,
   planUpdateText,
   type BlockStays,
+  type Brought,
   type FrameViewEdit,
   type PlannedMutation,
 } from "@/actions/plan";
@@ -101,11 +104,10 @@ const AddedTreeSchema = z.object({
 const mb = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
 
 import { restoreInvocations } from "@/actions/restore";
-import { requestsOf, type HistoryAction } from "@/lib/history-action";
+import { requestsOf, type HistoryAction, type HistoryDirection } from "@/lib/history-action";
 import type { ActionReceipt, ActionRequest, WireNode } from "@kb/contracts";
 import { contextualTargetOf, isEmptyRow, judgedWrite, typeRefsOf, SYSTEM_IDS } from "@kb/model";
 import {
-  type HistoryDirection,
   type HistoryStep,
   shownNodes,
   standing,
@@ -162,11 +164,13 @@ function indexed(id: string): KbNode | undefined {
 }
 
 /**
- * The actions that take `commits` back, `drafts` naming rows whose text the
- * write consumed and the text each goes back to instead.
+ * The actions that take `commits` back when `press` is pressed, `drafts`
+ * naming rows whose text the write consumed and the text each goes back to
+ * instead.
  */
 function inverseOf(
   commits: readonly LocalCommitChange[],
+  press: HistoryDirection,
   drafts: ReadonlyMap<string, string> = new Map(),
 ): HistoryAction[] {
   return commits.toReversed().flatMap(({ before, after }) => {
@@ -174,7 +178,7 @@ function inverseOf(
       const text = drafts.get(node.id);
       return text === undefined ? node : { ...node, text };
     });
-    return restoreInvocations(after, drafts.size === 0 ? before : restored);
+    return restoreInvocations(after, drafts.size === 0 ? before : restored, press);
   });
 }
 
@@ -185,6 +189,8 @@ function inverseOf(
  */
 interface Gesture {
   actions: ActionRequest[];
+  /** Two writes of one gesture that file in one place bring it back once. */
+  first: Map<string, Brought>;
   undoText: Map<string, string>;
   completion?: PlannedMutation["completion"];
   closed: boolean;
@@ -200,13 +206,14 @@ function editedText(): string | null {
   return contextualTargetOf(indexed(activeNodeId)) ?? activeNodeId;
 }
 
-/** The refusals that say what a step would change is no longer as the step left it. */
-const CHANGED_SINCE: ReadonlySet<string> = new Set([
-  "conflict",
-  "not_found",
-  "invalid_input",
-  "ambiguous",
-  "invalid_move",
+/** What became of what a step would change, by the refusals that say it is no longer as the step left it. */
+const CHANGED = "what it changed has been changed since.";
+const SINCE: ReadonlyMap<string, string> = new Map([
+  ["conflict", CHANGED],
+  ["not_found", "what it changed is gone."],
+  ["invalid_input", CHANGED],
+  ["ambiguous", CHANGED],
+  ["invalid_move", CHANGED],
 ]);
 
 /** The history step being taken. The next waits for it: it may be the way back of the same write. */
@@ -262,7 +269,7 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
     const passed = () => step.inverse !== back;
     // oxlint-disable-next-line eslint/no-await-in-loop -- one step is taken: the next is tried only when this one is refused
     const result = await runOptimistic({ actions: requestsOf(inverse) }, (failure) => {
-      const said = `Could not ${direction}: ${CHANGED_SINCE.has(failure.code) ? "what it changed has been changed since." : failureText(failure)}`;
+      const said = `Could not ${direction}: ${SINCE.get(failure.code) ?? failureText(failure)}`;
       if (passed()) return null;
       if (step.refused === undefined) return said;
       unsaid.push(said);
@@ -273,7 +280,7 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
       if (step === entry) stepBack(direction, step, found);
       continue;
     }
-    back = inverseOf(result.commits ?? []);
+    back = inverseOf(result.commits ?? [], direction === "undo" ? "redo" : "undo");
     step.inverse = back;
     step.refused = undefined;
     if (step !== entry) {
@@ -304,6 +311,7 @@ async function runPlanIn(
 ): Promise<RunOptimisticResult> {
   if (gesture !== null && !gesture.closed) {
     gesture.actions.push(...plan.actions);
+    for (const [id, brought] of plan.first ?? []) gesture.first.set(id, brought);
     for (const [id, text] of plan.undoText ?? []) gesture.undoText.set(id, text);
     if (plan.completion !== undefined) gesture.completion = plan.completion;
     return { ok: true };
@@ -311,11 +319,11 @@ async function runPlanIn(
   const from = placeNow();
   const result = await runOptimistic(plan);
   if (!result.ok) return result;
-  const inverse = inverseOf(result.commits ?? [], plan.undoText);
+  const inverse = inverseOf(result.commits ?? [], "undo", plan.undoText);
   if (plan.completion === "confirmed" && (await result.confirmed) !== true) return { ok: false };
   const { focusId, focusCursor = 0, focusInstanceKey } = result;
   // Before it opens: a view that pages its rows draws a row made wherever it falls.
-  for (const [id, madeWith] of plan.made ?? []) editor().markTransient(id, madeWith);
+  for (const [id, made] of plan.made ?? []) editor().markTransient(id, made);
   // Its row where the page is being edited: at the instance the write names,
   // else the one the editor resolves.
   if (focusId !== undefined) editor().activateNode(focusId, focusCursor, focusInstanceKey);
@@ -345,25 +353,37 @@ async function editFrameViewIn(
   edit: FrameViewEdit,
 ): Promise<void> {
   const newViewId = ulid();
-  const plan = planEditFrameView(wire(), frameId, edit, newViewId);
+  const { frame: shown, schema, views } = frameRead(frameId);
+  const shownIn = kit.frameViewOf(shown, schema, views)?.key.option ?? null;
+  const plan = planEditFrameView(wire(), frameId, edit, shownIn, newViewId);
   if (plan === null) return;
   // A frame that names no view node gets one, then names it: ask the naming
   // first, so a refused one leaves no view node behind.
   const frame = indexed(frameId);
   if (plan.actions.length > 1 && frame !== undefined) {
-    const views = {
+    const props = {
       ...frame.props,
       [SYSTEM_IDS.viewsField]: [{ t: "ref" as const, v: newViewId }],
     };
-    if (!landsAhead({ upserts: [{ ...frame, props: views }], deletes: [] })) return;
+    if (!landsAhead({ upserts: [{ ...frame, props }], deletes: [] })) return;
   }
   await applyPlan(plan);
 }
 
-/** The frame settings a frame's view node holds now. */
+/** What the kit reads a frame's view and settings from: the frame, the schema, and the frame views provided. */
 // GAP [[01MANJR4CVWBVVKNJYVWN033F3]] `kit` and `viewSpecs` are imported whole: by name, the cohesion ledger counts groups it may not add
+function frameRead(frameId: string) {
+  return {
+    frame: shownNodes().get(frameId),
+    schema: kit.schemaOf(useGraphStore.getState()),
+    views: kit.providedFrameViews().map(({ key }) => key),
+  };
+}
+
+/** The settings a frame is shown with now. */
 function frameConfig(frameId: string): ViewConfig {
-  return kit.frameConfigOf(shownNodes().get(frameId), kit.schemaOf(useGraphStore.getState()));
+  const { frame, schema, views } = frameRead(frameId);
+  return kit.frameConfigOf(frame, schema, views);
 }
 
 /** A write the page has made. */
@@ -455,7 +475,7 @@ function textAndCreateWrites({ applyPlan, writes }: WriteScope) {
           : parentId === WORKSPACE_ROOT_ID
             ? planAddRootNode("", id, held)
             : planAddChild(wire(), parentId, id, "", held);
-      return (await applyPlan(planMade(planned, id, held))) ? id : null;
+      return (await applyPlan(planMade(planned, id))) ? id : null;
     },
 
     async addMatchingNode(add: MatchingAdd): Promise<string | null> {
@@ -467,7 +487,7 @@ function textAndCreateWrites({ applyPlan, writes }: WriteScope) {
       const id = ulid();
       // Directly above it in its group, a top-level row's included.
       const planned = planInsertSibling(wire(), beforeId, "before", id, held);
-      return (await applyPlan(planMade(planned, id, held))) ? id : null;
+      return (await applyPlan(planMade(planned, id))) ? id : null;
     },
   };
 }
@@ -551,16 +571,23 @@ function treeStructureWrites({ inGesture, applyPlan }: WriteScope) {
     async deleteNode(
       id: Parameters<PageWrites["deleteNode"]>[0],
       caret?: Parameters<PageWrites["deleteNode"]>[1],
+      madeWith?: Parameters<PageWrites["deleteNode"]>[2],
     ): Promise<boolean> {
       return applyPlan({
-        ...planDelete(id),
+        ...planDelete(id, madeWith && { props: madeWith }),
         focusId: caret?.nodeId,
         focusCursor: caret?.at,
         focusInstanceKey: caret?.instanceKey,
       });
     },
 
-    consumeDraft: (id: string): Promise<boolean> => applyPlan(planConsumeDraft(id)),
+    restoreNode: (id: string, to?: string | null): Promise<boolean> =>
+      applyPlan(planRestore(id, to)),
+
+    readyPlace: async (id: string): Promise<boolean> =>
+      (await runOptimistic({ first: placeBack(wire(), id), actions: [] })).ok,
+
+    consumeDraft: (id: string): Promise<boolean> => applyPlan(planConsumeDraft(wire(), id)),
 
     async mergeNextIntoThis(thisId: string, nextId: string): Promise<void> {
       const plan = planMergeInto(wire(), nextId, thisId);
@@ -631,14 +658,20 @@ function gestureAndPropWrites({ inGesture, runPlan, applyPlan, writes }: WriteSc
       if (inGesture()) return made(writes());
       // Only the writes made through this gesture's own handle join it: an
       // edit made elsewhere in the tab meanwhile is a write of its own.
-      const open: Gesture = { actions: [], undoText: new Map(), closed: false };
+      const open: Gesture = {
+        actions: [],
+        first: new Map(),
+        undoText: new Map(),
+        closed: false,
+      };
       let result: T;
       try {
         result = await made(writesIn(open));
       } finally {
         open.closed = true;
       }
-      if (open.actions.length > 0 && !(await runPlanIn(null, open)).ok) return null;
+      if (open.actions.length + open.first.size > 0 && !(await runPlanIn(null, open)).ok)
+        return null;
       return result;
     },
 
@@ -714,8 +747,9 @@ export async function dropEmptyRow(
   madeWith: HeldFromStart["props"],
 ): Promise<Invoked | null> {
   const row = wire().find((node) => node.id === id);
-  if (row === undefined || !isEmptyRow(row, madeWith)) return null;
-  const gone = await writeHere({ id: "node.delete", input: { id } }, { words: () => null });
+  const made = { props: madeWith };
+  if (row === undefined || !isEmptyRow(row, made)) return null;
+  const gone = await writeHere({ id: "node.delete", input: { id, made } }, { words: () => null });
   return gone.receipt.status === "failed" ? null : gone;
 }
 
@@ -728,7 +762,7 @@ async function replaced(step: UndoEntry, over: TakenRow): Promise<void> {
   if (!useGraphStore.getState().undoStack.includes(step)) return;
   const gone = await dropEmptyRow(over.id, over.madeWith);
   if (gone === null) return;
-  const restore = inverseOf(gone.commits ?? []);
+  const restore = inverseOf(gone.commits ?? [], "undo");
   step.inverse = [...restore, ...step.inverse];
   if ((await gone.settled).status === "failed")
     step.inverse = step.inverse.filter((action) => !restore.includes(action));
@@ -789,7 +823,7 @@ function assetAndQueryWrites({ applyPlan, writes }: WriteScope) {
       const to =
         last === undefined ? undefined : { nodeId: last, at: indexed(last)?.text.length ?? 0 };
       // A step from when it is drawn, as every write is, however long the server takes.
-      const step: UndoEntry = { inverse: inverseOf(added.commits ?? []), from, to };
+      const step: UndoEntry = { inverse: inverseOf(added.commits ?? [], "undo"), from, to };
       const { recordUndo, dropUndo } = useGraphStore.getState();
       recordUndo(step);
       // The server's answer, not the replica's: a refused tree made nothing, and

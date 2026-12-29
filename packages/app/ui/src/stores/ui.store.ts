@@ -103,6 +103,8 @@ interface UiState {
   nodePaletteOpen: boolean;
   /** The picker step the node palette opened at (`PaletteStepPoint`), or null for its commands. */
   nodePaletteStep: string | null;
+  /** What in Trash the person is asked about deleting for good; null while they are not. */
+  purgeAsked: readonly string[] | null;
   /** The view toolbars a person showed (true) or hid (false) this session, by frame id. */
   viewToolbars: Readonly<Record<string, boolean>>;
   /**
@@ -118,6 +120,7 @@ interface UiState {
   setSidebarOverlayOpen: (open: boolean) => void;
   setGlobalPaletteOpen: (open: boolean, query?: string) => void;
   setNodePaletteOpen: (open: boolean, step?: string) => void;
+  askPurge: (ids: readonly string[] | null) => void;
   showViewToolbar: (frameId: string, shown: boolean) => void;
   setOpenDock: (dock: string | null) => void;
   /**
@@ -150,6 +153,7 @@ export const useUiStore = create<UiState>((set) => ({
   globalPaletteQuery: "",
   nodePaletteOpen: false,
   nodePaletteStep: null,
+  purgeAsked: null,
   viewToolbars: {},
   openDock: null,
   events: NO_EVENTS,
@@ -174,6 +178,7 @@ export const useUiStore = create<UiState>((set) => ({
       nodePaletteStep: nodePaletteOpen ? (step ?? null) : null,
       globalPaletteOpen: nodePaletteOpen ? false : s.globalPaletteOpen,
     })),
+  askPurge: (purgeAsked) => set({ purgeAsked }),
   showViewToolbar: (frameId, shown) =>
     set((s) => ({ viewToolbars: { ...s.viewToolbars, [frameId]: shown } })),
   setOpenDock: (openDock) => set({ openDock }),

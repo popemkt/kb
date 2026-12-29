@@ -115,6 +115,7 @@ for (const width of [390, 360]) {
     for (const [part, told] of [
       ["advanced", "refused-hello.ts"],
       ["extensions", null],
+      ["devices", null],
     ] as const)
       test(`Settings, ${part}, never slides sideways, whatever it has to say`, async ({ page }) => {
         await refuseOne(page);

@@ -1,8 +1,8 @@
 /**
  * A frame whose view is a collection view, on a page where the collections
- * family is switched off: the frame says which view it cannot show here, and
- * its walk offers no rows, so the keyboard reaches nothing the page does not
- * draw. Its view node stays, and the view comes back when the family does.
+ * family is switched off: the frame is a list, and its walk offers the rows
+ * the list draws. Its view node stays, and the view comes back when the family
+ * does. So Trash, whose table is the family's, is a list too.
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -40,15 +40,13 @@ describe("a collection view with the collections switched off", () => {
     useGraphStore.getState().zoomTo(FRAME);
   });
 
-  it("says which view the frame cannot show here, rather than drawing another", () => {
+  it("draws the frame's rows as a list, and offers each to the keyboard", () => {
     const html = slot();
-    expect(html).toContain('data-view-unavailable="true"');
-    expect(html).toContain("This view cannot be shown here. Table: its plugin is not loaded");
-    expect(html).not.toContain('data-node-row="true"');
-  });
-
-  it("offers no rows to the keyboard", () => {
-    expect(useOutlineStore.getState().getVisibleInstances()).toEqual([]);
+    expect(html).not.toContain('data-view-unavailable="true"');
+    expect(html).not.toContain('data-table-view="true"');
+    const rows = [...html.matchAll(/data-node-row="true"/g)];
+    expect(rows.length).toBeGreaterThan(0);
+    expect(useOutlineStore.getState().getVisibleInstances()).toHaveLength(rows.length);
   });
 
   it("draws the view again once the family is back", () => {

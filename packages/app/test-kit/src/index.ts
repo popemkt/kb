@@ -62,3 +62,4 @@ export { lockWritePathContract, type LockWritePathSurfaces } from "./lock-write-
 export { creationWritePathContract } from "./creation-write-path-contract.ts";
 export { creationRecordContract } from "./creation-record-contract.ts";
 export { trashContract } from "./trash-contract.ts";
+export { trashSetting } from "./trash-world.ts";

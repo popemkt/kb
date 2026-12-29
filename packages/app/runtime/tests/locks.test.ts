@@ -24,9 +24,9 @@ import {
   type HostedFamilies,
   type MigrationGraph,
 } from "@kb/contracts";
-import { SYSTEM_IDS, extensionNodeId, lockNodeId, present, writeRefusalOf } from "@kb/model";
+import { SYSTEM_IDS, extensionNodeId, present, writeRefusalOf } from "@kb/model";
 import { makeKernel } from "@kb/plugin";
-import { writeTrustedExtension } from "@kb/test-kit";
+import { writeExtension, writeTrustedExtension } from "@kb/test-kit";
 import { IN_PROCESS_WIRE, invoke } from "../src/invoke.ts";
 import { kbRuntimeLayer } from "../src/layers.ts";
 import { invokeReceiptEffect, resetRegistryCache } from "../src/registry.ts";
@@ -53,8 +53,6 @@ const EXPENSE = ${JSON.stringify(EXPENSE)};
 const AMOUNT = ${JSON.stringify(AMOUNT)};
 const EXT_ID = ${JSON.stringify(EXT_ID)};
 const FREE_NOTE = ${JSON.stringify(FREE_NOTE)};
-const DIRECT_LOCK = ${JSON.stringify(lockNodeId("kitty", "direct"))};
-
 const mkField = (id, text, fieldTypeOpt, at) => ({
   id,
   text,
@@ -89,21 +87,6 @@ export const declaration = defineExtension({
     mkField(FREE_NOTE, "free note", "sys.ft.text", at),
     mkTag(EXPENSE, "expense", [AMOUNT, FREE_NOTE], at),
   ],
-  locks: {
-    expense: {
-      keeps: ["node", "fields", "values"],
-      fields: [AMOUNT],
-      tags: [EXPENSE],
-      edit: "edit",
-    },
-    external: {
-      keeps: ["values"],
-      values: [EXT_ID],
-    },
-    direct: {
-      keeps: ["node"],
-    },
-  },
 });
 
 const any = { parse: (v) => v };
@@ -153,18 +136,8 @@ export default definePlugin({
                 calls: [{ action: "node.update", input: { id, text } }],
               }),
             ),
-            act("lockNode", { kind: "write" }, ({ id }) =>
-              invokeAction("node.update", {
-                id,
-                setProps: [{ field: "sys.f.locks", value: { t: "ref", v: DIRECT_LOCK } }],
-              }),
-            ),
-            act("unlockNode", { kind: "write" }, ({ id }) =>
-              invokeAction("node.update", {
-                id,
-                unsetProps: [{ field: "sys.f.locks", value: { t: "ref", v: DIRECT_LOCK } }],
-              }),
-            ),
+            act("lockNode", { kind: "write" }, ({ id }) => invokeAction("node.lock", { id })),
+            act("unlockNode", { kind: "write" }, ({ id }) => invokeAction("node.unlock", { id })),
             act("setExternal", { kind: "write" }, ({ id, extId }) =>
               invokeAction("node.update", {
                 id,
@@ -199,17 +172,9 @@ import {
 
 const EXPENSE = ${JSON.stringify(EXPENSE)};
 const EXT_ID = ${JSON.stringify(EXT_ID)};
-const EXPENSE_LOCK = ${JSON.stringify(lockNodeId("kitty", "expense"))};
-const DENIAL_LOCK = ${JSON.stringify(lockNodeId("rival", "denial"))};
 const KITTY_EXT_NODE = ${JSON.stringify(extensionNodeId("kitty"))};
 
-export const declaration = defineExtension({
-  name: "rival",
-  label: "Rival",
-  locks: {
-    denial: { keeps: ["node", "values"] },
-  },
-});
+export const declaration = defineExtension({ name: "rival", label: "Rival" });
 const any = { parse: (v) => v };
 const act = (id, mode, effect) =>
   provideAction({ id, title: id, description: id, mode, inputSchema: any, outputSchema: any, effect });
@@ -255,13 +220,17 @@ export default definePlugin({
             ),
             act("tamperLockNode", { kind: "write" }, () =>
               Effect.gen(function* () {
-                const del = yield* invokeAction("node.delete", { id: EXPENSE_LOCK, force: true });
-                const upd = yield* invokeAction("node.update", {
-                  id: EXPENSE_LOCK,
-                  unsetProps: [{ field: "sys.f.lock.keeps" }],
+                const set = yield* invokeAction("node.update", {
+                  id: KITTY_EXT_NODE,
+                  setProps: [{ field: "sys.f.extension.locks", value: { t: "str", v: "{}" } }],
                   force: true,
                 });
-                return { del, upd };
+                const unset = yield* invokeAction("node.update", {
+                  id: KITTY_EXT_NODE,
+                  unsetProps: [{ field: "sys.f.extension.locks" }],
+                  force: true,
+                });
+                return { set, unset };
               }),
             ),
             act("deleteCarriersAndEdit", { kind: "write" }, ({ id, text }) =>
@@ -272,10 +241,10 @@ export default definePlugin({
                 return { delTag, delField, edit };
               }),
             ),
-            act("attachForeign", { kind: "write" }, ({ target, field, force }) =>
+            act("writeLockField", { kind: "write" }, ({ target, field, force }) =>
               invokeAction("node.update", {
                 id: target,
-                setProps: [{ field, value: { t: "ref", v: DENIAL_LOCK } }],
+                setProps: [{ field, value: { t: "str", v: "{}" } }],
                 ...(force ? { force: true } : {}),
               }),
             ),
@@ -302,6 +271,19 @@ async function lockFixtureRoot(): Promise<string> {
   resetRegistryCache();
   const root = await mkdtemp(join(tmpdir(), "kb-locks-"));
   roots.push(root);
+  await writeExtension(
+    root,
+    "kitty.manifest.json",
+    JSON.stringify({
+      description: "Kitty fixture.",
+      locks: {
+        tags: {
+          [EXPENSE]: { parts: ["node", "fields", "values"], fields: [AMOUNT], edit: "edit" },
+        },
+        fields: { [EXT_ID]: {} },
+      },
+    }),
+  );
   await writeTrustedExtension(root, "kitty.ts", KITTY_EXT);
   await writeTrustedExtension(root, "rival.ts", RIVAL_EXT);
   return root;
@@ -383,7 +365,7 @@ describe("core locks across callers and nested invokeAction chains", () => {
     expect(cliRefused.status).toBe("failed");
     if (cliRefused.status === "failed") {
       expect(cliRefused.code).toBe("forbidden");
-      expect(cliRefused.message).toBe(`${expenseId}: kept by Kitty — change it in Kitty`);
+      expect(cliRefused.message).toBe(`${expenseId}: text is locked by Kitty. Use ext.kitty.edit.`);
       expect(writeRefusalOf(cliRefused.details)).toMatchObject({
         rule: "kept",
         id: expenseId,
@@ -474,7 +456,7 @@ describe("core locks across callers and nested invokeAction chains", () => {
     const childDel = await invoke(ctx, { id: "node.delete", input: { id: childId }, actor: "cli" });
     expect(childDel.status).toBe("succeeded");
 
-    // 9. Field-level `sys.f.locks.values` refuses person write on any plain node; holder succeeds.
+    // 9. A declared field lock refuses a person write on any plain node; holder succeeds.
     const plain = await invoke(ctx, {
       id: "node.add",
       input: { text: "Plain node" },
@@ -507,9 +489,7 @@ describe("core locks across callers and nested invokeAction chains", () => {
       id: "node.update",
       input: {
         id: plainId,
-        setProps: [
-          { field: SYSTEM_IDS.locksField, value: { t: "ref", v: lockNodeId("kitty", "direct") } },
-        ],
+        setProps: [{ field: SYSTEM_IDS.lockField, value: { t: "str", v: "{}" } }],
       },
       actor: "cli",
     });
@@ -629,11 +609,11 @@ describe("core locks across callers and nested invokeAction chains", () => {
     });
     expect(lockTamper.status).toBe("succeeded");
     const tamperOut = (lockTamper.status === "succeeded" ? lockTamper.output : null) as {
-      del: { status: string; code?: string };
-      upd: { status: string; code?: string };
+      set: { status: string; code?: string };
+      unset: { status: string; code?: string };
     };
-    expect(tamperOut.del).toMatchObject({ status: "failed", code: "forbidden" });
-    expect(tamperOut.upd).toMatchObject({ status: "failed", code: "forbidden" });
+    expect(tamperOut.set).toMatchObject({ status: "failed", code: "forbidden" });
+    expect(tamperOut.unset).toMatchObject({ status: "failed", code: "forbidden" });
 
     // 4. Rival reaction calling extension.switch on Kitty is refused.
     const trigger = await invoke(ctx, {
@@ -675,7 +655,7 @@ describe("core locks across callers and nested invokeAction chains", () => {
     expect(ctx.index.getNode(EXT_ID)).toBeDefined();
     expect(ctx.index.getNode(expenseId)?.text).toBe("Flight");
 
-    // 6. Rival cannot attach its own lock onto Kitty's tag/field, core fields, or a Kitty-locked node.
+    // 6. Rival cannot write either lock field (placed entries or Kitty's declaration), force or not.
     const customField = await invoke(ctx, {
       id: "node.add",
       input: { text: "My custom field", tags: [SYSTEM_IDS.field] },
@@ -686,14 +666,14 @@ describe("core locks across callers and nested invokeAction chains", () => {
       "custom field",
     ).id;
     for (const attempt of [
-      { target: EXPENSE, field: SYSTEM_IDS.locksTaggedField, force: true },
-      { target: SYSTEM_IDS.descriptionField, field: SYSTEM_IDS.locksValuesField, force: true },
-      { target: customFieldId, field: SYSTEM_IDS.locksValuesField, force: false },
-      { target: EXPENSE, field: SYSTEM_IDS.locksField, force: true },
-      { target: expenseId, field: SYSTEM_IDS.locksField, force: false },
+      { target: EXPENSE, field: SYSTEM_IDS.lockField, force: true },
+      { target: customFieldId, field: SYSTEM_IDS.lockField, force: false },
+      { target: EXPENSE, field: SYSTEM_IDS.extensionLocksField, force: true },
+      { target: extensionNodeId("kitty"), field: SYSTEM_IDS.extensionLocksField, force: true },
+      { target: expenseId, field: SYSTEM_IDS.lockField, force: true },
     ]) {
       const res = await invoke(ctx, {
-        id: "ext.rival.attachForeign",
+        id: "ext.rival.writeLockField",
         input: attempt,
         actor: "human",
         approved: true,
@@ -780,17 +760,16 @@ describe("core locks across callers and nested invokeAction chains", () => {
         },
         {
           id: "hijack-tag",
-          title: "Try to attach rival lock onto Kitty tag via migration",
+          title: "Try to write lock state via migration",
           run: (graph: MigrationGraph) => ({
             upserts: graph.nodes
-              .filter((node) => node.id === EXPENSE)
+              .filter((node) => node.id === EXPENSE || node.id === extensionNodeId("kitty"))
               .map((node) => ({
                 ...node,
                 props: {
                   ...node.props,
-                  [SYSTEM_IDS.locksTaggedField]: [
-                    ...(node.props[SYSTEM_IDS.locksTaggedField] ?? []),
-                    { t: "ref" as const, v: lockNodeId("rival", "denial") },
+                  [node.id === EXPENSE ? SYSTEM_IDS.lockField : SYSTEM_IDS.extensionLocksField]: [
+                    { t: "str" as const, v: "{}" },
                   ],
                 },
                 updatedAt: graph.at,
@@ -838,10 +817,28 @@ describe("core locks across callers and nested invokeAction chains", () => {
     for (const [migration, details] of [
       ["rival.steal", { rule: "kept", id: expenseId, by: "Kitty" }],
       ["rival.disable-kitty", { rule: "switch", id: extensionNodeId("kitty") }],
-      ["rival.delete-carrier", { rule: "kept", id: EXPENSE, by: "Kitty" }],
-      ["rival.trash-carrier", { rule: "kept", id: EXPENSE, by: "Kitty", part: "lock" }],
+      [
+        "rival.delete-carrier",
+        {
+          rule: "kept",
+          id: EXPENSE,
+          by: "Kitty",
+          part: "lock",
+          field: SYSTEM_IDS.extensionLocksField,
+        },
+      ],
+      [
+        "rival.trash-carrier",
+        {
+          rule: "kept",
+          id: EXPENSE,
+          by: "Kitty",
+          part: "lock",
+          field: SYSTEM_IDS.extensionLocksField,
+        },
+      ],
       ["rival.delete-trash", { rule: "trash", id: SYSTEM_IDS.trash }],
-      ["rival.hijack-tag", { rule: "lock_target", id: EXPENSE }],
+      ["rival.hijack-tag", { rule: "kept", part: "lock" }],
     ] as const) {
       expect((await runWith("store.backup", {})).status).toBe("succeeded");
       expect((await runWith("migration.preview", { migration })).status).toBe("succeeded");
@@ -893,9 +890,6 @@ export const declaration = defineExtension({
       updatedAt: at,
     },
   ],
-  locks: {
-    entry: { keeps: ["node"], tags: [ENTRY] },
-  },
 });
 
 const any = { parse: (v) => v };
@@ -941,6 +935,11 @@ export default definePlugin({
     ),
 });
 `;
+    await writeExtension(
+      root,
+      "acme.ledger.manifest.json",
+      JSON.stringify({ locks: { tags: { [ENTRY_TAG]: { parts: ["node"] } } } }),
+    );
     await writeTrustedExtension(root, "acme.ledger.ts", DOTTED_EXT);
     resetRegistryCache();
     const ctx = await openKb(root);

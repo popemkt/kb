@@ -1,12 +1,11 @@
 name: Validate Macs
 
-# Does kb build and run on a Mac? Asked of each nightly once it is out, so a
-# release waits for no macOS runner: GitHub does not always have one to give,
-# and the hosts a nightly reaches first run Linux. A Mac takes a release only
-# when a person installs it there. It asks for one runner per nightly: the
-# Nix package, built from source, and the published bundle, met the way a
-# person meets it (bin/release-smoke). Why this comes after and not before:
-# docs/ci.md → What waits for a Mac.
+# Does kb build, run and draw on a Mac? Asked of each nightly once it is out,
+# so neither a change nor a release waits for a macOS runner: GitHub does not
+# always have one to give. It asks for one runner per nightly: the Nix
+# package, built from source; the published bundle, met the way a person
+# meets it (bin/release-smoke); and the render specs only a Mac can answer.
+# Why this comes after and not before: docs/ci.md → What waits for a Mac.
 
 on:
   workflow_run:
@@ -34,17 +33,17 @@ jobs:
     outputs:
       tag: ${{ steps.newest.outputs.tag }}
     steps:
+      - name: Check out bin/newest-nightly
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - name: Name the newest nightly
         id: newest
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
           SINCE: ${{ github.event.workflow_run.run_started_at }}
         run: |
-          tag=$(gh release list --limit 30 --json tagName,publishedAt,isPrerelease |
-            jq -r --arg since "$SINCE" '
-              map(select(.isPrerelease)) | max_by(.publishedAt) // empty |
-              select(.publishedAt >= $since) | .tagName')
+          tag=$(bin/newest-nightly "$SINCE")
           echo "${tag:-no nightly since ${SINCE:-ever}}"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
@@ -78,3 +77,15 @@ jobs:
           gh release download "$TAG" --dir dist-release \
             --pattern "kb-${TAG#v}.tar.gz" --pattern "kb-${TAG#v}.tar.gz.sha256"
           nix develop -c bin/release-smoke "dist-release/kb-${TAG#v}.tar.gz"
+
+      # The macos project of the render config: a GPU, and macOS's own fonts
+      # and scrollbars. It draws the checkout's page, whatever the two above
+      # found.
+      - name: Install the browser
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/browser
+      - name: Render suite
+        if: ${{ !cancelled() }}
+        env:
+          KB_RENDER_TIMING: "1"
+        run: nix develop -c bun run test:render --project=macos
