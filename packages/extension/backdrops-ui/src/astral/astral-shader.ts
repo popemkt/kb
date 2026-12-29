@@ -171,33 +171,45 @@ type Rgb = readonly [number, number, number];
 
 /** On a dark page (linear): each metal's ink, the light its edges and cuts are drawn in. */
 const LINES: Readonly<Record<Metal, Rgb>> = {
-  plate: [0.8, 0.72, 0.55],
-  champagne: [0.62, 0.57, 0.47],
+  plate: [0.92, 0.79, 0.53],
+  lapis: [1, 0.79, 0.41],
+  ruby: [1, 0.75, 0.46],
+  pearl: [1, 0.96, 0.75],
+  champagne: [1, 0.706, 0.35],
   silver: [0.4, 0.46, 0.58],
   gilt: [0.95, 0.66, 0.28],
   blued: [0.36, 0.6, 1.0],
 };
 /** On a dark page: each metal's plate, the flat fill between its lines (its middle band). */
 const FILLS: Readonly<Record<Metal, Rgb>> = {
-  plate: [0.006, 0.011, 0.03],
+  plate: [0.004, 0.009, 0.028],
+  lapis: [0.006, 0.039, 0.17],
+  ruby: [0.47, 0.008, 0.039],
+  pearl: [0.35, 0.42, 0.52],
   champagne: [0.005, 0.009, 0.024],
   silver: [0.004, 0.008, 0.022],
-  gilt: [0.03, 0.018, 0.006],
+  gilt: [0.24, 0.116, 0.034],
   blued: [0.006, 0.016, 0.06],
 };
 /** On paper: each metal's ink, and the wash of colour its face takes on the page. */
 const INKS: Readonly<Record<Metal, Rgb>> = {
-  plate: [0.011, 0.014, 0.03],
+  plate: [0.011, 0.04, 0.115],
+  lapis: [1, 0.77, 0.35],
+  ruby: [0.99, 0.68, 0.25],
+  pearl: [0.083, 0.093, 0.14],
   champagne: [0.011, 0.014, 0.03],
   silver: [0.06, 0.066, 0.08],
   gilt: [0.3, 0.16, 0.035],
   blued: [0.024, 0.072, 0.19],
 };
 const WASHES: Readonly<Record<Metal, readonly [Rgb, number]>> = {
-  plate: [[1, 0.985, 0.95], 0.08],
-  champagne: [[0.37, 0.2, 0.045], 0.05],
+  plate: [[1, 0.9, 0.7], 0.32],
+  lapis: [[0.004, 0.035, 0.156], 1],
+  ruby: [[0.54, 0.012, 0.049], 1],
+  pearl: [[0.55, 0.7, 0.82], 0.75],
+  champagne: [[0.61, 0.36, 0.12], 0.18],
   silver: [[0.12, 0.13, 0.15], 0.04],
-  gilt: [[0.55, 0.36, 0.11], 0.5],
+  gilt: [[0.81, 0.447, 0.091], 0.82],
   blued: [[0.024, 0.072, 0.19], 0.2],
 };
 /** The ink and the gilt of the paper look (linear). */
@@ -207,7 +219,7 @@ export const PAPER = vec3(0.975, 0.94, 0.86);
 export const GILT = vec3(0.37, 0.2, 0.045);
 /** The dark sky a composition has unless it names its own (`Mechanism.sky`): ink-navy, a champagne warmth at the hub. */
 export const NIGHT: Rgb = [0.006, 0.012, 0.034];
-export const GLOW: Rgb = [0.05, 0.038, 0.018];
+export const GLOW: Rgb = [0.024, 0.016, 0.009];
 /** The hub star's light on the plates about it, a step (linear). */
 const HUB_LIGHT = vec3(0.006, 0.011, 0.026);
 /** How far behind the hero's plane the haze begins (instrument units): a front part's tilt stays clear. */
@@ -307,7 +319,7 @@ function engrave(e: Engraving, p: V2, r: F, a: F): Cut {
       // A minor tick runs in from the outer edge two fifths of the band; a major one the whole of it.
       const reach = mix(float(e.to - span * 0.42), float(e.from), major);
       const inBand = smoothstep(reach.sub(0.002), reach.add(0.002), r).mul(band(r, e.from, e.to));
-      const width = mix(float(0.0022), float(0.004), major);
+      const width = mix(float(0.003), float(0.0065), major);
       const aa = fwidth(d).max(1e-5);
       const half = max(aa.mul(0.6), width.div(2));
       const line = smoothstep(half.add(aa.mul(0.5)), half.sub(aa.mul(0.5)), abs(d)).mul(
@@ -333,6 +345,21 @@ function engrave(e: Engraving, p: V2, r: F, a: F): Cut {
       }
       return { cover, weight: 0.6 };
     }
+    case "lozenges": {
+      const interval = a.mul(e.count / (Math.PI * 2));
+      const index = floor(interval.add(0.5));
+      const x = interval.sub(index).mul((2 * Math.PI * e.radius) / e.count);
+      const long = fract(index.mul(0.5)).mul(0.8).add(0.6);
+      const diamond = abs(x)
+        .mul(1.85)
+        .add(abs(r.sub(e.radius)))
+        .sub(long.mul(e.size));
+      return { cover: cel(diamond.negate()), weight: 0.89 };
+    }
+    case "phase": {
+      const d = length(p.sub(vec2(e.radius * 0.39, -e.radius * 0.16))).sub(e.radius * 0.91);
+      return { cover: cel(d).mul(0.57).add(cut(d, 0.004)), weight: 0.94 };
+    }
     case "cotes": {
       const d = fract(p.x.mul(26).add(0.5)).sub(0.5).div(26);
       return { cover: cut(d, 0.0022), weight: 0.16 };
@@ -343,7 +370,7 @@ function engrave(e: Engraving, p: V2, r: F, a: F): Cut {
       const turn = a.div(Math.PI * 2).add(0.5);
       const q = r.sub(e.from).div(pitch).sub(turn);
       const d = fract(q.add(0.5)).sub(0.5).mul(pitch);
-      return { cover: cut(d, 0.0034).mul(band(r, e.from, e.to)), weight: 0.55 };
+      return { cover: cut(d, 0.0062).mul(band(r, e.from, e.to)), weight: 0.93 };
     }
     default:
       return e satisfies never;
@@ -405,7 +432,7 @@ const cel = (x: F): F => {
 };
 
 /** Pixels in from a wheel's edges (its teeth or rim, its windows, its bore), and its turned rings. */
-function wheelEdges(l: WheelLayout, r: F, a: F): { readonly edge: F; readonly rings: F } {
+function wheelEdges(l: WheelLayout, p: V2, r: F, a: F): { readonly edge: F; readonly rings: F } {
   let outer: F;
   if (l.teeth > 0) {
     const f = fract(a.mul(l.teeth / (Math.PI * 2)));
@@ -422,7 +449,7 @@ function wheelEdges(l: WheelLayout, r: F, a: F): { readonly edge: F; readonly ri
       .sub(r);
   } else outer = float(l.tip).sub(r);
   let edge = pixels(outer);
-  if (l.inner > 0) edge = min(edge, pixels(r.sub(l.inner)));
+  if (l.inner > 0) edge = min(edge, pixels(length(p.sub(vec2(...l.boreAt))).sub(l.inner)));
   // Rings turned in the face: inside the teeth's roots, and the arbor's collar in the hub.
   const rings: number[] = [];
   if (l.teeth > 0) rings.push(l.root - Math.max(0.006, (l.root - l.rim) * 0.42));
@@ -435,9 +462,9 @@ function wheelEdges(l: WheelLayout, r: F, a: F): { readonly edge: F; readonly ri
     edge = min(edge, pixels(window));
     rings.push(l.hub * 0.55);
   }
-  let ringed: F = float(0);
-  for (const radius of rings) ringed = ringed.max(pixels(r.sub(radius)).abs());
-  return { edge, rings: rings.length > 0 ? ringed : float(1e4) };
+  let ringed: F = float(1e4);
+  for (const radius of rings) ringed = ringed.min(pixels(r.sub(radius)).abs());
+  return { edge, rings: ringed };
 }
 
 /** Pixels in from an arm's edges: its sides by its profile, its tail and its tip. */
@@ -466,6 +493,26 @@ function armEdges(profile: readonly (readonly [number, number])[], p: V2): F {
 /** Ink of an edge `d` pixels away, a line `w` pixels wide: whole inside it, antialiased, fainter below a pixel. */
 const inked = (d: F, w: F): F => w.add(0.5).sub(d).clamp(0, 1).mul(w.min(1));
 
+/** The hatching belongs to the part and turns with it. */
+function etchedShade(p: V2, shade: F, turned: F, face: F): F {
+  // Etched strokes in plate space. Lose the fine lines before they can
+  // alias on an edge-on band. Leave a thin, even tint in their place.
+  const hatchPhase = dot(p, vec2(0.63, 0.78)).mul(45);
+  const hatchWidth = fwidth(hatchPhase).max(0.001);
+  const ruled = cos(hatchPhase.mul(2 * Math.PI))
+    .mul(0.5)
+    .add(0.5);
+  const stroke = mix(
+    smoothstep(0.73, 0.99, ruled),
+    float(0.22),
+    smoothstep(0.24, 0.61, hatchWidth),
+  );
+  return stroke
+    .mul(shade.max(float(1).sub(turned)).mul(0.65).add(0.11))
+    .mul(face)
+    .toVar();
+}
+
 /**
  * A part's material, cel-shaded: flat colour in a few light bands, its
  * edges and its cuts inked as hairlines. On a dark page the ink is light
@@ -492,7 +539,7 @@ export function partMaterial(
     const face = outline.kind === "rod" ? float(0) : step(0.9, abs(normalGeometry.z));
     const edges =
       outline.kind === "wheel"
-        ? wheelEdges(outline.layout, radius, angle)
+        ? wheelEdges(outline.layout, p, radius, angle)
         : {
             edge: outline.kind === "arm" ? armEdges(outline.profile, p) : float(1e4),
             rings: float(1e4),
@@ -507,7 +554,7 @@ export function partMaterial(
     // A far part is drawn finer: its depth shows in its line, not its size.
     const hair = u.hair.mul(float(1).sub(haze.mul(0.35)));
     // Print takes its edges a little heavier than light does.
-    const edgeHair = hair.mul(mix(float(1.8), float(1), u.dark));
+    const edgeHair = hair.mul(mix(float(2.85), float(1.95), u.dark));
     const edgeInk = inked(edges.edge, edgeHair).max(inked(edges.rings, hair.mul(0.7)).mul(0.5));
     // The cuts, flat: the same ink as the edges, weighed by kind.
     let cuts: F = float(0);
@@ -517,7 +564,12 @@ export function partMaterial(
     }
     // Print takes its cuts heavier too: an engraver's ink holds where light thins out.
     const lines = edgeInk
-      .max(cuts.mul(mix(float(1.8), float(1), u.dark)).min(1))
+      .max(
+        cuts
+          .mul(mix(float(2.25), float(1.24), u.dark))
+          .mul(u.hair.div(0.3).clamp(0.75, 1.4))
+          .min(1),
+      )
       .mul(face)
       .toVar();
     // The bands: the key across the face (a lit crescent toward it, a shade away), and the face's own turn to it.
@@ -529,6 +581,7 @@ export function partMaterial(
     const lit = cel(s.sub(0.32)).toVar();
     const shade = cel(s.negate().sub(0.5)).toVar();
     const turned = cel(dot(n, key).sub(0.12)).toVar();
+    const hatch = etchedShade(p, shade, turned, face);
     // Where on the view the gleam sweeps: frame units across (the view is orthographic), leaning.
     const sweepAt = positionView.x.add(positionView.y.mul(0.35));
     const gleam = gleamOn(u.sweep, sweepAt).toVar();
@@ -538,7 +591,7 @@ export function partMaterial(
     If(u.dark.greaterThan(0.5), () => {
       // Dark: a navy plate in three bands, the edges and cuts in light, the walls lit or not.
       // Deep in the haze the ink cools to steel and dims, as a far part does in the concepts.
-      const ink = mix(line, STEEL, haze.mul(2.5).min(1)).mul(float(1).sub(haze.mul(0.7)));
+      const ink = mix(line, STEEL, haze.mul(0.86).min(1)).mul(float(1).sub(haze.mul(0.52)));
       // The hub star lights the plates about it in two steps, more at a flare.
       const fromHub = length(frameAt().sub(u.hero.xy)).div(u.hero.w.max(1e-3));
       const pool = cel(float(0.72).sub(fromHub))
@@ -549,9 +602,9 @@ export function partMaterial(
         .mul(mix(float(1), float(0.62), shade))
         .mul(mix(float(0.7), float(1), turned))
         .add(HUB_LIGHT.mul(pool).mul(face));
-      const wall = ink.mul(mix(float(0.08), float(0.26), turned));
-      const body = mix(wall, plate, face);
-      const night = mix(body, ink.mul(0.8).add(gleam.mul(1.2)), lines)
+      const wall = ink.mul(mix(float(0.12), float(0.39), turned));
+      const body = mix(wall, plate, face).add(ink.mul(hatch.mul(0.12)));
+      const night = mix(body, ink.mul(0.94).add(gleam.mul(1.2)), lines)
         .add(gleam.mul(0.04).mul(face))
         .mul(shaded.mul(0.5).add(0.5));
       shown.assign(
@@ -564,19 +617,14 @@ export function partMaterial(
       const paper = mix(page, vec3(...tint), wash)
         .mul(mix(float(0.965), float(1.025), lit))
         .mul(mix(float(1), float(0.965), shade.max(float(1).sub(turned))));
-      const hatching = cut(
-        fract(p.x.add(p.y).mul(1 / 0.016))
-          .sub(0.5)
-          .mul(0.016),
-        0.0018,
-      )
-        .mul(shade.max(float(1).sub(turned)))
-        .mul(0.4);
+      const hatching = hatch.mul(finish.metal === "lapis" ? 0.09 : 0.43);
       const ink = INKS[finish.metal];
-      const wall = mix(page, vec3(...ink), mix(float(0.45), float(0.25), turned));
+      const wall = mix(page, vec3(...ink), mix(float(0.72), float(0.54), turned));
       const body = mix(wall, paper, face);
-      const drawn = mix(body, vec3(...ink), lines.max(hatching.mul(face)).min(1));
-      shown.assign(grounds.paint(mix(drawn, page, haze.mul(0.7)).mul(shaded.mul(0.3).add(0.7))));
+      const drawn = mix(body, vec3(...ink), lines.max(hatching).min(1));
+      // A distant enamel disc keeps enough colour to read against the page.
+      const veil = finish.engravings.some((engraving) => engraving.kind === "phase") ? 0.16 : 0.42;
+      shown.assign(grounds.paint(mix(drawn, page, haze.mul(veil)).mul(shaded.mul(0.3).add(0.7))));
     });
     return vec4(shown, 1);
   })();
@@ -586,6 +634,7 @@ export function partMaterial(
 /** Each tone on a dark page, and on paper (linear). */
 const NIGHT_TONES: Readonly<Record<StarTone, readonly [number, number, number]>> = {
   ivory: [1.0, 0.95, 0.86],
+  pearl: [1, 0.87, 0.57],
   champagne: [0.95, 0.8, 0.55],
   ice: [0.6, 0.82, 1.0],
   gilt: [1.0, 0.74, 0.38],
@@ -593,12 +642,20 @@ const NIGHT_TONES: Readonly<Record<StarTone, readonly [number, number, number]>>
 };
 const DAY_TONES: Readonly<Record<StarTone, readonly [number, number, number]>> = {
   ivory: [0.62, 0.42, 0.13],
+  pearl: [1, 0.87, 0.57],
   champagne: [0.03, 0.035, 0.055],
   ice: [0.025, 0.07, 0.2],
   gilt: [0.6, 0.4, 0.12],
   ink: [0.016, 0.02, 0.034],
 };
-export const STAR_TONES: readonly StarTone[] = ["ivory", "champagne", "ice", "gilt", "ink"];
+export const STAR_TONES: readonly StarTone[] = [
+  "ivory",
+  "champagne",
+  "ice",
+  "gilt",
+  "ink",
+  "pearl",
+];
 
 /** The tone `index` names (`STAR_TONES`), from `table`. */
 function toneOf(

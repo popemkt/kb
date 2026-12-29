@@ -44,10 +44,18 @@ export const isAstralVariant = (id: string | null): id is AstralVariant =>
  * plate and champagne are paper engraved in ink, silver is graphite, gilt
  * stays gilt and blued steel is the Prussian-blue accent.
  */
-export type Metal = "plate" | "champagne" | "silver" | "gilt" | "blued";
+export type Metal =
+  | "plate"
+  | "champagne"
+  | "silver"
+  | "gilt"
+  | "blued"
+  | "lapis"
+  | "ruby"
+  | "pearl";
 
 /** A star's colour: dark, light. Ink on paper is champagne on the night sky. */
-export type StarTone = "ivory" | "champagne" | "ice" | "gilt" | "ink";
+export type StarTone = "ivory" | "champagne" | "ice" | "gilt" | "ink" | "pearl";
 
 /** What is cut into a wheel's face, radii in its own units. */
 export type Engraving =
@@ -68,6 +76,15 @@ export type Engraving =
   | { readonly kind: "rings"; readonly radii: readonly number[] }
   /** A star chart's circles of declination and its hour arcs, out to `radius`. */
   | { readonly kind: "chart"; readonly radius: number }
+  /** Alternating long and short lozenges between two concentric rules. */
+  | {
+      readonly kind: "lozenges";
+      readonly radius: number;
+      readonly count: number;
+      readonly size: number;
+    }
+  /** The cusps of an enamel moon or a planet, cut in the surface. */
+  | { readonly kind: "phase"; readonly radius: number }
   /** Côtes: fine straight lines across the face, as a wheel's finish. */
   | { readonly kind: "cotes" }
   /** A hairspring: a flat spiral of `coils` turns from `from` out to `to`. */
@@ -79,6 +96,8 @@ export interface WheelShape {
   readonly radius: number;
   /** An annulus's inner radius; 0, a solid disc. */
   readonly inner: number;
+  /** Offset aperture in a fixed plate. The ordinary bore is centred. */
+  readonly boreAt?: readonly [number, number];
   readonly teeth: number;
   /** Spokes between the hub and the rim; 0, a solid web. */
   readonly spokes: number;
@@ -138,7 +157,19 @@ export type Drive =
 
 export type Vec3 = readonly [number, number, number];
 
+/** A face winds its train or turns the chart. A narrow ring is caught
+ * at the projected rim, independently or through its meshing gears.
+ * Kick is the travel in radians following a tap, drag the decay per second. */
+export type Grip = { readonly radius: number } & (
+  | { readonly kind: "wind" }
+  | ({ readonly drag: number; readonly gain: number; readonly kick: number } & (
+      | { readonly kind: "free" }
+      | { readonly kind: "train" | "chart"; readonly ratio: number }
+    ))
+);
+
 export interface Part {
+  readonly grip?: Grip;
   readonly shape: Shape;
   /** In its parent's frame (the instrument's units: its main circle is about 1). */
   readonly at: Vec3;
@@ -147,6 +178,8 @@ export interface Part {
   /** Its turn about its own axis at rest (radians). */
   readonly spin?: number;
   readonly drive?: Drive;
+  /** A round body is drawn in elevation where its mounting carries it. */
+  readonly facing?: "page";
   readonly children?: readonly Part[];
 }
 

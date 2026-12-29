@@ -299,11 +299,11 @@ export function astralSky(
       const sky = u.night
         .mul(exp(d2.div(-1.4)).mul(1.0).add(0.22))
         // The nebula is the night's own colour, thickened: a darker night, a fainter nebula.
-        .add(u.night.mul(1.25).mul(smoothstep(0.42, 0.85, nebula)))
+        .add(u.night.mul(0.73).mul(smoothstep(0.42, 0.85, nebula)))
         .add(vec3(0.018, 0.012, 0.005).mul(glow))
         .add(hub);
       const lights = vec3(0.78, 0.82, 0.92)
-        .mul(tiny)
+        .mul(tiny.mul(0.4))
         .add(vec3(0.86, 0.82, 0.74).mul(glints.mul(0.9)))
         .add(vec3(0.6, 0.62, 0.68).mul(drawn.mul(0.55)))
         .add(vec3(0.95, 0.92, 0.86).mul(streak))
@@ -316,7 +316,7 @@ export function astralSky(
       const pooled = exp(d2.div(-2.4)).mul(0.035).sub(0.02);
       const shade = float(1).add(fibre).add(pooled).mul(lit.mul(0.2).add(0.8));
       const ink = tiny
-        .mul(2.2)
+        .mul(1.15)
         .add(glints.mul(1.0))
         .add(drawn.mul(0.55))
         .add(arc.mul(0.12))

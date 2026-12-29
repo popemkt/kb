@@ -22,8 +22,8 @@
  * - **The owner.** A write, a move to another page or something noticed
  *   on the page ticks every train one notch at once and flares the hub
  *   star. The pointer is a lamp on an arm: the key swings a little toward
- *   it (attack 0.3 s, release 0.55 s), so the light bands slide across the
- *   plates, and the stars near it glint; nothing else moves.
+ *   it (attack 0.3 s, release 0.55 s). A stroke catches the local rim,
+ *   winding the spring or turning the chart, an orbit or a single ring.
  * - **Reduced motion** is one still, composed at random as every load is.
  */
 import {
@@ -109,6 +109,7 @@ import {
   type FigureUniforms,
   type Outline,
 } from "./astral-shader.ts";
+import { handling } from "./handling";
 import { astralSky, slowSky } from "./astral-sky";
 
 /**
@@ -183,6 +184,7 @@ interface Driven {
   readonly object: Object3D;
   readonly drive: Drive;
   readonly rest: number;
+  readonly free: { readonly angle: number } | undefined;
 }
 
 interface Placed {
@@ -200,6 +202,8 @@ interface Built {
   readonly hero: Group;
   readonly instrument: Group;
   readonly driven: readonly Driven[];
+  readonly hand: ReturnType<typeof handling>;
+  readonly elevations: readonly Object3D[];
   /** Front discs that cast a shadow: the object and its radius (own units). */
   readonly casters: readonly { readonly object: Object3D; readonly radius: number }[];
   /** The field's stars, behind what stands before them, then the hub's, over everything. */
@@ -274,6 +278,13 @@ function starLayer(
   };
 }
 
+/** Only an unpierced front disc of sufficient size casts a plate shadow. */
+function plateShadow(shape: Part["shape"]) {
+  return shape.kind === "wheel" && shape.inner === 0 && shape.radius >= 0.15
+    ? shadowRadius(shape)
+    : 0;
+}
+
 function buildMechanism(
   mechanism: Mechanism,
   u: AstralUniforms,
@@ -289,6 +300,8 @@ function buildMechanism(
   const geometries: BufferGeometry[] = [];
   const materials = new Map<string, MeshBasicNodeMaterial>();
   const driven: Driven[] = [];
+  const hand = handling();
+  const elevations: Object3D[] = [];
   const stars: Placed[] = [];
   const casters: { object: Object3D; radius: number }[] = [];
   const rng = seededRng(seed ^ 0x5a17);
@@ -317,13 +330,21 @@ function buildMechanism(
     const rest = tz + (part.spin ?? 0);
     object.rotation.set(tx, ty, rest);
     parent.add(object);
+    if (part.facing === "page") elevations.push(object);
     const geometry = solidOf(part, 1);
     const material = materialFor(part, behind);
     if (geometry !== null && material !== null) {
       geometries.push(geometry);
       object.add(new Mesh(geometry, material));
     }
-    if (part.drive !== undefined) driven.push({ object, drive: part.drive, rest });
+    const bearing = part.grip && hand.attach(part.grip, object.matrixWorld);
+    if (part.drive !== undefined)
+      driven.push({
+        object,
+        drive: part.drive,
+        rest,
+        free: part.grip?.kind === "free" ? bearing : undefined,
+      });
     if (part.shape.kind === "star") {
       stars.push({
         anchor: object,
@@ -332,17 +353,9 @@ function buildMechanism(
         rates: [rng.range(0.25, 0.6), rng.range(0.07, 0.18)],
       });
     }
-    const { shape } = part;
-    if (
-      depth === 0 &&
-      shape.kind === "wheel" &&
-      shape.inner === 0 &&
-      shape.radius >= 0.15 &&
-      // Only a part on the hero's plane or before it: one behind lies in the shadows.
-      !behind &&
-      casters.length < SHADOWS
-    ) {
-      casters.push({ object, radius: shadowRadius(shape) });
+    if (depth === 0 && !behind && casters.length < SHADOWS) {
+      const radius = plateShadow(part.shape);
+      if (radius > 0) casters.push({ object, radius });
     }
     for (const child of part.children ?? []) place(child, object, depth + 1, behind);
   };
@@ -362,6 +375,8 @@ function buildMechanism(
     hero,
     instrument,
     driven,
+    hand,
+    elevations,
     casters,
     starLayers,
     dispose: () => {
@@ -533,10 +548,16 @@ function poseInstrument(
     mechanism.lean[1] + mechanism.drift.yaw * wave(mechanism.drift.period * 1.31, phases[1]),
     mechanism.lean[2],
   );
-  for (const { object, drive, rest } of driven) {
-    object.rotation.z = rest + driveAngle(drive, ticks, time);
+  for (const { object, drive, rest, free } of driven) {
+    const added =
+      drive.kind === "tick" && drive.train === "main" ? built.hand.input() * drive.ratio : 0;
+    object.rotation.z = rest + driveAngle(drive, ticks, time) + added + (free?.angle ?? 0);
   }
   built.root.updateMatrixWorld(true);
+  for (const elevation of built.elevations) {
+    elevation.parent?.getWorldQuaternion(elevation.quaternion).invert();
+    elevation.updateMatrixWorld(true);
+  }
 }
 
 /** The pointer over the frame (frame units) and how near it is; at rest, over the hero and not near. */
@@ -723,6 +744,53 @@ function slowFields(stage: SceneStage, u: AstralUniforms) {
   };
 }
 
+/** Run the two trains and their sky events on the same simulation time. */
+function instrumentClock(vary: ReturnType<typeof variation>, u: AstralUniforms) {
+  const start = vary.range("clock", 30, 600);
+  let time = start;
+  // The train starts at the composition’s indexed pose. Only the sky and
+  // the free oscillators have already run for the seed’s elapsed time.
+  const main = trainClock(TICK_PERIOD, 0);
+  const far = trainClock(FAR_PERIOD, 0);
+  let farTime = 0;
+  const sky = ambient(vary.stream, start);
+  const ticks = (train: Train, every: number) => (train === "main" ? main : far).position(every);
+  const phases = [vary.phase("drift.a"), vary.phase("drift.b")] as const;
+  let flare = 0;
+  const events = skyEvents(u, { x: 0, y: 0, scale: 1 });
+  const heard = ownerEvents();
+  return {
+    ticks,
+    phases,
+    follow: events.follow,
+    notch: main.notch,
+    get time() {
+      return time;
+    },
+    get flare() {
+      return flare;
+    },
+    advance(dt: number, reactions: Reactions) {
+      time += dt;
+      if (dt > 0 && heard(reactions)) {
+        main.notch();
+        flare = 1;
+      }
+      flare *= Math.exp(-dt / FLARE_FADE);
+      main.advance(time - start);
+      const under = sky.at(time);
+      // The far train engages while its event lasts, easing in and out by its ticks.
+      if (under.farTrain !== undefined) {
+        farTime += dt;
+        far.advance(farTime);
+      }
+      events.show(under, time);
+      u.time.value = time;
+      u.flare.value = flare;
+    },
+  };
+}
+
 function astral(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
   const vary = variation(init.seed);
   const scrim = textScrim();
@@ -747,30 +815,30 @@ function astral(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
   };
   let built = make(variantOf(init));
 
-  // A still is composed as a load is; a moving scene starts somewhere of its own.
-  const start = vary.range("clock", 30, 600);
-  let time = start;
-  const main = trainClock(TICK_PERIOD, start);
-  const far = trainClock(FAR_PERIOD, 0);
-  let farTime = 0;
-  const sky = ambient(vary.stream, start);
-  const ticks = (train: Train, every: number) => (train === "main" ? main : far).position(every);
-  const phases = [vary.phase("drift.a"), vary.phase("drift.b")] as const;
+  const motion = instrumentClock(vary, u);
   let size = { width: 1, height: 1 };
   let anchor: Anchor = { x: 0, y: 0, scale: 1 };
-  let flare = 0;
   const lamp = KEY_REST.clone();
-  const events = skyEvents(u, anchor);
-  const heard = ownerEvents();
+
+  const toPoint = ({ x, y }: { readonly x: number; readonly y: number }) => ({
+    x: (x - size.width / 2) / size.height,
+    y: (size.height / 2 - y) / size.height,
+  });
+  let press: ReturnType<typeof toPoint> | null = null;
+  const stop = init.pointer.onPress?.((at) => {
+    if (stage.reduced()) return;
+    press = toPoint(at);
+    stage.invalidate();
+  });
 
   const place = () => placeHero(built, u, anchor, stage.setFocus);
   const pose = (dt: number, reactions: Reactions | null) => {
+    const { time, flare, ticks, phases } = motion;
     poseInstrument(built, time, ticks, phases);
     const pointer = reactions?.pointer;
     const over: Over = pointer
       ? {
-          x: (pointer.x - size.width / 2) / size.height,
-          y: (size.height / 2 - pointer.y) / size.height,
+          ...toPoint(pointer),
           near: pointer.near,
         }
       : { x: anchor.x, y: anchor.y, near: 0 };
@@ -790,9 +858,10 @@ function astral(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
       return { ...sized(built.mechanism.wide, tuning.size), presence: 1 };
     },
     layout: (layout: BackdropLayout) => {
+      if (size.width !== layout.width || size.height !== layout.height) built.hand.resetPointer();
       size = { width: layout.width, height: layout.height };
       anchor = layout.anchor;
-      events.follow(anchor);
+      motion.follow(anchor);
       place();
       u.detail.value = layout.quality;
       tune(u, tuning, stage.renderer.getPixelRatio());
@@ -809,6 +878,7 @@ function astral(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
       const variant = variantOf(look);
       if (variant !== built.mechanism.variant) {
         built.dispose();
+        press = null;
         built = make(variant);
         place();
         pose(0, null);
@@ -817,26 +887,15 @@ function astral(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
       castShadows(built, u, anchor, dark);
     },
     frame: (dt: number, reactions: Reactions) => {
-      time += dt;
-      if (dt > 0 && heard(reactions)) {
-        main.notch();
-        flare = 1;
-      }
-      flare *= Math.exp(-dt / FLARE_FADE);
-      main.advance(time);
-      const under = sky.at(time);
-      // The far train engages while its event lasts, easing in and out by its ticks.
-      if (under.farTrain !== undefined) {
-        farTime += dt;
-        far.advance(farTime);
-      }
-      events.show(under, time);
-      u.time.value = time;
-      u.flare.value = flare;
+      motion.advance(dt, reactions);
+      const at = init.pointer.now();
+      built.hand.advance(dt, at ? toPoint(at) : null, press, reactions.calm, motion.notch);
+      press = null;
       slow.frame(dt);
       pose(dt, reactions);
     },
     dispose: () => {
+      stop?.();
       built.dispose();
       slow.dispose();
       disposeGraph(backdrop);
@@ -857,8 +916,8 @@ export function mountAstral(host: HTMLElement, init: GpuBackdropInit): Promise<G
       // A camera's finish: fine grain. No split: a drawn line stays one colour to the frame's edge.
       lens: { aberration: 0, streak: 0, grain: 0.015 },
       fadeSpace: "display",
-      // The sky spans the scroll region; it fades into the page low in the frame and a little at the top.
-      feather: { sides: 0, top: 0.05, bottom: 0.3 },
+      // The sky spans the scroll region. Soften the top teeth under the breadcrumb row.
+      feather: { sides: 0, top: 0.135, bottom: 0.3 },
     },
     astral,
   );

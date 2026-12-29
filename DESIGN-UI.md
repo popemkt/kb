@@ -9322,21 +9322,16 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     from zero to 2×, 1× by default: Veils, Depth (focus and parallax),
     Light flow (what still runs along the strands), and one for each thing
     the pointer moves: Ray pluck, Particle scatter and Veil slipstream.
-- **Astral.** Precise celestial instruments drawn as a luminous technical
-  drawing moving in 3D, the four-point needle star at every scale
-  (`astral/`): hairline ink in champagne, ivory and silver-blue on
-  ink-navy, one cool accent (ice, blued steel), and on a light page ink
-  and gilt on warm paper. No pentagram, no stock magic circle, no glow for
-  its own sake: the light is the stars'. It is one backdrop with four
-  compositions, its variants (**Variants**), a load showing one:
-  **Movement** (an astrolabe dial before a great crown wheel and its
-  train, a balance swinging above), **Orrery** (silver orbits on black
-  seen from a little above, planets as stars on rods round a column),
-  **Planisphere** (a star plate whose rim is a great wheel, made for the
-  light page) and **Armillary** (great graduated rings round the hub
-  star, the eye drifting round them). Its look is the owner's chosen
-  concept stills: flat fills, hairline strokes, thin rings and tick
-  scales, gear teeth as line, needle stars, a glowing hub.
+- **Astral.** A moving orthographic drawing of a celestial instrument
+  (`astral/`). Flat fields of colour, engraved hatching and hairline scales
+  suggest brass, enamel and blued steel. Fine strokes shine against navy at
+  night and print as ink and gilt on warm paper by day. A four-point needle
+  star marks the hub. Each load shows one of four compositions (**Variants**).
+  **Movement** exposes the train behind a dial, a blue hairspring and a
+  ruby pivot. **Orrery** carries enamel planets on rods around a gilt
+  column. A small moon orbits the blue planet. **Planisphere** shows a
+  turning chart through a fixed circular window in a graduated plate.
+  **Armillary** interleaves graduated hoops around a geared meridian.
   - **Compositions are data** (`astral.ts`, `compositions.ts`): a list of
     parts (a wheel, an arm, a rod, a star, a group), each in its parent's
     frame, turning by its drive; `astral-scene.ts` builds whatever a list
@@ -9365,11 +9360,9 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     darker band when the face turns from it, and the hub star's light on
     the plates about it in two steps. Its edges are inked from the outline
     the solid was cut from (`wheelLayout`, `armProfile`), measured in
-    pixels, so every line is a hairline (under a third of a CSS pixel on
-    a dark page, heavier in print) at any size and
-    angle; the turned rings in a wheel and what is cut into it
-    (guilloché, scales, rings, a star chart, côtes, a hairspring) are
-    inked the same. Walls are the ink, dimmed, lit or not by their turn.
+    pixels. The outer contour is heavier than the fine cuts in a face.
+    The engraving turns with its plate and the hatching softens as a
+    band turns edge-on. Walls are the ink, dimmed, lit or not by their turn.
     A far part's ink cools to steel, dims and thins; a part set behind the
     hero's plane lies in the front parts' soft shadow. No reflections, no
     brushing, no specular.
@@ -9412,9 +9405,14 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     edges either side, drawn on the lines alone, on a dark page.
   - **The owner.** A write, a move to another page or something noticed
     on the page ticks every train one notch at once and flares the hub
-    star. The pointer is a lamp on an arm: the key swings toward it
-    (attack 0.3 s, release 0.55 s), so the light bands slide across the
-    plates, and the stars near it glint; nothing else follows it.
+    star. A lamp swings toward the pointer (attack 0.3 s, release 0.55 s)
+    and nearby stars glint. A brush along an orbit or hoop turns it in
+    the direction of the stroke. Where rims cross, the nearer one catches
+    first. A stroke across Movement winds its spring in either direction
+    and the ratchet releases the stored work a tick at a time.
+    Planisphere opens on one of six figures. A tap on the dial advances
+    the chart one sector, and dragging around it turns the chart and its
+    pinion together. Each part declares its grip (`handling.ts`).
   - **A light page** draws the same solids as a printed plate: the page
     warmed to paper (`PAPER`, one tint for the sky and every face, so a
     face blurred by the depth of field melts into the paper rather than

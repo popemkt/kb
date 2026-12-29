@@ -316,7 +316,10 @@ const astral: Omit<Backdrop, "key"> = {
   presentation: regionSceneFrame,
   budget: BACKDROP_BUDGETS.gpu,
   interactions: [
-    { cue: "pointer", does: "the light swings toward the cursor and nearby stars glint" },
+    {
+      cue: "pointer",
+      does: "brush the gears to wind them, turn the chart or set a ring or planet in motion",
+    },
     { cue: "writes", does: "the gears tick a notch and the hub star flares" },
     { cue: "navigation", does: "the gears tick a notch and the hub star flares" },
     { cue: "arrivals", does: "the gears tick a notch and the hub star flares" },
