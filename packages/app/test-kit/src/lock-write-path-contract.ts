@@ -869,7 +869,8 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
           }),
         );
         expect(result).toMatchObject({ ok: false, code: "forbidden" });
-        expect(result.message).toContain("kept by Kitty");
+        expect(result.message).toContain("text is locked by Kitty");
+        expect(result.message).toContain("ext.kitty.edit");
         yield* expectUnchanged(ctx, before);
       }),
   },

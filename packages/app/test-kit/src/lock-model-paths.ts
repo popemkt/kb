@@ -5,6 +5,7 @@
  */
 import { expect } from "bun:test";
 import { Effect } from "effect";
+import { z } from "zod";
 import type { ActionReceipt, ActionRequest } from "@kb/contracts";
 import {
   declaredLocksOf,
@@ -50,6 +51,7 @@ export const LOCK_MODEL_WRITE_PATHS: readonly WritePathRow[] = [
         const ctx = yield* dottedHolders(backend);
         const id = extensionNodeId("review.family");
         expect(declaredLocksOf(ctx.index.getNode(id))).not.toBeNull();
+        expect(declaredLocksOf(ctx.index.getNode(extensionNodeId("review")))).toBeNull();
         const moved = yield* runInProcess(ctx, {
           id: "node.update",
           actor: "agent",
@@ -60,7 +62,38 @@ export const LOCK_MODEL_WRITE_PATHS: readonly WritePathRow[] = [
           code: "forbidden",
           details: { rule: "kept", id },
         });
-        expect(declaredLocksOf(ctx.index.getNode(extensionNodeId("review")))).toBeNull();
+        const created = innerSucceeded(
+          yield* runInProcess(ctx, {
+            id: "ext.review.family.record",
+            input: { text: "Entry", amount: 5 },
+            approved: true,
+          }),
+        );
+        const noteId = z
+          .object({ id: z.string() })
+          .parse(created.status === "succeeded" ? created.output : null).id;
+        expect(
+          innerSucceeded(
+            yield* runInProcess(ctx, {
+              id: "ext.review.family.edit",
+              input: { id: noteId, text: "Owner edit" },
+              approved: true,
+            }),
+          ).status,
+        ).toBe("succeeded");
+        expect(
+          unwrapInner(
+            yield* runInProcess(ctx, {
+              id: "ext.review.edit",
+              input: { id: noteId, text: "Prefix rival" },
+              approved: true,
+            }),
+          ),
+        ).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: { rule: "kept", holder: id },
+        });
       }),
   },
   {
