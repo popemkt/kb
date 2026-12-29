@@ -563,7 +563,7 @@ export function HeadBackdropFrame({
   readonly onDoubleClick?: (room: number) => void;
 }) {
   const activity = usePageActivity();
-  const [pointer, attachFrame] = usePointerOver();
+  const [pointer, attachFrame, repeatAt] = usePointerOver();
   const spansRegion = chosen?.value.presentation.span.reach === "region";
   const shift = useBreakoutShift(spansRegion, space);
   const frameRef = useCallback(
@@ -573,16 +573,17 @@ export function HeadBackdropFrame({
       const unwatch =
         frame === null || onDoubleClick === undefined
           ? undefined
-          : watchBackdropDoubleClick(frame, () =>
-              onDoubleClick(frame.parentElement?.getBoundingClientRect().height ?? 0),
-            );
+          : watchBackdropDoubleClick(frame, (at) => {
+              if (!repeatAt(at))
+                onDoubleClick(frame.parentElement?.getBoundingClientRect().height ?? 0);
+            });
       return () => {
         shift(null);
         detach?.();
         unwatch?.();
       };
     },
-    [attachFrame, shift, onDoubleClick],
+    [attachFrame, shift, onDoubleClick, repeatAt],
   );
   if (chosen === null) return null;
   return (

@@ -30,7 +30,7 @@ import { FLOATING_GEOMETRY_KNOBS } from "./knobs/floating-geometry.ts";
 import { GLASSHOUSE } from "./knobs/glasshouse.ts";
 import { GRADIENT_ORBS_KNOBS } from "./knobs/gradient-orbs.ts";
 import { WOLF_MEDALLION_KNOBS } from "./knobs/wolf-medallion.ts";
-import { LIGHT_TRAILS_KNOBS } from "./knobs/light-trails.ts";
+import { LIGHT_TRAILS } from "./knobs/light-trails.ts";
 import { DISC_FIELD_KNOBS } from "./knobs/disc-field.ts";
 import { SKY_KNOBS } from "./knobs/sky.ts";
 import { ROOST_KNOBS } from "./knobs/roost.ts";
@@ -135,7 +135,7 @@ export const WOLF_MEDALLION_BACKDROP: SeedBackdrop = {
 export const LIGHT_TRAILS_BACKDROP: SeedBackdrop = {
   id: "backdrops.light-trails",
   label: "Light trails",
-  knobs: [...MOVING_KNOBS, ...LIGHT_TRAILS_KNOBS],
+  knobs: [...MOVING_KNOBS, ...Object.values(LIGHT_TRAILS)],
 };
 
 /**
