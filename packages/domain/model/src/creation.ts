@@ -7,15 +7,12 @@
  * or access control, and never refuses ordinary work.
  *
  * Only the commit writes it: `creationChangesOf` says what the commit writes,
- * `withCommitNotes` lays it on the transaction with the Trash provenance, and
- * `withCallerCreation` hides the commit's own note from the lock gate, which
- * judges what the caller wrote.
+ * and `withCommitNotes` lays it on the transaction with the Trash provenance.
  */
 import { Option, Schema } from "effect";
 import { canonicalJson } from "./canonical.ts";
-import { SYSTEM_IDS, type KbNode, type NodeId, type PropValue } from "./model.ts";
+import { CREATION_FIELDS, SYSTEM_IDS, type KbNode, type NodeId, type PropValue } from "./model.ts";
 import type { StoredGraph } from "./store-state.ts";
-import { TRASH_FIELDS } from "./trash.ts";
 import { changedFields, type StoreTx } from "./tx.ts";
 
 const CreationRecordSchema = Schema.Struct({
@@ -65,8 +62,6 @@ export interface CreationContext {
 const sameValues = (a: readonly PropValue[] | undefined, b: readonly PropValue[] | undefined) =>
   canonicalJson(a ?? []) === canonicalJson(b ?? []);
 
-const CHANGE_EXCLUDED: ReadonlySet<NodeId> = new Set([SYSTEM_IDS.creationField, ...TRASH_FIELDS]);
-
 /** Whether `next` is a change by someone other than the creating extension that the record remembers. */
 function changedByOthers(
   before: KbNode,
@@ -74,7 +69,7 @@ function changedByOthers(
   putBack: ReadonlySet<NodeId> | undefined,
 ): boolean {
   if (before.text !== next.text) return true;
-  if (changedFields(before, next).some((field) => !CHANGE_EXCLUDED.has(field))) return true;
+  if (changedFields(before, next).some((field) => !CREATION_FIELDS.includes(field))) return true;
   const had = new Set(before.children);
   return next.children.some((child) => !had.has(child) && putBack?.has(child) !== true);
 }
@@ -111,29 +106,4 @@ export function creationChangesOf(
     if (!sameValues(held, wanted)) changes.set(next.id, wanted);
   }
   return changes;
-}
-
-/**
- * `tx` with the creation field as the caller wrote it, for the lock gate:
- * the commit's own record and mark are not a change the caller made, so a
- * lock never refuses an ordinary write because the commit noted it.
- */
-export function withCallerCreation(tx: StoreTx, before: StoredGraph, authored: StoreTx): StoreTx {
-  const written = new Map(authored.upserts.map((node) => [node.id, node]));
-  let changed = false;
-  const upserts: KbNode[] = [];
-  for (const node of tx.upserts) {
-    const target = written.get(node.id) ?? before.get(node.id);
-    const wanted = target?.props[SYSTEM_IDS.creationField];
-    if (sameValues(node.props[SYSTEM_IDS.creationField], wanted)) {
-      upserts.push(node);
-      continue;
-    }
-    changed = true;
-    const props = { ...node.props };
-    if (wanted === undefined) delete props[SYSTEM_IDS.creationField];
-    else props[SYSTEM_IDS.creationField] = wanted;
-    upserts.push({ ...node, props });
-  }
-  return changed ? { upserts, deletes: tx.deletes } : tx;
 }

@@ -481,6 +481,19 @@ export const SYSTEM_IDS = {
   extensionsWatchField: "sys.f.extensions.watch",
 } as const;
 
+/** The fields that say where a root was: what core writes as a node goes into Trash and clears as it leaves. */
+export const TRASH_FIELDS: readonly NodeId[] = [
+  SYSTEM_IDS.trashAtField,
+  SYSTEM_IDS.trashFromField,
+  SYSTEM_IDS.trashRankField,
+];
+
+/** The fields the commit writes for a node's creation record. */
+export const CREATION_FIELDS: readonly NodeId[] = [SYSTEM_IDS.creationField];
+
+/** Every field written by kb's commit itself rather than a caller (Trash provenance and creation record). */
+export const COMMIT_FIELDS: readonly NodeId[] = [...TRASH_FIELDS, ...CREATION_FIELDS];
+
 /**
  * The names of the lists kb files a person's own nodes in. The seed writes
  * them, and a write that files a node in one the person deleted makes it

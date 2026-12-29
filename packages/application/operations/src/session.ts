@@ -14,7 +14,6 @@ import {
   domainError,
   seenError,
   txIntegrityError,
-  withCallerCreation,
   withCommitNotes,
   writeRefusalMessage,
   writesOf,
@@ -324,7 +323,7 @@ const makeCommitValidator = Effect.fnUntraced(function* (
   return (applied: StoreTx, base: StoredGraph): DomainError | null => {
     const frame = readFrame();
     const acting = frame.kind === "live" ? frame.state.holder : null;
-    const judged = judgedWrite(withCallerCreation(applied, base, authored), base);
+    const judged = judgedWrite(applied, base);
     const trash = trashRemovalRefusal(judged);
     if (trash !== null) {
       return domainError("forbidden", writeRefusalMessage(trash), { ...trash, ...action });

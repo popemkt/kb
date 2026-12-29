@@ -33,6 +33,7 @@ import {
   type PlacedLockEntry,
 } from "./lock-record.ts";
 import {
+  CREATION_FIELDS,
   SYSTEM_IDS,
   extensionNameOf,
   isExtensionNodeId,
@@ -80,6 +81,7 @@ const IGNORED_LOCK_FIELDS: ReadonlySet<NodeId> = new Set([
   SYSTEM_IDS.typeField,
   SYSTEM_IDS.lockField,
   SYSTEM_IDS.extensionLocksField,
+  ...CREATION_FIELDS,
 ]);
 
 interface LockPolicy {

@@ -4,7 +4,7 @@
  * decoded, so every resolution surface — ontology membership, ref-target
  * constraints, CLI receipts — reads the same bytes the same way.
  */
-import { sameValue, SYSTEM_IDS, type NodeId, type PropValue } from "./model.ts";
+import { COMMIT_FIELDS, sameValue, SYSTEM_IDS, type NodeId, type PropValue } from "./model.ts";
 import { own } from "./own.ts";
 
 /**
@@ -86,7 +86,9 @@ export function isEmptyRow(
     node.children.length === 0 &&
     Object.entries(node.props).every(
       ([field, values]) =>
-        (blank && field === SYSTEM_IDS.typeField) || values.every((value) => isMade(field, value)),
+        COMMIT_FIELDS.includes(field) ||
+        (blank && field === SYSTEM_IDS.typeField) ||
+        values.every((value) => isMade(field, value)),
     )
   );
 }
