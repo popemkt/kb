@@ -8448,6 +8448,9 @@ sys.backdrop-variant.backdrops.astral.orrery`; `set` appends, so
   what it does for the backdrop shown), as Backdrop Studio contributes
   _Open in Studio_. The slot owns the gesture and the corner and names no
   action; with none contributed a double-click shows nothing.
+  - A scene can mark a small target as accepting repeated taps. On that
+    target each blank-space press reaches the scene immediately, even
+    during a double-click. The action corner remains available elsewhere.
   - **Never the page's double-click.** The frame takes no pointer events,
     so the slot hears the double-click on what covers it, as it hears the
     pointer (`watchBackdropDoubleClick`), and it is the backdrop's only
@@ -8902,26 +8905,35 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     whole and thinning over its reach, with no edge; the gas inked by its
     heat, violet, crimson, orange and amber, so its streaks show; the stars
     fine ink arcs. Its lens has even grain and no sparkle.
-- **Toon sea.** An open sea under anime-game cumulus, cel-shaded: a day
-  sea, and at night a moonlit indigo with bioluminescent wakes.
-  - The sky (gradient, sun or moon with its halo and rays, cirrus, a far
-    bank, and hero clouds built as a body under a crown of puffs, their
-    outlines from a signed distance) is drawn offscreen at a share of the
-    frame's pixels a few times a second; the sea is per pixel below the
-    horizon only, reading the sky for its reflection.
-  - The sea is a plane in perspective with peaked waves filtered by each
-    pixel's footprint, stepped body bands, a toon Fresnel, foam on crests,
-    anime wave lines, and a banded glitter path of star glints.
-  - Under the head's text the shared scrim (`gpu/text-scrim.ts`: a soft
-    block just behind the title and the meta row, sized in CSS pixels from
-    the content's left (`ContentBox`), so
-    the rest of the picture keeps its colour) keeps them readable, and the
-    glitter stays out from under it.
-  - The pointer resting over the water spreads ripple rings. Typing calms
-    the swell. Three splash rings with bursts of glints take turns on one
-    running clock, and the reactions' `impulse` scales them: the owner's
-    activity lifts them, a quiet page leaves them still, and nothing starts
-    one again.
+- **Toon sea.** A low view across the open water. A warm sun lights the
+  day sea. At night a crescent shines over indigo swells and luminous
+  plankton gathers along the crests.
+  - Above the horizon, light filters through banks of billowing cumulus
+    beneath high cirrus. The clouds have volume and cast shadows inside
+    their folds. Cloud height changes the shape of the bank while the
+    small billows keep their roundness. A hand parts the vapour and lifts
+    loose tufts that turn and drift up as the opening fills in again.
+    Cloud brush controls the radius of the gesture, starting at 0.25×,
+    with zero disabling it. Touching the sun or moon sends a pulse down
+    its broken reflection. Each tap on the moon brings the light around
+    to the opposite crescent. The first transition passes through new
+    moon, the next through full moon. The disc, lens and water share
+    the same light. The phase holds between taps for the life of the
+    scene. Hover only lights it.
+  - A perspective grid carries six trains of swells. Their heights move the
+    vertices and their slopes turn the reflection of the same sky. A near
+    crest can hide the next. Foam breaks along thin lips and the foreground
+    dissolves by the height of the water under the first rows.
+  - A tap dents the surface and a stroke pushes up a wake. Both change
+    the water's height and slope, bending the light along the moving fronts.
+    Toward the horizon the footprint narrows, its spread slows in screen
+    space and its foam grows fainter. Foam lingers after the hand lifts.
+    Plankton glow controls the luminous night crests and the light left
+    in the wake. Plankton stars sets the strength of four-point glints
+    in those patches separately from the reflection. Typing eases the
+    swell and quiets the glitter. A write brings light toward the viewer.
+    Camera sway, lens flare, glitter path and wake have independent controls
+    alongside wave height, cloud height and foam.
 - **Silk.** Silk ribbons in three depths on a stage that opens onto a faint
   cosmos, drawn offscreen at a share of the frame's pixels; the cosmos's
   slow fields (gas, a galactic band and its dust lane) in a pass of their
@@ -8994,12 +9006,12 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     Its area per unit length is independent of slope and subpixel phase.
     A broader footprint softens glass outside the focal plane. Moving
     reflections change the brightness of the cuts at constant width.
-- **Gradient orbs.** A great orb rises from below the right of the head.
-  The other leaves through the top left. Open blue air runs diagonally
-  between them. Both follow the content centre in frame heights. In a
-  panel the same arc fits higher and the pair draws together. On wider
-  heads one distant, deeply defocused orb passes slowly behind them,
-  farther out on the flank as the scroll region opens up.
+- **Gradient orbs.** Two downy orbs form a diagonal in the middle
+  distance. One rises through the mist, the other leaves through the top.
+  The seed chooses which side each occupies, their centres and how much
+  of each arc shows. Both follow the content centre in frame heights.
+  In a panel the pair draws together. The Seed knob pins the whole
+  composition through changes in width, quality and settings.
   - **Light.** Each sphere carries its own source. Distance along and
     across the light sets the gradient from indigo through violet and
     coral to cream. Blue returns below the warm limb. Light grazes the
@@ -9008,8 +9020,15 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     the light runs through peach into the page's own white. Hue turns
     the air and both bodies, with a smaller turn in the coral and none
     at the cream source.
-  - **Depth.** The air spans the scroll region. Its currents drift at
-    two scales. A broad, gently inclined bank of mist softens the lower
+  - **Depth.** Some seeds leave the pair alone. Others add up to two
+    smaller orbs behind them and up to two broad, heavily defocused
+    arcs cropped by the sides in front. The distant orbs drift slowly
+    into the flanks of a wide head. The foreground enters below the
+    departing orb first, then above the rising one. It moves farther
+    with the pointer and gives both moving silhouettes room so only
+    its soft fringe crosses them. Only the middle pair responds to pressure. All three
+    planes share one pass. The air spans the scroll region and drifts
+    at two scales. A broad, gently inclined bank of mist softens the lower
     arc into the page independently of the moving light. The scene kit draws the
     soft light into one filtered half-float picture, at a texel per CSS
     pixel or less as the frame meter lowers quality. The stage composites
@@ -9230,48 +9249,79 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     faint ink was tried first and all but vanished on white; a steel toned
     between a light and a shade by its luminance read as a grey pewter
     ghost.
-- **Light trails.** Long-exposure light streaking across the head from the
-  upper left down to the right in a gentle S, after the owner's reference
-  tile 09: hairline strands, crisp cyan and blue with a few gold, gathering
-  in a white-hot knot right of the title, finer and denser there, and
-  fanning out away from it, in the navy glow of its own light
-  (`light-trails/`). In a panel or on a phone the knot rests high and
-  right, above the title's row. Each load varies the strands a little
-  and turns the hue a few degrees (**Variation**).
-  - One pass, no offscreen picture. Every strand is a curve in the hero's
-    units, heights from the knot at its scale (`trails.ts`), so a wider
-    frame shows more of each strand, never more or larger ones; the frame
-    spans the scroll region and the knot is placed from the content
-    (**A frame that spans the region**), and the canvas reports the knot
-    (`data-hero`).
-  - **Depth is focus.** A near strand is a hairline a pixel or two wide
-    with a faint short glow; focus falls off late (as the cube of depth), so
-    the mid strands stay fine and only the farthest widen, dimmer and bluer,
-    into the field's broad sheens: one kind of thing at every depth. A few
-    sparks, warm white, drift with the flow near the bundle.
-  - **The knot** is a sharp cyan-white core in a tight bloom, with a long
-    hairline lens streak along the bundle and a softer, shorter one under
-    it, as a lens draws a bright point; its wide bloom is a gaussian, gone
-    well short of the frame's bottom.
-  - **It fades by its own shapes.** The dark field is no slab: it is the
-    bundle's own glow, navy about its path and round the knot, in slow
-    smoke, with the far sheens; toward the head's rows it thins by its
-    smoke's ragged edge, gone before the frame's bottom. A strand comes and
-    goes along its length, never at the knot, and dies out down the frame
-    at a height of its own (`trails.ts`, `low`), so the bundle thins strand
-    by strand and its bottom is never one line; under the head's text it
-    all but goes, so the title and the first rows stand clear. The strands
-    run to the frame's top, under the app's bar, and past its sides, so no
-    side of the frame is a fade and no gap opens under the header.
-  - The owner: where the pointer rests the trails burn brighter, as a
-    longer exposure would, and the knot leans toward it on a slow spring;
-    typing slows the light; writes brighten the packets of light that run
-    along the strands. Under reduced motion it is one still frame.
-  - A light page is the same strands as ink on the page's paper: deep
-    cobalt and amber hairlines, inked strongly enough to hold on white and
-    on a phone, over a pale periwinkle wash along the bundle; the knot a
-    point of bare paper in a cyan bloom and streak, so the core still
-    reads.
+- **Light trails.** A long exposure: light that swept across the head from
+  the upper left down to the right while the shutter was open, after the
+  owner's reference tile 09 (`light-trails/`). In Classic, gold comes in along the
+  hero, blue falls to it from above; they run together into a white-hot
+  burn right of the title and part again, gold to the right, ultramarine
+  below, with a counter curve holding the dark open beside them. In a
+  panel or on a phone the burn rests high and right, above the title's
+  row. Each load winds the strands differently and turns the hue a few
+  degrees (**Variation**).
+  - **Palette** sets the colours across rays, motes, veils and the air
+    around them. Each choice pairs a seven-stop light gradient with inks
+    selected for paper. **Shuffle** draws one pair from the scene seed,
+    so pinning the seed keeps the same colours through theme changes and
+    reloads. Changing palettes leaves the paths and motion alone.
+  - **Three things, all light** (`paths.ts`, `trails.ts`). A **trail** is a
+    path, a B-spline in the hero's own units (heights from the burn at its scale),
+    so a wider frame shows more of each trail and never a larger one. Its
+    **strands** wind about it on a turning circle, so they cross and come
+    forward as they pass; each is a principal line and finer ones beside
+    it, every one exposed over a stretch of its own, so lines begin and end
+    all along the sweep. **Veils** are the soft sheets a strand drew
+    sideways, an edge on the trail and a brushed falling off to one side.
+    A few strands are showers of **motes** strewn beside a trail. At a **throat** a trail's
+    strands draw together and burn: nothing is painted there, their light
+    adds up. It gathers fast and cools slowly.
+  - **Two plates, then development.** Light only ever adds up, on plates
+    in linear half floats: the veils' at a share of the frame's pixels,
+    which the frame meter lowers, and the strands' at the canvas's own
+    pixels at every quality, so a slow machine loses softness and never an
+    edge. A dark page takes the plate as light. A light page takes it as
+    the density of ink (`exp(-density)`), so crossings multiply, and where
+    the plate is burnt through the ink is gone and the paper itself is the
+    white core.
+  - **A line never crawls.** It is a gaussian across its trail, no finer
+    than the pixel can hold (0.62 device pixels), whose area is the light it
+    carries: as bright at any angle and any subpixel place. Out of focus it
+    widens and thins out by the same area, and one that carries more than a
+    pixel can show spreads, as film halates, where clipping would leave a
+    stair. The frame has no bloom, streak or colour fringe: a line's glow
+    is its own skirt.
+  - **It fades by its own shapes.** Each strand dies out down the frame at
+    a height of its own, so the sweep thins strand by strand; under the
+    head's text all but goes, so the title and the first rows stand clear.
+    The trails run past the frame's top and sides.
+  - **The pointer moves three things, each by a physics of its own** and
+    none by another's; the picture as a whole never follows it.
+    **Rays** (`strings.ts`): each is a taut string. A stroke catches it, it
+    comes along to its own reach, clings a moment and snaps back, so a slow
+    stroke bends it as far as a flick. Reach, lag, tension and pitch are
+    each ray's own, and the nearer ones come farther, so a sheaf never
+    answers as one; a bend is round, stays local and is over in a couple of
+    seconds, and letting go sends a glint down that ray alone. **Motes**
+    (`motes.ts`): each is a body with a mass. A stroke near it throws it off
+    on a curve, drawn out by its speed and catching the light, and the light
+    takes it up again. **Veils** (`slipstream.ts`): the air they hang in, a
+    slow flow kept free of divergence. A stroke drags a broad stream of it
+    that runs on after the pointer, curls behind itself, mixes, and is home
+    within about three seconds, the last of the three. The frame looks the
+    veils' plate up along how far the air was carried: softer the farther
+    it went, and thinner where it is stretched or folded, so a disturbed
+    veil is light in smoke and never a sheet with creases. A pointer that
+    rests, or arrives, moves nothing.
+  - **A write's light** (`echo.ts`) runs out from the head's text through all
+    three, each at its own pace: the rays first, then the motes, the veils
+    last as a swell. Typing slows the clock and hushes the pointer. The
+    trails slide past each other by their depth as the eye drifts. Under
+    reduced motion it is one still frame.
+  - **Knobs.** Alongside Speed and Seed: Strands (fewer is the same picture
+    drawn with less, the lines it is built on last to go), Fan (how far
+    they stand apart), Knot (how hot the throats burn), and six amounts
+    from zero to 2×, 1× by default: Veils, Depth (focus and parallax),
+    Light flow (what still runs along the strands), and one for each thing
+    the pointer moves: Ray pluck, Particle scatter and Veil slipstream.
 - **Astral.** Precise celestial instruments drawn as a luminous technical
   drawing moving in 3D, the four-point needle star at every scale
   (`astral/`): hairline ink in champagne, ivory and silver-blue on

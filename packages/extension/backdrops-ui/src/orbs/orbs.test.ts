@@ -2,16 +2,17 @@ import { describe, expect, it } from "vitest";
 import { knobFieldId, knobPropValue, knobValues } from "@kb/appearance";
 import { GRADIENT_ORBS_KNOBS, ORBS_MOTION, ORBS_SIZE_KNOB } from "@kb/backdrops";
 import { anchorIn, framingAt } from "../gpu/framing";
+import { smoothstep } from "../scene/math";
 import { startReactions } from "../scene/reactions";
 import { variation } from "../scene/seed";
-import { layoutOrbs, ORB_FRAMING, orbContact, orbMotion, orbsLook, placeOrbs } from "./orbs";
+import { layoutOrbs, orbContact, orbMotion, orbOptics, orbsLook, placeOrbs } from "./orbs";
 
 const pair = layoutOrbs(variation(7));
 const look = orbsLook({});
 const rest = { time: 0, x: 0, y: 0, warmth: 0, afterglow: 0, echo: 0 };
 
-function frame(width: number) {
-  const composition = framingAt(width, ORB_FRAMING.panel, ORB_FRAMING.wide);
+function frame(width: number, layout = pair) {
+  const composition = framingAt(width, layout.panel, layout.wide);
   const box = { width, height: 360 };
   return { ...anchorIn(composition, box, { left: 0, width }), aspect: width / box.height };
 }
@@ -30,6 +31,81 @@ describe("Gradient orbs in the page head", () => {
       expect(path.horizontal).toBeGreaterThanOrEqual(20);
       expect(path.vertical).toBeLessThanOrEqual(40);
     }
+  });
+
+  it("draws both diagonals, independent placements and sparse through layered views", () => {
+    const layouts = Array.from({ length: 128 }, (_, seed) => layoutOrbs(variation(seed + 1)));
+    const left = layouts.filter(({ side }) => side < 0);
+    expect(left.length).toBeGreaterThan(40);
+    expect(left.length).toBeLessThan(88);
+    const counts = layouts.map(({ far, foreground }) => far.length + foreground.length);
+    expect(new Set(counts)).toEqual(new Set([0, 1, 2, 3, 4]));
+    expect(counts.filter((n) => n === 0).length).toBeGreaterThan(12);
+    for (const width of [390, 1060, 2660]) {
+      const views = layouts.map((paths) => placeOrbs(paths, frame(width, paths), look, rest));
+      for (const id of ["rising", "departing"] as const) {
+        const xs = views.map((view) => view[id].x);
+        const ys = views.map((view) => view[id].y);
+        expect(Math.min(...xs)).toBeLessThan(-0.2);
+        expect(Math.max(...xs)).toBeGreaterThan(0.2);
+        expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(0.08);
+      }
+    }
+  });
+
+  it("keeps the cast on resize and separates the depth planes by motion and pointer travel", () => {
+    const paths = layoutOrbs(variation(3));
+    const view = (width: number, time: number, x: number, knobs = look) =>
+      placeOrbs(paths, frame(width, paths), knobs, { ...rest, time, x });
+    const initial = view(1060, 0, 0);
+    for (const width of [320, 480, 590, 900, 2660]) {
+      const changed = view(width, 0, 0, { ...look, size: 0.65, glow: 1.4 });
+      expect(changed.far).toHaveLength(2);
+      expect(changed.foreground).toHaveLength(2);
+      for (const [i, orb] of changed.foreground.entries()) {
+        expect(Math.abs(Math.abs(orb.x) - width / 720)).toBeLessThan(orb.r);
+        expect(Math.sign(orb.x)).toBe(Math.sign(initial.foreground[i]?.x ?? 0));
+      }
+    }
+    expect(view(1060, 0, 0)).toEqual(initial);
+    const pull = view(1060, 0, 1);
+    // Freeze the subjects too. A breathing shoulder can move the foreground aside.
+    const fixed = { ...look, drift: 0, breath: 0, flow: 0 };
+    const still = view(1060, 33, 1, { ...fixed, pointer: 0 });
+    const start = view(1060, 0, 0, fixed);
+    for (const id of ["far", "foreground"] as const) {
+      expect(still[id]).toEqual(start[id]);
+      expect(view(1060, 5, 0)[id]).not.toEqual(initial[id]);
+    }
+    const shift = (id: "far" | "foreground") =>
+      Math.abs((pull[id][0]?.x ?? NaN) - (initial[id][0]?.x ?? NaN));
+    const mid = Math.abs(pull.rising.x - initial.rising.x);
+    expect(shift("far")).toBeLessThan(mid);
+    expect(shift("foreground")).toBeGreaterThan(mid);
+  });
+
+  it("keeps the dense foreground off both moving silhouettes", () => {
+    const { blur } = orbOptics.foreground;
+    let strongest = 0;
+    for (const seed of [3, 13, 23, 44, 89, 207, 259, 274]) {
+      const paths = layoutOrbs(variation(seed));
+      for (const width of [390, 680, 880, 1060, 2660]) {
+        const box = frame(width, paths);
+        for (let time = 0; time <= 90; time++) {
+          const pose = placeOrbs(paths, box, look, { ...rest, time, x: Math.sin(time) });
+          for (const front of pose.foreground) {
+            for (const body of [pose.rising, pose.departing]) {
+              // The point nearest the foreground centre sees the strongest veil.
+              const distance = Math.hypot(front.x - body.x, front.y - body.y) - body.r;
+              const veil = 1 - smoothstep(1 - blur, 1 + blur, distance / front.r);
+              strongest = Math.max(strongest, front.presence * veil);
+            }
+          }
+        }
+      }
+    }
+    expect(strongest).toBeGreaterThan(0.25);
+    expect(strongest).toBeLessThan(0.32);
   });
 
   it("floats both bodies in the opening seconds without losing the departing one", () => {
@@ -58,10 +134,10 @@ describe("Gradient orbs in the page head", () => {
         expect(wide[id].r).toBe(here[id].r);
       }
       expect(here.rising.r).toBeGreaterThan(0.7);
-      expect(wide.far.x).toBeLessThan(here.far.x);
+      expect(wide.far[0]?.x).toBeLessThan(here.far[0]?.x ?? -Infinity);
       const narrow = placeOrbs(pair, phone, look, { ...rest, time });
       expect(narrow.rising.r).toBeGreaterThan(0.39);
-      expect(narrow.far.presence).toBe(0);
+      expect(narrow.far[0]?.presence).toBeLessThan(here.far[0]?.presence ?? 0);
     }
   });
 
@@ -69,7 +145,7 @@ describe("Gradient orbs in the page head", () => {
     const high = Object.fromEntries(Object.values(ORBS_MOTION).map((knob) => [knob.id, knob.max]));
     for (const size of [ORBS_SIZE_KNOB.min, 1, ORBS_SIZE_KNOB.max]) {
       const settings = orbsLook({ ...high, size });
-      for (const anchor of [frame(320), phone, frame(680), desktop]) {
+      for (const width of [320, 390, 680, 1060]) {
         let margin = Infinity;
         let lowestTop = Infinity;
         let highestTop = -Infinity;
@@ -77,6 +153,7 @@ describe("Gradient orbs in the page head", () => {
         let separation = Infinity;
         for (let seed = 1; seed <= 16; seed++) {
           const paths = layoutOrbs(variation(seed));
+          const anchor = frame(width, paths);
           for (let time = 0; time < 200; time += 3.73) {
             const { rising: a, departing: b } = placeOrbs(paths, anchor, settings, {
               ...rest,
@@ -88,7 +165,10 @@ describe("Gradient orbs in the page head", () => {
             margin = Math.min(margin, anchor.aspect / 2 - (a.x + a.r * a.lightX));
             lowestTop = Math.min(lowestTop, a.y + a.r);
             highestTop = Math.max(highestTop, a.y + a.r);
-            upperVisible = Math.min(upperVisible, b.r - Math.abs(b.y - 0.5));
+            upperVisible = Math.min(
+              upperVisible,
+              b.r - Math.hypot(Math.max(0, Math.abs(b.x) - anchor.aspect / 2), b.y - 0.5),
+            );
             separation = Math.min(separation, Math.hypot(a.x - b.x, a.y - b.y) / (a.r + b.r));
           }
         }
@@ -250,9 +330,11 @@ describe("Studio and activity", () => {
     expect(released.x).toBeLessThan(0.005);
     const pulled = placeOrbs(pair, desktop, look, held);
     const free = placeOrbs(pair, desktop, { ...look, pointer: 0 }, held);
-    const shift = (id: "rising" | "departing" | "far") => Math.abs(pulled[id].x - free[id].x);
+    const shift = (id: "rising" | "departing") => Math.abs(pulled[id].x - free[id].x);
     expect(shift("rising")).toBeGreaterThan(shift("departing"));
-    expect(shift("departing")).toBeGreaterThan(shift("far"));
+    expect(shift("departing")).toBeGreaterThan(
+      Math.abs((pulled.far[0]?.x ?? NaN) - (free.far[0]?.x ?? NaN)),
+    );
     expect(shift("rising")).toBeLessThan(pulled.rising.r * 0.1);
     expect(pulled.rising.lightY).not.toBeCloseTo(free.rising.lightY, 2);
   });
