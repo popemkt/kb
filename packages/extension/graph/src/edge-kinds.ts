@@ -18,6 +18,9 @@ export const isEdgeKind: (kind: string) => kind is EdgeKind = Schema.is(EdgeKind
  */
 export const TAG_EDGE_KIND = `prop:${SYSTEM_IDS.typeField}` as const;
 
+/** A node's creation-record ref is origin metadata, not a graph relation. */
+const CREATED_BY_EDGE_KIND = `prop:${SYSTEM_IDS.createdByField}` as const;
+
 /** What a graph draws unless it stores its own kinds: every relationship but the tag. */
 export const DEFAULT_EDGE_KINDS: readonly EdgeKind[] = ["mention", "child", "ref-prop"];
 
@@ -27,5 +30,10 @@ export const ALL_EDGE_KINDS: readonly EdgeKind[] = [...DEFAULT_EDGE_KINDS, TAG_E
 /** Whether `kinds` draws an edge of `kind`: by its own name, or as one of all the reference fields. */
 export function drawsEdgeKind(kinds: ReadonlySet<EdgeKind>, kind: EdgeKind): boolean {
   if (kinds.has(kind)) return true;
-  return kinds.has("ref-prop") && kind.startsWith("prop:") && kind !== TAG_EDGE_KIND;
+  return (
+    kinds.has("ref-prop") &&
+    kind.startsWith("prop:") &&
+    kind !== TAG_EDGE_KIND &&
+    kind !== CREATED_BY_EDGE_KIND
+  );
 }

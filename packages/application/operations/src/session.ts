@@ -3,8 +3,11 @@ import { seedRemovalNodes } from "@kb/seed";
 import { Clock, Effect, Random, Result } from "effect";
 import {
   currentIso,
+  creationChangesOf,
   extensionNameOf,
+  extensionNodeId,
   judgedWrite,
+  lockTxRefusal,
   provenancesOf,
   rankTx,
   SYSTEM_IDS,
@@ -12,8 +15,8 @@ import {
   domainError,
   seenError,
   txIntegrityError,
+  withCommitNotes,
   writeRefusalMessage,
-  withProvenances,
   writesOf,
   type KbNode,
   type NodeId,
@@ -40,6 +43,7 @@ import {
   captureLiveFrame,
   expectedBypassOf,
   forHostBypass,
+  inspectFrame,
   withoutAuthority,
 } from "./acting-family.ts";
 import { CurrentCommitFrame, isRepeat } from "./commit-frame.ts";
@@ -47,9 +51,9 @@ import { guardCommit, refusalOf } from "./interception.ts";
 import { scriptWriteRefusal } from "@kb/sandbox";
 import {
   holdsFor,
-  keptTxRefusal,
   lockControlRefusal,
   nonLockPersonWriteRefusal,
+  trashRemovalRefusal,
   type LockControlCaller,
 } from "./write-refusal.ts";
 
@@ -158,6 +162,8 @@ export interface PersistOptions {
    * Without it, the commit works it out of the transaction.
    */
   readonly says?: Provenances;
+  /** Nodes whose creation record must be marked changed (`node.merge`, `migration.apply`). */
+  readonly markedChanged?: readonly NodeId[];
 }
 
 /**
@@ -203,6 +209,8 @@ export interface PersistOptions {
  * transaction and the page's own copy say it alike. It is after the
  * refusals, which judge what the caller wrote, and after the seed choices, which record
  * what a person cleared. A store put back whole is as it was.
+ * The creation record (`creationChangesOf`) is written the same way, beside
+ * Trash provenance (`withCommitNotes`), and only the commit writes it.
  *
  * Inside a script's invocation, what the commit writes is bounded to the
  * script's subject (`scriptWriteRefusal`), so no action can write past it.
@@ -303,10 +311,15 @@ const makeCommitValidator = Effect.fnUntraced(function* (
 
   return (applied: StoreTx, base: StoredGraph): DomainError | null => {
     const frame = readFrame();
+    const acting = frame.kind === "live" ? frame.state.holder : null;
+    const judged = judgedWrite(applied, base);
+    const trash = trashRemovalRefusal(judged);
+    if (trash !== null) {
+      return domainError("forbidden", writeRefusalMessage(trash), { ...trash, ...action });
+    }
     if (expectedGrant !== null && frame.kind === "live" && frame.state.grant === expectedGrant) {
       return null;
     }
-    const acting = frame.kind === "live" ? frame.state.holder : null;
     const caller: LockControlCaller =
       frame.kind === "live" && !frame.state.insideExtension
         ? frame.state.provenance === "direct" || frame.state.provenance === "host"
@@ -316,7 +329,6 @@ const makeCommitValidator = Effect.fnUntraced(function* (
             : "restricted"
         : "restricted";
     const holds = holdsFor(acting);
-    const judged = judgedWrite(applied, base);
     const lockWrite = frame.kind === "live" ? frame.state.lockWrite : null;
     const controlRefused = lockControlRefusal(judged, ctx.index, caller, holds, {
       base,
@@ -328,11 +340,26 @@ const makeCommitValidator = Effect.fnUntraced(function* (
         ...action,
       });
     }
-    const kept = keptTxRefusal(judged, (id) => base.get(id), holds, base, authored);
+    const kept = lockTxRefusal(judged, (id) => base.get(id), holds, base, authored);
     if (kept !== null) {
       return domainError("forbidden", writeRefusalMessage(kept), { ...kept, ...action });
     }
     return null;
+  };
+});
+
+const creationContextOf = Effect.fnUntraced(function* (options: PersistOptions) {
+  const actingFrame = yield* inspectFrame;
+  const live = actingFrame.kind === "live" ? actingFrame.state : null;
+  return {
+    actor: live !== null && live.holder !== null ? extensionNodeId(live.holder) : null,
+    hostUpkeep: live?.grant === "seed.reconcile" && expectedBypassOf(options) === "seed.reconcile",
+    ...(options.putsBack === undefined || options.putsBack === "state"
+      ? {}
+      : { putBack: new Set(options.putsBack.map((node) => node.id)) }),
+    ...(options.markedChanged === undefined
+      ? {}
+      : { markedChanged: new Set(options.markedChanged) }),
   };
 });
 
@@ -379,7 +406,10 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   const write =
     options.putsBack === "state"
       ? chosen
-      : withProvenances(chosen, stored, options.says ?? (yield* provenancesOf(chosen, stored)));
+      : withCommitNotes(chosen, stored, {
+          trash: options.says ?? (yield* provenancesOf(chosen, stored)),
+          creation: creationChangesOf(tx, stored, yield* creationContextOf(options)),
+        });
   const finalized = rankTx(stored, write);
   const validate = yield* makeCommitValidator(ctx, call, options, tx);
   const gated = validate(finalized, stored);
@@ -451,7 +481,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
  * store held them, and what the commit says of it where the plan knows
  * ({@link PersistOptions.says}).
  */
-export interface PlannedWrite extends Pick<PersistOptions, "says"> {
+export interface PlannedWrite extends Pick<PersistOptions, "says" | "markedChanged"> {
   readonly upserts: readonly KbNode[];
   readonly deletes: readonly NodeId[];
   readonly putBack?: readonly KbNode[];
@@ -516,6 +546,7 @@ export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
         expected,
         ...(putsBack === undefined ? {} : { putsBack }),
         ...(write.says === undefined ? {} : { says: write.says }),
+        ...(write.markedChanged === undefined ? {} : { markedChanged: write.markedChanged }),
       };
       return yield* Effect.result(
         Effect.as(

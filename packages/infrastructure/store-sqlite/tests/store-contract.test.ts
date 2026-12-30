@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import {
+  creationRecordContract,
   logContract,
   storeContract,
   tailContract,
@@ -38,6 +39,7 @@ storeContract("SqliteStore", {
 });
 reactionContract("SqliteStore", (root) => new SqliteStore(root));
 trashContract("SqliteStore", (root) => new SqliteStore(root));
+creationRecordContract("SqliteStore", (root) => new SqliteStore(root));
 
 const scratchRoot = Effect.acquireRelease(
   Effect.promise(() => mkdtemp(join(tmpdir(), "kb-tail-contract-"))),

@@ -863,6 +863,76 @@ type PropValue =
   the governance family's force guard would refuse it from a caller that
   acts for the owner, and is not contributed for now ([Action
   registry](#action-registry) → Current stance).
+- **A creation record.** When a commit creates a node while an extension is
+  acting, kb writes the creator on the node in two hidden system fields
+  (`sys.show.never`): `sys.f.createdBy` (weak ref, one — pointing to the
+  creating node, for an extension its `sys.extension.<name>` node) and
+  `sys.f.changedByOthers` (checkbox, one — omitted until set `true`). The
+  model shapes the record as "created by `<node>`" without assuming the
+  creator must be an extension; only extensions are recorded today, from the
+  host-stamped acting family (`acting-family.ts`,
+  [Locks](#data-model--everything-is-a-node)), never from anything a caller
+  names. A node created by a person, the CLI, an agent, a script, a sync or
+  the host gets no record, and a seeded node is not recorded again: its
+  declaration already owns it (`:node/owner`). The record is a record of
+  origin, not a lock or access control, and never refuses ordinary work.
+  `creationOf(node)` in `@kb/model` is the one reader (`{ by, changed } | null`);
+  when in doubt about `changed`, it answers `true` so uninstall keeps the
+  node. `changed` speaks for its own node only, so deleting a subtree on
+  uninstall checks every node under the one it deletes.
+
+  `changed` is set the first time a write by anyone other than `by` changes
+  the node's text, its tags, its fields, or adds a child whose own creator is
+  not `by`; host upkeep (`seed.reconcile`, such as retiring an extension's
+  own field) is not "someone else", and the mark never goes back by itself.
+  "Changed by others" means changed by anything other than the extension's
+  own actions — what a person types in the extension's own screens goes
+  through its actions, so it counts as the extension's (the delete preview
+  says so in plain words). A reaction runs with no holder (`withoutAuthority`),
+  so its core actions get no record on nodes it adds and mark even its own
+  family's nodes when it edits them. The creator's own later writes, and
+  moving a node (or an extension's own child) to Trash and back, do not
+  change the record. The record cannot see an edit made by hand in
+  `nodes.jsonl` or by an older kb (merging such an edit gives a node with
+  the person's new text and `changed: false`).
+
+  Both fields live in `COMMIT_FIELDS` (`TRASH_FIELDS` plus the creation
+  fields) in `@kb/model`, the one list read everywhere commit-written fields
+  are left out (undo in `restore.ts`, exports in `outline-paste`,
+  `isEmptyRow`, and the lock check's `IGNORED_LOCK_FIELDS`). `sys.f.createdBy`
+  is weak and excluded from `:node/mentions` (`REF_PROPS`) and default graph
+  `ref-prop` edges (`drawsEdgeKind`), so it never fills an extension's
+  backlinks or shows up on a page, in an export, in a graph or in a search.
+  The fields travel with the node through merge, store copy and backup, and
+  only the commit writes them beside Trash provenance in `withCommitNotes`
+  (`persistEffect`): any value a caller sends along is ignored, not refused,
+  so undo, paste and migrations never fail over a record of origin — with
+  one exception: when an extension's own action creates a new node and sends
+  `sys.f.changedByOthers: true` along (for example copying a person-edited
+  note to a new id), that mark is kept; everything else a caller sends
+  (the creator, a missing mark, or a mark on an existing node) stays ignored.
+  What each operation does:
+
+  | Operation | What the node's record says |
+  |---|---|
+  | a duplicate, an import or an outline paste | a new node made by whoever copies or imports: the copier extension if one is acting (keeping `changed: true` if sent on create), else none (exports omit both fields) |
+  | `node.merge` | the target keeps its creator; merging by someone else, or absorbing a node not untouched by the same creator, sets `changed` |
+  | undo of a creation, then redo (`node.putBack`) | a put-back node comes from the caller, so it proves nothing: keeps `by`, always writes `changed: true` |
+  | moving to Trash and back | unchanged; an extension's child moved to Trash and back also leaves its parent untouched |
+  | host upkeep (`seed.reconcile`) | unchanged; retiring or renaming an extension's own field is not "someone else" |
+  | a family migration | a node a migration creates is recorded as the family's, changed by others (`changed: true`), because it may be made from a person's words; a node a migration only edits keeps its record; creation fields are omitted from the migration's input graph and planned upserts so `migration.verify` compares only content |
+  | `kb merge-jsonl` (and `mergeNodeSets`) | the more careful answer: same creator keeps `changed` true if either side has it; a record on one side only is kept with `changed` true; disagreeing creators leave the origin unknown (none), which uninstall keeps |
+  | `store.restore` | the backup's record, as the backup held it |
+
+  A person's plain write pays one lookup of `sys.f.createdBy` per node it
+  writes (no record, no work); an extension's write pays that same lookup,
+  writes `sys.f.createdBy` on each node it creates, and sets
+  `sys.f.changedByOthers` on any recorded node another actor changes. For
+  10,000 untouched nodes created by an extension (e.g. `kitty`), the JSONL
+  store grows by 57 bytes per node (`sys.f.createdBy` only; `changed: false`
+  omits `sys.f.changedByOthers`), 570,000 bytes in all (105 bytes per node
+  when `changed: true`); SQLite stores the same canonical props per row with
+  its page allocation on top.
 - **A family may say it manages a field** (`sys.f.managedBy`, a ref to its
   extension's node, on the field node): the field holds data the family
   keeps, such as a day's period. Managing is a declaration, not a lock. The
@@ -1699,7 +1769,7 @@ side's value so nothing is lost.
 | concern   | what it is                                                                  | changed when                     | both sides changed it, differently                                                           |
 | --------- | --------------------------------------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------- |
 | existence | the id is in the set                                                        | a side added or deleted it       | only a deletion can disagree — rule 1                                                        |
-| content   | everything but `id`, position and `updatedAt`: `text`, `props`, `createdAt` | its bytes differ from the base's | the newer `updatedAt` wins; an equal stamp keeps ours and reports `modified-both-same-stamp` |
+| content   | everything but `id`, position, `updatedAt` and the creation record: `text`, `props`, `createdAt` | its bytes differ from the base's | the newer `updatedAt` wins; an equal stamp keeps ours and reports `modified-both-same-stamp` |
 | position  | the parent id, the rank and, in Trash, where it was before, **one value**   | any part differs from the base's | ours, reported `modified-both-position`                                                      |
 
 A node's slot among its siblings is its rank, so a reorder, a reparent and a
@@ -1738,6 +1808,16 @@ committed side reads back unchanged.
 
 Swapping ours and theirs changes nothing unless a conflict is reported:
 "ours" is only ever the tie-break of a reported conflict.
+
+#### The creation record in a merge
+
+The creation fields (`sys.f.createdBy` and `sys.f.changedByOthers`) are not
+content: their sides merge by their own rule, so two branches that differ only
+there do not conflict. Same creator: `changed` is true if either side has it.
+A record on one side only: kept, with `changed` true (even when `base` held
+it). Disagreeing creators: none (origin unknown, which uninstall keeps).
+`changed` winning is the more careful answer: a node someone else changed is
+never read as untouched.
 
 #### Trash in a merge
 
@@ -1890,7 +1970,7 @@ values.
   | new to the store, as a root                                | today, beside the parent and the rank it came with |
   | out of Trash, with what is under it                        | none of the three, on every node that leaves       |
   | deeper into Trash, from place to place there, or elsewhere | nothing                                            |
-  | anywhere, when a store is put back whole (`store.restore`) | nothing: the store says what the backup said       |
+  | anywhere, when a store is put back whole (`store.restore`) | nothing: the store says what the backup said (a backup from before Trash existed gains an empty `sys.trash`) |
 
   It runs after the seed choices and before the lock gate and guards.
   The system and virtual write checks judge the caller's transaction.
@@ -1905,8 +1985,12 @@ values.
   reach. So what may not be deleted may not be put in Trash, for the same
   reason and past the same `--force`.
 - **Trash itself is never removed**: `sys.trash` is neither deleted nor put in
-  Trash, and `--force` does not change that (`keptTxRefusal` in
-  `@kb/operations`, which also asks the locks).
+  Trash, and `--force` does not change that (`trashRemovalRefusal` in
+  `@kb/operations`, which the commit gate asks before any lock exception, so
+  a host bypass does not skip it). A restore of a backup made before Trash
+  existed puts an empty `sys.trash` back as part of its transaction
+  (`store.restore`), so a store always keeps Trash and moving a node there
+  works right after the restore.
 - **Where a node was is not copied.** Undo and redo leave it to the commit
   (DESIGN-UI.md → Undo/redo is action-level), and an outline is written
   without it ([Outline formats](#outline-formats--one-tree-one-codec-each)).
@@ -3324,7 +3408,9 @@ is three core actions:
   planned-commit path. It does not stop or swap a served store: a served page
   sees the restore as any write, and the tail keeps going. Restoring the
   backup it took undoes it. It reads the backup before taking that one, as
-  retention may remove the oldest.
+  retention may remove the oldest. A backup from before Trash existed has no
+  `sys.trash`; the restore adds an empty one to the transaction, so Trash is
+  never left removed and moving a node there works right away.
 
 `kb store backup`, `kb store backups` and `kb store restore <id>` are those
 actions. `store-backup-contract.test.ts` proves them over every backend.

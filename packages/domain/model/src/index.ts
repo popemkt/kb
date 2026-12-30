@@ -84,6 +84,7 @@ export {
   systemTxRefusal,
   systemWriteRefusal,
 } from "./system-write.ts";
+export { creationChangesOf, creationOf, withoutCreationFields } from "./creation.ts";
 export { settingsOf } from "./settings.ts";
 export type { Setting } from "./settings.ts";
 export { formatSecretRef, parseSecretRef, secretRefLabel } from "./secret-ref.ts";
@@ -132,6 +133,7 @@ export {
 } from "./local-date.ts";
 export type { LocalDate } from "./local-date.ts";
 export {
+  COMMIT_FIELDS,
   LIST_NAMES,
   MIGRATION_STATES,
   SYSTEM_IDS,
@@ -206,6 +208,7 @@ export {
   isTrashOn,
   meantBy,
   movesTrash,
+  emptyTrashNode,
   splitProvenance,
   TRASH_FIELDS,
   trashProvenanceOf,
@@ -216,6 +219,7 @@ export {
   type InTrash,
 } from "./trash.ts";
 export {
+  withCommitNotes,
   judgedWrite,
   outOfTrash,
   planReturn,

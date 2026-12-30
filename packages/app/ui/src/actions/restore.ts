@@ -11,6 +11,7 @@
  */
 import type { WireNode } from "@kb/contracts";
 import {
+  COMMIT_FIELDS,
   IndexedNodes,
   LOCK_PEOPLE,
   SYSTEM_IDS,
@@ -381,6 +382,11 @@ function inPlacingOrder(
   });
 }
 
+/** Commit-written fields that are never the gesture's to replay (even without crossing Trash). */
+const ALWAYS_LEFT_COMMIT_FIELDS: readonly string[] = COMMIT_FIELDS.filter(
+  (field) => !TRASH_FIELDS.includes(field),
+);
+
 /** What each node that is in both states is given back, for those that differ. */
 function editsBetween(
   fromGraph: NodeGraph,
@@ -405,7 +411,7 @@ function editsBetween(
       const placement = moved ? placementIn(target.id) : null;
       const lockReplay = lockRestore(current, target);
       const { unsetProps, setProps } = propEdits(current, target, [
-        ...(crossed(target.id) ? TRASH_FIELDS : []),
+        ...(crossed(target.id) ? COMMIT_FIELDS : ALWAYS_LEFT_COMMIT_FIELDS),
         ...lockReplay.left,
       ]);
       // A text is given back over the text the write left, never over one written since.

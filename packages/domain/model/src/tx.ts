@@ -3,7 +3,7 @@ import { cardinalityOf } from "./field-type.ts";
 import { valueConformanceError } from "./field-value.ts";
 import { personRef, type Actor, type PersonRef } from "./actor.ts";
 import { forestError } from "./forest.ts";
-import type { KbNode, NodeId } from "./model.ts";
+import { CREATION_FIELDS, type KbNode, type NodeId } from "./model.ts";
 import { own } from "./own.ts";
 import type { StoredGraph } from "./store-state.ts";
 import { TxOver } from "./tx-over.ts";
@@ -108,6 +108,7 @@ function writtenValueError(next: TxOver): string | null {
   for (const node of next.written.values()) {
     const stored = next.heldOf(node.id)?.props;
     for (const [fieldId, values] of Object.entries(node.props)) {
+      if (CREATION_FIELDS.includes(fieldId)) continue;
       const before = own(stored, fieldId) ?? [];
       const held = new Set(before.map((value) => canonicalJson(value)));
       const written = values.filter((value) => !held.has(canonicalJson(value)));

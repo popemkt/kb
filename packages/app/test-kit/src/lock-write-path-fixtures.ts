@@ -79,6 +79,9 @@ export default definePlugin({
   apply: (ctx) => Effect.forEach([
     act("record", ({ text, amount, parent }) => invokeAction("node.add", { text, tags: [EXPENSE], ...(parent ? { parent } : {}), props: [{ field: AMOUNT, value: { t: "num", v: amount } }] })),
     act("makeBoard", ({ text }) => invokeAction("node.add", { text, tags: [BOARD] })),
+    act("makeNote", ({ id, text }) => invokeAction("node.add", { id, text, parent: null })),
+    act("importOutline", ({ outline, parent }) => invokeAction("node.addTree", { outline, parent })),
+    act("forge", ({ id, field, value }) => invokeAction("node.update", { id, setProps: [{ field, value: typeof value === "object" && value !== null ? value : { t: "str", v: value } }], force: true })),
     act("edit", ({ id, text }) => invokeAction("node.update", { id, text })),
     act("setExternal", ({ id, extId }) => invokeAction("node.update", { id, setProps: [{ field: EXT_ID, value: { t: "str", v: extId } }] })),
     act("lockNode", ({ id, parts, fields }) => invokeAction("node.lock", { id, ...(parts ? { parts } : {}), ...(fields ? { fields } : {}) })),

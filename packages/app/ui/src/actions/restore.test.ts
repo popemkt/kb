@@ -315,6 +315,30 @@ describe("restoreInvocations", () => {
     ]);
   });
 
+  it("leaves out commit-written creation fields so undo skips a needless write to a node or its parent", () => {
+    const { createdByField, changedByOthersField } = SYSTEM_IDS;
+    const before = [
+      {
+        ...wire("p", []),
+        props: { [createdByField]: [{ t: "ref" as const, v: "sys.extension.alpha" }] },
+      },
+      wire("child"),
+    ];
+    const after = [
+      {
+        ...wire("p", ["child"]),
+        props: {
+          [createdByField]: [{ t: "ref" as const, v: "sys.extension.alpha" }],
+          [changedByOthersField]: [{ t: "bool" as const, v: true }],
+        },
+      },
+      wire("child"),
+    ];
+    expect(undoing(after, before)).toEqual([
+      { id: "node.update", input: { id: "child", parent: null, position: 0 } },
+    ]);
+  });
+
   it("reads each node a bounded number of times, however large the graph", () => {
     // A scan of the graph per node it places reads every node once per node:
     // the cost of one new row would grow with the square of the graph.
