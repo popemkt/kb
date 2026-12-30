@@ -207,9 +207,11 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // Extension reports now describe family data as open properties. Both builds
 // send the same keys and values, including the retained lock counts.
 // extension.list adds checks. Older pages ignore them and newer ones read an absent list as empty.
+// node.addTree and node.update accept optional source information. Earlier
+// builds fill and inherit as before, and neither build adds template rows.
 const RECORDED = {
   protocol: 18,
-  fingerprint: "61c3ff40d22793325b32098015e31fa1696534244f983a37462e1c7d6c9c895e",
+  fingerprint: "08bc10e266cec224602979a6890392bed274f80e120aa4cd291e4ade5e9a8c2b",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */
