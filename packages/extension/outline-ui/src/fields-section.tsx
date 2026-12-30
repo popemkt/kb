@@ -45,7 +45,7 @@ import { useSlotKind } from "./slot-kind";
 import { arriveAt, fieldSlot, pressBlank, slotAt } from "./value-slot-nav";
 import { HiddenFieldsChips } from "./hidden-fields-chips";
 import { useRowPart } from "./row-rest";
-import { useRowOpening } from "./row-opening";
+import { useRowPlan } from "./row-plan";
 import { fieldTargetsOf } from "./field-targets";
 import { pastedValues } from "./value-paste";
 
@@ -686,7 +686,7 @@ export function FieldsSection({ nodeId, depth, instanceKey }: FieldsSectionProps
   // Debug rows are this node's own business (⌘K → "Show debug fields"), and
   // so are the fields its tag opening's view draws, while its properties show.
   const showDebugFields = useDebugFields(nodeId);
-  const revealed = useRowOpening(node)?.revealed;
+  const revealed = useRowPlan(node, context.schema).opening?.revealed;
   // The fields opened from a chip are this drawn row's passing state, written nowhere.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   /** Where the keyboard lands once the section redraws: an opened field's value, or a closed one's chip. */

@@ -1,4 +1,4 @@
-import { type ReactElement, useCallback, useMemo } from "react";
+import { type ReactElement, type ReactNode, useCallback, useMemo } from "react";
 import type { ViewKey } from "@kb/views";
 import {
   browserHost,
@@ -13,6 +13,7 @@ import {
   rowText,
   rowTitle,
   schemaOf,
+  type SchemaIndex,
   shownNodeId,
   useNodeTextBinding,
 } from "@kb/ui-sdk";
@@ -26,6 +27,16 @@ import { RowView } from "./row-view";
 const TrashRowActions = lazy(() =>
   import("./trash-row-actions").then((m) => ({ default: m.TrashRowActions })),
 );
+
+/** A row in Trash by itself offers the same actions in a list and a table. */
+function trashActions(nodeId: string, instanceKey: string | undefined, schema: SchemaIndex) {
+  if (instanceKey === undefined || schema.trashRootOf(nodeId) !== nodeId) return null;
+  return (
+    <LazyPart>
+      <TrashRowActions nodeId={nodeId} instanceKey={instanceKey} />
+    </LazyPart>
+  );
+}
 
 /** The text host's `display`: the row's text, placed by the row view `view`. */
 function drawnAs(view: ViewKey<unknown>, nodeId: string, markdown: string) {
@@ -47,7 +58,7 @@ function drawnAs(view: ViewKey<unknown>, nodeId: string, markdown: string) {
  * target, which is what makes a reference edit the original in place. The
  * tag chips are the shown node's too (the surface passes `shownNode(…).tags`),
  * so removing one removes it from the node it is drawn on. Where the shown
- * node's tag names a row view (`useRowView`), the text is drawn inside it
+ * node's tag names a row view (`useRowPlan`), the text is drawn inside it
  * while no one edits the row. A follow that shows in place (Alt-click)
  * opens the reference under the row, or closes it, where the row opens
  * references in place (`open-references`). A row that is in Trash by itself
@@ -72,9 +83,11 @@ export function NodeContent({
   node: OutlineNode;
   /** The view the shown node's row is drawn as, if its tag names one this page draws. */
   rowView?: ViewKey<unknown> | null;
+  /** Place any Trash actions alongside this surface’s other controls. */
+  renderAfter?: (trash: ReactNode) => ReactNode;
 }) {
-  const { rowView, ...hostProps } = props;
   const binding = useNodeTextBinding(props.instanceKey);
+  const { rowView, renderAfter, ...hostProps } = props;
   const content = rowText(node, binding.schema);
   const textNodeId = shownNodeId(node);
   const ingest = useRowIngest(textNodeId, content);
@@ -130,13 +143,11 @@ export function NodeContent({
       }}
     />
   );
-  if (instanceKey === undefined || schema.trashRootOf(node.id) !== node.id) return text;
+  const trash = trashActions(node.id, instanceKey, schema);
   return (
     <>
       {text}
-      <LazyPart>
-        <TrashRowActions nodeId={node.id} instanceKey={instanceKey} />
-      </LazyPart>
+      {renderAfter === undefined ? trash : renderAfter(trash)}
     </>
   );
 }

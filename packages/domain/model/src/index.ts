@@ -396,6 +396,7 @@ export { fieldShowOf, fieldsInOrder, pinnedFirst, seededShowField } from "./fiel
 export {
   checkEdits,
   checkOf,
+  checkRuleOf,
   isDocumentOf,
   nodeTitleOf,
   nodeWrittenTextOf,

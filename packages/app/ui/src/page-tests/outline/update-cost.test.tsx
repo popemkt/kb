@@ -19,11 +19,13 @@
  * (`resolveRowChrome`), keyed by the row's instance.
  */
 import { act } from "react";
+import { Effect } from "effect";
+import { definePlugin } from "@kb/plugin";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { backdropClassAt } from "@kb/appearance-kit";
 import { collectionsUiPlugin } from "@kb/collections-ui";
-import { isQueryNode, present, SYSTEM_IDS, type PropValue } from "@kb/model";
+import { checkRuleOf, isQueryNode, present, SYSTEM_IDS, type PropValue } from "@kb/model";
 import type { WireNode } from "@kb/contracts";
 import {
   outlineInstanceKey,
@@ -34,6 +36,7 @@ import {
   tagRowViewOf,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
+import type * as Model from "@kb/model";
 import type * as KbPlugin from "@kb/plugin";
 import type * as UiSdk from "@kb/ui-sdk";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
@@ -42,7 +45,7 @@ import { resetOutlineStore, rowKey } from "@/test-support/outline-store";
 import { useGraphStore } from "@/stores/graph.store";
 import { bundledSeed } from "@kb/bundled";
 import { syncPagePlugins } from "@/test-support/page-plugins";
-import { FrameViewSlot, outlineNodes, useOutlineStore } from "@kb/outline-ui";
+import { FrameViewSlot, outlineNodes, RowPartPoint, useOutlineStore } from "@kb/outline-ui";
 import { outlineUiPlugin } from "@/test-support/outline-plugin";
 
 // Count live UI kernel subscriptions to verify per-row views/chips share one
@@ -74,6 +77,11 @@ vi.mock("@kb/plugin", async (importOriginal) => {
 vi.mock("../../../../../kit/ui-sdk/src/lib/refs", async (importOriginal) => {
   const actual = await importOriginal<Pick<typeof UiSdk, "referenceCandidates">>();
   return { ...actual, referenceCandidates: vi.fn(actual.referenceCandidates) };
+});
+
+vi.mock("@kb/model", async (importOriginal) => {
+  const model = await importOriginal<typeof Model>();
+  return { ...model, checkRuleOf: vi.fn(model.checkRuleOf) };
 });
 
 // Count both kinds of tag lookup at their source, including calls from inside the kit.
@@ -128,6 +136,7 @@ function graph(): WireNode[] {
 function clearTagLookups() {
   vi.mocked(tagOpeningOf).mockClear();
   vi.mocked(tagRowViewOf).mockClear();
+  vi.mocked(checkRuleOf).mockClear();
 }
 
 /** The nodes whose rows rendered since the last call, in render order. */
@@ -135,6 +144,10 @@ function renderedRows(): string[] {
   const ids = vi.mocked(resolveRowChrome).mock.calls.map(([input]) => input.node.id);
   vi.mocked(resolveRowChrome).mockClear();
   return ids;
+}
+
+function Broken(): never {
+  throw new Error("broken component");
 }
 
 describe("outline update cost", () => {
@@ -284,6 +297,54 @@ describe("outline update cost", () => {
     expect(referenceCandidates).toHaveBeenCalled();
   });
 
+  it("isolates a failing drawing and its descendants while parts come and go", async () => {
+    const rows = rowCount();
+    const probe = definePlugin({
+      name: "row-probe",
+      uses: [RowPartPoint.name],
+      apply: (ctx) =>
+        Effect.gen(function* () {
+          const parts = yield* ctx.point(RowPartPoint);
+          yield* ctx.contribute(parts, {
+            id: "aside",
+            value: {
+              label: "Aside",
+              places: ["before"],
+              draw: ({ node }) => {
+                if (node.id === "n.kid-1") throw new Error("broken draw");
+                if (node.id === "n.kid-2") return <Broken />;
+                return node.id === "n.kid-3" ? "One aside" : null;
+              },
+            },
+          });
+        }),
+    });
+    const row = present(container.querySelector('[data-node-row][data-node-id="n.kid-3"]'), "row");
+    expect(row.closest(`[data-kb-point~="${RowPartPoint.name}"]`)).not.toBeNull();
+    try {
+      await act(async () => syncPagePlugins([outlineUiPlugin, collectionsUiPlugin, probe]));
+      expect(rowCount()).toBe(rows);
+      for (const id of ["n.kid-1", "n.kid-4"]) {
+        const untouched = present(
+          container.querySelector('[data-node-row][data-node-id="' + id + '"]'),
+          "untouched row",
+        );
+        expect(untouched.children).toHaveLength(2);
+      }
+      expect(row.children).toHaveLength(3);
+      for (const id of ["n.kid-1", "n.kid-2"]) {
+        expect(
+          container.querySelector('[data-node-row][data-node-id="' + id + '"] .kb-text-row')
+            ?.textContent,
+        ).toBeTruthy();
+      }
+      expect(row.textContent).toContain("One aside");
+    } finally {
+      await act(async () => syncPagePlugins([outlineUiPlugin, collectionsUiPlugin]));
+    }
+    expect(row.textContent).not.toContain("One aside");
+  });
+
   it("bounds the work of mounting and changing a 427-row outline", async () => {
     const size = 427;
     const tag = wire("t.item", "item", [], {
@@ -316,10 +377,15 @@ describe("outline update cost", () => {
       const ms = Math.round(performance.now() - start);
       expect(rowCount()).toBe(size);
       expect(renderedRows()).toHaveLength(size);
-      // One resolution per row, plus the open branch’s FieldsSection.
-      expect(tagOpeningOf).toHaveBeenCalledTimes(size + 1);
-      expect(tagRowViewOf).toHaveBeenCalledTimes(size);
-      return { ms, subscriptions: kernelSubs.active - atRest };
+      const openings = vi.mocked(tagOpeningOf).mock.calls.length;
+      const rowViews = vi.mocked(tagRowViewOf).mock.calls.length;
+      return {
+        ms,
+        openings,
+        rowViews,
+        checks: vi.mocked(checkRuleOf).mock.calls.length,
+        subscriptions: kernelSubs.active - atRest,
+      };
     }
 
     const plain = await mount({});
@@ -331,10 +397,16 @@ describe("outline update cost", () => {
     // Times are diagnostics under the suite’s generous 60 s timeout. Work counts
     // catch regressions even on a fast machine.
     console.info(
-      `427 outline rows: plain ${plain.ms} ms, tagged ${tagged.ms} ms, ${elements} elements on the plain page, ${tagged.subscriptions} subscriptions`,
+      `427 outline rows: plain ${plain.ms} ms, tagged ${tagged.ms} ms, ${elements} elements on the plain page, ${tagged.subscriptions} subscriptions, ${tagged.openings} opening and ${tagged.rowViews} row-view lookup, ${tagged.checks} checkbox rule lookup`,
     );
+    // The suite's initial mount may have already planned untagged rows.
+    expect(plain.openings).toBeLessThanOrEqual(1);
+    expect(plain.rowViews).toBeLessThanOrEqual(1);
+    expect(tagged.openings).toBe(1);
+    expect(tagged.rowViews).toBe(1);
+    expect(tagged.checks).toBe(1);
     expect(elements).toBeLessThanOrEqual(11 * size + 3);
-    expect(plain.subscriptions).toBeLessThanOrEqual(4 * size + 8);
+    expect(plain.subscriptions).toBeLessThanOrEqual(3 * size + 8);
     expect(tagged.subscriptions).toBe(plain.subscriptions);
 
     clearTagLookups();
@@ -349,6 +421,7 @@ describe("outline update cost", () => {
     expect(renderedRows()).toEqual([]);
     expect(tagOpeningOf).not.toHaveBeenCalled();
     expect(tagRowViewOf).not.toHaveBeenCalled();
+    expect(checkRuleOf).not.toHaveBeenCalled();
 
     const updated = {
       ...wire("n.3", "Tagged three", [], props),
@@ -358,8 +431,9 @@ describe("outline update cost", () => {
       useGraphStore.getState().applyTx([updated], [], { rev: 2 });
     });
     expect(renderedRows()).toEqual(["n.3"]);
-    expect(tagOpeningOf).toHaveBeenCalledTimes(1);
-    expect(tagRowViewOf).toHaveBeenCalledTimes(1);
+    expect(tagOpeningOf).not.toHaveBeenCalled();
+    expect(tagRowViewOf).not.toHaveBeenCalled();
+    expect(checkRuleOf).not.toHaveBeenCalled();
     for (const [id, expected] of [
       ["n.3", ["n.3"]],
       ["n.4", ["n.3", "n.4"]],
@@ -375,6 +449,20 @@ describe("outline update cost", () => {
       });
       expect(renderedRows()).toEqual(expected);
     }
+    expect(tagOpeningOf).not.toHaveBeenCalled();
+    expect(tagRowViewOf).not.toHaveBeenCalled();
+    expect(checkRuleOf).not.toHaveBeenCalled();
+
+    // Every row depends on its tag, even when another row built the plan.
+    await act(async () => {
+      useGraphStore
+        .getState()
+        .applyTx([{ ...tag, text: "Renamed", updatedAt: updated.updatedAt }], [], { rev: 3 });
+    });
+    expect(tagOpeningOf).toHaveBeenCalledTimes(1);
+    expect(tagRowViewOf).toHaveBeenCalledTimes(1);
+    expect(checkRuleOf).toHaveBeenCalledTimes(1);
+    expect(row.textContent).toContain("Renamed");
   });
 
   it("resolves tagOpeningOf once per tagged row and bounds subscriptions in a tagged table", async () => {

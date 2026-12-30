@@ -108,8 +108,8 @@ export interface NodeTextHostProps extends NodeTextHostBinding {
    */
   state?: RefState;
   textClassName?: string;
-  /** The surface's own control at the end of the first line, after the tags. */
-  trailing?: ReactNode;
+  /** Place the text's own pieces together with the surface's controls in its first-line float. */
+  renderTrailing?: ((pieces: { padlock: ReactNode; pills: ReactNode }) => ReactNode) | undefined;
   onBlur?: () => void;
   zoomTitleEditor?: boolean;
   onActivate: (cursorPos?: number) => void;
@@ -207,6 +207,14 @@ function useOpenPills(
   });
 }
 
+const textTrailing: NonNullable<NodeTextHostProps["renderTrailing"]> = ({ padlock, pills }) =>
+  padlock === null && pills === null ? null : (
+    <>
+      {padlock}
+      {pills}
+    </>
+  );
+
 export function NodeTextHost({
   nodeId,
   instanceKey,
@@ -218,7 +226,7 @@ export function NodeTextHost({
   shown = content,
   state: worn = "live",
   textClassName,
-  trailing,
+  renderTrailing = textTrailing,
   onBlur,
   zoomTitleEditor,
   onActivate,
@@ -584,7 +592,32 @@ export function NodeTextHost({
   );
 
   const { attrs, said } = refStateLook(worn, shown);
-  const showPadlock = readOnly && !isActive;
+  const padlock =
+    readOnly && !isActive ? (
+      <Reveal
+        by="node"
+        touch="focus"
+        className="shrink-0 text-mark-foreground"
+        title={readOnlyReason}
+        data-read-only="true"
+      >
+        <LockSimpleIcon size={12} weight="bold" />
+      </Reveal>
+    ) : null;
+  const pills =
+    tags.length === 0 ? null : (
+      <BoundNodeTagChips
+        nodeId={targetId}
+        node={targetNode}
+        tags={tags}
+        schema={schema}
+        isVirtual={isVirtual}
+        onFollow={onFollow}
+        onRemoveTag={onRemoveTag}
+        tagOpening={tagOpening}
+      />
+    );
+  const end = renderTrailing({ padlock, pills });
   const textClass = cn(
     KB_TEXT_CLASS,
     "kb-text-row kb-md-view min-h-6 min-w-0 outline-none text-foreground",
@@ -605,30 +638,9 @@ export function NodeTextHost({
           gives Tana's behaviour: the pill shortens the first line and every
           later line runs full width. As a flex sibling it narrowed all of them.
         */}
-        {(showPadlock || tags.length > 0 || trailing !== undefined) && (
+        {end !== null && end !== undefined && (
           <span className="kb-text-trailing flex items-center gap-1.5" data-node-trailing="true">
-            {showPadlock && (
-              <Reveal
-                by="node"
-                touch="focus"
-                className="shrink-0 text-mark-foreground"
-                title={readOnlyReason}
-                data-read-only="true"
-              >
-                <LockSimpleIcon size={12} weight="bold" />
-              </Reveal>
-            )}
-            <BoundNodeTagChips
-              nodeId={targetId}
-              node={targetNode}
-              tags={tags}
-              schema={schema}
-              isVirtual={isVirtual}
-              onFollow={onFollow}
-              onRemoveTag={onRemoveTag}
-              tagOpening={tagOpening}
-            />
-            {trailing}
+            {end}
           </span>
         )}
 

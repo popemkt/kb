@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { cn } from "../lib/cn";
 import { type CarryPress, usePressGesture } from "../lib/press-gesture";
 import {
@@ -32,6 +33,8 @@ export interface BulletPress {
 
 interface BulletProps extends OutlineBulletOptions, BulletPress {
   node: OutlineNode;
+  /** The surface places the count beside the bullet, in its gutter. */
+  gutter?: (count: ReactNode) => ReactNode;
   onClick: (e: React.MouseEvent) => void;
   /**
    * The press as it goes down. A bullet that acts on its row where it is
@@ -172,7 +175,15 @@ export function BulletMark({ node }: { readonly node: OutlineNode }) {
   );
 }
 
-export function Bullet({ node, onClick, onMouseDown, onMenu, onCarry, ...options }: BulletProps) {
+export function Bullet({
+  node,
+  onClick,
+  onMouseDown,
+  onMenu,
+  onCarry,
+  gutter,
+  ...options
+}: BulletProps) {
   const appearance = outlineBulletAppearance(node, options);
   const Shape = BULLET_SHAPES[appearance.shape];
   const press = usePressGesture({ menu: onMenu, carry: onCarry });
@@ -214,18 +225,22 @@ export function Bullet({ node, onClick, onMouseDown, onMenu, onCarry, ...options
       <Shape a={appearance} />
     </button>
   );
-  if (!appearance.showCount) return bullet;
+  const count = appearance.showCount ? (
+    <span
+      className="pointer-events-none absolute right-full top-1/2 -translate-y-1/2 pr-0.5 text-micro font-medium tabular-nums text-muted-foreground"
+      data-bullet-count
+    >
+      {appearance.childCount}
+    </span>
+  ) : null;
+  const beside = gutter === undefined ? count : gutter(count);
+  if (beside === null || beside === undefined) return bullet;
   // The count sits beside the bullet, in the indent gutter, not over its
   // corner; outside the button, so the bullet's hover tint never lies under it.
   return (
     <span className="relative inline-flex shrink-0">
       {bullet}
-      <span
-        className="pointer-events-none absolute right-full top-1/2 -translate-y-1/2 pr-0.5 text-micro font-medium tabular-nums text-muted-foreground"
-        data-bullet-count
-      >
-        {appearance.childCount}
-      </span>
+      {beside}
     </span>
   );
 }

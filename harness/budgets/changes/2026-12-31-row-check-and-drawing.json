@@ -1,0 +1,8 @@
+{
+  "reason": "Expose the checkbox rule so a tag set resolves it once. The CLI includes the split resolver (2,674,928 bytes). The page applies it and isolates a failing row drawing with the shared view boundary (2,023,299 bytes).",
+  "raise": {
+    "surface": { "@kb/model": 1 },
+    "cli-closure": { "bytes": 89 },
+    "page-eager": { "bytes": 311 }
+  }
+}

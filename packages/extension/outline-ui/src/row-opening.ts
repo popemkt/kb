@@ -6,26 +6,11 @@
  * node's own toggle of each, which this family seeds
  * (`OUTLINE_IDS.displayFields`) and this module alone reads and writes.
  */
-import { createElement, useMemo, type ReactNode } from "react";
-import {
-  eachDisplayOption,
-  templateFieldsOf,
-  type DisplayOption,
-  type NodeId,
-  type PropValue,
-} from "@kb/model";
+import { createElement, type ReactNode } from "react";
+import { eachDisplayOption, type DisplayOption, type NodeId, type PropValue } from "@kb/model";
 import { OUTLINE_IDS } from "@kb/outline";
-import type { HeldTagView, ViewKey } from "@kb/views";
-import {
-  browserHost,
-  tagOpeningOf,
-  tagRowViewOf,
-  useContributions,
-  useGraphRead,
-  ViewPoint,
-  type OutlineNode,
-  type TagOpening,
-} from "@kb/ui-sdk";
+import type { ViewKey } from "@kb/views";
+import { browserHost, type OutlineNode, type TagOpening } from "@kb/ui-sdk";
 import { nodePath } from "@kb/views";
 
 /**
@@ -41,37 +26,22 @@ export interface RowOpening extends TagOpening {
   readonly revealed: ReadonlySet<string>;
 }
 
-/** The tag opening of `node`'s row, or null when no tag of it names a view this page draws. */
-export function useRowOpening(node: OutlineNode | undefined): RowOpening | null {
-  const { schema } = useGraphRead();
-  const views = useContributions(ViewPoint);
-  return useMemo(() => {
-    const opening = tagOpeningOf(node, browserHost().viewCatalog(), views, (id) => schema.get(id));
-    if (opening === null) return null;
-    const Icon = opening.picker?.icon;
-    const shown = eachDisplayOption((option) => displayShownOf(node, opening, option));
-    const template = templateFieldsOf([opening.tag], (id) => schema.get(id));
-    return {
-      ...opening,
-      label: opening.key.label,
-      icon: Icon === undefined ? null : createElement(Icon, { size: 12 }),
-      shown,
-      revealed: new Set(shown.properties ? template : []),
-    };
-  }, [node, schema, views]);
-}
-
-/**
- * The view `node`'s row is drawn as (`tagRowViewOf` over the page's catalog
- * and views), or null when no tag of it names one this page draws there.
- */
-export function useRowView(node: OutlineNode | undefined): HeldTagView | null {
-  const { schema } = useGraphRead();
-  const views = useContributions(ViewPoint);
-  return useMemo(
-    () => tagRowViewOf(node, browserHost().viewCatalog(), views, (id) => schema.get(id)),
-    [node, schema, views],
-  );
+/** Apply this node's own display choices to its tags' shared opening. */
+export function rowOpening(
+  node: OutlineNode | undefined,
+  opening: TagOpening | null,
+  template: readonly string[],
+): RowOpening | null {
+  if (opening === null) return null;
+  const Icon = opening.picker?.icon;
+  const shown = eachDisplayOption((option) => displayShownOf(node, opening, option));
+  return {
+    ...opening,
+    label: opening.key.label,
+    icon: Icon === undefined ? null : createElement(Icon, { size: 12 }),
+    shown,
+    revealed: new Set(shown.properties ? template : []),
+  };
 }
 
 /** Open `node` in `view` in pane `pane`: the node menu's "Open with" for that view. */
