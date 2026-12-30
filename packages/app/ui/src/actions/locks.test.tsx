@@ -13,6 +13,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   LOCK_PEOPLE,
+  unreadableLockMessage,
   SYSTEM_IDS,
   extensionNodeId,
   present,
@@ -174,6 +175,25 @@ describe("locks on the browser page", () => {
     await mutations.setFrameView("n.shown", CollectionTableView);
     expect(useGraphStore.getState().wireNodes).toHaveLength(count);
     expect(toasts()).toEqual(["Kept by Kitty — change it in Kitty."]);
+  });
+
+  it("explains unreadable lock records on the page and keeps unrelated nodes writable only for placed locks", async () => {
+    for (const field of [SYSTEM_IDS.extensionLocksField, SYSTEM_IDS.extensionLockReleaseField]) {
+      hydrateLocks([wire(KITTY, "Kitty", { [field]: [{ t: "str", v: "{}" }] })]);
+      for (const id of ["n.exp", "n.exp-child"]) {
+        useUiStore.setState({ toasts: [] });
+        await mutations.updateNodeContent(id, "Blocked");
+        expect(outlineNodes().get(id)?.text).not.toBe("Blocked");
+        expect(toasts()).toEqual([unreadableLockMessage(KITTY)]);
+      }
+    }
+    hydrateLocks([wire("n.new", "New", { [SYSTEM_IDS.lockField]: [{ t: "str", v: "{}" }] })]);
+    useUiStore.setState({ toasts: [] });
+    await mutations.updateNodeContent("n.new", "Blocked");
+    expect(outlineNodes().get("n.new")?.text).toBe("New");
+    expect(toasts()).toEqual([unreadableLockMessage("n.new")]);
+    await mutations.updateNodeContent("n.exp-child", "Allowed");
+    expect(outlineNodes().get("n.exp-child")?.text).toBe("Allowed");
   });
 
   it("refuses page replica writes on locked nodes/values/fields and allows untagged children", async () => {
