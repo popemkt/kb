@@ -11,7 +11,6 @@
  */
 import type { FieldType, Writable } from "@kb/model";
 import type { FrameViewKey, ViewConfig, ViewFilter, ViewKey } from "@kb/views";
-import type { OutlineFormatId } from "@kb/outline-paste";
 import type { RefCreation } from "./refs";
 import type { CaretSpot, PageHistory } from "./text-history";
 import type { PropValue } from "./types";
@@ -366,7 +365,7 @@ export interface PageWrites {
    */
   readonly addTree: (
     tree: string,
-    format: OutlineFormatId,
+    format: string,
     place: {
       readonly parent: string | null;
       readonly position?: number;

@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@kb/bundled": "workspace:*",
     "@kb/plugin": "workspace:*",
     "@kb/query": "workspace:*",
     "@kb/scene": "workspace:*",

@@ -1,3 +1,4 @@
+import { BUNDLED_TEXT_FORMATS } from "@kb/bundled";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { reconcileSessionSchema } from "./session-schema.ts";
 import { validateInstallLocks } from "./installed-extensions.ts";
@@ -46,7 +47,7 @@ import {
 } from "@kb/contracts";
 import { roleSelections, type ActionSchemaError, type DomainError } from "@kb/model";
 import {
-  coreActions,
+  coreActionsFor,
   coreExtension,
   installAsyncFrameCarrier,
   interceptionFrom,
@@ -186,7 +187,7 @@ const corePlugin = bundledPlugin(
         [
           ctx.provide(CapturePlannerService, topLevelPlan),
           Effect.forEach(
-            coreActions,
+            coreActionsFor(BUNDLED_TEXT_FORMATS),
             (action) =>
               ctx.contribute(ActionPoint, {
                 id: action.def.id,

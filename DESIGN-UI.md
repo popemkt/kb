@@ -1344,8 +1344,8 @@ is its one-flavour case).
   (`Dialog`, [Cross-surface polish](#cross-surface-polish-i5)) over the
   rows the command is about, or the page's node when it is opened on the
   title:
-  - the format: Markdown, Plain text, Rich text, Tana Paste, Logseq and
-    JSON, as a segmented list read from `OUTLINE_FORMATS`; under each, one
+  - the formats [the build declares](DESIGN.md#outline-formats--one-tree-one-codec-each)
+    as a segmented list; under each, one
     line says where it goes, and Rich text says kb cannot read it back;
   - the options: include children; include fields and tags; references as
     words, `[[links]]` or ids; indent with spaces or tabs. An option the
@@ -1362,7 +1362,7 @@ is its one-flavour case).
   configure `sys.extension.outline` (`sys.f.outline.copy.*`: the format and
   the references as option sets whose options are the field's children,
   the indent likewise, and children and fields and tags as checkboxes;
-  the format's options are derived from `OUTLINE_FORMATS`, so no list is
+  the format's options come from the same declarations, so no list is
   kept twice). The dialog opens on them and, when Copy is pressed, writes
   what changed as one write, which undo can take back as any setting's.
   Settings shows them with the family's other settings, and the CLI and MCP
@@ -4956,7 +4956,10 @@ handler takes it as text.
     any pasted text, so a reference copied out of a row is a reference
     again. It is not normalised, since it is kb's own source already. A
     canvas card binds it beside `PASTE_TEXT`.
-  - the paste of a list (`PASTE_LIST`, `outline-paste`): Tana Paste
+  - a reader can claim pasted text by giving a `pastePattern` on its
+    format. The build compiles each pattern once and rejects an invalid
+    pattern by format id. It takes a match only if its reader accepts the nesting with
+    unresolved marks left as text. The outline claims lists this way, Tana Paste
     (`%%tana%%`), or two or more lines that are each a `-`, `*` or `+`
     item, nesting by indent, read by the Markdown codec, which reads all of
     that as it stands.

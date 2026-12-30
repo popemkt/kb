@@ -55,7 +55,7 @@ import { fillFromSession, withContextHint } from "./context-fill.ts";
  * paired with their handlers beside the definitions that own them, and the
  * one place a parsed input meets a handler and a failure becomes a receipt.
  * Runtime (server, CLI, MCP) composes this over its discovered registry; the
- * browser composes it over `isomorphicActions` alone. Neither owns a second copy.
+ * browser composes it over `isomorphicActionsFor` alone. Neither owns a second copy.
  */
 export interface RegisteredAction<R = ActionHandlerEnv> {
   def: ActionDefinition;

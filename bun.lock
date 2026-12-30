@@ -50,6 +50,7 @@
         "@kb/model": "workspace:*",
         "@kb/operations": "workspace:*",
         "@kb/outline": "workspace:*",
+        "@kb/outline-paste": "workspace:*",
         "@kb/query": "workspace:*",
         "@kb/routines": "workspace:*",
         "@kb/seed": "workspace:*",
@@ -96,6 +97,7 @@
         "@kb/code": "workspace:*",
         "@kb/extension-test-kit": "workspace:*",
         "@kb/file-write": "workspace:*",
+        "@kb/gallery": "workspace:*",
         "@kb/plugin": "workspace:*",
         "@kb/sandbox": "workspace:*",
         "@kb/test-kit": "workspace:*",
@@ -410,6 +412,7 @@
         "zod": "catalog:",
       },
       "devDependencies": {
+        "@kb/bundled": "workspace:*",
         "@types/bun": "catalog:",
         "fast-check": "catalog:",
       },
@@ -422,6 +425,7 @@
         "@kb/extension-source": "workspace:*",
         "@kb/keybindings": "workspace:*",
         "@kb/model": "workspace:*",
+        "@kb/outline-paste": "workspace:*",
         "@kb/plugin": "workspace:*",
         "@kb/query": "workspace:*",
         "@kb/views": "workspace:*",
@@ -528,7 +532,6 @@
       "version": "0.0.0",
       "dependencies": {
         "@kb/model": "workspace:*",
-        "effect": "catalog:",
       },
       "devDependencies": {
         "@types/bun": "catalog:",
@@ -1050,6 +1053,7 @@
         "zod": "catalog:",
       },
       "devDependencies": {
+        "@kb/bundled": "workspace:*",
         "@kb/outline-paste": "workspace:*",
         "@types/bun": "catalog:",
       },
@@ -1245,6 +1249,7 @@
         "@kb/outline-paste": "workspace:*",
         "@kb/plugin": "workspace:*",
         "@kb/views": "workspace:*",
+        "effect": "catalog:",
       },
       "devDependencies": {
         "@types/bun": "catalog:",
@@ -1261,6 +1266,7 @@
         "@kb/keybindings": "workspace:*",
         "@kb/model": "workspace:*",
         "@kb/outline": "workspace:*",
+        "@kb/outline-paste": "workspace:*",
         "@kb/plugin": "workspace:*",
         "@kb/query": "workspace:*",
         "@kb/ui-sdk": "workspace:*",
@@ -1273,7 +1279,6 @@
       },
       "devDependencies": {
         "@kb/bundled": "workspace:*",
-        "@kb/outline-paste": "workspace:*",
         "@kb/ui-test-kit": "workspace:*",
         "@storybook/react-vite": "catalog:",
         "@types/bun": "catalog:",
@@ -1713,6 +1718,7 @@
         "tailwind-merge": "catalog:",
       },
       "devDependencies": {
+        "@kb/ui-test-kit": "workspace:*",
         "@types/bun": "catalog:",
         "@types/react": "catalog:",
         "@types/react-dom": "catalog:",
@@ -1727,6 +1733,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@kb/model": "workspace:*",
+        "@kb/outline-paste": "workspace:*",
       },
     },
     "packages/test-support/render-tests": {
@@ -1749,6 +1756,7 @@
       "name": "@kb/ui-test-kit",
       "version": "0.0.0",
       "dependencies": {
+        "@kb/bundled": "workspace:*",
         "@kb/plugin": "workspace:*",
         "@kb/query": "workspace:*",
         "@kb/scene": "workspace:*",

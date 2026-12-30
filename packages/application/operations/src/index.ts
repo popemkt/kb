@@ -27,7 +27,7 @@ export {
 } from "./actions.ts";
 
 export { KB_DESIGN_SYSTEM, coreExtension } from "./core-extension.ts";
-export { nodeAddTreeDef, nodeAddTreeEffect } from "./node-add-tree.ts";
+export { nodeAddTreeResult, nodeAddTreeEffect } from "./node-add-tree.ts";
 export { ASSET_BYTES_INPUT_MAX, ASSET_MAX_BYTES, assetUploadEffect } from "./assets.ts";
 export { GENERATED_HEADER } from "./docs/docs.ts";
 export { DocsError } from "./docs/views.ts";
@@ -64,7 +64,7 @@ export { interceptionFrom, interceptionOf } from "./interception.ts";
 
 export { extensionInstallDef } from "./extension-install.ts";
 
-export { coreActions } from "./core-actions.ts";
+export { coreActionsFor } from "./core-actions.ts";
 export { procedureListDef, procedureStatusDef, procedureStepDef } from "./procedure.ts";
 export { migrationListDef, migrationPlanDef } from "./migration.ts";
 export { storeBackupDef, storeBackupsDef, storeRestoreDef } from "./store-backup.ts";
@@ -78,7 +78,7 @@ export {
   lockReleaseDef,
   lockReleasePreviewDef,
 } from "./lock-release.ts";
-export { isomorphicActions } from "./isomorphic-actions.ts";
+export { isomorphicActionsFor } from "./isomorphic-actions.ts";
 
 export { sandboxTrustDef } from "./trust.ts";
 

@@ -9,33 +9,17 @@
  * that names nothing here stays text in its row (`PageWrites.addTree`).
  */
 import { mentionSpans } from "@kb/model";
-import { outlineFormat, type OutlineItem } from "@kb/outline-paste";
+import type { OutlineItem } from "@kb/outline-paste";
 import { browserHost, type IngestHandler } from "@kb/ui-sdk";
 
 /** The flavour a copy of rows puts for kb itself: the rows as JSON, written as the source. */
 export const KB_OUTLINE_TYPE = "application/x-kb-outline";
 
-/**
- * Two or more list items, and nothing but list items and blank lines, after
- * an optional `%%tana%%` line: what the outline claims of a paste.
- */
-export const PASTED_LIST =
-  String.raw`^(?=(?:[\s\S]*?(?:^|\n)[ \t]*[-*+](?:[ \t]|\r?\n|$)){2})` +
-  String.raw`(?:%%tana%%[ \t]*(?:\r?\n|$))?` +
-  String.raw`(?:[ \t]*(?:[-*+](?:[ \t][^\r\n]*)?)?[ \t]*(?:\r?\n|$))+$`;
-
-/** Whether `list` nests as the Markdown codec reads it, whatever its marks name. */
-const nests = (list: string) => outlineFormat("md").read?.(list, () => false).ok === true;
-
-/**
- * The outline's paste of a list: its items, read by the Markdown codec, as
- * nodes after the row. It declines lines whose indents nest under nothing, as
- * a selection cut out of a longer list may leave, and they paste as text.
- */
+/** Ordinary text goes to the next handler unless a declared reader claims it. */
 export const PASTE_LIST: IngestHandler = {
-  match: { gestures: ["paste"], types: ["text/plain"], pattern: PASTED_LIST },
+  match: { gestures: ["paste"], types: ["text/plain"] },
   priority: 0,
-  ingest: ({ text }) => (nests(text) ? { tree: text, format: "md" } : null),
+  ingest: ({ text }) => browserHost().textFormats.paste(text),
 };
 
 /** Every id `items` names: each tag and field (written by id) and each reference in a text or a value. */
@@ -57,7 +41,7 @@ function namedIds(items: readonly OutlineItem[]): string[] {
  * store lacks, as a copy from another kb does.
  */
 export function heldTree(json: string, holds: (id: string) => boolean): string | null {
-  const read = outlineFormat("json").read?.(json);
+  const read = browserHost().textFormats.get("json").read?.(json);
   if (read === undefined || !read.ok) return null;
   return namedIds(read.items).every(holds) ? json : null;
 }

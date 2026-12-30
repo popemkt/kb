@@ -7,7 +7,7 @@ import {
   seededField,
   type KbNode,
 } from "@kb/model";
-import { OUTLINE_FORMATS } from "@kb/outline-paste";
+import { OUTLINE_FORMATS } from "./formats/formats.ts";
 import { OUTLINE_KEYBOARD } from "./keyboard.ts";
 /**
  * The outline family's declaration and its shared plugin (DESIGN.md →
@@ -29,7 +29,7 @@ import { declarationPlugin, defineExtension, viewDef, FIELD_EDITOR_ROLE } from "
 
 import type { Plugin } from "@kb/plugin";
 import { OutlineListView, OutlineSnippetView, OutlineView } from "@kb/views";
-import { copyFormatOption, copyIndentOption, copyRefsOption, OUTLINE_IDS } from "./ids.ts";
+import { copyIndentOption, copyRefsOption, OUTLINE_IDS } from "./ids.ts";
 import { OUTLINE_POINT_DEFINITIONS } from "./point-definitions.ts";
 
 /** A setting of the family's own node: written like any field. */
@@ -60,18 +60,16 @@ function choiceField(id: string, text: string, options: readonly [string, string
 /**
  * Copy as…'s command and the choice it remembers (DESIGN-UI.md → Outline
  * editor, "Copy, cut and Copy as…"). The format's options are the formats
- * (`OUTLINE_FORMATS`), so no list of them is kept twice.
+ * of every family in the build, so no list of them is kept twice.
  */
 function copySeed(at: string): KbNode[] {
   const { copy } = OUTLINE_IDS;
   return [
     seededCommand(OUTLINE_IDS.copyAsCommand, "Copy as…", at),
-    ...choiceField(
-      copy.formatField,
-      "copy format",
-      OUTLINE_FORMATS.map((format) => [copyFormatOption(format.id), format.label]),
-      at,
-    ),
+    seededField(copy.formatField, "copy format", "ref", at, {
+      one: true,
+      props: CONFIGURES_OUTLINE,
+    }),
     ...choiceField(
       copy.refsField,
       "copy references as",
@@ -105,6 +103,7 @@ function copySeed(at: string): KbNode[] {
 export const outlineExtension = defineExtension({
   name: "outline",
   keyboard: OUTLINE_KEYBOARD,
+  textFormats: OUTLINE_FORMATS,
   label: "Outline",
   manifest: {
     description: "The outliner: the default way to read and edit a node and its children.",

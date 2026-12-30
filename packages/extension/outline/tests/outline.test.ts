@@ -4,7 +4,8 @@
  * tags, field types, refs — is `node.addTree`'s and is tested there.
  */
 import { describe, expect, test } from "bun:test";
-import { outlineFieldNames, parseOutline, type OutlineItem } from "../src/outline.ts";
+import type { OutlineItem } from "@kb/outline-paste";
+import { parseOutline } from "../src/formats/grammar.ts";
 
 /** The tree as plain data: what a fixture says it should read as. */
 interface Shape {
@@ -139,11 +140,6 @@ describe("parseOutline: what an outline reads as", () => {
     expect(read("- n\n  - url:: https://x.test/a::b")).toEqual([
       { text: "n", fields: { url: ["https://x.test/a::b"] } },
     ]);
-  });
-
-  test("outlineFieldNames lists each field once, in order of appearance", () => {
-    const parsed = parseOutline("- a\n  - status:: x\n  - b\n    - owner:: y\n    - status:: z");
-    expect(parsed.ok && outlineFieldNames(parsed.items)).toEqual(["status", "owner"]);
   });
 });
 

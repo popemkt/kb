@@ -16,9 +16,10 @@
  *    aliased, namespace, dynamic, and internal relative imports) lists every
  *    production file allowed to import graph-writing functions or store
  *    adapters.
- * 2. Every graph-writing action in `coreActions` is verified below to have
+ * 2. Every graph-writing action in `coreActionsFor` is verified below to have
  *    been genuinely invoked by a row in this suite (`exercisedActions`).
  */
+import { BUNDLED_TEXT_FORMATS } from "@kb/bundled";
 import { afterAll, describe, expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -46,7 +47,7 @@ import {
   type KbNode,
   type StoreTx,
 } from "@kb/model";
-import { coreActions, interceptionOf, invokeReceiptWith, persistEffect } from "@kb/operations";
+import { coreActionsFor, interceptionOf, invokeReceiptWith, persistEffect } from "@kb/operations";
 import { makeKernel } from "@kb/plugin";
 import { codeDigest } from "@kb/sandbox";
 import {
@@ -977,7 +978,7 @@ export function lockWritePathContract(
     }
 
     test("every graph-writing core action was genuinely exercised by a row above", () => {
-      const graphWriteActions = coreActions
+      const graphWriteActions = coreActionsFor(BUNDLED_TEXT_FORMATS)
         .filter((a) => a.def.mode.kind === "write" && !NON_GRAPH_WRITE_ACTIONS.has(a.def.id))
         .map((a) => a.def.id);
       expect(graphWriteActions.filter((id) => !exercisedActions.has(id))).toEqual([]);

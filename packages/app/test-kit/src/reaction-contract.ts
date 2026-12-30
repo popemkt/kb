@@ -1,4 +1,5 @@
 /** After-commit behavior is one contract over every store selected by the host. */
+import { BUNDLED_TEXT_FORMATS } from "@kb/bundled";
 import { describe, expect, test } from "bun:test";
 import { Deferred, Effect, Fiber } from "effect";
 import { z } from "zod";
@@ -24,7 +25,7 @@ import {
 } from "@kb/contracts";
 import { SYSTEM_IDS, present, type StoreTx } from "@kb/model";
 import {
-  coreActions,
+  coreActionsFor,
   interceptionFrom,
   invokeReceiptWith,
   MAX_REACTION_DEPTH,
@@ -82,7 +83,9 @@ const fixture = Effect.fn("reactionContract.fixture")(function* (
   const kernel = makeKernel({ host: "registry" });
   yield* Effect.addFinalizer(() => kernel.shutdown);
   const reactions = reactionsFrom(kernel, budgetMs);
-  const actions = new Map(coreActions.map((entry) => [entry.def.id, entry]));
+  const actions = new Map(
+    coreActionsFor(BUNDLED_TEXT_FORMATS).map((entry) => [entry.def.id, entry]),
+  );
   const catalog = [
     extensionRow(
       { name: "reactor", label: "Reactor" },
