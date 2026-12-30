@@ -166,13 +166,16 @@ export const extensionFootprintDef = {
 } satisfies ActionDefinition;
 
 /** What `family`'s declaration seeds, as `index` answers `:node/owner`, in id order. */
-function seedFootprint(index: KbIndex, family: string, enabled: boolean): FootprintRow[] {
+export function seedIds(index: KbIndex, family: string): string[] {
   const owner = JSON.stringify(extensionNodeId(family));
-  const ids = index
+  return index
     .runDatalog(`[:find ?id :where [?e :node/id ${owner}] [?n :node/owner ?e] [?n :node/id ?id]]`)
     .flatMap(([id]) => (typeof id === "string" ? [id] : []))
     .toSorted();
-  return ids.map((id) => ({
+}
+
+function seedFootprint(index: KbIndex, family: string, enabled: boolean): FootprintRow[] {
+  return seedIds(index, family).map((id) => ({
     family,
     kind: typeRefsOf(index.getNode(id))[0] ?? "node",
     id,

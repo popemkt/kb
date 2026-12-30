@@ -705,6 +705,30 @@ export const LOCK_MODEL_WRITE_PATHS: readonly WritePathRow[] = [
       }),
   },
   {
+    id: "extension-uninstall",
+    expect: { kind: "allowed", holder: "people" },
+    run: (_surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx, expenseId, extPlacedId } = yield* openLockFixture(backend);
+        const input = { name: "kitty" };
+        const pre = yield* runInProcess(ctx, { id: "extension.remove.preview", input });
+        const { confirm } = z
+          .object({ confirm: z.string() })
+          .parse(pre.status === "succeeded" ? pre.output : null);
+        const request = { id: "extension.remove.delete", input: { ...input, confirm } };
+        expect(
+          yield* runInProcess(ctx, { ...request, actor: "agent", approved: false }),
+        ).toMatchObject({ code: "approval_required" });
+        expect(yield* runInProcess(ctx, { ...request, approved: true })).toMatchObject({
+          status: "succeeded",
+        });
+        expect(!ctx.index.getNode(expenseId) || ctx.index.trashed.has(expenseId)).toBe(true);
+        expect(
+          yield* runInProcess(ctx, { id: "node.delete", input: { id: extPlacedId, force: true } }),
+        ).toMatchObject({ code: "forbidden" });
+      }),
+  },
+  {
     id: "extension-lock-release-and-adopt",
     expect: { kind: "allowed", holder: "people" },
     run: (_surfaces, backend) =>

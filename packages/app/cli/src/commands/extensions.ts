@@ -9,7 +9,7 @@
  * against. `validate` is admission (`admitExtensions`): it fails while any
  * of the root's extensions would be skipped, so a gate can refuse one.
  */
-import type { Command } from "commander";
+import { Option, type Command } from "commander";
 import { kernelHosts } from "@kb/plugin";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -39,6 +39,8 @@ import {
   extensionUpdateDef,
   extensionOutdatedDef,
   extensionRemoveDef,
+  extensionRemoveDeleteDef,
+  extensionRemovePreviewDef,
   extensionLinkDef,
   extensionUnlinkDef,
   extensionGcDef,
@@ -492,6 +494,108 @@ function extensionVerb(
     }),
   );
 }
+function removalLines(plan: z.infer<typeof extensionRemovePreviewDef.outputSchema>) {
+  const permanent = new Set(plan.permanent);
+  return [
+    `${plan.trash ? "Move to Trash" : "Delete for good"} (${plan.counts.remove})`,
+    ...plan.remove.map(
+      (r) =>
+        `  ${r.id}  ${JSON.stringify(r.text)} — ${r.reason}${plan.trash && permanent.has(r.id) ? " (empty, deleted for good)" : ""}`,
+    ),
+    `Keep (${plan.counts.keep})`,
+    ...plan.keep.map(
+      (r) =>
+        `  ${r.id}  ${JSON.stringify(r.text)} — ${r.reason}${r.selectable ? " (select with --also " + r.id + ")" : ""}`,
+    ),
+    ...plan.lift.map((id) => `Keep ${id} at the top level with its children.`),
+    plan.warning,
+  ];
+}
+
+interface RemoveOptions {
+  scope?: string;
+  release?: boolean;
+  delete?: boolean;
+  also?: string[];
+  preview?: boolean;
+}
+function removeCommand(ext: Command) {
+  ext
+    .command("remove")
+    .argument("<name>")
+    .description("Uninstall and keep protected data by default")
+    .addOption(new Option("--scope <scope>").choices(EXTENSION_SCOPES))
+    .addOption(
+      new Option("--release", "keep data and release protection after confirmation").conflicts([
+        "delete",
+        "preview",
+        "also",
+      ]),
+    )
+    .addOption(
+      new Option("--delete", "preview and confirm deleting extension data").conflicts("preview"),
+    )
+    .option("--preview", "show the deletion plan without uninstalling")
+    .addOption(new Option("--also <ids...>", "select individual retained notes for deletion"))
+    .action(
+      kbAction((ctx, globals, [name, opts]: [string, RemoveOptions]) =>
+        Effect.gen(function* () {
+          const input = { name, scope: opts.scope };
+          const run = (id: string, args: unknown, shown?: string[]) =>
+            invokeCliEffect(ctx, onWire(ACTION_INVOKE_WIRE, { id, input: args }), shown);
+          if (opts.delete === true || opts.preview === true || opts.also) {
+            const selection = { ...input, also: opts.also };
+            const pre = yield* run(extensionRemovePreviewDef.id, selection);
+            if (pre.status !== "succeeded" || opts.delete !== true)
+              return report(pre, globals, outputLines(extensionRemovePreviewDef, removalLines));
+            const plan = extensionRemovePreviewDef.outputSchema.parse(pre.output);
+            const result = yield* run(
+              extensionRemoveDeleteDef.id,
+              { ...selection, confirm: plan.confirm },
+              removalLines(plan),
+            );
+            if (result.status === "failed" && globals.json !== true) {
+              const next = z
+                .object({ preview: extensionRemovePreviewDef.outputSchema })
+                .safeParse(result.details);
+              if (next.success) writeErr(removalLines(next.data.preview).join("\n"));
+            }
+            return report(
+              result,
+              globals,
+              outputLines(extensionRemoveDeleteDef, (out) => [
+                `Removed ${name}. ${out.plan.counts.remove} nodes removed, ${out.plan.counts.keep} kept.`,
+                `Backup ${out.backup.path}`,
+                `Restore the graph with ${out.restore}`,
+                ...lockStateLines(name, out.locks),
+              ]),
+            );
+          }
+          if (opts.release === true) {
+            const pre = yield* run(lockReleasePreviewDef.id, { holder: name });
+            if (pre.status !== "succeeded") return report(pre, globals, () => []);
+            const out = lockReleasePreviewDef.outputSchema.parse(pre.output);
+            const lines = releaseLines(out);
+            if (lines.shown) {
+              const result = yield* run(
+                lockReleaseDef.id,
+                { holder: name, snapshot: out.snapshot },
+                lines.shown,
+              );
+              if (result.status !== "succeeded") return report(result, globals, () => []);
+            }
+          }
+          return report(
+            yield* run(extensionRemoveDef.id, input),
+            globals,
+            (output) => [JSON.stringify(output)],
+            outputLines(extensionRemoveDef, (out) => lockStateLines(name, out.locks)),
+          );
+        }),
+      ),
+    );
+}
+
 function lifecycleCommands(ext: Command): void {
   extensionVerb(
     ext,
@@ -501,12 +605,7 @@ function lifecycleCommands(ext: Command): void {
       updated.flatMap(({ name, retained }) => lockStateLines(name, { retained })),
     ),
   );
-  extensionVerb(
-    ext,
-    "remove",
-    extensionRemoveDef,
-    outputLines(extensionRemoveDef, ({ name, locks }) => lockStateLines(name, locks)),
-  );
+  removeCommand(ext);
   for (const [verb, definition] of [
     ["outdated", extensionOutdatedDef],
     ["link", extensionLinkDef],

@@ -30,6 +30,7 @@ import {
   checkSelectionSnapshot,
   writeSelectionSnapshot,
 } from "./extension-locks.ts";
+import { requireLockCaller } from "./lock-actions.ts";
 import { changedFiles } from "./source-diff.ts";
 import { retainedLocks, extensionLockState } from "./lock-release.ts";
 
@@ -206,6 +207,7 @@ export const extensionRemoveDef = {
 export const extensionRemoveEffect = Effect.fn("extension.remove")(function* (
   input: z.infer<typeof extensionRemoveDef.inputSchema>,
 ) {
+  yield* requireLockCaller("remove");
   const storage = yield* ExtensionStorage;
   const ctx = yield* KbCtx;
   const { root } = ctx;

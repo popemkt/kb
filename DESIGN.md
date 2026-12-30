@@ -1006,7 +1006,7 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     commit gate, the CLI summary and the page read that answer; no surface
     keeps a second rule. A rule's holder is active unless it is an
     extension node carrying a **release mark** (`sys.f.extension.lockRelease`);
-    turning an extension off or uninstalling it leaves its data protected.
+    turning an extension off or uninstalling it leaves its data protected by default.
     The record lives in the graph, so the page's copy and the direct client
     read it without loading the extension or asking `kb.manifest`. A rule
     refusal says it is a lock (`rule: "kept"`), its part, holder, label
@@ -1034,7 +1034,7 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     `node.unlock` may change `sys.f.lock`; only `seed.reconcile` and
     `lock.release` (`scope: "dropped"`) may change `sys.f.extension.locks`;
     only `lock.release` and `lock.adopt` may change
-    `sys.f.extension.lockRelease`. These grants live in the private
+    `sys.f.extension.lockRelease`, except for clearing it on full removal. These grants live in the private
     execution frame (`acting-family.ts` inside `@kb/operations`, never
     exported to extensions or the SDK); any other write, `--force`
     included, is refused at the gate. Because turning an extension off no
@@ -1048,6 +1048,38 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     lock names it is refused unless the host is writing it; if a merge or
     older store still leaves a placed lock whose holder node is gone,
     `lock.release` handles it from the stored holder id alone.
+  - **Uninstall.** `kb ext remove <name>` removes a scope's selection
+    (`extension.remove`). Data and protection stay. `--release` first runs
+    the release step below. `--preview` shows the deletion plan without
+    uninstalling. `--delete` shows it and asks for separate approval.
+    Only people and approved agents may uninstall. Source files, links,
+    other scopes and cache collection are separate from this choice.
+    - `extension.remove.preview` starts with the creation record and
+      `extension.footprint`'s seed ownership. A namespace helps list
+      orphaned schema but never proves ownership. A person-created node
+      and older data without a record both show as **origin unknown**
+      when carrying the family's tags or fields. Neither is selectable.
+      Customized seed content, nodes already in Trash and other holders'
+      locks stay. The holder stays while needed to protect retained data,
+      including protected items in Trash.
+    - From every survivor, follow fields and `:node/mentions` (including
+      text and mirrors), and keep its parent. Repeat from each newly kept
+      node. Cycles with no outside user can go together. Changed, referenced
+      and containing notes stay unless individually selected (`--also <ids...>`).
+      Kept children of a selected parent move to the top level with their
+      subtrees. Selecting a referenced note for permanent deletion can break
+      links. In-use fields and tags stay.
+    - `extension.remove.delete` requires the preview's confirmation digest.
+      It checks the plan, runs `store.backup` and uses the validated backup
+      under retention exclusion. It replans on the matching graph before a
+      single conditional commit. A stale confirmation returns a new preview.
+      Ordinary [removal](#removal) applies, including empty rows. The private
+      grant covers this action's holder only and requires the exact finalized
+      removal set. A complete removal clears the release mark so a fresh
+      install protects data again. Only then does the selection go.
+      The result gives the backup path and `kb store restore <backup>` for
+      the graph. If removing the selection fails, retry `kb ext remove <name>`
+      with the same scope. A graph restore leaves installations alone.
   - **Release and adopt.** `lock.release` and `lock.adopt` require approval.
     A person or an agent with a person's approval may run them. An extension,
     script or reaction cannot. The CLI shows the corresponding `.preview`

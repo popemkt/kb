@@ -193,6 +193,17 @@ describe("kb lock and kb unlock", () => {
     const adopt = ["ext", "adopt", "kitty"];
     const ask = (answer: string, args: string[], first?: () => Promise<unknown>) =>
       atTerminal(root, process.env, answer, args, first);
+    const uninstall = ["ext", "remove", "kitty"];
+    expect((await kb(uninstall)).stderr).toContain("stays protected");
+    const deletion = [...uninstall, "--delete"];
+    expect((await kb(deletion)).exitCode).toBe(1);
+    expect((await kb([...deletion, "--release"])).exitCode).not.toBe(0);
+    const refused = await ask("n", deletion);
+    expect(refused.code).toBe(1);
+    expect(refused.lines.join(" ")).toMatch(/Delete for good.*own screens.*Approve this call/);
+    const conflict = await ask("y", deletion, () => kb(["add", "new note"]));
+    expect(conflict.code).toBe(1);
+    expect(conflict.lines.join(" ")).toContain("Review the new preview");
     const piped = await kb(["--json", ...release]);
     expect(piped.exitCode).toBe(1);
     expect(JSON.parse(piped.stdout)).toMatchObject({ code: "approval_required" });
@@ -216,5 +227,11 @@ describe("kb lock and kb unlock", () => {
       /changed, 0 new, about 0 no longer covered[^]*Approve this call/,
     );
     expect(accepted.lines.at(-1)).toContain("protection holds again");
+    const free = await ask("y", [...uninstall, "--release"]);
+    expect(free.code).toBe(0);
+    expect(free.lines.join(" ")).toContain("may not understand");
+    const removed = await ask("y", deletion);
+    expect(removed.code).toBe(0);
+    expect(removed.lines.join(" ")).toMatch(/Backup .*kb store restore/);
   }, 60_000);
 });

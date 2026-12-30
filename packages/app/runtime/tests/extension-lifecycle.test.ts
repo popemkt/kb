@@ -24,7 +24,13 @@ import { SourceReader, marketplaceTree, type ObjectFile } from "@kb/extension-so
 import { memorySourceReader } from "@kb/source-git";
 import { extensionModule, pointHomeAt, writeTrustedExtension } from "@kb/test-kit";
 import { currentData, codeTrustLayer } from "@kb/workspace-fs";
-import { extensionUpdateDef, extensionOutdatedDef, extensionDiffDef } from "@kb/operations";
+import {
+  extensionRemovePreviewDef,
+  extensionRemoveDeleteDef,
+  extensionUpdateDef,
+  extensionOutdatedDef,
+  extensionDiffDef,
+} from "@kb/operations";
 import { openKb } from "../src/session.ts";
 import { invoke } from "../src/invoke.ts";
 import { invokeReceiptEffect, resetRegistryCache } from "../src/registry.ts";
@@ -204,7 +210,12 @@ afterEach(async () => {
 });
 function request(id: string, input: unknown = {}, on = ctx) {
   return Effect.runPromise(
-    invokeReceiptEffect(on, { id, input, actor: "agent" }).pipe(
+    invokeReceiptEffect(on, {
+      id,
+      input,
+      actor: "agent",
+      approved: id === "extension.remove" || id === "extension.remove.delete",
+    }).pipe(
       Effect.provide(
         Layer.mergeAll(
           kbRuntimeLayer(on),
@@ -277,6 +288,44 @@ test("a bare name offered by two indexes is refused with qualified alternatives"
   await call("extension.install", { source: "hello@other" });
   expect((await lock()).extensions.hello.original).toBe("hello@other");
 });
+test("confirmed deletion removes the selected install after the graph write", async () => {
+  const input = { name: "hello" };
+  await call("extension.install", { source: "github:owner/repo/extensions/hello@main" });
+  await trust("hello");
+  const reopened = await openKb(ctx.root);
+  try {
+    const selected = await lock(reopened);
+    expect(selected.extensions.hello).toBeDefined();
+    const plan = extensionRemovePreviewDef.outputSchema.parse(
+      await call("extension.remove.preview", input, reopened),
+    );
+    expect(plan.remove.map((r) => r.id)).toContain("hello.sample");
+    expect(await lock(reopened)).toEqual(selected);
+    const out = extensionRemoveDeleteDef.outputSchema.parse(
+      await call("extension.remove.delete", { ...input, confirm: plan.confirm }, reopened),
+    );
+    expect((await lock(reopened)).extensions.hello).toBeUndefined();
+    resetRegistryCache();
+    const after = await openKb(ctx.root);
+    try {
+      expect(after.index.getNode("hello.sample")).toBeUndefined();
+      expect(
+        await invoke(after, {
+          id: "store.restore",
+          input: { backup: out.backup.id },
+          approved: true,
+        }),
+      ).toMatchObject({ status: "succeeded" });
+      expect(after.index.getNode("hello.sample")?.text).toBe("synthetic seed");
+      expect((await lock(after)).extensions.hello).toBeUndefined();
+    } finally {
+      await Effect.runPromise(after.store.closeEffect);
+    }
+  } finally {
+    await Effect.runPromise(reopened.store.closeEffect);
+  }
+});
+
 test("an update discloses dropped protection before trust and removal leaves it active", async () => {
   await call("extension.install", { source: "github:owner/narrow/extensions/hello@main" });
   await trust("hello");

@@ -30,7 +30,7 @@ export interface LockDeclaration {
 }
 
 /** Whether `id` is in extension `family`'s own namespace. */
-function lockIdNamespaceIssue(
+export function schemaNamespaceIssue(
   id: NodeId,
   family: string,
   kind: "tag" | "field",
@@ -56,7 +56,7 @@ export function lockDeclarationIssue(
   owners?: ReadonlyMap<NodeId, string>,
 ): string | null {
   const validate = (id: NodeId, kind: "tag" | "field"): string | null => {
-    const issue = lockIdNamespaceIssue(id, family, kind, families);
+    const issue = schemaNamespaceIssue(id, family, kind, families);
     if (issue !== null) return `locks: ${issue}`;
     const owner = owners?.get(id);
     return owner !== undefined && owner !== family ? `locks: ${id} is seeded by ${owner}` : null;

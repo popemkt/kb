@@ -102,6 +102,12 @@ const lockCalls = {
   unlock: { match: nodeUnlockDef.id, subject: "unlocking a node", extensions: "holder" },
   release: { match: "lock.release", subject: "releasing an extension's locks", extensions: "none" },
   adopt: { match: "lock.adopt", subject: "adopting an extension's locks", extensions: "none" },
+  remove: { match: "extension.remove", subject: "uninstalling an extension", extensions: "none" },
+  delete: {
+    match: "extension.remove.delete",
+    subject: "deleting extension data",
+    extensions: "none",
+  },
 } as const;
 
 function lockApprovalGuard({
