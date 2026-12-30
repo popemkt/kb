@@ -72,6 +72,25 @@ for (const backend of STORE_BACKENDS) {
       expect((await post("graph.search", { text: "query" }, token)).status).toBe(403);
       expect((await post("kb.manifest", {}, "kbcap_bad")).status).toBe(403);
 
+      const window = { from: 1800000000000, to: 1800000000001 };
+      const reminder = await invoke(ctx, {
+        id: "node.add",
+        input: {
+          parent: null,
+          text: "Dentist",
+          props: [{ field: "sys.f.remindAt", value: { t: "str", v: "2027-01-15T15:00:00+07:00" } }],
+        },
+      });
+      if (reminder.status !== "succeeded") throw new Error(reminder.message);
+      const node = (reminder.output as { id: string }).id;
+      expect((await post("notifications.upcoming", window)).status).toBe(403);
+      expect((await post("node.get", { id: node }, token)).status).toBe(403);
+      const upcoming = await read(await post("notifications.upcoming", window, token));
+      if (upcoming.status !== "succeeded") throw new Error(upcoming.message);
+      expect(upcoming.output).toEqual({
+        items: [{ id: expect.any(String), title: "Dentist", node, at: window.from }],
+      });
+
       const share = {
         captureId: crypto.randomUUID(),
         capturedAt: "2026-11-18T01:00:00Z",

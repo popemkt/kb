@@ -862,6 +862,21 @@ export declare function onAction(
   id?: string,
 ): effect.Effect.Effect<void, PluginError>;
 /** Matching local commits, delivered after the outer invocation settles; no page-kernel reactions. */
+export interface Notice {
+  readonly key: string;
+  readonly title: string;
+  readonly at: number;
+  readonly node: string;
+}
+export interface NoticeWindow {
+  readonly from: number;
+  readonly to: number;
+}
+export type NoticeReader = (
+  nodes: ReadonlyMap<string, NodeLike>,
+  window: NoticeWindow,
+) => readonly Notice[];
+export declare const NotificationPoint: PointKey<NoticeReader>;
 export declare const TxAfterPoint: PointKey<TxReaction>;
 /**
  * The person the running call is made for (`ActionInvocation.person`), or

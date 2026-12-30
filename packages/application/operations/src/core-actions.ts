@@ -1,3 +1,4 @@
+import { upcomingDef, upcomingEffect } from "./notifications.ts";
 import {
   extensionRemoveDeleteDef,
   extensionRemoveDeleteEffect,
@@ -151,6 +152,7 @@ const portActions: readonly RegisteredAction[] = [
   coreNative(marketplaceListDef, marketplaceListEffect),
   coreNative(graphRunDef, graphRunEffect),
   coreNative(assetUploadDef, assetUploadEffect),
+  coreNative(upcomingDef, upcomingEffect),
   coreNative(captureSubmitDef, captureSubmitEffect),
   coreNative(capturePairDef, capturePairEffect),
   coreNative(capturePairCodeDef, capturePairCodeEffect),

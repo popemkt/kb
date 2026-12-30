@@ -1,3 +1,4 @@
+export { routinesRegistryPlugin } from "./registry.ts";
 export {
   routinesExtension,
   routinesSeed,

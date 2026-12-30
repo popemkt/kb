@@ -1,3 +1,4 @@
+import { hostedRegistryEntries } from "./bundled.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { reconcileSessionSchema } from "./session-schema.ts";
 import { validateInstallLocks } from "./installed-extensions.ts";
@@ -7,6 +8,7 @@ import type { FileSystem } from "effect/FileSystem";
 import {
   bundledPlugin,
   CapturePlannerService,
+  NotificationPoint,
   topLevelPlan,
   ActionPoint,
   ContextReferencePoint,
@@ -47,6 +49,7 @@ import {
 import { roleSelections, type ActionSchemaError, type DomainError } from "@kb/model";
 import {
   coreActions,
+  reminders,
   coreExtension,
   installAsyncFrameCarrier,
   interceptionFrom,
@@ -184,6 +187,7 @@ const corePlugin = bundledPlugin(
     apply: (ctx) =>
       Effect.all(
         [
+          ctx.contribute(NotificationPoint, { id: "reminders", value: reminders }),
           ctx.provide(CapturePlannerService, topLevelPlan),
           Effect.forEach(
             coreActions,
@@ -598,7 +602,7 @@ const registryOf = Effect.fn("kb.registryOf")(function* (
 ): Effect.fn.Return<Registry, never, FileSystem> {
   const { families, failures, inventory } = snapshot;
   const unread: string[] = [];
-  const on = families.filter(({ declaration }) =>
+  const on = [...families, ...hostedRegistryEntries].filter(({ declaration }) =>
     familyOn(declaration, nodeOf, (warning) => unread.push(`${declaration.name}: ${warning}`)),
   );
   const rootKey = root ?? NO_ROOT_KEY;

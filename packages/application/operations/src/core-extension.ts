@@ -1,3 +1,4 @@
+import { REMIND_AT } from "./reminders.ts";
 import { CAPTURE_IDS, captureSeed } from "./capture-model.ts";
 import { keyboardSchemaNodes, SHORTCUT_IDS } from "@kb/keybindings";
 import { CORE_KEYBOARD } from "./keyboard.ts";
@@ -23,7 +24,13 @@ import {
   viewDef,
 } from "@kb/contracts";
 import { DESIGN_SYSTEM_OPTIONS } from "@kb/appearance";
-import { LEGACY_FRAME_RETIREMENTS, SYSTEM_IDS, extensionNodeId, type SeedOption } from "@kb/model";
+import {
+  seededField,
+  LEGACY_FRAME_RETIREMENTS,
+  SYSTEM_IDS,
+  extensionNodeId,
+  type SeedOption,
+} from "@kb/model";
 import { QUERY_CARRIER } from "@kb/query";
 import { systemSeedNodes } from "@kb/seed";
 import {
@@ -58,7 +65,12 @@ export const coreExtension = defineExtension({
   },
   tags: ["core"],
   required: "Everything else is built on it; without it there is no graph to extend.",
-  seed: (at) => [...systemSeedNodes(at), ...keyboardSchemaNodes(at), ...captureSeed(at)],
+  seed: (at) => [
+    ...systemSeedNodes(at),
+    ...keyboardSchemaNodes(at),
+    ...captureSeed(at),
+    seededField(REMIND_AT, "Remind at", "text", at, { one: true, show: "filled" }),
+  ],
   keyboard: CORE_KEYBOARD,
   views: [
     viewDef(OntologyListView),

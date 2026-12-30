@@ -192,6 +192,7 @@
         "@kb/outline": "workspace:*",
         "@kb/plugin": "workspace:*",
         "@kb/query": "workspace:*",
+        "@kb/routines": "workspace:*",
         "@kb/sandbox": "workspace:*",
         "@kb/sandbox-quickjs": "workspace:*",
         "@kb/seed": "workspace:*",
