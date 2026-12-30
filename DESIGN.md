@@ -9527,3 +9527,21 @@ the calendar's skips or removals. Events settings choose lead minutes
 (0–1440, default 10), an optional local time for all-day events (default
 silent, no lead), and whether to include Google calendars with sync on
 (default off). Lead is elapsed time before the projected start.
+
+### Phone delivery
+
+Android asks each paired store on opening, after pairing and through
+WorkManager (15 minutes minimum, best effort). It looks seven days ahead
+including a 30-minute lookback for recent facts. The device keeps a private
+snapshot of pending items and recent deliveries per store. One wakeup for
+the earliest item drains all due items, independent of connectivity. It
+replaces that wakeup after every change and rebuilds it from disk after
+boot, update or an exact-alarm grant. Removing a store removes its cache.
+Taps route to the node in the original pairing. A capture-only listener
+cannot serve that page.
+
+Android needs notification permission and, since Android 12, Alarms &
+reminders access for exact times. Without exact access kb uses inexact
+idle alarms. Revoking access clears exact alarms until the next refresh.
+Force-stop, Doze, vendor power limits and a phone kept offline can delay
+or prevent delivery. See [Android setup](apps/android/README.md#notifications).
