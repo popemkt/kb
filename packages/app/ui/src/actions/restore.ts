@@ -415,7 +415,10 @@ function editsBetween(
       // A text is given back over the text the write left, never over one written since.
       const text =
         current.text === target.text ? {} : { text: target.text, expectedText: current.text };
-      const sheds = { ...text, ...(unsetProps === undefined ? {} : { unsetProps }) };
+      const sheds = {
+        ...text,
+        ...(unsetProps === undefined ? {} : { unsetProps }),
+      };
       const gains = setProps === undefined ? {} : { setProps };
       return placement === null &&
         lockReplay.actions.length === 0 &&

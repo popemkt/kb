@@ -20,6 +20,7 @@ import {
   type JudgedWrite,
   type KbNode,
   type NodeId,
+  type OnTagged,
   type WriteRefusal,
 } from "@kb/model";
 
@@ -45,8 +46,17 @@ export function graphRulesOf(
       part.check ? [Object.freeze({ ...part.check, family: part.family })] : [],
     ),
   );
+  const onTagged: OnTagged[] = [];
+  for (const { family, onTagged: extend } of parts) {
+    if (!extend) continue;
+    onTagged.push((input) => {
+      const get = (id: NodeId) => input.nodes.get(id);
+      return familyOn(family, get, () => undefined) ? extend(input) : { node: input.node };
+    });
+  }
   return Object.freeze({
     checks,
+    onTagged: Object.freeze(onTagged),
     gesture,
     merges,
     ownFields: Object.freeze(merges.flatMap((part) => part.ownFields)),

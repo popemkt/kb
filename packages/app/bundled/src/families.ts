@@ -1,4 +1,5 @@
 import type { ExtensionDeclaration } from "@kb/contracts";
+import { tagsExtension } from "@kb/tags";
 import { routinesExtension } from "@kb/routines";
 import { agentExtension } from "@kb/agent";
 import { atlasExtension } from "@kb/atlas";
@@ -59,6 +60,7 @@ const INCLUDED: readonly ExtensionDeclaration[] = [
   daysExtension,
   atlasExtension,
   locksExtension,
+  tagsExtension,
   agentExtension,
   routinesExtension,
 ];

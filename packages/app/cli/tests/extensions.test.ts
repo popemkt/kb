@@ -246,6 +246,7 @@ describe("kb ext list", () => {
     expect(human.code).toBe(0);
     expect(human.out).toContain("docs (bundled)");
     expect(human.out).toContain("locks (bundled)");
+    expect(human.out).toContain("tags (bundled)");
     expect(human.out).toContain("canvas (bundled)");
     expect(human.out).toContain("ext.docs.materialize (alias: docs.materialize)");
     expect(human.out).toContain("ext.canvas.tx.apply");
@@ -286,6 +287,7 @@ describe("kb ext list", () => {
       "locks",
       "ontologies",
       "outline",
+      "tags",
       "themes",
       "transistor",
       "yorha",

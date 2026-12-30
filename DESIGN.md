@@ -698,12 +698,24 @@ type PropValue =
 - **A tag shapes the nodes it is on** (tag behaviours). Six settings,
   fields like any other, say how; five are on every tag (`sys.tag`'s
   template) and one on every field (`sys.field`'s). Each is read along a
-  node's kinds, nearest first (`kindsOf`), as templates are, by
-  `@kb/model`'s `tag-behaviour.ts`, the one reader. Child tag and fill
-  from act inside the write that makes the node or tags it, so they land
-  in the same transaction and undo with it; title and check are read
-  where the node is drawn. No rule engine runs them: they are part of
-  what an add, a tagging and a field's value mean.
+  node's kinds, nearest first (`kindsOf`), as templates are. Title and
+  check are read where the node is drawn. The required `tags` family owns
+  child tag and fill from.
+- **On tagged.** A family's declaration can add values and child rows
+  through `graph.onTagged`. Adds (including imports) and edits that change
+  tags run each enabled family's rule once in declaration order. The
+  initial edit decides whether the rules run. Each sees the original node
+  and the preceding result, even if a rule restored the old tags. A family may also remove rows
+  when a tag goes. The new rows do not trigger the rules themselves.
+  The page and server plan with the same rules. Locks and other checks
+  see the whole change, which saves and undoes together. Pasting existing
+  rows and importing a canvas name their source as `import`. Adding an
+  outline by command or action is an ordinary add. The planners leave
+  complete records alone on undo, restore, merge and raw `@kb/client`
+  commits. Undo or redo travels on the page's action envelope. Only
+  a person's own history may replay a change of tags. An unidentified
+  page can still undo ordinary edits. The update input cannot switch
+  off the rules.
   - **child tag** (`sys.f.tag.childTag`, on a tag; many, its values tags).
     A node added under a node of the tag also gets these tags, after the
     ones the add names, each once. It is part of `planNodeAdd`, so every

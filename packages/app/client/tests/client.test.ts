@@ -19,6 +19,7 @@ import { KbClientError, openClient, type KbNode } from "../src/index.ts";
 
 const AT = "2026-09-19T00:00:00.000Z";
 const roots: string[] = [];
+const ref = (v: string): PropValue => ({ t: "ref", v });
 
 function withFs<A, E>(effect: Effect.Effect<A, E, FileSystem>): Promise<A> {
   return Effect.runPromise(effect.pipe(Effect.provide(bunFileSystemLayer)));
@@ -229,6 +230,28 @@ describe.each([...STORE_BACKENDS])("over a %s store", (backend) => {
       ),
     ).toBe("forbidden");
     expect((await client.snapshot()).revision).toBe(empty.revision);
+  });
+
+  test("a raw commit saves complete rows as supplied, without replaying tag rules", async () => {
+    const root = await workspace(backend);
+    await withFs(openKbEffect(root));
+    const client = await openClient(root);
+    const empty = await client.snapshot();
+    const type = SYSTEM_IDS.typeField;
+    const saved = await client.commit({
+      expectedRevision: empty.revision,
+      upserts: [
+        { ...node("task"), props: { [type]: [ref(SYSTEM_IDS.tag)] } },
+        {
+          ...node("project"),
+          props: { [type]: [ref(SYSTEM_IDS.tag)], "sys.f.tag.childTag": [ref("task")] },
+        },
+        { ...node("parent"), props: { [type]: [ref("project")] }, children: ["child"] },
+        node("child"),
+      ],
+      deletes: [],
+    });
+    expect(saved.nodes.find((n) => n.id === "child")?.props).toEqual({});
   });
 
   test("a value its field's declared type does not accept is refused, and nothing is stored", async () => {

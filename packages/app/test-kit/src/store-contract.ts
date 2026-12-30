@@ -62,6 +62,7 @@ import {
   tagDefaultViewReachesEarlierStoreOnce,
   familyViewOrderOnOpening,
   goldenSeedOpensUnwritten,
+  tagsJoinEarlierStoreOnce,
   lockReleaseFieldReachesEarlierStoreOnce,
   openingNeverWrites,
   personEditsToSeededNodesSurviveOpening,
@@ -262,6 +263,10 @@ const PROPERTIES: ReadonlyArray<readonly [string, (makeStore: StoreFactory) => P
     openingNeverWrites,
   ],
   ["closing twice leaves the store unchanged when reopened", releaseLeavesStoreUnchanged],
+  [
+    "a store seeded before the tags family gains just that family and its listing",
+    tagsJoinEarlierStoreOnce,
+  ],
   ["a store written by an earlier kb's seed opens without a write", goldenSeedOpensUnwritten],
   [
     "a store seeded before provider roles gains them in one write, then opens unwritten",

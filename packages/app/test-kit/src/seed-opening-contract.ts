@@ -10,6 +10,7 @@ import {
   SYSTEM_IDS,
   VIEW_FAMILY_OPTIONS,
   declaredOptionId,
+  extensionNodeId,
   fieldTypeValue,
   refValuesOf,
   typeRefsOf,
@@ -83,6 +84,37 @@ export function goldenSeedOpensUnwritten(makeStore: StoreFactory): Promise<void>
           { upserts: seedGoldenNodes(), deletes: [] },
           { at: AT },
         );
+        yield* opensWithoutWriting(makeStore, root);
+      }),
+    ),
+  );
+}
+
+/** Moving child tag and fill from to a family preserves both settings in place. */
+export function tagsJoinEarlierStoreOnce(makeStore: StoreFactory): Promise<void> {
+  const family = extensionNodeId("tags");
+  const list = SYSTEM_IDS.extensionsRoot;
+  const golden = seedGoldenNodes();
+  const old = golden
+    .filter((n) => n.id !== family)
+    .map((n) => (n.id === list ? { ...n, children: n.children.filter((id) => id !== family) } : n));
+  return Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const root = yield* backendRoot(makeStore);
+        yield* makeStore(root).commitEffect({ upserts: old, deletes: [] }, { at: AT });
+        const before = makeStore(root).txTail.entries().length;
+        yield* openSession(root);
+        const writes = makeStore(root).txTail.entries().slice(before);
+        expect(writes).toHaveLength(1);
+        expect(writes[0]?.ops.deletes).toEqual([]);
+        expect(writes[0]?.ops.upserts.map((n) => n.id).toSorted()).toEqual(
+          [family, list].toSorted(),
+        );
+        expect(writes[0]?.ops.upserts.find((n) => n.id === list)?.children).toEqual([
+          ...(old.find((n) => n.id === list)?.children ?? []),
+          family,
+        ]);
         yield* opensWithoutWriting(makeStore, root);
       }),
     ),

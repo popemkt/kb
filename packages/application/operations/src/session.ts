@@ -23,6 +23,7 @@ import {
   type NodeId,
   type Provenances,
   type StoredGraph,
+  type TagRules,
   type StoreTx,
 } from "@kb/model";
 import {
@@ -535,7 +536,7 @@ export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
   R = never,
 >(
   ctx: KbContext<NodeIndex>,
-  plan: (stored: StoredGraph) => Effect.Effect<W | null, E, R>,
+  plan: (stored: StoredGraph, rules: TagRules) => Effect.Effect<W | null, E, R>,
   options: PersistOptions = {},
 ): Effect.fn.Return<W | null, DomainError | E, KbStore | R> {
   const expectedGrant = expectedBypassOf(options);
@@ -545,7 +546,7 @@ export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
       const expected = seen.get(ctx);
       const { stored } = ctx.index;
       const { version } = stored;
-      const planned = yield* Effect.exit(plan(stored));
+      const planned = yield* Effect.exit(plan(stored, ctx.rules));
       if (ctx.index.stored !== stored || stored.version !== version)
         return Result.fail(
           domainError("conflict", "the graph changed while this write was planned from it"),

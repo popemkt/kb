@@ -181,7 +181,7 @@ export const captureSubmitEffect = Effect.fn("capture.submit")(function* (input:
 
     const named = input.target?.parent;
     const parent = typeof named === "string" ? yield* placeNamed(stored, named) : named;
-    const place = yield* placeOf(parent, stored);
+    const place = yield* placeOf(parent, stored, ctx.rules);
     const graph = IndexedNodes.over(stored, place.upserts);
     const at = yield* currentIso;
     const nodeId = yield* freshId;
@@ -197,6 +197,7 @@ export const captureSubmitEffect = Effect.fn("capture.submit")(function* (input:
         },
         nodeId,
         at,
+        ctx.rules,
       ),
     );
 
@@ -213,7 +214,9 @@ export const captureSubmitEffect = Effect.fn("capture.submit")(function* (input:
     const childIds: NodeId[] = [];
     for (const text of children) {
       const id = yield* freshId;
-      const child = yield* syncDomain(() => planNodeAdd(graph, { text, parent: nodeId }, id, at));
+      const child = yield* syncDomain(() =>
+        planNodeAdd(graph, { text, parent: nodeId }, id, at, ctx.rules),
+      );
       childIds.push(...child.written);
     }
     const recordId = yield* freshId;
@@ -235,6 +238,7 @@ export const captureSubmitEffect = Effect.fn("capture.submit")(function* (input:
         },
         recordId,
         at,
+        ctx.rules,
       ),
     );
 

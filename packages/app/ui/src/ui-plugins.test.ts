@@ -517,7 +517,7 @@ describe("the resolver", () => {
     const serverOnly = Object.entries(BROWSER_EXTENSIONS)
       .filter(([, extension]) => extension === null)
       .map(([name]) => name);
-    expect(serverOnly.toSorted()).toEqual(["check", "docs", "locks"]);
+    expect(serverOnly.toSorted()).toEqual(["check", "docs", "locks", "tags"]);
   });
 });
 

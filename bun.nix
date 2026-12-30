@@ -716,6 +716,7 @@
   "@kb/source-git" = copyPathToStore ./packages/infrastructure/source-git;
   "@kb/store-jsonl" = copyPathToStore ./packages/infrastructure/store-jsonl;
   "@kb/store-sqlite" = copyPathToStore ./packages/infrastructure/store-sqlite;
+  "@kb/tags" = copyPathToStore ./packages/extension/tags;
   "@kb/test-kit" = copyPathToStore ./packages/app/test-kit;
   "@kb/themes" = copyPathToStore ./packages/extension/themes;
   "@kb/themes-ui" = copyPathToStore ./packages/extension/themes-ui;

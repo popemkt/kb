@@ -152,7 +152,9 @@ const planEdits = Effect.fn("ext.canvas.edit.plan")(function* (input: z.infer<ty
     changed,
     pages,
     carried,
-    ...(others.length === 0 ? {} : { also: (at: string) => others.map((write) => write(at)) }),
+    ...(others.length === 0
+      ? {}
+      : { also: (at: string) => ({ upserts: others.map((write) => write(at)), deletes: [] }) }),
   };
 });
 
