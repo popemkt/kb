@@ -4,7 +4,9 @@ import {
   contextualTargetOf,
   isUnder,
   own,
+  planNodeMove,
   planRemoval,
+  rankOf,
   present,
   refValuesOf,
   ResolveError,
@@ -143,7 +145,7 @@ export function contributed(
 }
 
 function signature(owner: NodeId, key: string, parent: NodeId | undefined, row: KbNode) {
-  return canonicalJson([owner, key, parent, row.text, contents(row), row.children]);
+  return canonicalJson([owner, key, parent, rankOf(row), row.text, contents(row), row.children]);
 }
 
 /** Stable in a page plan, its server replay and another clone. Retagging
@@ -177,14 +179,67 @@ function classify(
     if (!desired.has(key) && canRemove(copy.tag)) discard.add(copy.id);
   }
 
-  // A changed or handwritten descendant keeps its ancestors. Their untouched
-  // siblings can still go. Only roots of wholly disposable trees are removed.
-  for (const id of discard) {
-    if (present(nodes.get(id), "an untouched row").children.every((child) => discard.has(child)))
-      continue;
-    for (const kept of walkUp(id, (key) => nodes.parentOf(key))) if (!discard.delete(kept)) break;
-  }
   return { clean, discard, keys };
+}
+
+function updateCopy(nodes: NodeGraph, id: NodeId, above: NodeId, source: KbNode, at: string) {
+  const current = present(nodes.get(id), "the marked row");
+  const props = contents(source);
+  const changed =
+    current.text !== source.text || canonicalJson(contents(current)) !== canonicalJson(props);
+  if (changed) {
+    const retained = Object.entries(current.props).filter(([field]) => internal.has(field));
+    nodes.put({
+      ...current,
+      text: source.text,
+      props: { ...props, ...Object.fromEntries(retained) },
+      updatedAt: at,
+    });
+  }
+  // Free survivors before deciding which old headings can go.
+  const was = present(nodes.parentOf(id), "the former parent");
+  if (was !== above) {
+    const old = present(nodes.get(was), "a parent");
+    nodes.put({
+      ...old,
+      children: old.children.filter((child) => child !== id),
+      updatedAt: at,
+    });
+  }
+  return { was, changed };
+}
+
+/** Keep the person's rows in their slots. Refill only the slots of copies
+ * still under this parent, inserting newcomers before the next such copy. */
+function place(nodes: NodeGraph, parent: NodeId, wanted: NodeId[], at: string) {
+  const group = present(nodes.get(parent), "a destination");
+  const movable = new Set(wanted);
+  const here = new Set(group.children);
+  const moving = new Map<NodeId, number>();
+  let next = 0;
+  let position = 0;
+  const kept = group.children.filter((child) => {
+    if (!movable.has(child)) {
+      position++;
+      return true;
+    }
+    while (next < wanted.length) {
+      const id = present(wanted[next++], "a returning copy");
+      if (id === child) {
+        position++;
+        return true;
+      }
+      moving.set(id, position++);
+      if (here.has(id)) break;
+    }
+    return false;
+  });
+  for (const id of wanted.slice(next)) moving.set(id, position++);
+  if (!moving.size) return moving.keys();
+  nodes.put({ ...group, children: kept, updatedAt: at });
+  for (const [id, index] of moving)
+    planNodeMove(nodes, present(nodes.get(id), "a copy"), { parent, position: index }, at);
+  return moving.keys();
 }
 
 /** Follow a chain of generated rows only. A template may contain its own
@@ -223,89 +278,97 @@ export function templatePlan(
     return same;
   const desired = sources(nodes, order);
   if (!desired.size && !existing) return same;
-  const already = "before" in mode ? new Set(inOrder(nodes, typeRefsOf(mode.before))) : null;
   const active =
     "update" in mode
       ? updating(nodes, node, mode.update === undefined ? order : inOrder(nodes, [mode.update]))
-      : null;
+      : new Set<NodeId>();
+  const add =
+    "before" in mode
+      ? new Set(order).difference(new Set(inOrder(nodes, typeRefsOf(mode.before))))
+      : active;
   const copies = receipts(node);
-  const { clean, discard, keys } = classify(
-    nodes,
-    node,
-    copies,
-    desired,
-    (tag) => active?.has(tag) ?? !order.includes(tag),
+  const { clean, discard, keys } = classify(nodes, node, copies, desired, (tag) =>
+    "update" in mode ? active.has(tag) : !order.includes(tag),
   );
-  const refresh = new Set<NodeId>();
-  removeRows();
-  function removeRows() {
-    for (const id of discard) {
-      const key = present(keys.get(id), "a marked row");
-      copies.delete(key);
-      count.removed++;
-      const above = nodes.parentOf(id);
-      if (above !== undefined && discard.has(above)) continue;
-      const removal = planRemoval(nodes, id, { going: new Map(), referrersOf: () => [] }, at);
-      for (const changed of removal.written) written.add(changed);
-      deletes.push(...removal.deletes);
-      if (above !== undefined && clean.has(above)) refresh.add(above);
-    }
-  }
-  let children = discard.size ? (nodes.get(node.id)?.children ?? node.children) : node.children;
-  const appended: NodeId[] = [];
+  const changed = new Set<NodeId>();
+  const fresh = new Set<NodeId>();
+  const groups = new Map<NodeId, NodeId[]>();
   for (const [key, source] of desired) supply(key, source);
   function supply(key: string, source: Source) {
     const copy = copies.get(key);
     if (copy) {
+      if (!clean.has(copy.id)) return;
       if (!order.includes(copy.tag)) copy.tag = source.tag;
-      if (active?.has(source.tag) !== true || !clean.has(copy.id)) return;
-      const current = present(nodes.get(copy.id), "the marked row");
-      const props = contents(source.row);
-      if (
-        current.text === source.row.text &&
-        canonicalJson(contents(current)) === canonicalJson(props)
-      )
-        return;
-      const retained = Object.entries(current.props).filter(([field]) => internal.has(field));
-      nodes.put({
-        ...current,
-        text: source.row.text,
-        props: { ...props, ...Object.fromEntries(retained) },
-        updatedAt: at,
-      });
-      refresh.add(copy.id);
-      count.changed++;
-      return;
-    }
-    if (active ? !active.has(source.tag) : already?.has(source.tag) === true) return;
+      else if (!active.has(source.tag)) return;
+    } else if (!add.has(source.tag)) return;
+
     const above = source.parent === null ? node.id : copies.get(source.parent)?.id;
-    if (above === undefined || (above !== node.id && !clean.has(above) && !refresh.has(above)))
+    if (
+      above === undefined ||
+      (above !== node.id && !clean.has(above) && (!copy || nodes.parentOf(copy.id) !== above))
+    )
       return;
-    const id = copyId(nodes, node.id, key);
-    if (above === node.id) appended.push(id);
-    else {
-      nodes.insertChild(above, id, undefined, at);
-      refresh.add(above);
+    const id = copy?.id ?? copyId(nodes, node.id, key);
+    if (!copy) {
+      nodes.put(copiedRow(source.row, id, at));
+      clean.add(id);
+      fresh.add(id);
+      keys.set(id, key);
+      copies.set(key, { id, tag: source.tag, from: source.row.id });
+    } else {
+      const edit = updateCopy(nodes, id, above, source.row, at);
+      if (edit.changed) changed.add(id);
+      if (edit.was !== above) written.add(edit.was);
     }
-    nodes.put(copiedRow(source.row, id, at));
-    refresh.add(id);
-    keys.set(id, key);
-    copies.set(key, { id, tag: source.tag, from: source.row.id });
-    count.added++;
+    const group = groups.get(above) ?? [];
+    group.push(id);
+    groups.set(above, group);
   }
-  if (appended.length) children = [...children, ...appended];
-  for (const id of refresh) {
+
+  removeRows();
+  function removeRows() {
+    // A changed or handwritten descendant keeps its ancestors. Their untouched
+    // siblings can still go. Only roots of wholly disposable trees are removed.
+    for (const id of discard) {
+      if (present(nodes.get(id), "an untouched row").children.every((child) => discard.has(child)))
+        continue;
+      for (const kept of walkUp(id, (key) => nodes.parentOf(key))) if (!discard.delete(kept)) break;
+    }
+    for (const id of discard) {
+      copies.delete(present(keys.get(id), "a marked row"));
+      written.delete(id);
+      const above = nodes.parentOf(id);
+      if (above !== undefined && discard.has(above)) continue;
+      const removal = planRemoval(nodes, id, { going: new Map(), referrersOf: () => [] }, at);
+      for (const removed of removal.written) written.add(removed);
+      deletes.push(...removal.deletes);
+    }
+  }
+  if (!nodes.has(node.id)) nodes.put(node);
+  for (const [parentId, wanted] of groups) {
+    for (const id of place(nodes, parentId, wanted, at)) {
+      written.add(parentId);
+      if (!fresh.has(id)) changed.add(id);
+    }
+  }
+  count.added = fresh.size;
+  count.changed = changed.size;
+  count.removed = discard.size;
+  const children = present(nodes.get(node.id), "the instance").children;
+  for (const id of fresh) written.add(id);
+  for (const id of changed) written.add(id);
+  written.delete(node.id);
+  for (const id of written) {
+    if (!clean.has(id) || discard.has(id)) continue;
     const row = present(nodes.get(id), "a supplied row");
     const key = present(keys.get(id), "its source");
     const mark = signature(
       node.id,
       present(copies.get(key), "a receipt").from,
-      nodes.parentOf(id) ?? node.id,
+      nodes.parentOf(id),
       row,
     );
     nodes.put({ ...row, props: { ...row.props, [TAG_IDS.copy]: [{ t: "str", v: mark }] } });
-    written.add(id);
   }
-  written.delete(node.id);
   return { node: { ...remember(node, copies), children }, written: [...written], deletes, count };
 }

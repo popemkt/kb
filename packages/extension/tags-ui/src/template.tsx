@@ -16,6 +16,7 @@ import {
   type NodeCommand,
   type NodeMap,
   type PaletteStep,
+  type PageWrites,
 } from "@kb/ui-sdk";
 import { nodePath } from "@kb/views";
 
@@ -78,7 +79,7 @@ export function question({
   );
 }
 
-export function update(scope: { tag: string } | { node: string }) {
+export function update(writes: PageWrites, scope: { tag: string } | { node: string }) {
   return act(async () => {
     const expected = TemplateChanges.parse(await call("preview", scope));
     if (!expected.affected) {
@@ -89,15 +90,15 @@ export function update(scope: { tag: string } | { node: string }) {
       question: question(expected),
       apply: () =>
         act(async () => {
-          await call("update", { ...scope, expected });
+          await writes.writeAction("ext.tags.update", { ...scope, expected });
         }),
     });
   });
 }
 
-function add(tag: string, from: string) {
+function add(writes: PageWrites, tag: string, from: string) {
   return act(async () => {
-    await call("template", { tag, from });
+    if (!(await writes.writeAction("ext.tags.template", { tag, from }))) return;
     toast("Added to the template.", "info");
   });
 }
@@ -125,7 +126,7 @@ export const chooseTemplate: PaletteStep = {
   icon: <PlusIcon size={14} weight="bold" />,
   candidates: ({ nodes, anchorId }) =>
     choices(nodes, anchorId).map(({ id, name }) => ({ id, label: "#" + name })),
-  commit: ({ targetNodeId, pickedId }) => add(pickedId, targetNodeId),
+  commit: ({ targetNodeId, pickedId, writes }) => add(writes, pickedId, targetNodeId),
 };
 
 export const commands: readonly NodeCommand[] = [
@@ -146,7 +147,7 @@ export const commands: readonly NodeCommand[] = [
       const [tag] = tags;
       if (!tag) return;
       if (tags.length > 1) return ctx.palette.openStep("tags.choose-template");
-      return nodeAction(ctx, (id) => add(tag.id, id));
+      return nodeAction(ctx, (id) => add(ctx.writes, tag.id, id));
     },
   },
   {
@@ -161,6 +162,6 @@ export const commands: readonly NodeCommand[] = [
       label: "Update from template",
       icon: <ArrowClockwiseIcon size={14} weight="bold" />,
     }),
-    run: (ctx) => nodeAction(ctx, (node) => update({ node })),
+    run: (ctx) => nodeAction(ctx, (node) => update(ctx.writes, { node })),
   },
 ];

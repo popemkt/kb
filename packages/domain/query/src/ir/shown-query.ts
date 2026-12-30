@@ -56,7 +56,12 @@ export function trashedAmong(
 }
 
 /** What listings and search omit, before counting hits. */
-export function omitted(index: NodeIndex, withTrash = false) {
+export function omitted(
+  index: Pick<NodeIndex, "unlistedRoots" | "trashed"> & {
+    stored: Parameters<typeof subtreesOf>[0];
+  },
+  withTrash = false,
+) {
   const children = index.unlistedRoots.flatMap((id) => index.stored.get(id)?.children ?? []);
   const hidden = subtreesOf(index.stored, children);
   return { has: (id: NodeId) => hidden.has(id) || (!withTrash && index.trashed.has(id)) };

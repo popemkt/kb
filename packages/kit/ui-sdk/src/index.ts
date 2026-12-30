@@ -462,6 +462,7 @@ export {
   queryFamilyViewNodes,
   queryRecords,
   type QueryRecords,
+  omitted,
   referrersInto,
   RemoteIndex,
   type Timers,
