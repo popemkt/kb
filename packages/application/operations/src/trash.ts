@@ -211,8 +211,8 @@ const KEPT_BY: Readonly<Record<NodeId, string>> = {
  */
 export const trashSettingsCheck: ValidationCheck = {
   kind: "validation",
-  decide({ writes, by }) {
-    if (by.person === "direct") return null;
+  decide({ writes, confirmed }) {
+    if (confirmed) return null;
     const [decides] = writes
       .flatMap(({ before, after }) => changedFields(before, after))
       .flatMap((field) => own(KEPT_BY, field) ?? []);

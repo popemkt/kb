@@ -314,8 +314,7 @@ const makeCommitValidator = Effect.fnUntraced(function* (
   const expectedGrant = expectedBypassOf(options);
 
   return (applied: StoreTx, base: StoredGraph) => {
-    const frame = readFrame();
-    const live = frame.kind === "live" ? frame.state : null;
+    const live = readFrame();
     const by = writeActor(live);
     const action = actionDetail(by.action);
     const missing = storeRefusal(rules, base);
@@ -352,6 +351,7 @@ const makeCommitValidator = Effect.fnUntraced(function* (
       change: judged,
       asked: authored,
       by,
+      confirmed: live?.confirmed === true,
       catalog,
     };
     return checkPermissions(rules, checked) ?? checked;
@@ -373,21 +373,17 @@ const creationContextOf = Effect.fnUntraced(function* (options: PersistOptions) 
   };
 });
 
-function withSeedChoices(
-  ctx: KbContext<NodeIndex>,
-  tx: StoreTx,
-  systemWrites: PersistOptions["systemWrites"],
-  at: string,
-) {
+function withSeedChoices(index: NodeIndex, tx: StoreTx, options: PersistOptions, at: string) {
+  const { systemWrites } = options;
   // GAP [[01M549TK1WP4E6T4QHNDRSDYQA]]: a direct client's index knows only bundled owners.
   if (systemWrites === "system" || systemWrites === "bundled") return tx;
   const choices = seedRemovalNodes(
     tx,
-    (id) => ctx.index.getNode(id),
+    (id) => index.getNode(id),
     (id) =>
-      ctx.index.related(id, ":node/owner").length > 0 ||
+      index.related(id, ":node/owner").length > 0 ||
       (extensionNameOf(id) !== undefined &&
-        ctx.index.getNode(SYSTEM_IDS.extensionsRoot)?.children.includes(id) === true),
+        index.getNode(SYSTEM_IDS.extensionsRoot)?.children.includes(id) === true),
     at,
   );
   return choices.length === 0 ? tx : { ...tx, upserts: [...tx.upserts, ...choices] };
@@ -418,7 +414,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   const { systemWrites = "checked" } = options;
   const action = call === null ? {} : { action: call.invocation.id };
   const at = yield* currentIso;
-  const chosen = withSeedChoices(ctx, tx, systemWrites, at);
+  const chosen = withSeedChoices(ctx.index, tx, options, at);
   const { stored } = ctx.index;
   const write =
     options.putsBack === "state"

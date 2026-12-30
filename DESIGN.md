@@ -1249,7 +1249,8 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     an action too. Each reads frozen copies of the final edits and can look
     up nodes before and after the write. A refusal or a failed check stops
     the write. Days checks periods, canvas checks run fields, and core
-    requires a direct person for changes to Trash settings. The switch as
+    requires a person’s confirmation for changes to Trash settings, including
+    from the CLI. The switch as
     stored before the write decides whether a family participates.
     `kb ext list` lists each active check by family and kind.
 

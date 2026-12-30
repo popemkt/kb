@@ -34,6 +34,7 @@ export interface CheckedWrite {
   readonly change: JudgedWrite;
   readonly asked: StoreTx;
   readonly by: WriteActor;
+  readonly confirmed: boolean;
   /** For wording a refusal only. */
   readonly catalog: readonly CatalogRow[] | undefined;
 }
@@ -47,9 +48,8 @@ export interface CheckRefusal {
 }
 
 /** Validation sees the final edits, including writes made without an action. */
-export interface ValidationWrite extends Pick<CheckedWrite, "after"> {
+export interface ValidationWrite extends Pick<CheckedWrite, "after" | "confirmed"> {
   readonly before: Pick<StoredGraph, "get" | "holding">;
-  readonly by: Pick<WriteActor, "person">;
   readonly writes: readonly NodeWrite[];
 }
 

@@ -137,13 +137,13 @@ export function checkPermissions(rules: GraphRules, write: CheckedWrite): Domain
 }
 
 /** Only the data read by a check is copied. No method on the live store escapes. */
-function validationInput({ before, after, change, by }: CheckedWrite): ValidationWrite {
+function validationInput({ before, after, change, confirmed }: CheckedWrite): ValidationWrite {
   const ids = new Set(change.upserts.map((n) => n.id));
   for (const id of change.deletes ?? []) ids.add(id);
   const writes = [...ids].map((id) => ({ before: before.get(id), after: after(id) }));
   return Object.freeze({
     writes: sealed(writes),
-    by: Object.freeze({ person: by.person }),
+    confirmed,
     after: sealedRead(after),
     before: Object.freeze({
       get: sealedRead((id) => before.get(id)),
@@ -260,6 +260,7 @@ export function personWriteRefusal(
       after: nodesAfter((id) => index.getNode(id), asked).get,
       by: { family: null, via: null, action: null, person: "direct", leaving: null },
       catalog: undefined,
+      confirmed: true,
     });
   if (problem) return problem;
   return trashRemovalRefusal(change) ?? nonLockPersonWriteRefusal(change, index);

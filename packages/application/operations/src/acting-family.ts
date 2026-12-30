@@ -24,6 +24,7 @@
 import { Context, Effect } from "effect";
 import {
   CurrentActor,
+  hasPerson,
   invocationCaller,
   type ActionInvocation,
   type WriteActor,
@@ -54,6 +55,7 @@ interface FrameState {
   readonly holder: string | null;
   readonly insideExtension: boolean;
   readonly provenance: CallerProvenance;
+  readonly confirmed?: boolean;
   readonly grant: UpkeepOp | null;
   readonly removal: Removal | null;
   readonly bundled?: boolean;
@@ -147,16 +149,9 @@ export const inspectFrame: Effect.Effect<FrameInspection> = Effect.gen(function*
  * `LIVE_FRAMES`, so an in-flight write loses its rights the moment its action
  * exits and revokes the frame.
  */
-export const captureLiveFrame: Effect.Effect<() => FrameInspection> = Effect.map(
+export const captureLiveFrame: Effect.Effect<() => FrameState | null> = Effect.map(
   inspectFrame,
-  (inspected) => {
-    if (inspected.kind !== "live") return () => inspected;
-    const { token } = inspected;
-    return () => {
-      const state = liveFrameOf(token);
-      return state !== null ? { kind: "live", token, state } : { kind: "revoked" };
-    };
-  },
+  (frame) => (frame.kind === "live" ? () => liveFrameOf(frame.token) : () => null),
 );
 
 /** Run a legacy Promise handler with the currently live `FrameToken` carried across `await`. */
@@ -174,8 +169,7 @@ export const tryPromiseInCurrentAsyncFrame = <A, E>(
 
 /** Open a fresh host-stamped frame (defaulting to `grant: null`) and revoke it on exit. */
 function withFrame<A, E, R>(
-  spec: Pick<FrameState, "holder" | "insideExtension" | "provenance"> &
-    Partial<Pick<FrameState, "via" | "action" | "grant" | "removal" | "lender" | "bundled">>,
+  spec: Pick<FrameState, "holder" | "insideExtension" | "provenance"> & Partial<FrameState>,
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> {
   return Effect.gen(function* () {
@@ -289,15 +283,17 @@ export function stampHandler<A, E, R>(
     }
     if (ambient.kind === "live") {
       // A nested core action keeps its caller's rights, never its grants or action id.
-      const { holder, insideExtension, provenance } = ambient.state;
+      const { holder, insideExtension, provenance, confirmed = false } = ambient.state;
       return yield* withFrame(
-        { ...dispatch, holder, insideExtension, provenance, lender: ambient.token },
+        { ...dispatch, holder, insideExtension, provenance, confirmed, lender: ambient.token },
         effect,
       );
     }
     const provenance = isDirectInvocation(options.invocation) ? "direct" : "unapproved";
+    // A CLI call is direct, but changing a setting that protects data still needs a yes.
+    const confirmed = provenance === "direct" && hasPerson(options.invocation);
     return yield* withFrame(
-      { ...dispatch, holder: null, insideExtension: false, provenance },
+      { ...dispatch, holder: null, insideExtension: false, provenance, confirmed },
       effect,
     );
   });
