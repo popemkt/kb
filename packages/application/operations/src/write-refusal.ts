@@ -123,6 +123,21 @@ function displacedHolder(
   return undefined;
 }
 
+function switchRefusal(write: JudgedWrite, nodeOf: NodeReader): ControlRefusal | null {
+  for (const id of write.removes) {
+    if (extensionNameOf(id) !== undefined) return switchControlRefusal(id, nodeOf);
+  }
+  for (const next of write.upserts) {
+    if (
+      extensionNameOf(next.id) !== undefined &&
+      lockFieldChanged(nodeOf(next.id), next, SYSTEM_IDS.extensionEnabledField)
+    ) {
+      return switchControlRefusal(next.id, nodeOf);
+    }
+  }
+  return null;
+}
+
 /** Only seed reconciliation may write all lock fields. An action has one field. */
 export function lockControlRefusal(
   write: JudgedWrite,
@@ -132,33 +147,32 @@ export function lockControlRefusal(
   canSwitch: boolean,
 ): ControlRefusal | null {
   const nodeOf: NodeReader = (id) => base.get(id);
-  if (!canSwitch) {
-    for (const id of write.removes) {
-      if (extensionNameOf(id) !== undefined) return switchControlRefusal(id, nodeOf);
-    }
-    for (const next of write.upserts) {
-      if (
-        extensionNameOf(next.id) !== undefined &&
-        lockFieldChanged(nodeOf(next.id), next, SYSTEM_IDS.extensionEnabledField)
-      ) {
-        return switchControlRefusal(next.id, nodeOf);
-      }
-    }
-  }
+  const refused = canSwitch ? null : switchRefusal(write, nodeOf);
+  if (refused) return refused;
   if (lockWrite === "all") return null;
+  const uninstall = typeof lockWrite === "object" ? lockWrite : null;
+  const leaving = uninstall?.removes.has(uninstall.holder) === true ? uninstall.holder : undefined;
 
   for (const id of write.removes) {
-    if (extensionNameOf(id) !== undefined && extensionHoldsLock(id, base)) {
+    if (id !== leaving && extensionNameOf(id) !== undefined && extensionHoldsLock(id, base)) {
       return lockFieldRefusal(id, SYSTEM_IDS.extensionLocksField, base, holds, "delete");
     }
   }
 
+  function releases(next: KbNode, field: NodeId) {
+    return (
+      next.id === uninstall?.holder &&
+      field === SYSTEM_IDS.extensionLockReleaseField &&
+      !next.props[field]
+    );
+  }
   for (const next of write.upserts) {
     const before = nodeOf(next.id);
     const moved = displacedHolder(before, next, base);
-    if (moved !== undefined)
+    if (moved !== undefined && moved.id !== leaving)
       return lockFieldRefusal(moved.id, SYSTEM_IDS.extensionLocksField, base, holds, "place");
     for (const field of LOCK_FIELDS) {
+      if (releases(next, field)) continue;
       if (field !== lockWrite && lockFieldChanged(before, next, field))
         return lockFieldRefusal(next.id, field, base, holds);
     }

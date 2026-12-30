@@ -100,6 +100,7 @@ export {
   encodeLockRelease,
   encodePlacedLock,
   lockDeclarationIssue,
+  schemaNamespaceIssue,
   lockReleaseOf,
   placedLocksOf,
   unreadableLockOn,

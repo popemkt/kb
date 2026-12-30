@@ -34,7 +34,7 @@ import { persistEffect } from "./session.ts";
 const DEFAULT_BACKUPS_KEPT = 3;
 
 /** Core's `backups kept` on `nodes`' core node: a whole number from 1, else the default. */
-function backupsKept(nodes: readonly KbNode[]): number {
+export function backupsKept(nodes: readonly KbNode[]): number {
   const core = nodes.find((node) => node.id === extensionNodeId("core"));
   const [value] = core?.props[SYSTEM_IDS.backupsKeptField] ?? [];
   if (value?.t !== "num" || !Number.isFinite(value.v)) return DEFAULT_BACKUPS_KEPT;

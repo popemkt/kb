@@ -42,6 +42,7 @@ import {
   forHostBypass,
   inspectFrame,
   withDirectHostGrant,
+  withLockWriteGrant,
   withSeedReconcileGrant,
 } from "../src/acting-family.ts";
 
@@ -878,5 +879,140 @@ describe("host-stamped acting-family authority", () => {
     );
     expect(outcome).toBe("forbidden");
     expect(ctx.index.getNode(KITTY_NODE)?.text).toBe("Kitty original");
+  });
+
+  test("uninstall lock grant enforces exact remove set, holder only, and drops on nested calls", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const kittyHolder = extensionNodeId("kitty");
+
+    // 1. Exact set: deleting a node outside the confirmed set fails with conflict.
+    const wrongSet = await Effect.runPromise(
+      invokeReceiptWith(
+        new Map<string, RegisteredAction<KbStore>>([
+          [
+            "extension.remove.delete",
+            writeAction("extension.remove.delete", "core", () =>
+              withLockWriteGrant(
+                { holder: kittyHolder, removes: new Set([KITTY_NODE]) },
+                persistEffect(
+                  ctx,
+                  { upserts: [], deletes: [KITTY_NODE, RIVAL_NODE] },
+                  { systemWrites: "system", expected: "1" },
+                ),
+              ),
+            ),
+          ],
+        ]),
+        ctx,
+        callOf("extension.remove.delete"),
+      ).pipe(Effect.provideService(KbStore, ctx.store)),
+    );
+    expect(wrongSet).toMatchObject({ status: "failed", code: "conflict" });
+    expect(ctx.index.getNode(KITTY_NODE)).toBeDefined();
+    expect(ctx.index.getNode(RIVAL_NODE)).toBeDefined();
+
+    // 2. Wrong action id under the uninstall grant fails with conflict.
+    const wrongAction = await Effect.runPromise(
+      invokeReceiptWith(
+        new Map<string, RegisteredAction<KbStore>>([
+          [
+            "other.delete",
+            writeAction("other.delete", "core", () =>
+              withLockWriteGrant(
+                { holder: kittyHolder, removes: new Set([KITTY_NODE]) },
+                persistEffect(
+                  ctx,
+                  { upserts: [], deletes: [KITTY_NODE] },
+                  { systemWrites: "system", expected: "1" },
+                ),
+              ),
+            ),
+          ],
+        ]),
+        ctx,
+        callOf("other.delete"),
+      ).pipe(Effect.provideService(KbStore, ctx.store)),
+    );
+    expect(wrongAction).toMatchObject({ status: "failed", code: "conflict" });
+    expect(ctx.index.getNode(KITTY_NODE)).toBeDefined();
+
+    // 3. Holder only: grant for kitty cannot delete a node locked by rival.
+    const foreignHolder = await Effect.runPromise(
+      invokeReceiptWith(
+        new Map<string, RegisteredAction<KbStore>>([
+          [
+            "extension.remove.delete",
+            writeAction("extension.remove.delete", "core", () =>
+              withLockWriteGrant(
+                { holder: kittyHolder, removes: new Set([RIVAL_NODE]) },
+                persistEffect(
+                  ctx,
+                  { upserts: [], deletes: [RIVAL_NODE] },
+                  { systemWrites: "system" },
+                ),
+              ),
+            ),
+          ],
+        ]),
+        ctx,
+        callOf("extension.remove.delete"),
+      ).pipe(Effect.provideService(KbStore, ctx.store)),
+    );
+    expect(foreignHolder).toMatchObject({ status: "failed", code: "forbidden" });
+    expect(ctx.index.getNode(RIVAL_NODE)).toBeDefined();
+
+    // 4. Nested core write drops the uninstall grant (acting-family.ts).
+    const nestedActions = new Map<string, RegisteredAction<KbStore>>([
+      [
+        "node.delete",
+        writeAction("node.delete", "core", () =>
+          persistEffect(ctx, { upserts: [], deletes: [KITTY_NODE] }, { systemWrites: "system" }),
+        ),
+      ],
+    ]);
+    nestedActions.set(
+      "extension.remove.delete",
+      writeAction("extension.remove.delete", "core", () =>
+        withLockWriteGrant(
+          { holder: kittyHolder, removes: new Set([KITTY_NODE]) },
+          invokeReceiptWith(nestedActions, ctx, callOf("node.delete")),
+        ),
+      ),
+    );
+    const nested = await Effect.runPromise(
+      invokeReceiptWith(nestedActions, ctx, callOf("extension.remove.delete")).pipe(
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    expect(nested).toMatchObject({
+      status: "succeeded",
+      output: { status: "failed", code: "forbidden" },
+    });
+    expect(ctx.index.getNode(KITTY_NODE)).toBeDefined();
+
+    // 5. Positive: matching action, holder, and exact remove set succeeds.
+    const allowed = await Effect.runPromise(
+      invokeReceiptWith(
+        new Map<string, RegisteredAction<KbStore>>([
+          [
+            "extension.remove.delete",
+            writeAction("extension.remove.delete", "core", () =>
+              withLockWriteGrant(
+                { holder: kittyHolder, removes: new Set([KITTY_NODE]) },
+                persistEffect(
+                  ctx,
+                  { upserts: [], deletes: [KITTY_NODE] },
+                  { systemWrites: "system" },
+                ),
+              ),
+            ),
+          ],
+        ]),
+        ctx,
+        callOf("extension.remove.delete"),
+      ).pipe(Effect.provideService(KbStore, ctx.store)),
+    );
+    expect(allowed).toMatchObject({ status: "succeeded" });
+    expect(ctx.index.getNode(KITTY_NODE)).toBeUndefined();
   });
 });

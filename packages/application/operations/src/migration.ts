@@ -34,9 +34,11 @@ import {
   SYSTEM_IDS,
   WRITE_KINDS,
   canonicalJson,
+  creationOf,
   currentIso,
   diffTx,
   domainError,
+  extensionNodeId,
   migrationRecordId,
   migrationStateId,
   withoutCreationFields,
@@ -673,8 +675,16 @@ export const migrationApplyEffect = Effect.fn("migration.apply")(function* (
             );
           const record = { ...previewed, state: "applied" } as const;
           applied = { record, plan };
+          const owner = extensionNodeId(migration.owner);
+          const touchesOthers = [...plan.deletes, ...plan.upserts.map((n) => n.id)].some((n) => {
+            const held = stored.get(n);
+            const origin = held ? creationOf(held) : undefined;
+            return (
+              origin !== undefined && (origin === null || origin.changed || origin.by !== owner)
+            );
+          });
           const markedChanged = plan.upserts
-            .filter((node) => !stored.has(node.id))
+            .filter((node) => touchesOthers || !stored.has(node.id))
             .map((node) => node.id);
           return {
             upserts: [...plan.upserts, ...recordWrite(nodes, id, migration.title, record, now)],

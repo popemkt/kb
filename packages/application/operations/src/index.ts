@@ -1,3 +1,4 @@
+export { extensionRemovePreviewDef, extensionRemoveDeleteDef } from "./extension-uninstall.ts";
 export {
   extensionUpdateDef,
   extensionOutdatedDef,

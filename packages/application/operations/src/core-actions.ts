@@ -1,3 +1,9 @@
+import {
+  extensionRemoveDeleteDef,
+  extensionRemoveDeleteEffect,
+  extensionRemovePreviewDef,
+  extensionRemovePreviewEffect,
+} from "./extension-uninstall.ts";
 import { captureSubmitDef, captureSubmitEffect } from "./capture-submit.ts";
 import { capturePairCodeDef, captureRevokeDef } from "./capture-devices.ts";
 import {
@@ -133,6 +139,8 @@ import {
 const portActions: readonly RegisteredAction[] = [
   coreNative(extensionUpdateDef, extensionUpdateEffect),
   coreNative(extensionOutdatedDef, extensionOutdatedEffect),
+  coreNative(extensionRemoveDeleteDef, extensionRemoveDeleteEffect),
+  coreNative(extensionRemovePreviewDef, extensionRemovePreviewEffect),
   coreNative(extensionRemoveDef, extensionRemoveEffect),
   coreNative(extensionLinkDef, extensionLinkEffect),
   coreNative(extensionUnlinkDef, extensionUnlinkEffect),

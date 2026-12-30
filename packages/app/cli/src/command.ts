@@ -251,12 +251,14 @@ export const invokeCliEffect = Effect.fn("invokeCliEffect")(function* (
   ctx: KbContext,
   invocation: ActionInvocation,
   shown: readonly string[] = [],
+  question?: string,
 ) {
   const { approved: _approved, ...call } = invocation;
   const receipt = yield* invokeReceiptEffect(ctx, call);
   if (receipt.status !== "failed" || receipt.code !== "approval_required") return receipt;
   const approved = yield* askTerminal(
     Effect.gen(function* () {
+      if (question !== undefined) return [...shown, ""].join("\n");
       // The session's own catalog: composing a registry apart from it, blind
       // to the store's extension switches, would replace the session's and
       // unload the families the approved retry runs on.
@@ -266,7 +268,7 @@ export const invokeCliEffect = Effect.fn("invokeCliEffect")(function* (
       const asked = `${actor}: ${title} (${call.id}) ${JSON.stringify(call.input)}`;
       return [...shown, asked, receipt.message, ""].join("\n");
     }),
-    "Approve this call?",
+    question ?? "Approve this call?",
   );
   return approved ? yield* invokeReceiptEffect(ctx, { ...call, approved: true }) : receipt;
 });

@@ -323,8 +323,16 @@ const makeCommitValidator = Effect.fnUntraced(function* (
     if (expectedGrant !== null && frame.kind === "live" && frame.state.grant === expectedGrant) {
       return null;
     }
-    const holds = holdsFor(acting);
     const lockWrite = frame.kind === "live" ? frame.state.lockWrite : null;
+    const uninstall = typeof lockWrite === "object" ? lockWrite : null;
+    if (
+      uninstall &&
+      (call?.invocation.id !== "extension.remove.delete" ||
+        judged.removes.length !== uninstall.removes.size ||
+        judged.removes.some((id) => !uninstall.removes.has(id)))
+    )
+      return domainError("conflict", "The removal no longer matches the confirmed nodes.");
+    const holds = uninstall ? (holder: string) => holder === uninstall.holder : holdsFor(acting);
     const canSwitch =
       frame.kind === "live" &&
       !frame.state.insideExtension &&

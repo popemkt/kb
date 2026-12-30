@@ -1,0 +1,4 @@
+{
+  "reason": "Uninstall refuses kb's own families and unselectable ids, reports reasons and source origins, and asks a question naming the outcome. The CLI closure measures 2,674,550 bytes.",
+  "raise": { "cli-closure": { "bytes": 3030 } }
+}

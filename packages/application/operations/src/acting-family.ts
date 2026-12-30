@@ -38,7 +38,10 @@ export type LockBypassOp = "store.restore" | "seed.reconcile" | "views.migrate";
 /** Positive caller classification; absent or revoked frames are never `"direct"` or `"host"`. */
 type CallerProvenance = "direct" | "host" | "unapproved" | "extension" | "automated";
 
-export type LockWriteGrant = (typeof LOCK_FIELDS)[number] | "all";
+export type LockWriteGrant =
+  | (typeof LOCK_FIELDS)[number]
+  | "all"
+  | { readonly holder: string; readonly removes: ReadonlySet<string> };
 
 interface FrameState {
   readonly holder: string | null;
@@ -254,7 +257,7 @@ export function stampHandler<A, E, R>(
     if (ambient.kind === "live") {
       // Nested core write: preserve the live enclosing authority/provenance
       // without forwarding any enclosing host bypass grant.
-      return ambient.state.grant === null
+      return ambient.state.grant === null && ambient.state.lockWrite === null
         ? yield* effect.pipe(Effect.provideService(CurrentFrame, ambient.token))
         : yield* withFrame(
             {
@@ -357,7 +360,7 @@ export function withSeedReconcileGrant<A, E, R>(
 
 /** Run `effect` with a private lock-field write grant (kb's lock actions only). */
 export function withLockWriteGrant<A, E, R>(
-  lockWrite: (typeof LOCK_FIELDS)[number],
+  lockWrite: Exclude<LockWriteGrant, "all">,
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> {
   return Effect.gen(function* () {
