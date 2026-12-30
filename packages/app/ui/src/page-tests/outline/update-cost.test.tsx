@@ -311,7 +311,7 @@ describe("outline update cost", () => {
     expect(referenceCandidates).toHaveBeenCalled();
   });
 
-  it("isolates a failing drawing, child or visibility check while parts come and go", async () => {
+  it("isolates a failing text lookup or component while parts come and go", async () => {
     const rows = rowCount();
     const probe = definePlugin({
       name: "row-probe",
@@ -324,17 +324,18 @@ describe("outline update cost", () => {
             value: {
               label: "Aside",
               places: ["before"],
-              when: "point",
-              atRest: ({ node }) => {
-                if (node.id === "n.kid-4") throw new Error("broken visibility");
-                return true;
+              text: ({ row }) => {
+                if (row.id === "n.kid-1") throw new Error("broken text");
+                return row.id === "n.kid-3" ? "One aside" : null;
               },
-              draw: ({ node }) => {
-                if (node.id === "n.kid-1") throw new Error("broken draw");
-                if (node.id === "n.kid-2") return <Broken />;
-                if (node.id === "n.kid-4") return "Hidden aside";
-                return node.id === "n.kid-3" ? "One aside" : null;
-              },
+            },
+          });
+          yield* ctx.contribute(parts, {
+            id: "other",
+            value: {
+              label: "Other",
+              places: ["under"],
+              Component: ({ row }) => (row.id === "n.kid-2" ? <Broken /> : null),
             },
           });
         }),

@@ -1665,7 +1665,10 @@ The choices are `gutter`, `before`, `after`, `right`, `end`, `rightGutter`,
 `under` and `below`. Use `when: "point"` for a control that waits for the person
 to point. A part provides `text`, an `icon` (the same names as commands) and
 `action` together, or a React `Component`. A text function, action or component
-receives `{ row, place, locked }`. The component first mounts on screen.
+receives `{ row, place, locked }`. Leaving a button out puts its action in
+the row menu with its starting place. Both offer it only on a writable row.
+The component first mounts on screen. Empty and failed drawings take no
+place in the count behind **…**.
 On the line its box clips at one text line and a bounded width. Under and
 below, it can use the full width and grow as tall as needed. A failed
 drawing leaves the rest of the row in place.

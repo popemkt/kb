@@ -1,5 +1,6 @@
 import { DotsThreeIcon } from "@phosphor-icons/react";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useSeen } from "./use-seen";
 import type { Place } from "./row-layout";
 import { createPortal } from "react-dom";
 import {
@@ -17,6 +18,7 @@ export interface DrawnPart {
   readonly mark?: Readonly<Record<string, string>>;
   readonly label: string;
   readonly content: ReactNode;
+  readonly component?: boolean;
   readonly quiet: boolean;
   readonly required: boolean;
 }
@@ -120,19 +122,83 @@ function More({ parts }: { parts: readonly DrawnPart[] }) {
   );
 }
 
-/** The padlock keeps the first place. Two parts stay beside the words,
- * and the others keep their own controls inside the popover. */
-export function RowPlace({
-  parts,
-  limited,
-  place,
-  header = false,
-}: {
+interface PlaceProps {
   parts: readonly DrawnPart[];
   limited: boolean;
   place: Place;
   header?: boolean;
+}
+
+/** A React component can return nothing, suspend or fail. Mount it once
+ * on screen. Its drawing moves between the row and More without a second
+ * render to guess whether it has any content. */
+function Drawing({
+  part,
+  report,
+}: {
+  part: DrawnPart;
+  report: (id: string, box: HTMLElement | null) => void;
 }) {
+  const [box] = useState(() => document.createElement("span"));
+  useLayoutEffect(() => {
+    const check = () =>
+      report(part.id, box.firstElementChild?.hasChildNodes() === true ? box : null);
+    const observer = new MutationObserver(check);
+    observer.observe(box, { childList: true, subtree: true });
+    check();
+    return () => {
+      observer.disconnect();
+      report(part.id, null);
+    };
+  }, [box, part.id, report]);
+  return createPortal(part.content, box);
+}
+
+/** Only limited places with custom components need to wait for their drawings. */
+export function CountingPlace({ parts, ...place }: PlaceProps) {
+  const [ref, seen] = useSeen("0px");
+  const [boxes, setBoxes] = useState<ReadonlyMap<string, HTMLElement>>(new Map());
+  const report = useCallback((id: string, box: HTMLElement | null) => {
+    setBoxes((previous) => {
+      if ((previous.get(id) ?? null) === box) return previous;
+      const next = new Map(previous);
+      if (box) next.set(id, box);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+  const available = parts.flatMap((part) => {
+    if (part.component !== true) return [part];
+    const box = boxes.get(part.id);
+    if (!box) return [];
+    const content = (
+      <span
+        className="contents"
+        ref={(slot) => {
+          if (slot && slot !== box.parentElement) slot.append(box);
+        }}
+      />
+    );
+    return [{ ...part, content }];
+  });
+  return (
+    <>
+      {seen ? (
+        parts.map(
+          (part) =>
+            part.component === true && <Drawing key={part.id} part={part} report={report} />,
+        )
+      ) : (
+        <span aria-hidden ref={ref} className="inline-block align-top" />
+      )}
+      {available.length > 0 && <RowPlace {...place} parts={available} />}
+    </>
+  );
+}
+
+/** The padlock keeps the first place. Two parts stay beside the words,
+ * and the others keep their own controls inside the popover. */
+export function RowPlace({ parts, limited, place, header = false }: PlaceProps) {
   const end = place === "end";
   const ordered = limited
     ? parts.toSorted(

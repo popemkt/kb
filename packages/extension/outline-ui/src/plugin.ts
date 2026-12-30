@@ -26,7 +26,8 @@ import { outlineValueKindsPlugin } from "./slot-kind";
 import { outlineProjection, useOutlineStore } from "./outline.store";
 import { OUTLINE_COMMANDS } from "./outline-commands";
 import { OUTLINE_STEPS } from "./outline-steps";
-import { RowPartPoint } from "./row-plan";
+import { RowPartPoint, type RowPart } from "./row-plan";
+import type { OfferedPart } from "./installed-part";
 import { layoutFields } from "./row-layout";
 import { OUTLINE_ROW_PARTS } from "./row-parts";
 import { IngestPoint, OUTLINE_INGESTS } from "./ingest";
@@ -84,7 +85,10 @@ export const outlineUiPlugin = definePlugin({
       const paletteSteps = yield* ctx.point(PaletteStepPoint);
       // Its rows' pastes and drops: a chain it declares, its own handlers first in it.
       const ingests = yield* ctx.declare(IngestPoint, OUTLINE_POINT_DEFINITIONS.ingest.spec);
-      const rowParts = yield* ctx.declare(RowPartPoint, OUTLINE_POINT_DEFINITIONS.rowPart.spec);
+      const rowParts = yield* ctx.declare<RowPart | OfferedPart>(
+        RowPartPoint,
+        OUTLINE_POINT_DEFINITIONS.rowPart.spec,
+      );
       yield* Effect.all(
         [
           ctx.plugin(outlinePlugin()),

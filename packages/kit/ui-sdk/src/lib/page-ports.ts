@@ -7,7 +7,8 @@
  * hosts, anchors the node palette and lands the caret through the editor. A
  * service has one provider, so a second plugin offering either is refused.
  */
-import { Service } from "@kb/plugin";
+import { Service, type Contribution } from "@kb/plugin";
+import type { CommandContext, NodeCommand } from "./command-point";
 import type { CaretIntent } from "../components/node-text-host";
 import type { NodeTextPort } from "../components/node-text-port";
 import type { GraphChange, PageGraphState, ScopeSource } from "./page-graph";
@@ -44,6 +45,8 @@ import type { NodeMap } from "./types";
  *   member.
  */
 export interface PageProjection {
+  /** Commands the projection derives from contributions for the current target. */
+  readonly nodeCommands?: (context: CommandContext) => readonly Contribution<NodeCommand>[];
   readonly follow: (change: GraphChange, prev: PageGraphState, next: PageGraphState) => void;
   readonly leave: () => void;
   readonly subscribe: (listener: () => void) => () => void;

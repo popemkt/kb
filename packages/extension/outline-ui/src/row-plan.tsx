@@ -10,6 +10,12 @@ import { PointName, type Contribution } from "@kb/plugin";
 import type { FrameViewKey } from "@kb/views";
 import {
   browserHost,
+  nodeMenu,
+  toast,
+  rowTextReadOnlyReason,
+  shownNode,
+  type CommandContext,
+  type NodeCommand,
   contributionMark,
   pointMark,
   pointReader,
@@ -26,7 +32,6 @@ import {
 import type { ToolbarShown } from "./view-toolbar-shown";
 import {
   fieldPlace,
-  isDestination,
   type Placement,
   layoutOf,
   planIn,
@@ -36,8 +41,9 @@ import {
   type LayoutPart,
   type Lookup,
 } from "./row-layout";
-import { RowPlace, type DrawnPart } from "./row-place";
-import { Action, Custom, RowDrawing, type OfferedPart } from "./row-drawing";
+import { RowPlace, type DrawnPart, CountingPlace } from "./row-place";
+import { installedPart, type ButtonFor, type OfferedPart } from "./installed-part";
+import { OnScreen, RowDrawing } from "./row-drawing";
 import { rowCheckOf, type RowCheckState } from "./row-check-state";
 import { rowOpening } from "./row-opening";
 
@@ -99,6 +105,8 @@ export interface RowPart extends LayoutPart {
     lookup: Lookup,
   ) => readonly Contribution<RowPart>[];
   readonly address?: string;
+  readonly button?: ButtonFor;
+  readonly kind?: "component";
   readonly atRest?: (row: Row) => boolean;
   /** Return null when the part has nothing to show on this row. */
   readonly draw: (
@@ -111,34 +119,8 @@ export interface RowPart extends LayoutPart {
 
 export const RowPartPoint = PointName<OfferedPart>()(OUTLINE_POINT_DEFINITIONS.rowPart.name);
 
-/** Only the outline supplies fixed pieces, required parts and field groups.
- * Only invoke contributed code inside the per-row check or the drawing boundary. */
-function installedPart(part: OfferedPart | null | undefined): RowPart | undefined {
-  if (
-    !part ||
-    typeof part.label !== "string" ||
-    !Array.isArray(part.places) ||
-    !part.places.length ||
-    !part.places.every((name: string) => isDestination(name) && name !== "out")
-  )
-    return undefined;
-  return {
-    label: part.label,
-    places: part.places,
-    when: part.when === "point" ? "point" : "always",
-    ...("draw" in part && part.atRest ? { atRest: part.atRest } : {}),
-    draw: (row, _, place, mark) => {
-      if ("draw" in part) return part.draw(row, {}, place, mark);
-      const subject = { row: row.shown, place, locked: row.locked };
-      if ("text" in part) return typeof part.text === "string" ? part.text : part.text(subject);
-      if ("action" in part) return <Action part={part} subject={subject} />;
-      return <Custom Component={part.Component} subject={subject} />;
-    },
-  };
-}
-
 export function rowLayout(
-  parts: readonly Contribution<OfferedPart>[],
+  parts: readonly Contribution<RowPart | OfferedPart>[],
   lookup: Lookup,
   tags: readonly string[],
   fields: readonly string[] = templateFieldsOf(tags, lookup),
@@ -167,6 +149,7 @@ function drawContribution(
     return {
       id,
       mark,
+      component: part.kind === "component",
       label: part.label,
       required: part.required === true || row.editing === id,
       quiet:
@@ -216,17 +199,28 @@ function arrange({ placements, limits, separate }: RowLayout<RowPart>) {
           ? { ...entry.mark, "data-row-place": place }
           : entry.mark;
       const part = drawContribution(entry, row, pieces, place, mark);
-      if (part) drawn.push(part);
+      if (!part) continue;
+      if (part.component && !limited) part.content = <OnScreen>{part.content}</OnScreen>;
+      drawn.push(part);
     }
-    if (drawn.length === 0) return null;
-    if (limited || place === "end" || drawn.some((part) => part.quiet || part.required)) {
-      return (
-        <RowPlace place={place} parts={drawn} limited={limited} header={row.title !== undefined} />
-      );
-    }
-    if (drawn.length === 1) return drawn[0]?.content;
-    return drawn.map(({ id, content }) => <Fragment key={id}>{content}</Fragment>);
+    return contents(drawn, { place, limited, header: row.title !== undefined });
   };
+}
+
+function contents(
+  drawn: DrawnPart[],
+  options: { place: Place; limited: boolean; header: boolean },
+) {
+  const { limited, place } = options;
+  if (drawn.length === 0) return null;
+  if (limited && drawn.some((part) => part.component === true)) {
+    return <CountingPlace {...options} parts={drawn} />;
+  }
+  if (limited || place === "end" || drawn.some((part) => part.quiet || part.required)) {
+    return <RowPlace {...options} parts={drawn} />;
+  }
+  if (drawn.length === 1) return drawn[0]?.content;
+  return drawn.map(({ id, content }) => <Fragment key={id}>{content}</Fragment>);
 }
 
 const readParts = pointReader(RowPartPoint);
@@ -245,7 +239,15 @@ function planFor(
   const members = new Set(fields);
   function drawing(ids: readonly string[], read: Lookup) {
     const layout = rowLayout(parts, read, tags, ids);
-    return { draw: arrange(layout), separate: layout.separate, showByField: layout.showByField };
+    const omitted = layout.placements.filter(
+      ({ place, value }) => place === "out" && value.button !== undefined,
+    );
+    return {
+      draw: arrange(layout),
+      omitted,
+      separate: layout.separate,
+      showByField: layout.showByField,
+    };
   }
   const base = drawing(fields, lookup);
   // A field added by hand has no template. Keep just the combinations
@@ -275,17 +277,66 @@ type Plan = ReturnType<typeof planFor>;
 // A point reader gives every row the same array until the kernel changes.
 const plans = new WeakMap<readonly Contribution<OfferedPart>[], Map<string, Resolved<Plan>>>();
 
+function planOf(
+  parts: readonly Contribution<OfferedPart>[],
+  node: OutlineNode | undefined,
+  schema: SchemaIndex,
+) {
+  let cache = plans.get(parts);
+  if (!cache) {
+    cache = new Map();
+    plans.set(parts, cache);
+  }
+  // The first tag that provides a view wins, so the order is significant.
+  const key = JSON.stringify(typeRefsOf(node));
+  return planIn(cache, key, schema, (lookup) => planFor(parts, node, lookup));
+}
+
+/** The same button and target the row would offer in its starting place.
+ * Command resolution runs again at invocation, including the lock check. */
+export function omittedButtons({
+  target,
+  outline,
+}: CommandContext): readonly Contribution<NodeCommand>[] {
+  const node = target.nodeId === null ? undefined : outline.nodes.get(target.nodeId);
+  const parts = readParts();
+  if (!node || !parts.some(({ owner }) => owner !== outlineExtension.name)) return [];
+  const host = browserHost();
+  const schema = host.schema();
+  const row = shownNode(node, schema);
+  const { omitted } = planOf(parts, row, schema).drawingFor(row, schema);
+  if (!omitted.length) return [];
+  const locked =
+    rowTextReadOnlyReason(
+      node.id,
+      node,
+      schema,
+      (id) => host.graph.state().index?.isVirtual(id) ?? false,
+    ) !== null;
+  return omitted.flatMap(({ id, owner, value }) => {
+    const button = value.button?.({ row, locked, place: value.places[0] });
+    if (!button) return [];
+    const Icon = button.icon;
+    const command: NodeCommand = {
+      id: `outline.row-part.${id}`,
+      menu: nodeMenu("view", 31),
+      chrome: () => ({ label: button.label, icon: <Icon size={14} /> }),
+      run: async () => {
+        try {
+          await button.run();
+        } catch {
+          toast(`Could not run ${button.label}`, "error");
+        }
+      },
+    };
+    return [{ owner, id, aliases: [], value: command }];
+  });
+}
+
 export function useRowPlan(node: OutlineNode | undefined, schema: SchemaIndex) {
   const parts = useSyncExternalStore(subscribeUiKernel, readParts, readParts);
   return useMemo(() => {
-    let cache = plans.get(parts);
-    if (!cache) {
-      cache = new Map();
-      plans.set(parts, cache);
-    }
-    // The first tag that provides a view wins, so the order is significant.
-    const key = JSON.stringify(typeRefsOf(node));
-    const plan = planIn(cache, key, schema, (lookup) => planFor(parts, node, lookup));
+    const plan = planOf(parts, node, schema);
     return {
       ...plan.drawingFor(node, schema),
       check: node ? rowCheckOf(node, schema, plan.check) : null,

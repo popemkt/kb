@@ -76,6 +76,7 @@ import {
   outlineHostOfInstance as walkHostOf,
   outlineOnScreen,
 } from "./outline-hosts";
+import { omittedButtons } from "./row-plan";
 import { bringIntoView } from "./drawn-at";
 import { openReferenceHolds } from "./open-references";
 import { crumbsTo, type Crumb } from "./crumbs";
@@ -1389,6 +1390,7 @@ export function leaveOutlinePage(host: string, root = graphNow().rootNodeId): vo
  * the page's editor (`PageEditorService`).
  */
 export const outlineProjection: PageProjection = {
+  nodeCommands: omittedButtons,
   follow,
   leave: () => letGo([]),
   subscribe: useOutlineStore.subscribe,
