@@ -35,6 +35,7 @@ import {
   fieldPlace,
   type Placement,
   layoutOf,
+  onOwnLine,
   planIn,
   type Resolved,
   type RowLayout,
@@ -142,7 +143,7 @@ function drawContribution(
   { id, owner, value: part, when }: Placement<RowPart>,
   ...args: Parameters<RowPart["draw"]>
 ) {
-  const [row, , , mark] = args;
+  const [row, , place, mark] = args;
   try {
     const content = part.draw(...args);
     const installed = owner !== outlineExtension.name;
@@ -156,6 +157,7 @@ function drawContribution(
       quiet:
         row.editing !== id &&
         when === "point" &&
+        !onOwnLine(place) &&
         part.atRest?.(row) !== true &&
         row.title?.quiet !== false,
       content: installed ? <RowDrawing args={args}>{content}</RowDrawing> : content,

@@ -16,6 +16,11 @@ export const layoutFields = OUTLINE_IDS.layout;
 export type Destination = keyof typeof layoutFields.places;
 export type Place = Exclude<Destination, "out">;
 export type When = keyof typeof layoutFields.times;
+/** These places take vertical space, so their parts cannot wait for a pointer. */
+export function onOwnLine(place: Destination) {
+  return place === "under" || place === "below";
+}
+
 export function isDestination(key: string): key is Destination {
   return Object.hasOwn(layoutFields.places, key);
 }
@@ -79,6 +84,7 @@ interface Rule {
 }
 export interface Placement<P extends LayoutPart = LayoutPart> extends Contribution<P> {
   readonly place: Destination;
+  /** Keep the preference even on its own line, for a later move back. */
   readonly when: When;
   readonly rule: Rule | undefined;
   readonly title: Destination;
@@ -185,7 +191,8 @@ export function layoutOf<P extends LayoutPart>(
           value.fieldId,
           fieldShowOf({ [SYSTEM_IDS.showField]: [{ t: "ref", v: show }] }),
         );
-      if (parent && (parent.place !== place || parent.when !== when)) separate.add(value.fieldId);
+      if (parent && (parent.place !== place || (!onOwnLine(place) && parent.when !== when)))
+        separate.add(value.fieldId);
     }
     const title = titlePlace(value, place, requested !== undefined);
     const resolved = { ...entry, rule: rules[0], place, when, title, show };

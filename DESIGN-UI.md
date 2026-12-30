@@ -1663,7 +1663,9 @@ yield* ctx.contribute(parts, {
 The first place is the default. The others are the moves the editor offers.
 The choices are `gutter`, `before`, `after`, `right`, `end`, `rightGutter`,
 `under` and `below`. Use `when: "point"` for a control that waits for the person
-to point. A part provides `text`, an `icon` (the same names as commands) and
+to point. In `under` and `below` a part always shows so the next row stays
+still. Moving it back onto the row restores its `when` setting.
+A part provides `text`, an `icon` (the same names as commands) and
 `action` together, or a React `Component`. A text function, action or component
 receives `{ row, place, locked }`. Leaving a button out puts its action in
 the row menu with its starting place. Both offer it only on a writable row.

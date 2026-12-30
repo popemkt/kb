@@ -269,7 +269,10 @@ test.describe("a phone gutter", () => {
 for (const touch of [false, true])
   test.describe("pointing with " + (touch ? "touch" : "a mouse"), () => {
     test.use({ hasTouch: touch });
-    test("Below belongs to the row that shows it", async ({ page, request }) => {
+    test("Below keeps the field visible with its pointing preference saved", async ({
+      page,
+      request,
+    }) => {
       await perform(request, "node.add", {
         id: "pointer.f",
         text: "Fare",
@@ -284,8 +287,12 @@ for (const touch of [false, true])
       const dialog = await arrange(page);
       const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
       await pick("Fields").click();
+      await expect(pick("On pointing")).toHaveCount(0);
+      await pick("After").click();
       await pick("On pointing").click();
       await expect(pick("On pointing")).toHaveAttribute("aria-pressed", "true");
+      await pick("Below").click();
+      await expect(pick("On pointing")).toHaveCount(0);
       await pick("Done").click();
       await page.goto("/");
       const block = page.locator('[data-node-block][data-node-id="pointer.row"]').first();
@@ -294,18 +301,17 @@ for (const touch of [false, true])
       await expect(row).toBeVisible();
       if (await expand.count()) await expand.click();
       const fare = block.locator('[data-field="pointer.f"]');
+      await expect(fare).toContainText("18 euros");
+      await expect(fare).toBeVisible();
       if (touch) await row.locator(".kb-text-row").tap();
       else await row.hover();
-      await expect(fare).toContainText("18 euros");
-      const reveal = block.locator('[data-row-place="below"][data-reveal]').first();
-      await expect(reveal).toHaveCSS("opacity", "1");
-      if (!touch) {
-        await page.mouse.move(0, 0);
-        await expect(reveal).toHaveCSS("opacity", "0");
-        await page.reload();
-        await row.focus();
-        await expect(reveal).toHaveCSS("opacity", "1");
-      }
+      await expect(fare).toBeVisible();
+      await page.mouse.move(0, 0);
+      await expect(fare).toBeVisible();
+      await arrange(page);
+      await pick("Fields").click();
+      await pick("After").click();
+      await expect(pick("On pointing")).toHaveAttribute("aria-pressed", "true");
     });
   });
 
@@ -323,13 +329,18 @@ test("Add description opens its editor even when left out", async ({ page, reque
     await pick(name).click();
     await pick("Under").click();
     await expect(dialog.locator('[data-row-destination="under"]')).toContainText(name);
+    await expect(pick("On pointing")).toHaveCount(0);
   }
+  await pick("Right").click();
+  await expect(pick("On pointing")).toHaveAttribute("aria-pressed", "true");
+  await pick("Under").click();
   await pick("Under options").click();
   await pick("Two, then …").click();
   await expect(pick("Two, then …")).toHaveAttribute("aria-pressed", "true");
   await pick("Done").click();
   await page.goto("/");
   const row = page.locator('[data-node-row][data-node-id="describe.me"]').first();
+  await expect(row.locator("time")).toBeVisible();
   await row.hover();
   await expect(row.locator("time")).toBeVisible();
   await expect(row.getByRole("button", { name: /more$/ })).toHaveCount(0);

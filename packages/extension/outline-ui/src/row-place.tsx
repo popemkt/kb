@@ -1,7 +1,7 @@
 import { DotsThreeIcon } from "@phosphor-icons/react";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useSeen } from "./use-seen";
-import type { Place } from "./row-layout";
+import { onOwnLine, type Place } from "./row-layout";
 import { createPortal } from "react-dom";
 import {
   cn,
@@ -228,15 +228,8 @@ export function RowPlace({ parts, limited, place, header = false }: PlaceProps) 
     <span
       className={cn(
         "shrink-0 gap-1 select-none",
-        place === "below" || place === "under"
-          ? "flex w-full items-start"
-          : "inline-flex items-center",
+        onOwnLine(place) ? "flex w-full items-start" : "inline-flex items-center",
         end ? "h-(--kb-text-line)" : "max-w-full flex-wrap",
-        // A quiet block needs no spare line. Keep its controls reachable as soon as the row takes focus.
-        place === "below" &&
-          !header &&
-          parts.every((part) => part.quiet) &&
-          "h-0 overflow-clip group-hover/node:h-auto group-focus-within/node:h-auto has-[[aria-expanded=true]]:h-auto",
         beside && "absolute top-0 left-full ml-1",
       )}
       onClick={(event) => event.stopPropagation()}
