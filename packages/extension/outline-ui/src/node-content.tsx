@@ -1,13 +1,14 @@
-import { type ReactElement, type ReactNode, useCallback, useMemo } from "react";
+import { type ReactElement, useCallback, useMemo } from "react";
 import type { ViewKey } from "@kb/views";
 import {
   browserHost,
   deleteOf,
   restoreOf,
-  RowActions,
-  type Follow,
   lazy,
   LazyPart,
+  type SchemaIndex,
+  RowActions,
+  type Follow,
   NodeTextHost,
   type NodeTextHostBinding,
   type NodeTextHostProps,
@@ -16,7 +17,6 @@ import {
   rowText,
   rowTitle,
   schemaOf,
-  type SchemaIndex,
   shownNodeId,
   useNodeTextBinding,
 } from "@kb/ui-sdk";
@@ -91,21 +91,14 @@ export function NodeContent({
   | "readText"
   | "ingest"
   | "onRemoveTag"
-  | "renderLine"
 > & {
   /** The row's node, as the surface renders it (a projection may pass its own map). */
   node: OutlineNode;
   /** The view the shown node's row is drawn as, if its tag names one this page draws. */
   rowView?: ViewKey<unknown> | null;
-  /** Place any Trash actions alongside this surface’s other controls. */
-  renderLine?: (
-    pieces: Parameters<NonNullable<NodeTextHostProps["renderLine"]>>[0] & {
-      trash: ReturnType<typeof trashActions>;
-    },
-  ) => ReactNode;
 }) {
   const binding = useNodeTextBinding(props.instanceKey);
-  const { rowView, renderLine, ...hostProps } = props;
+  const { rowView, ...hostProps } = props;
   const content = rowText(node, binding.schema);
   const textNodeId = shownNodeId(node);
   const ingest = useRowIngest(textNodeId, content);
@@ -134,11 +127,10 @@ export function NodeContent({
     },
     [inPlace, textNodeId, onFollow],
   );
-  const trash = trashActions(node.id, instanceKey, schema);
+  const trash = props.renderLine ? null : trashActions(node.id, instanceKey, schema);
   const text = (
     <NodeTextHost
       {...hostProps}
-      renderLine={renderLine && ((pieces) => renderLine({ ...pieces, trash }))}
       {...binding}
       nodeId={node.id}
       content={content}
@@ -166,7 +158,7 @@ export function NodeContent({
   return (
     <>
       {text}
-      {renderLine === undefined && trash !== null && (
+      {trash !== null && (
         <RowActions touch="focus">
           {trash.restore}
           {trash.delete}
@@ -175,3 +167,5 @@ export function NodeContent({
     </>
   );
 }
+
+NodeContent.trashActions = trashActions;

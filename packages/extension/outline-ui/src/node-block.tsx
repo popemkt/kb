@@ -3,7 +3,9 @@ import {
   Bullet,
   bulletClickIntent,
   cn,
+  GLYPH_COLUMN,
   guideLineStyle,
+  HANGING_GLYPH,
   isRowOpen,
   NodeRow,
   nodeTarget,
@@ -28,11 +30,12 @@ import { useOutlineStore } from "./outline.store";
 import { bulletPress } from "./bullet-press";
 
 import { RowChildren } from "./frame-view-slot";
+import { useDescriptionShown } from "./description-state";
 import { NodeContent } from "./node-content";
 import { checkedTextClass } from "./row-check-state";
 import { RowPreview } from "./row-preview";
 import { useRowRest } from "./row-rest";
-import { RowPartPoint, useRowPlan } from "./row-plan";
+import { fieldGroups, RowPartPoint, useRowPlan } from "./row-plan";
 import { QueryResultsSection } from "./query-results";
 import { useNodeKeyDown } from "./use-node-keydown";
 import { openReferencesOf, opensInPlace } from "./open-references";
@@ -160,8 +163,9 @@ export const NodeBlock = memo(function NodeBlock({
   const frameView = useFrameView(shown);
   const frameViewKey = frameView?.key ?? null;
   const toolbar = useToolbarState(shownId, frameView);
-  const { opening, rowView, draw, check, showByField } = useRowPlan(shown, schema);
+  const { opening, rowView, draw, check, showByField, separate } = useRowPlan(shown, schema);
 
+  const description = useDescriptionShown(shownId, instanceKey);
   if (!node || !shown) return null;
 
   const chrome = resolveRowChrome({
@@ -177,6 +181,8 @@ export const NodeBlock = memo(function NodeBlock({
   });
 
   const row = {
+    ...description,
+    fields: fieldGroups(chrome.fields, separate),
     node,
     shown,
     get locked() {
@@ -197,11 +203,10 @@ export const NodeBlock = memo(function NodeBlock({
       data-node-id={nodeId}
       data-instance-key={instanceKey}
     >
-      <div className="relative flex items-center" onClickCapture={handleShiftClick}>
-        {/* The row's line, which its view control shows with: never the rows under it. */}
+      <div data-row-line className="group/node relative">
         <div
-          data-row-line
-          className="group/node relative flex min-w-0 flex-1 [&>.node-row]:min-w-0 [&>.node-row]:flex-1"
+          className="relative flex min-w-0 [&>.node-row]:min-w-0 [&>.node-row]:flex-1"
+          onClickCapture={handleShiftClick}
         >
           <NodeContent
             node={node}
@@ -213,66 +218,73 @@ export const NodeBlock = memo(function NodeBlock({
             textClassName={checkedTextClass(check)}
             onActivate={handleActivate}
             onKeyDown={handleKeyDown}
-            renderLine={({ words, ...text }) => (
-              <Bullet
-                node={shown}
-                collapsed={!open}
-                collapsible={chrome.isExpandable}
-                countChildren
-                isRef={chrome.bulletIsRef}
-                onMouseDown={pressKeepsKeyboard}
-                onClick={handleBulletClick}
-                {...press}
-                renderLine={(bullet, count) => {
-                  const pieces = { ...text, count };
-                  const gutter = draw("gutter", row, pieces);
-                  const rightGutter = draw("rightGutter", row, pieces);
-                  const right = draw("right", row, pieces);
-                  const end = draw("end", row, pieces);
-                  const trailing =
-                    right === null && end === null ? null : (
-                      <>
-                        {right}
-                        {end}
-                      </>
-                    );
-                  return (
-                    <>
-                      <NodeRow
-                        className="[&>span]:min-w-min [&_.kb-text-trailing]:min-h-(--kb-text-line)"
-                        depth={depth}
-                        nodeId={nodeId}
-                        instanceKey={instanceKey}
-                        isSelected={isSelected || isPaletteAnchor}
-                        inRange={inRange}
-                        isActive={isActive}
-                        isResting={isResting}
-                        isOpen={chrome.isExpandable ? open : undefined}
-                        onRowClick={handleRowSelect}
-                        bullet={
-                          gutter === null ? (
-                            bullet
-                          ) : (
-                            <span className="relative inline-flex shrink-0">
-                              {bullet}
-                              <span className="absolute right-full top-1/2 -translate-y-1/2">
-                                {gutter}
-                              </span>
-                            </span>
-                          )
-                        }
-                        lead={draw("before", row, pieces) ?? undefined}
-                        subtitle={draw("under", row, pieces)}
-                        content={words(trailing, draw("after", row, pieces))}
-                      />
-                      {rightGutter !== null && <div className="shrink-0">{rightGutter}</div>}
-                    </>
-                  );
-                }}
-              />
-            )}
+            renderLine={({ words, ...text }) => {
+              const bullet = (
+                <Bullet
+                  node={shown}
+                  collapsed={!open}
+                  collapsible={chrome.isExpandable}
+                  isRef={chrome.bulletIsRef}
+                  onMouseDown={pressKeepsKeyboard}
+                  onClick={handleBulletClick}
+                  {...press}
+                />
+              );
+              const pieces = {
+                ...text,
+                count: !open && chrome.isExpandable ? shown.children.length : 0,
+                trash: NodeContent.trashActions(node.id, instanceKey, schema),
+              };
+              const gutter = draw("gutter", row, pieces);
+              const rightGutter = draw("rightGutter", row, pieces);
+              const right = draw("right", row, pieces);
+              const end = draw("end", row, pieces);
+              const trailing =
+                right === null && end === null ? null : (
+                  <>
+                    {right}
+                    {end}
+                  </>
+                );
+              return (
+                <>
+                  <NodeRow
+                    className="[&>span]:min-w-min [&_.kb-text-trailing]:min-h-(--kb-text-line)"
+                    depth={depth}
+                    nodeId={nodeId}
+                    instanceKey={instanceKey}
+                    isSelected={isSelected || isPaletteAnchor}
+                    inRange={inRange}
+                    isActive={isActive}
+                    isResting={isResting}
+                    isOpen={chrome.isExpandable ? open : undefined}
+                    onRowClick={handleRowSelect}
+                    bullet={
+                      gutter === null ? (
+                        bullet
+                      ) : (
+                        <span className="inline-flex shrink-0 items-center">
+                          <span
+                            className="inline-flex shrink-0 justify-end"
+                            style={{ ...HANGING_GLYPH, minWidth: GLYPH_COLUMN.width }}
+                          >
+                            {gutter}
+                          </span>
+                          {bullet}
+                        </span>
+                      )
+                    }
+                    lead={draw("before", row, pieces) ?? undefined}
+                    subtitle={draw("under", row, pieces)}
+                    content={words(trailing, draw("after", row, pieces))}
+                  />
+                  {rightGutter !== null && <div className="shrink-0">{rightGutter}</div>}
+                </>
+              );
+            }}
           />
         </div>
+        {chrome.showsChildContainer && draw("below", row)}
       </div>
 
       <OpenReferences
@@ -295,8 +307,6 @@ export const NodeBlock = memo(function NodeBlock({
           >
             <div className="absolute left-[9px] top-0 bottom-0 w-px bg-foreground/[0.06] group-hover/line:bg-foreground/15 transition-colors duration-200" />
           </div>
-
-          {draw("below", row)}
 
           {chrome.showsQueryResults ? (
             <QueryResultsSection
