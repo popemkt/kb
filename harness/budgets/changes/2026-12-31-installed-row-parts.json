@@ -1,6 +1,6 @@
 {
-  "reason": "The outline checks installed row parts before offering them, keeps omitted actions in the row menu and counts only parts that draw something. The page now measures 2,040,763 eager bytes.",
+  "reason": "The outline checks installed row parts before offering them, keeps omitted actions in the row menu and counts only parts that draw something. The page now measures 2,040,843 eager bytes.",
   "raise": {
-    "page-eager": { "bytes": 2540 }
+    "page-eager": { "bytes": 2620 }
   }
 }

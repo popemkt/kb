@@ -2,6 +2,7 @@ import { Suspense, useState, type ReactNode } from "react";
 import { IconButton, ViewErrorBoundary } from "@kb/ui-sdk";
 import type { Button } from "./installed-part";
 import type { RowPart } from "./row-plan";
+import { onOwnLine } from "./row-layout";
 import { useSeen } from "./use-seen";
 
 interface DrawingProps {
@@ -29,14 +30,13 @@ export function OnScreen({ children }: { children: ReactNode }) {
 
 export function RowDrawing({ children, args }: DrawingProps) {
   const [{ shown }, , place, mark] = args;
-  const block = place === "under" || place === "below";
   return (
     <ViewErrorBoundary fallback={null} resetKey={shown.id}>
       <Suspense fallback={null}>
         <span
           {...mark}
           className={
-            block
+            onOwnLine(place)
               ? "block w-full min-w-0 overflow-x-auto contain-paint empty:hidden"
               : "inline-block max-h-(--kb-text-line) max-w-40 overflow-hidden align-top whitespace-nowrap contain-paint empty:hidden"
           }

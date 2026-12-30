@@ -1,7 +1,7 @@
 import { DotsThreeIcon } from "@phosphor-icons/react";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useSeen } from "./use-seen";
-import type { Place } from "./row-layout";
+import { onOwnLine, type Place } from "./row-layout";
 import { createPortal } from "react-dom";
 import {
   cn,
@@ -129,6 +129,14 @@ interface PlaceProps {
   header?: boolean;
 }
 
+/** A hidden subtree or an empty grouping element contributes no content.
+ * Count real controls, images and canvases even when they have no text. */
+function draws(node: Node): boolean {
+  if (node.nodeType === Node.TEXT_NODE) return Boolean(node.textContent?.trim());
+  if (!(node instanceof window.Element) || node.hasAttribute("hidden")) return false;
+  return !node.matches("span, div") || Array.from(node.childNodes).some(draws);
+}
+
 /** A React component can return nothing, suspend or fail. Mount it once
  * on screen. Its drawing moves between the row and More without a second
  * render to guess whether it has any content. */
@@ -141,10 +149,14 @@ function Drawing({
 }) {
   const [box] = useState(() => document.createElement("span"));
   useLayoutEffect(() => {
-    const check = () =>
-      report(part.id, box.firstElementChild?.hasChildNodes() === true ? box : null);
+    const check = () => report(part.id, draws(box) ? box : null);
     const observer = new MutationObserver(check);
-    observer.observe(box, { childList: true, subtree: true });
+    observer.observe(box, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributeFilter: ["hidden"],
+    });
     check();
     return () => {
       observer.disconnect();
@@ -216,15 +228,8 @@ export function RowPlace({ parts, limited, place, header = false }: PlaceProps) 
     <span
       className={cn(
         "shrink-0 gap-1 select-none",
-        place === "below" || place === "under"
-          ? "flex w-full items-start"
-          : "inline-flex items-center",
+        onOwnLine(place) ? "flex w-full items-start" : "inline-flex items-center",
         end ? "h-(--kb-text-line)" : "max-w-full flex-wrap",
-        // A quiet block needs no spare line. Keep its controls reachable as soon as the row takes focus.
-        place === "below" &&
-          !header &&
-          parts.every((part) => part.quiet) &&
-          "h-0 overflow-clip group-hover/node:h-auto group-focus-within/node:h-auto has-[[aria-expanded=true]]:h-auto",
         beside && "absolute top-0 left-full ml-1",
       )}
       onClick={(event) => event.stopPropagation()}

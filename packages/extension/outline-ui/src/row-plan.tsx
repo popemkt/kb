@@ -10,6 +10,7 @@ import { PointName, type Contribution } from "@kb/plugin";
 import type { FrameViewKey } from "@kb/views";
 import {
   browserHost,
+  nodeAction,
   nodeMenu,
   toast,
   rowTextReadOnlyReason,
@@ -34,6 +35,7 @@ import {
   fieldPlace,
   type Placement,
   layoutOf,
+  onOwnLine,
   planIn,
   type Resolved,
   type RowLayout,
@@ -106,7 +108,6 @@ export interface RowPart extends LayoutPart {
   ) => readonly Contribution<RowPart>[];
   readonly address?: string;
   readonly button?: ButtonFor;
-  readonly kind?: "component";
   readonly atRest?: (row: Row) => boolean;
   /** Return null when the part has nothing to show on this row. */
   readonly draw: (
@@ -142,23 +143,24 @@ function drawContribution(
   { id, owner, value: part, when }: Placement<RowPart>,
   ...args: Parameters<RowPart["draw"]>
 ) {
-  const [row, , , mark] = args;
+  const [row, , place, mark] = args;
   try {
     const content = part.draw(...args);
+    const installed = owner !== outlineExtension.name;
     if (content === null || content === undefined || typeof content === "boolean") return null;
     return {
       id,
       mark,
-      component: part.kind === "component",
+      component: installed && typeof content !== "string",
       label: part.label,
       required: part.required === true || row.editing === id,
       quiet:
         row.editing !== id &&
         when === "point" &&
+        !onOwnLine(place) &&
         part.atRest?.(row) !== true &&
         row.title?.quiet !== false,
-      content:
-        owner === outlineExtension.name ? content : <RowDrawing args={args}>{content}</RowDrawing>,
+      content: installed ? <RowDrawing args={args}>{content}</RowDrawing> : content,
     };
   } catch {
     return null;
@@ -321,13 +323,14 @@ export function omittedButtons({
       id: `outline.row-part.${id}`,
       menu: nodeMenu("view", 31),
       chrome: () => ({ label: button.label, icon: <Icon size={14} /> }),
-      run: async () => {
-        try {
-          await button.run();
-        } catch {
-          toast(`Could not run ${button.label}`, "error");
-        }
-      },
+      run: (ctx) =>
+        nodeAction(ctx, async () => {
+          try {
+            await button.run();
+          } catch {
+            toast(`Could not run ${button.label}`, "error");
+          }
+        }),
     };
     return [{ owner, id, aliases: [], value: command }];
   });

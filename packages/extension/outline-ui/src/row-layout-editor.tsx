@@ -31,6 +31,7 @@ import {
   option as refOption,
   fits,
   isDestination,
+  onOwnLine,
   layoutFields,
   times,
   type Destination,
@@ -331,16 +332,17 @@ function Options({
           {part.value.label}
         </span>
         {!field && <Inherit owner={layout.target} id={part.rule?.id} label={part.value.label} />}
-        {times.map((when) => (
-          <Button
-            key={when}
-            variant={part.when === when ? "secondary" : "ghost"}
-            aria-pressed={part.when === when}
-            onClick={() => part.when !== when && void placePart(layout.target, part, { when })}
-          >
-            {layoutFields.times[when]}
-          </Button>
-        ))}
+        {!onOwnLine(part.place) &&
+          times.map((when) => (
+            <Button
+              key={when}
+              variant={part.when === when ? "secondary" : "ghost"}
+              aria-pressed={part.when === when}
+              onClick={() => part.when !== when && void placePart(layout.target, part, { when })}
+            >
+              {layoutFields.times[when]}
+            </Button>
+          ))}
       </div>
       <div role="group" aria-label="Move to" className="flex flex-wrap gap-1">
         {destinations

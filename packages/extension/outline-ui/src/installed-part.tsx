@@ -75,7 +75,6 @@ export function installedPart(part: OfferedPart | RowPart): RowPart | undefined 
     if (!componentType(Component)) return undefined;
     return {
       ...layout,
-      kind: "component",
       draw: ({ shown, locked }, _, place) => (
         <Component row={shown} place={place} locked={locked} />
       ),

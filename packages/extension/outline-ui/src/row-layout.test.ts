@@ -97,6 +97,26 @@ describe("row layout data", () => {
     expect(draw().placements[1]?.place).toBe("right");
     expect(draw().separate.size).toBe(0);
   });
+  it("keeps fields together on their own line without losing the timing of a field", () => {
+    const places = ["below", "under", "after"] as const;
+    const group = { ...part, value: { ...part.value, places } };
+    const field = {
+      ...part,
+      id: "fare",
+      value: { ...part.value, places, group: group.id, fieldId: "fare" },
+    };
+    const quiet = node("quiet", {
+      [f.part]: [{ t: "str", v: field.id }],
+      [f.when]: [option(f.when, "point")],
+    });
+    for (const place of places) {
+      const move = node("move", {
+        [f.part]: [{ t: "str", v: group.id }],
+        [f.place]: [option(f.place, place)],
+      });
+      expect(plan([quiet, move], [group, field]).separate.has("fare")).toBe(place === "after");
+    }
+  });
   it("resolves place, timing and limit independently, first tag then its ancestors", () => {
     const forPart = { [f.part]: [{ t: "str" as const, v: part.id }] };
     const child = node("short", {
