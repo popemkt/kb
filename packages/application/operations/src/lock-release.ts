@@ -43,7 +43,10 @@ const AdoptReviewTimeoutMs = Context.Reference<number>("kb/AdoptReviewTimeoutMs"
 });
 
 const holderInput = z.object({
-  holder: z.string().refine((value) => value.trim().length > 0, "holder is required"),
+  holder: z
+    .string()
+    .min(1)
+    .refine((value) => value.trim().length > 0, "holder is required"),
 });
 const scope = z.enum(["all", "dropped"]);
 const releaseInput = holderInput.extend({ scope: scope.optional() });
