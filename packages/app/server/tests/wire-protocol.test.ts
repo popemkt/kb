@@ -202,9 +202,11 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // Protocol 18: extension.switch no longer releases locks. A page of protocol
 // 17 treats a disabled holder as inactive and cannot interpret a release mark.
 // An older server would release data a new page expects to stay protected.
+// Neither page calls `extension.remove.preview` or `extension.remove.delete`.
+// Both send `extension.remove` to keep data protected, so protocol 18 still fits.
 const RECORDED = {
   protocol: 18,
-  fingerprint: "def9cc96d34a3bc75f8307ac8580eaa1c385b500082b5131e83c3f8404142248",
+  fingerprint: "006184b9994aaa2871707af18e27e73f1b246c9c8e33102e397e94d622217d22",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */
