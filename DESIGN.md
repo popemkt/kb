@@ -702,9 +702,10 @@ type PropValue =
   check are read where the node is drawn. The required `tags` family owns
   child tag and fill from.
 - **On tagged.** A family's declaration can add values and child rows
-  through `graph.onTagged`. Adds (including imports) and edits that gain a
-  tag run the composed rules once in declaration order. Each sees the
-  preceding result. The new rows do not trigger the rules themselves.
+  through `graph.onTagged`. Adds (including imports) and edits that change
+  tags run the composed rules once in declaration order. Each sees the
+  previous node and the preceding result. A family may also remove rows
+  when a tag goes. The new rows do not trigger the rules themselves.
   The page and server plan with the same rules. Locks and other checks
   see the whole change, which saves and undoes together. Pasting existing
   rows and importing a canvas name their source as `import`. Adding an

@@ -95,5 +95,6 @@ export const onTagged: OnTagged = ({ nodes, node, parent, gained, source }) => {
     );
     props = { ...props, [key]: values };
   }
-  return { props: fillOnTagging(nodes, props, parent, [...new Set([...gained, ...inherited])]) };
+  props = fillOnTagging(nodes, props, parent, [...new Set([...gained, ...inherited])]);
+  return { node: { ...node, props } };
 };

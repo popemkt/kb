@@ -30,6 +30,7 @@ import {
   type KbNode,
   type NodeId,
   type StoredGraph,
+  type StoreTx,
   type TagRules,
 } from "@kb/model";
 import {
@@ -123,13 +124,13 @@ export function withPropEdits(
   edits: PropEdits,
   at: string,
   rules: TagRules,
-): KbNode[] {
+): StoreTx {
   assertUserWritable(id);
   const found = stored.get(id);
   if (found === undefined) throw new ResolveError("not_found", `node not found: ${id}`, { id });
   const nodes = IndexedNodes.over(stored);
-  const { node, written } = projectPropEdits(nodes, found, edits, at, rules);
-  return [node, ...nodes.upserts(written)];
+  const { node, written, deletes } = projectPropEdits(nodes, found, edits, at, rules);
+  return { upserts: [node, ...nodes.upserts(written)], deletes };
 }
 
 /** The document a `#canvas` node holds; an empty canvas when it holds none it can read. */
@@ -174,10 +175,12 @@ export const readCanvasEffect = Effect.fn("ext.canvas.read")(function* (
  */
 export const readableEffect = Effect.fn("ext.canvas.readable")(function* (
   also: readonly KbNode[] = [],
+  deletes: readonly NodeId[] = [],
 ): Effect.fn.Return<KbNode[], never, KbCtx> {
   const ctx = yield* KbCtx;
   const call = yield* CurrentCall;
-  return readableNodes(call?.invocation, [...ctx.nodes, ...also]);
+  const kept = deletes.length === 0 ? ctx.nodes : ctx.nodes.filter((n) => !deletes.includes(n.id));
+  return readableNodes(call?.invocation, [...kept, ...also]);
 });
 
 /**
@@ -249,7 +252,7 @@ export interface CanvasWrite {
    * built from a clone (`cloneNode`) of the node the plan read and stamped
    * by the caller; written in the same transaction as the document.
    */
-  readonly also?: (at: string, rules: TagRules) => readonly KbNode[];
+  readonly also?: (at: string, rules: TagRules) => StoreTx;
 }
 
 /**
@@ -297,7 +300,9 @@ export const commitCanvasEffect = Effect.fn("ext.canvas.commit")(function* <
       const planned = yield* plan(stored, rules);
       const doc = stringifyCanvasDoc(planned.doc);
       const canvas = holding(host, doc, at);
-      const also = yield* canvasStep(() => planned.also?.(at, rules) ?? []);
+      const { upserts: also, deletes } = yield* canvasStep(
+        () => planned.also?.(at, rules) ?? { upserts: [], deletes: [] },
+      );
       // Each document is linted in the kb it stands in: the one before the write, and the one it leaves.
       const before = lintCanvas(
         canvasId,
@@ -307,11 +312,11 @@ export const commitCanvasEffect = Effect.fn("ext.canvas.commit")(function* <
       const after = lintCanvas(
         canvasId,
         planned.doc,
-        canvasWorld(yield* readableEffect([...also, canvas])),
+        canvasWorld(yield* readableEffect([...also, canvas], deletes)),
       );
       return {
         upserts: [canvas, ...also],
-        deletes: [],
+        deletes,
         planned,
         doc,
         lints: lintDiff(before, after),

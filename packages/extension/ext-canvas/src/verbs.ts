@@ -765,7 +765,7 @@ const canvasPromoteEffect = Effect.fn("ext.canvas.promote")(function* (
       const text = yield* canvasStep(() => promotableText(before, input.id));
       const planned = yield* planAddEffect(stored, { text }, nodeId, rules);
       const doc = yield* canvasStep(() => promoteItem(before, input.id, nodeId));
-      return { doc, also: () => planned.upserts };
+      return { doc, also: () => planned };
     }),
   );
   return { canvasId: input.canvasId, id: input.id, nodeId, lints: written.lints };

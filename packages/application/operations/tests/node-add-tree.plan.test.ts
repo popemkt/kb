@@ -200,13 +200,11 @@ test.each([false, true])(
         graph,
         {
           onTagged: [
-            ({ node, source, gained }) => ({
-              props: node.props,
-              rows:
-                source === "add" && gained.includes("t.task")
-                  ? [{ ...node, id: "generated", text: "extra" }]
-                  : [],
-            }),
+            ({ nodes, node, source, gained }) => {
+              if (source !== "add" || !gained.includes("t.task")) return { node };
+              nodes.put({ ...node, id: "generated", text: "extra" });
+              return { node: { ...node, children: ["generated"] }, written: ["generated"] };
+            },
           ],
         },
       ),

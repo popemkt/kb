@@ -94,8 +94,9 @@ export type OnTagged = (input: {
   node: KbNode;
   parent: NodeId | undefined;
   gained: readonly NodeId[];
+  before: KbNode | undefined;
   source: "add" | "update" | "import";
-}) => { props: KbNode["props"]; rows?: readonly KbNode[] };
+}) => { node: KbNode; written?: readonly NodeId[]; deletes?: readonly NodeId[] };
 
 export interface TagRules {
   readonly onTagged: readonly OnTagged[];
@@ -109,22 +110,18 @@ function tagged(
   { source, before }: { source: "add" | "import" | "update"; before?: KbNode },
 ) {
   const written: NodeId[] = [];
+  const deletes: NodeId[] = [];
   const held = new Set(typeRefsOf(before));
   for (const extend of rules.onTagged) {
-    const gained = typeRefsOf(node).filter((id) => !held.has(id));
-    if (source === "update" && gained.length === 0) break;
-    const { props, rows } = extend({ nodes, parent, node, gained, source });
-    node.props = props;
-    if (rows === undefined || rows.length === 0) continue;
-    node.children = [...node.children, ...rows.map((row) => row.id)];
-    for (const row of rows) {
-      if (nodes.has(row.id) || row.id === node.id)
-        throw new ResolveError("ambiguous", `node id already exists: ${row.id}`, { id: row.id });
-      nodes.put(row);
-      written.push(row.id);
-    }
+    const next = typeRefsOf(node);
+    const gained = next.filter((id) => !held.has(id));
+    if (before !== undefined && gained.length === 0 && next.length === held.size) break;
+    const change = extend({ nodes, parent, node, gained, before, source });
+    node = change.node;
+    if (change.written) written.push(...change.written);
+    if (change.deletes) deletes.push(...change.deletes);
   }
-  return { node, written };
+  return { node, written, deletes };
 }
 
 export function projectPropEdits(

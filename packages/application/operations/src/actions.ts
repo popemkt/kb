@@ -629,6 +629,7 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
   }
   const graph = IndexedNodes.over(stored);
   const { createFields } = input;
+  const deletes: NodeId[] = [];
   const written = yield* planMissingFields(
     graph,
     createFields,
@@ -658,6 +659,7 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
       const edit = projectPropEdits(graph, node, input, at, rules);
       node = edit.node;
       written.push(...edit.written);
+      deletes.push(...edit.deletes);
     }
   });
 
@@ -672,7 +674,7 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
   if (placement === undefined) {
     // Nothing is placed, so nothing is asked of where the node stands: it is written as it is.
     const edited = { ...node, updatedAt: at };
-    return { node: edited, upserts: [...graph.upserts(written), edited], deletes: [] };
+    return { node: edited, upserts: [...graph.upserts(written), edited], deletes };
   }
   // A parent that is not stored is put, so the commit is what refuses it.
   const parent = placement === null ? undefined : nodeOf(placement);
@@ -682,7 +684,7 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
   return {
     node: present(graph.get(node.id), "an edited node is in the graph"),
     upserts: graph.upserts(written),
-    deletes: [],
+    deletes,
   };
 });
 
