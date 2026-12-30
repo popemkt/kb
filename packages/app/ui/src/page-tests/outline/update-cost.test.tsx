@@ -12,6 +12,9 @@
  * - Moving the selection re-renders the two rows it moves between.
  * - No row asks for `[[` candidates while no popup is open.
  *
+ * For the mount times (React in happy-dom, excluding graph hydration), run
+ * from packages/app/ui: bun run test update-cost --run --silent=false --reporter=verbose
+ *
  * A row render is counted where every row render passes: its chrome
  * (`resolveRowChrome`), keyed by the row's instance.
  */
@@ -272,74 +275,97 @@ describe("outline update cost", () => {
     expect(referenceCandidates).toHaveBeenCalled();
   });
 
-  it("resolves tagOpeningOf once per row with zero extra subscriptions in a tagged outline", async () => {
-    const untaggedKids = Array.from({ length: CHILDREN }, (_, i) =>
-      wire(`n.ukid-${i}`, `Untagged ${i}`),
-    );
-    const untaggedParent = wire(
-      "n.untagged-parent",
-      "Untagged parent",
-      untaggedKids.map((k) => k.id),
-    );
+  it("bounds the work of mounting and changing a 427-row outline", async () => {
+    const size = 427;
     const tag = wire("t.item", "item", [], {
       [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
     });
-    const tagged = Array.from({ length: CHILDREN }, (_, i) =>
-      wire(`n.tkid-${i}`, `Tagged ${i}`, [], {
-        [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }],
-      }),
-    );
-    const parent = wire(
-      "n.tagged-parent",
-      "Tagged parent",
-      tagged.map((k) => k.id),
-    );
     const seed = bundledSeed(ISO).filter((node) => !isQueryNode(node));
 
-    await act(async () => {
-      root.unmount();
-    });
-    const subsAtRest = kernelSubs.active;
-    useGraphStore
-      .getState()
-      .hydrateFromWire([...seed, untaggedParent, ...untaggedKids], 1, "fixtures");
-    root = createRoot(container);
-    await act(async () => {
-      root.render(<FrameViewSlot frameId={untaggedParent.id} depth={0} />);
-    });
-    const untaggedSubs = kernelSubs.active - subsAtRest;
+    async function mount(props: WireNode["props"]) {
+      act(() => root.unmount());
+      const atRest = kernelSubs.active;
+      // One open branch with one child among the siblings. Folding it moves
+      // a single row in and out of the tree, whatever the size of the page.
+      const rows = Array.from({ length: size }, (_, i) =>
+        wire(`n.${i}`, `Row ${i}`, i === 0 ? ["n.1"] : [], props),
+      );
+      const frame = wire(
+        "n.frame",
+        "Frame",
+        rows.filter((r) => r.id !== "n.1").map((r) => r.id),
+      );
+      useGraphStore.getState().hydrateFromWire([...seed, tag, frame, ...rows], 1, "fixtures");
+      await useOutlineStore.getState().expandAllInScope();
+      vi.mocked(tagOpeningOf).mockClear();
+      vi.mocked(resolveRowChrome).mockClear();
+      root = createRoot(container);
+      const start = performance.now();
+      await act(async () => {
+        root.render(<FrameViewSlot frameId={frame.id} depth={0} />);
+      });
+      const ms = Math.round(performance.now() - start);
+      expect(rowCount()).toBe(size);
+      expect(renderedRows()).toHaveLength(size);
+      // One resolution per row, plus the open branch’s FieldsSection.
+      expect(tagOpeningOf).toHaveBeenCalledTimes(size + 1);
+      return { ms, subscriptions: kernelSubs.active - atRest };
+    }
 
-    await act(async () => {
-      root.unmount();
-    });
-    useGraphStore.getState().hydrateFromWire([...seed, tag, parent, ...tagged], 1, "fixtures");
+    const plain = await mount({});
+    const block = present(
+      container.querySelector('[data-node-block][data-node-id="n.3"]'),
+      "plain row",
+    );
+    // Count the block itself as well.
+    const elements = 1 + block.querySelectorAll("*").length;
+    const props: WireNode["props"] = { [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }] };
+    const tagged = await mount(props);
+    // Times are diagnostics under the suite’s generous 60 s timeout. Work counts
+    // catch regressions even on a fast machine.
+    console.info(
+      `427 outline rows: plain ${plain.ms} ms, tagged ${tagged.ms} ms, ${elements} elements per plain block, ${tagged.subscriptions} subscriptions`,
+    );
+    expect(elements).toBeLessThanOrEqual(11);
+    expect(plain.subscriptions).toBeLessThanOrEqual(4 * size + 8);
+    expect(tagged.subscriptions).toBe(plain.subscriptions);
+
     vi.mocked(tagOpeningOf).mockClear();
-    vi.mocked(resolveRowChrome).mockClear();
-    root = createRoot(container);
+    const row = present(
+      container.querySelector('[data-node-row][data-node-id="n.3"]'),
+      "tagged row",
+    );
     await act(async () => {
-      root.render(<FrameViewSlot frameId={parent.id} depth={0} />);
+      row.dispatchEvent(new window.PointerEvent("pointerover", { bubbles: true }));
+      row.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
     });
+    expect(renderedRows()).toEqual([]);
+    expect(tagOpeningOf).not.toHaveBeenCalled();
 
-    expect(container.querySelectorAll('[data-node-row="true"]')).toHaveLength(CHILDREN);
-    // Tagging every outline row adds zero UI-kernel subscriptions because NodeBlock
-    // passes its already-resolved `useRowOpening` down to `BoundNodeTagChips`.
-    expect(kernelSubs.active - subsAtRest).toBe(untaggedSubs);
-    // Each row resolves tagOpeningOf once in useRowOpening and shares it with its tag pills.
-    expect(vi.mocked(tagOpeningOf)).toHaveBeenCalledTimes(CHILDREN);
-
-    vi.mocked(tagOpeningOf).mockClear();
-    vi.mocked(resolveRowChrome).mockClear();
     const updated = {
-      ...wire("n.tkid-3", "Tagged three", [], {
-        [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }],
-      }),
+      ...wire("n.3", "Tagged three", [], props),
       updatedAt: "2026-08-09T00:00:00.000Z",
     };
     await act(async () => {
       useGraphStore.getState().applyTx([updated], [], { rev: 2 });
     });
-    expect(new Set(renderedRows())).toEqual(new Set(["n.tkid-3"]));
-    expect(vi.mocked(tagOpeningOf)).toHaveBeenCalledTimes(1);
+    expect(renderedRows()).toEqual(["n.3"]);
+    expect(tagOpeningOf).toHaveBeenCalledTimes(1);
+    for (const [id, expected] of [
+      ["n.3", ["n.3"]],
+      ["n.4", ["n.3", "n.4"]],
+    ] as const) {
+      await act(async () => {
+        useOutlineStore.getState().selectNode(id, rowKey(id));
+      });
+      expect(renderedRows().toSorted()).toEqual(expected);
+    }
+    for (const expected of [["n.0"], ["n.0", "n.1"]]) {
+      await act(async () => {
+        useOutlineStore.getState().toggleCollapse(rowKey("n.0"));
+      });
+      expect(renderedRows()).toEqual(expected);
+    }
   });
 
   it("resolves tagOpeningOf once per tagged row and bounds subscriptions in a tagged table", async () => {
