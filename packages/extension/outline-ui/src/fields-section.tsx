@@ -662,7 +662,11 @@ export function NodeField({
       valueOnly={valueOnly || onRow}
       arrange={drawing?.arrange}
       valueTitle={drawing?.title}
-      className={onRow ? "max-w-full [--kb-field-label:auto]" : ""}
+      className={
+        onRow
+          ? "max-w-full flex-none [--kb-field-label:auto] focus-within:min-w-[min(100%,8rem)]"
+          : ""
+      }
       icon={icon}
       ink={fieldInkOn(context.schema.get(nodeId), fieldId, context.schema)}
       fieldId={fieldId}
@@ -758,7 +762,8 @@ export function FieldGroup({
       {...mark}
       className={cn(
         "fields-section",
-        form === "row" && "inline-flex max-w-full min-w-0 items-center gap-2 align-top",
+        form === "row" &&
+          "inline-flex max-w-full flex-none flex-wrap items-start gap-x-2 align-top",
       )}
       data-field-form={form}
       {...fieldsSectionProps(nodeId, instanceKey)}

@@ -575,3 +575,141 @@ test("a field keeps independent line and row drawings and a tag can move only th
   await expect(header).toContainText("10 am");
   expect(errors).toEqual([]);
 });
+
+async function textFields(request: APIRequestContext, labels: string[], places: string[]) {
+  const ids = labels.map((_, i) => "price." + i);
+  const props = [];
+  for (const [i, field] of ids.entries()) {
+    await perform(request, "node.add", {
+      id: field,
+      text: labels[i],
+      props: [
+        named("sys.f.type", "sys.field"),
+        named("sys.f.fieldType", "sys.ft.text"),
+        ...(places[i] === "after"
+          ? [named("sys.f.outline.place", "sys.f.outline.place.after")]
+          : []),
+      ],
+    });
+    props.push(named("sys.f.fields", field));
+    if (places[i] === "after") continue;
+    const rule = "rule." + field;
+    await perform(request, "node.add", {
+      id: rule,
+      text: field,
+      props: [
+        { field: "sys.f.outline.part", value: { t: "str", v: "outline.fields." + field } },
+        named("sys.f.outline.place", "sys.f.outline.place." + places[i]),
+      ],
+    });
+    props.push(named("sys.f.outline.layout", rule));
+  }
+  await perform(request, "node.add", {
+    id: "price.tag",
+    text: "Travel",
+    props: [named("sys.f.type", "sys.tag"), ...props],
+  });
+  return (id: string, text: string, values: string[], position: number) =>
+    perform(request, "node.add", {
+      id,
+      text,
+      position,
+      tags: ["price.tag"],
+      props: values.map((v, i) => ({ field: ids[i], value: { t: "str", v } })),
+    });
+}
+
+test("Before takes its own height and each click reaches the intended row", async ({
+  page,
+  request,
+}) => {
+  const add = await textFields(request, ["Fare"], ["before"]);
+  await add("bus", "Manual", ["15 euros"], 0);
+  await add("boat", "Tickets", ["18 euros"], 1);
+  await page.goto("/");
+  const row = (id: string) => page.locator('[data-node-row][data-node-id="' + id + '"]').first();
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const id of ["bus", "boat"]) {
+      const line = row(id);
+      const value = line.locator('[data-row-place="before"] [data-value-slot]');
+      await expect(value).toBeVisible();
+      const group = line.getByRole("group", { name: "Fare", exact: true });
+      await expect(group).toHaveAttribute("title", "Fare");
+      const box = await line.boundingBox();
+      const field = await value.boundingBox();
+      if (!box || !field) throw new Error("missing row or value");
+      expect(field.y).toBeGreaterThanOrEqual(box.y - 1);
+      expect(field.y + field.height).toBeLessThanOrEqual(box.y + box.height + 1);
+      await page.mouse.click(field.x + field.width / 2, field.y + field.height / 2);
+      await expect(value).toHaveAttribute("data-editing", "true");
+      await page.keyboard.press("Escape");
+      const words = await line.locator(".node-content .kb-text-row").boundingBox();
+      if (!words) throw new Error("missing words");
+      await page.mouse.click(words.x + words.width / 2, words.y + words.height / 2);
+      await expect(line.locator(".kb-text-row[contenteditable=true]")).toBeFocused();
+      await page.keyboard.press("Escape");
+    }
+  }
+});
+
+test("arrows visit separate sections of one row in both directions and a field still accepts a value", async ({
+  page,
+  request,
+}) => {
+  const add = await textFields(request, ["First", "Second"], ["after", "under"]);
+  await add("prices", "Fares", ["one", "two"], 0);
+  await perform(request, "node.add", { id: "finish", text: "Finish", position: 1 });
+  await page.goto("/");
+  const row = page.locator('[data-node-row][data-node-id="prices"]').first();
+  const first = row.locator('[data-row-place="after"] [data-value-slot]').first();
+  const second = row.locator('[data-row-place="under"] [data-value-slot]').first();
+  await first.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(second).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(first).toBeFocused();
+  await second.hover();
+  await row.locator('[data-field="price.1"] [data-add-value]').click();
+  const editing = row.locator('[data-field="price.1"] [data-value-slot][data-editing=true]');
+  await expect(editing).toBeVisible();
+  await page.keyboard.type("three");
+  await page.keyboard.press("Tab");
+  await expect(row.locator('[data-field="price.1"]')).toContainText("three");
+});
+
+test("thirty values wrap as whole fields and an unbroken field name fits its editor", async ({
+  page,
+  request,
+}) => {
+  const longName = "Due".repeat(60);
+  const labels = Array.from({ length: 30 }, (_, i) => (i === 0 ? longName : "Price " + i));
+  const add = await textFields(
+    request,
+    labels,
+    labels.map(() => "after"),
+  );
+  await add(
+    "many",
+    "Costs",
+    labels.map((_, i) => "Cash " + i),
+    0,
+  );
+  await page.goto("/");
+  const fields = page.locator('[data-node-row][data-node-id="many"] [data-value-slot]');
+  await expect(fields).toHaveCount(30);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const bounds = await fields.evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
+    expect(Math.min(...bounds.map((box) => box.width))).toBeGreaterThan(36);
+    expect(Math.max(...bounds.map((box) => box.height))).toBeLessThan(34);
+    expect(Math.max(...bounds.map((box) => box.right))).toBeLessThanOrEqual(width);
+  }
+  await page.goto("/node/price.tag");
+  await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const part = dialog.getByRole("button", { name: longName, exact: true });
+  await part.click();
+  expect(await part.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+});

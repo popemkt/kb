@@ -81,7 +81,7 @@ function Part({
       type="button"
       data-row-part={part.id}
       aria-label={part.value.label}
-      title={different ? "Changed for this tag · Same as every row" : undefined}
+      title={different ? "Changed for this tag" : undefined}
       aria-pressed={selected}
       className={cn(
         "flex max-w-full touch-none select-none items-center gap-1 rounded-md border px-1.5 py-1 text-caption font-medium pointer-coarse:min-h-8",
@@ -126,7 +126,7 @@ function Part({
       ) : (
         <DotsSixVerticalIcon className="shrink-0 text-faint-foreground" size={13} />
       )}
-      {part.value.label}
+      <span className="min-w-0 truncate">{part.value.label}</span>
       {different && (
         <span
           data-row-difference=""
@@ -327,7 +327,9 @@ function Options({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-1">
-        <span className="mr-auto text-ui font-medium">{part.value.label}</span>
+        <span className="mr-auto min-w-0 max-w-full truncate text-ui font-medium">
+          {part.value.label}
+        </span>
         {!field && <Inherit owner={layout.target} id={part.rule?.id} label={part.value.label} />}
         {times.map((when) => (
           <Button
