@@ -123,11 +123,11 @@ interface Listed {
   readonly member: string;
 }
 
-/** The nodes a program leaves out: every one under the node named `top`, by the attributes its host names nodes and lists members by. */
+/** The nodes a program leaves out: every one under any of `tops`, by the attributes its host names nodes and lists members by. */
 export interface LeftOut {
   readonly id: string;
   readonly member: string;
-  readonly top: string;
+  readonly tops: readonly string[];
 }
 
 export interface Program {

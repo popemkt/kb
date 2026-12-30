@@ -2317,6 +2317,13 @@ has no row there fails it.
 
 #### Out of sight
 
+A bundled family may name roots in `graph.unlisted`. The contents below
+each root stay out of shown queries, counts, lists and search, just as
+the contents of Trash do. A shown query naming one root includes its
+contents and still omits the others. Program queries and reads by id
+always include them. Asking search for Trash includes only Trash in
+addition to its ordinary results.
+
 **What is in Trash turns up in no result.** Trash changes what is shown, never
 what is meant: a list, a search and a query a person is shown leave it out,
 and whatever names it still finds it.

@@ -1,6 +1,7 @@
 import { Context } from "effect";
 import type { DatalogAnswer, Ir } from "@kb/datalog";
 import { type KbNode, type NodeId, present, type StoredGraph, type StoreTx } from "@kb/model";
+import { omitted } from "../ir/shown-query.ts";
 import type { DerivedRef } from "./derived.ts";
 import type { ClockSampler } from "../ir/kb-functions.ts";
 import type { TextCandidates } from "./text-search.ts";
@@ -14,6 +15,7 @@ export interface IndexOptions {
    * leaving it out.
    */
   readonly derived: readonly DerivedRef[];
+  readonly unlisted?: readonly NodeId[];
   readonly textCandidates?: TextCandidates;
   /**
    * Where a run's clock sample comes from: the `Clock` and zone of the host
@@ -106,6 +108,7 @@ export interface NodeIndex {
    * query. Read once, and the same map until a change moves what is in it.
    */
   readonly trashed: ReadonlyMap<NodeId, NodeId>;
+  readonly unlistedRoots: readonly NodeId[];
 
   /**
    * The stored nodes: everything except the virtual set. This is what a
@@ -145,9 +148,10 @@ export interface NodeIndex {
   withVirtual(nodes: ReadonlyArray<KbNode>): void;
 }
 
-/** The stored nodes of `index` that are not in Trash: what a list of nodes read by code is read from. */
-export const liveNodes = (index: NodeIndex): KbNode[] =>
-  index.storedNodes().filter(({ id }) => !index.trashed.has(id));
+export function liveNodes(index: NodeIndex): KbNode[] {
+  const excluded = omitted(index);
+  return index.storedNodes().filter(({ id }) => !excluded.has(id));
+}
 
 const ASKED = "who refers to each of them was asked of the index";
 

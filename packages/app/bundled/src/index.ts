@@ -122,8 +122,11 @@ export function derivedOf(...sources: Parameters<typeof derivedSourcesOf>): read
  * between the hosts.
  */
 // GAP [[01M549TK1WP4E6T4QHNDRSDYQA]] the page and client derive refs and ownership from the bundled fold only
-export function bundledSources(): DerivedSources {
-  return derivedSourcesOf(BUNDLED_DECLARATIONS, bundledFold());
+export function bundledSources() {
+  return {
+    ...derivedSourcesOf(BUNDLED_DECLARATIONS, bundledFold()),
+    unlisted: BUNDLED_RULES.unlisted,
+  };
 }
 
 /** The derived ref attributes of {@link bundledSources}. */

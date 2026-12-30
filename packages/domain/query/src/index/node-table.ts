@@ -28,6 +28,7 @@ import {
   type KeyRef,
 } from "./derived.ts";
 import type { NodeIndex } from "./index.ts";
+import { omitted } from "../ir/shown-query.ts";
 import { Pointers } from "./pointers.ts";
 import { ReadMemo } from "./read-memo.ts";
 import { TextSearch, type TextCandidates } from "./text-search.ts";
@@ -61,7 +62,6 @@ export interface NodeChange {
 }
 
 /** What a search leaves out when it is to find what is in Trash too. */
-const NOTHING: ReadonlySet<NodeId> = new Set();
 
 /**
  * The node set an index answers over, and its point reads: the stored nodes
@@ -82,11 +82,14 @@ export class NodeTable implements NodeIndex {
   #trashed: ReadonlyMap<NodeId, NodeId> | null = null;
   #derived: readonly DerivedRef[];
 
+  readonly unlistedRoots: readonly NodeId[];
   constructor(
     nodes: ReadonlyArray<KbNode>,
     derived: readonly DerivedRef[],
     textCandidates?: TextCandidates,
+    roots: readonly NodeId[] = [],
   ) {
+    this.unlistedRoots = roots;
     this.#derived = derived;
     this.#text = new TextSearch(
       () => this.allNodes(),
@@ -325,7 +328,7 @@ export class NodeTable implements NodeIndex {
   }
 
   search(text: string, limit?: number, withTrashed?: boolean): Array<KbNode> {
-    return this.#text.search(text, limit, withTrashed === true ? NOTHING : this.trashed);
+    return this.#text.search(text, limit, omitted(this, withTrashed));
   }
 
   /** Who holds each value of `field`, indexed the first time a carrier asks. */
