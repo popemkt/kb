@@ -1,3 +1,4 @@
+import { LOCK_IDS } from "./ids.ts";
 import { defineExtension, declarationPlugin } from "@kb/contracts";
 import {
   lockCalls,
@@ -16,7 +17,7 @@ import {
   lockReleasePreviewDef,
   lockReleasePreviewEffect,
 } from "./release.ts";
-import { SYSTEM_IDS, seededField } from "@kb/model";
+import { seededField } from "@kb/model";
 import { lockGraph } from "./graph.ts";
 
 export const locksExtension = defineExtension({
@@ -29,9 +30,9 @@ export const locksExtension = defineExtension({
   tags: ["core"],
   required: "Switching off locks would leave protected data open to changes.",
   seed: (at) => [
-    seededField(SYSTEM_IDS.lockField, "lock", "text", at, { show: "never" }),
-    seededField(SYSTEM_IDS.extensionLocksField, "locks", "text", at, { show: "never", one: true }),
-    seededField(SYSTEM_IDS.extensionLockReleaseField, "lock release", "text", at, {
+    seededField(LOCK_IDS.lockField, "lock", "text", at, { show: "never" }),
+    seededField(LOCK_IDS.extensionLocksField, "locks", "text", at, { show: "never", one: true }),
+    seededField(LOCK_IDS.extensionLockReleaseField, "lock release", "text", at, {
       show: "never",
       one: true,
     }),
@@ -39,18 +40,18 @@ export const locksExtension = defineExtension({
   retires: [
     // #311's lock model: its tag, fields, options and attachment fields go
     // away; conversion runs before these retirements on the same open.
-    { from: SYSTEM_IDS.lockTag },
-    { from: SYSTEM_IDS.lockHolderField },
-    { from: SYSTEM_IDS.lockKeepsField },
-    { from: SYSTEM_IDS.lockKeepsNode },
-    { from: SYSTEM_IDS.lockKeepsChildren },
-    { from: SYSTEM_IDS.lockKeepsFields },
-    { from: SYSTEM_IDS.lockKeepsValues },
-    { from: SYSTEM_IDS.lockFieldsField },
-    { from: SYSTEM_IDS.lockEditField },
-    { from: SYSTEM_IDS.locksField },
-    { from: SYSTEM_IDS.locksTaggedField },
-    { from: SYSTEM_IDS.locksValuesField },
+    { from: LOCK_IDS.lockTag },
+    { from: LOCK_IDS.lockHolderField },
+    { from: LOCK_IDS.lockKeepsField },
+    { from: LOCK_IDS.lockKeepsNode },
+    { from: LOCK_IDS.lockKeepsChildren },
+    { from: LOCK_IDS.lockKeepsFields },
+    { from: LOCK_IDS.lockKeepsValues },
+    { from: LOCK_IDS.lockFieldsField },
+    { from: LOCK_IDS.lockEditField },
+    { from: LOCK_IDS.locksField },
+    { from: LOCK_IDS.locksTaggedField },
+    { from: LOCK_IDS.locksValuesField },
   ],
 });
 export const locksPlugin = declarationPlugin(locksExtension);
@@ -75,3 +76,12 @@ export const lockServerActions = [
   { ...caller, def: lockAdoptPreviewDef, effect: lockAdoptPreviewEffect },
   { ...caller, def: lockAdoptDef, effect: lockAdoptEffect },
 ];
+
+export { LOCK_IDS } from "./ids.ts";
+export {
+  LOCK_PEOPLE,
+  placedLocksOf,
+  declaredLocksOf,
+  encodeLockDeclaration,
+  encodePlacedLock,
+} from "./lock-record.ts";

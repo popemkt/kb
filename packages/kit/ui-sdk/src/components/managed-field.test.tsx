@@ -3,13 +3,14 @@
  * and edits after the person's one step, which they can take back; a field
  * nobody manages edits as ever, and a system node's field stays closed.
  */
+import { lockRecords } from "@kb/bundled";
+import { SYSTEM_IDS, extensionNodeId } from "@kb/model";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Window } from "happy-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { testBrowserHost, testHostPlugin } from "@kb/ui-test-kit";
 import { syncUiPlugins } from "../lib/plugins";
-import { SYSTEM_IDS, extensionNodeId } from "@kb/model";
 import { schemaOfGraph, type SchemaIndex } from "../lib/schema";
 import type { OutlineNode } from "../lib/types";
 import { useFieldWrite } from "../lib/field-write";
@@ -42,7 +43,7 @@ const schema: SchemaIndex = schemaOfGraph(
       }),
       node("f.note", "note"),
       node("day", "Wed, Nov 11", {
-        [SYSTEM_IDS.lockField]: [
+        [lockRecords.ids.lockField]: [
           {
             t: "str",
             v: JSON.stringify({ holder: KITTY, parts: ["values"], fields: ["f.locked"] }),

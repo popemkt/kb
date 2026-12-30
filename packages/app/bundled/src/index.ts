@@ -34,7 +34,14 @@ import { docsExtension } from "@kb/docs";
 import { galleryExtension } from "@kb/gallery";
 import { governanceExtension } from "@kb/governance";
 import { graphExtension } from "@kb/graph";
-import { lockPageActions, locksExtension } from "@kb/locks";
+import {
+  LOCK_IDS,
+  LOCK_PEOPLE,
+  declaredLocksOf,
+  placedLocksOf,
+  lockPageActions,
+  locksExtension,
+} from "@kb/locks";
 import { labExtension } from "@kb/lab";
 import { daysExtension } from "@kb/days";
 import { locationsExtension } from "@kb/locations";
@@ -120,6 +127,13 @@ export const HOSTED_FAMILIES: readonly ExtensionDeclaration[] = BUNDLED_DECLARAT
 /** Bind the same text formats to local and server actions before any family is loaded. */
 export const BUNDLED_TEXT_FORMATS = new TextFormats(BUNDLED_DECLARATIONS);
 
+/** Undo compares the entries and replays the personal change through the family’s actions. */
+export const lockRecords = {
+  ids: LOCK_IDS,
+  people: LOCK_PEOPLE,
+  placed: placedLocksOf,
+  declared: declaredLocksOf,
+};
 /** Actions the page can run over its local store, with the same owners as on the server. */
 export const pageActions: ReadonlyMap<string, RegisteredAction<IsomorphicActionEnv>> = new Map(
   [...isomorphicActionsFor(BUNDLED_TEXT_FORMATS), ...lockPageActions].map(

@@ -1,22 +1,21 @@
+import {
+  SYSTEM_IDS,
+  canonicalJson,
+  creationOf,
+  extensionNodeId,
+  mergeNodeSets,
+  parseDay,
+  present,
+  type KbNode,
+} from "@kb/model";
+import { declaredLocksOf, placedLocksOf, LOCK_IDS } from "@kb/locks";
+import { onWire } from "@kb/contracts";
 import { BUNDLED_RULES } from "@kb/bundled";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Context, Effect } from "effect";
-import {
-  SYSTEM_IDS,
-  canonicalJson,
-  creationOf,
-  declaredLocksOf,
-  extensionNodeId,
-  mergeNodeSets,
-  parseDay,
-  placedLocksOf,
-  present,
-  type KbNode,
-} from "@kb/model";
-import { onWire } from "@kb/contracts";
 import { codeDigest } from "@kb/sandbox";
 import { writeExtension, writeTrustedExtension } from "@kb/test-kit";
 import { IN_PROCESS_WIRE, invoke } from "../src/invoke.ts";
@@ -637,7 +636,7 @@ for (const backend of STORE_BACKENDS) {
           id: "n.ghost",
           text: "Ghost locked",
           props: {
-            [SYSTEM_IDS.lockField]: [
+            [LOCK_IDS.lockField]: [
               {
                 t: "str",
                 v: JSON.stringify({ holder: extensionNodeId("ghost"), parts: ["node"] }),
@@ -1161,7 +1160,7 @@ for (const backend of STORE_BACKENDS) {
           id: detachedId,
           text: "Detached",
           props: {
-            [SYSTEM_IDS.extensionLockReleaseField]: [
+            [LOCK_IDS.extensionLockReleaseField]: [
               { t: "str", v: JSON.stringify({ at, count: 0 }) },
             ],
           },
@@ -1217,7 +1216,7 @@ for (const backend of STORE_BACKENDS) {
           id: `n.weird.${i}`,
           text: `Weird ${i}`,
           props: {
-            [SYSTEM_IDS.lockField]: [{ t: "str", v: JSON.stringify({ holder, parts: ["node"] }) }],
+            [LOCK_IDS.lockField]: [{ t: "str", v: JSON.stringify({ holder, parts: ["node"] }) }],
           },
           children: [],
           createdAt: at,

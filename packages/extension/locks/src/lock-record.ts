@@ -1,77 +1,15 @@
 /** Stored lock records and their common coverage (DESIGN.md → Locks). */
+import { type LockTagDeclaration, type LockDeclaration, LOCK_PARTS } from "@kb/contracts";
+import { canonicalJson, type NodeId, type NodeLike } from "@kb/model";
+import { LOCK_IDS } from "./ids.ts";
 import { z } from "zod";
-import { canonicalJson } from "./canonical.ts";
-import { SYSTEM_IDS, isSysPrefixed, type NodeId } from "./model.ts";
-import type { NodeLike } from "./node-like.ts";
-
-/** Every part a lock may protect, in canonical order. */
-export const LOCK_PARTS = ["node", "children", "fields", "values"] as const;
-export type LockPart = (typeof LOCK_PARTS)[number];
 
 /** The holder id of a person's own lock (DECISIONS.md: held by people). */
 export const LOCK_PEOPLE = "people";
 
-export interface LockTagDeclaration {
-  readonly parts: readonly LockPart[];
-  readonly fields?: readonly NodeId[];
-  readonly edit?: string;
-}
-
 export interface PlacedLockEntry extends LockTagDeclaration {
   readonly holder: string;
   readonly fields: readonly NodeId[];
-}
-
-export type LockFieldDeclaration = Pick<LockTagDeclaration, "edit">;
-/** A declaration record, stored on the extension node from its manifest. */
-export interface LockDeclaration {
-  readonly tags?: Readonly<Record<NodeId, LockTagDeclaration>>;
-  readonly fields?: Readonly<Record<NodeId, LockFieldDeclaration>>;
-}
-
-/** Whether `id` is in extension `family`'s own namespace. */
-export function schemaNamespaceIssue(
-  id: NodeId,
-  family: string,
-  kind: "tag" | "field",
-  families: readonly string[] = [],
-): string | null {
-  const matches = (name: string) => {
-    const prefix = kind === "tag" ? `sys.tag.${name}` : `sys.f.${name}`;
-    return (
-      id === prefix ||
-      id.startsWith(prefix + ".") ||
-      (!isSysPrefixed(id) && id.startsWith(name + "."))
-    );
-  };
-  return matches(family) && !families.some((name) => name.length > family.length && matches(name))
-    ? null
-    : `${id} is not in ${family}'s namespace`;
-}
-
-export function lockDeclarationIssue(
-  family: string,
-  declaration: LockDeclaration,
-  families: readonly string[] = [],
-  owners?: ReadonlyMap<NodeId, string>,
-): string | null {
-  const validate = (id: NodeId, kind: "tag" | "field"): string | null => {
-    const issue = schemaNamespaceIssue(id, family, kind, families);
-    if (issue !== null) return `locks: ${issue}`;
-    const owner = owners?.get(id);
-    return owner !== undefined && owner !== family ? `locks: ${id} is seeded by ${owner}` : null;
-  };
-  const fields = Object.keys(declaration.fields ?? {});
-  for (const [id, entry] of Object.entries(declaration.tags ?? {})) {
-    const issue = validate(id, "tag");
-    if (issue !== null) return issue;
-    fields.push(...(entry.fields ?? []));
-  }
-  for (const id of fields) {
-    const issue = validate(id, "field");
-    if (issue !== null) return issue;
-  }
-  return null;
 }
 
 const edit = z.string().min(1).optional();
@@ -113,7 +51,7 @@ function read<T>(schema: z.ZodType<T>, text: string, newer?: UnknownKeys): T | n
 /** Decode every placed entry a node holds in `sys.f.lock`. */
 export function placedLocksOf(node: RecordNode, newer?: UnknownKeys): PlacedLockEntry[] {
   const entries: PlacedLockEntry[] = [];
-  for (const value of node?.props[SYSTEM_IDS.lockField] ?? []) {
+  for (const value of node?.props[LOCK_IDS.lockField] ?? []) {
     const entry = value.t === "str" ? read(placed, value.v, newer) : null;
     if (entry !== null) entries.push(entry);
   }
@@ -126,7 +64,7 @@ export function placedByHolder(node: RecordNode) {
 
 /** The declaration record of an extension node, or null. */
 export function declaredLocksOf(node: RecordNode, newer?: UnknownKeys): LockDeclaration | null {
-  const raw = node?.props[SYSTEM_IDS.extensionLocksField]?.find((value) => value.t === "str");
+  const raw = node?.props[LOCK_IDS.extensionLocksField]?.find((value) => value.t === "str");
   const entry = raw?.t === "str" ? read(declaration, raw.v, newer) : null;
   return entry && (Object.keys(entry.tags ?? {}).length || Object.keys(entry.fields ?? {}).length)
     ? entry
@@ -134,12 +72,8 @@ export function declaredLocksOf(node: RecordNode, newer?: UnknownKeys): LockDecl
 }
 
 export function lockReleaseOf(node: RecordNode, newer?: UnknownKeys): LockReleaseRecord | null {
-  const raw = node?.props[SYSTEM_IDS.extensionLockReleaseField]?.find((value) => value.t === "str");
+  const raw = node?.props[LOCK_IDS.extensionLockReleaseField]?.find((value) => value.t === "str");
   return raw?.t === "str" ? read(releaseRecord, raw.v, newer) : null;
-}
-
-export function unreadableLockMessage(id: NodeId): string {
-  return `${id} has a lock record this version of kb cannot read. Open the store with a compatible version.`;
 }
 
 /** A check uses the same decoded records to judge both readability and coverage. */
@@ -150,11 +84,11 @@ export function lockRecordsOf(node: RecordNode) {
   const release = lockReleaseOf(node, newer);
   const count = (field: NodeId) => node?.props[field]?.length ?? 0;
   const missing =
-    count(SYSTEM_IDS.lockField) -
+    count(LOCK_IDS.lockField) -
     entries.length +
-    count(SYSTEM_IDS.extensionLocksField) -
+    count(LOCK_IDS.extensionLocksField) -
     Number(declared !== null) +
-    count(SYSTEM_IDS.extensionLockReleaseField) -
+    count(LOCK_IDS.extensionLockReleaseField) -
     Number(release !== null);
   const duplicate =
     entries.length > 1 && new Set(entries.map((entry) => entry.holder)).size !== entries.length;

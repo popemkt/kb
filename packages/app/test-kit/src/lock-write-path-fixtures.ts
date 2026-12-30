@@ -2,12 +2,6 @@
  * Shared disposable fixture builders and refusal assertions for
  * {@link lockWritePathContract}.
  */
-import { expect } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { Effect } from "effect";
-import { z } from "zod";
 import {
   ActionReceiptSchema,
   PAGE_WIRE,
@@ -25,13 +19,18 @@ import {
   SYSTEM_IDS,
   byNodeId,
   canonicalJsonl,
-  declaredLocksOf,
   extensionNodeId,
   present,
   type KbNode,
 } from "@kb/model";
+import { expect } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Effect } from "effect";
+import { z } from "zod";
 import { invokeReceiptWith } from "@kb/operations";
-import { pageActions } from "@kb/bundled";
+import { lockRecords, pageActions } from "@kb/bundled";
 import { makeKernel } from "@kb/plugin";
 import {
   IN_PROCESS_WIRE,
@@ -197,7 +196,7 @@ export const aspectFixture = (ctx: LockFixture["ctx"]) =>
     });
     const field = (id: string, text: string) =>
       mkNode(id, text, { [SYSTEM_IDS.typeField]: [aspectRef(SYSTEM_IDS.field)] });
-    const existing = declaredLocksOf(ctx.index.getNode(kitty));
+    const existing = lockRecords.declared(ctx.index.getNode(kitty));
     yield* declareLockInStore(ctx, kitty, {
       ...existing,
       fields: { ...existing?.fields, "f.tracked": {} },

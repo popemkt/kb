@@ -29,7 +29,6 @@ import { Context, Effect } from "effect";
 import { z } from "zod";
 import {
   extensionNodeId,
-  lockDeclarationIssue,
   type DeclaredOptionSet,
   type KbNode,
   type NodeId,
@@ -57,7 +56,7 @@ import {
   migrationProcedureId,
   type ExtensionMigration,
 } from "./migration.ts";
-import { ExtensionManifestSchema } from "./extension-manifest.ts";
+import { ExtensionManifestSchema, lockDeclarationIssue } from "./extension-manifest.ts";
 import { ProcedurePoint } from "./procedure.ts";
 
 export interface ExtensionDeclaration {

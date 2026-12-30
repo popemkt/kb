@@ -41,8 +41,8 @@ export {
   UNTITLED,
 } from "./display-text.ts";
 
-export { lockMerge } from "./lock-merge.ts";
-export { mergeNodeSets, type FieldMerge } from "./merge.ts";
+export { movedIn, sameIds } from "./kept-order.ts";
+export { changedBy, mergeNodeSets, type FieldMerge } from "./merge.ts";
 
 export { present } from "./present.ts";
 
@@ -92,43 +92,12 @@ export { formatSecretRef, parseSecretRef, secretRefLabel } from "./secret-ref.ts
 export type { SecretRef } from "./secret-ref.ts";
 export type { NodeOf } from "./system-write.ts";
 export { writeRefusalMessage, writeRefusalOf } from "./write-refusal.ts";
-export type { WriteRefusal } from "./write-refusal.ts";
 export {
-  LOCK_PARTS,
-  LOCK_PEOPLE,
-  declaredLocksOf,
-  encodeLockDeclaration,
-  encodeLockRelease,
-  encodePlacedLock,
-  lockDeclarationIssue,
-  schemaNamespaceIssue,
-  lockReleaseOf,
-  placedLocksOf,
-  lockRecordsOf,
   unreadableLockMessage,
-  joinDeclarations,
-  joinLocks,
-  type LockDeclaration,
-  type LockFieldDeclaration,
-  type LockPart,
-  type LockReleaseRecord,
-  type LockTagDeclaration,
-  type PlacedLockEntry,
-} from "./lock-record.ts";
-export {
-  fieldValueLockOf,
-  holderLockCoverage,
-  lockGestureRefusal,
-  lockHolderLabel,
-  lockRefusalFor,
-  lockTxRefusal,
-  locksOn,
-  nodeLockOf,
-  type Gesture,
-  type HoldsLock,
-  type LockRule,
-} from "./lock.ts";
-export { convertLegacyLocks, legacyLockCollision } from "./lock-legacy.ts";
+  type LockRefusal,
+  type LockRefusalPart,
+  type WriteRefusal,
+} from "./write-refusal.ts";
 export {
   addDays,
   addMonths,
@@ -144,7 +113,9 @@ export {
   COMMIT_FIELDS,
   LIST_NAMES,
   MIGRATION_STATES,
-  LOCK_FIELDS,
+  CREATION_FIELDS,
+  isExtensionNodeId,
+  schemaNamespaceIssue,
   SYSTEM_IDS,
   clockSampler,
   currentIso,
@@ -312,7 +283,7 @@ export {
   type DeclaredOptionSet,
   type SeedOption,
 } from "./declared-option.ts";
-export { nodesAfter } from "./tx-over.ts";
+export { nodesAfter, TxOver } from "./tx-over.ts";
 export { applyTx, changedFields, fieldChanged, diffTx, txIntegrityError, writesOf } from "./tx.ts";
 export { seenError, seenOf, TEXT_CHANGED, type Seen } from "./seen.ts";
 export type { KbTx, StoreTx, NodeWrite } from "./tx.ts";

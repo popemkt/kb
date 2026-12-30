@@ -3,27 +3,26 @@
  * adds, unlocking subtracts only what it names, and a manifest read on open
  * only adds protection.
  */
+import {
+  SYSTEM_IDS,
+  present,
+  unreadableLockMessage,
+  extensionNodeId,
+  type KbNode,
+} from "@kb/model";
+import { declaredLocksOf, placedLocksOf, LOCK_IDS } from "@kb/locks";
+import type { KbContext } from "@kb/contracts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
-import {
-  SYSTEM_IDS,
-  present,
-  unreadableLockMessage,
-  declaredLocksOf,
-  extensionNodeId,
-  placedLocksOf,
-  type KbNode,
-} from "@kb/model";
 import { writeExtension } from "@kb/test-kit";
 import { invoke } from "../src/invoke.ts";
 import { readClosures } from "../src/extension-loader.ts";
 import { invalidateRootExtensions } from "../src/extension-state.ts";
 import { bunFileSystemLayer } from "../src/platform.ts";
 import { resetRegistryCache } from "../src/registry.ts";
-import type { KbContext } from "@kb/contracts";
 import { openKb } from "../src/session.ts";
 import { createStore, STORE_BACKENDS } from "../src/store-selection.ts";
 
@@ -340,7 +339,7 @@ test("the lock field on an unlocked node explains the allowed operation without 
     input: {
       id: "n",
       force: true,
-      setProps: [{ field: SYSTEM_IDS.lockField, value: { t: "str", v: "{}" } }],
+      setProps: [{ field: LOCK_IDS.lockField, value: { t: "str", v: "{}" } }],
     },
     actor: "cli",
   });
@@ -374,10 +373,10 @@ for (const backend of STORE_BACKENDS) {
       invoke(ctx, { id: "node.update", input: { id, text: "Changed", force: true }, actor: "cli" });
     for (const [recordField, record] of [
       [
-        SYSTEM_IDS.extensionLocksField,
+        LOCK_IDS.extensionLocksField,
         JSON.stringify({ tags: { [tag]: { parts: ["node", "future"] } } }),
       ],
-      [SYSTEM_IDS.extensionLockReleaseField, "{}"],
+      [LOCK_IDS.extensionLockReleaseField, "{}"],
     ] as const) {
       const holder = node(KITTY, "Kitty", { [recordField]: [{ t: "str", v: record }] });
       await plant(writer, holder);
@@ -414,7 +413,7 @@ for (const backend of STORE_BACKENDS) {
       writer,
       { ...extensions, children: [...extensions.children, KITTY] },
       node(KITTY, "Kitty", {
-        [SYSTEM_IDS.extensionLocksField]: [
+        [LOCK_IDS.extensionLocksField]: [
           { t: "str", v: JSON.stringify({ tags: { [tag]: { parts: ["node"] } } }) },
         ],
       }),
@@ -423,7 +422,7 @@ for (const backend of STORE_BACKENDS) {
       other,
       node("n.note", "Note", {
         [SYSTEM_IDS.typeField]: [{ t: "ref", v: child.id }],
-        [SYSTEM_IDS.lockField]: [{ t: "str", v: '{"holder":"people","parts":["future"]}' }],
+        [LOCK_IDS.lockField]: [{ t: "str", v: '{"holder":"people","parts":["future"]}' }],
       }),
     );
     await Effect.runPromise(writer.store.closeEffect);
@@ -461,7 +460,7 @@ for (const backend of STORE_BACKENDS) {
     await plant(ctx, node(id, "Note"), { ...node(parent, "Parent"), children: [id] });
     const writer = await openKb(root);
     const future = node(id, "Note", {
-      [SYSTEM_IDS.lockField]: [{ t: "str", v: '{"holder":"people","parts":["node","future"]}' }],
+      [LOCK_IDS.lockField]: [{ t: "str", v: '{"holder":"people","parts":["node","future"]}' }],
     });
     await plant(writer, future);
     await Effect.runPromise(writer.store.closeEffect);
@@ -512,7 +511,7 @@ test("an unreadable stored lock stops opening with the node id and leaves the re
   await plant(
     ctx,
     node("n.future", "Note", {
-      [SYSTEM_IDS.lockField]: [{ t: "str", v: '{"holder":"people","parts":["future"]}' }],
+      [LOCK_IDS.lockField]: [{ t: "str", v: '{"holder":"people","parts":["future"]}' }],
     }),
   );
   await Effect.runPromise(ctx.store.closeEffect);
@@ -593,11 +592,7 @@ test("a manifest cannot lock ids seeded by another declaration, while own sys an
 test("node.lock refuses sys.f.type, sys.f.lock, and sys.f.extension.locks as fields", async () => {
   const ctx = await openKb(await scratch());
   await plant(ctx, node("n.note", "Note"));
-  for (const fieldId of [
-    SYSTEM_IDS.typeField,
-    SYSTEM_IDS.lockField,
-    SYSTEM_IDS.extensionLocksField,
-  ]) {
+  for (const fieldId of [SYSTEM_IDS.typeField, LOCK_IDS.lockField, LOCK_IDS.extensionLocksField]) {
     const receipt = await invoke(ctx, {
       id: "node.lock",
       input: { id: "n.note", fields: [fieldId] },
@@ -613,23 +608,23 @@ test("node.lock refuses sys.f.type, sys.f.lock, and sys.f.extension.locks as fie
 
 for (const backend of STORE_BACKENDS) {
   for (const [fieldId, record] of [
-    [SYSTEM_IDS.lockField, { holder: "people", parts: ["children"], future: true }],
+    [LOCK_IDS.lockField, { holder: "people", parts: ["children"], future: true }],
     [
-      SYSTEM_IDS.extensionLocksField,
+      LOCK_IDS.extensionLocksField,
       { tags: { "sys.tag.kitty.entry": { parts: ["children"], future: true } } },
     ],
-    [SYSTEM_IDS.extensionLocksField, { fields: { "sys.f.kitty.id": { future: true } } }],
+    [LOCK_IDS.extensionLocksField, { fields: { "sys.f.kitty.id": { future: true } } }],
     [
-      SYSTEM_IDS.extensionLocksField,
+      LOCK_IDS.extensionLocksField,
       { tags: { "sys.tag.kitty.entry": { parts: ["children"] } }, future: true },
     ],
-    [SYSTEM_IDS.extensionLockReleaseField, { at: AT, count: 1, future: true }],
+    [LOCK_IDS.extensionLockReleaseField, { at: AT, count: 1, future: true }],
   ] as const)
     test(`${backend}: open preserves unknown keys in ${JSON.stringify(record)} and the gate refuses writes`, async () => {
       const root = await scratch();
       await Effect.runPromise(createStore(root, backend).pipe(Effect.provide(bunFileSystemLayer)));
       const initial = await openKb(root);
-      const local = fieldId === SYSTEM_IDS.lockField;
+      const local = fieldId === LOCK_IDS.lockField;
       const id = local ? "n.future" : KITTY;
       const props = { [fieldId]: [{ t: "str" as const, v: JSON.stringify(record) }] };
       await plant(initial, node(id, "Future", props), node("n.free", "Free"));
@@ -660,26 +655,26 @@ for (const backend of STORE_BACKENDS) {
     });
 
   for (const attachment of [
-    SYSTEM_IDS.locksField,
-    SYSTEM_IDS.locksTaggedField,
-    SYSTEM_IDS.locksValuesField,
+    LOCK_IDS.locksField,
+    LOCK_IDS.locksTaggedField,
+    LOCK_IDS.locksValuesField,
   ]) {
     test(`${backend}: a legacy ${attachment} collision leaves both records for a newer build`, async () => {
       const root = await scratch();
       await Effect.runPromise(createStore(root, backend).pipe(Effect.provide(bunFileSystemLayer)));
       const first = await openKb(root);
-      const placed = attachment === SYSTEM_IDS.locksField;
+      const placed = attachment === LOCK_IDS.locksField;
       const old = node("sys.lock.old", "Old", {
-        [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
-        [SYSTEM_IDS.lockHolderField]: [{ t: "ref", v: KITTY }],
-        [SYSTEM_IDS.lockKeepsField]: [
-          { t: "ref", v: SYSTEM_IDS.lockKeepsNode },
-          { t: "ref", v: SYSTEM_IDS.lockKeepsValues },
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: LOCK_IDS.lockTag }],
+        [LOCK_IDS.lockHolderField]: [{ t: "ref", v: KITTY }],
+        [LOCK_IDS.lockKeepsField]: [
+          { t: "ref", v: LOCK_IDS.lockKeepsNode },
+          { t: "ref", v: LOCK_IDS.lockKeepsValues },
         ],
       });
       const target = placed
         ? "n.future"
-        : attachment === SYSTEM_IDS.locksTaggedField
+        : attachment === LOCK_IDS.locksTaggedField
           ? "sys.tag.kitty.entry"
           : "sys.f.kitty.id";
       const future = placed ? target : KITTY;
@@ -687,14 +682,14 @@ for (const backend of STORE_BACKENDS) {
         ? { holder: "people", parts: ["node"], future: 1 }
         : { tags: { "sys.tag.kitty.other": { parts: ["node"] } }, future: 1 };
       const held = node(future, "Future", {
-        [placed ? SYSTEM_IDS.lockField : SYSTEM_IDS.extensionLocksField]: [
+        [placed ? LOCK_IDS.lockField : LOCK_IDS.extensionLocksField]: [
           { t: "str", v: JSON.stringify(record) },
         ],
       });
       const source = placed ? held : node(target, "Target");
       source.props[attachment] = [{ t: "ref", v: old.id }];
       const second = node("n.second", "Second", {
-        [SYSTEM_IDS.locksField]: [{ t: "ref", v: old.id }],
+        [LOCK_IDS.locksField]: [{ t: "ref", v: old.id }],
       });
       await plant(first, old, held, ...(placed ? [] : [source]), second);
       const before = await Effect.runPromise(first.store.loadEffect);

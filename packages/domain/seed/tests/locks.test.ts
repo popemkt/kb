@@ -1,28 +1,28 @@
-import { BUNDLED_DECLARATIONS } from "@kb/bundled";
-import { describe, expect, test } from "bun:test";
 import { SYSTEM_IDS, fieldShowOf, seededField } from "@kb/model";
+import { lockRecords, BUNDLED_DECLARATIONS } from "@kb/bundled";
+import { describe, expect, test } from "bun:test";
 import { ensureSystemSeed, foldSeed, type SeedSource } from "../src/index.ts";
 
 const AT = "2026-12-15T00:00:00.000Z";
 const LEGACY_IDS = [
-  SYSTEM_IDS.lockTag,
-  SYSTEM_IDS.lockHolderField,
-  SYSTEM_IDS.lockKeepsField,
-  SYSTEM_IDS.lockKeepsNode,
-  SYSTEM_IDS.lockKeepsChildren,
-  SYSTEM_IDS.lockKeepsFields,
-  SYSTEM_IDS.lockKeepsValues,
-  SYSTEM_IDS.lockFieldsField,
-  SYSTEM_IDS.lockEditField,
-  SYSTEM_IDS.locksField,
-  SYSTEM_IDS.locksTaggedField,
-  SYSTEM_IDS.locksValuesField,
+  lockRecords.ids.lockTag,
+  lockRecords.ids.lockHolderField,
+  lockRecords.ids.lockKeepsField,
+  lockRecords.ids.lockKeepsNode,
+  lockRecords.ids.lockKeepsChildren,
+  lockRecords.ids.lockKeepsFields,
+  lockRecords.ids.lockKeepsValues,
+  lockRecords.ids.lockFieldsField,
+  lockRecords.ids.lockEditField,
+  lockRecords.ids.locksField,
+  lockRecords.ids.locksTaggedField,
+  lockRecords.ids.locksValuesField,
 ];
 describe("lock seed and retirement", () => {
   test("the lock family seeds the hidden lock fields and no #311 lock nodes", () => {
     const fold = foldSeed(BUNDLED_DECLARATIONS, AT);
     const byId = new Map(fold.nodes.map((node) => [node.id, node] as const));
-    for (const fieldId of [SYSTEM_IDS.lockField, SYSTEM_IDS.extensionLocksField]) {
+    for (const fieldId of [lockRecords.ids.lockField, lockRecords.ids.extensionLocksField]) {
       expect(byId.get(fieldId)).toBeDefined();
       expect(fieldShowOf(byId.get(fieldId)?.props), fieldId).toBe("never");
     }
@@ -38,10 +38,11 @@ describe("lock seed and retirement", () => {
   test("ensureSystemSeed seeds the new fields and retires the old lock model from an existing store", () => {
     const oldStore = [
       ...foldSeed(BUNDLED_DECLARATIONS, AT).nodes.filter(
-        (node) => node.id !== SYSTEM_IDS.lockField && node.id !== SYSTEM_IDS.extensionLocksField,
+        (node) =>
+          node.id !== lockRecords.ids.lockField && node.id !== lockRecords.ids.extensionLocksField,
       ),
       {
-        id: SYSTEM_IDS.lockTag,
+        id: lockRecords.ids.lockTag,
         text: "lock",
         props: {},
         children: [],
@@ -49,7 +50,7 @@ describe("lock seed and retirement", () => {
         updatedAt: AT,
       },
       {
-        id: SYSTEM_IDS.locksTaggedField,
+        id: lockRecords.ids.locksTaggedField,
         text: "locks tagged",
         props: {},
         children: [],
@@ -60,7 +61,7 @@ describe("lock seed and retirement", () => {
         id: "n.old",
         text: "Old",
         props: {
-          [SYSTEM_IDS.locksTaggedField]: [{ t: "ref" as const, v: SYSTEM_IDS.lockTag }],
+          [lockRecords.ids.locksTaggedField]: [{ t: "ref" as const, v: lockRecords.ids.lockTag }],
         },
         children: [],
         createdAt: AT,
@@ -70,11 +71,11 @@ describe("lock seed and retirement", () => {
     const result = ensureSystemSeed(oldStore, foldSeed(BUNDLED_DECLARATIONS, AT));
     const byId = new Map(result.nodes.map((node) => [node.id, node] as const));
     expect(result.seeded).toBe(true);
-    expect(byId.has(SYSTEM_IDS.lockTag)).toBe(false);
-    expect(byId.has(SYSTEM_IDS.locksTaggedField)).toBe(false);
-    expect(byId.get("n.old")?.props[SYSTEM_IDS.locksTaggedField]).toBeUndefined();
-    expect(byId.has(SYSTEM_IDS.lockField)).toBe(true);
-    expect(byId.has(SYSTEM_IDS.extensionLocksField)).toBe(true);
+    expect(byId.has(lockRecords.ids.lockTag)).toBe(false);
+    expect(byId.has(lockRecords.ids.locksTaggedField)).toBe(false);
+    expect(byId.get("n.old")?.props[lockRecords.ids.locksTaggedField]).toBeUndefined();
+    expect(byId.has(lockRecords.ids.lockField)).toBe(true);
+    expect(byId.has(lockRecords.ids.extensionLocksField)).toBe(true);
     // A second open writes nothing.
     expect(ensureSystemSeed(result.nodes, foldSeed(BUNDLED_DECLARATIONS, AT)).seeded).toBe(false);
   });

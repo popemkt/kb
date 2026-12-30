@@ -6,39 +6,42 @@ import {
   type GraphPart,
   type OpenStep,
   type HeldData,
-} from "@kb/contracts";
-import {
-  LOCK_FIELDS,
-  LOCK_PEOPLE,
-  SYSTEM_IDS,
-  declaredLocksOf,
-  extensionNameOf,
-  lockHolderLabel,
-  lockReleaseOf,
-  locksOn,
-  lockTxRefusal,
-  placedLocksOf,
-  fieldChanged,
-  lockGestureRefusal,
-  lockMerge,
-  holderLockCoverage,
-  writeRefusalMessage,
-  convertLegacyLocks,
-  encodeLockDeclaration,
-  lockRecordsOf,
-  legacyLockCollision,
-  unreadableLockMessage,
-  domainError,
-  joinDeclarations,
   lockDeclarationIssue,
   type LockDeclaration,
-  type HoldsLock,
+} from "@kb/contracts";
+import { LOCK_FIELDS, LOCK_IDS } from "./ids.ts";
+import {
+  LOCK_PEOPLE,
+  declaredLocksOf,
+  lockReleaseOf,
+  placedLocksOf,
+  encodeLockDeclaration,
+  lockRecordsOf,
+  joinDeclarations,
+} from "./lock-record.ts";
+import {
+  SYSTEM_IDS,
+  extensionNameOf,
+  fieldChanged,
+  unreadableLockMessage,
+  domainError,
   type JudgedWrite,
   type KbNode,
   type NodeId,
   type StoredGraph,
-  type WriteRefusal,
+  type LockRefusal,
 } from "@kb/model";
+import {
+  lockHolderLabel,
+  locksOn,
+  lockTxRefusal,
+  lockGestureRefusal,
+  holderLockCoverage,
+  type HoldsLock,
+} from "./lock.ts";
+import { lockMerge } from "./lock-merge.ts";
+import { lockMessage } from "./message.ts";
+import { convertLegacyLocks, legacyLockCollision } from "./lock-legacy.ts";
 type NodeReader = (id: NodeId) => KbNode | undefined;
 /** Only the confirmed uninstall holds the departing family's locks. People hold none. */
 function holdsFor({ family, leaving }: WriteActor): HoldsLock {
@@ -50,7 +53,7 @@ function holdsFor({ family, leaving }: WriteActor): HoldsLock {
 export function extensionHoldsLock(extId: NodeId, base: StoredGraph): boolean {
   const node = base.get(extId);
   if (declaredLocksOf(node) !== null || lockReleaseOf(node) !== null) return true;
-  for (const candidate of base.holding(SYSTEM_IDS.lockField)) {
+  for (const candidate of base.holding(LOCK_IDS.lockField)) {
     if (placedLocksOf(candidate).some((entry) => entry.holder === extId)) return true;
   }
   return false;
@@ -81,7 +84,7 @@ const lockCheck: WriteCheck = {
           code: "forbidden",
           rule: kept.rule,
           id: kept.id,
-          message: writeRefusalMessage(kept),
+          message: lockMessage(kept),
           details: kept,
         };
   },
@@ -93,16 +96,16 @@ function lockFieldRefusal(
   base: StoredGraph,
   holds: HoldsLock,
   part: "lock" | "delete" | "place" = "lock",
-): WriteRefusal {
+): LockRefusal {
   const nodeOf: NodeReader = (nodeId) => base.get(nodeId);
   const before = nodeOf(id);
   const rules = before === undefined ? [] : locksOn(before, nodeOf);
   const existing = rules.find((rule) => !holds(rule.holder)) ?? rules[0];
   const onExtension =
-    field === SYSTEM_IDS.extensionLocksField || field === SYSTEM_IDS.extensionLockReleaseField;
-  const holder = onExtension ? id : (existing?.holder ?? SYSTEM_IDS.lockField);
+    field === LOCK_IDS.extensionLocksField || field === LOCK_IDS.extensionLockReleaseField;
+  const holder = onExtension ? id : (existing?.holder ?? LOCK_IDS.lockField);
   const by = lockHolderLabel(holder, nodeOf);
-  const refusal: WriteRefusal = {
+  const refusal: LockRefusal = {
     rule: "kept",
     id,
     lock: existing?.target ?? field,
@@ -137,19 +140,19 @@ function lockControlRefusal(
   base: StoredGraph,
   holds: HoldsLock,
   by: WriteActor,
-): WriteRefusal | null {
+): LockRefusal | null {
   const nodeOf = (id: NodeId) => base.get(id);
   const holder = by.leaving;
   const leaving = holder !== null && write.removes.includes(holder) ? holder : undefined;
   for (const id of write.removes) {
     if (id !== leaving && extensionNameOf(id) !== undefined && extensionHoldsLock(id, base)) {
-      return lockFieldRefusal(id, SYSTEM_IDS.extensionLocksField, base, holds, "delete");
+      return lockFieldRefusal(id, LOCK_IDS.extensionLocksField, base, holds, "delete");
     }
   }
 
   function mayChange(field: NodeId) {
     if (by.via !== "locks") return false;
-    if (field === SYSTEM_IDS.lockField)
+    if (field === LOCK_IDS.lockField)
       return (
         (by.family !== null || by.person === "direct") &&
         (by.action === "node.lock" || by.action === "node.unlock")
@@ -157,19 +160,17 @@ function lockControlRefusal(
     if (by.person !== "direct") return false;
     return (
       by.action === "lock.release" ||
-      (by.action === "lock.adopt" && field === SYSTEM_IDS.extensionLockReleaseField)
+      (by.action === "lock.adopt" && field === LOCK_IDS.extensionLockReleaseField)
     );
   }
   function releases(next: KbNode, field: NodeId) {
-    return (
-      next.id === holder && field === SYSTEM_IDS.extensionLockReleaseField && !next.props[field]
-    );
+    return next.id === holder && field === LOCK_IDS.extensionLockReleaseField && !next.props[field];
   }
   for (const next of write.upserts) {
     const before = nodeOf(next.id);
     const moved = displacedHolder(before, next, base);
     if (moved !== undefined && moved.id !== leaving)
-      return lockFieldRefusal(moved.id, SYSTEM_IDS.extensionLocksField, base, holds, "place");
+      return lockFieldRefusal(moved.id, LOCK_IDS.extensionLocksField, base, holds, "place");
     for (const field of LOCK_FIELDS) {
       if (releases(next, field)) continue;
       if (!mayChange(field) && fieldChanged(before, next, field))
@@ -180,7 +181,7 @@ function lockControlRefusal(
 }
 /** This is the additive open path. A release requires a deliberate action. */
 function withDeclaredLocks(node: KbNode, declaration: LockDeclaration, warnings: string[]): KbNode {
-  const field = SYSTEM_IDS.extensionLocksField;
+  const field = LOCK_IDS.extensionLocksField;
   const existing = declaredLocksOf(node);
   if (existing === null && (node.props[field]?.length ?? 0) > 0) return node;
   const requested = joinDeclarations(null, declaration);
@@ -228,7 +229,7 @@ function retainedLocks(holder: string, stored: StoredGraph, manifest?: LockDecla
 }
 
 const held: HeldData = {
-  holderFields: [SYSTEM_IDS.extensionLocksField, SYSTEM_IDS.extensionLockReleaseField],
+  holderFields: [LOCK_IDS.extensionLocksField, LOCK_IDS.extensionLockReleaseField],
   on(node, nodeOf) {
     const locks = locksOn(node, nodeOf);
     return locks.length
@@ -287,7 +288,7 @@ const held: HeldData = {
   leave(node) {
     if (!lockReleaseOf(node)) return node;
     const props = { ...node.props };
-    delete props[SYSTEM_IDS.extensionLockReleaseField];
+    delete props[LOCK_IDS.extensionLockReleaseField];
     return { ...node, props };
   },
 };

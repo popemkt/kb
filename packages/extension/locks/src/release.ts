@@ -1,6 +1,4 @@
 /** Release and adoption change the holder's graph record, never the covered notes. */
-import { Context, Effect, Option } from "effect";
-import { z } from "zod";
 import {
   GraphWrites,
   CoreInvoke,
@@ -10,25 +8,29 @@ import {
   NamedNodeSchema,
   type ActionDefinition,
   type CatalogRow,
+  type LockDeclaration,
 } from "@kb/contracts";
 import {
   LOCK_PEOPLE,
+  encodeLockDeclaration,
+  encodeLockRelease,
+  lockReleaseOf,
+  type LockReleaseRecord,
+} from "./lock-record.ts";
+import {
   SYSTEM_IDS,
   currentIso,
   domainError,
-  encodeLockDeclaration,
-  encodeLockRelease,
   extensionNameOf,
   extensionNodeId,
-  holderLockCoverage,
-  lockHolderLabel,
-  lockReleaseOf,
   trashRootOf,
   type KbNode,
-  type LockDeclaration,
-  type LockReleaseRecord,
   type StoredGraph,
 } from "@kb/model";
+import { holderLockCoverage, lockHolderLabel } from "./lock.ts";
+import { LOCK_IDS } from "./ids.ts";
+import { Context, Effect, Option } from "effect";
+import { z } from "zod";
 import { lockCalls } from "./actions.ts";
 import { extensionHoldsLock, manifestOf } from "./graph.ts";
 
@@ -262,7 +264,7 @@ const changeProtection = Effect.fnUntraced(function* (
   const { holder, name, row } = yield* resolveHolder(input.holder, ctx.index.stored);
   const selection = input.scope ?? "all";
   const manifest = yield* releaseManifest(row, selection);
-  const field = manifest ? SYSTEM_IDS.extensionLocksField : SYSTEM_IDS.extensionLockReleaseField;
+  const field = manifest ? LOCK_IDS.extensionLocksField : LOCK_IDS.extensionLockReleaseField;
   const saved = yield* writes.commit(
     Effect.fnUntraced(function* (stored: StoredGraph) {
       const current =

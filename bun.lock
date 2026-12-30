@@ -1259,6 +1259,9 @@
         "effect": "catalog:",
         "zod": "catalog:",
       },
+      "devDependencies": {
+        "@types/bun": "catalog:",
+      },
     },
     "packages/extension/ontologies": {
       "name": "@kb/ontologies",
@@ -1312,6 +1315,7 @@
         "effect": "catalog:",
       },
       "devDependencies": {
+        "@kb/bundled": "workspace:*",
         "@types/bun": "catalog:",
       },
     },
@@ -1778,6 +1782,7 @@
         "tailwind-merge": "catalog:",
       },
       "devDependencies": {
+        "@kb/bundled": "workspace:*",
         "@kb/ui-test-kit": "workspace:*",
         "@types/bun": "catalog:",
         "@types/react": "catalog:",
