@@ -251,6 +251,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — P4 of docs/research/2026-10-29-plugin-codependency.md, after the owner chooses between resolving against the catalog the invoke core reaches and composing a needed family beside its caller
 - **node** — `01M63C0M1WRKY0Q09AGK9NK7NJ`
 
+### GAP: A desktop notification cannot open its node
+
+- **expected** — Selecting a desktop alert opens its node in the originating store.
+- **current** — Electrobun 1.18.1 Utils.showNotification exposes no click callback.
+- **impact** — A person must find the node manually after reading the alert.
+- **closes** — Route notification activation through the desktop store window and node link once the shell supports it.
+- **node** — `01MB3W6G0BEBGK8RT0V1K08NKG`
+
 ### GAP: a drag's drop line ignores a frame view's sort
 
 - **expected** — A row dragged over the rows of a frame whose view sorts or groups them shows where the sort will put it: a line on the frame, not between rows, and a drop that joins the frame.

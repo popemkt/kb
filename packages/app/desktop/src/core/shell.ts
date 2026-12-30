@@ -63,6 +63,7 @@ export interface Shell {
   onQuitRequested(settle: Effect.Effect<void>): void;
   /** Tell the person something went wrong (a dialog). */
   alert(message: string): void;
+  notify(title: string, store: string): void;
   /** Exit now; the core has already settled. */
   exit(): void;
   /** Exit as {@link exit} does, then start the app that is on disk by then. */
