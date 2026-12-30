@@ -6,6 +6,26 @@ import type { DisplayOption, NodeId, RefForm } from "@kb/model";
 import type { ExportOptions, OutlineFormatId } from "@kb/outline-paste";
 
 export const OUTLINE_IDS = {
+  /** The layout refers to the nodes that specify its parts and place limits. */
+  layout: {
+    rows: "sys.f.outline.layout",
+    part: "sys.f.outline.part",
+    place: "sys.f.outline.place",
+    when: "sys.f.outline.when",
+    limit: "sys.f.outline.limit",
+    places: {
+      gutter: "Left gutter",
+      before: "Before",
+      after: "After",
+      right: "Right",
+      end: "End",
+      rightGutter: "Right gutter",
+      under: "Under",
+      below: "Below",
+      out: "Left out",
+    },
+    times: { always: "Always", point: "On pointing" },
+  },
   /**
    * A node's own answer to each display option its tag opening offers
    * (checkbox, one, hidden): on or off for this node; absent, its view's

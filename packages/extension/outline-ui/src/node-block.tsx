@@ -21,11 +21,8 @@ import {
   useFollow,
   useFrameView,
   useGraphRead,
-  useNode,
   useNodePaletteOpen,
 } from "@kb/ui-sdk";
-import { extensionNodeId } from "@kb/model";
-import { showsChildCounts } from "@kb/outline";
 import { useOutlineStore } from "./outline.store";
 import { bulletPress } from "./bullet-press";
 
@@ -74,9 +71,6 @@ export const NodeBlock = memo(function NodeBlock({
   // definitions its fields and tags name — not on the whole graph.
   const { outline, schema } = useGraphRead();
   const node = outline.get(nodeId);
-  // The outline family's own settings, read once off its node.
-  const outlineFamily = useNode(extensionNodeId("outline"));
-  const countChildren = showsChildCounts(outlineFamily);
   const activateNode = useOutlineStore((s) => s.activateNode);
   const selectNode = useOutlineStore((s) => s.selectNode);
   const toggleCollapse = useOutlineStore((s) => s.toggleCollapse);
@@ -192,7 +186,10 @@ export const NodeBlock = memo(function NodeBlock({
     >
       <div className="relative flex items-center" onClickCapture={handleShiftClick}>
         {/* The row's line, which its view control shows with: never the rows under it. */}
-        <div className="group/node relative flex-1 min-w-0">
+        <div
+          data-row-line
+          className="group/node relative flex min-w-0 flex-1 [&>.node-row]:min-w-0 [&>.node-row]:flex-1"
+        >
           <NodeContent
             node={node}
             instanceKey={instanceKey}
@@ -208,7 +205,7 @@ export const NodeBlock = memo(function NodeBlock({
                 node={shown}
                 collapsed={!open}
                 collapsible={chrome.isExpandable}
-                countChildren={countChildren}
+                countChildren
                 isRef={chrome.bulletIsRef}
                 onMouseDown={pressKeepsKeyboard}
                 onClick={handleBulletClick}
@@ -229,6 +226,7 @@ export const NodeBlock = memo(function NodeBlock({
                   return (
                     <>
                       <NodeRow
+                        className="[&>span]:min-w-min [&_.kb-text-trailing]:min-h-(--kb-text-line)"
                         depth={depth}
                         nodeId={nodeId}
                         instanceKey={instanceKey}
@@ -252,16 +250,9 @@ export const NodeBlock = memo(function NodeBlock({
                         }
                         lead={draw("before", row, pieces) ?? undefined}
                         subtitle={draw("under", row, pieces)}
-                        content={
-                          <>
-                            {words(trailing)}
-                            {draw("after", row, pieces)}
-                          </>
-                        }
+                        content={words(trailing, draw("after", row, pieces))}
                       />
-                      {rightGutter !== null && (
-                        <div className="absolute left-full top-0">{rightGutter}</div>
-                      )}
+                      {rightGutter !== null && <div className="shrink-0">{rightGutter}</div>}
                     </>
                   );
                 }}

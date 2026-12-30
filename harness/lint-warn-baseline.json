@@ -68,8 +68,7 @@
       "extension/canvas-ui/src/canvas-camera.ts": 1,
       "extension/canvas-ui/src/canvas-transform-input.ts": 1,
       "extension/graph-ui/src/graph-lens.ts": 1,
-      "extension/graph/src/lens.ts": 1,
-      "extension/outline-ui/src/fields-section.tsx": 1
+      "extension/graph/src/lens.ts": 1
     },
     "off-graph": {
       "app/ui/src/api/tab-session.ts": 2,

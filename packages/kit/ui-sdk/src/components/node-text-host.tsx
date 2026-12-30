@@ -112,7 +112,7 @@ export interface NodeTextHostProps extends NodeTextHostBinding {
    * text host knows which chips and lock belong to the text being edited. */
   renderLine?:
     | ((pieces: {
-        words: (trailing: ReactNode) => ReactNode;
+        words: (trailing: ReactNode, after?: ReactNode) => ReactNode;
         padlock: ReactNode;
         pills: ReactNode;
       }) => ReactNode)
@@ -604,7 +604,7 @@ export function NodeTextHost({
   const padlock =
     readOnly && !isActive ? (
       <Reveal
-        by="node"
+        by={renderLine === textLine ? "node" : null}
         touch="focus"
         className="shrink-0 text-mark-foreground"
         title={readOnlyReason}
@@ -632,10 +632,13 @@ export function NodeTextHost({
     textClassName,
   );
 
-  const words = (end: ReactNode) => (
+  const words = (end: ReactNode, after: ReactNode = null) => (
     <>
       <div
-        className="relative min-h-6 min-w-0 flex-1"
+        className={cn(
+          "relative min-h-6 min-w-0 flex-1",
+          after !== null && "leading-(--kb-text-line)",
+        )}
         onClick={handleClick}
         onDragOver={handleDragOver}
         onDrop={handleDrop}
@@ -674,13 +677,27 @@ export function NodeTextHost({
         ) : (
           (display ?? shownAsText)(
             // The same element and tree, owned by React while nothing edits it.
-            <div ref={editorRef} key="view" className={textClass} role="presentation" {...attrs}>
+            <div
+              ref={editorRef}
+              key="view"
+              className={cn(textClass, after !== null && "inline")}
+              role="presentation"
+              {...attrs}
+            >
               {shown ? <InlineMarkdown text={shown} refs={refs} /> : "\u200B"}
               {said !== "" && <span className="sr-only">{said}</span>}
             </div>,
           )
         )}
 
+        {after !== null && (
+          <span
+            className="ml-1 inline-flex max-w-full items-center align-top empty:hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {after}
+          </span>
+        )}
         {triggers.list}
       </div>
     </>

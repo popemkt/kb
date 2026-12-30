@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useLayoutEffect, useRef, useSta
 import { cardinalityOf, declaresOptionSet, type FieldType } from "@kb/model";
 import { PlusIcon, XIcon } from "@phosphor-icons/react";
 import {
+  Button,
   lazy,
   LazyPart,
   fieldsSectionProps,
@@ -46,6 +47,7 @@ import { arriveAt, fieldSlot, pressBlank, slotAt } from "./value-slot-nav";
 import { HiddenFieldsChips } from "./hidden-fields-chips";
 import { useRowPart } from "./row-rest";
 import { useRowPlan } from "./row-plan";
+import { layoutFields } from "./row-layout";
 import { fieldTargetsOf } from "./field-targets";
 import { pastedValues } from "./value-paste";
 
@@ -580,6 +582,24 @@ function AddValueButton({ onAdd }: { onAdd: () => void }) {
   );
 }
 
+const LayoutEditor = lazy(() => import("./row-layout-editor"));
+
+function LayoutButton({ readOnly }: { readOnly: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button disabled={readOnly} onClick={() => setOpen(true)}>
+        Arrange rows
+      </Button>
+      {open && (
+        <LazyPart>
+          <LayoutEditor onClose={() => setOpen(false)} />
+        </LazyPart>
+      )}
+    </>
+  );
+}
+
 interface NodeFieldProps {
   nodeId: string;
   fieldId: string;
@@ -656,7 +676,9 @@ export function NodeField({
       mismatch={values.some((v) => isValueMismatch(fieldType, v))}
       onFollow={follow}
     >
-      {gallery ? (
+      {fieldId === layoutFields.rows ? (
+        <LayoutButton readOnly={readOnly} />
+      ) : gallery ? (
         <LazyPart fallback={stack}>
           <OptionGallery
             nodeId={nodeId}

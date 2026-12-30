@@ -1,3 +1,4 @@
+import { showsChildCounts } from "@kb/outline";
 import type { ContributionEntry } from "@kb/plugin";
 import { DescriptionLine } from "./description-line";
 import { FieldsSection } from "./fields-section";
@@ -12,6 +13,7 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: "count",
     value: {
       label: "Number of rows inside",
+      startsOut: (family) => !showsChildCounts(family),
       places: ["gutter", "before", "after", "right", "end", "rightGutter"],
       draw: (_, { count }) => count,
     },
@@ -31,6 +33,7 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: "lock",
     value: {
       label: "Padlock",
+      when: "point",
       required: true,
       places: ["end", "gutter", "before", "after", "rightGutter"],
       draw: (_, { padlock }) => padlock,
@@ -40,6 +43,7 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: "tags",
     value: {
       label: "Tags",
+      titlePlace: "under",
       places: ["right", "before", "after", "under"],
       draw: (_, { pills }) => pills,
     },
@@ -74,6 +78,7 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: "restore",
     value: {
       label: "Restore",
+      fixed: true,
       when: "point",
       places: ["end"],
       draw: (_, { trash }) => trash?.restore,
@@ -83,9 +88,28 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: "delete",
     value: {
       label: "Delete for good",
+      fixed: true,
       when: "point",
       places: ["end"],
       draw: (_, { trash }) => trash?.delete,
+    },
+  },
+  {
+    id: "edited",
+    value: {
+      label: "Last edited",
+      startsOut: () => true,
+      when: "point",
+      places: ["after", "right", "rightGutter", "under"],
+      draw: ({ shown }) => (
+        <time
+          title={shown.updatedAt}
+          dateTime={shown.updatedAt}
+          className="whitespace-nowrap text-caption text-muted-foreground"
+        >
+          {shown.updatedAt.slice(0, 10)}
+        </time>
+      ),
     },
   },
   {
@@ -93,9 +117,10 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     value: {
       label: "Description",
       places: ["under", "after"],
-      draw: ({ node, shown, instanceKey }) => (
-        <DescriptionLine rowId={node.id} nodeId={shown.id} instanceKey={instanceKey} />
-      ),
+      draw: ({ node, shown, instanceKey, title }) =>
+        title?.described === false ? null : (
+          <DescriptionLine rowId={node.id} nodeId={shown.id} instanceKey={instanceKey} />
+        ),
     },
   },
   {
@@ -103,9 +128,14 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     value: {
       label: "Fields",
       places: ["below", "after", "right", "under"],
-      draw: ({ shown, depth, instanceKey }) => (
-        <FieldsSection nodeId={shown.id} depth={depth} instanceKey={instanceKey} />
-      ),
+      draw: ({ shown, depth, instanceKey, chrome }, _, place) =>
+        !chrome.hasFields && place !== "below" ? null : (
+          <FieldsSection
+            nodeId={shown.id}
+            depth={place === "below" ? depth : -1}
+            instanceKey={instanceKey}
+          />
+        ),
     },
   },
 ];
