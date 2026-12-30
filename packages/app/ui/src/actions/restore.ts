@@ -27,7 +27,12 @@ import {
 } from "@kb/model";
 import { isSeedChoiceId } from "@kb/seed";
 import type { PropValue } from "@kb/ui-sdk";
-import { placedAmong, type HistoryAction, type HistoryDirection } from "@/lib/history-action";
+import {
+  placedAmong,
+  type HistoryAction,
+  type HistoryDirection,
+  type Placement,
+} from "@/lib/history-action";
 
 const saysSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -129,12 +134,6 @@ function groupIds(graph: NodeGraph, parent: string | null): string[] {
   return Array.from({ length: slots.length }, (_, i) => slots.at(i)?.id ?? []).flat();
 }
 
-/** Where a node sits: its place as action input, and the group its position is counted over. */
-interface Placement {
-  readonly place: { readonly parent: string | null; readonly position: number };
-  readonly among: readonly string[];
-}
-
 /** What a node that stays where it is is given. */
 const UNMOVED: Partial<Placement> = {};
 
@@ -144,7 +143,7 @@ const UNMOVED: Partial<Placement> = {};
  * the rank it implies is the server's to derive, like any other placement.
  * Each group is read once, and shared by what is placed in it.
  */
-function placements(graph: NodeGraph): (id: string) => Placement {
+export function placements(graph: NodeGraph): (id: string) => Placement {
   const groups = new Map<
     string | null,
     { readonly ids: readonly string[]; readonly positions: Map<string, number> }

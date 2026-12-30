@@ -71,36 +71,82 @@ const gesture = fc.record({
   n: fc.nat(9),
 });
 
+const siblings = () => outlineNodes().get("n.root-a")?.children;
+async function openFixture() {
+  resetOutlineStore();
+  useGraphStore.getState().hydrateFromWire(rankedFixture(), 1, "fixtures");
+  await useOutlineStore.getState().expandAllInScope();
+}
+const runs = [
+  { name: "random gestures", options: { numRuns: 40 } },
+  {
+    name: "outdent under a blank",
+    options: { numRuns: 1, seed: 648204912, path: "31:1:0:4:5:5:12:12:17:17" },
+  },
+  {
+    name: "delete a pasted branch",
+    options: {
+      numRuns: 1,
+      seed: -1207972597,
+      path: "31:3:2:1:5:4:7:6:14:22:31:36:36:8:24:29:29:29:36",
+    },
+  },
+];
+
 describe("the history over any run of gestures", () => {
-  it("undoes all of it to where it began, and redoes all of it to where it ended", async () => {
-    const told: string[] = [];
-    setToastSink((message) => told.push(message));
-    await fc.assert(
-      fc.asyncProperty(fc.array(gesture, { minLength: 1, maxLength: 12 }), async (run) => {
-        resetOutlineStore();
-        useGraphStore.getState().hydrateFromWire(rankedFixture(), 1, "fixtures");
-        await useOutlineStore.getState().expandAllInScope();
-        const began = graph();
-        for (const { kind, row, n } of run) {
-          const shown = rows();
-          const on = shown[row % Math.max(shown.length, 1)];
-          if (on !== undefined) await GESTURES[kind]?.(on, n);
-        }
-        useOutlineStore.getState().selectNode(null);
-        // The rows left empty go, which is a write.
-        await settled();
-        const ended = graph();
-        told.length = 0;
-        while (await mutations.undo());
-        await settled();
-        expect(told.join("\n")).toBe("");
-        expect(graph()).toEqual(began);
-        while (await mutations.redo());
-        await settled();
-        expect(told.join("\n")).toBe("");
-        expect(graph()).toEqual(ended);
-      }),
-      { numRuns: 40 },
-    );
-  }, 60_000);
+  it.each(["outdent", "delete"])(
+    "undoing %s puts the child where its empty parent stood",
+    async (last) => {
+      await openFixture();
+      const [a, b] = ["n.child-a1", "n.child-a2"] as const;
+      const blank = await mutations.splitNode(a, "end");
+      await mutations.indentNodes([b]);
+      expect(outlineNodes().get(b)?.parentId).toBe(blank);
+      if (last === "outdent") await mutations.outdentNodes([b]);
+      else await mutations.deleteNode(b);
+      useOutlineStore.getState().selectNode(null);
+      await settled();
+      const after = last === "outdent" ? [a, b] : [a];
+      expect(siblings()).toEqual(after);
+      expect(await mutations.undo()).toBe(true);
+      expect(siblings()).toEqual([a, b]);
+      expect(outlineNodes().get(b)?.children).toEqual(["n.grandchild"]);
+      await mutations.redo();
+      expect(siblings()).toEqual(after);
+    },
+  );
+
+  it.each(runs)(
+    "undoes and redoes $name",
+    async ({ options }) => {
+      const told: string[] = [];
+      setToastSink((message) => told.push(message));
+      await fc.assert(
+        fc.asyncProperty(fc.array(gesture, { minLength: 1, maxLength: 12 }), async (run) => {
+          await openFixture();
+          const began = graph();
+          for (const { kind, row, n } of run) {
+            const shown = rows();
+            const on = shown[row % Math.max(shown.length, 1)];
+            if (on !== undefined) await GESTURES[kind]?.(on, n);
+          }
+          useOutlineStore.getState().selectNode(null);
+          // The rows left empty go, which is a write.
+          await settled();
+          const ended = graph();
+          told.length = 0;
+          while (await mutations.undo());
+          await settled();
+          expect(told.join("\n")).toBe("");
+          expect(graph()).toEqual(began);
+          while (await mutations.redo());
+          await settled();
+          expect(told.join("\n")).toBe("");
+          expect(graph()).toEqual(ended);
+        }),
+        options,
+      );
+    },
+    60_000,
+  );
 });

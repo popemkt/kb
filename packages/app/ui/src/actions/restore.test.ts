@@ -5,8 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
-import { present, SYSTEM_IDS } from "@kb/model";
-import { restoreInvocations } from "@/actions/restore";
+import { IndexedNodes, present, SYSTEM_IDS } from "@kb/model";
+import { placements, restoreInvocations } from "@/actions/restore";
 import { requestsOf, uncounted } from "@/lib/history-action";
 
 const AT = "2026-01-01T00:00:00.000Z";
@@ -140,7 +140,8 @@ describe("restoreInvocations", () => {
       input: { id: "x", parent: "p", position: 1 },
       among: ["e", "x", "b"],
     });
-    const place = (id: string) => uncounted(present(moved, "a move"), id).input;
+    const dropped = placements(IndexedNodes.of([...after, wire("other")]));
+    const place = (id: string) => uncounted(present(moved, "a move"), id, dropped(id)).input;
     expect(place("e")).toMatchObject({ position: 0 });
     // One after it is not counted, and one the group does not hold is not either.
     expect([place("b"), place("other")]).toEqual([moved?.input, moved?.input]);

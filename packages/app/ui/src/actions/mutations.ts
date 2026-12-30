@@ -103,10 +103,22 @@ const AddedTreeSchema = z.object({
 /** A size in whole megabytes, as a toast says it. */
 const mb = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
 
-import { restoreInvocations } from "@/actions/restore";
-import { requestsOf, type HistoryAction, type HistoryDirection } from "@/lib/history-action";
+import { placements, restoreInvocations } from "@/actions/restore";
+import {
+  requestsOf,
+  type Placement,
+  type HistoryAction,
+  type HistoryDirection,
+} from "@/lib/history-action";
 import type { ActionReceipt, ActionRequest, WireNode } from "@kb/contracts";
-import { contextualTargetOf, isEmptyRow, judgedWrite, typeRefsOf, SYSTEM_IDS } from "@kb/model";
+import {
+  IndexedNodes,
+  contextualTargetOf,
+  isEmptyRow,
+  judgedWrite,
+  typeRefsOf,
+  SYSTEM_IDS,
+} from "@kb/model";
 import {
   type HistoryStep,
   shownNodes,
@@ -745,12 +757,15 @@ function gestureAndPropWrites({ inGesture, runPlan, applyPlan, writes }: WriteSc
 export async function dropEmptyRow(
   id: string,
   madeWith: HeldFromStart["props"],
-): Promise<Invoked | null> {
-  const row = wire().find((node) => node.id === id);
+): Promise<(Invoked & { placement: Placement }) | null> {
+  const nodes = wire();
+  const row = nodes.find((node) => node.id === id);
   const made = { props: madeWith };
   if (row === undefined || !isEmptyRow(row, made)) return null;
   const gone = await writeHere({ id: "node.delete", input: { id, made } }, { words: () => null });
-  return gone.receipt.status === "failed" ? null : gone;
+  if (gone.receipt.status === "failed") return null;
+  const before = gone.commits?.[0]?.before ?? nodes;
+  return { ...gone, placement: placements(IndexedNodes.of(before))(id) };
 }
 
 /**

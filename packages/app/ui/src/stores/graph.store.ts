@@ -40,7 +40,12 @@ import type { GraphLoadSource } from "@/api/graph";
 import { followProvided, portSlot } from "@/stores/port-slot";
 import type { ActionRequest, WireNode } from "@kb/contracts";
 import { nodeTitleOf } from "@kb/model";
-import { uncounted, type HistoryAction, type HistoryDirection } from "@/lib/history-action";
+import {
+  uncounted,
+  type HistoryAction,
+  type HistoryDirection,
+  type Placement,
+} from "@/lib/history-action";
 import { resolveScope } from "@/lib/ontology-scope";
 import { pageClock, replicaOver } from "@/session/engine";
 import { ingestBrowserTx, installBrowserNodes, replaceBrowserSession } from "@/session/runtime";
@@ -190,7 +195,7 @@ interface GraphState extends PageGraphState {
    * again with nothing in it (`PageGraphPort.drop`), so taking the gesture
    * back, or making it again, does the rest of what it did, if anything.
    */
-  forgetNode: (id: string) => void;
+  forgetNode: (id: string, dropped: Placement) => void;
 }
 
 /** Data half of `GraphState` — every member that is not a function. */
@@ -714,8 +719,8 @@ const isFilled = (row: object): boolean =>
  * empty (`node.putBack`), and no place counts it. Put back with something in
  * it, it is not the row that went, and nothing of what it held may be lost.
  */
-function leftOf(said: HistoryAction, id: string): HistoryAction | null {
-  const action = uncounted(said, id);
+function leftOf(said: HistoryAction, id: string, dropped: Placement): HistoryAction | null {
+  const action = uncounted(said, id, dropped);
   const { input } = action;
   if (typeof input !== "object" || input === null) return action;
   if (!("nodes" in input && Array.isArray(input.nodes))) return isNode(input, id) ? null : action;
@@ -732,13 +737,12 @@ function fillsNode({ input }: ActionRequest, id: string): boolean {
   return isNode(input, id) && isFilled(input);
 }
 
-function forgetNode(id: string): void {
+function forgetNode(id: string, dropped: Placement): void {
   typing = typing.filter((run) => run.nodeId !== id);
   const { undoStack, redoStack } = now();
   // An entry is its write's identity, which the rows' own histories hold: it stays, saying less.
-  // GAP [[01MAP90YHHYEYJP51P76BY3HHJ]] a place another entry holds may be under the row
   const forget = (entry: UndoEntry) => {
-    const left = entry.inverse.map((action) => leftOf(action, id));
+    const left = entry.inverse.map((action) => leftOf(action, id, dropped));
     // One that says nothing of the row keeps what it says: a step on its way knows it by that (`takeStep`).
     if (left.every((action, at) => action === entry.inverse[at])) return;
     entry.inverse = left.filter((action) => action !== null);

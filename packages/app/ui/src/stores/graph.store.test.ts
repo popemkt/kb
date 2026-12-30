@@ -326,6 +326,9 @@ const place = (position: number, among: readonly string[]) => ({
   among,
 });
 
+const forget = (id: string) =>
+  graph().forgetNode(id, { place: { parent: null, position: 0 }, among: [id] });
+
 describe("the write history", () => {
   it("moves one entry between the stacks on undo and redo, and a new write drops redo", () => {
     graph().recordUndo(step(1));
@@ -392,7 +395,7 @@ describe("the write history", () => {
     };
     graph().recordUndo({ inverse: kept });
     graph().recordUndo(undo);
-    graph().forgetNode("row");
+    forget("row");
     expect(undo.inverse).toEqual([
       { id: "node.putBack", input: { nodes: [node("page", "words")], parent: null } },
     ]);
@@ -408,18 +411,31 @@ describe("the write history", () => {
       ],
     };
     graph().recordUndo(undo);
-    graph().forgetNode("row");
+    forget("row");
     const [first, ...rest] = undo.inverse;
     expect(first).toEqual(place(2, ["a", "blank", "other"]));
     expect(rest).toEqual([place(1, ["a", "other", "row"]), place(1, ["a", "other"])]);
-    graph().forgetNode("blank");
+    forget("blank");
     expect(undo.inverse[0]).toEqual(place(1, ["a", "other"]));
+  });
+
+  it("takes a blank parent out of the sibling order, keeping children in order even if one has moved out", () => {
+    const action = place(1, ["first", "other"]);
+    const undo = { inverse: [{ ...action, input: { ...action.input, parent: "blank" } }] };
+    graph().recordUndo(undo);
+    graph().forgetNode("blank", {
+      place: { parent: "page", position: 2 },
+      among: ["other", "a", "blank", "b"],
+    });
+    expect(undo.inverse).toEqual([place(2, ["a", "first", "other", "b"])]);
+    forget("a");
+    expect(undo.inverse).toEqual([place(1, ["first", "other", "b"])]);
   });
 
   it("puts a row back whole where it held something, though the row of its id has gone empty since", () => {
     const words = [{ id: "node.putBack", input: { nodes: [node("row", "words")], parent: null } }];
     graph().recordUndo({ inverse: words });
-    graph().forgetNode("row");
+    forget("row");
     expect(graph().undoStack[0]?.inverse).toBe(words);
   });
 
@@ -431,7 +447,7 @@ describe("the write history", () => {
     graph().recordUndo({ inverse: [fills, { id: "node.delete", input: { id: "three" } }] });
     // What was done is still taken back; made again by half, it would lose what it moved.
     const taken = graph().beginStep("undo");
-    graph().forgetNode("row");
+    forget("row");
     expect(taken?.entry?.inverse).toEqual([]);
     expect(graph().beginStep("redo")).toBeNull();
   });

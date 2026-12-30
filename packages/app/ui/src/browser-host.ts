@@ -90,7 +90,7 @@ const host: BrowserHost = {
     reached: reachedState,
     drop: (id, madeWith) => {
       void dropEmptyRow(id, madeWith).then((gone) => {
-        if (gone !== null) useGraphStore.getState().forgetNode(id);
+        if (gone !== null) useGraphStore.getState().forgetNode(id, gone.placement);
       });
     },
   },

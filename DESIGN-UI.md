@@ -1418,7 +1418,8 @@ after another.
 A step is written through the same local invocation and push lane as any
 write; the server keeps **no** undo journal. A step whose rows are gone (an
 empty row that went when it was left) has nothing left to write, so a press
-goes on past it to the one before.
+goes on past it to the one before. When an empty row disappears, undo puts
+what stood under it where it stood, in the same order.
 What the commit derived for itself is no part of a step: undoing the delete
 of a node kb ships brings it back and leaves its seed choice (DESIGN.md →
 Extension families). Undoing a move into Trash is a move back to the place the
