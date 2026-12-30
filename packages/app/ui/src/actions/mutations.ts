@@ -1,3 +1,4 @@
+import { BUNDLED_RULES } from "@kb/bundled";
 /**
  * Mutation action layer — optimistic local tx → POST /api/action.
  */
@@ -142,8 +143,10 @@ function wire(): WireNode[] {
  */
 function landsAhead(tx: StoreTx): boolean {
   const { index } = useGraphStore.getState();
-  const refused = index === null ? null : personWriteRefusal(judgedWrite(tx, index.stored), index);
-  if (refused !== null) toast(personRefusal(refused, refusalNames(index)));
+  const refused =
+    index === null ? null : personWriteRefusal(judgedWrite(tx, index.stored), index, BUNDLED_RULES);
+  if (refused !== null)
+    toast("message" in refused ? refused.message : personRefusal(refused, refusalNames(index)));
   return refused === null;
 }
 

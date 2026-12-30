@@ -34,7 +34,6 @@ import {
   staleCommitError,
   writeLockEnd,
   type ActionInvocation,
-  type CheckedWrite,
   type KbContext,
   type StoreCommit,
   type StoreFingerprint,
@@ -52,8 +51,8 @@ import { CurrentCommitFrame, isRepeat } from "./commit-frame.ts";
 import { guardCommit, refusalOf } from "./interception.ts";
 import { scriptWriteRefusal } from "@kb/sandbox";
 import {
-  holdsFor,
-  lockControlRefusal,
+  checkPermissions,
+  switchRefusal,
   nonLockPersonWriteRefusal,
   trashRemovalRefusal,
 } from "./write-refusal.ts";
@@ -295,38 +294,6 @@ function graphRefusal(
     : domainError("invalid_input", `invalid graph transaction: ${broken}`);
 }
 
-function checkPermissions(
-  rules: KbContext["rules"] | undefined,
-  write: CheckedWrite,
-): DomainError | null {
-  if (rules === undefined || rules.length === 0)
-    return domainError("forbidden", "This build has no write checks. Nothing was saved.", {
-      rule: "check-failed",
-    });
-  for (const { name, decide } of rules) {
-    try {
-      const refusal = decide(write);
-      if (refusal !== null)
-        return domainError(refusal.code, refusal.message, {
-          ...refusal.details,
-          rule: refusal.rule,
-          id: refusal.id,
-          ...(write.by.action === null ? {} : { action: write.by.action }),
-        });
-    } catch {
-      return domainError(
-        "forbidden",
-        `kb could not check this change (${name}). Nothing was saved.`,
-        {
-          rule: "check-failed",
-          family: name,
-        },
-      );
-    }
-  }
-  return null;
-}
-
 /**
  * Build the synchronous single-gate lock validator over a finalized delta
  * (`applied` against `base`). Re-reads the live execution frame on every call
@@ -367,7 +334,7 @@ const makeCommitValidator = Effect.fnUntraced(function* (
     )
       return domainError("conflict", "The removal no longer matches the confirmed nodes.");
     const canSwitch = live !== null && !live.insideExtension && live.provenance !== "automated";
-    const controlRefused = lockControlRefusal(judged, base, holdsFor(by), lockWrite, canSwitch);
+    const controlRefused = canSwitch ? null : switchRefusal(judged, (id) => base.get(id));
     if (controlRefused !== null) {
       return domainError("forbidden", controlRefused.message, {
         ...controlRefused.details,
@@ -380,6 +347,7 @@ const makeCommitValidator = Effect.fnUntraced(function* (
       change: judged,
       asked: authored,
       by,
+      grantedField: typeof lockWrite === "string" ? lockWrite : undefined,
       catalog,
     });
   };

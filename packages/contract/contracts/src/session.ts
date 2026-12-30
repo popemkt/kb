@@ -1,7 +1,7 @@
 import { Context, Layer } from "effect";
 import type { KbNode, SeedRetirement } from "@kb/model";
 import type { KbIndex, NodeIndex } from "@kb/query";
-import type { WriteCheck } from "./graph-writes.ts";
+import type { GraphRules } from "./graph-writes.ts";
 import type { EffectStore } from "./store.ts";
 import type { KbTxLog } from "./tx-log.ts";
 
@@ -11,7 +11,7 @@ import type { KbTxLog } from "./tx-log.ts";
  */
 export interface KbContext<Index extends NodeIndex = KbIndex> {
   root: string;
-  readonly rules: readonly (WriteCheck & { readonly name: string })[];
+  readonly rules: GraphRules;
   /** The session's one persistence capability. */
   store: EffectStore;
   /**

@@ -7,10 +7,8 @@ import {
   KbCtx,
   LockCountsSchema,
   NamedNodeSchema,
-  isKbOrigin,
   type ActionDefinition,
   type CatalogRow,
-  type ExtensionLockState,
   type KbContext,
 } from "@kb/contracts";
 import type { NodeIndex } from "@kb/query";
@@ -32,10 +30,10 @@ import {
   type LockReleaseRecord,
   type StoredGraph,
 } from "@kb/model";
+import { extensionHoldsLock, manifestOf } from "./lock-graph.ts";
 import { withLockWriteGrant } from "./acting-family.ts";
 import { requireLockCaller } from "./lock-actions.ts";
 import { persistPlannedEffect, snapshotOf } from "./session.ts";
-import { extensionHoldsLock } from "./write-refusal.ts";
 
 /** How long `lock.adopt.preview` waits for an extension's read-only adopt review action. */
 const AdoptReviewTimeoutMs = Context.Reference<number>("kb/AdoptReviewTimeoutMs", {
@@ -111,35 +109,6 @@ export const lockAdoptDef = {
   inputSchema: holderInput.extend({ snapshot }),
   outputSchema: z.object({ holder: z.string(), adopted: z.boolean() }),
 } satisfies ActionDefinition;
-
-/** Missing code is never an empty manifest. A readable manifest without locks is. */
-function manifestOf(row: CatalogRow | undefined): LockDeclaration | undefined {
-  if (!row || row.shadowed !== undefined) return undefined;
-  if (row.manifest || isKbOrigin(row.origin) || row.digest !== undefined)
-    return row.manifest?.locks ?? {};
-  return undefined;
-}
-
-export function retainedLocks(holder: string, stored: StoredGraph, manifest?: LockDeclaration) {
-  if (manifest === undefined || lockReleaseOf(stored.get(holder))) return undefined;
-  const dropped = holderLockCoverage(holder, stored, manifest);
-  return dropped.any ? dropped.counts : undefined;
-}
-
-/** Impact, switch, list and removal all report the same graph state. */
-export function extensionLockState(
-  stored: StoredGraph,
-  name: string,
-  row?: CatalogRow,
-): { locks?: ExtensionLockState } {
-  const holder = extensionNodeId(name);
-  const release = lockReleaseOf(stored.get(holder));
-  if (release) return { locks: { releasedAt: release.at } };
-  const all = holderLockCoverage(holder, stored);
-  if (!all.any) return {};
-  const retained = retainedLocks(holder, stored, manifestOf(row));
-  return { locks: { protected: all.counts, retained } };
-}
 
 const resolveHolder = Effect.fnUntraced(function* (raw: string, stored: StoredGraph) {
   if (raw.trim() === LOCK_PEOPLE)

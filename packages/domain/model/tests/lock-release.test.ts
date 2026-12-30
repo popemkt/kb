@@ -1,3 +1,4 @@
+import { lockMerge } from "../src/lock-merge.ts";
 import { describe, expect, test } from "bun:test";
 import {
   LOCK_PEOPLE,
@@ -157,7 +158,9 @@ describe("three-way merge of lock release marks", () => {
       [RELEASE_FIELD]: [{ t: "str", v: JSON.stringify({ at, count }) }],
     });
   const merge = (base: KbNode, left: KbNode, right: KbNode) => {
-    const { nodes, conflicts } = mergeNodeSets([root, base], [root, left], [root, right], TODAY);
+    const { nodes, conflicts } = mergeNodeSets([root, base], [root, left], [root, right], TODAY, [
+      lockMerge,
+    ]);
     const node = present(
       nodes.find((n) => n.id === KITTY),
       "holder",
@@ -227,7 +230,7 @@ describe("three-way merge of lock release marks", () => {
         ["ours protects, theirs releases", protNodes, relNodes],
         ["ours releases, theirs protects", relNodes, protNodes],
       ] as const) {
-        const result = mergeNodeSets(baseNodes, ours, theirs, TODAY);
+        const result = mergeNodeSets(baseNodes, ours, theirs, TODAY, [lockMerge]);
         const node = present(
           result.nodes.find((n) => n.id === KITTY),
           `${label} (${dir})`,

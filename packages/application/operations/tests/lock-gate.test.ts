@@ -19,6 +19,7 @@ import {
   type ActionInvocation,
   type KbContext,
   type CheckedWrite,
+  type Gesture,
   type WriteActor,
   type RunningCall,
 } from "@kb/contracts";
@@ -200,6 +201,24 @@ describe("permission checks", () => {
     createdAt: AT,
     updatedAt: AT,
   };
+  test("a page gesture consults the composed checks over the supplied lookup", () => {
+    const rules = graphRulesOf([
+      coreGraph,
+      {
+        name: "sample",
+        graph: {
+          check: {
+            decide: () => null,
+            gesture: (step, nodeOf) => (nodeOf(step.id) === note ? { by: "Sample" } : null),
+          },
+        },
+      },
+    ]);
+    const gesture: Gesture = { kind: "text", id: note.id };
+    expect(rules.gesture(gesture, () => note)).toEqual({ by: "Sample" });
+    expect(rules.gesture(gesture, () => undefined)).toBeNull();
+  });
+
   test("missing checks and exceptions on either pass leave even a system write unsaved", async () => {
     for (const failAt of [0, 1, 2]) {
       let calls = 0;
@@ -208,7 +227,9 @@ describe("permission checks", () => {
         return null;
       };
       const rules = graphRulesOf(
-        failAt === 0 ? [] : [coreGraph, { name: "sample", graph: { check: { decide } } }],
+        failAt === 0
+          ? []
+          : [coreGraph, { name: "sample", graph: { check: { decide, gesture: () => null } } }],
       );
       const ctx = makeMemorySession([note], rules);
       const error = await Effect.runPromise(
@@ -235,7 +256,10 @@ describe("permission checks", () => {
     };
     const ctx = makeMemorySession(
       [note, ...lockFixtureNodes()],
-      graphRulesOf([{ name: "observer", graph: { check: { decide } } }, coreGraph]),
+      graphRulesOf([
+        { name: "observer", graph: { check: { decide, gesture: () => null } } },
+        coreGraph,
+      ]),
     );
     const action = "migration.rollback";
     for (const id of [note.id, KITTY_NODE]) {
@@ -275,7 +299,10 @@ describe("permission checks", () => {
     };
     const ctx = makeMemorySession(
       [note],
-      graphRulesOf([coreGraph, { name: "observer", graph: { check: { decide } } }]),
+      graphRulesOf([
+        coreGraph,
+        { name: "observer", graph: { check: { decide, gesture: () => null } } },
+      ]),
     );
     await Effect.runPromise(
       persistEffect(ctx, { deletes: [note.id], upserts: [{ ...note, text: "Replaced" }] }).pipe(
@@ -295,7 +322,10 @@ describe("permission checks", () => {
     };
     const ctx = makeMemorySession(
       [note],
-      graphRulesOf([coreGraph, { name: "sample", graph: { check: { decide } } }]),
+      graphRulesOf([
+        coreGraph,
+        { name: "sample", graph: { check: { decide, gesture: () => null } } },
+      ]),
     );
     const actions = new Map<string, RegisteredAction<KbStore>>();
     actions.set(
@@ -391,7 +421,10 @@ describe("permission checks", () => {
     };
     const ctx = makeMemorySession(
       [],
-      graphRulesOf([coreGraph, { name: "sample", graph: { check: { decide } } }]),
+      graphRulesOf([
+        coreGraph,
+        { name: "sample", graph: { check: { decide, gesture: () => null } } },
+      ]),
     );
     const error = await Effect.runPromise(
       persistEffect(ctx, { upserts: [note], deletes: [] }, { systemWrites: "forced" }).pipe(

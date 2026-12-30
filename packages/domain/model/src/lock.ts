@@ -46,7 +46,7 @@ import { movedIn, sameIds } from "./kept-order.ts";
 import { firstBool } from "./node-config.ts";
 import { refValuesOf, typeRefsOf, type NodeLike } from "./node-like.ts";
 import { compareRootOrder, rankOf } from "./order.ts";
-import { carriesLocks, type StoredGraph } from "./store-state.ts";
+import type { StoredGraph } from "./store-state.ts";
 import { tagChains, templateFieldsOf, type TagChains } from "./tag-kinds.ts";
 import { TRASH_FIELDS } from "./trash.ts";
 import type { JudgedWrite } from "./trash-write.ts";
@@ -79,6 +79,11 @@ export type HoldsLock = (holder: string) => boolean;
 type LockNodeOf = (id: NodeId) => Pick<NodeLike, "text" | "props"> | undefined;
 
 /** Fields every aspect ignores as content changes. */
+/** Whether `node` holds any lock metadata. */
+function carriesLocks(node: KbNode): boolean {
+  return LOCK_FIELDS.some((field) => (node.props[field]?.length ?? 0) > 0);
+}
+
 const IGNORED_LOCK_FIELDS: ReadonlySet<NodeId> = new Set([
   SYSTEM_IDS.typeField,
   ...LOCK_FIELDS,
@@ -490,7 +495,12 @@ function recordsForWrite(
   stored: StoredGraph | undefined,
   upserts: readonly KbNode[],
 ): typeof lockRecordsOf | null {
-  if (stored !== undefined && !stored.hasLocks && !upserts.some(carriesLocks)) return null;
+  if (
+    stored !== undefined &&
+    LOCK_FIELDS.every((field) => stored.holding(field).next().done === true) &&
+    !upserts.some(carriesLocks)
+  )
+    return null;
   const cache = new Map<string, ReturnType<typeof lockRecordsOf>>();
   const empty = lockRecordsOf(undefined);
   return (node) => {
@@ -1131,7 +1141,9 @@ export function lockTxRefusal(
 }
 
 /** A planned UI gesture checked against the commit's lock rule ({@link lockTxRefusal}). */
-type LockGesture =
+export type Gesture =
+  | { readonly kind: "text"; readonly id: NodeId }
+  | { readonly kind: "value"; readonly id: NodeId; readonly field: NodeId }
   | { readonly kind: "delete"; readonly id: NodeId; readonly parentId?: NodeId | null }
   | { readonly kind: "move"; readonly id: NodeId; readonly parentId?: NodeId | null }
   | { readonly kind: "untag"; readonly id: NodeId; readonly tagId?: NodeId }
@@ -1187,10 +1199,19 @@ function untagGestureRefusal(
  * through {@link lockTxRefusal} so disabled UI controls match the commit rule.
  */
 export function lockGestureRefusal(
-  gesture: LockGesture,
+  gesture: Gesture,
   nodeOf: (id: NodeId) => KbNode | undefined,
 ): LockRefusal | null {
   switch (gesture.kind) {
+    case "text":
+    case "value": {
+      const node = nodeOf(gesture.id);
+      const rule =
+        gesture.kind === "text"
+          ? nodeLockOf(node, nodeOf, "node")
+          : fieldValueLockOf(node, gesture.field, nodeOf);
+      return rule && lockRefusalFor(gesture.id, rule, gesture.kind, nodeOf);
+    }
     case "delete": {
       const parent = parentNodeOf(gesture.parentId, nodeOf);
       const upserts =

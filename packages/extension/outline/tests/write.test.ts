@@ -3,7 +3,7 @@
  * format writes of a tree, and that reading it back gives the tree written.
  */
 import { describe, expect, test } from "bun:test";
-import { SYSTEM_IDS, type NodeLike } from "@kb/model";
+import { LOCK_FIELDS, SYSTEM_IDS, type NodeLike } from "@kb/model";
 import { TextFormats, type OutlineItem, type WriteOptions } from "@kb/outline-paste";
 import { outlineExtension } from "../src/index.ts";
 import { parseOutline } from "../src/formats/grammar.ts";
@@ -317,7 +317,7 @@ describe("a tag and fields that are deleted", () => {
       if (read === undefined || id === "plain") continue;
       const { text } = formats.export(
         ["row"],
-        { nodeOf: (at) => nodes[at], parentOf: () => null },
+        { ownFields: LOCK_FIELDS, nodeOf: (at) => nodes[at], parentOf: () => null },
         { ...formats.defaults, format: id },
       );
       expect([id, readBack(id, text)]).toEqual([
@@ -361,7 +361,11 @@ test("copies and exports omit lock records and commit-written fields", () => {
     if (read === undefined) continue;
     const { text } = formats.export(
       ["row"],
-      { nodeOf: (at) => (at === "row" ? row : undefined), parentOf: () => null },
+      {
+        ownFields: LOCK_FIELDS,
+        nodeOf: (at) => (at === "row" ? row : undefined),
+        parentOf: () => null,
+      },
       { ...formats.defaults, format: id, refs: "id" },
     );
     const fields = id === "plain" ? [] : [["f.own", ["kept"]] satisfies [string, string[]]];

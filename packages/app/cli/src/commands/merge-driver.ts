@@ -1,3 +1,4 @@
+import { BUNDLED_RULES } from "@kb/bundled";
 /**
  * `kb merge-jsonl %O %A %B [%P]`: the git merge driver for `.kb/nodes.jsonl`.
  *
@@ -83,6 +84,7 @@ function mergeById(
     readSide(ours, "our side"),
     readSide(theirs, "their side"),
     today,
+    BUNDLED_RULES.merges,
   );
   writeFileSync(ours, canonicalJsonl(result.nodes));
   if (result.conflicts.length === 0) return MERGED;

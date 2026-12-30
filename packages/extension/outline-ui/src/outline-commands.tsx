@@ -22,9 +22,7 @@ import type { ReactNode } from "react";
 import {
   descriptionOf,
   DISPLAY_OPTIONS,
-  fieldValueLockOf,
   isWritableField,
-  lockGestureRefusal,
   queryTextOf,
   type DisplayOption,
   SYSTEM_IDS,
@@ -90,8 +88,8 @@ function targetDescription(ctx: CommandContext): { has: boolean; writable: boole
     has,
     writable:
       isWritableField(node, field, schema.get(field)) &&
-      fieldValueLockOf(node, field, nodeOf) === null &&
-      (has || lockGestureRefusal({ kind: "addField", id: node.id }, nodeOf) === null),
+      browserHost().rules.gesture({ kind: "value", id: node.id, field }, nodeOf) === null &&
+      (has || browserHost().rules.gesture({ kind: "addField", id: node.id }, nodeOf) === null),
   };
 }
 

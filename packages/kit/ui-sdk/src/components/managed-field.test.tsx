@@ -7,6 +7,8 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Window } from "happy-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { testBrowserHost, testHostPlugin } from "@kb/ui-test-kit";
+import { syncUiPlugins } from "../lib/plugins";
 import { SYSTEM_IDS, extensionNodeId } from "@kb/model";
 import { schemaOfGraph, type SchemaIndex } from "../lib/schema";
 import type { OutlineNode } from "../lib/types";
@@ -77,6 +79,7 @@ describe("a managed field's row", () => {
   });
 
   beforeEach(() => {
+    syncUiPlugins([testHostPlugin(testBrowserHost())]);
     container = dom.document.createElement("div") as unknown as HTMLDivElement;
     dom.document.body.appendChild(container as unknown as never);
     root = createRoot(container);
@@ -85,6 +88,7 @@ describe("a managed field's row", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    syncUiPlugins([]);
   });
 
   const draw = (nodeId: string, fieldId: string, valueOnly = false) =>

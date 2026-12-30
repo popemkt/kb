@@ -24,7 +24,6 @@ import {
   ExtensionFailures,
   IgnoredRootFiles,
   ExtensionImpactSchema,
-  ExtensionLockStateSchema,
   ExtensionReportSchema,
   ExtensionSettingsSchema,
   FamilyKernels,
@@ -37,6 +36,7 @@ import {
   runtimeFootprint,
   switchWrites,
   type ActionDefinition,
+  type KbContext,
   type CatalogRow,
   type FamilyKernel,
   type FootprintRow,
@@ -52,10 +52,23 @@ import {
   typeRefsOf,
   type DomainError,
 } from "@kb/model";
-import { type KbIndex, KbIndexService } from "@kb/query";
+import { type NodeIndex, type KbIndex, KbIndexService } from "@kb/query";
 import { seedReferences, switchImpact } from "./extension-impact.ts";
-import { extensionLockState } from "./lock-release.ts";
 import { persistPlannedEffect } from "./session.ts";
+
+export function heldState(
+  ctx: KbContext<NodeIndex>,
+  name: string,
+  row?: CatalogRow,
+  remaining?: boolean,
+) {
+  const state: Record<string, unknown> = {};
+  for (const part of ctx.rules.held) {
+    const value = part.of(extensionNodeId(name), ctx.index.stored, row).state(remaining);
+    if (value !== undefined) state[part.name] = value;
+  }
+  return state;
+}
 
 const switchInput = z.object({ name: z.string().min(1), on: z.boolean() });
 
@@ -66,11 +79,12 @@ export const extensionSwitchDef = {
     "Turn an extension on or off for this kb: the server loads it, or leaves it out, from the next call on. Every extension can be switched except one kb.manifest lists with `required` (its reason)",
   mode: { kind: "write" } as const,
   inputSchema: switchInput,
-  outputSchema: z.object({
-    name: z.string(),
-    on: z.boolean(),
-    locks: ExtensionLockStateSchema.optional(),
-  }),
+  outputSchema: z
+    .object({
+      name: z.string(),
+      on: z.boolean(),
+    })
+    .catchall(z.unknown()),
 } satisfies ActionDefinition;
 
 const switchableExtension = Effect.fn("extension.switchable")(function* (
@@ -126,7 +140,7 @@ export const extensionSwitchEffect = Effect.fn("extension.switch")(function* (
       return { upserts, deletes: [] };
     }),
   );
-  return { ...input, ...extensionLockState(ctx.index.stored, row.name, row) };
+  return { ...input, ...heldState(ctx, row.name, row) };
 });
 
 export const extensionImpactDef = {
@@ -148,7 +162,7 @@ export const extensionImpactEffect = Effect.fn("extension.impact")(function* (
   const index = yield* KbIndexService;
   const impact = {
     ...switchImpact(row, input.on, kernels, seedReferences(index).get(row.name) ?? []),
-    ...extensionLockState(index.stored, row.name, row),
+    ...heldState(yield* KbCtx, row.name, row),
   };
   return blockedBy.length === 0
     ? impact
@@ -256,7 +270,7 @@ export const extensionListEffect = Effect.fn("extension.list")(function* (): Eff
       ...row,
       ...organisationOf(row.name, kernels, failures),
       referencedBy: references.get(row.name) ?? [],
-      ...extensionLockState(ctx.index.stored, row.name, row),
+      ...heldState(ctx, row.name, row),
     })),
     points: orderedPoints(kernels),
     roles: orderedRoles(kernels),

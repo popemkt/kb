@@ -1,7 +1,17 @@
 import { Context, type Effect } from "effect";
 import { z } from "zod";
 import type { CatalogRow } from "./declaration.ts";
-import type { DomainError, JudgedWrite, KbNode, NodeId, StoredGraph, StoreTx } from "@kb/model";
+import type { ExtensionManifest } from "./extension-manifest.ts";
+import type {
+  FieldMerge,
+  Gesture,
+  DomainError,
+  JudgedWrite,
+  KbNode,
+  NodeId,
+  StoredGraph,
+  StoreTx,
+} from "@kb/model";
 
 /** The host reads these rights from the live action frame at each check. */
 export interface WriteActor {
@@ -13,6 +23,7 @@ export interface WriteActor {
 }
 
 export interface CheckedWrite {
+  readonly grantedField?: NodeId;
   readonly before: StoredGraph;
   readonly after: (id: NodeId) => KbNode | undefined;
   /** The final change, including rank repairs, and what the caller itself asked for. */
@@ -33,11 +44,64 @@ export interface CheckRefusal {
 
 /** Pure and synchronous. A permission check can refuse a write, never grant one. */
 export interface WriteCheck {
+  readonly gesture: (
+    gesture: Gesture,
+    nodeOf: (id: NodeId) => KbNode | undefined,
+  ) => { readonly by: string; readonly edit?: string } | null;
   readonly decide: (write: CheckedWrite) => CheckRefusal | null;
 }
 
+export type { Gesture };
+export interface OpenStep {
+  readonly beforeSeed: (nodes: readonly KbNode[], at: string) => OpenResult | DomainError;
+  readonly afterSeed: (
+    nodes: KbNode[],
+    manifests: ReadonlyMap<string, ExtensionManifest>,
+    owners: ReadonlyMap<NodeId, string>,
+  ) => OpenResult;
+}
+interface OpenResult {
+  nodes: KbNode[];
+  warnings: readonly string[];
+}
+
+export interface HeldData {
+  readonly holderFields: readonly NodeId[];
+  readonly name: string;
+  readonly on: (node: KbNode, nodeOf: (id: NodeId) => KbNode | undefined) => unknown;
+  readonly of: (
+    holder: NodeId,
+    stored: StoredGraph,
+    row?: CatalogRow,
+  ) => {
+    nodes: NodeId[];
+    targets: NodeId[];
+    active: boolean;
+    state: (remaining?: boolean) => unknown;
+  };
+  readonly retained: (holder: NodeId, stored: StoredGraph, manifest?: ExtensionManifest) => unknown;
+  readonly blocks: (
+    id: NodeId,
+    holder: NodeId,
+    stored: StoredGraph,
+  ) => { remove?: Obstacle; lift?: Obstacle };
+  readonly needs: (node: KbNode) => NodeId[];
+  readonly leave: (node: KbNode) => KbNode;
+}
+type Obstacle = { code: string; reason: string };
 export interface GraphPart {
-  readonly check: WriteCheck;
+  readonly check?: WriteCheck;
+  readonly onOpen?: OpenStep;
+  readonly fields?: FieldMerge;
+  readonly held?: HeldData;
+}
+export interface GraphRules {
+  readonly gesture: WriteCheck["gesture"];
+  readonly checks: readonly (WriteCheck & { readonly name: string })[];
+  readonly merges: readonly FieldMerge[];
+  readonly ownFields: readonly NodeId[];
+  readonly held: readonly HeldData[];
+  readonly onOpen: readonly OpenStep[];
 }
 
 /** What a plan writes: the nodes to put and the ids to delete, and whatever else its planner answers. */

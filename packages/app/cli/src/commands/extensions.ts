@@ -27,7 +27,7 @@ import {
   waitingForPoint,
   type ExtensionReport,
   type ExtensionImpact,
-  type ExtensionLockState,
+  ExtensionLockStateSchema,
   type ExtensionReportRow,
   type ExtensionSettings,
   type FootprintRow,
@@ -192,7 +192,8 @@ function countsSummary(counts: LockCounts): string {
   return parts.join("; ");
 }
 
-function lockStateLines(name: string, locks: ExtensionLockState | undefined): string[] {
+function lockStateLines(name: string, state: unknown): string[] {
+  const locks = ExtensionLockStateSchema.optional().parse(state);
   const lines: string[] = [];
   if (locks?.releasedAt !== undefined)
     lines.push(

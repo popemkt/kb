@@ -27,7 +27,7 @@ import {
   textOr,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
-import { lockGestureRefusal, selectionRoots } from "@kb/model";
+import { selectionRoots } from "@kb/model";
 import { outlineNodes, useOutlineStore } from "./outline.store";
 import { moveRows } from "./row-moves";
 
@@ -464,7 +464,10 @@ export function carryRow(press: CarryPress, nodeId: string, instanceKey: string)
   const nodeOf = (id: string) => schema.get(id);
   const kept = pickedUp(nodeId, instanceKey).ids.some(
     (id) =>
-      lockGestureRefusal({ kind: "move", id, parentId: nodes.get(id)?.parentId }, nodeOf) !== null,
+      browserHost().rules.gesture(
+        { kind: "move", id, parentId: nodes.get(id)?.parentId },
+        nodeOf,
+      ) !== null,
   );
   if (!kept) new RowDrag(press, nodeId, instanceKey).listen();
 }
