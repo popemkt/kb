@@ -3307,14 +3307,17 @@ CREATE TABLE meta  (key TEXT PRIMARY KEY, value TEXT);   -- schema_version, rev
   SQLite writes on to a database, or a write-ahead log, that was removed or
   replaced under it and says nothing. So the connection asks whether both are
   still the ones at their paths (a few stats) before each read, and once more
-  when a commit is finished, before it is acknowledged. When another file
-  took the place and the store's log is still beside it, SQLite would read
-  that log into the new file. The connection keeps what it held in
-  `kb.sqlite.bak` first, since the log may hold the last writes, and puts
-  them in the store's own file too when it has it open to write. Then it
-  removes the log, so the new file is read as it is. From then on the store
-  is gone for every instance that had it, even when its first file is put
-  back: their log is not there. A migration leaves `kb.sqlite.bak` alone.
+  when a commit is finished, before it is acknowledged. Closing checks too.
+  If a session detects a move with its log still in place, it stops and
+  leaves `kb.sqlite.moved` before attempting a copy. That warning blocks
+  opens even if the database is absent. The database and log stay in place.
+  If SQLite can still read the old handle, kb publishes one complete
+  `kb.sqlite.bak-<id>` without replacing earlier copies. Apple SQLite can
+  invalidate that handle, leaving the log as the only record of recent saves.
+  With all sessions closed, move the old log and shared-memory index aside
+  to keep the new file, or put the original file back with its log. Remove
+  the warning last. SQLite cannot detect a swap no session witnessed.
+  See [Backing up a store](README.md#backing-up-a-store).
 - **Each tail row names the mark it began on** (`tx.base`; schema 7), beside
   the `mark` it left. A commit whose base is not the mark its kept state names
   brings the state forward through the rows the tail can show it committed
@@ -3430,7 +3433,12 @@ other backend (`copyStore`, above), then remove the source's files
 (`nodes.jsonl` + `.bak`, or `kb.sqlite` + `-wal`/`-shm`) so that presence stays
 unambiguous the moment the command returns. It refuses when the target already
 exists — that is the "both present" state the selector rejects, and the
-migration is not entitled to resolve it. The removal is the source's own act
+migration is not entitled to resolve it. After an interruption, move the
+unfinished copy and its sidecars aside before retrying with the original.
+SQLite reserves its own exclusive file lock before copying and keeps it
+through removal. Even an idle open connection makes it refuse with advice
+to close the other session and retry. JSONL can still be converted while
+open. The removal is the source's own act
 (`RootStore.removeEffect`): under its write lock, and only while it holds what
 was copied. A write that landed since keeps the source and takes the copy
 back, and a write still waiting for the lock finds the store gone, so none

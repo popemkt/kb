@@ -19,7 +19,7 @@ import {
 } from "@kb/model";
 import type { EffectStore, RootStore, StoreFingerprint } from "@kb/contracts";
 import { JsonlStore, jsonlStorePath } from "@kb/store-jsonl";
-import { loadSqliteStore, sqliteStorePath } from "@kb/store-sqlite";
+import { loadSqliteStore, sqliteStorePath, sqliteWarningPath } from "@kb/store-sqlite";
 import { createOwnStore, sessionOver } from "./own-write.ts";
 
 /** The backends a root can be stored in. Also the `--store` / `--to` values. */
@@ -67,12 +67,12 @@ const presentBackends = Effect.fn("kb.presentBackends")(function* (
 ): Effect.fn.Return<readonly StoreBackend[], DomainError, FileSystem> {
   const fs = yield* FileSystem;
   const found: StoreBackend[] = [];
+  const exists = (path: string) => fs.exists(path).pipe(Effect.mapError(ensureDomainError));
   for (const name of STORE_BACKENDS) {
-    const exists = yield* fs
-      .exists(BACKENDS[name].path(root))
-      .pipe(Effect.mapError(ensureDomainError));
-    if (exists) found.push(name);
+    if (yield* exists(BACKENDS[name].path(root))) found.push(name);
   }
+  // A moved database can leave only its log and warning. Do not seed a new store.
+  if (!found.length && (yield* exists(sqliteWarningPath(sqliteStorePath(root))))) return ["sqlite"];
   return found;
 });
 
@@ -80,9 +80,7 @@ function twoStoresError(root: string, found: readonly StoreBackend[]): DomainErr
   const paths = found.map((name) => BACKENDS[name].path(root));
   return domainError(
     "conflict",
-    `two stores under ${root}: ${paths.join(" and ")}. Keep one — ` +
-      `nothing can say which is authoritative, and a precedence rule would ` +
-      `silently strand the other's writes.`,
+    `two stores under ${root}: ${paths.join(" and ")}. Close kb and keep one. If conversion stopped, move the unfinished copy and its log aside and retry with the original.`,
     { root, paths },
   );
 }
@@ -265,6 +263,7 @@ export const migrateStore = Effect.fn("kb.migrateStore")(function* (
     return yield* domainError("conflict", `${root} is already a ${to} store`, { root, to });
   }
   const source = yield* acquireStore({ root, backend: from }, true);
+  if (source.reserveRemovalEffect) yield* source.reserveRemovalEffect;
   const copied = yield* copyFrom(source, { root, backend: to });
   yield* source.removeEffect(copied.fingerprint ?? undefined).pipe(
     Effect.catch((err) =>

@@ -1,4 +1,4 @@
 {
-  "reason": "Migration keeps the source open through copying and removal so the SQLite connection can retain its exclusive lock. The CLI measures 2,674,610 bytes.",
-  "raise": { "cli-closure": { "bytes": 60 } }
+  "reason": "Migration keeps its source open for the exclusive SQLite lock. Selection recognises a moved database even when only its warning remains. The CLI measures 2,675,052 bytes.",
+  "raise": { "cli-closure": { "bytes": 502 } }
 }

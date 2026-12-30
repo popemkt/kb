@@ -113,13 +113,24 @@ describe.each(["jsonl", "sqlite"] as const)("a %s store", (store) => {
     expect(second.rev).toBeGreaterThan(first.rev);
   }, 30_000);
 
-  test("a store another process converts takes no write with it: the page's waits, and is saved once kb starts again", async () => {
+  test("converting from another process never strands a save from the page", async () => {
     root = await mkdtemp(join(tmpdir(), `kb-converted-${store}-`));
     await kb(root, "init", "--store", store, "--bare");
     handle = await Effect.runPromise(startUi({ root, port: 0, openBrowser: false }));
     expect((await addRow(handle, "n-before")).status).toBe(200);
 
-    await kb(root, "store", "migrate", "--to", store === "jsonl" ? "sqlite" : "jsonl");
+    if (store === "sqlite") {
+      const convert = () => kb(root, "store", "migrate", "--to", "jsonl");
+      await expect(convert()).rejects.toThrow(/store busy.*close the other kb.*try again/);
+      expect((await addRow(handle, "n-late")).status).toBe(200);
+      await Effect.runPromise(handle.stop);
+      handle = null;
+      await convert();
+      expect(await kb(root, "get", "n-before")).toContain("n-before");
+      expect(await kb(root, "get", "n-late")).toContain("n-late");
+      return;
+    }
+    await kb(root, "store", "migrate", "--to", "sqlite");
     const away = await addRow(handle, "n-late");
     // A page keeps what it wrote while kb is away, which is what a 503 says (`api/reach.ts`).
     expect(away.status).toBe(503);

@@ -108,6 +108,10 @@ export class SqliteStore implements RootStore {
     });
   }
 
+  get reserveRemovalEffect(): Effect.Effect<void, DomainError> {
+    return this.connection.reserveRemoval;
+  }
+
   removeEffect(expected?: StoreFingerprint): Effect.Effect<void, DomainError> {
     return this.connection.remove(this.files, (db) => {
       const stale = staleCommitError(expected, commitMark(db));

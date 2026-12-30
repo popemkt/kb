@@ -176,6 +176,8 @@ export interface RootStore extends EffectStore {
    * another writer's, so it is left alone and the failure is a `conflict`.
    */
   fillEffect(image: StoreImage): Effect.Effect<void, DomainError>;
+  /** Reserve exclusive access before copying a store whose open handles prevent removal. */
+  readonly reserveRemovalEffect?: Effect.Effect<void, DomainError>;
   /**
    * Remove this store, every file of it, inside the adapter's exclusion, so
    * a writer waiting for its turn finds the store gone. Only while it is in
@@ -186,17 +188,17 @@ export interface RootStore extends EffectStore {
 
 /**
  * The one refusal of a store that was at `path` and is not there any more
- * ({@link EffectStore}); `keptAt` is where the adapter kept what it held.
+ * ({@link EffectStore}).
  * GAP [[01MAQ6JB5HHNQE0889WS560FH4]]: a running host does not go on to the
  * store that is there now.
  */
-export function goneStoreError(path: string, keptAt?: string): DomainError {
-  const kept = keptAt === undefined ? "" : ` What it held is kept in ${keptAt}.`;
-  return domainError(
-    "not_found",
-    `the store at ${path} is not there any more: it was removed, replaced or changed to another backend. Nothing was read or written; start kb again to open what is there now.${kept}`,
-    { path },
-  );
+export function goneStoreError(path: string, recovery?: string): DomainError {
+  const reason =
+    recovery ??
+    "it was removed, replaced or changed to another backend. Nothing was read or written; start kb again to open what is there now.";
+  return domainError("not_found", `the store at ${path} is not there any more: ${reason}`, {
+    path,
+  });
 }
 
 /** The one refusal of a {@link RootStore.fillEffect} whose store holds nodes already. */

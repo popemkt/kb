@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { Cause, Effect, Exit } from "effect";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -66,6 +66,21 @@ describe("selectStore", () => {
       }),
     );
     expect(succeeded(exit)).toBeInstanceOf(SqliteStore);
+  });
+
+  test("a database moved away leaves its warning, never a new JSONL store", async () => {
+    const exit = await withRoot((root) =>
+      Effect.gen(function* () {
+        const source = new SqliteStore(root);
+        yield* source.commitEffect({ upserts: [node("n-a", "a")], deletes: [] }, { at: AT });
+        renameSync(source.path, source.path + ".aside");
+        yield* source.closeEffect;
+        const error = yield* Effect.orDie(Effect.flip(openKbEffect(root)));
+        expect(error.message).toContain(source.path + ".moved");
+        expect(existsSync(join(root, ".kb", "nodes.jsonl"))).toBe(false);
+      }),
+    );
+    succeeded(exit);
   });
 
   test("a root with both stores is refused, naming both paths", async () => {
@@ -143,6 +158,12 @@ describe("migrateStore", () => {
         expect(onSqlite).toBeInstanceOf(SqliteStore);
         expect((yield* onSqlite.loadEffect).map((n) => n.text)).toEqual(["a", "b", "c"]);
 
+        expect((yield* Effect.orDie(Effect.flip(migrateStore(root, "jsonl")))).message).toContain(
+          "close the other kb",
+        );
+        expect(existsSync(join(root, ".kb", "nodes.jsonl"))).toBe(false);
+        expect(yield* onSqlite.loadEffect).toEqual(held);
+        yield* onSqlite.closeEffect;
         const back = yield* migrateStore(root, "jsonl");
         expect(back).toMatchObject({ from: "sqlite", to: "jsonl", nodes: 3 });
         for (const suffix of ["", "-wal", "-shm"]) {
