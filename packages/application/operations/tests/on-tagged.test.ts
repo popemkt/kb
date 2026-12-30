@@ -156,3 +156,53 @@ test.each([true, false])(
     );
   },
 );
+
+test("replaying a tag edit restores the saved values once, still subject to locks", async () => {
+  const tag = seededTag("t.restore", "Restore", [], AT);
+  const value = { t: "ref" as const, v: tag.id };
+  const locked = {
+    ...note,
+    id: "held",
+    props: {
+      [lockRecords.ids.lockField]: [
+        {
+          t: "str" as const,
+          v: JSON.stringify({ holder: extensionNodeId("kitty"), parts: ["node"] }),
+        },
+      ],
+    },
+  };
+  let calls = 0;
+  const ctx = makeMemorySession(
+    [...bundledFold(AT).nodes, note, tag, locked],
+    graphRulesOf([
+      ...BUNDLED_DECLARATIONS,
+      {
+        name: "sample",
+        graph: {
+          onTagged: ({ node }) => {
+            calls++;
+            return { node };
+          },
+        },
+      },
+    ]),
+  );
+  const replay = (id: string) =>
+    Effect.runPromise(
+      nodeUpdateEffect({
+        id,
+        source: "restore",
+        setProps: [{ field: SYSTEM_IDS.typeField, value }],
+      }).pipe(
+        Effect.provideService(KbCtx, ctx),
+        Effect.provideService(KbStore, ctx.store),
+        Effect.result,
+      ),
+    );
+  expect(Result.isSuccess(await replay(note.id))).toBe(true);
+  expect(Result.isFailure(await replay(locked.id))).toBe(true);
+  expect(calls).toBe(0);
+  expect(ctx.nodes.find((n) => n.id === note.id)?.props[SYSTEM_IDS.typeField]).toEqual([value]);
+  expect(ctx.nodes.find((n) => n.id === locked.id)?.props[SYSTEM_IDS.typeField]).toBeUndefined();
+});

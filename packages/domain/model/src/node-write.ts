@@ -37,6 +37,7 @@ interface PropUnset {
 
 /** What `node.update` edits of a node's props. */
 export interface PropEdits {
+  readonly source?: "restore" | undefined;
   readonly setProps?: readonly PropEntry[] | undefined;
   readonly unsetProps?: readonly PropUnset[] | undefined;
 }
@@ -132,7 +133,9 @@ export function projectPropEdits(
   rules: TagRules,
 ) {
   const props = editedProps(nodes, node, edits);
-  return tagged(nodes, { ...node, props, updatedAt: at }, nodes.parentOf(node.id), rules, {
+  const draft = { ...node, props, updatedAt: at };
+  if (edits.source === "restore") return { node: draft, written: [], deletes: [] };
+  return tagged(nodes, draft, nodes.parentOf(node.id), rules, {
     source: "update",
     before: node,
   });
