@@ -31,7 +31,7 @@ import { bulletPress } from "./bullet-press";
 
 import { RowChildren } from "./frame-view-slot";
 import { NodeContent } from "./node-content";
-import { checkedTextClass, rowCheckOf } from "./row-check-state";
+import { checkedTextClass } from "./row-check-state";
 import { RowPreview } from "./row-preview";
 import { useRowRest } from "./row-rest";
 import { RowPartPoint, useRowPlan } from "./row-plan";
@@ -165,11 +165,10 @@ export const NodeBlock = memo(function NodeBlock({
   const frameView = useFrameView(shown);
   const frameViewKey = frameView?.key ?? null;
   const toolbar = useToolbarState(shownId, frameView);
-  const { opening, rowView, draw } = useRowPlan(shown, schema);
+  const { opening, rowView, draw, check } = useRowPlan(shown, schema);
 
   if (!node || !shown) return null;
 
-  const check = rowCheckOf(shown, schema);
   const chrome = resolveRowChrome({
     node,
     schema,
