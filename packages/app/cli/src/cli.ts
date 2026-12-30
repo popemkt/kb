@@ -25,6 +25,7 @@ const COMMANDS: readonly {
   readonly load: () => Promise<Declare>;
 }[] = [
   { names: ["mcp"], load: () => import("./commands/mcp.ts").then((m) => m.mcpCommand) },
+  { names: ["push"], load: () => import("./commands/push.ts").then((m) => m.pushCommand) },
   { names: ["ui"], load: () => import("./commands/ui.ts").then((m) => m.uiCommand) },
   {
     names: ["init", "store"],

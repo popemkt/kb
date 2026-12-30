@@ -26,6 +26,8 @@ data class Pairing(
     val accepts: List<Int> = emptyList(),
     val paused: String? = null,
     val pairedAt: String,
+    val connector: String? = null,
+    val sealedEndpoint: String? = null,
 )
 
 /** Seals the device credential at rest. On a phone, an Android Keystore key ([KeystoreVault]). */
@@ -56,6 +58,16 @@ class Pairings(private val file: File, private val vault: TokenVault, private va
     fun byKey(key: String): Pairing? = _all.value.firstOrNull { it.key == key }
 
     fun token(pairing: Pairing): String = vault.open(pairing.sealedToken)
+
+    fun endpoint(store: Pairing): String? = store.sealedEndpoint?.let(vault::open)
+
+    /** Only the distributor that received a registration can update its endpoint. */
+    fun received(connector: String, address: String?): Boolean = synchronized(lock) {
+        val store = _all.value.find { it.connector == connector } ?: return false
+        if (endpoint(store) == address) return false
+        update(store.key) { it.copy(sealedEndpoint = address?.let(vault::seal)) }
+        true
+    }
 
     /** Records a pairing; pairing a store again replaces its credential, clears a pause and makes it current. */
     fun save(key: String, name: String, url: String, token: String, accepts: List<Int>, at: String): Pairing =

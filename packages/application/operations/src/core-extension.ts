@@ -16,6 +16,7 @@ import { trimBreaksMigration } from "./trim-breaks-migration.ts";
  * a node opens in where the default view type is not loaded (`NodeReadView`).
  */
 import {
+  NotificationPush,
   CAPTURE_TARGET_ROLE,
   LANDING_ROLE,
   DATE_TARGET_ROLE,
@@ -100,7 +101,7 @@ export const coreExtension = defineExtension({
   // loads at the root opens: core's page half answers the top level and
   // home, and a family may replace either (days answers today). Where a
   // followed date leads: core's leads nowhere, and days answers its day.
-  roles: [CAPTURE_TARGET_ROLE, LANDING_ROLE, DATE_TARGET_ROLE],
+  roles: [NotificationPush.role, CAPTURE_TARGET_ROLE, LANDING_ROLE, DATE_TARGET_ROLE],
   retires: [
     ...LEGACY_FRAME_RETIREMENTS,
     // ⌘K's Preferences became Settings with the page that replaced the popover.

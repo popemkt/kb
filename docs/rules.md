@@ -609,6 +609,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Data-plane freedom: additive edits
 - **node** — `01M7ZP97P0FAAWC9NDQDWYAGK8`
 
+### GAP: A shared store sends the same notifications to everyone
+
+- **expected** — People sharing a store can choose which notices are meant for them.
+- **current** — Every paired device receives the same notification projection, including titles. A pairing identifies a device without assigning it to a person.
+- **impact** — A shared calendar can distract other people or disclose private appointment titles.
+- **closes** — Associate pairings with people and apply the same audience policy to reads and wakeups.
+- **node** — `01M7WZ0QV3HAB6YRKS8CHE1793`
+
 ### GAP: a shipped shortcut's row keeps the keys it was first seeded with
 
 - **expected** — A shipped #shortcut row describes the keys its family's declaration binds now, in every store: when a family changes a default chord, the row it seeded says the new one.
@@ -2076,14 +2084,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — The fastest way to capture on a phone, speaking, is missing; a voice note recorded in another app can only be shared if the host admits its format.
 - **closes** — A record action in the shell (widget and Capture view) writing an audio file into the queue, with RECORD_AUDIO asked when first used, and the asset upload rules admitting the recorder's format, proven by a raw-capture test.
 - **node** — `01M7WZ0Q5ZJ2NZ36T3JNWXJNVE`
-
-### GAP: the phone hears only what its own delivery runs find
-
-- **expected** — The host can tell the phone about events on its side (a capture filed, a reminder due) through a self-hosted push service such as ntfy or UnifiedPush, with no third-party account.
-- **current** — Notifications are local: the delivery worker posts one when a capture is refused or a store stops accepting the phone. Nothing reaches the phone from the host.
-- **impact** — Host-side events (reminders, a run that needs attention) cannot reach the phone; the person has to open the app or the web UI.
-- **closes** — A push channel chosen at pairing (a UnifiedPush distributor or an ntfy topic), a host action that publishes to it, and the shell posting what arrives.
-- **node** — `01M7WZ0QV3HAB6YRKS8CHE1793`
 
 ### GAP: the routines calendar names an event by its synced title, the node's stored text, so its chips show markup
 

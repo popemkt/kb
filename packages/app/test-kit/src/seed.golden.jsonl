@@ -798,6 +798,7 @@
 {"children":[],"createdAt":"2026-01-01T00:00:00.000Z","id":"sys.outline.copy.refs.id","props":{},"text":"ids","updatedAt":"2026-01-01T00:00:00.000Z"}
 {"children":[],"createdAt":"2026-01-01T00:00:00.000Z","id":"sys.outline.copy.refs.label","props":{},"text":"words","updatedAt":"2026-01-01T00:00:00.000Z"}
 {"children":[],"createdAt":"2026-01-01T00:00:00.000Z","id":"sys.outline.copy.refs.link","props":{},"text":"[[links]]","updatedAt":"2026-01-01T00:00:00.000Z"}
+{"children":[],"createdAt":"2026-01-01T00:00:00.000Z","id":"sys.role.notifications.push","props":{"sys.f.type":[{"t":"ref","v":"sys.tag.role"}]},"text":"Notification push","updatedAt":"2026-01-01T00:00:00.000Z"}
 {"children":[],"createdAt":"2026-01-01T00:00:00.000Z","id":"sys.role.ui.capture-target","props":{"sys.f.type":[{"t":"ref","v":"sys.tag.role"}]},"text":"Capture target","updatedAt":"2026-01-01T00:00:00.000Z"}
 {"children":[],"createdAt":"2026-01-01T00:00:00.000Z","id":"sys.role.ui.date-target","props":{"sys.f.type":[{"t":"ref","v":"sys.tag.role"}]},"text":"Date target","updatedAt":"2026-01-01T00:00:00.000Z"}
 {"children":[],"createdAt":"2026-01-01T00:00:00.000Z","id":"sys.role.ui.field-editor","props":{"sys.f.type":[{"t":"ref","v":"sys.tag.role"}]},"text":"Field editor","updatedAt":"2026-01-01T00:00:00.000Z"}

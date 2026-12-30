@@ -1,6 +1,8 @@
+import { Effect, Context } from "effect";
+import type { ProviderRole } from "./roles.ts";
 import { z } from "zod";
 import type { NodeLike } from "@kb/model";
-import { Point } from "@kb/plugin";
+import { Point, Service, Role, roleCall, type Kernel } from "@kb/plugin";
 import { CORE_POINT_DEFINITIONS } from "./point-definitions.ts";
 export interface Notice {
   readonly key: string;
@@ -38,3 +40,28 @@ export const Upcoming = /* @__PURE__ */ (() => {
     limit,
   };
 })();
+
+/** A host-private return address per device. Neither operation receives a notice. */
+export interface PushTransport {
+  readonly subscribe: (device: string, endpoint: string) => Effect.Effect<boolean>;
+  readonly wake: (devices: readonly string[]) => Effect.Effect<void>;
+}
+export type PushProvider = (root: string) => Effect.Effect<PushTransport | undefined>;
+const pushRole = {
+  role: "notifications.push",
+  label: "Notification push",
+  spec: { kernel: "registry", tier: "T3", replaceable: true },
+} as const satisfies ProviderRole;
+const service = Service<PushProvider>()(pushRole.role, pushRole.spec);
+const key = Role(service);
+export const NotificationPush = {
+  role: pushRole,
+  service,
+  current: Context.Reference<Effect.Effect<PushTransport | void>>("kb/Push", {
+    defaultValue: () => Effect.void,
+  }),
+  forStore: (kernel: Kernel, root: string) =>
+    roleCall(kernel, key, (provider) => provider(root), 35000).pipe(
+      Effect.catchCause(() => Effect.void),
+    ),
+};

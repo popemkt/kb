@@ -1,6 +1,7 @@
 package app.kb.capture
 
 import android.app.Application
+import app.kb.capture.notifications.Push
 import app.kb.capture.notifications.Agenda
 import app.kb.capture.notifications.Alarm
 import android.content.Context
@@ -33,6 +34,7 @@ class KbCapture : Application() {
     val queue by lazy { CaptureQueue(File(filesDir, "capture-queue"), disk) }
     val pairings by lazy { Pairings(File(filesDir, "pairings.json"), KeystoreVault(), disk) }
     private val host by lazy { HttpCaptureHost() }
+    val push by lazy { Push(this, pairings, host) }
     val notifier by lazy { Notifier(this) }
     val agenda by lazy {
         Agenda(File(filesDir, "notifications.json"), disk, pairings, host,

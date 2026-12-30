@@ -1,6 +1,9 @@
-import { Effect } from "effect";
-import type { z } from "zod";
+import { pairedDevices, captureCredential } from "./capture-devices.ts";
+import { Clock, Effect } from "effect";
+import { z } from "zod";
 import {
+  NotificationPush,
+  CaptureDeviceDigest,
   FamilyKernels,
   Upcoming,
   KbCtx,
@@ -63,4 +66,52 @@ export const upcomingEffect = Effect.fn("notifications.upcoming")(function* (win
   return {
     items: items.toSorted((a, b) => a.at - b.at || a.id.localeCompare(b.id)).slice(0, limit),
   };
+});
+
+const subscription = z.object({ enabled: z.boolean() });
+export const subscribeDef = {
+  id: "notifications.subscribe",
+  title: "Register for notification changes",
+  description: "Check push availability or register this paired device's return address.",
+  callers: ["capture-device"],
+  callerOutput: { "capture-device": subscription },
+  mode: { kind: "write", outsideRoot: true },
+  inputSchema: z.object({ endpoint: z.string().max(2048).optional() }),
+  outputSchema: subscription,
+} satisfies ActionDefinition;
+
+const transport = Effect.flatten(NotificationPush.current);
+
+export const subscribeEffect = Effect.fn("notifications.subscribe")(function* (
+  input: z.infer<typeof subscribeDef.inputSchema>,
+) {
+  const digest = yield* CaptureDeviceDigest;
+  const ctx = yield* KbCtx;
+  const device = digest === undefined ? undefined : captureCredential(ctx.index.stored, digest);
+  if (!device) return yield* domainError("forbidden", "Pair this device first");
+  const push = yield* transport;
+  if (!push) return { enabled: false };
+  if (input.endpoint === undefined) return { enabled: true };
+  const enabled = yield* push.subscribe(device.id, input.endpoint).pipe(
+    Effect.timeout("25 seconds"),
+    Effect.catchCause(() => Effect.succeed(false)),
+  );
+  return { enabled };
+});
+
+/** Only a comparison cache lives in the observer. The read itself always starts at the store. */
+export const observeUpcoming = Effect.fn("notifications.observe")(function* (
+  previous: string | undefined,
+) {
+  const ctx = yield* KbCtx;
+  if (!pairedDevices(ctx.index.stored).length) return undefined;
+  const push = yield* transport;
+  if (!push) return previous;
+  const from = (yield* Clock.currentTimeMillis) - 1800000;
+  const next = JSON.stringify(yield* upcomingEffect({ from, to: from + 604800000 }));
+  if (previous !== undefined && previous !== next) {
+    const devices = pairedDevices(ctx.index.stored).map((device) => device.id);
+    yield* push.wake(devices).pipe(Effect.timeout("30 seconds"), Effect.ignoreCause);
+  }
+  return next;
 });

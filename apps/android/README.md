@@ -257,3 +257,8 @@ or changing permissions. WorkManager can run much later than requested.
 
 Pair the UI address to open the right store on a tap. See
 [phone delivery](../../DESIGN.md#phone-delivery) for offline behaviour.
+
+For [optional push](../../DESIGN.md#optional-push), install ntfy, enable
+UnifiedPush, set the configured ntfy server as default and open kb.
+Allow background activity for both apps. The ntfy app holds the connection.
+A wakeup only requests a refresh. The phone can still ring offline.

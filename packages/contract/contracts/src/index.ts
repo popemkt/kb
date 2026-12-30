@@ -1,4 +1,9 @@
-export { Upcoming } from "./notifications.ts";
+export {
+  Upcoming,
+  NotificationPush,
+  type PushProvider,
+  type PushTransport,
+} from "./notifications.ts";
 export {
   NotificationPoint,
   type Notice,

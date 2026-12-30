@@ -1,3 +1,4 @@
+export { observeUpcoming } from "./notifications.ts";
 export { reminders } from "./reminders.ts";
 export { extensionRemovePreviewDef, extensionRemoveDeleteDef } from "./extension-uninstall.ts";
 export {

@@ -13,6 +13,23 @@ import org.junit.Test
 
 class AgendaTest {
     @Test
+    fun distributorTokensAreScopedToOnePairing() {
+        val stores = newPairings(tempDir())
+        for (id in listOf("a", "b")) {
+            stores.save(id, id, "https://$id", id, listOf(1), "now")
+            stores.update(id) { it.copy(connector = "for-$id") }
+        }
+        assertEquals(false, stores.received("unknown", "first"))
+        assertEquals(true, stores.received("for-a", "first"))
+        assertEquals(false, stores.received("for-a", "first"))
+        assertEquals(true, stores.received("for-a", "changed"))
+        assertEquals("changed", stores.endpoint(stores.byKey("a")!!))
+        assertEquals(null, stores.endpoint(stores.byKey("b")!!))
+        stores.forget("a")
+        assertEquals(false, stores.received("for-a", "stale"))
+    }
+
+    @Test
     fun replacementCancellationAndOfflineRecovery() = runTest {
         val root = tempDir()
         val pairings = newPairings(root)

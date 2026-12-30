@@ -971,3 +971,10 @@ export declare const BACKDROP_OPTIONS: DeclaredOptions;
 export declare const BACKDROP_VARIANT_OPTIONS: DeclaredOptions;
 /** The variants of `backdrops` as options of {@link BACKDROP_VARIANT_OPTIONS}, each choosing its backdrop. */
 export declare function backdropVariantOptions(backdrops: readonly SeedBackdrop[]): SeedOption[];
+
+export interface PushTransport {
+  readonly subscribe: (device: string, endpoint: string) => effect.Effect.Effect<boolean>;
+  readonly wake: (devices: readonly string[]) => effect.Effect.Effect<void>;
+}
+export type PushProvider = (root: string) => effect.Effect.Effect<PushTransport | undefined>;
+export declare const NotificationPushService: ServiceKey<PushProvider>;

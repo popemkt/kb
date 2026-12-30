@@ -7,6 +7,7 @@ import { Effect } from "effect";
 import type { FileSystem } from "effect/FileSystem";
 import {
   bundledPlugin,
+  NotificationPush,
   CapturePlannerService,
   NotificationPoint,
   topLevelPlan,
@@ -188,6 +189,9 @@ const corePlugin = bundledPlugin(
       Effect.all(
         [
           ctx.contribute(NotificationPoint, { id: "reminders", value: reminders }),
+          ctx.provide(NotificationPush.service, (root) =>
+            Effect.promise(loadNtfy).pipe(Effect.flatMap(({ ntfyProvider }) => ntfyProvider(root))),
+          ),
           ctx.provide(CapturePlannerService, topLevelPlan),
           Effect.forEach(
             coreActions,
@@ -823,3 +827,5 @@ export const invokeReceiptEffect = Effect.fn("kb.invokeReceipt")(function* (
 });
 
 export { receiptFromError, isEffectNativeAction } from "@kb/operations";
+
+export const loadNtfy = () => import("./ntfy.ts");

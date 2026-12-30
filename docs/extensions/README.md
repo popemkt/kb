@@ -491,3 +491,13 @@ yield* ctx.contribute(NotificationPoint, {
 
 Use a stable key within the contribution. Every paired device can see the
 title. See [the window and delivery contract](../../DESIGN.md#notifications).
+
+To supply [optional push](../../DESIGN.md#optional-push), claim
+`notifications.push` under [provider replacements](#replacing-provider-roles).
+Use `ctx.provide(NotificationPushService, provider)` with the key from
+`kb-ext-sdk`. A provider answers for one root with an Effect yielding
+`undefined` when unconfigured, or a `PushTransport`. Its `subscribe` accepts
+only destinations on the configured service and replaces that device's
+previous destination. Its `wake` signals only the listed devices. Keep
+destinations private, treat a bad destination independently and send no
+content. The current Android connector supplies ntfy UnifiedPush URLs.

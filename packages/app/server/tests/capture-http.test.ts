@@ -72,6 +72,15 @@ for (const backend of STORE_BACKENDS) {
       expect((await post("graph.search", { text: "query" }, token)).status).toBe(403);
       expect((await post("kb.manifest", {}, "kbcap_bad")).status).toBe(403);
 
+      expect((await post("notifications.subscribe")).status).toBe(403);
+      expect(await read(await post("notifications.subscribe", {}, token))).toMatchObject({
+        status: "succeeded",
+        output: { enabled: false },
+      });
+      expect(await invoke(ctx, { id: "notifications.subscribe", input: {} })).toMatchObject({
+        status: "failed",
+        code: "forbidden",
+      });
       const window = { from: 1800000000000, to: 1800000000001 };
       const reminder = await invoke(ctx, {
         id: "node.add",
@@ -118,6 +127,8 @@ for (const backend of STORE_BACKENDS) {
         status: "succeeded",
       });
       expect((await post(CAPTURE_SUBMIT, share, token)).status).toBe(403);
+      expect((await post("notifications.upcoming", window, token)).status).toBe(403);
+      expect((await post("notifications.subscribe", {}, token)).status).toBe(403);
       expect((await post("kb.manifest", {}, token)).status).toBe(403);
       expect(JSON.stringify(ctx.nodes)).not.toContain(token);
       expect(JSON.stringify(ctx.nodes)).not.toContain(code);

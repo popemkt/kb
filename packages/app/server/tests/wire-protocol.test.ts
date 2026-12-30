@@ -204,10 +204,10 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // An older server would release data a new page expects to stay protected.
 // Neither page calls `extension.remove.preview` or `extension.remove.delete`.
 // Both send `extension.remove` to keep data protected, so protocol 18 still fits.
-// notifications.upcoming is additive. Existing apps never request it.
+// notifications.upcoming and notifications.subscribe are additive. Existing apps never request them.
 const RECORDED = {
   protocol: 18,
-  fingerprint: "158046dfb63833385257df1bc0ed5f1ae57f84295e28f73ffad2083ae6433832",
+  fingerprint: "c6d69b8a9ac31add77321e70e75cb9d925118916c6d2c03550dc87eefcddcf83",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

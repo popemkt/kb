@@ -62,7 +62,9 @@ class ShellPlugin : Plugin() {
 
     @PluginMethod
     fun forget(call: PluginCall) = act(call) {
-        app.shell.forget(call.getString("key").orEmpty())
+        val key = call.getString("key").orEmpty()
+        app.pairings.byKey(key)?.let(app.push::unregister)
+        app.shell.forget(key)
         app.agenda.wake()
     }
 

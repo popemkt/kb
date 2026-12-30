@@ -17,7 +17,9 @@ import kotlinx.coroutines.withContext
 
 class NoticeWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        KbCapture.of(applicationContext).agenda.refresh()
+        val app = KbCapture.of(applicationContext)
+        app.agenda.refresh()
+        app.push.refresh()
         Result.success()
     }
 
