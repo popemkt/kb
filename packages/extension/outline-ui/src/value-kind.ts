@@ -26,7 +26,7 @@ import {
   SYSTEM_IDS,
   type FieldType,
 } from "@kb/model";
-import { todayLocal } from "./date-display";
+import { todayLocal, parseInstantInput } from "./date-display";
 import { numberEditText, numberSeparators } from "./number-format";
 
 /**
@@ -119,6 +119,14 @@ export const VALUE_KINDS: Readonly<Record<ValueKind, ValueKindSpec>> = {
     editor: "caret",
     text: asText,
     parse: (text) => parseTypedValue(text, "time"),
+    isBlank: isBlankScalar,
+    layout: "stack",
+    follow: nowhere,
+  },
+  instant: {
+    editor: "calendar",
+    text: asText,
+    parse: (text) => parseInstantInput(text),
     isBlank: isBlankScalar,
     layout: "stack",
     follow: nowhere,

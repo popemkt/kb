@@ -1,4 +1,4 @@
 {
-  "reason": "Upcoming shares the wire schema with desktop. The CLI measures 2679265 bytes after moving it to contracts.",
-  "raise": { "surface": { "@kb/contracts": 1 }, "cli-closure": { "bytes": 219 } }
+  "reason": "Upcoming shares the wire schema with desktop. The CLI measures 2679677 bytes after moving it to contracts.",
+  "raise": { "surface": { "@kb/contracts": 1 }, "cli-closure": { "bytes": 224 } }
 }

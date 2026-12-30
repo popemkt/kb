@@ -2402,11 +2402,22 @@ names, a field (View nodes, below).
 
 **A field's type is an option node, and a family may add one.** A field
 node's `sys.f.fieldType` is a ref to one of that field's children. Core
-seeds the eight built-in types (`sys.ft.text` … `sys.ft.secret`); the
+seeds the built-in types. The
 children are a declared-option kind, `FIELD_TYPE_OPTIONS` (prefix `sys.ft.`,
 [Extension families](#extension-families) → Declared options), so a family
 declares a type as it declares a backdrop, and its option `sys.ft.<name>.<local
-id>` is filed beside the eight.
+id>` is filed beside them.
+
+**An instant** (`sys.ft.instant`) names a moment anywhere on the clock.
+It is built in because any field can need a fixed moment and its form
+must hold even with every family switched off. A date and a time each
+lack the offset needed to identify that moment. The shared write check
+requires a real ISO date and time with Z or an explicit offset
+(`2027-01-15T15:00:00+07:00`) and explains a refusal. An empty field
+schedules nothing. The page resolves local input in the browser's time
+zone at edit time. It refuses a skipped clock time and chooses the earlier
+of two repeated times unless given an explicit offset. Travelling changes
+the displayed local time and leaves the stored moment fixed.
 
 - **A family's type stores as a built-in one.** Its option chooses the
   built-in type its values are stored as (`chooses: [{ kind:
@@ -9517,9 +9528,8 @@ content. Revoke a lost device to stop future reads. Already fetched content
 can remain offline. Older apps ignore this additive action and newer ones
 keep capture working if a host lacks it.
 
-Core's single text field **Remind at** (`sys.f.remindAt`) on any node
-accepts an ISO timestamp with Z or offset, e.g. `2027-01-10T14:50:00+07:00`.
-Invalid or ambiguous text is silent. Its key is the node id. Events uses
+Core's **Remind at** (`sys.f.remindAt`) on any node holds one
+[instant](#field-types). Its key is the node id. Events uses
 the calendar's expansion, zone and DST rules. Repeats use the event and
 original day, including when moved. A one-off uses the event id. Done,
 skipped, removed and invalid events are silent. Google cancellations are
@@ -9540,9 +9550,13 @@ boot, update or an exact-alarm grant. Removing a store removes its cache.
 Taps route to the node in the original pairing. A capture-only listener
 cannot serve that page.
 
-Android needs notification permission and, since Android 12, Alarms &
-reminders access for exact times. Without exact access kb uses inexact
-idle alarms. Revoking access clears exact alarms until the next refresh.
+On Android 13 and later the app asks to show notifications. Its calendar
+reminders use [USE_EXACT_ALARM](https://developer.android.com/reference/android/Manifest.permission#USE_EXACT_ALARM),
+granted on install. The separate Play distribution restrictions would
+need review before publishing there. Android 12 and 12L use the special
+Alarms & reminders access (`SCHEDULE_EXACT_ALARM`). Older versions need
+neither. Without exact access kb uses inexact idle alarms. Revoking
+access clears exact alarms until the next refresh.
 Force-stop, Doze, vendor power limits and a phone kept offline can delay
 or prevent delivery. See [Android setup](apps/android/README.md#notifications).
 
