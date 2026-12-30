@@ -48,6 +48,7 @@ export {
 
 export {
   browserHost,
+  nodeArrived,
   type BrowserHost,
   BrowserHostService,
   followToPage,

@@ -85,7 +85,7 @@ const open = Effect.fn("ext.tags.template")(function* (
 });
 
 const scope = { tag: z.string().optional(), node: z.string().optional() };
-const summary = z.object({
+export const summary = z.object({
   added: z.number(),
   changed: z.number(),
   removed: z.number(),

@@ -1,0 +1,146 @@
+import { Suspense, act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { bundledPlugin, type WireNode } from "@kb/contracts";
+import { present, SYSTEM_IDS } from "@kb/model";
+import { OutlineEditor } from "@kb/outline-ui";
+import { TAG_IDS, tagsExtension, templatePageId } from "@kb/tags";
+import { tagsUiPlugin } from "@kb/tags-ui";
+import { browserHost, syncUiPlugins } from "@kb/ui-sdk";
+import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
+import { fixtureGraph } from "@/api/fixture-graph";
+import { resetOutlineStore } from "@/test-support/outline-store";
+import { outlineUiPlugin } from "@/test-support/outline-plugin";
+import { syncPagePlugins } from "@/test-support/page-plugins";
+import { useGraphStore } from "@/stores/graph.store";
+import { useUiStore } from "@/stores/ui.store";
+import { until } from "@/test-support/until";
+
+const tag = "t.journal";
+const page = templatePageId(tag);
+const at = "2026-12-31T12:00:00.000Z";
+const counts = { added: 2, changed: 1, removed: 1, affected: 12 };
+function row(id: string, text: string, children: string[] = [], kind?: string): WireNode {
+  return {
+    id,
+    text,
+    children,
+    createdAt: at,
+    updatedAt: at,
+    props: kind !== undefined ? { [SYSTEM_IDS.typeField]: [{ t: "ref", v: kind }] } : {},
+  };
+}
+const nodes = [
+  row(tag, "day", ["ordinary"], SYSTEM_IDS.tag),
+  row("ordinary", "Ordinary tag child"),
+  row("note", "Monday", ["line"], tag),
+  row("line", "Review the day"),
+  row(TAG_IDS.templates, "Templates", [page]),
+  row(page, "Template", ["example"]),
+  row("example", "Write here", [], tag),
+];
+function menu(id: string) {
+  return browserHost().nodeCommands(
+    { nodeId: id, nodeIds: [id], frameId: null },
+    { close() {}, openStep() {} },
+  );
+}
+
+describe("templates on the page", () => {
+  let dom: InstalledDom;
+  let container: HTMLDivElement;
+  let root: Root;
+  beforeAll(() => {
+    dom = installDomGlobals();
+    const g = globalThis as Record<string, unknown>;
+    g.IS_REACT_ACT_ENVIRONMENT = true;
+    window.confirm = () => false;
+    g.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+    syncPagePlugins([outlineUiPlugin, bundledPlugin(tagsExtension, tagsUiPlugin)]);
+  });
+  afterAll(() => {
+    syncUiPlugins([]);
+    dom.restore();
+  });
+  beforeEach(() => {
+    resetOutlineStore();
+    useGraphStore
+      .getState()
+      .hydrateFromWire(
+        [...fixtureGraph.nodes.filter((n) => n.id !== TAG_IDS.templates), ...nodes],
+        fixtureGraph.rev,
+        "fixtures",
+      );
+    useUiStore.getState().setWsStatus("idle");
+    container = dom.window.document.createElement("div") as unknown as HTMLDivElement;
+    dom.window.document.body.appendChild(container as unknown as never);
+    root = createRoot(container);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.restoreAllMocks();
+  });
+  function actions() {
+    return vi.spyOn(browserHost(), "invoke").mockImplementation(async (id) => ({
+      id,
+      status: "succeeded",
+      output: id === "ext.tags.preview" ? counts : { page },
+    }));
+  }
+  async function show(id: string) {
+    await act(async () =>
+      root.render(
+        <Suspense fallback={null}>
+          <OutlineEditor root={id} />
+        </Suspense>,
+      ),
+    );
+    await until(() => container.querySelector("[data-zoomed-root-header]") !== null);
+  }
+
+  it("offers Open template and Update on the tag and asks before writing", async () => {
+    const invoke = actions();
+    await show(tag);
+    const section = present(
+      container.querySelector('[data-node-section="tags.template"]'),
+      "the tag's section",
+    );
+    const buttons = [...section.querySelectorAll("button")];
+    expect(buttons.map((button) => button.textContent)).toEqual(["Open template", "Update"]);
+    const update = present(buttons[1], "update");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await act(async () => update.click());
+    expect(confirm).toHaveBeenCalledWith("Add 2 rows, change 1 and delete 1 in 12 nodes?");
+    expect(invoke.mock.calls).toEqual([["ext.tags.preview", { tag }]]);
+    confirm.mockReturnValue(true);
+    await act(async () => update.click());
+    expect(invoke).toHaveBeenLastCalledWith("ext.tags.update", { tag, expected: counts });
+  });
+
+  it("edits the template in the regular outline", async () => {
+    await show(page);
+    expect(container.querySelector("[data-zoomed-root-header]")?.textContent).toContain("Template");
+    expect(container.textContent).toContain("Write here");
+    expect(container.textContent).toContain("day");
+    expect(menu("example").map((item) => item.label)).not.toContain("Update from template");
+  });
+
+  it("adds a real row to its parent's template and updates just that parent", async () => {
+    const invoke = actions();
+    const add = present(
+      menu("line").find((item) => item.label === "Add to the #day template"),
+      "add",
+    );
+    await add.run();
+    expect(invoke).toHaveBeenCalledWith("ext.tags.template", { tag, from: "line" });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const update = present(
+      menu("note").find((item) => item.label === "Update from template"),
+      "update",
+    );
+    await update.run();
+    expect(invoke).toHaveBeenCalledWith("ext.tags.preview", { node: "note" });
+    expect(invoke).toHaveBeenLastCalledWith("ext.tags.update", { node: "note", expected: counts });
+  });
+});

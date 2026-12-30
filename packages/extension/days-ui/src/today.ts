@@ -8,6 +8,7 @@ import { clockSampler } from "@kb/model";
 import { dayKeyAt, DAYS_IDS, periodNodeOf, planDay, standsOn, TodayAnswerSchema } from "@kb/days";
 import {
   browserHost,
+  nodeArrived,
   failureText,
   followToPage,
   navigate,
@@ -53,24 +54,6 @@ export function todayInTrash(): boolean {
 }
 
 /**
- * Once the page's replica holds `id` outside Trash: a node the family made or
- * brought out arrives through the page's live connection, however long a slow
- * machine or connection takes, so this waits for it, not for a clock. A caller
- * that must answer sooner bounds it with its own role's budget.
- */
-function arrived(id: string): Promise<void> {
-  const host = browserHost();
-  if (isLive(id)) return Promise.resolve();
-  return new Promise((resolve) => {
-    const stop = host.subscribe(() => {
-      if (!isLive(id)) return;
-      stop();
-      resolve();
-    });
-  });
-}
-
-/**
  * The node of `day` (`YYYY-MM-DD`): the one the page holds, which opens with
  * kb away too, else made by the server, or brought out of Trash, and answered
  * once it is in the page's replica. What came out the page says itself, as of
@@ -84,7 +67,7 @@ export async function dayNode(day: string): Promise<string> {
   const receipt = await browserHost().invoke(DAYS_IDS.todayAction, { day });
   if (receipt.status === "failed") throw new Refused(failureText(receipt));
   const { id } = TodayAnswerSchema.parse(receipt.output);
-  await arrived(id);
+  await nodeArrived(id);
   return id;
 }
 

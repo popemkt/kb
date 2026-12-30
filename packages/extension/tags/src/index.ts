@@ -13,6 +13,10 @@ import { Effect } from "effect";
 import { templateActions } from "./actions.ts";
 import { seededField, SYSTEM_IDS } from "@kb/model";
 
+export { TAG_IDS } from "./ids.ts";
+export { pageId as templatePageId } from "./template.ts";
+export { summary as TemplateChanges } from "./actions.ts";
+
 export const tagsExtension = defineExtension({
   name: "tags",
   label: "Tags",

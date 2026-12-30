@@ -2224,6 +2224,14 @@ shown?, Component}`. The page draws, after References, every section
   repository extension cannot contribute one yet: the point is not on
   its page surface (GAP [[01M74PDWPASZ30SBGA95EV0X0M]]).
 
+- **Template on a tag.** The tags family contributes **Open template**
+  and **Update** on a tag's page. The template opens as an ordinary
+  outline. A row under a tagged note offers **Add to the #day template**
+  with the parent's tag name, or a choice when it has several. The
+  note's menu offers **Update from template** for just that note.
+  Before writing, the page asks about the counts from the preview
+  ([Template rows](DESIGN.md#data-model--everything-is-a-node)).
+
 ### Contextual references (2026-08-27)
 
 Tana's _reference_, expressed with no new storage shape and no new
