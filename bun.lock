@@ -330,6 +330,7 @@
         "@kb/sandbox-worker": "workspace:*",
         "@kb/scene": "workspace:*",
         "@kb/seed": "workspace:*",
+        "@kb/tags": "workspace:*",
         "@kb/themes": "workspace:*",
         "@kb/themes-ui": "workspace:*",
         "@kb/transistor": "workspace:*",

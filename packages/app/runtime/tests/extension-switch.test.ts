@@ -249,7 +249,13 @@ describe("the gates do not depend on a switch", () => {
     // required one is written off. The outline, the default editing mode, is
     // optional: a node it would open is read in core's view without it.
     const required = BUNDLED_FAMILIES.filter((family) => family.required !== undefined);
-    expect(required.map(({ name }) => name)).toEqual(["governance", "docs", "check", "locks"]);
+    expect(required.map(({ name }) => name)).toEqual([
+      "governance",
+      "docs",
+      "check",
+      "locks",
+      "tags",
+    ]);
     const ctx = await openKb(root);
     for (const family of required) {
       // Written off by hand through the owner's CLI surface with `force`, past `extension.switch`.

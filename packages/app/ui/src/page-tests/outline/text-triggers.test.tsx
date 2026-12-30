@@ -675,6 +675,7 @@ describe("triggers in the text", () => {
             id: ROW,
             text: "x #to",
             expectedText: "x ",
+            source: "restore",
             unsetProps: [{ field: SYSTEM_IDS.typeField, value: { t: "ref", v: "tag.todo" } }],
           },
         },
