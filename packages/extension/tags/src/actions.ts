@@ -20,7 +20,7 @@ import {
 import { Effect } from "effect";
 import { z } from "zod";
 import { TAG_IDS } from "./ids.ts";
-import { copiedRow, pageId, templatePlan } from "./template.ts";
+import { contributed, copiedRow, pageId, templatePlan } from "./template.ts";
 
 const openInput = z.object({
   tag: z.string(),
@@ -43,7 +43,7 @@ function template(stored: StoredGraph, input: z.infer<typeof openInput>, id: str
     nodes.insertChild(TAG_IDS.templates, page, undefined, at);
     nodes.put({
       id: page,
-      text: "Template",
+      text: "#[[" + tag + "]] template",
       props: {},
       children: [],
       createdAt: at,
@@ -68,6 +68,12 @@ function template(stored: StoredGraph, input: z.infer<typeof openInput>, id: str
       copy.children = row.children.map((child) => present(ids.get(child), "a copied child"));
       nodes.put(copy);
       written.push(next);
+    }
+    const parent = stored.parentOf(from);
+    const owner = parent === undefined ? undefined : stored.get(parent);
+    if (owner && isA(owner, tag, (key) => stored.get(key))) {
+      nodes.put({ ...contributed(nodes, owner, tag, ids), updatedAt: at });
+      written.push(owner.id);
     }
   }
   return { upserts: nodes.upserts(written), deletes: [] };

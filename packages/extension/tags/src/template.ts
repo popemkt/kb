@@ -47,6 +47,11 @@ function inOrder(nodes: NodeGraph, tags: readonly NodeId[]) {
   return order;
 }
 
+function keyOf(row: KbNode) {
+  const target = contextualTargetOf(row);
+  return target === null ? "row/" + row.id : "link/" + target;
+}
+
 /** A contextual row has its own local children. Only its target is shared. */
 function sources(nodes: NodeGraph, order: readonly NodeId[]) {
   const rows = new Map<string, Source>();
@@ -55,8 +60,7 @@ function sources(nodes: NodeGraph, order: readonly NodeId[]) {
     const row = nodes.get(id);
     if (!row || visited.has(id)) return;
     visited.add(id);
-    const target = contextualTargetOf(row);
-    const key = target === null ? "row/" + id : "link/" + target;
+    const key = keyOf(row);
     if (!rows.has(key)) rows.set(key, { tag, row, parent });
     for (const child of row.children) visit(child, tag, key);
   }
@@ -106,6 +110,33 @@ function receipts(node: KbNode) {
     byKey.set(key, { id, tag, from });
   }
   return byKey;
+}
+
+function remember(node: KbNode, copies: Map<string, Copy>) {
+  const props = { ...node.props };
+  if (copies.size)
+    props[TAG_IDS.applied] = Array.from(copies, ([key, { id, tag, from }]) => ({
+      t: "str",
+      v: JSON.stringify([key, id, tag, from]),
+    }));
+  else delete props[TAG_IDS.applied];
+  return { ...node, props };
+}
+
+/** A person who contributes a row already has that part of the template.
+ * Remember the correspondence but never mark their originals as disposable. */
+export function contributed(
+  nodes: NodeGraph,
+  owner: KbNode,
+  tag: NodeId,
+  ids: ReadonlyMap<NodeId, NodeId>,
+) {
+  const copies = receipts(owner);
+  for (const [id, from] of ids) {
+    const key = keyOf(present(nodes.get(from), "the new template row"));
+    copies.set(key, { id, tag, from });
+  }
+  return remember(owner, copies);
 }
 
 function signature(owner: NodeId, key: string, parent: NodeId | undefined, row: KbNode) {
@@ -272,13 +303,6 @@ export function templatePlan(
     nodes.put({ ...row, props: { ...row.props, [TAG_IDS.copy]: [{ t: "str", v: mark }] } });
     written.add(id);
   }
-  const props = { ...node.props };
-  if (copies.size)
-    props[TAG_IDS.applied] = Array.from(copies, ([key, { id, tag, from }]) => ({
-      t: "str",
-      v: JSON.stringify([key, id, tag, from]),
-    }));
-  else delete props[TAG_IDS.applied];
   written.delete(node.id);
-  return { node: { ...node, props, children }, written: [...written], deletes, count };
+  return { node: { ...remember(node, copies), children }, written: [...written], deletes, count };
 }
