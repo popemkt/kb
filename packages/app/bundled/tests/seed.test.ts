@@ -57,6 +57,7 @@ describe("bundled seed", () => {
       "docs",
       "check",
       "locks",
+      "tags",
     ]);
     for (const family of required) {
       expect({ name: family.name, optional: family.optional }).toEqual({
