@@ -3,7 +3,9 @@ import {
   Bullet,
   bulletClickIntent,
   cn,
+  GLYPH_COLUMN,
   guideLineStyle,
+  HANGING_GLYPH,
   isRowOpen,
   NodeRow,
   nodeTarget,
@@ -28,6 +30,7 @@ import { useOutlineStore } from "./outline.store";
 import { bulletPress } from "./bullet-press";
 
 import { RowChildren } from "./frame-view-slot";
+import { useDescriptionShown } from "./description-state";
 import { NodeContent } from "./node-content";
 import { checkedTextClass } from "./row-check-state";
 import { RowPreview } from "./row-preview";
@@ -162,6 +165,7 @@ export const NodeBlock = memo(function NodeBlock({
   const toolbar = useToolbarState(shownId, frameView);
   const { opening, rowView, draw, check } = useRowPlan(shown, schema);
 
+  const description = useDescriptionShown(shownId, instanceKey);
   if (!node || !shown) return null;
 
   const chrome = resolveRowChrome({
@@ -176,6 +180,7 @@ export const NodeBlock = memo(function NodeBlock({
   });
 
   const row = {
+    ...description,
     node,
     shown,
     get locked() {
@@ -196,11 +201,10 @@ export const NodeBlock = memo(function NodeBlock({
       data-node-id={nodeId}
       data-instance-key={instanceKey}
     >
-      <div className="relative flex items-center" onClickCapture={handleShiftClick}>
-        {/* The row's line, which its view control shows with: never the rows under it. */}
+      <div data-row-line className="group/node relative">
         <div
-          data-row-line
-          className="group/node relative flex min-w-0 flex-1 [&>.node-row]:min-w-0 [&>.node-row]:flex-1"
+          className="relative flex min-w-0 [&>.node-row]:min-w-0 [&>.node-row]:flex-1"
+          onClickCapture={handleShiftClick}
         >
           <NodeContent
             node={node}
@@ -257,11 +261,14 @@ export const NodeBlock = memo(function NodeBlock({
                       gutter === null ? (
                         bullet
                       ) : (
-                        <span className="relative inline-flex shrink-0">
-                          {bullet}
-                          <span className="absolute right-full top-1/2 -translate-y-1/2">
+                        <span className="inline-flex shrink-0 items-center">
+                          <span
+                            className="inline-flex shrink-0 justify-end"
+                            style={{ ...HANGING_GLYPH, minWidth: GLYPH_COLUMN.width }}
+                          >
                             {gutter}
                           </span>
+                          {bullet}
                         </span>
                       )
                     }
@@ -275,6 +282,7 @@ export const NodeBlock = memo(function NodeBlock({
             }}
           />
         </div>
+        {chrome.showsChildContainer && draw("below", row)}
       </div>
 
       <OpenReferences
@@ -297,8 +305,6 @@ export const NodeBlock = memo(function NodeBlock({
           >
             <div className="absolute left-[9px] top-0 bottom-0 w-px bg-foreground/[0.06] group-hover/line:bg-foreground/15 transition-colors duration-200" />
           </div>
-
-          {draw("below", row)}
 
           {chrome.showsQueryResults ? (
             <QueryResultsSection

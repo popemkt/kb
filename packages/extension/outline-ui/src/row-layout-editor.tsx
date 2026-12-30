@@ -362,10 +362,12 @@ export default function LayoutEditor({ onClose }: { onClose: () => void }) {
   const layout = layoutOf(entries, (id) => schema.get(id));
   const [selected, select] = useState<Selection>({ place: "end" });
   const [message, say] = useState("");
+  const [moved, announce] = useState("");
   const settings = useRef<HTMLDivElement>(null);
   const move: Move = (part, place) => {
     const movingWithKeys = document.activeElement?.getAttribute("data-row-part") === part.id;
     select({ part: part.id });
+    announce("");
     if (!fits(part.value, place)) {
       say(
         part.value.label +
@@ -378,12 +380,13 @@ export default function LayoutEditor({ onClose }: { onClose: () => void }) {
     say("");
     if (part.place === place) return;
     void placePart(part, { place }).then(() => {
-      if (movingWithKeys)
-        requestAnimationFrame(() =>
-          document
-            .querySelector<HTMLElement>('[data-row-part="' + CSS.escape(part.id) + '"]')
-            ?.focus(),
-        );
+      if (!movingWithKeys) return;
+      announce(part.value.label + " moved to " + places[place] + ".");
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLElement>('[data-row-part="' + CSS.escape(part.id) + '"]')
+          ?.focus(),
+      );
     });
   };
   return createPortal(
@@ -424,6 +427,7 @@ export default function LayoutEditor({ onClose }: { onClose: () => void }) {
         <div ref={settings} className="flex min-h-36 flex-col gap-2 border-y border-border py-3">
           <p role="status" className="min-h-5 text-meta text-destructive">
             {message}
+            <span className="sr-only">{moved}</span>
           </p>
           <Options layout={layout} selection={selected} move={move} />
         </div>

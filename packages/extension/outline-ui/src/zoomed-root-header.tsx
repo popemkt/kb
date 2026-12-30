@@ -368,7 +368,7 @@ export function ZoomedRootHeader({
   const isList = !projectsRows(view);
   const owner = useOwner(node.id);
   const titleKey = pageTitleInstanceKey(node.id, useOutlineHost());
-  const described = useDescriptionShown(node.id, titleKey);
+  const description = useDescriptionShown(node.id, titleKey);
   const { draw, check } = useRowPlan(shown, schema);
   const reason = rowTextReadOnlyReason(node.id, node, schema, isVirtual);
   const toolbar = useViewToolbarShown(node.id);
@@ -379,12 +379,14 @@ export function ZoomedRootHeader({
     toolbar,
     depth: -1,
     instanceKey: titleKey,
-    title: { described, quiet: isList },
+    ...description,
+    title: { quiet: isList },
     check,
     locked: reason !== null,
     chrome: { hasFields: true, showsViewControl: true },
   };
   const pieces = {
+    count: shown.children.length,
     padlock:
       reason === null ? null : (
         <span data-read-only title={reason} className="text-mark-foreground">

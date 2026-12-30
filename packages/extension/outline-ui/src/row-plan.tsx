@@ -36,7 +36,9 @@ interface Row {
   readonly depth: number;
   readonly check: RowCheckState | null;
   readonly chrome: Pick<ReturnType<typeof resolveRowChrome>, "hasFields" | "showsViewControl">;
-  readonly title?: { described: boolean; quiet: boolean };
+  readonly described: boolean;
+  readonly editing: string | null;
+  readonly title?: { quiet: boolean };
   readonly view: FrameViewKey | null;
   readonly toolbar: ToolbarShown;
 }
@@ -93,12 +95,25 @@ function arrange({ placements, limits }: RowLayout) {
     return rule?.place === undefined ? (value.titlePlace ?? place) : place;
   });
   return (place: Place, row: Row, pieces: Pieces = {}) => {
-    const here = (row.title ? title : places).get(place);
+    // An explicit edit opens the part in its primary place for this instance,
+    // even when the saved layout omits it or leaves it behind More.
+    const assigned = (row.title ? title : places).get(place);
+    const editing =
+      row.editing === null ? undefined : marked.find((part) => part.id === row.editing);
+    const here = editing
+      ? [
+          ...(editing.value.places[0] === place ? [editing] : []),
+          ...(assigned ?? []).filter((entry) => entry !== editing),
+        ]
+      : assigned;
     if (!here) return null;
     const drawn: DrawnPart[] = [];
     const limited = limits.get(place)?.two === true;
     for (const entry of here) {
-      const mark = row.title ? { ...entry.mark, "data-row-place": place } : entry.mark;
+      const mark =
+        row.title || entry.id === row.editing
+          ? { ...entry.mark, "data-row-place": place }
+          : entry.mark;
       const part = drawContribution(entry, row, pieces, place, mark);
       if (part) drawn.push(part);
     }
