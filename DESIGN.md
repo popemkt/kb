@@ -1206,7 +1206,12 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
   - **One commit gate, named exceptions, force, switched-off holder, lock
     controls, merge driver, undo, edit action, and rank.** `persistAttempt`
     checks Trash, the confirmed uninstall set, extension switches and lock
-    field grants, then runs the permission checks in `KbContext.rules`.
+    field grants through the permission checks in `KbContext.rules`.
+    The same static graph declarations supply the page's gesture question,
+    the fields omitted from outline exports, their three-way merges and
+    the data held for each extension. Their open steps convert old data
+    before retirement and apply manifests after seeding, in one commit.
+    A merge that throws stops the merge driver with a conflict.
     Each check reads the final nodes through the transaction overlay the
     store validates (deletes first, upserts last). An upkeep grant preserves
     the running action's name for any ordinary write in that scope, including
@@ -1859,7 +1864,7 @@ index.
 
 ### Merge
 
-`mergeNodeSets(base, ours, theirs)` is the one three-way merge of two node
+`mergeNodeSets(base, ours, theirs, today, merges)` is the one three-way merge of two node
 sets against their common ancestor; the git driver for `nodes.jsonl` is only
 its boundary (AGENTS.md → merging `nodes.jsonl`). It resolves by node
 id and, within a node, by **concern**: a concern that only one side changed

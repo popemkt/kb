@@ -41,7 +41,8 @@ export {
   UNTITLED,
 } from "./display-text.ts";
 
-export { mergeNodeSets } from "./merge.ts";
+export { lockMerge } from "./lock-merge.ts";
+export { mergeNodeSets, type FieldMerge } from "./merge.ts";
 
 export { present } from "./present.ts";
 
@@ -123,6 +124,7 @@ export {
   lockTxRefusal,
   locksOn,
   nodeLockOf,
+  type Gesture,
   type HoldsLock,
   type LockRule,
 } from "./lock.ts";
@@ -321,7 +323,7 @@ export {
   type SeedOption,
 } from "./declared-option.ts";
 export { nodesAfter } from "./tx-over.ts";
-export { applyTx, changedFields, diffTx, txIntegrityError, writesOf } from "./tx.ts";
+export { applyTx, changedFields, fieldChanged, diffTx, txIntegrityError, writesOf } from "./tx.ts";
 export { seenError, seenOf, TEXT_CHANGED, type Seen } from "./seen.ts";
 export type { KbTx, StoreTx, NodeWrite } from "./tx.ts";
 export { recordedTx } from "./tx.ts";

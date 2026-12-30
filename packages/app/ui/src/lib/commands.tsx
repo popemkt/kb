@@ -61,7 +61,6 @@ import {
   isContextualRef,
   isQueryNode,
   isViewNode,
-  lockGestureRefusal,
   present,
   selectionRoots,
   togglesChecked,
@@ -430,11 +429,13 @@ function allowsForTargets(
   return ids.every((id) => {
     if (kind === "move") {
       return (
-        lockGestureRefusal({ kind, id, parentId: ctx.outline.nodes.get(id)?.parentId }, nodeOf) ===
-        null
+        browserHost().rules.gesture(
+          { kind, id, parentId: ctx.outline.nodes.get(id)?.parentId },
+          nodeOf,
+        ) === null
       );
     }
-    return lockGestureRefusal({ kind, id }, nodeOf) === null;
+    return browserHost().rules.gesture({ kind, id }, nodeOf) === null;
   });
 }
 
@@ -456,7 +457,8 @@ function canRemoveAnyTag(ctx: CommandContext): boolean {
     const row = ctx.outline.nodes.get(id);
     const shownId = row === undefined ? id : shownNodeId(row);
     return tagsOf(ctx, id).some(
-      (tagId) => lockGestureRefusal({ kind: "untag", id: shownId, tagId }, nodeOf) === null,
+      (tagId) =>
+        browserHost().rules.gesture({ kind: "untag", id: shownId, tagId }, nodeOf) === null,
     );
   });
 }

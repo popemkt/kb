@@ -40,7 +40,6 @@ type CallerProvenance = "direct" | "host" | "unapproved" | "extension" | "automa
 
 export type LockWriteGrant =
   | (typeof LOCK_FIELDS)[number]
-  | "all"
   | { readonly holder: string; readonly removes: ReadonlySet<string> };
 
 interface FrameState {
@@ -371,7 +370,6 @@ export function withSeedReconcileGrant<A, E, R>(
         insideExtension: false,
         provenance: "host",
         grant: "seed.reconcile",
-        lockWrite: "all",
       },
       effect,
     );

@@ -67,7 +67,7 @@ interface Merge {
 
 function merge({ base, one, other }: Merge) {
   const [ours, theirs] = [base.with(one).nodes, base.with(other).nodes];
-  const { nodes, conflicts } = mergeNodeSets(base.nodes, ours, theirs, TODAY);
+  const { nodes, conflicts } = mergeNodeSets(base.nodes, ours, theirs, TODAY, []);
   const store = new Clone(nodes);
   return {
     store,

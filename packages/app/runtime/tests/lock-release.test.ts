@@ -1,3 +1,4 @@
+import { BUNDLED_RULES } from "@kb/bundled";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -802,7 +803,7 @@ for (const backend of STORE_BACKENDS) {
             : "";
 
         const ours = [...ctx.index.stored.values()];
-        const merged = mergeNodeSets(base, ours, base, TODAY);
+        const merged = mergeNodeSets(base, ours, base, TODAY, BUNDLED_RULES.merges);
         expect(merged.conflicts).toEqual([]);
         const mergedExt = merged.nodes.find((n) => n.id === KITTY);
         expect(mergedExt?.props["sys.f.extension.lockRelease"]).toBeDefined();

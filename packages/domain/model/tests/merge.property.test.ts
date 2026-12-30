@@ -12,7 +12,7 @@ const mergeNodeSets = (
   base: readonly KbNode[],
   ours: readonly KbNode[],
   theirs: readonly KbNode[],
-) => mergeOnDay(base, ours, theirs, TODAY);
+) => mergeOnDay(base, ours, theirs, TODAY, []);
 
 const AT = "2026-09-26T13:51:00.000Z";
 const LATER = "2026-09-26T14:51:00.000Z";

@@ -10,6 +10,7 @@
  * answers that this host makes none, and a test replaces any member it
  * watches.
  */
+import { BUNDLED_RULES } from "@kb/bundled";
 import { definePlugin, type Plugin } from "@kb/plugin";
 import {
   appearanceOf,
@@ -202,9 +203,7 @@ function documentWritten(
 /** A test host over an empty graph, with `overrides` in place of its members. */
 export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrowserHost {
   const listeners = new Set<() => void>();
-  const notify = () => {
-    for (const listener of listeners) listener();
-  };
+  const notify = () => listeners.forEach((listener) => listener());
   let nodes: NodeMap = new Map();
   // A schema is one object per graph: the node map the host holds is the whole graph.
   let schema: SchemaIndex | null = null;
@@ -214,6 +213,7 @@ export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrows
   const held = new Map<string, HeldReport & { readonly owner: symbol }>();
 
   const host: TestBrowserHost = {
+    rules: BUNDLED_RULES,
     setNodes: (next) => {
       nodes = new Map([...next].map((node) => [node.id, node]));
       schema = null;

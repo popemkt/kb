@@ -1,3 +1,4 @@
+import { lockMerge } from "../src/lock-merge.ts";
 /**
  * Locks merge per holder, independently of content and of one another:
  * independent holders on two sides both survive without a conflict, and two
@@ -56,7 +57,7 @@ describe("mergeNodeSets merges locks per holder", () => {
     const ours = node("n.lock", "Note", AT1, lockProps("people", ["node"]));
     const theirs = node("n.lock", "Note", AT2, lockProps(KITTY, ["values"]));
 
-    const merged = mergeOnDay([base], [ours], [theirs], TODAY);
+    const merged = mergeOnDay([base], [ours], [theirs], TODAY, [lockMerge]);
     const entries = placedLocksOf(merged.nodes.find((item) => item.id === "n.lock"));
     expect(entries.map((entry) => entry.holder).toSorted()).toEqual(["people", KITTY].toSorted());
     expect(entries.find((entry) => entry.holder === "people")?.parts).toEqual(["node"]);
@@ -68,12 +69,12 @@ describe("mergeNodeSets merges locks per holder", () => {
     const base = node("n", "Note", AT1, lockProps("people", ["node"]));
     const unlocked = node("n", "Note");
     const changed = node("n", "Edited", AT2, base.props);
-    const clean = mergeOnDay([base], [unlocked], [changed], TODAY);
+    const clean = mergeOnDay([base], [unlocked], [changed], TODAY, [lockMerge]);
     expect(clean.conflicts).toEqual([]);
     expect(clean.nodes[0]?.text).toBe("Edited");
     expect(placedLocksOf(clean.nodes[0])).toEqual([]);
     const wider = node("n", "Note", AT2, lockProps("people", ["node", "children"]));
-    const conflict = mergeOnDay([base], [unlocked], [wider], TODAY);
+    const conflict = mergeOnDay([base], [unlocked], [wider], TODAY, [lockMerge]);
     expect(conflict.conflicts).toEqual([{ id: "n", reason: "modified-both-lock" }]);
     expect(placedLocksOf(conflict.nodes[0])[0]?.parts).toEqual(["node", "children"]);
   });
@@ -83,7 +84,7 @@ describe("mergeNodeSets merges locks per holder", () => {
     const ours = node("n.lock", "Note", AT1, lockProps(KITTY, ["node", "values"]));
     const theirs = node("n.lock", "Note", AT2, lockProps(KITTY, ["node", "children"]));
 
-    const merged = mergeOnDay([base], [ours], [theirs], TODAY);
+    const merged = mergeOnDay([base], [ours], [theirs], TODAY, [lockMerge]);
     const entries = placedLocksOf(merged.nodes.find((item) => item.id === "n.lock"));
     expect(entries).toEqual([{ holder: KITTY, parts: ["node", "children", "values"], fields: [] }]);
     expect(merged.conflicts).toHaveLength(1);
@@ -110,7 +111,7 @@ describe("mergeNodeSets merges locks per holder", () => {
       }),
     });
 
-    const merged = mergeOnDay([base], [ours], [theirs], TODAY);
+    const merged = mergeOnDay([base], [ours], [theirs], TODAY, [lockMerge]);
     const mergedNode = merged.nodes.find((item) => item.id === KITTY);
     const text = mergedNode?.props[SYSTEM_IDS.extensionLocksField]?.[0];
     const parsed = text?.t === "str" ? JSON.parse(text.v) : null;
@@ -126,7 +127,9 @@ describe("mergeNodeSets merges locks per holder", () => {
     const base = node("n.future", "Note", AT1, unknownLock);
     const ours = node("n.future", "Note", AT1, unknownLock);
     const theirs = node("n.future", "Edited", AT2, unknownLock);
-    expect(() => mergeOnDay([base], [ours], [theirs], TODAY)).toThrow(/n\.future.*lock/);
+    expect(() => mergeOnDay([base], [ours], [theirs], TODAY, [lockMerge])).toThrow(
+      /n\.future.*lock/,
+    );
 
     const duplicateHolder = {
       [SYSTEM_IDS.lockField]: [
@@ -142,6 +145,8 @@ describe("mergeNodeSets merges locks per holder", () => {
     };
     const dupBase = node("n.dup", "Dup", AT1, duplicateHolder);
     const dupTheirs = node("n.dup", "Dup edited", AT2, duplicateHolder);
-    expect(() => mergeOnDay([dupBase], [dupBase], [dupTheirs], TODAY)).toThrow(/n\.dup.*lock/);
+    expect(() => mergeOnDay([dupBase], [dupBase], [dupTheirs], TODAY, [lockMerge])).toThrow(
+      /n\.dup.*lock/,
+    );
   });
 });

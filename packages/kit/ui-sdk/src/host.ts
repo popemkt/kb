@@ -12,7 +12,13 @@
  * `useSyncExternalStore`.
  */
 import { Service } from "@kb/plugin";
-import type { ActionInvocation, ActionReceipt, DecidedEntry, WireNode } from "@kb/contracts";
+import type {
+  GraphRules,
+  ActionInvocation,
+  ActionReceipt,
+  DecidedEntry,
+  WireNode,
+} from "@kb/contracts";
 import type { CommandTarget, NodeCommandListing, PaletteSurface } from "./lib/command-point";
 import type { NodeTextPort } from "./components/node-text-port";
 import type { RefLook } from "./lib/md-edit";
@@ -36,6 +42,7 @@ import type { KeyCatalog } from "./lib/tag-opening";
  * (`useNodeTextBinding`) as the shell binds its own through its stores.
  */
 export interface BrowserHost extends NodeTextPort {
+  readonly rules: Pick<GraphRules, "gesture" | "ownFields">;
   /** A node of the graph, as the page shows it: a row of the projection it stands in. */
   readonly node: (id: string) => OutlineNode | undefined;
   /** Whether a node is being edited in this instance (`instanceKey`). */

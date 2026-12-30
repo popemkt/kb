@@ -4,6 +4,7 @@
  * provides it to the UI kernel. Feature plugins inject it, so they apply only
  * once it is there, and they reach the shell through it alone.
  */
+import { BUNDLED_RULES } from "@kb/bundled";
 import { coreExtension } from "@kb/operations";
 import { familyTags, replacesWithoutApproval } from "@kb/contracts";
 import { definePlugin, rootPluginName } from "@kb/plugin";
@@ -48,6 +49,7 @@ export function replacementApproved(owner: string): boolean {
 }
 
 const host: BrowserHost = {
+  rules: BUNDLED_RULES,
   // A node text port is what the shell binds its own text hosts through, so
   // the host is that port, listened to over every store its reads answer from.
   ...nodeTextPort,

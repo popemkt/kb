@@ -13,6 +13,6 @@ test("an engine reads values with the carriers the declarations name, and no oth
 
 test("every host checks the same permissions as the bundled declarations", () => {
   const declared = graphRulesOf(BUNDLED_DECLARATIONS);
-  expect(declared.length).toBeGreaterThan(0);
+  expect(declared.checks.length).toBeGreaterThan(0);
   expect(BUNDLED_RULES).toEqual(declared);
 });

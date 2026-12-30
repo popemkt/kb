@@ -18,7 +18,7 @@ import {
   type OutlineNode,
 } from "@kb/ui-sdk";
 import { definePlugin } from "@kb/plugin";
-import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
+import { testBrowserHost, installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import { useOutlineStore } from "./outline.store";
 import { carryRow } from "./row-drag";
 import { applySelectionAction } from "./selection-actions";
@@ -88,6 +88,7 @@ describe("outline-ui lock gestures", () => {
     );
     const schema = schemaOfGraph(nodes);
     const host = {
+      rules: testBrowserHost().rules,
       graph: {
         state: () => ({
           nodes,

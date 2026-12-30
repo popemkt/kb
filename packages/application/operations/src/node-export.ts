@@ -47,5 +47,9 @@ export const nodeExportEffect = Effect.fn("node.export")(function* (
     );
     return parents.get(id);
   };
-  return exportOutline(input.ids, { nodeOf: (id) => ctx.index.getNode(id), parentOf }, input);
+  return exportOutline(
+    input.ids,
+    { nodeOf: (id) => ctx.index.getNode(id), parentOf, ownFields: ctx.rules.ownFields },
+    input,
+  );
 });

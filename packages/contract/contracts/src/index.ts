@@ -122,12 +122,7 @@ export {
   ExtensionLockStateSchema,
   LockCountsSchema,
 } from "./extension-impact.ts";
-export type {
-  ExtensionImpact,
-  ExtensionLockState,
-  LockCounts,
-  SeedReference,
-} from "./extension-impact.ts";
+export type { ExtensionImpact, LockCounts, SeedReference } from "./extension-impact.ts";
 export { ExtensionSettingsSchema } from "./extension-settings.ts";
 export type { ExtensionSettings } from "./extension-settings.ts";
 export type { NodeLookup } from "./extension-switch.ts";
@@ -298,6 +293,10 @@ export type {
   CheckedWrite,
   CheckRefusal,
   GraphPart,
+  GraphRules,
+  Gesture,
+  HeldData,
+  OpenStep,
 } from "./graph-writes.ts";
 export {
   TX_TAIL_KEEP_ENTRIES,
