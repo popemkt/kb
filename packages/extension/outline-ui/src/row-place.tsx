@@ -129,6 +129,14 @@ interface PlaceProps {
   header?: boolean;
 }
 
+/** A hidden subtree or an empty grouping element contributes no content.
+ * Count real controls, images and canvases even when they have no text. */
+function draws(node: Node): boolean {
+  if (node.nodeType === Node.TEXT_NODE) return Boolean(node.textContent?.trim());
+  if (!(node instanceof window.Element) || node.hasAttribute("hidden")) return false;
+  return !node.matches("span, div") || Array.from(node.childNodes).some(draws);
+}
+
 /** A React component can return nothing, suspend or fail. Mount it once
  * on screen. Its drawing moves between the row and More without a second
  * render to guess whether it has any content. */
@@ -141,10 +149,14 @@ function Drawing({
 }) {
   const [box] = useState(() => document.createElement("span"));
   useLayoutEffect(() => {
-    const check = () =>
-      report(part.id, box.firstElementChild?.hasChildNodes() === true ? box : null);
+    const check = () => report(part.id, draws(box) ? box : null);
     const observer = new MutationObserver(check);
-    observer.observe(box, { childList: true, subtree: true });
+    observer.observe(box, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributeFilter: ["hidden"],
+    });
     check();
     return () => {
       observer.disconnect();

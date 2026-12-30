@@ -22,17 +22,28 @@ export default definePlugin({
     }});
     yield* ctx.contribute(parts, { id: "act", value: {
       label: "Star this", places: ["end"], when: "point", icon: "star",
-      action: ({row}) => document.body.dataset.starred = row.id
+      action: async ({row}) => {
+        if (row.id === "gap1") throw new Error("star refused");
+        document.body.dataset.starred = row.id;
+      }
     }});
     yield* ctx.contribute(parts, { id: "below", value: {
       label: "Details", places: ["below"], when: "point", text: ({row}) => "Details " + row.id
     }});
-    for (const name of ["A","B","C","Failed"]) {
+    for (const name of ["A","B","C","Failed","Empty","Hidden"]) {
       yield* ctx.contribute(parts, { id:"part"+name, value: {
         label:"Draw "+name, places:["end"], Component: ({row}) => {
+          if (name==="Empty") return <span />;
+          if (name==="Hidden") return <span hidden>wait</span>;
           if (name==="Failed") throw new Error("this part failed");
           return row.id==="gap0" ? <span>{"Visible "+name}</span> : null;
         }
+      }});
+    }
+    for (const name of ["First","Next"]) {
+      yield* ctx.contribute(parts, { id:"extra"+name, value: {
+        label:name, places:["end"], when:"point",
+        text: ({row}) => row.id==="gap1" ? name : null
       }});
     }
     yield* ctx.contribute(parts,{ id:"internal", value:{
@@ -90,6 +101,13 @@ test("an installed drawing waits for its row and follows the editor from Atlas",
   await row("top").hover();
   await expect(row("top").getByRole("button", { name: "Star this" })).toHaveCount(0);
   await expect(row("top").getByRole("button", { name: /\d+ more/ })).toHaveCount(0);
+  const failing = row("gap1");
+  await failing.hover();
+  await expect(failing.getByRole("button", { name: "1 more" })).toBeVisible();
+  await expect(failing.getByText("Next", { exact: true })).toHaveCount(0);
+  await failing.getByRole("button", { name: "Star this" }).click();
+  await expect(failing.getByText("Next", { exact: true })).toBeVisible();
+  await expect(failing.getByRole("button", { name: /more/ })).toHaveCount(0);
   await row("gap0").getByRole("button", { name: "2 more" }).click();
   const more = page.getByRole("dialog", { name: "2 more" });
   await expect(more).toContainText("Visible C");
@@ -157,6 +175,12 @@ test("an installed drawing waits for its row and follows the editor from Atlas",
   await row("broken").locator(".bullet-container").click({ button: "right" });
   await page.getByText("Star this", { exact: true }).first().click();
   await expect(page.locator("body")).toHaveAttribute("data-starred", "broken");
+  const menuItem = page.getByText("Copy as…", { exact: true }).first();
+  await expect(menuItem).toBeHidden();
+  await row("gap1").locator(".bullet-container").click({ button: "right" });
+  await page.getByText("Star this", { exact: true }).first().click();
+  await expect(menuItem).toBeHidden();
+  await expect(page.getByText("Could not run Star this", { exact: true }).first()).toBeVisible();
   await page.goto("/atlas/at/outline.row-part");
   await card.getByRole("button", { name: "Arrange", exact: true }).click();
   await pick("Chart").click();
