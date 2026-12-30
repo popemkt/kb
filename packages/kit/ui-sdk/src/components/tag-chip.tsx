@@ -7,7 +7,7 @@ import { useFollow, useGraphRead } from "../hooks";
 import { cn } from "../lib/cn";
 import { followTag, type Follow } from "../lib/follow";
 import { KB_REF_ID_ATTR } from "../lib/md-edit";
-import { usePane } from "../lib/pane";
+import { usePane, usePanePage } from "../lib/pane";
 import { currentService, useContributions } from "../lib/plugins.ts";
 import type { SchemaIndex } from "../lib/schema";
 import { tagChipColors } from "../lib/tag-color";
@@ -299,7 +299,11 @@ export type TagChipGroupProps =
  * it renders read-only navigable pills (e.g. `NodeLinkRow`, `ResolvedRefRow`).
  */
 export function TagChipGroup(props: TagChipGroupProps) {
-  if (props.node !== undefined) return <ConnectedNodeTagChips node={props.node} />;
+  // Keyed by node id so switching the subject node between pointerdown and
+  // pointerup unmounts the armed chip and cancels the press on the new node.
+  if (props.node !== undefined) {
+    return <ConnectedNodeTagChips key={props.node.id} node={props.node} />;
+  }
   const { tags, onFollow, onTagRemove, canRemoveTag, tagAction } = props;
   if (tags.length === 0) return null;
   const handleClick =
@@ -351,23 +355,27 @@ function canRemoveNodeTag(
 
 /**
  * Build the chip action segment ("Open in …") from an already-resolved
- * `TagOpening`, navigating the current pane to that view.
+ * `TagOpening`, navigating the current pane to that view. Omitted when the
+ * pane's own page already shows that view for this node; an embedded view
+ * (`inline`, `preview`, `row`) inside another page keeps the action.
  */
 function useTagOpeningAction(
   node: Pick<OutlineNode, "id" | "props"> | undefined,
   opening: TagOpening | null,
 ): (TagChipAction & { readonly tag: string }) | undefined {
   const pane = usePane();
+  const panePage = usePanePage();
   return useMemo(() => {
     const host = currentService(BrowserHostService);
     if (node === undefined || host === undefined || opening === null) return undefined;
+    if (panePage?.view === opening.key.id && panePage.nodeId === node.id) return undefined;
     return {
       tag: opening.tag,
       label: `Open in ${opening.key.label}`,
       icon: <ArrowSquareOutIcon size="1em" weight="bold" />,
       run: () => host.navigatePane(pane, nodePath(node.id, opening.key.option)),
     };
-  }, [node, opening, pane]);
+  }, [node, opening, pane, panePage]);
 }
 
 interface BoundNodeTagChipsProps {
@@ -395,6 +403,7 @@ function ResolvedNodeTagChips({
   const tagAction = useTagOpeningAction(node, opening);
   return (
     <TagChipGroup
+      key={nodeId}
       tags={tags}
       onFollow={onFollow}
       onTagRemove={(tag, e) => {

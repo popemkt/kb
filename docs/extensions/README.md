@@ -308,6 +308,7 @@ calls actions through `kb-ext-sdk/page`:
 | --- | --- |
 | `useNode(id)` | The node `id`, live: its text, parent, children, tag ids and field values by field id. |
 | `useQuery(edn)` | The rows a Datalog query answers, live. Name nodes by id in it, never by text. |
+| `NodeTags` | `<NodeTags nodeId={id} />` — draws the node's own tags with kb's shared tag pill (click, Shift/⌘-click, keyboard, and kb-gated removal). Takes only `nodeId`. |
 | `invokeAction(id, input)` | A call through the page's one invoke path, as the person, under every guard. Answers its receipt. |
 | `useActionAvailable(id)` | Whether the action is available to the person's calls; `null` until a server has answered. |
 

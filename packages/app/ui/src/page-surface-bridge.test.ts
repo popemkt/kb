@@ -74,6 +74,11 @@ const dropsBudget: Declares<
  */
 const fieldRows: Same<UiSdk.FieldRowProps, PageSurface.FieldRowProps> = true;
 void fieldRows;
+const nodeTags: Same<UiSdk.NodeTagsProps, PageSurface.NodeTagsProps> = true;
+const widensNodeTags: Same<
+  UiSdk.NodeTagsProps,
+  PageSurface.NodeTagsProps & { readonly onRemove?: () => void }
+> = false;
 const viewFrame: Same<UiSdk.ProvidedView["frame"], PageSurface.ProvidedView["frame"]> = true;
 void viewFrame;
 const cues: Same<AppearanceKit.BackdropCue, PageSurface.BackdropCue> = true;
@@ -112,5 +117,9 @@ describe("the page SDK surface", () => {
 
   it("names where a value points exactly as the page does", () => {
     expect([followTargets, dropsDates]).toEqual([true, false]);
+  });
+
+  it("holds NodeTags to nodeId alone", () => {
+    expect([nodeTags, widensNodeTags]).toEqual([true, false]);
   });
 });

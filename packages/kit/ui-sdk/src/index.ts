@@ -53,9 +53,11 @@ export {
   followToPage,
   keepEditing,
 } from "./host";
-// What a repository extension's page half reads and calls (`kb-ext-sdk/page`).
+// What a repository extension's page half reads, draws and calls (`kb-ext-sdk/page`).
 export {
   invokeAction,
+  NodeTags,
+  type NodeTagsProps,
   type PageNode,
   useActionAvailable,
   usePageNode,
@@ -561,7 +563,7 @@ export {
 export { isImageFile } from "./lib/image-files";
 export { assetSrcUrl, KB_TEXT_CLASS } from "./lib/md-inline";
 export { HeldStill, prefersReducedMotion, useReducedMotion } from "./lib/motion";
-export { MAIN_PANE, PaneContext, usePane } from "./lib/pane";
+export { MAIN_PANE, PaneContext, PanePageContext, usePane } from "./lib/pane";
 export {
   type PaneReport,
   type PaneScreenPort,

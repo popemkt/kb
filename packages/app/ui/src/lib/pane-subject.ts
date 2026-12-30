@@ -30,7 +30,8 @@ export function shownZoomAt(path: string, zoom: string): string | undefined {
   return outline?.zoom ?? (outline?.ontology === null ? zoom : undefined);
 }
 
-function subjectOf(params: unknown): string | undefined {
+/** The subject node id named by a route's params, or undefined. */
+export function subjectOf(params: unknown): string | undefined {
   if (!Predicate.isObject(params)) return undefined;
   for (const key of SUBJECT_KEYS) {
     const value = params[key];

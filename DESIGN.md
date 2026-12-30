@@ -5756,11 +5756,12 @@ from "kb-ext-sdk"`. Types are generated from
     Keys are read inside a call, an action's effect or a reaction, where
     `kbRuntimeLayer` is bound; `apply`, a channel and the page bind no
     source and read none.
-  - `kb-ext-sdk/page` adds the graph and the invoke path: `useNode(id)` (a
+  - `kb-ext-sdk/page` adds the graph, tag pills and the invoke path: `useNode(id)` (a
     node by id, its tags and fields by id, `PageNode`), `useQuery(edn)`
-    (the replica's rows, `useQueryRows`), and `invokeAction(id, input)`,
-    the page's one invoke path (`BrowserHost.invoke`), as the person
-    whose page it is.
+    (the replica's rows, `useQueryRows`), `NodeTags` (`{ nodeId }`, drawing a
+    node's own tags with kb's shared pill, with no handlers or removal toggle),
+    and `invokeAction(id, input)`, the page's one invoke path
+    (`BrowserHost.invoke`), as the person whose page it is.
 
 #### Governance
 
