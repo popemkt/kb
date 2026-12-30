@@ -881,6 +881,50 @@ describe("host-stamped acting-family authority", () => {
     expect(ctx.index.getNode(KITTY_NODE)?.text).toBe("Kitty original");
   });
 
+  test("uninstall can only clear the departing holder's release mark", async () => {
+    const holder = extensionNodeId("kitty");
+    const release = SYSTEM_IDS.extensionLockReleaseField;
+    for (const [id, field, clear] of [
+      [holder, SYSTEM_IDS.extensionLocksField, true],
+      [extensionNodeId("rival"), release, true],
+      [holder, release, false],
+    ] as const) {
+      const value: KbNode["props"][string] = [
+        {
+          t: "str",
+          v: field === release ? JSON.stringify({ at: AT, count: 1 }) : '{"fields":{"f":{}}}',
+        },
+      ];
+      const original = present(
+        lockFixtureNodes().find((n) => n.id === id),
+        "holder",
+      );
+      const marked = { ...original, props: { [field]: value } };
+      const ctx = makeMemorySession([clear ? marked : original]);
+      const action = "extension.remove.delete";
+      const attempt = writeAction(action, "core", () =>
+        withLockWriteGrant(
+          { holder, removes: new Set() },
+          persistEffect(
+            ctx,
+            { upserts: [clear ? original : marked], deletes: [] },
+            { systemWrites: "system" },
+          ),
+        ),
+      );
+      const receipt = await Effect.runPromise(
+        invokeReceiptWith(new Map([[action, attempt]]), ctx, callOf(action)).pipe(
+          Effect.provideService(KbStore, ctx.store),
+        ),
+      );
+      expect(receipt).toMatchObject({
+        status: "failed",
+        code: "forbidden",
+        details: { id, field },
+      });
+    }
+  });
+
   test("uninstall lock grant enforces exact remove set, holder only, and drops on nested calls", async () => {
     const ctx = makeMemorySession(lockFixtureNodes());
     const kittyHolder = extensionNodeId("kitty");

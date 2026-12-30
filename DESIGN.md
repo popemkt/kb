@@ -1159,6 +1159,10 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     not an extension, conflicting edit actions) is kept protected as placed
     entries and warned about. A non-extension holder becomes `people`. Opening twice changes nothing and a cut-off
     open is safe to repeat. An unreadable lock record stops reconciliation before it writes anything and identifies the affected node.
+    If one appears while a session is open, the gate protects the note and
+    its place alongside any inherited rules. An unreadable extension record
+    stops every gated write until the record is readable again, since its
+    coverage is unknown.
   - **Holder-only writes via host-stamped acting family.** `RunningCall`
     carries `family` (derived from the action's registered `source` via the
     single helper `familyOfSource`, shared by `invokeCall` and `kb.manifest`

@@ -37,7 +37,7 @@
  * ({@link writeRefusalOf}).
  */
 import { Schema } from "effect";
-import { LOCK_PEOPLE } from "./lock-record.ts";
+import { LOCK_PEOPLE, unreadableLockMessage } from "./lock-record.ts";
 import { SYSTEM_IDS, extensionNameOf } from "./model.ts";
 
 const LOCK_REFUSAL_PARTS = [
@@ -61,7 +61,7 @@ const LockRefusalSchema = Schema.Struct({
   part: Schema.Literals(LOCK_REFUSAL_PARTS),
   field: Schema.optionalKey(Schema.String),
   edit: Schema.optionalKey(Schema.String),
-  holderState: Schema.optionalKey(Schema.Literals(["off", "gone", "not_running"])),
+  holderState: Schema.optionalKey(Schema.Literals(["off", "gone", "not_running", "unreadable"])),
 });
 export type LockRefusal = typeof LockRefusalSchema.Type;
 
@@ -92,6 +92,7 @@ const refused = (sentence: string) => `${sentence} (use force to override)`;
 
 function lockMessage(refusal: LockRefusal): string {
   const { id } = refusal;
+  if (refusal.holderState === "unreadable") return unreadableLockMessage(id);
   if (refusal.field === SYSTEM_IDS.extensionLocksField) {
     if (refusal.part === "delete" || refusal.part === "place")
       return `${id}: this extension node stays under ${SYSTEM_IDS.extensionsRoot} while locks or a release mark name it.`;
