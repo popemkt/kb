@@ -183,7 +183,7 @@ const verifiedCopy = Effect.fn("kb.verifiedCopy")(function* (
   copy: RootStore,
   held: readonly KbNode[],
   source: { readonly store: RootStore; readonly read: StoreFingerprint | null },
-): Effect.fn.Return<readonly KbNode[], DomainError> {
+): Effect.fn.Return<StoreCopy, DomainError> {
   const nodes = yield* copy.loadEffect;
   if (canonicalJsonl(nodes) !== canonicalJsonl(held)) {
     return yield* domainError(
@@ -195,7 +195,7 @@ const verifiedCopy = Effect.fn("kb.verifiedCopy")(function* (
   if ((yield* source.store.fingerprint) !== source.read) {
     return yield* movedSourceError(source.store.path);
   }
-  return nodes;
+  return { fingerprint: source.read, nodes, path: copy.path };
 });
 
 /**
@@ -207,40 +207,32 @@ const verifiedCopy = Effect.fn("kb.verifiedCopy")(function* (
  * and all: a copy changes nothing a client can see, so it must not force
  * every client into a snapshot. The source is only read.
  *
- * The copy is read back, and is kept only when it holds what the source
- * held, and while the source is still in the state that was read: a source
- * written to meanwhile leaves no target behind, so a caller never holds a
- * copy of a state the source was never in.
+ * Read the copy back before accepting it. A failed verification can only
+ * take back the state this copy wrote.
  */
 export const copyStore = Effect.fn("kb.copyStore")(function* (
   from: StoreAt,
   to: StoreAt,
 ): Effect.fn.Return<StoreCopy, DomainError, Scope.Scope> {
-  return yield* copyFrom(yield* acquireStore(from, true), to);
+  const { verify, takeBack } = yield* fillCopy(yield* acquireStore(from, true), to);
+  return yield* verify.pipe(Effect.tapError(() => takeBack));
 }, Effect.scoped);
 
-/** Keep the source open across both the verified copy and any removal that follows. */
-const copyFrom = Effect.fn("kb.copyFrom")(function* (source: RootStore, to: StoreAt) {
+/** Until fill returns a mark we own nothing. Afterwards a newer write wins. */
+const fillCopy = Effect.fn("kb.fillCopy")(function* (source: RootStore, to: StoreAt) {
   const target = yield* acquireStore(to);
   const before = yield* source.fingerprint;
   const held = [...StoreState.of(yield* source.loadEffect).values()];
-  yield* target
-    .fillEffect({
-      nodes: held,
-      txs: source.txTail.entries(),
-      txsCurrent: source.txTail.isCurrent(),
-    })
-    .pipe(
-      // A `conflict` is another writer's store at the target, which stays.
-      Effect.tapError((err) =>
-        err.code === "conflict" ? Effect.void : Effect.ignore(target.removeEffect()),
-      ),
-    );
-  const nodes = yield* verifiedCopy(target, held, { store: source, read: before }).pipe(
-    Effect.tapError(() => Effect.ignore(target.removeEffect())),
-  );
-  return { fingerprint: before, nodes, path: target.path };
-}, Effect.scoped);
+  const written = yield* target.fillEffect({
+    nodes: held,
+    txs: source.txTail.entries(),
+    txsCurrent: source.txTail.isCurrent(),
+  });
+  return {
+    verify: verifiedCopy(target, held, { store: source, read: before }),
+    takeBack: target.removeEffect(written),
+  };
+});
 
 /**
  * Copy a root into the requested backend, then remove the source under
@@ -252,11 +244,8 @@ export const migrateStore = Effect.fn("kb.migrateStore")(function* (
   root: string,
   to: StoreBackend,
 ): Effect.fn.Return<StoreMigration, DomainError, FileSystem | Scope.Scope> {
-  const found = yield* presentBackends(root);
-  if (found.length > 1) return yield* twoStoresError(root, found);
-
-  const [from] = found;
-  if (from === undefined) {
+  const from = yield* storeBackendAt(root);
+  if (from === null) {
     return yield* domainError("not_found", `no kb store under ${root}`, { root });
   }
   if (from === to) {
@@ -264,15 +253,20 @@ export const migrateStore = Effect.fn("kb.migrateStore")(function* (
   }
   const source = yield* acquireStore({ root, backend: from }, true);
   if (source.reserveRemovalEffect) yield* source.reserveRemovalEffect;
-  const copied = yield* copyFrom(source, { root, backend: to });
-  yield* source.removeEffect(copied.fingerprint ?? undefined).pipe(
-    Effect.catch((err) =>
+  const { verify, takeBack } = yield* fillCopy(source, { root, backend: to });
+  const copied = yield* verify.pipe(
+    Effect.tap(({ fingerprint }) =>
+      source
+        .removeEffect(fingerprint ?? undefined)
+        .pipe(
+          Effect.mapError((err) => (err.code === "conflict" ? movedSourceError(source.path) : err)),
+        ),
+    ),
+    Effect.tapError(() =>
       Effect.gen(function* () {
         if ((yield* presentBackends(root)).includes(from)) {
-          const copy = yield* acquireStore({ root, backend: to }, true);
-          yield* copy.removeEffect();
+          yield* takeBack.pipe(Effect.tapError(() => storeBackendAt(root)));
         }
-        return yield* err.code === "conflict" ? movedSourceError(source.path) : err;
       }),
     ),
   );

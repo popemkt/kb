@@ -6,6 +6,7 @@ import {
   canonicalJson,
   decodeStoredNode,
   domainError,
+  present,
   rankTx,
   writesOf,
   StoreState,
@@ -98,13 +99,15 @@ export class SqliteStore implements RootStore {
     );
   }
 
-  fillEffect(image: StoreImage): Effect.Effect<void, DomainError> {
+  fillEffect(image: StoreImage): Effect.Effect<StoreFingerprint, DomainError> {
     return this.connection.write((db) => {
       if (db.query("SELECT 1 FROM nodes LIMIT 1").get() !== null) throw filledStoreError(this.path);
       const upsert = upsertNode(db);
       for (const node of image.nodes) upsert(node);
       // After the rows, whose triggers have moved the mark the tail is given.
-      this.txTail.replaceWithin(db, image.txs, image.txsCurrent ? (commitMark(db) ?? "") : "");
+      const mark = present(commitMark(db), "missing rev after filling the store");
+      this.txTail.replaceWithin(db, image.txs, image.txsCurrent ? mark : "");
+      return mark;
     });
   }
 

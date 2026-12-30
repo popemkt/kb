@@ -3441,10 +3441,11 @@ through removal. It checkpoints without leaving WAL mode, so even after
 an interruption an idle kb session still blocks a retry until it closes.
 JSONL can still be converted while open. The removal is the source's own act
 (`RootStore.removeEffect`): under its write lock, and only while it holds what
-was copied. A write that landed since keeps the source and takes the copy
-back, and a write still waiting for the lock finds the store gone, so none
-lands in neither. A removal that fails takes the copy back only when the
-source is still there, so one store is left either way.
+was copied. A later write to the source keeps it. A write still waiting
+for the lock finds the store gone. If verification or removal fails, kb
+takes the copy back only while the source is still there and the copy still
+matches the fingerprint returned under the fill lock. If another session
+saved to the copy, kb keeps both stores and reports the conflict.
 
 It is a CLI command in `@kb/cli`, not an action in `@kb/operations`, and the
 reason is structural rather than a preference: `@kb/operations` is

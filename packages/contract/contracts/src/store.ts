@@ -174,8 +174,9 @@ export interface RootStore extends EffectStore {
    * tail becomes the image's, marked with this store's own fingerprint. One
    * act inside the adapter's exclusion; a store that holds nodes by then is
    * another writer's, so it is left alone and the failure is a `conflict`.
+   * Return the fingerprint of the copy under that same lock, for rollback.
    */
-  fillEffect(image: StoreImage): Effect.Effect<void, DomainError>;
+  fillEffect(image: StoreImage): Effect.Effect<StoreFingerprint, DomainError>;
   /** Reserve exclusive access before copying a store whose open handles prevent removal. */
   readonly reserveRemovalEffect?: Effect.Effect<void, DomainError>;
   /**
