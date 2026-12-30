@@ -141,6 +141,14 @@ describe("the outline location", () => {
     expect(path()).toBe("/");
   });
 
+  it("follows the zoom on a scoped link with equivalent percent encoding", () => {
+    hydrate();
+    travel("/o/o%2E1/outline/n.b");
+    graph().setScope(ontologyScope("o.1"));
+    expect(graph().rootNodeId).toBe("n.b");
+    expect(graph().homeRootId).toBe("o.1");
+  });
+
   it("a zoom out of the scope is one step, to the unscoped outline", () => {
     hydrate();
     travel("/o/o.1/outline");
@@ -179,6 +187,17 @@ describe("ontology scope", () => {
     graph().setScope(ontologyScope("o.1"));
     expect(graph().rootNodeId).toBe("o.1");
     expect(graph().homeRootId).toBe("o.1");
+  });
+
+  it("replaces the membership and root even when the path stays the same", () => {
+    const original = ontologyScope("o.1");
+    graph().setScope(original);
+    expect(graph().scopeMembers?.has("n.b")).toBe(true);
+    const empty = { ...original, resolve: () => ({ members: new Set<string>(), warnings: [] }) };
+    graph().setScope(empty);
+    expect(graph().scopeMembers).toEqual(new Set());
+    graph().setScope({ ...empty, root: "n.other" });
+    expect(graph().homeRootId).toBe("n.other");
   });
 
   it("keeps wireNodes and index global — scope is a projection", () => {

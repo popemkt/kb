@@ -13,25 +13,25 @@ import { logWarn } from "../lib/log";
 import { ViewNotLoaded, ViewUnavailable } from "./view-unavailable";
 import { ViewSlot } from "./view-slot";
 import { usePageCatalog } from "../lib/page-catalog";
-/** A node as the resolver reads it: its props, and its text when it names a view. */
-type Lookup = Parameters<typeof resolveDefaultViewType>[2];
+import { useSchema } from "../hooks";
 
 export function DefaultViewSlot({
   subject,
-  lookup,
   warnAs,
 }: {
   /** What the slot is shown for: the scope root, or the node the page stands at. */
   readonly subject: string;
-  /** The graph the resolver reads views from: the whole graph, whatever the scope. */
-  readonly lookup: Lookup;
   /** Where a warning is logged from (`[kb/<warnAs>]`). */
   readonly warnAs: string;
 }) {
   const catalog = usePageCatalog();
+  const schema = useSchema();
   const shown = useMemo(() => {
-    const resolved = resolveDefaultViewType(subject, catalog, lookup, (warning) =>
-      logWarn(`[kb/${warnAs}] ${subject}: ${warning}`),
+    const resolved = resolveDefaultViewType(
+      subject,
+      catalog,
+      (id) => schema.get(id),
+      (warning) => logWarn(`[kb/${warnAs}] ${subject}: ${warning}`),
     );
     if (Result.isFailure(resolved)) return { kind: "broken", why: resolved.failure } as const;
     const target = resolved.success;
@@ -42,7 +42,7 @@ export function DefaultViewSlot({
     return Result.isSuccess(params)
       ? ({ kind: "shown", key, params: params.success } as const)
       : ({ kind: "unloaded", label: key.label } as const);
-  }, [subject, catalog, lookup, warnAs]);
+  }, [subject, catalog, schema, warnAs]);
   if (shown.kind === "broken") return <ViewUnavailable why={shown.why} placement="page" />;
   if (shown.kind === "unloaded") return <ViewNotLoaded label={shown.label} placement="page" />;
   const target = shown;

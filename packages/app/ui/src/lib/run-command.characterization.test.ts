@@ -233,6 +233,16 @@ describe("palette command routing (characterization)", () => {
     expect(toasts()).toEqual(["Not inside an ontology"]);
   });
 
+  it("exit-ontology leaves another family's scope alone", async () => {
+    const pageScope = { ...ontologyScope("team"), path: "/inbox/team" };
+    useGraphStore.setState({ pageScope });
+    window.history.pushState({}, "", pageScope.path);
+    await run(ONTOLOGY_IDS.cmdExitOntology);
+    expect(toasts()).toEqual(["Not inside an ontology"]);
+    expect(window.location.pathname).toBe(pageScope.path);
+    expect(useGraphStore.getState().pageScope).toBe(pageScope);
+  });
+
   it("exit-ontology inside one returns to the root path", async () => {
     useGraphStore.setState({ pageScope: ontologyScope("o.some") });
     window.history.pushState({}, "", "/o/o.some");

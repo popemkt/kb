@@ -126,14 +126,21 @@ export function outlinePath({ scope, zoom }: OutlineLocation): string {
 /** The outline location `path` names, or null when it names none (or does not decode). */
 export function outlineLocationOf(path: string): OutlineLocation | null {
   if (path === "/") return { scope: null, zoom: null };
-  const match = /^(\/[^/]+\/[^/]+)?\/outline(?:\/([^/]+))?\/?$/.exec(path);
+  const match = /^((?:\/[^/]+)*?)\/outline(?:\/([^/]+))?\/?$/.exec(path);
   if (match === null) return null;
-  const [, scope, zoom] = match;
+  const [, scope = "", zoom] = match;
   // `/outline` alone names no place: the unscoped outline's home is `/`.
-  if (scope === undefined && zoom === undefined) return null;
+  if (scope === "" && zoom === undefined) return null;
   try {
     return {
-      scope: scope ?? null,
+      // Normalize each segment separately so an escaped slash stays part of its id.
+      scope:
+        scope !== ""
+          ? scope
+              .split("/")
+              .map((part) => encodeURIComponent(decodeURIComponent(part)))
+              .join("/")
+          : null,
       zoom: zoom === undefined ? null : decodeURIComponent(zoom),
     };
   } catch {

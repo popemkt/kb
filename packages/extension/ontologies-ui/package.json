@@ -26,7 +26,6 @@
     "@kb/ui-test-kit": "workspace:*",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "happy-dom": "catalog:",
     "vitest": "catalog:"
   },
   "nx": {

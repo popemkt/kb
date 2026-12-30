@@ -1,11 +1,9 @@
-import { useCallback } from "react";
 import { HouseIcon } from "@phosphor-icons/react";
 import { HomeView } from "@kb/views";
 import {
   followToPage,
   type MatchedRoute,
   paramsOf,
-  schemaOf,
   SidebarRow,
   SidebarSection,
   WORKSPACE_ROOT_ID,
@@ -19,9 +17,7 @@ import { useGraphStore } from "@/stores/graph.store";
  * outline draws it while it is loaded; without it the zoom is read.
  */
 export function HomeSurface() {
-  const schema = useGraphStore(schemaOf);
-  const lookup = useCallback((id: string) => schema.get(id), [schema]);
-  return <DefaultViewSlot subject={WORKSPACE_ROOT_ID} lookup={lookup} warnAs="home" />;
+  return <DefaultViewSlot subject={WORKSPACE_ROOT_ID} warnAs="home" />;
 }
 
 /** The sidebar's way home: the page zoomed to the workspace, or to the scope root while scoped. */

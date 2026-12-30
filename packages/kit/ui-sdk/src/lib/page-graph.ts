@@ -33,7 +33,7 @@ export type GraphChange = "load" | "tx" | "sync" | "resync" | "scope";
 /** A family supplies a scope when its page opens. Membership follows the live replica. */
 export interface PageScope {
   readonly root: string;
-  /** The page path under which zooms in this scope live. */
+  /** The canonical page path under which zooms live, with each segment encoded separately. */
   readonly path: string;
   readonly leaveMessage: string;
   readonly resolve: (

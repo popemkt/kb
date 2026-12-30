@@ -1,12 +1,19 @@
-import { ONTOLOGY_IDS } from "@kb/ontologies";
+import { ONTOLOGY_GRAPH_VIEW, ONTOLOGY_IDS } from "@kb/ontologies";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Window } from "happy-dom";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WireNode } from "@kb/contracts";
 import { present, SYSTEM_IDS } from "@kb/model";
-import { syncUiPlugins, wireToOutlineMap, derivedWith } from "@kb/ui-sdk";
-import { testHostPlugin, testBrowserHost, answersOver, GraphIndex } from "@kb/ui-test-kit";
+import { browserHost, syncUiPlugins, wireToOutlineMap, derivedWith } from "@kb/ui-sdk";
+import {
+  installDomGlobals,
+  type InstalledDom,
+  testHostPlugin,
+  testBrowserHost,
+  answersOver,
+  GraphIndex,
+} from "@kb/ui-test-kit";
+import { OntologyScopePicker } from "./surfaces";
 import { OntologyPage } from "./ontology-page";
 
 const ISO = "2026-08-23T00:00:00.000Z";
@@ -48,27 +55,15 @@ function load(nodes: WireNode[]) {
 }
 
 describe("OntologyPage (component)", () => {
-  let dom: Window;
+  let dom: InstalledDom;
   let container: HTMLDivElement;
   let root: Root;
 
-  beforeAll(() => {
-    dom = new Window();
-    const g = globalThis as Record<string, unknown>;
-    g.window = dom;
-    g.document = dom.document;
-    g.HTMLElement = dom.HTMLElement;
-    g.KeyboardEvent = dom.KeyboardEvent;
-    g.MouseEvent = dom.MouseEvent;
-    g.PointerEvent = dom.MouseEvent;
-    g.Node = dom.Node;
-    g.CSS = { escape: (s: string) => s };
-  });
-
   beforeEach(() => {
+    dom = installDomGlobals();
     load(wire());
-    container = dom.document.createElement("div") as unknown as HTMLDivElement;
-    dom.document.body.appendChild(container as unknown as never);
+    container = document.createElement("div");
+    document.body.appendChild(container);
     root = createRoot(container);
   });
 
@@ -76,6 +71,7 @@ describe("OntologyPage (component)", () => {
     act(() => root.unmount());
     container.remove();
     syncUiPlugins([]);
+    dom.restore();
   });
 
   async function render(id: string): Promise<string> {
@@ -84,6 +80,62 @@ describe("OntologyPage (component)", () => {
     });
     return container.innerHTML;
   }
+
+  it("chooses a scope from the graph's all nodes menu", async () => {
+    await act(async () => root.render(<OntologyScopePicker view={ONTOLOGY_GRAPH_VIEW} />));
+    const trigger = present(
+      container.querySelector<HTMLButtonElement>('button[aria-label="Ontology"]'),
+      "picker",
+    );
+    expect(trigger.textContent).toContain("all nodes");
+    expect(trigger.getAttribute("aria-haspopup")).toBe("listbox");
+    act(() => trigger.click());
+    const options = [...container.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+    expect(options.map((option) => option.textContent)).toEqual(["Infrastructure", "Networking"]);
+    act(() => present(options[0], "first scope").click());
+    expect(window.location.pathname).toBe("/o/o.1/graph");
+    expect(container.querySelector('[role="listbox"]')).toBeNull();
+  });
+
+  it("writes the chosen include tag as a reference", async () => {
+    const update = vi.spyOn(browserHost().writes, "updateProp");
+    await render("o.parent");
+    const trigger = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "tag",
+    );
+    act(() => present(trigger, "include tag").click());
+    const option = present(
+      container.querySelector<HTMLElement>('[aria-label="Include tag"] [role="option"]'),
+      "service tag",
+    );
+    act(() => option.click());
+    expect(update).toHaveBeenCalledWith("o.parent", ONTOLOGY_IDS.ontoIncludeField, {
+      t: "ref",
+      v: TAG,
+    });
+  });
+
+  it("trims a padded query on commit", async () => {
+    const update = vi.spyOn(browserHost().writes, "updateProp");
+    await render("o.1");
+    const editor = present(
+      container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Ontology query (EDN)"]'),
+      "query",
+    );
+    act(() => editor.focus());
+    act(() => {
+      Reflect.set(Object.getPrototypeOf(editor) as object, "value", "   [:find ?e]   ", editor);
+      editor.dispatchEvent(new window.Event("input", { bubbles: true }));
+      editor.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true }));
+    });
+    act(() => editor.blur());
+    expect(update).toHaveBeenCalledWith(
+      "o.1",
+      ONTOLOGY_IDS.ontoQueryField,
+      { t: "str", v: "[:find ?e]" },
+      undefined,
+    );
+  });
 
   it("renders a provenance label per member row", async () => {
     const html = await render("o.1");

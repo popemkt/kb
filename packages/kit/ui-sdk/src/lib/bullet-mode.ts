@@ -70,12 +70,7 @@ export function resolveBulletKind(input: BulletModeInput): BulletKind {
     return "canvas";
   }
   for (const { value: route } of currentContributions(RoutePoint)) {
-    if (
-      route.scope &&
-      (refs.includes(route.scope.tag) ||
-        input.tagNames.some((name) => name.toLowerCase() === route.view.label.toLowerCase()))
-    )
-      return "scope";
+    if (route.scope && refs.includes(route.scope.tag)) return "scope";
   }
 
   // W6a: ▣ when node text embeds an assets/ markdown image

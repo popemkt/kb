@@ -59,9 +59,7 @@ export function resolveScope(
   }
   const hit = perSnapshot.get(key);
   if (hit) return hit;
-  const resolution = resolveOntology(wireNodes, ontologyId, {
-    runQuery: queries === null ? undefined : queries.runner(),
-  });
+  const resolution = resolveOntology(wireNodes, ontologyId, queries?.runner());
   perSnapshot.set(key, resolution);
   return resolution;
 }

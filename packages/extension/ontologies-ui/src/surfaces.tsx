@@ -7,7 +7,7 @@ import {
 } from "@kb/ontologies";
 import { defineOntology } from "./writes";
 import { listOntologyItems, ontologyPath, ontologyScope } from "./ontology-scope";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { HexagonIcon, PlusIcon } from "@phosphor-icons/react";
 import { OntologyScopeBar } from "./ontology-scope-bar";
 import { viewNamed } from "@kb/views";
@@ -89,7 +89,11 @@ export function OntologySurface({ params }: ViewProps<OntologyScopeParams>) {
   if (view === "graph") return <OntologyGraph ontologyId={id} />;
   return (
     <ViewErrorBoundary title="Ontology crashed" resetKey={`${id}:${view}`}>
-      {view === "page" ? <OntologyPage ontologyId={id} /> : <ScopeDefaultView ontologyId={id} />}
+      {view === "page" ? (
+        <OntologyPage ontologyId={id} />
+      ) : (
+        <DefaultViewSlot subject={id} warnAs="ontology" />
+      )}
     </ViewErrorBoundary>
   );
 }
@@ -116,17 +120,6 @@ function OntologyGraph({ ontologyId }: { readonly ontologyId: string }) {
   );
 }
 
-/**
- * The scope's nodes as a node that names no view opens: the store's default
- * view type, shown for no node (`DefaultViewSlot`), so the ontology names no
- * other plugin's view.
- */
-function ScopeDefaultView({ ontologyId }: { readonly ontologyId: string }) {
-  const schema = useSchema();
-  const lookup = useCallback((node: string) => schema.get(node), [schema]);
-  return <DefaultViewSlot subject={ontologyId} lookup={lookup} warnAs="ontology" />;
-}
-
 export function OntologyListSurface() {
   return (
     <ViewErrorBoundary title="Ontologies crashed" resetKey="ontology-list">
@@ -140,12 +133,7 @@ export function OntologyScopePicker({ view }: { readonly view: string }) {
   const items = useMemo(() => listOntologyItems(schema), [schema]);
   if (view !== ONTOLOGY_GRAPH_VIEW || items.length === 0) return null;
   return (
-    <OntologyPicker
-      ontologies={items}
-      activeId={null}
-      placeholder="all nodes"
-      onSelect={(id) => navigate(ontologyPath(id, "graph"))}
-    />
+    <OntologyPicker ontologies={items} onSelect={(id) => navigate(ontologyPath(id, "graph"))} />
   );
 }
 

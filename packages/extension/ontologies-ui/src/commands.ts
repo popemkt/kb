@@ -36,12 +36,14 @@ export const ontologyCommands: readonly Command[] = [
   {
     id: ONTOLOGY_IDS.cmdExitOntology,
     menu: { where: "global" },
-    run: (ctx) => {
-      if (ctx.outline.scopeRootId === null) {
+    run: () => {
+      const { graph } = browserHost();
+      const scope = graph.state().pageScope;
+      if (scope === null || scope.path !== ontologyPath(scope.root)) {
         toast("Not inside an ontology");
         return;
       }
-      ctx.outline.leaveScope();
+      graph.leaveScope();
     },
   },
 ];

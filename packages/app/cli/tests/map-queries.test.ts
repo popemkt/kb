@@ -1,4 +1,3 @@
-import { mapOntologyList } from "../src/bundled.ts";
 import { describe, expect, test } from "bun:test";
 import {
   LIST_ALL_NODES_QUERY,
@@ -26,7 +25,6 @@ describe("foundation/query/queries", () => {
   test("surface mappers ask kb's own queries, as a person is shown them", () => {
     expect(mapFieldList()).toEqual(shown(LIST_FIELDS_QUERY));
     expect(mapTagList()).toEqual(shown(LIST_TAGS_QUERY));
-    expect(mapOntologyList()).toEqual(shown(expect.stringContaining("sys.tag.ontology")));
     expect(mapBacklinks("sys.tag")).toEqual(shown(backlinksQuery("sys.tag")));
     // Text search delegates to the graph.search action (native substring
     // filtering), not a CLI-side LIST_ALL_NODES_QUERY + filter.

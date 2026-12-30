@@ -20,7 +20,7 @@ dismissContract({
   "packages/extension/ontologies-ui/src/ontology-picker.tsx": (host) =>
     renderPopover(
       host,
-      <OntologyPicker ontologies={[{ id: "o1", label: "Ont" }]} activeId={null} onSelect={noop} />,
+      <OntologyPicker ontologies={[{ id: "o1", label: "Ont" }]} onSelect={noop} />,
       find('[role="listbox"][aria-label="Ontologies"]'),
       trigger('button[aria-label="Ontology"]'),
     ),

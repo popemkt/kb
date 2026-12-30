@@ -1,4 +1,10 @@
-import { ONTOLOGY_IDS, ontologiesExtension, type OntologyView } from "@kb/ontologies";
+import { GraphView } from "@kb/graph";
+import {
+  ONTOLOGY_GRAPH_VIEW,
+  ONTOLOGY_IDS,
+  ontologiesExtension,
+  type OntologyView,
+} from "@kb/ontologies";
 import { ontologyPath } from "@kb/ontologies-ui";
 /**
  * Which view owns which path, as the UI plugins a page loads by default
@@ -314,6 +320,10 @@ describe("built-in routes", () => {
     expect(route("/outline/n.a")).toEqual({ surface: "layout.home", params: {} });
   });
 
+  it("embeds the graph family’s page by its published key", () => {
+    expect(ONTOLOGY_GRAPH_VIEW).toBe(GraphView.id);
+  });
+
   it("match the ontology list, page, outline and graph views", () => {
     expect(route("/o")?.surface).toBe("ontology.list");
     expect(route("/o/")?.surface).toBe("ontology.list");
@@ -324,6 +334,10 @@ describe("built-in routes", () => {
     expect(route("/o/abc/")?.params).toEqual({ id: "abc", view: "page" });
     expect(route("/o/abc/outline")?.params).toEqual({ id: "abc", view: "outline" });
     expect(route("/o/abc/graph")?.params).toEqual({ id: "abc", view: "graph" });
+    expect(route("/o/abc/outline/n.a")?.params).toEqual({ id: "abc", view: "outline" });
+    expect(route("/outline/outline")?.surface).toBe("layout.home");
+    expect(route("/o/outline")?.params).toEqual({ id: "outline", view: "page" });
+    expect(route("/o/outline/outline")?.params).toEqual({ id: "outline", view: "outline" });
     expect(route("/o/a%2Fb")?.params).toEqual({ id: "a/b", view: "page" });
   });
 
@@ -331,6 +345,9 @@ describe("built-in routes", () => {
     expect(route("/")?.surface).toBe("layout.home");
     expect(route("/o/abc/schema")).toBeNull();
     expect(route("/o/abc/graph/extra")).toBeNull();
+    expect(route("/o/abc/graph/outline")).toBeNull();
+    expect(route("/o/abc//")).toBeNull();
+    expect(route("/o/abc/outline/n.a/extra")).toBeNull();
     expect(route("/other")).toBeNull();
   });
 

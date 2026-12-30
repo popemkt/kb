@@ -389,7 +389,7 @@ function refreshFromWire(wireNodes: WireNode[], rev: number, virtual?: readonly 
 // Where the page stands: the scope and the zoom.
 
 function setScope(target: PageScope | null): void {
-  if (now().pageScope?.path === target?.path) return;
+  if (now().pageScope === target) return;
   pageProjection().leave();
   moveTo("scope", scopeMove(now(), target));
 }

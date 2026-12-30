@@ -2,7 +2,6 @@ export { ontologiesExtension, ontologiesServerPlugin } from "./extension.ts";
 export { ONTOLOGY_IDS } from "./ids.ts";
 export { ontologyMembersEffect } from "./members.ts";
 export {
-  DEFAULT_MAX_DEPTH,
   LIST_ONTOLOGIES_QUERY,
   ONTOLOGY_TARGET_QUERY,
   describeReason,

@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { testBrowserHost, testHostPlugin } from "@kb/ui-test-kit";
 import { syncUiPlugins, wireToOutlineMap } from "@kb/ui-sdk";
 import { ONTOLOGY_IDS as ids } from "@kb/ontologies";
-import { defineOntology, excludeMember, extendOntology, setDefinition } from "./writes";
+import { defineOntology, excludeMember, extendOntology } from "./writes";
 
 afterEach(() => syncUiPlugins([]));
 
@@ -39,13 +39,6 @@ it("writes a veto and removes the pin together, and refuses an extends cycle", a
   expect(together).toHaveBeenCalledTimes(1);
   expect(set).toHaveBeenCalledWith("a", ids.ontoExcludeField, value);
   expect(remove).toHaveBeenCalledWith("a", ids.ontoMemberField, value);
-  await setDefinition("a", ids.ontoQueryField, "[:find ?e]");
-  expect(set).toHaveBeenCalledWith(
-    "a",
-    ids.ontoQueryField,
-    { t: "str", v: "[:find ?e]" },
-    undefined,
-  );
   await extendOntology("b", "a");
-  expect(set).toHaveBeenCalledTimes(2);
+  expect(set).toHaveBeenCalledTimes(1);
 });

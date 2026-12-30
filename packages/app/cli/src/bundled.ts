@@ -9,11 +9,6 @@ import type { KbNode } from "@kb/model";
 import { mapShown, type PlannedAction } from "./map.ts";
 import type { EXAMPLE_IDS } from "./example.ts";
 
-/** All `#ontology` nodes (id + text). */
-export function mapOntologyList(): PlannedAction {
-  return mapShown(LIST_ONTOLOGIES_QUERY);
-}
-
 /** Resolve one ontology's membership, optionally with provenance. */
 export function mapOntologyMembers(opts: { id: string; reasons?: boolean }): PlannedAction {
   return {
@@ -75,7 +70,9 @@ function declareOntology(program: Command): void {
   ontology
     .command("list")
     .description("List #ontology nodes")
-    .action(kbAction((ctx, globals) => runPlanEffect(ctx, mapOntologyList(), globals)));
+    .action(
+      kbAction((ctx, globals) => runPlanEffect(ctx, mapShown(LIST_ONTOLOGIES_QUERY), globals)),
+    );
   ontology
     .command("members")
     .description("Resolve an ontology's members (tags + pins + query + extends)")

@@ -1,5 +1,4 @@
 import {
-  DEFAULT_MAX_DEPTH,
   isOntologyNode,
   ontologyClosureMode,
   resolveOntology,
@@ -177,7 +176,7 @@ describe("resolveOntology — exclude is absolute", () => {
       ...baseGraph(),
       ontology("o", "O", { query: "[:find ?id :where [?n :node/id ?id]]", exclude: ["n.notes"] }),
     ];
-    const r = resolveOntology(nodes, "o", { runQuery: rows });
+    const r = resolveOntology(nodes, "o", rows);
     expect(r.members.has("n.notes")).toBe(false);
     expect(r.excluded.has("n.notes")).toBe(true);
   });
@@ -303,10 +302,9 @@ describe("resolveOntology — extends", () => {
     }
     nodes.push(node("n.deep", "deep"));
     const r = resolveOntology(nodes, "o.0");
-    expect(r.warnings.some((w) => w.includes("extends depth cap"))).toBe(true);
+    expect(r.warnings.some((w) => w.includes("extends depth cap (32)"))).toBe(true);
     // The deepest ancestor beyond the cap contributes nothing.
     expect(r.members.has("n.deep")).toBe(false);
-    expect(DEFAULT_MAX_DEPTH).toBe(32);
   });
 
   test("a diamond resolves once and does not duplicate reasons", () => {
@@ -333,27 +331,21 @@ describe("resolveOntology — onto.query", () => {
 
   test("well-formed EDN contributes its ids", () => {
     const nodes = [...baseGraph(), ontology("o", "O", { query: EDN })];
-    const r = resolveOntology(nodes, "o", {
-      runQuery: () => [["n.notes"], ["n.oldvpn"]],
-    });
+    const r = resolveOntology(nodes, "o", () => [["n.notes"], ["n.oldvpn"]]);
     expect(sortedMembers(r.members)).toEqual(["n.notes", "n.oldvpn"]);
     expect(r.reasons.get("n.notes")).toEqual([{ kind: "query" }]);
   });
 
   test("rows naming unknown ids contribute nothing", () => {
     const nodes = [...baseGraph(), ontology("o", "O", { query: EDN })];
-    const r = resolveOntology(nodes, "o", {
-      runQuery: () => [["nope"], [42, "n.notes"]],
-    });
+    const r = resolveOntology(nodes, "o", () => [["nope"], [42, "n.notes"]]);
     expect(sortedMembers(r.members)).toEqual(["n.notes"]);
   });
 
   test("a throwing runner warns and contributes nothing — never throws", () => {
     const nodes = [...baseGraph(), ontology("o", "O", { query: "[:find" })];
-    const r = resolveOntology(nodes, "o", {
-      runQuery: () => {
-        throw new Error("EOF while reading");
-      },
+    const r = resolveOntology(nodes, "o", () => {
+      throw new Error("EOF while reading");
     });
     expect(r.members.size).toBe(0);
     expect(r.warnings).toEqual(["onto.query failed on [[o]]: EOF while reading"]);
@@ -424,9 +416,10 @@ describe("resolveOntology — Trash", () => {
       { member: ["gone", "live"] },
       { query: "[:find ?id :where [?n :node/id ?id]]" },
     ]) {
-      const { members, reasons } = resolveOntology([...nodes, ontology("o", "O", way)], "o", {
-        runQuery: () => [["gone"], ["live"]],
-      });
+      const { members, reasons } = resolveOntology([...nodes, ontology("o", "O", way)], "o", () => [
+        ["gone"],
+        ["live"],
+      ]);
       expect({ way, members: [...members] }).toEqual({ way, members: ["live"] });
       expect([...reasons.keys()]).toEqual(["live"]);
     }
@@ -497,13 +490,14 @@ describe("resolveOntology — determinism and caps", () => {
     expect(a.warnings).toEqual(b.warnings);
   });
 
-  test("warnAbove reports size without failing", () => {
-    const nodes: KbNode[] = [tagged("t.x", "x", SYSTEM_IDS.tag)];
-    for (let i = 0; i < 12; i++) nodes.push(tagged(`n.${i}`, `n${i}`, "t.x"));
-    nodes.push(ontology("o", "O", { include: ["t.x"] }));
-    const r = resolveOntology(nodes, "o", { warnAbove: 10 });
-    expect(r.members.size).toBe(12);
-    expect(r.warnings.some((w) => w.includes("above 10"))).toBe(true);
+  test("warns above 5000 members without dropping any", () => {
+    const nodes = [tagged("t.x", "x", SYSTEM_IDS.tag), ontology("o", "O", { include: ["t.x"] })];
+    for (let i = 0; i < 5000; i++) nodes.push(tagged(`n.${i}`, `n${i}`, "t.x"));
+    expect(resolveOntology(nodes, "o").warnings).toEqual([]);
+    nodes.push(tagged("last", "last", "t.x"));
+    const r = resolveOntology(nodes, "o");
+    expect(r.members.size).toBe(5001);
+    expect(r.warnings).toEqual([expect.stringContaining("5001 members (above 5000)")]);
   });
 
   test("a missing ontology id resolves empty with a warning", () => {

@@ -65,7 +65,7 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
   // The scope's query is answered by the replica's engine; until it is, the
   // members read as those the tags, extends and pins give.
   const { value: resolution } = useAnswered(
-    (runQuery) => resolveOntology(wireNodes, ontologyId, { runQuery }),
+    (runQuery) => resolveOntology(wireNodes, ontologyId, runQuery),
     [wireNodes, ontologyId],
   );
 

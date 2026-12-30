@@ -120,6 +120,11 @@ describe("the outline location", () => {
   const places: readonly [OutlineLocation, string][] = [
     [{ scope: null, zoom: null }, "/"],
     [{ scope: null, zoom: "n.a" }, "/outline/n.a"],
+    [{ scope: "/inbox", zoom: null }, "/inbox/outline"],
+    [{ scope: "/inbox", zoom: "a" }, "/inbox/outline/a"],
+    [{ scope: "/cases/q1", zoom: "b" }, "/cases/q1/outline/b"],
+    [{ scope: "/cases/q1/jan", zoom: "c" }, "/cases/q1/jan/outline/c"],
+    [{ scope: "/cases/q1/jan", zoom: null }, "/cases/q1/jan/outline"],
     [{ scope: "/example/o.1", zoom: null }, "/example/o.1/outline"],
     [{ scope: "/example/o.1", zoom: "n.a" }, "/example/o.1/outline/n.a"],
     [{ scope: null, zoom: "a b/c" }, "/outline/a%20b%2Fc"],
@@ -130,6 +135,13 @@ describe("the outline location", () => {
     expect(outlineLocationOf(path)).toEqual(at);
   });
 
+  it("normalizes each scope segment without splitting an encoded slash", () => {
+    expect(outlineLocationOf("/example/a%2Eb%2fc/outline/a%2Eb")).toEqual({
+      scope: "/example/a.b%2Fc",
+      zoom: "a.b",
+    });
+  });
+
   it("names no place for any other path, or one that does not decode", () => {
     for (const path of [
       "/outline",
@@ -138,6 +150,7 @@ describe("the outline location", () => {
       "/example/o.1",
       "/example/o.1/graph",
       "/outline/%E0%A4%A",
+      "/example/%E0%A4%A/outline/id",
     ]) {
       expect(outlineLocationOf(path)).toBeNull();
     }

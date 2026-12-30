@@ -68,20 +68,8 @@ export interface OntologyResolution {
   warnings: string[];
 }
 
-export interface ResolveOptions {
-  /**
-   * Parameter-free EDN → rows. Injected: backend passes `foundation/query`,
-   * the UI passes `ds/query`. Absent ⇒ `sys.f.onto.query` is skipped + warned.
-   */
-  runQuery?: (edn: string) => unknown[][];
-  /** Recursion guard for `extends`. Default 32. */
-  maxDepth?: number;
-  /** Warn (not fail) above this many members. Default 5000. */
-  warnAbove?: number;
-}
-
-export const DEFAULT_MAX_DEPTH = 32;
-const DEFAULT_WARN_ABOVE = 5000;
+const MAX_DEPTH = 32;
+const WARN_ABOVE = 5000;
 
 const ONTOLOGY_CLOSURE_MODES = ["none", "descendants"] as const;
 export type OntologyClosureMode = (typeof ONTOLOGY_CLOSURE_MODES)[number];
@@ -116,7 +104,7 @@ interface ResolveState {
   warnings: string[];
   /** Deduped warning keys — a diamond must not warn twice. */
   warned: Set<string>;
-  maxDepth: number;
+  /** Parameter-free EDN. Without a runner the query is skipped with a warning. */
   runQuery: ((edn: string) => unknown[][]) | undefined;
   /** Per-call memo; a cycle's partial result is intentionally reused. */
   cache: Map<NodeId, PartialResolution>;
@@ -196,11 +184,11 @@ function inheritExtends(
       );
       continue;
     }
-    if (depth + 1 > state.maxDepth) {
+    if (depth + 1 > MAX_DEPTH) {
       warn(
         state,
         `depth:${ontologyId}`,
-        `extends depth cap (${state.maxDepth}) reached at [[${ontologyId}]]; deeper parents skipped`,
+        `extends depth cap (${MAX_DEPTH}) reached at [[${ontologyId}]]; deeper parents skipped`,
       );
       continue;
     }
@@ -367,7 +355,7 @@ function resolveInto(state: ResolveState, ontologyId: NodeId, depth: number): Pa
 export function resolveOntology(
   nodes: readonly NodeLike[],
   ontologyId: NodeId,
-  opts: ResolveOptions = {},
+  runQuery?: ResolveState["runQuery"],
 ): OntologyResolution {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const state: ResolveState = {
@@ -376,8 +364,7 @@ export function resolveOntology(
     byTag: buildTagIndex(byId),
     warnings: [],
     warned: new Set<string>(),
-    maxDepth: opts.maxDepth ?? DEFAULT_MAX_DEPTH,
-    runQuery: opts.runQuery,
+    runQuery,
     cache: new Map<NodeId, PartialResolution>(),
     visiting: new Set<NodeId>(),
     ancestors: new Set<NodeId>(),
@@ -391,10 +378,9 @@ export function resolveOntology(
     resolved.reasons.delete(ancestorId);
   }
 
-  const warnAbove = opts.warnAbove ?? DEFAULT_WARN_ABOVE;
-  if (resolved.members.size > warnAbove) {
+  if (resolved.members.size > WARN_ABOVE) {
     state.warnings.push(
-      `ontology [[${ontologyId}]] resolved ${resolved.members.size} members (above ${warnAbove}); prefer tags/queries over explicit pins`,
+      `ontology [[${ontologyId}]] resolved ${resolved.members.size} members (above ${WARN_ABOVE}); prefer tags/queries over explicit pins`,
     );
   }
 

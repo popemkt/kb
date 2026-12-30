@@ -10,7 +10,7 @@ import { excludedRows, memberRows, resolveScope, listOntologyItems } from "./ont
 async function answeredOver(wire: WireNode[], ontologyId: string): Promise<QueryAnswers> {
   const index = new GraphIndex(wire, { derived: derivedWith({}) });
   const queries = answersOver(index);
-  await queries.settle((run) => resolveOntology(wire, ontologyId, { runQuery: run }));
+  await queries.settle((run) => resolveOntology(wire, ontologyId, run));
   return queries;
 }
 

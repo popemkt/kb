@@ -51,13 +51,11 @@ export function pageCommandApi(): OutlineCommandApi {
     selectedNodeId: pageEditor().getState().selectedNodeId,
     paneSubjectId,
     rootNodeId: paneSubjectId ?? graph.rootNodeId,
-    scopeRootId: graph.pageScope?.root ?? null,
     nodes: pageRows(),
     wireNodes: graph.wireNodes,
     jumpToNode: pageProjection().reveal,
     markTransient: pageEditor().getState().markTransient,
     zoomTo: graph.zoomTo,
-    leaveScope: graph.leaveScope,
     frameViews: providedFrameViews,
   };
 }

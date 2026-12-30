@@ -27,15 +27,12 @@ export interface OutlineCommandApi {
   readonly paneSubjectId: string | null;
   /** The command's outline root, falling back to the page's zoom if the pane has no subject. */
   readonly rootNodeId: string;
-  readonly scopeRootId: string | null;
   readonly nodes: NodeMap;
   readonly wireNodes: WireNode[];
   jumpToNode: (id: string) => void;
   /** The person made row `id` empty, to be written: it goes again if it is left so. */
   markTransient: (id: string) => void;
   zoomTo: (id: string) => void;
-  /** Leave the scope for where the page stood before it entered. */
-  leaveScope: () => void;
   /** The frame views provided, in their pickers' order. */
   frameViews: () => readonly FamilyView<FrameViewKey>[];
 }
