@@ -9554,3 +9554,41 @@ lookback for short sleeps. The device keeps recent delivery receipts
 (store key, opaque id and instant) across restarts. A closed local store
 stays closed. Electrobun 1.18.1 can show a native alert with the store
 name but has no callback for a notification click.
+
+### Optional push
+
+The registry role `notifications.push` chooses one provider per store.
+The provider accepts a return address for one authenticated device and
+can wake the currently paired devices. It receives no notification
+content. Core supplies ntfy, off until configured on this host. Use
+`kb push --ntfy https://your-server` in the store, adding `--token-stdin`
+to supply a bearer token on standard input. `kb push --off` removes the
+configuration. Restart the serving host after changing setup. The host
+keeps the origin and token together and each endpoint separately in
+[writable host secrets](#writable-host-secrets), scoped to the root.
+There is no built-in server. Use an origin you trust with wakeup timing.
+
+Only a paired key may call `notifications.subscribe`. With no endpoint
+it asks whether push is enabled. With one it updates only its own
+registration. No call returns a destination or unlocks graph reads.
+ntfy accepts only its configured origin (HTTPS, or HTTP on loopback),
+a UnifiedPush topic and the fixed query. Redirects are refused. Only
+currently paired devices participate in sends. Revocation leaves an
+inert endpoint in host secrets.
+
+A running UI or capture host observes store changes, including writes
+by other processes. It compares successive answers to the phone's
+window and sends a fixed wakeup on change. The window moves between
+reads, so a boundary crossing can also prompt a refresh. This is a
+best-effort accelerator. A stopped host misses changes, restarts start
+a fresh comparison and multiple hosts can send redundant wakeups.
+Polling recovers the current answer and the same device receipts cover
+all paths. No job queue or deadline depends on the host.
+
+On Android install [ntfy](https://docs.ntfy.sh/subscribe/phone/), enable
+[UnifiedPush](https://unifiedpush.org/developers/spec/android/) and use
+that same server as its default. Each paired store gets its own
+registration. The distributor keeps the network connection and may
+need background and auto-start permission too. kb ignores message
+content and asks the paired hosts again. Without this app, with an
+older host, or during an outage, refresh and offline alarms still work.
