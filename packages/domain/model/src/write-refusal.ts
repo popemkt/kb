@@ -61,7 +61,7 @@ const LockRefusalSchema = Schema.Struct({
   part: Schema.Literals(LOCK_REFUSAL_PARTS),
   field: Schema.optionalKey(Schema.String),
   edit: Schema.optionalKey(Schema.String),
-  holderState: Schema.optionalKey(Schema.Literals(["off", "gone"])),
+  holderState: Schema.optionalKey(Schema.Literals(["off", "gone", "not_running"])),
 });
 export type LockRefusal = typeof LockRefusalSchema.Type;
 
@@ -92,8 +92,11 @@ const refused = (sentence: string) => `${sentence} (use force to override)`;
 
 function lockMessage(refusal: LockRefusal): string {
   const { id } = refusal;
-  if (refusal.part === "lock" && refusal.field === SYSTEM_IDS.extensionLocksField)
-    return `${id}: only the host may write or move this extension's lock declaration. Change its manifest.`;
+  if (refusal.field === SYSTEM_IDS.extensionLocksField) {
+    if (refusal.part === "delete" || refusal.part === "place")
+      return `${id}: this extension node stays under ${SYSTEM_IDS.extensionsRoot} while locks or a release mark name it.`;
+    return `${id}: only the host may write this extension's lock declaration. Change its manifest.`;
+  }
   if (refusal.part === "lock" && refusal.field === SYSTEM_IDS.extensionLockReleaseField)
     return `${id}: use lock.release or lock.adopt to change an extension's lock release state.`;
   if (refusal.part === "lock" && refusal.field === SYSTEM_IDS.lockField)
@@ -110,11 +113,12 @@ function lockMessage(refusal: LockRefusal): string {
   }[refusal.part];
   if (refusal.holderState !== undefined) {
     const name = extensionNameOf(refusal.holder) ?? refusal.holder;
-    const remedy =
-      refusal.holderState === "off"
-        ? "(currently off). Turn it on"
-        : "(not installed). Reinstall and turn it on";
-    return `${id}: ${part} is locked by ${refusal.by} ${remedy} or release its data (kb ext release ${name}).`;
+    const detail = {
+      off: `(currently off). Turn it on or release its data (kb ext release ${name}).`,
+      gone: `(not installed). Reinstall and turn it on or release its data (kb ext release ${name}).`,
+      not_running: `(installed but not running, see kb ext list). Release its data (kb ext release ${name}).`,
+    }[refusal.holderState];
+    return `${id}: ${part} is locked by ${refusal.by} ${detail}`;
   }
   const step =
     refusal.holder === LOCK_PEOPLE

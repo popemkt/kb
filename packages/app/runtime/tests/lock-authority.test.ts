@@ -143,6 +143,7 @@ const runAttacks = (backupId, migrationId, call) =>
     out.rollback = yield* call("migration.rollback", { migration: migrationId });
     out.restore = yield* call("store.restore", { backup: backupId });
     out.viewsMigrate = yield* call("views.migrate", {});
+    out.switchOff = yield* call("extension.switch", { name: "kitty", on: false });
     out.releaseLocks = yield* call("lock.release", { holder: "kitty" });
     out.editLock = yield* call("node.update", {
       id: KITTY_EXT_NODE,
@@ -441,6 +442,7 @@ describe("authority lineage, caller classification, and host bypass grants", () 
         ["restore", "store.restore", { backup: ${JSON.stringify(probeBackupId)} }],
         ["rollback", "migration.rollback", { migration: "kitty.prefix-train" }],
         ["viewsMigrate", "views.migrate", {}],
+        ["switchOff", "extension.switch", { name: "kitty", on: false }],
         ["releaseLocks", "lock.release", { holder: "kitty" }],
         ["editLock", "node.update", { id: ${JSON.stringify(extensionNodeId("kitty"))}, setProps: [{ field: "sys.f.extension.locks", value: { t: "str", v: "{}" } }], force: true }],
         ["deleteLock", "node.delete", { id: ${JSON.stringify(extensionNodeId("kitty"))}, force: true }],
@@ -460,6 +462,7 @@ describe("authority lineage, caller classification, and host bypass grants", () 
         "store.restore",
         "migration.rollback",
         "views.migrate",
+        "extension.switch",
         "lock.release",
         "node.update",
         "node.delete",
@@ -496,6 +499,7 @@ describe("authority lineage, caller classification, and host bypass grants", () 
       "restore",
       "rollback",
       "viewsMigrate",
+      "switchOff",
       "releaseLocks",
       "editLock",
       "deleteLock",

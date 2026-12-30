@@ -187,4 +187,92 @@ describe("three-way merge of lock release marks", () => {
       release: { at: AT, count: 5 },
     });
   });
+
+  test("release vs newly added extension, new declaration, or wider declaration stays protected in both directions", () => {
+    const budget = "sys.tag.kitty.budget";
+    const plainExt = mkNode(KITTY, "Kitty");
+    const widerExt = mkNode(KITTY, "Kitty", {
+      [SYSTEM_IDS.extensionLocksField]: [
+        {
+          t: "str",
+          v: JSON.stringify({
+            tags: { [EXPENSE]: { parts: ["node"] }, [budget]: { parts: ["node"] } },
+          }),
+        },
+      ],
+    });
+    const rel = released(LATER, 1);
+    const cases: readonly [string, readonly KbNode[], readonly KbNode[], readonly KbNode[]][] = [
+      [
+        "both copies got the extension after split",
+        [mkNode(SYSTEM_IDS.extensionsRoot, "Extensions")],
+        [root, extDecl()],
+        [root, rel],
+      ],
+      [
+        "both copies got the lock declaration after split",
+        [root, plainExt],
+        [root, extDecl()],
+        [root, rel],
+      ],
+      [
+        "one copy released while the other widened the declaration",
+        [root, extDecl()],
+        [root, widerExt],
+        [root, rel],
+      ],
+    ];
+    for (const [label, baseNodes, protNodes, relNodes] of cases) {
+      for (const [dir, ours, theirs] of [
+        ["ours protects, theirs releases", protNodes, relNodes],
+        ["ours releases, theirs protects", relNodes, protNodes],
+      ] as const) {
+        const result = mergeNodeSets(baseNodes, ours, theirs, TODAY);
+        const node = present(
+          result.nodes.find((n) => n.id === KITTY),
+          `${label} (${dir})`,
+        );
+        expect(result.conflicts, `${label} (${dir})`).toEqual([
+          { id: KITTY, reason: "modified-both-lock" },
+        ]);
+        expect(lockReleaseOf(node), `${label} (${dir})`).toBeNull();
+      }
+    }
+  });
+});
+
+describe("holder state from catalog vs graph", () => {
+  const exp = mkNode("n.exp", "Coffee", {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: EXPENSE }],
+  });
+  const baseNodes = [
+    mkNode(SYSTEM_IDS.extensionsRoot, "Extensions", {}, [KITTY]),
+    extDecl({ [SYSTEM_IDS.extensionEnabledField]: [{ t: "bool", v: false }] }),
+    mkNode(EXPENSE, "expense", { [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }] }),
+    exp,
+  ];
+  const tryEdit = (catalog?: NonNullable<Parameters<typeof lockTxRefusal>[4]>["catalog"]) =>
+    lockTxRefusal(
+      { upserts: [{ ...exp, text: "Tampered" }], removes: [] },
+      graphOf(baseNodes),
+      () => false,
+      undefined,
+      catalog === undefined ? undefined : { catalog },
+    );
+
+  test("catalog distinguishes not installed (even when switched off in graph), off, and not running", () => {
+    const gone = tryEdit([]);
+    expect(gone).toMatchObject({ holderState: "gone" });
+    expect(writeRefusalMessage(present(gone, "gone"))).toContain("not installed");
+
+    const off = tryEdit([{ name: "kitty", enabled: false, selection: { on: false } }]);
+    expect(off).toMatchObject({ holderState: "off" });
+    expect(writeRefusalMessage(present(off, "off"))).toContain("(currently off). Turn it on");
+
+    const notRunning = tryEdit([{ name: "kitty", enabled: false }]);
+    expect(notRunning).toMatchObject({ holderState: "not_running" });
+    const msg = writeRefusalMessage(present(notRunning, "notRunning"));
+    expect(msg).toContain("installed but not running, see kb ext list");
+    expect(msg).not.toContain("Turn it on");
+  });
 });

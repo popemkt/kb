@@ -121,6 +121,35 @@ beforeEach(async () => {
         },
       ],
       [
+        "owner/bad-manifest",
+        {
+          refs,
+          revisions: new Map([
+            [
+              sha(1),
+              [
+                ...repository(1),
+                file(
+                  "extensions/hello/hello.manifest.json",
+                  JSON.stringify({ locks: { tags: { "hello.sample": { parts: ["node"] } } } }),
+                ),
+              ],
+            ],
+            [
+              sha(2),
+              [
+                ...repository(2),
+                file(
+                  "extensions/hello/hello.manifest.json",
+                  JSON.stringify({ locks: { tags: { "other.tag": { parts: ["node"] } } } }),
+                ),
+              ],
+            ],
+          ]),
+          parents: new Map([[sha(2), [sha(1)]]]),
+        },
+      ],
+      [
         "owner/metadata",
         {
           refs: metadataRefs,
@@ -263,6 +292,31 @@ test("an update discloses dropped protection before trust and removal leaves it 
     });
   } finally {
     await Effect.runPromise(reopened.store.closeEffect);
+  }
+});
+
+test("an update whose manifest fails namespace validation is refused by the single manifest reader", async () => {
+  const b = await openKb(join(root, "b-bad-manifest"));
+  try {
+    await call(
+      "extension.install",
+      { source: "github:owner/bad-manifest/extensions/hello@main" },
+      b,
+    );
+    await trust("hello", b);
+    const reopened = await openKb(b.root);
+    try {
+      advance();
+      expect(await request("extension.update", { name: "hello" }, reopened)).toMatchObject({
+        status: "failed",
+        code: "invalid_input",
+        message: expect.stringContaining("other.tag is not in hello's namespace"),
+      });
+    } finally {
+      await Effect.runPromise(reopened.store.closeEffect);
+    }
+  } finally {
+    await Effect.runPromise(b.store.closeEffect);
   }
 });
 test("outdated is read-only; update refreshes the index and keeps approved bytes running until approval", async () => {

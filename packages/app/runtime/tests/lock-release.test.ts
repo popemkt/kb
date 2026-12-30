@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect } from "effect";
+import { Context, Effect } from "effect";
 import {
   SYSTEM_IDS,
   canonicalJson,
@@ -15,11 +15,13 @@ import {
   present,
   type KbNode,
 } from "@kb/model";
+import { onWire } from "@kb/contracts";
 import { codeDigest } from "@kb/sandbox";
 import { writeExtension, writeTrustedExtension } from "@kb/test-kit";
-import { invoke } from "../src/invoke.ts";
+import { IN_PROCESS_WIRE, invoke } from "../src/invoke.ts";
+import { kbRuntimeLayer } from "../src/layers.ts";
 import { bunFileSystemLayer } from "../src/platform.ts";
-import { resetRegistryCache } from "../src/registry.ts";
+import { invokeReceiptEffect, resetRegistryCache } from "../src/registry.ts";
 import { openKb } from "../src/session.ts";
 import { STORE_BACKENDS, createStore, type StoreBackend } from "../src/store-selection.ts";
 
@@ -109,6 +111,8 @@ export default definePlugin({
         act("tryAdopt", { kind: "write" }, ({ holder }) =>
           invokeAction("lock.adopt", { holder }),
         ),
+        act("badShapeAdopt", { kind: "read" }, () => Effect.succeed({ wrong: true })),
+        act("hangingAdopt", { kind: "read" }, () => Effect.never),
         act("reviewAdopt", { kind: "read" }, ({ changed, added, gone }) =>
           Effect.gen(function* () {
             const problems = [];
@@ -171,6 +175,9 @@ export default definePlugin({
           [
             act("tryRelease", { kind: "write" }, ({ holder }) =>
               invokeAction("lock.release", { holder }),
+            ),
+            act("trySwitch", { kind: "write" }, ({ name, on }) =>
+              invokeAction("extension.switch", { name, on }),
             ),
             act("reactionResults", { kind: "read" }, () => {
               const out = reactionResults;
@@ -907,6 +914,407 @@ for (const backend of STORE_BACKENDS) {
         }
       } finally {
         await Effect.runPromise(plain.ctx.store.closeEffect);
+      }
+    });
+
+    test("dropped-scope snapshot rejects release when the manifest narrows further across sessions", async () => {
+      const { root, ctx } = await makeStore(backend);
+      await Effect.runPromise(ctx.store.closeEffect);
+      await writeExtension(
+        root,
+        "kitty.manifest.json",
+        JSON.stringify({
+          description: "Kitty v2",
+          locks: {
+            tags: { [EXPENSE]: { parts: ["node", "values"], fields: [AMOUNT], edit: "edit" } },
+          },
+        }),
+      );
+      resetRegistryCache();
+      const s1 = await openKb(root);
+      let snap: string | undefined;
+      try {
+        const pre = await invoke(s1, {
+          id: "lock.release.preview",
+          input: { holder: "kitty", scope: "dropped" },
+          actor: "cli",
+        });
+        expect(pre).toMatchObject({
+          status: "succeeded",
+          output: { counts: { tags: [], fields: [EXT_ID] } },
+        });
+        snap =
+          pre.status === "succeeded" ? (pre.output as { snapshot?: string }).snapshot : undefined;
+      } finally {
+        await Effect.runPromise(s1.store.closeEffect);
+      }
+
+      // Narrow further before next session: now EXPENSE is dropped too, without touching the store.
+      await writeExtension(
+        root,
+        "kitty.manifest.json",
+        JSON.stringify({ description: "Kitty v3", locks: {} }),
+      );
+      resetRegistryCache();
+      const s2 = await openKb(root);
+      try {
+        expect(
+          await invoke(s2, {
+            id: "lock.release",
+            input: { holder: "kitty", scope: "dropped", snapshot: snap },
+            actor: "human",
+            approved: true,
+          }),
+        ).toMatchObject({ status: "failed", code: "conflict" });
+        expect(await edit(s2, "n.exp1", "Still protected")).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+        });
+      } finally {
+        await Effect.runPromise(s2.store.closeEffect);
+      }
+    });
+
+    test("refusals distinguish untrusted, broken, and switched-off-then-removed holders", async () => {
+      // 1. Untrusted code: installed but not running.
+      const untrustedRoot = await mkdtemp(join(tmpdir(), `kb-lock-untrusted-${backend}-`));
+      dirs.push(untrustedRoot);
+      await Effect.runPromise(
+        createStore(untrustedRoot, backend).pipe(Effect.provide(bunFileSystemLayer)),
+      );
+      await writeExtension(
+        untrustedRoot,
+        "kitty.manifest.json",
+        JSON.stringify({
+          description: "Kitty",
+          locks: { tags: { [EXPENSE]: { parts: ["node"] } } },
+        }),
+      );
+      await writeExtension(untrustedRoot, "kitty.ts", KITTY_EXT);
+      resetRegistryCache();
+      const untrustedCtx = await openKb(untrustedRoot);
+      try {
+        await invoke(untrustedCtx, {
+          id: "node.add",
+          input: { id: "n.u", text: "Untrusted note", tags: [EXPENSE] },
+          actor: "cli",
+        });
+        // Set the tag via raw commit so the note is covered despite Kitty being untrusted.
+        const at = "2026-12-01T00:00:00.000Z";
+        const tagged: KbNode = {
+          id: "n.u2",
+          text: "Covered",
+          props: { [SYSTEM_IDS.typeField]: [{ t: "ref", v: EXPENSE }] },
+          children: [],
+          createdAt: at,
+          updatedAt: at,
+        };
+        await Effect.runPromise(
+          untrustedCtx.store.commitEffect({ upserts: [tagged], deletes: [] }, { at }),
+        );
+        untrustedCtx.index.applyTx({ upserts: [tagged], deletes: [] });
+        const refused = await edit(untrustedCtx, "n.u2", "Edit");
+        expect(refused).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: expect.objectContaining({ holder: KITTY, holderState: "not_running" }),
+        });
+        if (refused.status === "failed") {
+          expect(refused.message).toContain("installed but not running, see kb ext list");
+          expect(refused.message).not.toContain("Turn it on");
+        }
+      } finally {
+        await Effect.runPromise(untrustedCtx.store.closeEffect);
+      }
+
+      // 2. Broken code: installed but not running.
+      const { root, ctx } = await makeStore(backend);
+      await Effect.runPromise(ctx.store.closeEffect);
+      await writeExtension(root, "kitty.ts", "export default (((syntax error");
+      resetRegistryCache();
+      const brokenCtx = await openKb(root);
+      try {
+        const refused = await edit(brokenCtx, "n.exp1", "Edit");
+        expect(refused).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: expect.objectContaining({ holder: KITTY, holderState: "not_running" }),
+        });
+        if (refused.status === "failed") {
+          expect(refused.message).toContain("installed but not running, see kb ext list");
+          expect(refused.message).not.toContain("Turn it on");
+        }
+      } finally {
+        await Effect.runPromise(brokenCtx.store.closeEffect);
+      }
+
+      // 3. Switched off, then files removed: says not installed, not currently off.
+      const { root: offRoot, ctx: offCtx } = await makeStore(backend);
+      expect(
+        await invoke(offCtx, {
+          id: "extension.switch",
+          input: { name: "kitty", on: false },
+          actor: "cli",
+        }),
+      ).toMatchObject({ status: "succeeded" });
+      await Effect.runPromise(offCtx.store.closeEffect);
+      await unlink(join(offRoot, ".kb", "extensions", "kitty.ts"));
+      await unlink(join(offRoot, ".kb", "extensions", "kitty.manifest.json"));
+      resetRegistryCache();
+      const goneCtx = await openKb(offRoot);
+      try {
+        const refused = await edit(goneCtx, "n.exp1", "Edit");
+        expect(refused).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: expect.objectContaining({ holder: KITTY, holderState: "gone" }),
+        });
+        if (refused.status === "failed") {
+          expect(refused.message).toContain("not installed");
+          expect(refused.message).not.toContain("(currently off)");
+        }
+      } finally {
+        await Effect.runPromise(goneCtx.store.closeEffect);
+      }
+    });
+
+    test("badly shaped adopt review answers plainly and hanging adopt review fails on timeout", async () => {
+      const bad = await makeStore(backend, {
+        description: "Kitty bad shape adopt",
+        locks: { tags: { [EXPENSE]: { parts: ["node"] } }, adopt: "badShapeAdopt" },
+      });
+      try {
+        await confirm(bad.ctx, "lock.release");
+        const pre = await review(bad.ctx);
+        expect(pre).toMatchObject({
+          status: "succeeded",
+          output: {
+            review: {
+              status: "failed",
+              action: "ext.kitty.badShapeAdopt",
+              message: "answered in another shape",
+            },
+          },
+        });
+      } finally {
+        await Effect.runPromise(bad.ctx.store.closeEffect);
+      }
+
+      const hang = await makeStore(backend, {
+        description: "Kitty hanging adopt",
+        locks: { tags: { [EXPENSE]: { parts: ["node"] } }, adopt: "hangingAdopt" },
+      });
+      try {
+        await confirm(hang.ctx, "lock.release");
+        const adoptTimeout = Context.Reference<number>("kb/AdoptReviewTimeoutMs", {
+          defaultValue: () => 10_000,
+        });
+        const timed = await Effect.runPromise(
+          invokeReceiptEffect(
+            hang.ctx,
+            onWire(IN_PROCESS_WIRE, {
+              id: "lock.adopt.preview",
+              input: { holder: "kitty" },
+              actor: "cli",
+            }),
+          ).pipe(Effect.provide(kbRuntimeLayer(hang.ctx)), Effect.provideService(adoptTimeout, 50)),
+        );
+        expect(timed).toMatchObject({
+          status: "succeeded",
+          output: {
+            review: {
+              status: "failed",
+              action: "ext.kitty.hangingAdopt",
+              message: expect.stringContaining("did not answer"),
+            },
+          },
+        });
+      } finally {
+        await Effect.runPromise(hang.ctx.store.closeEffect);
+      }
+    });
+
+    test("deleting a released or detached holder node is refused with a clear reason", async () => {
+      const { ctx } = await makeStore(backend);
+      try {
+        await confirm(ctx, "lock.release");
+        const del = await invoke(ctx, {
+          id: "node.delete",
+          input: { id: KITTY, force: true },
+          actor: "cli",
+        });
+        expect(del).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: expect.objectContaining({ id: KITTY, part: "delete" }),
+        });
+        if (del.status === "failed") {
+          expect(del.message).toContain("stays under sys.extensions");
+          expect(del.message).not.toContain("Change its manifest");
+        }
+
+        // A detached holder node (not a child of sys.extensions) is still refused on delete.
+        const at = "2026-12-01T00:00:00.000Z";
+        const detachedId = extensionNodeId("detached");
+        const detached: KbNode = {
+          id: detachedId,
+          text: "Detached",
+          props: {
+            [SYSTEM_IDS.extensionLockReleaseField]: [
+              { t: "str", v: JSON.stringify({ at, count: 0 }) },
+            ],
+          },
+          children: [],
+          createdAt: at,
+          updatedAt: at,
+        };
+        await Effect.runPromise(
+          ctx.store.commitEffect({ upserts: [detached], deletes: [] }, { at }),
+        );
+        ctx.index.applyTx({ upserts: [detached], deletes: [] });
+        expect(ctx.index.getNode(SYSTEM_IDS.extensionsRoot)?.children).not.toContain(detachedId);
+        const delDetached = await invoke(ctx, {
+          id: "node.delete",
+          input: { id: detachedId, force: true },
+          actor: "cli",
+        });
+        expect(delDetached).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: expect.objectContaining({ id: detachedId, part: "delete" }),
+        });
+      } finally {
+        await Effect.runPromise(ctx.store.closeEffect);
+      }
+    });
+
+    test("an extension cannot switch any extension, even one with no locks", async () => {
+      const { ctx } = await makeStore(backend);
+      try {
+        expect(
+          await invoke(ctx, {
+            id: "ext.rival.trySwitch",
+            input: { name: "days", on: true },
+            actor: "human",
+            approved: true,
+          }),
+        ).toMatchObject({
+          status: "succeeded",
+          output: { status: "failed", code: "forbidden", details: { rule: "switch" } },
+        });
+      } finally {
+        await Effect.runPromise(ctx.store.closeEffect);
+      }
+    });
+
+    test("hand-edited unusual holder ids can be released and adopted", async () => {
+      const { ctx } = await makeStore(backend);
+      try {
+        const at = "2026-12-01T00:00:00.000Z";
+        const weirdHolders = ["sys.extension.", "sys.extension.kitty ", "kitty"] as const;
+        const nodes: KbNode[] = weirdHolders.map((holder, i) => ({
+          id: `n.weird.${i}`,
+          text: `Weird ${i}`,
+          props: {
+            [SYSTEM_IDS.lockField]: [{ t: "str", v: JSON.stringify({ holder, parts: ["node"] }) }],
+          },
+          children: [],
+          createdAt: at,
+          updatedAt: at,
+        }));
+        await Effect.runPromise(ctx.store.commitEffect({ upserts: nodes, deletes: [] }, { at }));
+        ctx.index.applyTx({ upserts: nodes, deletes: [] });
+
+        for (const [i, holder] of weirdHolders.entries()) {
+          const noteId = `n.weird.${i}`;
+          expect(await edit(ctx, noteId, "Blocked")).toMatchObject({
+            status: "failed",
+            code: "forbidden",
+          });
+          expect(
+            await invoke(ctx, {
+              id: "lock.release.preview",
+              input: { holder },
+              actor: "cli",
+            }),
+          ).toMatchObject({
+            status: "succeeded",
+            output: { holder, counts: { notes: 1, placed: 1 } },
+          });
+          expect(await confirm(ctx, "lock.release", holder)).toMatchObject({
+            status: "succeeded",
+            output: { holder, released: true },
+          });
+          expect(await edit(ctx, noteId, "Free now")).toMatchObject({ status: "succeeded" });
+          expect(await confirm(ctx, "lock.adopt", holder)).toMatchObject({
+            status: "succeeded",
+            output: { holder, adopted: true },
+          });
+          expect(await edit(ctx, noteId, "Locked again")).toMatchObject({
+            status: "failed",
+            code: "forbidden",
+          });
+        }
+      } finally {
+        await Effect.runPromise(ctx.store.closeEffect);
+      }
+    });
+
+    test("moving an unlocked parent holding a covered note into Trash appears in adopt preview", async () => {
+      const { ctx } = await makeStore(backend);
+      try {
+        expect(
+          await invoke(ctx, {
+            id: "node.update",
+            input: {
+              id: extensionNodeId("core"),
+              setProps: [{ field: SYSTEM_IDS.trashEnabledField, value: { t: "bool", v: true } }],
+            },
+            actor: "human",
+            approved: true,
+          }),
+        ).toMatchObject({ status: "succeeded" });
+        expect(
+          await invoke(ctx, {
+            id: "node.add",
+            input: { id: "n.folder", text: "Folder" },
+            actor: "cli",
+          }),
+        ).toMatchObject({ status: "succeeded" });
+        expect(
+          await invoke(ctx, {
+            id: "node.add",
+            input: { id: "n.child.exp", text: "Nested expense", parent: "n.folder" },
+            actor: "cli",
+          }),
+        ).toMatchObject({ status: "succeeded" });
+        expect(
+          await invoke(ctx, {
+            id: "ext.kitty.lockNode",
+            input: { id: "n.child.exp" },
+            actor: "human",
+            approved: true,
+          }),
+        ).toMatchObject({ status: "succeeded" });
+
+        await tick();
+        await confirm(ctx, "lock.release");
+        const beforeUpdatedAt = ctx.index.getNode("n.child.exp")?.updatedAt;
+        await tick();
+        // Move unlocked parent into Trash: child's own updatedAt stays before release.
+        expect(
+          await invoke(ctx, { id: "node.delete", input: { id: "n.folder" }, actor: "cli" }),
+        ).toMatchObject({ status: "succeeded" });
+        expect(ctx.index.getNode("n.child.exp")?.updatedAt).toBe(beforeUpdatedAt);
+        const pre = await review(ctx);
+        expect(pre).toMatchObject({
+          status: "succeeded",
+          output: {
+            changed: expect.arrayContaining([expect.objectContaining({ id: "n.child.exp" })]),
+          },
+        });
+      } finally {
+        await Effect.runPromise(ctx.store.closeEffect);
       }
     });
   });

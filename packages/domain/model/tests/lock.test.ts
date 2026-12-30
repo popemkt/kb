@@ -608,8 +608,7 @@ describe("removals of any protected part and Trash provenance", () => {
     };
     expect(
       lockTxRefusal({ upserts: [edited], removes: [] }, nodeOf, PERSON, undefined, {
-        upserts: [edited],
-        deletes: [],
+        authored: { upserts: [edited], deletes: [] },
       }),
     ).toMatchObject({
       rule: "kept",
@@ -619,8 +618,7 @@ describe("removals of any protected part and Trash provenance", () => {
     });
     expect(
       lockTxRefusal({ upserts: [edited], removes: [] }, nodeOf, AS_KITTY, undefined, {
-        upserts: [edited],
-        deletes: [],
+        authored: { upserts: [edited], deletes: [] },
       }),
     ).toBeNull();
 
@@ -631,8 +629,7 @@ describe("removals of any protected part and Trash provenance", () => {
     };
     expect(
       lockTxRefusal({ upserts: [added], removes: [] }, nodeOfPlain, PERSON, undefined, {
-        upserts: [plain],
-        deletes: [],
+        authored: { upserts: [plain], deletes: [] },
       }),
     ).toBeNull();
 
@@ -645,8 +642,7 @@ describe("removals of any protected part and Trash provenance", () => {
     };
     expect(
       lockTxRefusal({ upserts: [cleared], removes: [] }, graph(...nodes), PERSON, undefined, {
-        upserts: [trashed],
-        deletes: [],
+        authored: { upserts: [trashed], deletes: [] },
       }),
     ).toBeNull();
 

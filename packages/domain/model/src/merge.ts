@@ -195,6 +195,13 @@ function withoutLocks(content: Content): Content {
   return { ...content, props };
 }
 
+function extLock(side: Content | undefined) {
+  return {
+    declared: declaredLocksOf(side),
+    release: lockReleaseOf(side),
+  };
+}
+
 function mergeLocks(
   id: NodeId,
   base: Content | undefined,
@@ -232,25 +239,26 @@ function mergeLocks(
     if (entry !== undefined)
       (props[SYSTEM_IDS.lockField] ??= []).push({ t: "str", v: encodePlacedLock(entry) });
   }
-  const record = choose(
-    declaredLocksOf(base) ?? undefined,
-    declaredLocksOf(ours) ?? undefined,
-    declaredLocksOf(theirs) ?? undefined,
-    joinDeclarations,
-  );
-  if (record !== undefined)
-    props[SYSTEM_IDS.extensionLocksField] = [{ t: "str", v: encodeLockDeclaration(record) }];
-  // An absent mark is active protection, so it wins a conflict.
-  const release = choose(lockReleaseOf(base), lockReleaseOf(ours), lockReleaseOf(theirs), (a, b) =>
-    a === null || b === null
-      ? null
-      : {
-          at: a.at < b.at ? a.at : b.at,
-          count: Math.max(a.count, b.count),
-        },
-  );
-  if (release)
-    props[SYSTEM_IDS.extensionLockReleaseField] = [{ t: "str", v: encodeLockRelease(release) }];
+  // Declaration and release mark are one lock: a release wins only when the other side left the declaration alone.
+  const ext = choose(extLock(base), extLock(ours), extLock(theirs), (a, b) => ({
+    declared:
+      a.declared === null
+        ? b.declared
+        : b.declared === null
+          ? a.declared
+          : joinDeclarations(a.declared, b.declared),
+    release:
+      a.release === null || b.release === null
+        ? null
+        : {
+            at: a.release.at < b.release.at ? a.release.at : b.release.at,
+            count: Math.max(a.release.count, b.release.count),
+          },
+  }));
+  if (ext?.declared)
+    props[SYSTEM_IDS.extensionLocksField] = [{ t: "str", v: encodeLockDeclaration(ext.declared) }];
+  if (ext?.release)
+    props[SYSTEM_IDS.extensionLockReleaseField] = [{ t: "str", v: encodeLockRelease(ext.release) }];
   return props;
 }
 /** Conflicts in the order found, each (id, reason) once. */

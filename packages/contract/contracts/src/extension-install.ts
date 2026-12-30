@@ -122,10 +122,17 @@ export class ExtensionStorage extends Context.Service<
     ): Effect.Effect<A, E | DomainError, R>;
   }
 >()("kb/ExtensionStorage") {}
+import type { ExtensionManifest } from "./extension-manifest.ts";
 /** The host's existing closure reader; compile only, never import. */
 export class ExtensionCompiler extends Context.Service<
   ExtensionCompiler,
   {
-    compile(dir: string, name: string): Effect.Effect<string, DomainError>;
+    compile(
+      dir: string,
+      name: string,
+    ): Effect.Effect<
+      { readonly digest: string; readonly manifest: ExtensionManifest | null },
+      DomainError
+    >;
   }
 >()("kb/ExtensionCompiler") {}

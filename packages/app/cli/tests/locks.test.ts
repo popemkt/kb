@@ -212,7 +212,9 @@ describe("kb lock and kb unlock", () => {
     expect(changed.lines.join(" ")).toContain("conflict");
     const accepted = await ask("y", adopt);
     expect(accepted.code).toBe(0);
-    expect(accepted.lines.join(" ")).toMatch(/changed[^]*Approve this call/);
+    expect(accepted.lines.join(" ")).toMatch(
+      /changed, 0 new, about 0 no longer covered[^]*Approve this call/,
+    );
     expect(accepted.lines.at(-1)).toContain("protection holds again");
   }, 60_000);
 });

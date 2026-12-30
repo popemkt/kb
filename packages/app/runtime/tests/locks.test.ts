@@ -601,7 +601,7 @@ describe("core locks across callers and nested invokeAction chains", () => {
     };
     const expenseId = createdInner.output.id;
 
-    // 1. Rival switching Kitty off does not release locks, and rival lock.release + edit are refused.
+    // 1. Rival switching Kitty off/on, releasing, and editing are all refused.
     const attack = await invoke(ctx, {
       id: "ext.rival.switchAndSteal",
       input: { id: expenseId, text: "Stolen via switch" },
@@ -615,8 +615,8 @@ describe("core locks across callers and nested invokeAction chains", () => {
       edit: { status: string; code?: string };
       on: { status: string; code?: string };
     };
-    expect(attackOut.off.status).toBe("succeeded");
-    expect(attackOut.on.status).toBe("succeeded");
+    expect(attackOut.off).toMatchObject({ status: "failed", code: "forbidden" });
+    expect(attackOut.on).toMatchObject({ status: "failed", code: "forbidden" });
     expect(attackOut.release).toMatchObject({ status: "failed", code: "forbidden" });
     expect(attackOut.edit).toMatchObject({ status: "failed", code: "forbidden" });
     expect(ctx.index.getNode(expenseId)?.text).toBe("Flight");

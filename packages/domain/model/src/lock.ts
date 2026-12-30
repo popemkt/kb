@@ -125,9 +125,17 @@ function lockPolicyOf(nodeOf: LockLookup): LockPolicy {
   return policy;
 }
 
-/** Whether `holder`'s locks are active: only an explicit release mark deactivates an extension holder. */
+/** What the host's extension catalog knows about a holder, when one is available. */
+export interface HolderCatalogEntry {
+  readonly name: string;
+  readonly enabled: boolean;
+  readonly shadowed?: string;
+  readonly selection?: { readonly on: boolean };
+}
+
+/** Whether `holder`'s locks are active: only an explicit release mark deactivates a non-person holder. */
 function isHolderActive(holder: string, nodeOf: LockLookup): boolean {
-  if (!isExtensionNodeId(holder)) return true;
+  if (holder === LOCK_PEOPLE) return true;
   return lockReleaseOf(nodeOf(holder)) === null;
 }
 
@@ -221,8 +229,22 @@ export function fieldValueLockOf(
   );
 }
 
-function holderStateOf(holder: string, nodeOf: LockNodeOf): "off" | "gone" | undefined {
-  if (!isExtensionNodeId(holder)) return undefined;
+function holderStateOf(
+  holder: string,
+  nodeOf: LockNodeOf,
+  catalog?: readonly HolderCatalogEntry[],
+): LockRefusal["holderState"] {
+  if (holder === LOCK_PEOPLE) return undefined;
+  if (catalog !== undefined) {
+    const name = extensionNameOf(holder);
+    const row =
+      name === undefined
+        ? undefined
+        : catalog.find((entry) => entry.name === name && entry.shadowed === undefined);
+    if (row === undefined) return "gone";
+    if (row.enabled) return undefined;
+    return row.selection?.on === false ? "off" : "not_running";
+  }
   const node = nodeOf(holder);
   if (node === undefined) return "gone";
   return firstBool(SYSTEM_IDS.extensionEnabledField)(node.props) === false ? "off" : undefined;
@@ -233,9 +255,9 @@ export function lockRefusalFor(
   rule: LockRule,
   part: LockRefusalPart,
   nodeOf: LockNodeOf,
-  field?: NodeId,
+  options?: { readonly field?: NodeId; readonly catalog?: readonly HolderCatalogEntry[] },
 ): LockRefusal {
-  const holderState = holderStateOf(rule.holder, nodeOf);
+  const holderState = holderStateOf(rule.holder, nodeOf, options?.catalog);
   return {
     rule: "kept",
     id,
@@ -243,7 +265,7 @@ export function lockRefusalFor(
     holder: rule.holder,
     by: lockHolderLabel(rule.holder, nodeOf),
     part,
-    ...(field === undefined ? {} : { field }),
+    ...(options?.field === undefined ? {} : { field: options.field }),
     ...(rule.edit === null ? {} : { edit: rule.edit }),
     ...(holderState === undefined ? {} : { holderState }),
   };
@@ -392,9 +414,23 @@ interface GraphDelta {
   readonly stored: StoredGraph | undefined;
   readonly tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] };
   readonly authoredUpserts: ReadonlyMap<NodeId, KbNode> | undefined;
+  readonly catalog: readonly HolderCatalogEntry[] | undefined;
   afterGraph?: TxOver;
   beforeRootIds?: readonly NodeId[];
   afterRootIds?: readonly NodeId[];
+}
+
+function refusalFor(
+  delta: GraphDelta,
+  id: NodeId,
+  rule: LockRule,
+  part: LockRefusalPart,
+  field?: NodeId,
+): LockRefusal {
+  return lockRefusalFor(id, rule, part, delta.nodeOf, {
+    ...(field === undefined ? {} : { field }),
+    ...(delta.catalog === undefined ? {} : { catalog: delta.catalog }),
+  });
 }
 
 /**
@@ -687,7 +723,7 @@ function childPlacementRefusal(
   ): LockRefusal | null => {
     for (const id of ids) {
       const lock = ruleOf(id);
-      if (lock !== null) return lockRefusalFor(id, lock, "place", delta.nodeOf);
+      if (lock !== null) return refusalFor(delta, id, lock, "place");
     }
     return null;
   };
@@ -714,7 +750,7 @@ function childPlacementRefusal(
   const offender = movedIn(beforeSpan, nextSpan, (id) => lockedChild(id) !== null);
   if (offender === undefined) return null;
   const lock = lockedChild(offender);
-  return lock === null ? null : lockRefusalFor(offender, lock, "place", delta.nodeOf);
+  return lock === null ? null : refusalFor(delta, offender, lock, "place");
 }
 
 function coversField(rule: LockRule, field: NodeId): boolean {
@@ -744,7 +780,7 @@ function valueRefusalFor(
 ): LockRefusal | null {
   if (IGNORED_LOCK_FIELDS.has(field)) return null;
   const lock = firstFieldLock(locks, field, holds);
-  return lock === null ? null : lockRefusalFor(id, lock, "value", delta.nodeOf, field);
+  return lock === null ? null : refusalFor(delta, id, lock, "value", field);
 }
 
 function existingNodeRefusal(
@@ -756,12 +792,12 @@ function existingNodeRefusal(
 ): LockRefusal | null {
   const nodeLock = allLocks.find((rule) => rule.parts.includes("node") && !holds(rule.holder));
   if (nodeLock !== undefined) {
-    if (before.text !== next.text) return lockRefusalFor(next.id, nodeLock, "text", delta.nodeOf);
+    if (before.text !== next.text) return refusalFor(delta, next.id, nodeLock, "text");
     if (!sameProps(before.props[SYSTEM_IDS.typeField], next.props[SYSTEM_IDS.typeField])) {
-      return lockRefusalFor(next.id, nodeLock, "tags", delta.nodeOf);
+      return refusalFor(delta, next.id, nodeLock, "tags");
     }
     if (before.order !== next.order && orderMovedAgainstSiblings(before, next, delta, holds)) {
-      return lockRefusalFor(next.id, nodeLock, "place", delta.nodeOf);
+      return refusalFor(delta, next.id, nodeLock, "place");
     }
   }
 
@@ -769,7 +805,7 @@ function existingNodeRefusal(
     (rule) => rule.parts.includes("children") && !holds(rule.holder),
   );
   if (childrenLock !== undefined && !sameIds(before.children, next.children)) {
-    return lockRefusalFor(next.id, childrenLock, "children", delta.nodeOf);
+    return refusalFor(delta, next.id, childrenLock, "children");
   }
 
   const fieldsLock = allLocks.find((rule) => rule.parts.includes("fields") && !holds(rule.holder));
@@ -779,7 +815,7 @@ function existingNodeRefusal(
       if (!IGNORED_LOCK_FIELDS.has(field)) beforeCarried.add(field);
     }
     const diff = changedFieldSet(beforeCarried, carriedFieldsOf(next, delta.afterNodeOf));
-    if (diff !== null) return lockRefusalFor(next.id, fieldsLock, "fields", delta.nodeOf, diff);
+    if (diff !== null) return refusalFor(delta, next.id, fieldsLock, "fields", diff);
   }
 
   for (const field of changedFields(before, next)) {
@@ -834,7 +870,7 @@ function schemaFieldRefusal(
     const kept = carriedFieldsOf(next, delta.afterNodeOf);
     for (const id of carried)
       if (fields.has(id) || !kept.has(id))
-        return lockRefusalFor(before.id, fieldRule, "fields", delta.nodeOf, id);
+        return refusalFor(delta, before.id, fieldRule, "fields", id);
   }
   for (const id of fields) {
     if (IGNORED_LOCK_FIELDS.has(id)) continue;
@@ -847,7 +883,7 @@ function schemaFieldRefusal(
         !holds(candidate.holder) &&
         (hasValue || (candidate.source === "placed" && (hasSlot || candidate.fields.includes(id)))),
     );
-    if (rule !== undefined) return lockRefusalFor(before.id, rule, "value", delta.nodeOf, id);
+    if (rule !== undefined) return refusalFor(delta, before.id, rule, "value", id);
   }
   return null;
 }
@@ -877,7 +913,7 @@ function schemaRefusal(
       const changed =
         tagTransition(before, prior, after, holds) ?? tagTransition(next, after, prior, holds);
       if (changed !== undefined)
-        return lockRefusalFor(before.id, changed, "lock", delta.nodeOf, SYSTEM_IDS.extendsField);
+        return refusalFor(delta, before.id, changed, "lock", SYSTEM_IDS.extendsField);
     }
     const refused = schemaFieldRefusal([before, next], delta, holds, locks, fields);
     if (refused !== null) return refused;
@@ -915,14 +951,14 @@ function removalRefusal(
       const protectedScope =
         protectedPart(before, rule) ?? (next === undefined ? null : protectedPart(next, rule));
       if (protectedScope !== null)
-        return lockRefusalFor(id, rule, protectedScope.part, delta.nodeOf, protectedScope.field);
+        return refusalFor(delta, id, rule, protectedScope.part, protectedScope.field);
     }
     const carrier = [
       ...(delta.beforePolicy.tag.get(id) ?? []),
       ...(delta.beforePolicy.field.get(id) ?? []),
     ].find((rule) => !holds(rule.holder));
     if (carrier !== undefined)
-      return lockRefusalFor(id, carrier, "lock", delta.nodeOf, SYSTEM_IDS.extensionLocksField);
+      return refusalFor(delta, id, carrier, "lock", SYSTEM_IDS.extensionLocksField);
   }
   return null;
 }
@@ -962,7 +998,13 @@ export function lockTxRefusal(
   nodeOf: (id: NodeId) => KbNode | undefined,
   holds: HoldsLock,
   stored?: StoredGraph,
-  authored?: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] },
+  options?: {
+    readonly authored?: {
+      readonly upserts: readonly KbNode[];
+      readonly deletes: readonly NodeId[];
+    };
+    readonly catalog?: readonly HolderCatalogEntry[];
+  },
 ): LockRefusal | null {
   const { upserts, removes } = write;
   const tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] } = {
@@ -991,9 +1033,10 @@ export function lockTxRefusal(
     stored,
     tx,
     authoredUpserts:
-      authored === undefined
+      options?.authored === undefined
         ? undefined
-        : new Map(authored.upserts.map((node) => [node.id, node] as const)),
+        : new Map(options.authored.upserts.map((node) => [node.id, node] as const)),
+    catalog: options?.catalog,
   };
 
   const removal = removalRefusal(removes, delta, holds);
@@ -1007,7 +1050,7 @@ export function lockTxRefusal(
     const changed =
       tagTransition(judged, nextLocks, beforeLocks, holds) ??
       (before === undefined ? undefined : tagTransition(before, beforeLocks, nextLocks, holds));
-    if (changed !== undefined) return lockRefusalFor(next.id, changed, "tags", delta.nodeOf);
+    if (changed !== undefined) return refusalFor(delta, next.id, changed, "tags");
     if (before !== undefined) {
       const nodeRefused = existingNodeRefusal(
         before,

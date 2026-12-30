@@ -543,7 +543,7 @@ function adoptLines(out: z.infer<typeof lockAdoptPreviewDef.outputSchema>) {
   if (releasedAt === undefined) return { skip: `${by} has no released data.` };
   const shown = [
     `Adopt ${by} data released on ${releasedAt} (${out.covered} covered)`,
-    `  ${changed.length} changed, ${added.length} new, ${gone} gone`,
+    `  ${changed.length} changed, ${added.length} new, about ${gone} no longer covered`,
     ...changed.map((n) => `  ~ ${n.id}  ${n.text}`),
     ...added.map((n) => `  + ${n.id}  ${n.text}`),
   ];

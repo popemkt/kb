@@ -1011,11 +1011,12 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     read it without loading the extension or asking `kb.manifest`. A rule
     refusal says it is a lock (`rule: "kept"`), its part, holder, label
     `by`, field when one is involved, and the holder's edit action; when
-    the holder is off or not installed (`holderState: "off" | "gone"`), the
-    refusal says so and names both ways out (turn it on, or release its
-    data). A person's lock refusal says to unlock it, and lock-field
-    tampering says to use `node.lock` / `node.unlock`, `lock.release` /
-    `lock.adopt`, or the host.
+    the holder is off, not installed, or installed but not running
+    (`holderState: "off" | "gone" | "not_running"`), the refusal says so
+    and names the way out (turn it on, reinstall, check `kb ext list`, or
+    release its data). A person's lock refusal says to unlock it, and
+    lock-field tampering says to use `node.lock` / `node.unlock`,
+    `lock.release` / `lock.adopt`, or the host.
   - **The gate checks both graphs and both policies.** `lockTxRefusal`
     evaluates the write's finalized delta (`judgedWrite`, including Trash
     provenance and `rankTx` repairs) against the graph before and after,
@@ -1038,7 +1039,8 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     exported to extensions or the SDK); any other write, `--force`
     included, is refused at the gate. Because turning an extension off no
     longer releases its locks, `extension.switch` carries no special lock
-    block — agents and automation switch extensions on or off as on main —
+    block — a person or an agent may switch any extension on or off, while
+    an extension, script, reaction or migration may not, as on main —
     and `extension.switch` (off) / `extension.impact` / `extension.remove`
     report that protected data stays protected, with counts and the release
     command. Deleting an extension's node (or removing it from
@@ -1069,10 +1071,14 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
       merge or restore, independently of the transaction log. If the
       manifest names a local `locks.adopt` action, the preview calls it
       in read scope and reports its per-note problems. The person decides.
-    - In three-way merge a one-sided change to a release mark wins
-      independently of other edits. Conflicting changes raise a conflict
-      and keep protection if either side adopted. Two conflicting releases
-      keep the earlier time and greater count.
+    - In three-way merge a holder's declaration and release mark merge as
+      one lock: a release on one copy wins only when the other copy left
+      that holder's declaration alone; otherwise both copies' protection
+      holds and the merge reports `modified-both-lock`. Two conflicting
+      releases keep the earlier time and greater count. A lock the other
+      copy newly placed on a single note is not seen by this because the
+      merge looks at one node at a time; it is then released with the rest
+      until the person adopts the data.
   - **Actions and CLI.** `node.lock` locks a node (whole = all four parts,
     or named `parts`, with `fields` scoping `values`, and an extension's
     optional local `edit`); `node.unlock` releases the caller holder's entry

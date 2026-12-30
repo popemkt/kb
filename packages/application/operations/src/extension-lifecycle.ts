@@ -4,13 +4,11 @@ import { SourceReader, extensionTree } from "@kb/extension-source";
 import {
   CodeTrust,
   ExtensionLockStateSchema,
-  ExtensionManifestSchema,
   ExtensionStorage,
   ExtensionCompiler,
   KbCtx,
   KbRoots,
   LockCountsSchema,
-  MANIFEST_SUFFIX,
   DEFAULT_EXTENSION_SCOPE,
   EXTENSION_RELOAD,
   ExtensionScopeSchema,
@@ -19,7 +17,7 @@ import {
   type ExtensionTransaction,
   type ExtensionSelection,
 } from "@kb/contracts";
-import { domainError, extensionNodeId, type LockDeclaration } from "@kb/model";
+import { domainError, extensionNodeId } from "@kb/model";
 import {
   extensionPlan,
   recordIndex,
@@ -34,22 +32,6 @@ import {
 } from "./extension-locks.ts";
 import { changedFiles } from "./source-diff.ts";
 import { retainedLocks, extensionLockState } from "./lock-release.ts";
-
-function manifestLocksIn(
-  name: string,
-  files: readonly { readonly path: string; readonly bytes: Uint8Array }[],
-): LockDeclaration | undefined {
-  const file = files.find(({ path }) => path === `${name}${MANIFEST_SUFFIX}`);
-  if (file === undefined) return {};
-  try {
-    const parsed = ExtensionManifestSchema.safeParse(
-      JSON.parse(new TextDecoder().decode(file.bytes)),
-    );
-    return parsed.success ? (parsed.data.locks ?? {}) : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 const NamedScope = z.object({
   name: ExtensionNameSchema.optional(),
@@ -168,11 +150,11 @@ export const extensionUpdateEffect = Effect.fn("extension.update")(function* (
           });
           let previous = entry.previous;
           if (previousTree !== null) {
-            const digest = yield* compiler.compile(previousTree.dir, name);
+            const { digest } = yield* compiler.compile(previousTree.dir, name);
             if ((yield* trust.trusted([digest])).includes(digest)) previous = entry.locked;
           }
           const tree = yield* tx.store({ kind: "extension", pin: request.pin }, plan.source);
-          const digest = yield* compiler.compile(tree.dir, name);
+          const { digest, manifest } = yield* compiler.compile(tree.dir, name);
           yield* recordIndex(tx, marketplaces, request.marketplace);
           const next: ExtensionSelection = {
             original: request.original,
@@ -183,7 +165,7 @@ export const extensionUpdateEffect = Effect.fn("extension.update")(function* (
           const retained = retainedLocks(
             extensionNodeId(name),
             ctx.index.stored,
-            manifestLocksIn(name, plan.source.files),
+            manifest?.locks ?? {},
           );
           updated.push({
             name,

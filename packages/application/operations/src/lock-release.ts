@@ -1,5 +1,5 @@
 /** Release and adoption change the holder's graph record, never the covered notes. */
-import { Effect } from "effect";
+import { Context, Effect, Option } from "effect";
 import { z } from "zod";
 import {
   CoreInvoke,
@@ -11,7 +11,9 @@ import {
   type ActionDefinition,
   type CatalogRow,
   type ExtensionLockState,
+  type KbContext,
 } from "@kb/contracts";
+import type { NodeIndex } from "@kb/query";
 import {
   LOCK_PEOPLE,
   SYSTEM_IDS,
@@ -33,8 +35,16 @@ import {
 import { withLockWriteGrant } from "./acting-family.ts";
 import { requireLockCaller } from "./lock-actions.ts";
 import { persistPlannedEffect, snapshotOf } from "./session.ts";
+import { extensionHoldsLock } from "./write-refusal.ts";
 
-const holderInput = z.object({ holder: z.string().trim().min(1) });
+/** How long `lock.adopt.preview` waits for an extension's read-only adopt review action. */
+const AdoptReviewTimeoutMs = Context.Reference<number>("kb/AdoptReviewTimeoutMs", {
+  defaultValue: () => 10_000,
+});
+
+const holderInput = z.object({
+  holder: z.string().refine((value) => value.trim().length > 0, "holder is required"),
+});
 const scope = z.enum(["all", "dropped"]);
 const releaseInput = holderInput.extend({ scope: scope.optional() });
 const snapshot = z.string().optional();
@@ -69,7 +79,7 @@ export const lockAdoptPreviewDef = {
   id: "lock.adopt.preview",
   title: "Review released data",
   description:
-    "List notes changed, added or gone since release and ask the extension for a read-only review.",
+    "List notes changed, added or estimated no longer covered since release and ask the extension for a read-only review.",
   mode: { kind: "read" } as const,
   inputSchema: holderInput,
   outputSchema: preview.extend({
@@ -128,16 +138,31 @@ export function extensionLockState(
   return { locks: { protected: all.counts, retained } };
 }
 
-const resolveHolder = Effect.fnUntraced(function* (raw: string) {
-  if (raw === LOCK_PEOPLE)
+const resolveHolder = Effect.fnUntraced(function* (raw: string, stored: StoredGraph) {
+  if (raw.trim() === LOCK_PEOPLE)
     return yield* domainError("invalid_input", "Use node.unlock for a person's lock.");
-  const name = extensionNameOf(raw) ?? raw;
-  const holder = extensionNodeId(name);
-  const row = (yield* ExtensionCatalog).find(
-    (entry) => entry.name === name && entry.shadowed === undefined,
-  );
+  const matched = extensionHoldsLock(raw, stored);
+  const name = matched
+    ? (extensionNameOf(raw) ?? raw)
+    : (extensionNameOf(raw.trim()) ?? raw.trim());
+  const holder = matched ? raw : extensionNodeId(name);
+  const row =
+    matched && extensionNameOf(raw) === undefined
+      ? undefined
+      : (yield* ExtensionCatalog).find(
+          (entry) => entry.name === name && entry.shadowed === undefined,
+        );
   return { holder, name, row };
 });
+
+function releaseSnapshot(
+  ctx: KbContext<NodeIndex>,
+  manifest: LockDeclaration | undefined,
+): string | undefined {
+  const base = snapshotOf(ctx);
+  if (manifest === undefined) return base;
+  return `${base ?? ""}:${encodeLockDeclaration(manifest)}`;
+}
 
 const releaseManifest = Effect.fnUntraced(function* (
   row: CatalogRow | undefined,
@@ -157,8 +182,8 @@ export const lockReleasePreviewEffect = Effect.fn("lock.release.preview")(functi
   input: z.infer<typeof releaseInput>,
 ) {
   const ctx = yield* KbCtx;
-  const { holder, row } = yield* resolveHolder(input.holder);
   const { stored } = ctx.index;
+  const { holder, row } = yield* resolveHolder(input.holder, stored);
   const selection = input.scope ?? "all";
   const manifest = yield* releaseManifest(row, selection);
   const { counts } = holderLockCoverage(holder, stored, manifest);
@@ -168,7 +193,7 @@ export const lockReleasePreviewEffect = Effect.fn("lock.release.preview")(functi
     counts,
     by: lockHolderLabel(holder, (id) => stored.get(id)),
     releasedAt: lockReleaseOf(stored.get(holder))?.at,
-    snapshot: snapshotOf(ctx),
+    snapshot: releaseSnapshot(ctx, manifest),
   };
 });
 
@@ -200,7 +225,8 @@ const reviewChanges = Effect.fnUntraced(function* (
   const core = yield* CoreInvoke;
   if (core === null)
     return { status: "unavailable" as const, action, message: "No host available" };
-  const receipt = yield* core(
+  const timeoutMs = yield* AdoptReviewTimeoutMs;
+  const answered = yield* core(
     {
       id: action,
       input: {
@@ -212,7 +238,14 @@ const reviewChanges = Effect.fnUntraced(function* (
       },
     },
     "read",
-  );
+  ).pipe(Effect.timeoutOption(timeoutMs));
+  if (Option.isNone(answered))
+    return {
+      status: "failed" as const,
+      action,
+      message: `did not answer within ${timeoutMs / 1000}s`,
+    };
+  const receipt = answered.value;
   if (receipt.status !== "succeeded")
     return {
       status: receipt.code === "unknown_action" ? ("unavailable" as const) : ("failed" as const),
@@ -222,15 +255,15 @@ const reviewChanges = Effect.fnUntraced(function* (
   const parsed = problems.safeParse(receipt.output);
   return parsed.success
     ? { status: "ok" as const, action, ...parsed.data }
-    : { status: "failed" as const, action, message: parsed.error.message };
+    : { status: "failed" as const, action, message: "answered in another shape" };
 });
 
 export const lockAdoptPreviewEffect = Effect.fn("lock.adopt.preview")(function* (
   input: z.infer<typeof holderInput>,
 ) {
   const ctx = yield* KbCtx;
-  const { holder, name, row } = yield* resolveHolder(input.holder);
   const { stored } = ctx.index;
+  const { holder, name, row } = yield* resolveHolder(input.holder, stored);
   const { nodes } = holderLockCoverage(holder, stored);
   const release = lockReleaseOf(stored.get(holder));
   const base = {
@@ -257,7 +290,7 @@ const changeProtection = Effect.fnUntraced(function* (
 ) {
   yield* requireLockCaller(action);
   const ctx = yield* KbCtx;
-  const { holder, name, row } = yield* resolveHolder(input.holder);
+  const { holder, name, row } = yield* resolveHolder(input.holder, ctx.index.stored);
   const selection = input.scope ?? "all";
   const manifest = yield* releaseManifest(row, selection);
   const field = manifest ? SYSTEM_IDS.extensionLocksField : SYSTEM_IDS.extensionLockReleaseField;
@@ -266,7 +299,8 @@ const changeProtection = Effect.fnUntraced(function* (
     persistPlannedEffect(
       ctx,
       Effect.fnUntraced(function* (stored: StoredGraph) {
-        if (input.snapshot !== undefined && snapshotOf(ctx) !== input.snapshot)
+        const current = action === "release" ? releaseSnapshot(ctx, manifest) : snapshotOf(ctx);
+        if (input.snapshot !== undefined && current !== input.snapshot)
           return yield* domainError(
             "conflict",
             "The store changed. Review the new preview before confirming.",

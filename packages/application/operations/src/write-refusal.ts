@@ -61,7 +61,15 @@ type ControlRefusal = {
   readonly details: Readonly<Record<string, unknown>>;
 };
 
-function extensionHoldsLock(extId: NodeId, base: StoredGraph): boolean {
+function switchControlRefusal(id: NodeId, nodeOf: NodeReader): ControlRefusal {
+  const by = lockHolderLabel(id, nodeOf);
+  return {
+    message: `${id}: only a person or an agent outside any extension, script or reaction may switch ${by}`,
+    details: { rule: "switch", id, by },
+  };
+}
+
+export function extensionHoldsLock(extId: NodeId, base: StoredGraph): boolean {
   if (!base.hasLocks) return false;
   const node = base.get(extId);
   if (declaredLocksOf(node) !== null || lockReleaseOf(node) !== null) return true;
@@ -73,12 +81,13 @@ function extensionHoldsLock(extId: NodeId, base: StoredGraph): boolean {
 
 function lockFieldRefusal(
   id: NodeId,
-  before: KbNode | undefined,
   field: NodeId,
   base: StoredGraph,
   holds: HoldsLock,
+  part: "lock" | "delete" | "place" = "lock",
 ): ControlRefusal {
   const nodeOf: NodeReader = (nodeId) => base.get(nodeId);
+  const before = nodeOf(id);
   const rules = before === undefined ? [] : locksOn(before, nodeOf);
   const existing = rules.find((rule) => !holds(rule.holder)) ?? rules[0];
   const onExtension =
@@ -91,7 +100,7 @@ function lockFieldRefusal(
     lock: existing?.target ?? field,
     holder,
     by,
-    part: "lock",
+    part,
     field,
     ...(existing === undefined || existing.edit === null ? {} : { edit: existing.edit }),
   };
@@ -120,13 +129,27 @@ export function lockControlRefusal(
   base: StoredGraph,
   holds: HoldsLock,
   lockWrite: LockWriteGrant | null,
+  canSwitch: boolean,
 ): ControlRefusal | null {
-  if (lockWrite === "all") return null;
   const nodeOf: NodeReader = (id) => base.get(id);
+  if (!canSwitch) {
+    for (const id of write.removes) {
+      if (extensionNameOf(id) !== undefined) return switchControlRefusal(id, nodeOf);
+    }
+    for (const next of write.upserts) {
+      if (
+        extensionNameOf(next.id) !== undefined &&
+        lockFieldChanged(nodeOf(next.id), next, SYSTEM_IDS.extensionEnabledField)
+      ) {
+        return switchControlRefusal(next.id, nodeOf);
+      }
+    }
+  }
+  if (lockWrite === "all") return null;
 
   for (const id of write.removes) {
     if (extensionNameOf(id) !== undefined && extensionHoldsLock(id, base)) {
-      return lockFieldRefusal(id, nodeOf(id), SYSTEM_IDS.extensionLocksField, base, holds);
+      return lockFieldRefusal(id, SYSTEM_IDS.extensionLocksField, base, holds, "delete");
     }
   }
 
@@ -134,10 +157,10 @@ export function lockControlRefusal(
     const before = nodeOf(next.id);
     const moved = displacedHolder(before, next, base);
     if (moved !== undefined)
-      return lockFieldRefusal(moved.id, moved, SYSTEM_IDS.extensionLocksField, base, holds);
+      return lockFieldRefusal(moved.id, SYSTEM_IDS.extensionLocksField, base, holds, "place");
     for (const field of LOCK_FIELDS) {
       if (field !== lockWrite && lockFieldChanged(before, next, field))
-        return lockFieldRefusal(next.id, before, field, base, holds);
+        return lockFieldRefusal(next.id, field, base, holds);
     }
   }
   return null;
@@ -183,7 +206,13 @@ function keptTxRefusal(
   stored?: StoredGraph,
   authored?: StoreTx,
 ): WriteRefusal | null {
-  const locked = lockTxRefusal(write, nodeOf, holds, stored, authored);
+  const locked = lockTxRefusal(
+    write,
+    nodeOf,
+    holds,
+    stored,
+    authored === undefined ? undefined : { authored },
+  );
   if (locked !== null) return locked;
   return trashRemovalRefusal(write);
 }

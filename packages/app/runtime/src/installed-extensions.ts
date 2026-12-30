@@ -41,7 +41,7 @@ export const extensionCompilerLayer = Layer.succeed(
           "invalid_input",
           read.failures.map(({ error }) => error).join("; ") || `no extension ${name}`,
         );
-      return found.closure.digest;
+      return { digest: found.closure.digest, manifest: found.closure.about };
     }),
   }),
 );

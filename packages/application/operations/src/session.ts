@@ -34,7 +34,6 @@ import {
   staleCommitError,
   writeLockEnd,
   type ActionInvocation,
-  type CatalogRow,
   type KbContext,
   type RunningCall,
   type StoreCommit,
@@ -295,20 +294,6 @@ function graphRefusal(
     : domainError("invalid_input", `invalid graph transaction: ${broken}`);
 }
 
-function withCatalogHolderState(
-  refusal: NonNullable<ReturnType<typeof lockTxRefusal>>,
-  catalog: readonly CatalogRow[] | undefined,
-): NonNullable<ReturnType<typeof lockTxRefusal>> {
-  if (refusal.holderState !== undefined || catalog === undefined) return refusal;
-  const name = extensionNameOf(refusal.holder);
-  if (name === undefined) return refusal;
-  const row = catalog.find(
-    (candidate) => candidate.name === name && candidate.shadowed === undefined,
-  );
-  if (row === undefined) return { ...refusal, holderState: "gone" };
-  return row.enabled ? refusal : { ...refusal, holderState: "off" };
-}
-
 /**
  * Build the synchronous single-gate lock validator over a finalized delta
  * (`applied` against `base`). Re-reads the live execution frame on every call
@@ -340,16 +325,19 @@ const makeCommitValidator = Effect.fnUntraced(function* (
     }
     const holds = holdsFor(acting);
     const lockWrite = frame.kind === "live" ? frame.state.lockWrite : null;
-    const controlRefused = lockControlRefusal(judged, base, holds, lockWrite);
+    const canSwitch =
+      frame.kind === "live" &&
+      !frame.state.insideExtension &&
+      frame.state.provenance !== "automated";
+    const controlRefused = lockControlRefusal(judged, base, holds, lockWrite, canSwitch);
     if (controlRefused !== null) {
       return domainError("forbidden", controlRefused.message, {
         ...controlRefused.details,
         ...action,
       });
     }
-    const rawKept = lockTxRefusal(judged, (id) => base.get(id), holds, base, authored);
-    if (rawKept !== null) {
-      const kept = withCatalogHolderState(rawKept, catalog);
+    const kept = lockTxRefusal(judged, (id) => base.get(id), holds, base, { authored, catalog });
+    if (kept !== null) {
       return domainError("forbidden", writeRefusalMessage(kept), { ...kept, ...action });
     }
     return null;

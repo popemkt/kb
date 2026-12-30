@@ -515,7 +515,7 @@ describe("host-stamped acting-family authority", () => {
     });
   });
 
-  test("a switch without host provenance leaves lock records protected", async () => {
+  test("missing host provenance cannot switch extensions or alter lock nodes", async () => {
     const ctx = makeMemorySession(lockFixtureNodes());
     const kittyExt = present(ctx.index.getNode(extensionNodeId("kitty")), "kitty ext");
     const switchCode = await Effect.runPromise(
@@ -550,7 +550,7 @@ describe("host-stamped acting-family authority", () => {
         Effect.match({ onFailure: (e) => `${e.code}:${e.message}`, onSuccess: () => "succeeded" }),
       ),
     );
-    expect(switchCode).toBe("succeeded");
+    expect(switchCode).toMatch(/^forbidden:/);
     expect(deleteLockCode).toMatch(/^forbidden:/);
     expect(ctx.index.getNode(KITTY_NODE)?.props[SYSTEM_IDS.lockField]).toBeDefined();
   });
