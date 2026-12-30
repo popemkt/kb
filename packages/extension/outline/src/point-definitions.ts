@@ -1,11 +1,26 @@
 import type { PointDefinition } from "@kb/contracts";
 
 /**
- * The points the outline family declares (DESIGN-UI.md → Paste and drop):
- * a row's paste and drop handlers, a chain any plugin adds to, so the
- * outline never imports the families whose pastes it takes.
+ * The outline declares where other plugins can draw on its rows and claim pastes and drops.
  */
 export const OUTLINE_POINT_DEFINITIONS = {
+  rowPart: {
+    declared: true,
+    name: "outline.row-part",
+    spec: {
+      about: {
+        title: "Outline rows",
+        noun: "row parts",
+        summary: "Draw a part of an outline row and say where it belongs.",
+        seen: { on: "/" },
+      },
+      cardinality: "list",
+      combine: "in contribution order within each place",
+      nameBy: "label",
+      kernel: "page",
+      tier: "T3",
+    },
+  },
   ingest: {
     declared: true,
     name: "outline.ingest",

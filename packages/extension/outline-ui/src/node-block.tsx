@@ -9,6 +9,7 @@ import {
   nodeTarget,
   openReferenceKey,
   outlineInstanceKey,
+  pointMark,
   type OutlineNode,
   pressKeepsKeyboard,
   resolveRowChrome,
@@ -28,20 +29,16 @@ import { showsChildCounts } from "@kb/outline";
 import { useOutlineStore } from "./outline.store";
 import { bulletPress } from "./bullet-press";
 
-import { FieldsSection } from "./fields-section";
 import { RowChildren } from "./frame-view-slot";
-import { DescriptionLine } from "./description-line";
 import { NodeContent } from "./node-content";
-import { RowCheck } from "./row-check";
 import { checkedTextClass, rowCheckOf } from "./row-check-state";
 import { RowPreview } from "./row-preview";
 import { useRowRest } from "./row-rest";
-import { useRowOpening, useRowView } from "./row-opening";
+import { RowPartPoint, useRowPlan } from "./row-plan";
 import { QueryResultsSection } from "./query-results";
 import { useNodeKeyDown } from "./use-node-keydown";
 import { openReferencesOf, opensInPlace } from "./open-references";
 import { ViewToolbar } from "./view-toolbar";
-import { ViewControl } from "./view-control";
 import { useViewSaid } from "./view-toolbar-shown";
 
 interface NodeBlockProps {
@@ -168,10 +165,7 @@ export const NodeBlock = memo(function NodeBlock({
   const frameView = useFrameView(shown);
   const frameViewKey = frameView?.key ?? null;
   const viewSaid = useViewSaid(shownId, frameView);
-  // The view the shown node's tag opens it in: on its tag's chip, and how the row shows the node.
-  const opening = useRowOpening(shown);
-  // The view the shown node's tag draws its row as, in place of its text.
-  const rowView = useRowView(shown);
+  const { opening, rowView, draw } = useRowPlan(shown, schema);
 
   if (!node || !shown) return null;
 
@@ -187,10 +181,13 @@ export const NodeBlock = memo(function NodeBlock({
     viewSaid,
   });
 
+  const row = { node, shown, instanceKey, depth, check, chrome, view: frameViewKey };
+  const rightGutter = draw("rightGutter", row);
   const block = (
     <div
       className={cn("node-block relative", className)}
       data-node-block="true"
+      {...pointMark(RowPartPoint)}
       data-node-id={nodeId}
       data-instance-key={instanceKey}
     >
@@ -213,18 +210,15 @@ export const NodeBlock = memo(function NodeBlock({
                 collapsed={!open}
                 collapsible={chrome.isExpandable}
                 countChildren={countChildren}
+                gutter={(count) => draw("gutter", row, { count })}
                 isRef={chrome.bulletIsRef}
                 onMouseDown={pressKeepsKeyboard}
                 onClick={handleBulletClick}
                 {...press}
               />
             }
-            lead={
-              check === null ? undefined : (
-                <RowCheck nodeId={nodeId} instanceKey={instanceKey} check={check} />
-              )
-            }
-            subtitle={<DescriptionLine rowId={nodeId} nodeId={shownId} instanceKey={instanceKey} />}
+            lead={draw("before", row) ?? undefined}
+            subtitle={draw("under", row)}
             content={
               <NodeContent
                 node={node}
@@ -233,23 +227,15 @@ export const NodeBlock = memo(function NodeBlock({
                 tags={shown.tags}
                 tagOpening={opening}
                 rowView={rowView?.key ?? null}
-                renderTrailing={
-                  chrome.showsViewControl
-                    ? ({ padlock, pills }) => (
-                        <>
-                          {padlock}
-                          {pills}
-                          <ViewControl frameId={shownId} view={frameViewKey} by="node" />
-                        </>
-                      )
-                    : undefined
-                }
+                renderTrailing={(pieces) => draw("trailing", row, pieces)}
+                renderAfter={(trash) => draw("after", row, { trash })}
                 textClassName={checkedTextClass(check)}
                 onActivate={handleActivate}
                 onKeyDown={handleKeyDown}
               />
             }
           />
+          {rightGutter !== null && <div className="absolute left-full top-0">{rightGutter}</div>}
         </div>
       </div>
 
@@ -274,7 +260,7 @@ export const NodeBlock = memo(function NodeBlock({
             <div className="absolute left-[9px] top-0 bottom-0 w-px bg-foreground/[0.06] group-hover/line:bg-foreground/15 transition-colors duration-200" />
           </div>
 
-          <FieldsSection nodeId={shownId} depth={depth} instanceKey={instanceKey} />
+          {draw("below", row)}
 
           {chrome.showsQueryResults ? (
             <QueryResultsSection
@@ -282,7 +268,7 @@ export const NodeBlock = memo(function NodeBlock({
               depth={depth}
               view={frameViewKey}
               frameInstanceKey={instanceKey}
-              renderNode={(row) => <NodeBlock key={row.instanceKey} {...row} />}
+              renderNode={(result) => <NodeBlock key={result.instanceKey} {...result} />}
             />
           ) : (
             <ViewToolbar frameId={shownId} depth={depth + 1} />

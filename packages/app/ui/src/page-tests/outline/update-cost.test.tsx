@@ -19,6 +19,8 @@
  * (`resolveRowChrome`), keyed by the row's instance.
  */
 import { act } from "react";
+import { Effect } from "effect";
+import { definePlugin } from "@kb/plugin";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { backdropClassAt } from "@kb/appearance-kit";
@@ -41,7 +43,7 @@ import { resetOutlineStore, rowKey } from "@/test-support/outline-store";
 import { useGraphStore } from "@/stores/graph.store";
 import { bundledSeed } from "@kb/bundled";
 import { syncPagePlugins } from "@/test-support/page-plugins";
-import { FrameViewSlot, outlineNodes, useOutlineStore } from "@kb/outline-ui";
+import { FrameViewSlot, outlineNodes, RowPartPoint, useOutlineStore } from "@kb/outline-ui";
 import { outlineUiPlugin } from "@/test-support/outline-plugin";
 
 // Count live UI kernel subscriptions to verify per-row views/chips share one
@@ -75,7 +77,7 @@ vi.mock("../../../../../kit/ui-sdk/src/lib/refs", async (importOriginal) => {
   return { ...actual, referenceCandidates: vi.fn(actual.referenceCandidates) };
 });
 
-// Both `useRowOpening` (@kb/outline-ui) and `BoundNodeTagChips` (@kb/ui-sdk) call
+// Both `useRowPlan` (@kb/outline-ui) and `BoundNodeTagChips` (@kb/ui-sdk) call
 // `tagOpeningOf`; mocking the defining module counts every resolution.
 vi.mock("../../../../../kit/ui-sdk/src/lib/tag-opening", async (importOriginal) => {
   const actual = await importOriginal<Pick<typeof UiSdk, "tagOpeningOf">>();
@@ -275,6 +277,34 @@ describe("outline update cost", () => {
     expect(referenceCandidates).toHaveBeenCalled();
   });
 
+  it("replans mounted rows when a plugin adds or withdraws a part", async () => {
+    const probe = definePlugin({
+      name: "row-probe",
+      uses: [RowPartPoint.name],
+      apply: (ctx) =>
+        Effect.gen(function* () {
+          const parts = yield* ctx.point(RowPartPoint);
+          yield* ctx.contribute(parts, {
+            id: "aside",
+            value: {
+              label: "Aside",
+              places: ["under"],
+              draw: ({ node }) => (node.id === "n.kid-3" ? "One aside" : null),
+            },
+          });
+        }),
+    });
+    const row = present(container.querySelector('[data-node-row][data-node-id="n.kid-3"]'), "row");
+    expect(row.closest(`[data-kb-point~="${RowPartPoint.name}"]`)).not.toBeNull();
+    try {
+      await act(async () => syncPagePlugins([outlineUiPlugin, collectionsUiPlugin, probe]));
+      expect(row.textContent).toContain("One aside");
+    } finally {
+      await act(async () => syncPagePlugins([outlineUiPlugin, collectionsUiPlugin]));
+    }
+    expect(row.textContent).not.toContain("One aside");
+  });
+
   it("bounds the work of mounting and changing a 427-row outline", async () => {
     const size = 427;
     const tag = wire("t.item", "item", [], {
@@ -307,9 +337,8 @@ describe("outline update cost", () => {
       const ms = Math.round(performance.now() - start);
       expect(rowCount()).toBe(size);
       expect(renderedRows()).toHaveLength(size);
-      // One resolution per row, plus the open branch’s FieldsSection.
-      expect(tagOpeningOf).toHaveBeenCalledTimes(size + 1);
-      return { ms, subscriptions: kernelSubs.active - atRest };
+      const lookups = vi.mocked(tagOpeningOf).mock.calls.length;
+      return { ms, lookups, subscriptions: kernelSubs.active - atRest };
     }
 
     const plain = await mount({});
@@ -324,10 +353,13 @@ describe("outline update cost", () => {
     // Times are diagnostics under the suite’s generous 60 s timeout. Work counts
     // catch regressions even on a fast machine.
     console.info(
-      `427 outline rows: plain ${plain.ms} ms, tagged ${tagged.ms} ms, ${elements} elements per plain block, ${tagged.subscriptions} subscriptions`,
+      `427 outline rows: plain ${plain.ms} ms, tagged ${tagged.ms} ms, ${elements} elements per plain block, ${tagged.subscriptions} subscriptions, ${tagged.lookups} tag lookup`,
     );
+    // The suite's initial mount may have already planned untagged rows.
+    expect(plain.lookups).toBeLessThanOrEqual(1);
+    expect(tagged.lookups).toBe(1);
     expect(elements).toBeLessThanOrEqual(11);
-    expect(plain.subscriptions).toBeLessThanOrEqual(4 * size + 8);
+    expect(plain.subscriptions).toBeLessThanOrEqual(3 * size + 8);
     expect(tagged.subscriptions).toBe(plain.subscriptions);
 
     vi.mocked(tagOpeningOf).mockClear();
@@ -350,7 +382,7 @@ describe("outline update cost", () => {
       useGraphStore.getState().applyTx([updated], [], { rev: 2 });
     });
     expect(renderedRows()).toEqual(["n.3"]);
-    expect(tagOpeningOf).toHaveBeenCalledTimes(1);
+    expect(tagOpeningOf).not.toHaveBeenCalled();
     for (const [id, expected] of [
       ["n.3", ["n.3"]],
       ["n.4", ["n.3", "n.4"]],
@@ -366,6 +398,16 @@ describe("outline update cost", () => {
       });
       expect(renderedRows()).toEqual(expected);
     }
+    expect(tagOpeningOf).not.toHaveBeenCalled();
+
+    // Every row depends on its tag, even when another row built the plan.
+    await act(async () => {
+      useGraphStore
+        .getState()
+        .applyTx([{ ...tag, text: "Renamed", updatedAt: updated.updatedAt }], [], { rev: 3 });
+    });
+    expect(tagOpeningOf).toHaveBeenCalledTimes(1);
+    expect(row.textContent).toContain("Renamed");
   });
 
   it("resolves tagOpeningOf once per tagged row and bounds subscriptions in a tagged table", async () => {
