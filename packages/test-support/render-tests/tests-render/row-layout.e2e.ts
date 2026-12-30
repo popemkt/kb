@@ -375,6 +375,25 @@ test("a field keeps independent line and row drawings and a tag can move only th
   expect(errors).toEqual([]);
 });
 
+test.describe("a field beside the words on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  test("one tap opens the empty value after a tap on the words", async ({ page, request }) => {
+    const add = await fieldRows(request);
+    await add("tickets", "Collect the ferry tickets", [named("sys.f.type", "travel.t")]);
+    await page.goto("/node/travel.Fare");
+    await page.getByRole("button", { name: "Arrange field", exact: true }).tap();
+    const mode = page.getByRole("button", { name: "On the row", exact: true });
+    await mode.tap();
+    await expect(mode).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Done", exact: true }).tap();
+    await page.goto("/");
+    const row = page.locator('[data-node-row][data-node-id="tickets"]');
+    const field = row.locator('[data-field="travel.Fare"]');
+    await row.getByText("Collect the ferry tickets", { exact: true }).tap();
+    await field.locator("[data-empty-placeholder]").tap();
+    await expect(field.locator("[contenteditable=true]")).toBeVisible();
+  });
+});
 test("empty fields appear on pointing and a wrapped value starts under the first word", async ({
   page,
   request,
