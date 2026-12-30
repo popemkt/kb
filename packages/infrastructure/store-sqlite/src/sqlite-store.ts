@@ -120,7 +120,7 @@ export class SqliteStore implements RootStore {
 
 /** Write one node as its row, over the one it has. */
 function upsertNode(db: Database): (node: KbNode) => void {
-  const row = db.prepare<unknown, [string, string]>(
+  const row = db.query<unknown, [string, string]>(
     `INSERT INTO nodes (id, body) VALUES (?, ?)
      ON CONFLICT(id) DO UPDATE SET body = excluded.body`,
   );
@@ -153,7 +153,7 @@ function commitTx(
   return connection
     .write((db) => {
       const read = db.query<NodeRow, [string]>("SELECT id, body FROM nodes WHERE id = ?");
-      const drop = db.prepare<unknown, [string]>("DELETE FROM nodes WHERE id = ?");
+      const drop = db.query<unknown, [string]>("DELETE FROM nodes WHERE id = ?");
       const upsert = upsertNode(db);
       const base = commitMark(db);
       const stale = staleCommitError(expected, base);

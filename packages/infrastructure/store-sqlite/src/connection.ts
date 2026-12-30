@@ -200,15 +200,13 @@ function beginWrite(db: Database): void {
 }
 
 /**
- * Take the write lock on what `open` answers, run a transaction there and
- * finish it, then `finished`, which may still refuse what was done: all in
- * one synchronous turn once the lock is had.
+ * Run under the write lock in one synchronous turn. The operation releases
+ * the lock by commit (write) or rollback (removal). A failure rolls back.
  */
 function inWriteLock<A>(
   path: string,
   open: () => Database,
   run: (db: Database) => A,
-  finished: () => void,
 ): Effect.Effect<A, DomainError> {
   return takeWriteLock(
     () =>
@@ -223,12 +221,7 @@ function inWriteLock<A>(
             throw error;
           }
           try {
-            // Upgrade under the lock this write already acquired.
-            if (!hasCurrentSchema(db)) migrate(db);
-            const value = run(db);
-            db.run("COMMIT");
-            finished();
-            return Option.some(value);
+            return Option.some(run(db));
           } catch (error) {
             if (db.inTransaction) db.run("ROLLBACK");
             throw error;
@@ -256,13 +249,13 @@ export function sqliteConnection(path: string, here?: boolean): SqliteConnection
     try {
       db.run("PRAGMA busy_timeout = 0");
       if (mode === "write") db.run("PRAGMA synchronous = NORMAL");
+      file.opened(db, mode);
     } catch (error) {
       db.close(false);
       throw error;
     }
     handle?.db.close(false);
     handle = { db, mode };
-    file.opened(mode);
     return db;
   };
 
@@ -288,9 +281,12 @@ export function sqliteConnection(path: string, here?: boolean): SqliteConnection
     return ready ? db : null;
   };
 
+  // Statements throughout the adapter belong to db.query's cache. Closing
+  // releases them now, so a new handle cannot inherit an invalidated one.
   const close = (): void => {
     handle?.db.close(false);
     handle = null;
+    file.closed();
   };
 
   return {
@@ -298,19 +294,25 @@ export function sqliteConnection(path: string, here?: boolean): SqliteConnection
     refusal: () => (gone() ? file.refusal() : null),
     read: (run) => inTurn(path, () => run(peek())),
     write: (run) =>
-      inWriteLock(path, writer, run, () => {
+      inWriteLock(path, writer, (db) => {
+        // Upgrade only a store that will be written, under its write lock.
+        if (!hasCurrentSchema(db)) migrate(db);
+        const result = run(db);
+        db.run("COMMIT");
         stillHere();
         file.used();
+        return result;
       }),
-    remove: (files, refuse) => {
-      const take = (db: Database): void => {
+    remove: (files, refuse) =>
+      inWriteLock(path, writer, (db) => {
         // The lock may have been waited for on a file another process removed.
         stillHere();
         refuse(db);
         for (const owned of files) rmSync(owned, { force: true });
-      };
-      return inWriteLock(path, writer, take, close);
-    },
+        // Only the lock was needed. Apple SQLite refuses a commit after unlink.
+        db.run("ROLLBACK");
+        close();
+      }),
     close,
   };
 }

@@ -111,35 +111,61 @@ describe("SqliteStore", () => {
       ),
     ));
 
-  test("a file put in the store's place is read as it is, and what the store held is kept beside it", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const [store, taking] = [yield* scratchStore, yield* scratchStore];
-          // Committed and not yet in the database file: the write-ahead log has it.
-          yield* store.commitEffect({ upserts: [node("n-old", "old")], deletes: [] }, { at: AT });
-          yield* taking.commitEffect({ upserts: [node("n-new", "new")], deletes: [] }, { at: AT });
-          withRawConnection(taking.path, (db) => db.run("PRAGMA wal_checkpoint(TRUNCATE)"));
-          copyFileSync(taking.path, `${store.path}.new`);
-          renameSync(`${store.path}.new`, store.path);
+  test.each(["reader", "writer"])(
+    "a %s sees a replacement, keeping the original database and its last writes together",
+    (first) =>
+      Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const [store, taking] = [yield* scratchStore, yield* scratchStore];
+            const root = dirname(dirname(store.path));
+            const reader = yield* Effect.acquireRelease(
+              Effect.sync(() => new SqliteStore(root)),
+              (opened) => opened.closeEffect,
+            );
+            // The backup needs both the original file and the last commit in its log.
+            yield* store.commitEffect(
+              { upserts: [node("n-base", "base")], deletes: [] },
+              { at: AT },
+            );
+            withRawConnection(store.path, (db) => db.run("PRAGMA wal_checkpoint(TRUNCATE)"));
+            expect((yield* reader.loadEffect).map((n) => n.id)).toEqual(["n-base"]);
+            yield* store.commitEffect({ upserts: [node("n-old", "old")], deletes: [] }, { at: AT });
+            yield* taking.commitEffect(
+              { upserts: [node("n-new", "new")], deletes: [] },
+              { at: AT },
+            );
+            withRawConnection(taking.path, (db) => db.run("PRAGMA wal_checkpoint(TRUNCATE)"));
+            copyFileSync(taking.path, `${store.path}.new`);
+            renameSync(`${store.path}.new`, store.path);
 
-          const refusal = yield* Effect.flip(
-            store.commitEffect({ upserts: [node("n-late", "late")], deletes: [] }, { at: AT }),
-          );
-          expect(refusal.message).toContain(`is kept in ${store.path}.bak`);
+            const refusal =
+              first === "reader"
+                ? yield* Effect.flip(reader.loadEffect)
+                : yield* Effect.flip(
+                    store.commitEffect(
+                      { upserts: [node("n-late", "late")], deletes: [] },
+                      { at: AT },
+                    ),
+                  );
+            expect(refusal.message).toContain(`is kept in ${store.path}.bak`);
 
-          const root = dirname(dirname(store.path));
-          const there = yield* Effect.acquireRelease(
-            Effect.sync(() => new SqliteStore(root)),
-            (opened) => opened.closeEffect,
-          );
-          expect((yield* there.loadEffect).map((n) => n.id)).toEqual(["n-new"]);
-          withRawConnection(`${store.path}.bak`, (db) => {
-            expect(db.query("SELECT id FROM nodes").all()).toEqual([{ id: "n-old" }]);
-          });
-        }),
+            const there = yield* Effect.acquireRelease(
+              Effect.sync(() => new SqliteStore(root)),
+              (opened) => opened.closeEffect,
+            );
+            expect((yield* there.loadEffect).map((n) => n.id)).toEqual(["n-new"]);
+            withRawConnection(`${store.path}.bak`, (db) => {
+              expect(db.query("SELECT id FROM nodes ORDER BY id").all()).toEqual([
+                { id: "n-base" },
+                { id: "n-old" },
+              ]);
+              expect(db.query("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
+            });
+          }),
+        ),
       ),
-    ));
+  );
 
   test("a store that is only read from never creates its file", () =>
     Effect.runPromise(
