@@ -44,30 +44,18 @@ export const FIELD_TYPE_OPTION_IDS = {
   number: SYSTEM_IDS.ftNumber,
   date: SYSTEM_IDS.ftDate,
   time: SYSTEM_IDS.ftTime,
-  instant: SYSTEM_IDS.ftInstant,
   url: SYSTEM_IDS.ftUrl,
   checkbox: SYSTEM_IDS.ftCheckbox,
   ref: SYSTEM_IDS.ftRef,
   secret: SYSTEM_IDS.ftSecret,
+  instant: SYSTEM_IDS.ftInstant,
 } as const;
 
 export type FieldType = keyof typeof FIELD_TYPE_OPTION_IDS;
 
-/**
- * Declared order for CLI help and the seeded option nodes. Written out rather
- * than read back from `Object.keys`, which erases the literal types.
- */
-export const FIELD_TYPES: readonly FieldType[] = [
-  "text",
-  "number",
-  "date",
-  "time",
-  "url",
-  "checkbox",
-  "ref",
-  "secret",
-  "instant",
-];
+/** CLI help and seed options follow the declaration order above. */
+export const FIELD_TYPES: readonly FieldType[] =
+  /* @__PURE__ */ Object.keys(FIELD_TYPE_OPTION_IDS).filter(isFieldType);
 
 /** Option node id → declared type. */
 const FIELD_TYPE_BY_OPTION_ID: Record<string, FieldType> = Object.fromEntries(
