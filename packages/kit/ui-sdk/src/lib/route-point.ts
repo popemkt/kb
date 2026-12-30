@@ -7,7 +7,7 @@ import { CORE_POINT_DEFINITIONS } from "@kb/contracts";
 import { Point, type Contribution, type ContributionEntry } from "@kb/plugin";
 import { localIdOf, type ViewKey } from "@kb/views";
 import { useContributions } from "./plugins.ts";
-import { usePath } from "./router";
+import { outlineLocationOf, type OutlineLocation, usePath } from "./router";
 import type { ProvidedView } from "./view-point.ts";
 
 /**
@@ -30,9 +30,10 @@ export interface Route<P> {
   readonly view: ViewKey<P>;
   /**
    * The params when this route owns the path, else `null`. A path no route
-   * owns is not found; no route takes "whatever is left".
+   * owns is not found. Calling `matchOutline` matches and records an outline
+   * under the route's scope path, or under `null` for the unscoped home.
    */
-  readonly match: (path: string) => P | null;
+  readonly match: (path: string, matchOutline: (scope: string | null) => boolean) => P | null;
   readonly frame: (params: P) => RouteFrame;
   /** Shown while the workspace loads under this route. */
   readonly pendingTitle: (params: P) => string;
@@ -54,6 +55,7 @@ export interface MatchedRoute {
 
 /** A matched route with what the shell frames it with, read off the route. */
 export interface ResolvedRoute extends MatchedRoute {
+  readonly outlineLocation?: OutlineLocation;
   readonly frame: RouteFrame;
   readonly pendingTitle: string;
   readonly chrome: ReactElement | null;
@@ -75,14 +77,21 @@ export const RoutePoint = Point<ProvidedRoute>()(
 );
 
 /**
- * `route`'s params for `path`, or null when it is not the route's — or when
- * the route cannot read it: a malformed escape (`/canvas/%E0%A4%A`) makes
- * `decodeURIComponent` throw, and a path no route can read is no route's,
- * never a crash of the shell that resolves it.
+ * The route owns the path's meaning. Keep its outline location beside the
+ * view params so a pane never has to infer a zoom from a segment of the URL.
+ * A malformed escape (`/canvas/%E0%A4%A`) leaves the path unclaimed.
  */
-function matchPath<P>(route: Route<P>, path: string): P | null {
+function matchPath<P>(
+  route: Route<P>,
+  path: string,
+): { params: P; outlineLocation: OutlineLocation | null } | null {
   try {
-    return route.match(path);
+    let outlineLocation: OutlineLocation | null = null;
+    const params = route.match(path, (scope) => {
+      outlineLocation = outlineLocationOf(path, scope);
+      return outlineLocation !== null;
+    });
+    return params === null ? null : { params, outlineLocation };
   } catch (error) {
     if (error instanceof URIError) return null;
     throw error;
@@ -99,11 +108,13 @@ export function provideRoute<P>(route: Route<P>): ContributionEntry<ProvidedRout
       frameOf: (params) => route.frame(asParamsOf(route.view, params)),
       ...(route.entry === undefined ? {} : { entry: route.entry }),
       resolve: (path) => {
-        const params = matchPath(route, path);
-        if (params === null) return null;
+        const match = matchPath(route, path);
+        if (match === null) return null;
+        const { params, outlineLocation } = match;
         return {
           view: route.view,
           params,
+          ...(outlineLocation && { outlineLocation }),
           frame: route.frame(params),
           pendingTitle: route.pendingTitle(params),
           chrome: Chrome === undefined ? null : createElement(Chrome, { params }),

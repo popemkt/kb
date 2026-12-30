@@ -1,5 +1,5 @@
 import { ONTOLOGY_IDS } from "@kb/ontologies";
-import { ontologyScope } from "@kb/ontologies-ui";
+import { ontologyScope, ontologyUiPlugin } from "@kb/ontologies-ui";
 /**
  * The graph store on its own: the replica, where the page stands in it (zoom
  * and scope), the write history, and what it asks of the projection the page
@@ -14,7 +14,6 @@ import {
   EMPTY_PROJECTION,
   type GraphChange,
   inScope,
-  outlineLocationOf,
   type PageGraphState,
   type PageProjection,
   scopedWireOf,
@@ -23,6 +22,8 @@ import {
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
+import { layoutUiPlugin } from "@/components/layout/plugin";
+import { syncPagePlugins } from "@/test-support/page-plugins";
 import { fixtureGraph } from "@/api/fixture-graph";
 import {
   type GraphStateData,
@@ -108,6 +109,7 @@ describe("the outline location", () => {
 
   beforeEach(() => {
     dom = installDomGlobals();
+    syncPagePlugins([layoutUiPlugin, ontologyUiPlugin]);
     stop = startOutlineLocation();
   });
   afterEach(() => {
@@ -149,6 +151,16 @@ describe("the outline location", () => {
     expect(graph().homeRootId).toBe("o.1");
   });
 
+  it("waits for the route that owns a scoped zoom before following it", () => {
+    hydrate();
+    syncPagePlugins([layoutUiPlugin]);
+    travel("/o/o.1/outline/n.b");
+    graph().setScope(ontologyScope("o.1"));
+    expect(graph().rootNodeId).toBe("o.1");
+    syncPagePlugins([layoutUiPlugin, ontologyUiPlugin]);
+    expect(graph().rootNodeId).toBe("n.b");
+  });
+
   it("can still zoom to a node named outline outside a scope", () => {
     hydrate([node("outline", "A node")]);
     travel("/outline/outline");
@@ -187,7 +199,7 @@ describe("the outline location", () => {
     graph().setScope(ontologyScope("o.1"));
     expect(graph().reach("n.other")).toBe(true);
     expect(graph().pageScope).toBeNull();
-    expect(outlineLocationOf(path())?.scope).toBeNull();
+    expect(path()).toBe("/");
   });
 
   it("leaving the scope returns to the zoom the page entered it from", () => {

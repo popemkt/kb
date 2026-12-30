@@ -4,8 +4,13 @@
  * check a proposed view goes through (`view.propose`).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { present } from "@kb/model";
 import { LayoutView, layoutPanes, type LayoutTree } from "@kb/views";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
+import { ontologyUiPlugin } from "@kb/ontologies-ui";
+import { layoutUiPlugin } from "@/components/layout/plugin";
+import { paneSubjects } from "@/stores/page-commands";
+import { syncPagePlugins } from "@/test-support/page-plugins";
 import type * as Runtime from "@/session/runtime";
 
 const invoke = vi.fn();
@@ -38,6 +43,7 @@ describe("the workspace", () => {
 
   beforeEach(() => {
     dom = installDomGlobals();
+    syncPagePlugins([layoutUiPlugin, ontologyUiPlugin]);
     window.history.pushState({}, "", "/");
     useWorkspaceStore.setState({ layout: { tabs: [{ id: "main", path: "/" }] }, focused: "main" });
     stop = startWorkspace();
@@ -115,6 +121,42 @@ describe("the workspace", () => {
       },
     });
   });
+
+  it.each(["outline", "%6Futline"])(
+    "keeps the graph and scoped home for %s beside a real zoom when saved and reopened",
+    async (id) => {
+      const scope = `/o/${id}`;
+      const graph = `${scope}/graph`;
+      const home = `${scope}/outline`;
+      const { replace, save } = useWorkspaceStore.getState();
+      replace({
+        split: "row",
+        children: [
+          { tabs: [{ id: "graph", path: graph }] },
+          { tabs: [{ id: "home", path: home }] },
+          { tabs: [{ id: "zoom", path: `${home}/n%2Ezoomed` }] },
+        ],
+      });
+      const subjects = { graph: "outline", home: "outline", zoom: "n.zoomed" };
+      expect(Object.fromEntries(paneSubjects())).toEqual(subjects);
+      let saved: LayoutTree | undefined;
+      invoke.mockImplementation(
+        (_action: string, input: { id: string; params: { root: LayoutTree } }) => {
+          saved = input.params.root;
+          return Promise.resolve({
+            status: "succeeded",
+            id: "view.propose",
+            output: { id: input.id },
+          });
+        },
+      );
+      await save("Scoped");
+      replace({ tabs: [{ id: "main", path: "/" }] });
+      replace(present(saved, "saved layout"));
+      expect(paths()).toEqual([graph, home, "/node/n.zoomed"]);
+      expect(Object.fromEntries(paneSubjects())).toEqual(subjects);
+    },
+  );
 
   it("says why a save was refused, and saves nothing", async () => {
     invoke.mockResolvedValue({

@@ -597,7 +597,6 @@ export {
   getPath,
   go,
   navigate,
-  outlineLocationOf,
   type OutlineLocation,
   outlinePath,
   replacePath,

@@ -123,29 +123,20 @@ export function outlinePath({ scope, zoom }: OutlineLocation): string {
   return `${base === "" ? "/outline" : base}/${encodeURIComponent(zoom)}`;
 }
 
-/**
- * Read the outline suffix within a known scope (null for the unscoped outline).
- * A scope id can itself be the word that opens the outline. Only infer a
- * prefix when the caller has no scope yet.
- */
-export function outlineLocationOf(path: string, scope?: string | null): OutlineLocation | null {
-  const prefix = scope ?? "";
-  if (path === "/") return prefix === "" ? { scope: null, zoom: null } : null;
+/** Match the outline suffix only under the prefix its route owns. */
+export function outlineLocationOf(path: string, scope: string | null): OutlineLocation | null {
+  if (path === "/") return scope === null ? { scope, zoom: null } : null;
   try {
     // Normalize each segment separately so an escaped slash stays part of its id.
     const canonical = path.replace(/[^/]+/gu, (part) =>
       encodeURIComponent(decodeURIComponent(part)),
     );
+    const prefix = scope ?? "";
     if (!canonical.startsWith(prefix)) return null;
-    const match = /^((?:\/[^/]+)*?)\/outline(?:\/([^/]+))?\/?$/.exec(
-      canonical.slice(prefix.length),
-    );
-    if (match === null) return null;
-    const [, inferred = "", zoom] = match;
-    if (scope !== undefined && inferred !== "") return null;
-    const base = scope ?? (inferred === "" ? null : inferred);
-    if (base === null && zoom === undefined) return null;
-    return { scope: base, zoom: zoom === undefined ? null : decodeURIComponent(zoom) };
+    const match = /^\/outline(?:\/([^/]+))?\/?$/.exec(canonical.slice(prefix.length));
+    const zoom = match?.[1];
+    if (match === null || (scope === null && zoom === undefined)) return null;
+    return { scope, zoom: zoom === undefined ? null : decodeURIComponent(zoom) };
   } catch {
     return null;
   }

@@ -132,11 +132,11 @@ describe("the outline location", () => {
 
   it.each(places)("%o is %s, and reads back", (at, path) => {
     expect(outlinePath(at)).toBe(path);
-    expect(outlineLocationOf(path)).toEqual(at);
+    expect(outlineLocationOf(path, at.scope)).toEqual(at);
   });
 
   it("normalizes each scope segment without splitting an encoded slash", () => {
-    expect(outlineLocationOf("/example/a%2Eb%2fc/outline/a%2Eb")).toEqual({
+    expect(outlineLocationOf("/example/a%2Eb%2fc/outline/a%2Eb", "/example/a.b%2Fc")).toEqual({
       scope: "/example/a.b%2Fc",
       zoom: "a.b",
     });
@@ -152,7 +152,8 @@ describe("the outline location", () => {
       "/outline/%E0%A4%A",
       "/example/%E0%A4%A/outline/id",
     ]) {
-      expect(outlineLocationOf(path)).toBeNull();
+      expect(outlineLocationOf(path, null)).toBeNull();
+      expect(outlineLocationOf(path, "/example/o.1")).toBeNull();
     }
   });
 });

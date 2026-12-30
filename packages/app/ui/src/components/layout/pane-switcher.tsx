@@ -51,7 +51,7 @@ function useSections(path: string): readonly Section[] {
   const zoom = useGraphStore((s) => s.rootNodeId);
   const schema = useGraphStore(schemaOf);
   const route = matchRoute(routes, path);
-  const host = route === null ? null : (hostOf(route.params) ?? shownZoomAt(path, zoom) ?? null);
+  const host = route === null ? null : (hostOf(route.params) ?? shownZoomAt(route, zoom) ?? null);
   const sections: Section[] = [];
   const hostNode = host === null ? undefined : nodes.get(host);
   if (host !== null && hostNode !== undefined) {

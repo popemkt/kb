@@ -10,16 +10,19 @@
 import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import {
+  currentContributions,
   getPath,
   inScope,
   isSpent,
   navigate,
   type OutlineLocation,
-  outlineLocationOf,
+  matchRoute,
+  RoutePoint,
   outlinePath,
   replacePath,
   shownNodesOf,
   subscribePath,
+  subscribeUiKernel,
   type GraphChange,
   EMPTY_PROJECTION,
   type PageEntry,
@@ -481,7 +484,7 @@ function standAt(rootNodeId: string): void {
 
 /**
  * Zooming is navigating: the zoom is pushed as the focused pane's location,
- * and the page stands where the location names (`followOutlineLocation`),
+ * and the page stands where the location names (`startOutlineLocation`),
  * so back undoes it and a reload lands there. Where there is no address bar
  * to follow, the page stands there itself.
  */
@@ -528,39 +531,38 @@ function leaveScope(): void {
   );
 }
 
-/** Whether the page is standing where the URL names, so its own store writes are not followed. */
-let following = false;
-
 /**
- * The page follows the outline location the URL names: on load, on back and
- * forward, and when a link or a command moves the focused pane there. A zoom
- * gesture has already stood the page where it pushed (`zoomTo`), so this is
- * a no-op for it. The scope is the scoped surface's to follow, so a
- * location in a scope the page has not entered yet waits for it; a location
- * whose node the page cannot show is replaced by the scope's home.
+ * Follow the focused route on load, navigation and changes to loaded routes.
+ * A scoped outline waits for its surface to enter that scope. Recheck the
+ * node on graph changes without matching the address on every edit.
  */
-function followOutlineLocation(): void {
-  if (following) return;
-  following = true;
-  try {
-    const st = now();
-    const at = outlineLocationOf(getPath(), st.pageScope?.path ?? null);
-    if (at === null || st.loadSource === null) return;
-    const shown = at.zoom === null || inScope(st, at.zoom) ? at : { ...at, zoom: null };
-    if (shown !== at) replacePath(outlinePath(shown));
-    standAtLocation(shown);
-  } finally {
-    following = false;
-  }
-}
-
-/** Keep the page at the outline location the URL names. Returns the unsubscribe. */
 export function startOutlineLocation(): () => void {
-  followOutlineLocation();
-  const unsubscribePath = subscribePath(followOutlineLocation);
-  const unsubscribeGraph = useGraphStore.subscribe(followOutlineLocation);
+  let at: OutlineLocation | null = null;
+  let following = false;
+  function follow(): void {
+    if (following || at === null) return;
+    const st = now();
+    if (st.loadSource === null || at.scope !== (st.pageScope?.path ?? null)) return;
+    following = true;
+    try {
+      const shown = at.zoom === null || inScope(st, at.zoom) ? at : { ...at, zoom: null };
+      if (shown !== at) replacePath(outlinePath(shown));
+      standAtLocation(shown);
+    } finally {
+      following = false;
+    }
+  }
+  function resolve(): void {
+    at = matchRoute(currentContributions(RoutePoint), getPath())?.outlineLocation ?? null;
+    follow();
+  }
+  const unsubscribePath = subscribePath(resolve);
+  const unsubscribeRoutes = subscribeUiKernel(resolve);
+  const unsubscribeGraph = useGraphStore.subscribe(follow);
+  resolve();
   return () => {
     unsubscribePath();
+    unsubscribeRoutes();
     unsubscribeGraph();
   };
 }
