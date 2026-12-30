@@ -1,0 +1,4 @@
+{
+  "reason": "With the tag pills from main and the shared gate checking the exact removal set and holder on uninstall, the eager page measures 2,020,351 bytes.",
+  "raise": { "page-eager": { "bytes": 707 } }
+}

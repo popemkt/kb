@@ -1,5 +1,4 @@
 import { memo, useCallback, useMemo } from "react";
-import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 import {
   Bullet,
   bulletClickIntent,
@@ -23,7 +22,6 @@ import {
   useGraphRead,
   useNode,
   useNodePaletteOpen,
-  usePane,
 } from "@kb/ui-sdk";
 import { extensionNodeId } from "@kb/model";
 import { showsChildCounts } from "@kb/outline";
@@ -38,7 +36,7 @@ import { RowCheck } from "./row-check";
 import { checkedTextClass, rowCheckOf } from "./row-check-state";
 import { RowPreview } from "./row-preview";
 import { useRowRest } from "./row-rest";
-import { openIn, useRowOpening, useRowView } from "./row-opening";
+import { useRowOpening, useRowView } from "./row-opening";
 import { QueryResultsSection } from "./query-results";
 import { useNodeKeyDown } from "./use-node-keydown";
 import { openReferencesOf, opensInPlace } from "./open-references";
@@ -174,7 +172,6 @@ export const NodeBlock = memo(function NodeBlock({
   const opening = useRowOpening(shown);
   // The view the shown node's tag draws its row as, in place of its text.
   const rowView = useRowView(shown);
-  const pane = usePane();
 
   if (!node || !shown) return null;
 
@@ -234,6 +231,7 @@ export const NodeBlock = memo(function NodeBlock({
                 instanceKey={instanceKey}
                 isActive={isActive}
                 tags={shown.tags}
+                tagOpening={opening}
                 rowView={rowView?.key ?? null}
                 trailing={
                   chrome.showsViewControl ? (
@@ -241,16 +239,6 @@ export const NodeBlock = memo(function NodeBlock({
                   ) : undefined
                 }
                 textClassName={checkedTextClass(check)}
-                tagAction={
-                  opening === null
-                    ? undefined
-                    : {
-                        tag: opening.tag,
-                        label: `Open in ${opening.label}`,
-                        icon: <ArrowSquareOutIcon size="1em" weight="bold" />,
-                        run: () => openIn(pane, shownId, opening.key),
-                      }
-                }
                 onActivate={handleActivate}
                 onKeyDown={handleKeyDown}
               />

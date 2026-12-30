@@ -8,10 +8,22 @@
  */
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { Effect } from "effect";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { DecidedEntry, WireNode } from "@kb/contracts";
+import { ViewKeyPoint, type DecidedEntry, type WireNode } from "@kb/contracts";
 import { SYSTEM_IDS } from "@kb/model";
-import { derivedWith, syncUiPlugins, wireToOutlineMap } from "@kb/ui-sdk";
+import { definePlugin } from "@kb/plugin";
+import {
+  derivedWith,
+  MAIN_PANE,
+  PanePageContext,
+  provideView,
+  syncUiPlugins,
+  ViewPoint,
+  ViewSlot,
+  wireToOutlineMap,
+} from "@kb/ui-sdk";
+import { nodePath, NoParams, viewKey } from "@kb/views";
 import {
   answersOver,
   GraphIndex,
@@ -22,10 +34,11 @@ import {
 } from "@kb/ui-test-kit";
 import { PAGE_EXTENSION_SDK } from "./page-extension-sdk";
 
-const { useNode, useQuery, invokeAction, useActionAvailable } = PAGE_EXTENSION_SDK;
+const { useNode, useQuery, NodeTags, invokeAction, useActionAvailable } = PAGE_EXTENSION_SDK;
 
 const AT = "2026-12-13T00:00:00.000Z";
 const GROUP_TAG = "t.group";
+const GROUP_VIEW = viewKey("test.group", "Group View", NoParams);
 const AMOUNT = "f.amount";
 const wire = (id: string, text: string, props: WireNode["props"] = {}): WireNode => ({
   id,
@@ -36,13 +49,53 @@ const wire = (id: string, text: string, props: WireNode["props"] = {}): WireNode
   updatedAt: AT,
 });
 const GRAPH: readonly WireNode[] = [
-  wire(GROUP_TAG, "group", { [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }] }),
+  wire(GROUP_VIEW.option, "Group View"),
+  wire(GROUP_TAG, "group", {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+    [SYSTEM_IDS.viewDefaultField]: [{ t: "ref", v: GROUP_VIEW.option }],
+  }),
   wire(AMOUNT, "amount"),
   wire("n.trip", "Trip", {
     [SYSTEM_IDS.typeField]: [{ t: "ref", v: GROUP_TAG }],
     [AMOUNT]: [{ t: "num", v: 1250 }],
   }),
+  wire("n.other", "Other", {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: GROUP_TAG }],
+  }),
+  wire("n.plain", "Plain"),
 ];
+const groupViewPlugin = definePlugin({
+  name: "test",
+  apply: (ctx) =>
+    Effect.all(
+      [
+        ctx.contribute(ViewKeyPoint, { id: "group", value: { key: GROUP_VIEW } }),
+        ctx.contribute(
+          ViewPoint,
+          provideView(GROUP_VIEW, {
+            placements: ["page", "inline"],
+            sample: {},
+            Component: () =>
+              createElement(
+                "div",
+                null,
+                createElement(
+                  "div",
+                  { "data-self": "true" },
+                  createElement(NodeTags, { nodeId: "n.trip" }),
+                ),
+                createElement(
+                  "div",
+                  { "data-other": "true" },
+                  createElement(NodeTags, { nodeId: "n.other" }),
+                ),
+              ),
+          }),
+        ),
+      ],
+      { discard: true },
+    ),
+});
 /** Every node tagged with the group tag, named by the tag's id. */
 const GROUPS = `[:find ?id :where [?t :node/id "${GROUP_TAG}"] [?n :f/${SYSTEM_IDS.typeField} ?t] [?n :node/id ?id]]`;
 
@@ -68,9 +121,17 @@ const serve = (next: readonly DecidedEntry[] | null) => {
   for (const reader of manifestReaders) reader();
 };
 const calls: { readonly id: string; readonly input: unknown }[] = [];
+const navigated: { readonly pane: string; readonly path: string }[] = [];
 const queries = answersOver(new GraphIndex([...GRAPH], { derived: derivedWith({}) }));
 const host = testBrowserHost({
   queries: () => queries,
+  viewCatalog: () => ({ keyOf: (id) => (id === GROUP_VIEW.id ? GROUP_VIEW : null) }),
+  navigatePane: (pane, path) => {
+    navigated.push({ pane, path });
+  },
+  follow: (at, target, how) => {
+    if (target.kind === "node" && how === "open") at.open?.(target.id);
+  },
   invoke: (id, input) => {
     calls.push({ id, input });
     return Promise.resolve(
@@ -99,7 +160,7 @@ describe("kb-ext-sdk/page's graph reads and calls (component)", () => {
   beforeAll(() => {
     dom = installDomGlobals();
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-    syncUiPlugins([testHostPlugin(host)]);
+    syncUiPlugins([testHostPlugin(host), groupViewPlugin]);
   });
   afterAll(() => {
     syncUiPlugins([]);
@@ -109,6 +170,7 @@ describe("kb-ext-sdk/page's graph reads and calls (component)", () => {
     container = document.body.appendChild(document.createElement("div"));
     root = createRoot(container);
     calls.length = 0;
+    navigated.length = 0;
     serve(null);
   });
   afterEach(() => {
@@ -178,7 +240,77 @@ describe("kb-ext-sdk/page's graph reads and calls (component)", () => {
       return createElement("p", null, error ?? (rows === null ? "…" : rows.flat().join(",")));
     }
     await draw(createElement(Groups));
-    expect(container.textContent).toBe("n.trip");
+    expect(container.textContent).toBe("n.other,n.trip");
+  });
+
+  it("draws a node's own tags with NodeTags, navigates in-pane, remounts on nodeId change, and hides Open in … only for the matching pane page", async () => {
+    // Missing or untagged node renders nothing.
+    await draw(
+      createElement(
+        "div",
+        null,
+        createElement(NodeTags, { nodeId: "n.missing" }),
+        createElement(NodeTags, { nodeId: "n.plain" }),
+      ),
+    );
+    expect(container.querySelector("[data-tag-chip]")).toBeNull();
+
+    // Outside the tag's own page, the tag pill offers "Open in Group View" and
+    // plain click follows inside the current pane through `OpenNodeContext`.
+    await draw(createElement(NodeTags, { nodeId: "n.trip" }));
+    const tripGo = container.querySelector<HTMLButtonElement>('[aria-label="Go to tag group"]');
+    const tripRemove = container.querySelector<HTMLButtonElement>("[data-tag-remove]");
+    expect(tripGo).not.toBeNull();
+    expect(tripRemove).not.toBeNull();
+    expect(container.querySelector('[aria-label="Open in Group View"]')).not.toBeNull();
+    await act(async () => {
+      tripGo?.click();
+    });
+    expect(navigated).toEqual([{ pane: MAIN_PANE, path: nodePath(GROUP_TAG) }]);
+
+    // Switching nodeId replaces the Remove button instance (cancels an in-flight press).
+    await draw(createElement(NodeTags, { nodeId: "n.other" }));
+    const otherRemove = container.querySelector<HTMLButtonElement>("[data-tag-remove]");
+    expect(otherRemove).not.toBeNull();
+    expect(otherRemove).not.toBe(tripRemove);
+
+    // Full-page placement whose pane page is GROUP_VIEW for n.trip: hides "Open in Group View"
+    // on n.trip's own pill, while keeping it on a different node (n.other).
+    await draw(
+      createElement(
+        PanePageContext.Provider,
+        { value: { view: GROUP_VIEW.id, nodeId: "n.trip" } },
+        createElement(ViewSlot, {
+          view: GROUP_VIEW,
+          params: {},
+          placement: "page",
+          subject: "n.trip",
+          fallback: createElement("div"),
+        }),
+      ),
+    );
+    expect(container.querySelector('[data-self] [aria-label="Go to tag group"]')).not.toBeNull();
+    expect(container.querySelector("[data-self] [data-tag-action]")).toBeNull();
+    expect(
+      container.querySelector('[data-other] [aria-label="Open in Group View"]'),
+    ).not.toBeNull();
+
+    // Embedded inline placement of the exact same view and subject inside another page:
+    // keeps "Open in Group View" because navigating the pane opens it as a full page.
+    await draw(
+      createElement(
+        PanePageContext.Provider,
+        { value: { view: "outline.main", nodeId: "n.parent" } },
+        createElement(ViewSlot, {
+          view: GROUP_VIEW,
+          params: {},
+          placement: "inline",
+          subject: "n.trip",
+          fallback: createElement("div"),
+        }),
+      ),
+    );
+    expect(container.querySelector('[data-self] [aria-label="Open in Group View"]')).not.toBeNull();
   });
 
   it("calls an action through the page's invoke path, and answers its receipt", async () => {

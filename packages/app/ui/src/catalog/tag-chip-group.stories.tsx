@@ -16,7 +16,7 @@ export const Pair: Story = {
       { id: "t1", name: "todo", state: "live", color: "#3b82f6" },
       { id: "t2", name: "work", state: "live", color: "#22c55e" },
     ],
-    onTagClick: () => undefined,
+    onFollow: () => undefined,
   },
 };
 
@@ -31,7 +31,7 @@ export const Wrapping: Story = {
       { id: "t5", name: "reading", state: "live", color: "#eab308" },
       { id: "t6", name: "someday", state: "live", color: "#64748b" },
     ],
-    onTagClick: () => undefined,
+    onFollow: () => undefined,
     onTagRemove: () => undefined,
   },
 };

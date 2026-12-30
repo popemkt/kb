@@ -197,9 +197,9 @@ export default definePlugin({
     ),
 });
 `;
-    // The page half: a dock that reads a group and its query, and calls the draft.
+    // The page half: a dock that reads a group, draws its tags and query, and calls the draft.
     const page = `import { Effect, definePlugin } from "kb-ext-sdk";
-import { DockPoint, invokeAction, useActionAvailable, useNode, useQuery } from "kb-ext-sdk/page";
+import { DockPoint, NodeTags, invokeAction, useActionAvailable, useNode, useQuery } from "kb-ext-sdk/page";
 
 const GROUPS = '[:find ?id :where [?t :node/id "ext.ledger.group"] [?n :f/sys.f.type ?t] [?n :node/id ?id]]';
 
@@ -211,6 +211,7 @@ function Ledger() {
   return (
     <section onClick={() => void draft()}>
       {group?.text ?? "no group"} {error ?? String(rows?.length ?? 0)} {agent === null ? "…" : agent ? "AI on" : "AI off"}
+      {group ? <NodeTags nodeId={group.id} /> : null}
     </section>
   );
 }

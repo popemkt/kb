@@ -25,7 +25,10 @@ const SHOWN_BY = {
   member: "group-hover/member:kb-shown group-focus-within/member:kb-shown",
   node: "group-hover/node:kb-shown group-focus-within/node:kb-shown",
   tab: "group-hover/tab:kb-shown group-focus-within/tab:kb-shown",
-  tag: "group-hover/tag:kb-shown group-focus-within/tag:kb-shown",
+  // A tag chip's Remove sits over the Go button's hash, so focusing Go (e.g. a
+  // touch tap or Tab onto Go) must not reveal Remove over Go; Remove reveals on
+  // hover or when Remove itself receives focus.
+  tag: "group-hover/tag:kb-shown focus-within:kb-shown",
   value: "group-hover/value:kb-shown group-focus-within/value:kb-shown",
 } as const;
 
