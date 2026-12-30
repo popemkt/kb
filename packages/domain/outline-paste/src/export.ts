@@ -17,7 +17,7 @@ export interface ExportOptions {
 }
 
 /** What an export answers: the text, and what it is. */
-export interface Exported {
+interface Exported {
   readonly format: string;
   readonly mediaType: string;
   readonly text: string;
@@ -33,6 +33,8 @@ export interface TextFormat {
   /** Given `names`, leave marks that name nothing in the text. */
   readonly read?: (source: string, names?: NamesSomething) => OutlineParse;
   readonly readHint?: string;
+  /** How to write the input, shown by the import tool when this reader is the default. */
+  readonly grammar?: string;
   readonly readOrder?: number;
   /** Claim matching plain text on paste if the reader accepts it. */
   readonly pastePattern?: string;
@@ -46,6 +48,8 @@ export class TextFormats {
   readonly readers: readonly Reader[];
   readonly ids: readonly string[];
 
+  readonly #pastes: { reader: Reader; pattern: RegExp }[] = [];
+
   constructor(declarations: readonly { readonly textFormats?: readonly TextFormat[] }[]) {
     this.all = declarations.flatMap((d) => d.textFormats ?? []);
     this.ids = this.all.map((f) => f.id);
@@ -54,6 +58,14 @@ export class TextFormats {
     this.readers = this.all
       .filter((f): f is Reader => f.read !== undefined)
       .toSorted((a, b) => (a.readOrder ?? 0) - (b.readOrder ?? 0));
+    for (const reader of this.readers) {
+      if (reader.pastePattern === undefined) continue;
+      try {
+        this.#pastes.push({ reader, pattern: new RegExp(reader.pastePattern, "u") });
+      } catch (cause) {
+        throw new Error(`invalid paste pattern for text format ${reader.id}`, { cause });
+      }
+    }
   }
 
   get(id: string): TextFormat {
@@ -82,13 +94,11 @@ export class TextFormats {
 
   /** Only claim text a format recognizes and can read with unresolved marks left as words. */
   paste(text: string): { tree: string; format: string } | null {
-    const format = this.readers.find(
-      (f) =>
-        f.pastePattern !== undefined &&
-        new RegExp(f.pastePattern, "u").test(text) &&
-        f.read(text, () => false).ok,
-    );
-    return format ? { tree: text, format: format.id } : null;
+    for (const { reader, pattern } of this.#pastes) {
+      if (pattern.test(text) && reader.read(text, () => false).ok)
+        return { tree: text, format: reader.id };
+    }
+    return null;
   }
 
   /** The names for the CLI and, with reading or writing hints, the action catalog. */

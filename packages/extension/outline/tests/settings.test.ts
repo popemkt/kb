@@ -71,13 +71,6 @@ describe("the Copy as… choice", () => {
     expect(copyChoiceOf(formats, { props }).format).toBe(formats.defaults.format);
   });
 
-  test("its format's options are the formats, in order, each named by its label", () => {
-    const field = byId.get(copy.formatField);
-    expect(field?.children.map((id) => byId.get(id)?.text)).toEqual(
-      formats.all.map((format) => format.label),
-    );
-  });
-
   test("each setting configures the family's node and holds one value", () => {
     for (const id of Object.values(copy)) {
       const field = byId.get(id);

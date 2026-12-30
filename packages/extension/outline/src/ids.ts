@@ -2,7 +2,7 @@
  * The outline family's frozen ids: the fields it seeds. Each is the editor's
  * own data, so it exists exactly while the family is composed.
  */
-import type { DisplayOption, NodeId, RefForm } from "@kb/model";
+import type { DeclaredOptions, DisplayOption, NodeId, RefForm } from "@kb/model";
 import type { ExportOptions } from "@kb/outline-paste";
 
 export const OUTLINE_IDS = {
@@ -44,8 +44,11 @@ export const OUTLINE_IDS = {
   },
 } as const;
 
-/** The option of the copy format field that is format `id`. */
-export const copyFormatOption = (id: string): NodeId => `sys.outline.copy.format.${id}`;
+/** Each provider owns its format options under the outline's Copy as… field. */
+export const COPY_FORMAT_OPTIONS: DeclaredOptions = {
+  field: OUTLINE_IDS.copy.formatField,
+  prefix: "sys.outline.copy.format.",
+};
 
 /** The option of the copy references field that is form `form`. */
 export const copyRefsOption = (form: RefForm): NodeId => `sys.outline.copy.refs.${form}`;

@@ -6,7 +6,6 @@ import {
   seededCommand,
   seededField,
   type KbNode,
-  type SeedOption,
 } from "@kb/model";
 import { OUTLINE_FORMATS } from "./formats/formats.ts";
 import { OUTLINE_KEYBOARD } from "./keyboard.ts";
@@ -30,7 +29,7 @@ import { declarationPlugin, defineExtension, viewDef, FIELD_EDITOR_ROLE } from "
 
 import type { Plugin } from "@kb/plugin";
 import { OutlineListView, OutlineSnippetView, OutlineView } from "@kb/views";
-import { copyFormatOption, copyIndentOption, copyRefsOption, OUTLINE_IDS } from "./ids.ts";
+import { copyIndentOption, copyRefsOption, OUTLINE_IDS } from "./ids.ts";
 import { OUTLINE_POINT_DEFINITIONS } from "./point-definitions.ts";
 
 /** A setting of the family's own node: written like any field. */
@@ -63,16 +62,14 @@ function choiceField(id: string, text: string, options: readonly [string, string
  * editor, "Copy, cut and Copy as…"). The format's options are the formats
  * of every family in the build, so no list of them is kept twice.
  */
-function copySeed(at: string, formats: readonly SeedOption[]): KbNode[] {
+function copySeed(at: string): KbNode[] {
   const { copy } = OUTLINE_IDS;
   return [
     seededCommand(OUTLINE_IDS.copyAsCommand, "Copy as…", at),
-    ...choiceField(
-      copy.formatField,
-      "copy format",
-      formats.map((format) => [copyFormatOption(format.id), format.label]),
-      at,
-    ),
+    seededField(copy.formatField, "copy format", "ref", at, {
+      one: true,
+      props: CONFIGURES_OUTLINE,
+    }),
     ...choiceField(
       copy.refsField,
       "copy references as",
@@ -127,7 +124,7 @@ export const outlineExtension = defineExtension({
   ],
   views: [viewDef(OutlineView), viewDef(OutlineListView), viewDef(OutlineSnippetView)],
   points: Object.values(OUTLINE_POINT_DEFINITIONS),
-  seed: (at, formats = OUTLINE_FORMATS) => [
+  seed: (at) => [
     // A node's own display toggles: the editor's, never drawn as field rows.
     ...DISPLAY_OPTIONS.map((option) =>
       seededField(OUTLINE_IDS.displayFields[option], `shows ${option}`, "checkbox", at, {
@@ -140,7 +137,7 @@ export const outlineExtension = defineExtension({
       one: true,
       props: CONFIGURES_OUTLINE,
     }),
-    ...copySeed(at, formats),
+    ...copySeed(at),
     seededCommand(OUTLINE_IDS.describeCommand, "Edit description", at),
   ],
 });

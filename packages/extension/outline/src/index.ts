@@ -4,7 +4,7 @@
  * The browser half is `@kb/outline-ui`.
  */
 export { outlineExtension, outlinePlugin } from "./extension.ts";
-export { OUTLINE_IDS } from "./ids.ts";
+export { COPY_FORMAT_OPTIONS, OUTLINE_IDS } from "./ids.ts";
 export { copyChoiceOf, copyChoiceValues, showsChildCounts } from "./settings.ts";
 
 export {

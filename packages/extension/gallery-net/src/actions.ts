@@ -322,9 +322,12 @@ export const starterEffect = Effect.fn("ext.gallery.starter")(function* (): Effe
   DomainError,
   GraphWrites
 > {
-  const [{ starterOutline }, { STARTER_VISUALS }] = yield* loadStarter();
+  const [{ starterOutline, STARTER_FORMAT }, { STARTER_VISUALS }] = yield* loadStarter();
   const outline = starterOutline();
-  const added = yield* call({ id: "node.addTree", input: { outline: outline.text, parent: null } });
+  const added = yield* call({
+    id: "node.addTree",
+    input: { outline: outline.text, format: STARTER_FORMAT, parent: null },
+  });
   const library = idAtLine(added, outline.library);
   if (library === null) return yield* domainError("internal", "node.addTree answered no Library");
   yield* call({

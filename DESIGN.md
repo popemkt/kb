@@ -6332,6 +6332,10 @@ impact <name> [--on]` prints it, and MCP and the agent offer the same read.
   - `GRAPH_THEME_OPTIONS` (the graph family) → `lens.theme`, options
     `sys.graph.theme.<id>`
     ([DESIGN-UI → Graph](DESIGN-UI.md#graph-i2));
+  - `COPY_FORMAT_OPTIONS` (the outline family) → `sys.f.outline.copy.format`,
+    options `sys.outline.copy.format.<id>`. When the build includes Outline,
+    each family's [text formats](#outline-formats--one-tree-one-codec-each)
+    supply its declared options under this field;
   - `FIELD_TYPE_OPTIONS` (core) → `sys.f.fieldType`, options
     `sys.ft.<id>` ([Field types](#field-types)).
 
@@ -7345,6 +7349,8 @@ and their tool descriptions, and the page. The choices survive a family
 being switched off. A repository extension cannot add formats to the build.
 Writers follow declaration order. Readers follow `readOrder` (lowest first,
 zero if omitted), then declaration order. The first of each is the default.
+The default reader supplies the grammar in the import tool's description.
+A producer of fixed syntax names its format explicitly.
 A request to read a write-only format is refused by name. A build with
 no formats has no text to import or export.
 

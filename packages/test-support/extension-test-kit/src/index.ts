@@ -1,5 +1,23 @@
 import { extensionNodeId, SYSTEM_IDS, type KbNode } from "@kb/model";
 
+import type { TextFormat } from "@kb/outline-paste";
+
+/** A second family's format for both hosts. Prefer it to the usual default reader. */
+export const VERSE_FORMAT: TextFormat = {
+  id: "gallery.verse",
+  label: "Verse",
+  mediaType: "text/x-verse",
+  readOrder: -3,
+  pastePattern: "^> ",
+  grammar: "Start each verse with >.",
+  read: (text) => ({
+    ok: true,
+    words: [],
+    items: [{ line: 1, text: text.slice(2), tags: [], fields: [], children: [] }],
+  }),
+  write: (items) => items.map((item) => "> " + item.text).join("\n"),
+};
+
 /** The shared seed and entry property for each host's composition (DESIGN.md → Extension families). */
 export function familyCoverageIssues(
   declarations: readonly { readonly name: string }[],

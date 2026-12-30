@@ -56,6 +56,10 @@ export const OUTLINE_FORMATS: readonly TextFormat[] = [
   {
     id: "tana",
     readOrder: -2,
+    grammar:
+      "nested `- ` items (indent nests), `#tag` / `#[[multi word tag]]`, `field:: value` " +
+      "(or `field::` with nested `- value` items for several values), and `[[ref]]` / " +
+      "`[[id|label]]` naming a node id or another item of the same outline by its text.",
     readHint: "Tana Paste",
     writeHint: "Tana Paste",
     label: "Tana Paste",

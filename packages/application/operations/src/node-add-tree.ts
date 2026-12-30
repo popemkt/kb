@@ -73,10 +73,10 @@ export const nodeAddTreeDef = (formats: TextFormats) =>
     ...nodeAddTreeResult,
     title: "Add outline",
     description:
-      `Create a whole outline in one transaction from text in an outline format: ${formats.choices("read", "described")}. The grammar: ` +
-      "nested `- ` items (indent nests), `#tag` / `#[[multi word tag]]`, `field:: value` " +
-      "(or `field::` with nested `- value` items for several values), and `[[ref]]` / " +
-      "`[[id|label]]` naming a node id or another item of the same outline by its text. " +
+      `Create a whole outline in one transaction from text in an outline format: ${formats.choices("read", "described")}. ` +
+      (formats.defaultReader.grammar === undefined
+        ? ""
+        : `The grammar: ${formats.defaultReader.grammar} `) +
       "Top-level items go under parent at position (the end when omitted); an omitted " +
       "parent puts them where captures go, the capture target (today's node while days is " +
       "on and its captures setting says today), and parent: null at the top level. All or " +

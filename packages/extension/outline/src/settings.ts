@@ -2,9 +2,17 @@
  * The outline family's settings, read off its extension node
  * (`sys.extension.outline`), where they are written like any field.
  */
-import { firstBool, refValuesOf, type NodeLike, type PropValue, type RefForm } from "@kb/model";
+import {
+  declaredChoice,
+  declaredOptionId,
+  firstBool,
+  refValuesOf,
+  type NodeLike,
+  type PropValue,
+  type RefForm,
+} from "@kb/model";
 import type { TextFormats, ExportOptions } from "@kb/outline-paste";
-import { copyFormatOption, copyIndentOption, copyRefsOption, OUTLINE_IDS } from "./ids.ts";
+import { COPY_FORMAT_OPTIONS, copyIndentOption, copyRefsOption, OUTLINE_IDS } from "./ids.ts";
 
 /**
  * Whether a collapsed parent's bullet shows how many children it has
@@ -44,7 +52,7 @@ export function copyChoiceOf(
   const checked = (field: string, fallback: boolean) =>
     (family === undefined ? undefined : firstBool(field)(family.props)) ?? fallback;
   return {
-    format: chosen(family, copy.formatField, formats.ids, copyFormatOption, defaults.format),
+    format: declaredChoice(COPY_FORMAT_OPTIONS, [family?.props], formats.ids) ?? defaults.format,
     refs: chosen(family, copy.refsField, REF_FORMS, copyRefsOption, defaults.refs),
     indent: chosen(family, copy.indentField, INDENTS, copyIndentOption, defaults.indent),
     children: checked(copy.childrenField, defaults.children),
@@ -56,7 +64,7 @@ export function copyChoiceOf(
 export function copyChoiceValues(choice: ExportOptions): Readonly<Record<string, PropValue>> {
   const { copy } = OUTLINE_IDS;
   return {
-    [copy.formatField]: { t: "ref", v: copyFormatOption(choice.format) },
+    [copy.formatField]: { t: "ref", v: declaredOptionId(COPY_FORMAT_OPTIONS, choice.format) },
     [copy.refsField]: { t: "ref", v: copyRefsOption(choice.refs) },
     [copy.indentField]: { t: "ref", v: copyIndentOption(choice.indent) },
     [copy.childrenField]: { t: "bool", v: choice.children },

@@ -4957,7 +4957,8 @@ handler takes it as text.
     again. It is not normalised, since it is kb's own source already. A
     canvas card binds it beside `PASTE_TEXT`.
   - a reader can claim pasted text by giving a `pastePattern` on its
-    format. It takes a match only if its reader accepts the nesting with
+    format. The build compiles each pattern once and rejects an invalid
+    pattern by format id. It takes a match only if its reader accepts the nesting with
     unresolved marks left as text. The outline claims lists this way, Tana Paste
     (`%%tana%%`), or two or more lines that are each a `-`, `*` or `+`
     item, nesting by indent, read by the Markdown codec, which reads all of

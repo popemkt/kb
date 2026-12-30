@@ -97,7 +97,7 @@
         "@kb/code": "workspace:*",
         "@kb/extension-test-kit": "workspace:*",
         "@kb/file-write": "workspace:*",
-        "@kb/outline-paste": "workspace:*",
+        "@kb/gallery": "workspace:*",
         "@kb/plugin": "workspace:*",
         "@kb/sandbox": "workspace:*",
         "@kb/test-kit": "workspace:*",
@@ -1733,6 +1733,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@kb/model": "workspace:*",
+        "@kb/outline-paste": "workspace:*",
       },
     },
     "packages/test-support/render-tests": {

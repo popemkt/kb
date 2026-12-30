@@ -25,6 +25,16 @@ import { syncPagePlugins } from "@/test-support/page-plugins";
 import { createTransientNode, NodeBlock, outlineNodes, useOutlineStore } from "@kb/outline-ui";
 import { outlineUiPlugin } from "@/test-support/outline-plugin";
 
+// Gallery is absent from the page's plugins. Its formats still belong to the build.
+vi.mock(import("@kb/gallery"), async (original) => {
+  const gallery = await original();
+  const { VERSE_FORMAT } = await import("@kb/extension-test-kit");
+  return {
+    ...gallery,
+    galleryExtension: { ...gallery.galleryExtension, textFormats: [VERSE_FORMAT] },
+  };
+});
+
 // The outline runs as the app boots it: its frame views provided, and the
 // store's row walk wired to them.
 beforeAll(() => syncPagePlugins([outlineUiPlugin]));
@@ -98,14 +108,30 @@ describe("editor behavior scenarios (r1 §5.3)", () => {
     editor.dispatchEvent(new dom.Event("input", { bubbles: true }) as unknown as Event);
   }
 
-  function paste(editor: HTMLElement, files: InstanceType<Window["File"]>[]): boolean {
+  function paste(editor: HTMLElement, content: string | InstanceType<Window["File"]>[]): boolean {
     const event = new dom.Event("paste", { bubbles: true, cancelable: true });
-    Object.defineProperty(event, "clipboardData", {
-      value: { files, types: files.length === 0 ? [] : ["Files"], getData: () => "" },
-    });
+    const clipboardData =
+      typeof content === "string"
+        ? { files: [], types: ["text/plain"], getData: () => content }
+        : { files: content, types: content.length === 0 ? [] : ["Files"], getData: () => "" };
+    Object.defineProperty(event, "clipboardData", { value: clipboardData });
     editor.dispatchEvent(event as unknown as Event);
     return event.defaultPrevented;
   }
+
+  it("offers a disabled family's format through the editor's paste port", async () => {
+    const id = "n.root-c";
+    const instanceKey = outlineInstanceKey(id, outlineNodes());
+    const write = vi.spyOn(mutations, "addTree").mockResolvedValue(null);
+    await act(async () => {
+      useOutlineStore.getState().activateNode(id, 4, instanceKey);
+      root.render(<NodeBlock nodeId={id} instanceKey={instanceKey} depth={0} />);
+    });
+    await act(async () => {
+      expect(paste(present(editorEl(instanceKey), "editor"), "> Dawn")).toBe(true);
+    });
+    expect(write).toHaveBeenCalledWith("> Dawn", "gallery.verse", expect.anything());
+  });
 
   it("pastes a clipboard image into the active row", async () => {
     const id = "n.root-c";

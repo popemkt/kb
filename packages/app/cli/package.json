@@ -37,7 +37,7 @@
     "@kb/code": "workspace:*",
     "@kb/extension-test-kit": "workspace:*",
     "@kb/file-write": "workspace:*",
-    "@kb/outline-paste": "workspace:*",
+    "@kb/gallery": "workspace:*",
     "@kb/plugin": "workspace:*",
     "@kb/sandbox": "workspace:*",
     "@kb/test-kit": "workspace:*",

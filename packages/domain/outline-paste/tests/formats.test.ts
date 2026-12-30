@@ -16,3 +16,15 @@ test("with no families the build claims no paste and offers no formats", () => {
   expect(formats.choices("read", "ids")).toBe("");
   expect(formats.choices("write", "ids")).toBe("");
 });
+
+test("a malformed paste pattern names its provider before any paste", () => {
+  const bad = {
+    id: "broken.poem",
+    label: "Poem",
+    mediaType: "text/plain",
+    pastePattern: "[",
+    read: () => ({ ok: true as const, words: [], items: [] }),
+    write: () => "",
+  };
+  expect(() => new TextFormats([{ textFormats: [bad] }])).toThrow("broken.poem");
+});
