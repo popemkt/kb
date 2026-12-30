@@ -25,19 +25,28 @@ import { chartExtension } from "@kb/chart";
 import { collectionsExtension } from "@kb/collections";
 import { checkExtension } from "@kb/check";
 import { codeExtension } from "@kb/code";
-import { hostCapabilities, type ExtensionDeclaration } from "@kb/contracts";
+import {
+  hostCapabilities,
+  type IsomorphicActionEnv,
+  type ExtensionDeclaration,
+} from "@kb/contracts";
 import { docsExtension } from "@kb/docs";
 import { galleryExtension } from "@kb/gallery";
 import { governanceExtension } from "@kb/governance";
 import { graphExtension } from "@kb/graph";
-import { locksExtension } from "@kb/locks";
+import { lockPageActions, locksExtension } from "@kb/locks";
 import { labExtension } from "@kb/lab";
 import { daysExtension } from "@kb/days";
 import { locationsExtension } from "@kb/locations";
 import { extensionNodeId, type KbNode, type NodeId } from "@kb/model";
 import { foldSeed, type FoldedSeed } from "@kb/seed";
 import { TextFormats } from "@kb/outline-paste";
-import { graphRulesOf, coreExtension } from "@kb/operations";
+import {
+  graphRulesOf,
+  coreExtension,
+  isomorphicActionsFor,
+  type RegisteredAction,
+} from "@kb/operations";
 import { ontologiesExtension } from "@kb/ontologies";
 import { COPY_FORMAT_OPTIONS, outlineExtension } from "@kb/outline";
 import { themesExtension } from "@kb/themes";
@@ -108,15 +117,21 @@ export const HOSTED_FAMILIES: readonly ExtensionDeclaration[] = BUNDLED_DECLARAT
   (family) => family.host !== undefined,
 );
 
+/** Bind the same text formats to local and server actions before any family is loaded. */
+export const BUNDLED_TEXT_FORMATS = new TextFormats(BUNDLED_DECLARATIONS);
+
+/** Actions the page can run over its local store, with the same owners as on the server. */
+export const pageActions: ReadonlyMap<string, RegisteredAction<IsomorphicActionEnv>> = new Map(
+  [...isomorphicActionsFor(BUNDLED_TEXT_FORMATS), ...lockPageActions].map(
+    (action) => [action.def.id, action] as const,
+  ),
+);
 export const BUNDLED_RULES = graphRulesOf(BUNDLED_DECLARATIONS);
 export { BUNDLED_CARRIERS } from "./carriers.ts";
 export { BUNDLED_MARKETPLACES } from "./marketplace/index.ts";
 
 /** The role catalog both hosts admit against, derived from the same declarations as the seed. */
 export const BUNDLED_CAPABILITIES = hostCapabilities(BUNDLED_DECLARATIONS);
-
-/** Bind the same text formats to local and server actions before any family is loaded. */
-export const BUNDLED_TEXT_FORMATS = new TextFormats(BUNDLED_DECLARATIONS);
 
 /**
  * The seed a store is opened with: the bundled declarations folded in order.

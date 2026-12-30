@@ -6,6 +6,7 @@ import {
   ExtensionStorage,
   ExtensionCompiler,
   KbCtx,
+  personOnly,
   KbRoots,
   DEFAULT_EXTENSION_SCOPE,
   EXTENSION_RELOAD,
@@ -28,7 +29,6 @@ import {
   checkSelectionSnapshot,
   writeSelectionSnapshot,
 } from "./extension-locks.ts";
-import { requireLockCaller } from "./lock-actions.ts";
 import { changedFiles } from "./source-diff.ts";
 import { heldState } from "./extensions.ts";
 
@@ -210,7 +210,7 @@ export const extensionRemoveEffect = Effect.fn("extension.remove")(function* (
     readonly remaining?: boolean;
   },
 ) {
-  yield* requireLockCaller("remove");
+  yield* removeApproval.require;
   const storage = yield* ExtensionStorage;
   const ctx = yield* KbCtx;
   const { root } = ctx;
@@ -319,3 +319,5 @@ export const extensionGcEffect = Effect.fn("extension.gc")(function* () {
     }),
   );
 });
+
+export const removeApproval = personOnly("extension.remove", "uninstalling an extension");

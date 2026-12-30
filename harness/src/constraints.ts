@@ -768,8 +768,6 @@ export const RESTRICTED_SYMBOLS: Readonly<
       "application/operations/src/extensions.ts",
       "application/operations/src/extension-uninstall.ts",
       "application/operations/src/graph-writes.ts",
-      "application/operations/src/lock-actions.ts",
-      "application/operations/src/lock-release.ts",
       "application/operations/src/migration.ts",
       "application/operations/src/node-add-tree.ts",
       "application/operations/src/node-batch.ts",

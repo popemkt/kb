@@ -1,5 +1,6 @@
 import {
-  manifestOf,
+  isKbOrigin,
+  type CatalogRow,
   type WriteActor,
   type WriteCheck,
   type GraphPart,
@@ -10,7 +11,6 @@ import {
   LOCK_FIELDS,
   LOCK_PEOPLE,
   SYSTEM_IDS,
-  extensionHoldsLock,
   declaredLocksOf,
   extensionNameOf,
   lockHolderLabel,
@@ -47,12 +47,29 @@ function holdsFor({ family, leaving }: WriteActor): HoldsLock {
   return (holder) => holder !== LOCK_PEOPLE && extensionNameOf(holder) === family;
 }
 
+export function extensionHoldsLock(extId: NodeId, base: StoredGraph): boolean {
+  const node = base.get(extId);
+  if (declaredLocksOf(node) !== null || lockReleaseOf(node) !== null) return true;
+  for (const candidate of base.holding(SYSTEM_IDS.lockField)) {
+    if (placedLocksOf(candidate).some((entry) => entry.holder === extId)) return true;
+  }
+  return false;
+}
+
+/** Missing code is never an empty manifest. A readable manifest without locks is. */
+export function manifestOf(row: CatalogRow | undefined): LockDeclaration | undefined {
+  if (!row || row.shadowed !== undefined) return undefined;
+  if (row.manifest || isKbOrigin(row.origin) || row.digest !== undefined)
+    return row.manifest?.locks ?? {};
+  return undefined;
+}
+
 const lockCheck: WriteCheck = {
   gesture: lockGestureRefusal,
-  decide({ before, after, change, asked, by, catalog, grantedField }) {
+  decide({ before, after, change, asked, by, catalog }) {
     const holds = holdsFor(by);
     const kept =
-      lockControlRefusal(change, before, holds, grantedField, by.leaving) ??
+      lockControlRefusal(change, before, holds, by) ??
       lockTxRefusal(change, (id) => before.get(id), holds, before, {
         after,
         authored: asked,
@@ -119,10 +136,10 @@ function lockControlRefusal(
   write: JudgedWrite,
   base: StoredGraph,
   holds: HoldsLock,
-  grantedField: NodeId | undefined,
-  holder: NodeId | null,
+  by: WriteActor,
 ): WriteRefusal | null {
   const nodeOf = (id: NodeId) => base.get(id);
+  const holder = by.leaving;
   const leaving = holder !== null && write.removes.includes(holder) ? holder : undefined;
   for (const id of write.removes) {
     if (id !== leaving && extensionNameOf(id) !== undefined && extensionHoldsLock(id, base)) {
@@ -130,6 +147,19 @@ function lockControlRefusal(
     }
   }
 
+  function mayChange(field: NodeId) {
+    if (by.via !== "locks") return false;
+    if (field === SYSTEM_IDS.lockField)
+      return (
+        (by.family !== null || by.person === "direct") &&
+        (by.action === "node.lock" || by.action === "node.unlock")
+      );
+    if (by.person !== "direct") return false;
+    return (
+      by.action === "lock.release" ||
+      (by.action === "lock.adopt" && field === SYSTEM_IDS.extensionLockReleaseField)
+    );
+  }
   function releases(next: KbNode, field: NodeId) {
     return (
       next.id === holder && field === SYSTEM_IDS.extensionLockReleaseField && !next.props[field]
@@ -142,7 +172,7 @@ function lockControlRefusal(
       return lockFieldRefusal(moved.id, SYSTEM_IDS.extensionLocksField, base, holds, "place");
     for (const field of LOCK_FIELDS) {
       if (releases(next, field)) continue;
-      if (field !== grantedField && fieldChanged(before, next, field))
+      if (!mayChange(field) && fieldChanged(before, next, field))
         return lockFieldRefusal(next.id, field, base, holds);
     }
   }

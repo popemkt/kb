@@ -5,7 +5,7 @@
  * have, and the server's own answers and refusals.
  */
 import { Effect, Layer } from "effect";
-import { BUNDLED_RULES, BUNDLED_TEXT_FORMATS, bundledDerived } from "@kb/bundled";
+import { pageActions as actions, BUNDLED_RULES, bundledDerived } from "@kb/bundled";
 import {
   type ActionRequest,
   CaptureTarget,
@@ -18,17 +18,13 @@ import {
   ViewCatalog,
 } from "@kb/contracts";
 import type { KbNode, StoreTx } from "@kb/model";
-import { invokeReceiptWith, isomorphicActionsFor, noteStoreSynced } from "@kb/operations";
+import { invokeReceiptWith, graphWritesLayer, noteStoreSynced } from "@kb/operations";
 import { GraphIndex, type NodeIndex, QueryEngineService, QueryError } from "@kb/query"; // GAP [[01M1RXNP3EMV1ES85BVE9CXMYE]]
 import { StoreTxLog } from "@kb/tx-log";
 import type { ActionResponse } from "@/api/action";
 import { livePageCatalog } from "@/lib/view-catalog";
 import { BrowserStore } from "@/session/browser-store";
 import { browserReplica } from "@/session/runtime";
-
-const actions = new Map(
-  isomorphicActionsFor(BUNDLED_TEXT_FORMATS).map((action) => [action.def.id, action]),
-);
 
 export function otherKb(nodes: readonly KbNode[], from = 1) {
   const store = new BrowserStore(nodes);
@@ -62,6 +58,7 @@ export function otherKb(nodes: readonly KbNode[], from = 1) {
     );
     const receipt = await Effect.runPromise(
       invokeReceiptWith(actions, ctx, onWire(PAGE_WIRE, call)).pipe(
+        Effect.provide(graphWritesLayer),
         Effect.provide(kbStoreLayer(recording)),
         Effect.provide(layer),
       ),

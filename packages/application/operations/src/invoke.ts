@@ -50,19 +50,13 @@ import {
 } from "./acting-family.ts";
 import { callWithin, scriptRefusal } from "@kb/sandbox";
 import { fillFromSession, withContextHint } from "./context-fill.ts";
-/**
- * The invoke core: one registered-action shape, the core actions
- * paired with their handlers beside the definitions that own them, and the
- * one place a parsed input meets a handler and a failure becomes a receipt.
- * Runtime (server, CLI, MCP) composes this over its discovered registry; the
- * browser composes it over `isomorphicActionsFor` alone. Neither owns a second copy.
- */
+/** The server registry and the page supply the same handler and its provenance to dispatch. */
 export interface RegisteredAction<R = ActionHandlerEnv> {
+  /** The family the build supplied, even for a caller action listed at the root. */
+  readonly bundled?: string;
+  readonly runsAs?: "caller";
   def: ActionDefinition;
-  /**
-   * Effect-native handler. Preferred when set — composed directly inside
-   * {@link invokeEffect} (no `tryPromise`).
-   */
+  /** Dispatch prefers the native Effect handler when both are present. */
   effect?: ActionEffectHandler<R>;
   /**
    * Legacy Promise handler. Used only when {@link RegisteredAction.effect}
@@ -296,7 +290,8 @@ const invokeCall = Effect.fn("kb.invoke")(function* <R>(
   const action = yield* sealedPart(
     approvalSubject(entry.def, (part) => actions.get(part)?.def.mode),
   );
-  const family = familyOfSource(entry.source);
+  const via = entry.bundled ?? familyOfSource(entry.source);
+  const family = entry.runsAs === "caller" ? null : via;
   // Fill required inputs omitted in a tab session (`context-fill.ts`).
   const fill = yield* fillFromSession(entry.def, invocationFor(entry.def, made), outer);
   const held = yield* sealedPart(fill.invocation);
@@ -338,6 +333,8 @@ const invokeCall = Effect.fn("kb.invoke")(function* <R>(
 
   const produced = yield* stampHandler(run, {
     write: entry.def.mode.kind === "write",
+    via,
+    bundled: entry.bundled !== undefined,
     family,
     invocation,
     enteringScript: madeByScript(invocation) && (outer === null || !madeByScript(outer.invocation)),

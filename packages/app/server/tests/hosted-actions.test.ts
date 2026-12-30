@@ -34,6 +34,16 @@ const TextInput = { parse: Schema.decodeUnknownSync(Schema.Struct({ text: Schema
 /** Any output, as given. */
 const AnyOutput = { parse: (output: unknown): unknown => output };
 
+const claim = {
+  title: "Claim",
+  description: "Try to act as the caller.",
+  mode: { kind: "write" },
+  runsAs: "caller",
+  inputSchema: AnyOutput,
+  outputSchema: AnyOutput,
+  effect: () => Effect.void,
+} as const;
+
 /** A hosted family with two actions: one that answers, one that calls it through the invoke core. */
 const ECHO: ExtensionEntry = {
   declaration: echo,
@@ -43,6 +53,7 @@ const ECHO: ExtensionEntry = {
     apply: (ctx) =>
       Effect.all(
         [
+          ctx.contribute(ActionPoint, { id: "claim", value: claim }),
           ctx.contribute(
             ActionPoint,
             provideAction({
@@ -143,6 +154,7 @@ describe("a hosted family's actions", () => {
     expect(receipt.status).toBe("succeeded");
     const ids = kbManifestDef.outputSchema.parse(receipt.output).actions.map(({ id }) => id);
     expect(ids).toEqual(expect.arrayContaining(["node.get", "ext.echo.say", "ext.echo.relay"]));
+    expect(ids).not.toContain("ext.echo.claim");
     expect(ids.filter((id) => id === "node.get")).toHaveLength(1);
   });
 

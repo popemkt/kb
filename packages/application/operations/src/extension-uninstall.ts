@@ -9,6 +9,7 @@ import {
   ExtensionStorage,
   DEFAULT_EXTENSION_SCOPE,
   KbCtx,
+  personOnly,
   KbRoots,
   SessionSeed,
   NamedNodeSchema,
@@ -38,8 +39,7 @@ import {
 import { KbIndexService, type KbIndex } from "@kb/query";
 import { trustDigest } from "@kb/sandbox";
 import { seedIds } from "./extensions.ts";
-import { withLockWriteGrant } from "./acting-family.ts";
-import { requireLockCaller } from "./lock-actions.ts";
+import { withRemoval } from "./acting-family.ts";
 import { backupsKept, storeBackupDef, storeBackupEffect } from "./store-backup.ts";
 import { extensionRemoveDef, extensionRemoveEffect } from "./extension-lifecycle.ts";
 import { persistPlannedEffect, snapshotOf } from "./session.ts";
@@ -404,7 +404,7 @@ function removalWrite(
 export const extensionRemoveDeleteEffect = Effect.fn("extension.remove.delete")(function* (
   input: z.infer<typeof extensionRemoveDeleteDef.inputSchema>,
 ) {
-  yield* requireLockCaller("delete");
+  yield* deleteApproval.require;
   const ctx = yield* KbCtx;
   const roots = yield* KbRoots;
   const holder = extensionNodeId(input.name);
@@ -424,7 +424,7 @@ export const extensionRemoveDeleteEffect = Effect.fn("extension.remove.delete")(
   const restore = "kb store restore " + backup.id;
   const removes = new Set(plan.remove.map((r) => r.id));
   yield* roots.useBackup(backup, () =>
-    withLockWriteGrant(
+    withRemoval(
       { holder, removes },
       persistPlannedEffect(
         ctx,
@@ -450,3 +450,5 @@ export const extensionRemoveDeleteEffect = Effect.fn("extension.remove.delete")(
   );
   return { ...removed, plan, backup, restore };
 });
+
+export const deleteApproval = personOnly("extension.remove.delete", "deleting extension data");

@@ -261,10 +261,11 @@ export type ActionEffectHandler<R = ActionHandlerEnv> = (
  * query engine, and the view catalog and capture target it reads off its
  * own kernel — no filesystem, no workspace ports. An action whose handler requires only these
  * runs identically in the browser and on the server; the list of such actions
- * is `isomorphicActionsFor` in `@kb/operations`, typed with this env so a
+ * is `pageActions` in `@kb/bundled`, typed with this env so a
  * composition root that has nothing more can provide it without lying.
  */
 export type IsomorphicActionEnv =
+  | GraphWrites
   | KbCtx
   | KbStore
   | QueryEngineService

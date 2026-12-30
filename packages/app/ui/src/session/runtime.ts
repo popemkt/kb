@@ -1,4 +1,4 @@
-import { BUNDLED_RULES, BUNDLED_TEXT_FORMATS } from "@kb/bundled";
+import { BUNDLED_RULES, pageActions as localActions } from "@kb/bundled";
 import { Effect, Equal, Layer, Predicate } from "effect";
 import {
   type ActionRequest,
@@ -7,6 +7,7 @@ import {
   type CapturePlanner,
   type FilledInput,
   type IsomorphicActionEnv,
+  type GraphWrites,
   type KbContext,
   ContextReferencePoint,
   CurrentContextReferences,
@@ -29,7 +30,7 @@ import { StoreTxLog } from "@kb/tx-log";
 import {
   interceptionFrom,
   invokeReceiptWith,
-  isomorphicActionsFor,
+  graphWritesLayer,
   noteStoreSynced,
 } from "@kb/operations";
 import { reportLocalFailure, postAction, type ActionResponse } from "@/api/action";
@@ -75,7 +76,7 @@ interface BrowserSession {
   readonly ctx: KbContext<NodeIndex>;
   readonly store: BrowserStore;
   /** The action env but the capture target, which each local call is given (`runLocal`). */
-  readonly layer: Layer.Layer<Exclude<IsomorphicActionEnv, CaptureTarget>>;
+  readonly layer: Layer.Layer<Exclude<IsomorphicActionEnv, CaptureTarget | GraphWrites>>;
   readonly onLocalCommit: () => void;
   readonly replica: BrowserReplica;
 }
@@ -83,15 +84,6 @@ interface BrowserSession {
 let session: BrowserSession | null = null;
 let link: ReplicaLink | null = null;
 let lane = new PushLane(postAction, mint);
-
-/**
- * Where an action can run is decided by what its handler needs, not by its
- * mode: `isomorphicActionsFor` are those whose handlers need only the store and
- * index (`IsomorphicActionEnv`), whether they read or write.
- */
-const localActions = new Map(
-  isomorphicActionsFor(BUNDLED_TEXT_FORMATS).map((action) => [action.def.id, action]),
-);
 
 /**
  * The guards and interceptors a local call goes through: the page kernel's,
@@ -393,7 +385,11 @@ function runLocal(
   const screened =
     localScreens === null ? call : call.pipe(Effect.provideService(Screens, localScreens));
   return Effect.runPromise(
-    screened.pipe(Effect.provide(kbStoreLayer(store)), Effect.provide(current.layer)),
+    screened.pipe(
+      Effect.provide(graphWritesLayer),
+      Effect.provide(kbStoreLayer(store)),
+      Effect.provide(current.layer),
+    ),
   ).then((receipt) => {
     // Only a write commits; a read leaves the graph store nothing to follow.
     const writes = localActions.get(invocation.id)?.def.mode.kind === "write";

@@ -141,7 +141,7 @@ export const reloadEffect = Effect.fn("kb.reload")(function* (
  * regardless of `systemWrites`, unless private host code supplies a live
  * operation-specific {@link HostBypassGrant}.
  */
-type SystemWrites = "checked" | "forced" | "system";
+type SystemWrites = "checked" | "forced" | "system" | "bundled";
 
 export interface PersistOptions {
   readonly systemWrites?: SystemWrites;
@@ -327,8 +327,9 @@ const makeCommitValidator = Effect.fnUntraced(function* (
     if (expectedGrant !== null && live?.grant === expectedGrant) {
       return null;
     }
-    const lockWrite = live?.lockWrite ?? null;
-    const uninstall = typeof lockWrite === "object" ? lockWrite : null;
+    if (options.systemWrites === "bundled" && live?.bundled !== true)
+      return domainError("forbidden", "Only a bundled action can make a system write.");
+    const uninstall = live?.removal;
     if (
       uninstall &&
       (by.action !== "extension.remove.delete" ||
@@ -350,7 +351,6 @@ const makeCommitValidator = Effect.fnUntraced(function* (
       change: judged,
       asked: authored,
       by,
-      grantedField: typeof lockWrite === "string" ? lockWrite : undefined,
       catalog,
     });
   };
@@ -398,7 +398,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   const at = yield* currentIso;
   // GAP [[01M549TK1WP4E6T4QHNDRSDYQA]]: a direct client's index knows only bundled owners.
   const choices =
-    systemWrites === "system"
+    systemWrites === "system" || systemWrites === "bundled"
       ? []
       : seedRemovalNodes(
           tx,

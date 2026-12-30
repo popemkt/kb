@@ -2,7 +2,6 @@
  * Shared disposable fixture builders and refusal assertions for
  * {@link lockWritePathContract}.
  */
-import { BUNDLED_TEXT_FORMATS } from "@kb/bundled";
 import { expect } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -31,7 +30,8 @@ import {
   present,
   type KbNode,
 } from "@kb/model";
-import { invokeReceiptWith, isomorphicActionsFor } from "@kb/operations";
+import { invokeReceiptWith } from "@kb/operations";
+import { pageActions } from "@kb/bundled";
 import { makeKernel } from "@kb/plugin";
 import {
   IN_PROCESS_WIRE,
@@ -265,7 +265,7 @@ export interface StoreSnapshot {
 
 const IdSchema = z.object({ id: z.string() });
 const dirs: string[] = [];
-const isoMap = new Map(isomorphicActionsFor(BUNDLED_TEXT_FORMATS).map((a) => [a.def.id, a]));
+
 export const exercisedActions = new Set<string>();
 
 export const cleanupFixtureDirs = Effect.gen(function* () {
@@ -302,7 +302,7 @@ export const runInProcess = (
 
 export const runOnPage = (ctx: KbContext, request: ActionRequest) => {
   exercisedActions.add(request.id);
-  return invokeReceiptWith(isoMap, ctx, onWire(PAGE_WIRE, request)).pipe(
+  return invokeReceiptWith(pageActions, ctx, onWire(PAGE_WIRE, request)).pipe(
     Effect.provide(kbRuntimeLayer(ctx)),
   );
 };

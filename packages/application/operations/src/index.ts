@@ -70,13 +70,8 @@ export { storeBackupDef, storeBackupsDef, storeRestoreDef } from "./store-backup
 export { nodePurgeDef } from "./node-purge.ts";
 export { nodeRestoreDef, trashSettingsGuard } from "./trash.ts";
 export { trashListDef } from "./trash-list.ts";
-export { nodeLockDef, nodeUnlockDef, lockApprovalGuards } from "./lock-actions.ts";
-export {
-  lockAdoptDef,
-  lockAdoptPreviewDef,
-  lockReleaseDef,
-  lockReleasePreviewDef,
-} from "./lock-release.ts";
+export { removeApproval } from "./extension-lifecycle.ts";
+export { deleteApproval } from "./extension-uninstall.ts";
 export { isomorphicActionsFor } from "./isomorphic-actions.ts";
 
 export { sandboxTrustDef } from "./trust.ts";

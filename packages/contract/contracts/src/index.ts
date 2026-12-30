@@ -10,12 +10,7 @@ export {
   edgeKinds,
   includeSystem,
 } from "./action-keys.ts";
-export {
-  manifestOf,
-  installMarketplace,
-  isKbOrigin,
-  replacesWithoutApproval,
-} from "./extension-review.ts";
+export { installMarketplace, isKbOrigin, replacesWithoutApproval } from "./extension-review.ts";
 export type { ExtensionOrigin, ExtensionReach } from "./extension-review.ts";
 export {
   ExtensionManifestSchema,
@@ -286,6 +281,7 @@ export { HostSecrets, NO_SECRETS, SecretError, readSecret } from "./secrets.ts";
 export { actionAvailable, invokeAction } from "./invoke-within.ts";
 export type { SecretSource, SecretSink, SecretStore } from "./secrets.ts";
 export {
+  CurrentActor,
   CreateFieldsSchema,
   GraphWrites,
   NodeUpdateInputSchema,
@@ -424,3 +420,4 @@ export {
   type CaptureReceipt,
   type CaptureSubmit,
 } from "./capture.ts";
+export { personOnly } from "./person-only.ts";
