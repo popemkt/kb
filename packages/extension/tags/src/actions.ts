@@ -64,6 +64,12 @@ function template(stored: StoredGraph, input: z.infer<typeof openInput>, id: str
       const row = stored.get(key);
       if (!row) throw new ResolveError("not_found", "The row is gone.");
       if (nodes.has(next)) throw new ResolveError("ambiguous", "That row already exists.");
+      // Offering a supplied row makes the original personal under every tag.
+      if (row.props[TAG_IDS.copy]) {
+        const { [TAG_IDS.copy]: _mark, ...props } = row.props;
+        nodes.put({ ...row, props, updatedAt: at });
+        written.push(key);
+      }
       const copy = copiedRow(row, next, at);
       copy.children = row.children.map((child) => present(ids.get(child), "a copied child"));
       nodes.put(copy);
