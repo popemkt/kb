@@ -1,7 +1,8 @@
 import { Effect } from "effect";
-import { z } from "zod";
+import type { z } from "zod";
 import {
   FamilyKernels,
+  Upcoming,
   KbCtx,
   NotificationPoint,
   type ActionDefinition,
@@ -11,20 +12,15 @@ import {
 import { domainError, trashedIn, type NodeLike } from "@kb/model";
 import { digestText } from "./capture-model.ts";
 
-const instant = z.int().min(0).max(253402041600000);
-const fields = { title: z.string().trim().min(1), at: instant, node: z.string().min(1) };
-const candidate = z.object({ ...fields, key: z.string().min(1) });
-const receipt = z.object({ ...fields, id: z.string() });
-const limit = 128;
-const outputSchema = z.object({ items: z.array(receipt).max(limit) });
+const { outputSchema, candidate, receipt, limit } = Upcoming;
 export const upcomingDef = {
-  id: "notifications.upcoming",
+  id: Upcoming.id,
   title: "Upcoming notifications",
   description: "Read up to 128 notifications in [from, to) in Unix milliseconds, up to seven days.",
   mode: { kind: "read" },
   callers: ["person", "program", "capture-device"],
   callerOutput: { "capture-device": outputSchema },
-  inputSchema: z.object({ from: instant, to: instant }),
+  inputSchema: Upcoming.inputSchema,
   outputSchema,
 } satisfies ActionDefinition;
 

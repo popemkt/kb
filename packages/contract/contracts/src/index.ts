@@ -1,3 +1,4 @@
+export { Upcoming } from "./notifications.ts";
 export {
   NotificationPoint,
   type Notice,
