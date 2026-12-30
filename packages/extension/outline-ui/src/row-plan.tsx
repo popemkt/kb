@@ -22,7 +22,15 @@ import {
   type resolveRowChrome,
 } from "@kb/ui-sdk";
 import type { ToolbarShown } from "./view-toolbar-shown";
-import { layoutOf, type RowLayout, type Place, type LayoutPart } from "./row-layout";
+import {
+  layoutOf,
+  planIn,
+  type Resolved,
+  type RowLayout,
+  type Place,
+  type LayoutPart,
+  type Lookup,
+} from "./row-layout";
 import { RowPlace, type DrawnPart } from "./row-place";
 import { RowDrawing } from "./row-drawing";
 import { rowCheckOf, type RowCheckState } from "./row-check-state";
@@ -50,6 +58,11 @@ interface Pieces {
 }
 
 export interface RowPart extends LayoutPart {
+  readonly members?: (
+    entry: Contribution<RowPart>,
+    tags: readonly string[],
+    lookup: Lookup,
+  ) => readonly Contribution<RowPart>[];
   readonly address?: string;
   readonly atRest?: (row: Row) => boolean;
   /** Return null when the part has nothing to show on this row. */
@@ -63,15 +76,29 @@ export interface RowPart extends LayoutPart {
 
 export const RowPartPoint = PointName<RowPart>()(OUTLINE_POINT_DEFINITIONS.rowPart.name);
 
-function arrange({ placements, limits }: RowLayout<RowPart>) {
-  const marked = placements.map((part) => ({
-    ...part,
-    mark: {
-      ...pointMark(RowPartPoint),
-      ...contributionMark([RowPartPoint, part.id]),
-      "data-row-place": part.place,
-    },
-  }));
+export function rowLayout(
+  parts: readonly Contribution<RowPart>[],
+  lookup: Lookup,
+  tags: readonly string[],
+) {
+  const entries =
+    tags.length === 0
+      ? parts
+      : parts.flatMap((entry) => [entry, ...(entry.value.members?.(entry, tags, lookup) ?? [])]);
+  return layoutOf(entries, lookup, tags);
+}
+
+function arrange({ placements, limits, separate }: RowLayout<RowPart>) {
+  const marked = placements
+    .filter(({ value }) => value.fieldId === undefined || separate.has(value.fieldId))
+    .map((part) => ({
+      ...part,
+      mark: {
+        ...pointMark(RowPartPoint),
+        ...contributionMark([RowPartPoint, part.id]),
+        "data-row-place": part.place,
+      },
+    }));
   const places = Map.groupBy(marked, ({ place }) => place);
   const title = Map.groupBy(marked, (placement) => placement.title);
   return (place: Place, row: Row, pieces: Pieces = {}) => {
@@ -119,21 +146,17 @@ const readViews = pointReader(ViewPoint);
 function planFor(
   parts: readonly Contribution<RowPart>[],
   node: OutlineNode | undefined,
-  schema: SchemaIndex,
+  lookup: Lookup,
 ) {
-  const dependencies = new Map<string, OutlineNode | undefined>();
-  const lookup = (id: string) => {
-    const definition = schema.get(id);
-    dependencies.set(id, definition);
-    return definition;
-  };
   const catalog = browserHost().viewCatalog();
   const views = readViews();
   const opening = tagOpeningOf(node, catalog, views, lookup);
+  const layout = rowLayout(parts, lookup, kindsOf(node, lookup));
   return {
-    dependencies,
     check: node ? checkRuleOf(node, lookup) : null,
-    draw: arrange(layoutOf(parts, lookup, kindsOf(node, lookup))),
+    draw: arrange(layout),
+    showByField: layout.showByField,
+    separate: layout.separate,
     rowView: tagRowViewOf(node, catalog, views, lookup),
     opening,
     template: opening === null ? [] : templateFieldsOf([opening.tag], lookup),
@@ -143,16 +166,7 @@ function planFor(
 type Plan = ReturnType<typeof planFor>;
 
 // A point reader gives every row the same array until the kernel changes.
-const plans = new WeakMap<readonly Contribution<RowPart>[], Map<string, Plan>>();
-
-function current(plan: Plan, schema: SchemaIndex) {
-  // Read through this row's own graph reader even on a hit. Each row must
-  // hear a change to a tag it inherited or a setting the opening read.
-  for (const [id, definition] of plan.dependencies) {
-    if (schema.get(id) !== definition) return false;
-  }
-  return true;
-}
+const plans = new WeakMap<readonly Contribution<RowPart>[], Map<string, Resolved<Plan>>>();
 
 export function useRowPlan(node: OutlineNode | undefined, schema: SchemaIndex) {
   const parts = useSyncExternalStore(subscribeUiKernel, readParts, readParts);
@@ -164,13 +178,11 @@ export function useRowPlan(node: OutlineNode | undefined, schema: SchemaIndex) {
     }
     // The first tag that provides a view wins, so the order is significant.
     const key = JSON.stringify(typeRefsOf(node));
-    let plan = cache.get(key);
-    if (!plan || !current(plan, schema)) {
-      plan = planFor(parts, node, schema);
-      cache.set(key, plan);
-    }
+    const plan = planIn(cache, key, schema, (lookup) => planFor(parts, node, lookup));
     return {
       draw: plan.draw,
+      showByField: plan.showByField,
+      separate: plan.separate,
       check: node ? rowCheckOf(node, schema, plan.check) : null,
       rowView: plan.rowView,
       opening: rowOpening(node, plan.opening, plan.template),

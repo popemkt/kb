@@ -1,7 +1,15 @@
-import { extensionNodeId, firstBool, firstStr, refValuesOf, type PropValue } from "@kb/model";
+import {
+  extensionNodeId,
+  SYSTEM_IDS,
+  fieldShowOf,
+  firstBool,
+  firstStr,
+  refValuesOf,
+  type PropValue,
+} from "@kb/model";
 import { OUTLINE_IDS } from "@kb/outline";
 import type { Contribution } from "@kb/plugin";
-import type { OutlineNode } from "@kb/ui-sdk";
+import type { OutlineNode, SchemaIndex } from "@kb/ui-sdk";
 
 export const familyId = extensionNodeId("outline");
 export const layoutFields = OUTLINE_IDS.layout;
@@ -15,7 +23,39 @@ export const destinations = Object.keys(layoutFields.places).filter(isDestinatio
 export const times = Object.keys(layoutFields.times).filter((key): key is When =>
   Object.hasOwn(layoutFields.times, key),
 );
-type Lookup = (id: string) => OutlineNode | undefined;
+export type Lookup = (id: string) => OutlineNode | undefined;
+
+export interface Resolved<T> {
+  readonly dependencies: Map<string, OutlineNode | undefined>;
+  readonly value: T;
+}
+
+/** Re-read every dependency through each row's graph reader on a hit,
+ * so changing a shared rule reaches all rows that drew it. */
+export function planIn<T>(
+  cache: Map<string, Resolved<T>>,
+  key: string,
+  schema: SchemaIndex,
+  build: (lookup: Lookup) => T,
+): T {
+  const kept = cache.get(key);
+  if (kept && current(kept, schema)) return kept.value;
+  const dependencies = new Map<string, OutlineNode | undefined>();
+  const value = build((id) => {
+    const definition = schema.get(id);
+    dependencies.set(id, definition);
+    return definition;
+  });
+  cache.set(key, { dependencies, value });
+  return value;
+}
+
+function current(plan: Resolved<unknown>, schema: SchemaIndex) {
+  for (const [id, definition] of plan.dependencies) {
+    if (schema.get(id) !== definition) return false;
+  }
+  return true;
+}
 
 export interface LayoutPart {
   readonly label: string;
@@ -24,11 +64,15 @@ export interface LayoutPart {
   readonly startsOut?: (family: OutlineNode | undefined) => boolean;
   readonly fixed?: boolean;
   readonly titlePlace?: Place;
+  /** A field inherits the Fields part until it has a choice of its own. */
+  readonly fieldId?: string;
+  readonly group?: string;
   /** The first place is where the part starts. */
   readonly places: readonly [Place, ...Place[]];
 }
 
 interface Rule {
+  readonly show?: string | undefined;
   readonly id: string;
   readonly place: Destination | undefined;
   readonly when: When | undefined;
@@ -38,6 +82,7 @@ export interface Placement<P extends LayoutPart = LayoutPart> extends Contributi
   readonly when: When;
   readonly rule: Rule | undefined;
   readonly title: Destination;
+  readonly show: string | undefined;
 }
 export interface Limit {
   readonly id?: string;
@@ -69,7 +114,12 @@ function rulesOf(owner: OutlineNode | undefined, lookup: Lookup) {
     const part = firstStr(fields.part)(node.props);
     const place = selected(node, fields.place, destinations);
     if (part !== undefined && part !== "") {
-      parts.set(part, { id, place, when: selected(node, fields.when, times) });
+      parts.set(part, {
+        id,
+        place,
+        when: selected(node, fields.when, times),
+        show: refValuesOf(node, SYSTEM_IDS.showField)[0],
+      });
     } else if (place && place !== "out") {
       const two = firstBool(fields.limit)(node.props);
       if (two !== undefined) limits.set(place, { id, two });
@@ -84,8 +134,9 @@ export function layoutOf<P extends LayoutPart>(
   entries: readonly Contribution<P>[],
   lookup: Lookup,
   tags: readonly string[] = [],
+  source = familyId,
 ) {
-  const family = lookup(familyId);
+  const family = lookup(source);
   const defaults = rulesOf(family, lookup);
   const layers = [...tags.map((tag) => rulesOf(lookup(tag), lookup)), defaults];
   const own = layers[0] ?? defaults;
@@ -96,19 +147,38 @@ export function layoutOf<P extends LayoutPart>(
     const resolved = layers.find((layer) => layer.limits.has(place))?.limits.get(place);
     if (resolved || place === "end") limits.set(place, local ?? { two: resolved?.two ?? true });
   }
+  const groups = new Map<string, Placement<P>>();
+  const showByField = new Map<string, ReturnType<typeof fieldShowOf>>();
+  const separate = new Set<string>();
   const placements = entries.map((entry): Placement<P> => {
     const { id, value } = entry;
     const rules = value.fixed === true ? [] : layers.map((layer) => layer.parts.get(id));
     const requested = rules.find(
       (rule) => rule?.place !== undefined && fits(value, rule.place),
     )?.place;
-    const when = rules.find((rule) => rule?.when !== undefined)?.when ?? value.when ?? "always";
+    const parent = value.group === undefined ? undefined : groups.get(value.group);
+    const when =
+      rules.find((rule) => rule?.when !== undefined)?.when ??
+      parent?.when ??
+      value.when ??
+      "always";
+    const show = rules.find((rule) => rule?.show !== undefined)?.show;
     const initial = value.startsOut?.(family) === true ? "out" : value.places[0];
-    const place = requested ?? initial;
+    const place = requested ?? parent?.place ?? initial;
+    if (value.fieldId !== undefined) {
+      if (show !== undefined)
+        showByField.set(
+          value.fieldId,
+          fieldShowOf({ [SYSTEM_IDS.showField]: [{ t: "ref", v: show }] }),
+        );
+      if (parent && (parent.place !== place || parent.when !== when)) separate.add(value.fieldId);
+    }
     const title = titlePlace(value, place, requested !== undefined);
-    return { ...entry, rule: rules[0], place, when, title };
+    const resolved = { ...entry, rule: rules[0], place, when, title, show };
+    groups.set(id, resolved);
+    return resolved;
   });
-  return { placements, limits, target: tags[0] ?? familyId };
+  return { placements, limits, separate, showByField, target: tags[0] ?? source };
 }
 
 /** A value left out of a list is still available on its page. A title has

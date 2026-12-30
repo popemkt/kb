@@ -4,7 +4,7 @@ import { DescriptionLine } from "./description-line";
 import { FieldsSection } from "./fields-section";
 import { RowCheck } from "./row-check";
 import type { RowPart } from "./row-plan";
-import { queryTextOf } from "@kb/model";
+import { queryTextOf, templateFieldsOf } from "@kb/model";
 import { QueryButton, ViewButton } from "./view-control";
 
 /** The outline's own contributions, in reading order within each place. */
@@ -146,15 +146,40 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     value: {
       label: "Fields",
       places: ["below", "after", "right", "under"],
-      draw: ({ shown, depth, instanceKey, chrome }, _, place, mark) =>
-        !chrome.hasFields && place !== "below" ? null : (
-          <FieldsSection
-            mark={mark}
-            nodeId={shown.id}
-            depth={place === "below" ? depth : -1}
-            instanceKey={instanceKey}
-          />
-        ),
+      members: ({ id, owner }, tags, lookup) =>
+        templateFieldsOf(tags, lookup).flatMap((fieldId) => {
+          const field = lookup(fieldId);
+          if (!field) return [];
+          return [
+            {
+              id: id + "." + fieldId,
+              owner,
+              aliases: [],
+              value: {
+                label: field.text,
+                fieldId,
+                group: id,
+                places: ["below", "before", "after", "right", "under"] as const,
+                draw: drawFields(fieldId),
+              },
+            },
+          ];
+        }),
+      draw: drawFields(),
     },
   },
 ];
+
+function drawFields(fieldId?: string): RowPart["draw"] {
+  return ({ shown, depth, instanceKey, chrome }, _, place, mark) =>
+    !chrome.hasFields && place !== "below" ? null : (
+      <FieldsSection
+        mark={mark}
+        nodeId={shown.id}
+        depth={place === "below" ? depth : -1}
+        instanceKey={instanceKey}
+        fieldId={fieldId}
+        form={place === "below" ? "line" : "row"}
+      />
+    );
+}

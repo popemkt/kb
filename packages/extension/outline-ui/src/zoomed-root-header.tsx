@@ -395,7 +395,9 @@ export function ZoomedRootHeader({
       ),
     pills: shown.tags.length === 0 ? null : <TagChipGroup node={shown} />,
   };
-  const tag = typeRefsOf(shown).includes(SYSTEM_IDS.tag);
+  const configurable = typeRefsOf(shown).some(
+    (kind) => kind === SYSTEM_IDS.tag || kind === SYSTEM_IDS.field,
+  );
   const under = draw("under", row, pieces);
   const end = draw("end", row, pieces);
 
@@ -435,7 +437,7 @@ export function ZoomedRootHeader({
         {...menuAnchor(titleKey)}
       />
 
-      {(under !== null || owner !== null || tag) && (
+      {(under !== null || owner !== null || configurable) && (
         <OutlineLine
           depth={0}
           textClassName="flex flex-wrap items-center gap-x-3 gap-y-1 pb-1"
@@ -443,7 +445,7 @@ export function ZoomedRootHeader({
             <>
               {under}
               {owner}
-              {tag && <LayoutButton nodeId={shown.id} />}
+              {configurable && <LayoutButton nodeId={shown.id} />}
             </>
           }
         />

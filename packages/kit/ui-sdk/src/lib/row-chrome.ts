@@ -15,6 +15,7 @@ import { isContextualRef, isQueryNode } from "@kb/model";
 import { projectsRows, type FrameViewKey } from "@kb/views";
 import { shownNode, showsAncestor } from "./contextual-ref";
 import { isProjectedRow } from "./instance-key";
+import type { ResolvePropsOptions } from "./field-visibility";
 import { resolveProps } from "./graph-view";
 import type { OutlineNode } from "./types";
 import type { SchemaIndex } from "./schema";
@@ -63,7 +64,7 @@ export function isReferenceRow(node: OutlineNode, projectedRow: boolean): boolea
   return projectedRow || isContextualRef(node);
 }
 
-export interface RowChromeInput {
+export interface RowChromeInput extends ResolvePropsOptions {
   /** The row's node — for a contextual reference, the reference itself. */
   node: OutlineNode;
   /** Where field definitions are read from: the whole graph (`lib/schema.ts`). */
@@ -79,8 +80,6 @@ export interface RowChromeInput {
   /** Whether the row is open there (`isRowOpen`): open or closed is the row's own. */
   open: boolean;
   showDebugFields: boolean;
-  /** Hidden fields the row's display draws anyway (`ResolvePropsOptions.revealed`). */
-  revealed?: ReadonlySet<string> | undefined;
   /** Its view toolbar is shown, or its view leaves rows out: the control shows whatever the view. */
   viewSaid?: boolean;
 }
@@ -127,12 +126,14 @@ export function resolveRowChrome({
   open,
   showDebugFields,
   revealed,
+  showByField,
   viewSaid = false,
 }: RowChromeInput): RowChrome {
   const rows = resolveRowRows({ node, schema, view, instanceKey });
   const hasFrameRows = rows.showsChildren || rows.showsQueryResults;
   const hasFields =
-    resolveProps(shownNode(node, schema), schema, { showDebugFields, revealed }).length > 0;
+    resolveProps(shownNode(node, schema), schema, { showDebugFields, revealed, showByField })
+      .length > 0;
   const isExpandable = hasFrameRows || hasFields;
   const projected = projectsRows(view);
 

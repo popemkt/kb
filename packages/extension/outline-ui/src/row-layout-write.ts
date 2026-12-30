@@ -1,4 +1,4 @@
-import type { PropValue } from "@kb/model";
+import { SYSTEM_IDS, type PropValue } from "@kb/model";
 import { OUTLINE_IDS } from "@kb/outline";
 import { browserHost, type PageWrites } from "@kb/ui-sdk";
 import {
@@ -37,7 +37,7 @@ async function writeRule(
 export function placePart(
   owner: string,
   part: Placement,
-  change: { place?: Destination; when?: When },
+  change: { place?: Destination; when?: When; show?: string },
 ) {
   return browserHost().writes.together(async (writes) => {
     const { place, when } = change;
@@ -45,6 +45,8 @@ export function placePart(
     if (!part.rule) changes.push([fields.part, { t: "str", v: part.id }]);
     if (place) changes.push([fields.place, option(fields.place, place)]);
     if (when) changes.push([fields.when, option(fields.when, when)]);
+    if (change.show !== undefined)
+      changes.push([SYSTEM_IDS.showField, { t: "ref", v: change.show }]);
     await writeRule(writes, owner, part.rule?.id, part.value.label, changes);
   });
 }

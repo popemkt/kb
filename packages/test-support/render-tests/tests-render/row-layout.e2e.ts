@@ -246,3 +246,94 @@ test("a tag changes its own rows and can take back one difference", async ({
   await expect(pick("Two, then …")).toHaveAttribute("aria-pressed", "true");
   await expect(swatch).toHaveAttribute("aria-pressed", "true");
 });
+
+const named = (field: string, v: string) => ({ field, value: { t: "ref", v } });
+
+test("a field keeps independent line and row drawings and a tag can move only that field", async ({
+  page,
+  request,
+}, info) => {
+  const errors = uncaughtOn(page);
+  const add = async (id: string, text: string, props: unknown[]) => {
+    const data = { id: "node.add", input: { id, text, position: 0, props } };
+    const receipt = await (await request.post("/api/action", { data })).json();
+    expect(receipt.status, receipt.message).toBe("succeeded");
+  };
+  for (const id of ["Fare", "Time"])
+    await add("travel." + id, id, [
+      named("sys.f.type", "sys.field"),
+      named("sys.f.fieldType", "sys.ft.text"),
+    ]);
+  await add("travel.t", "Trip", [
+    named("sys.f.type", "sys.tag"),
+    named("sys.f.fields", "travel.Fare"),
+    named("sys.f.fields", "travel.Time"),
+  ]);
+  await add("train", "Northbound train", [
+    named("sys.f.type", "travel.t"),
+    { field: "travel.Fare", value: { t: "str", v: "18 euros" } },
+    { field: "travel.Time", value: { t: "str", v: "10 am" } },
+  ]);
+  await page.goto("/node/travel.Fare");
+  await page.getByRole("button", { name: "Arrange field", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
+  const preview = dialog.locator('[data-layout-preview] [data-field="travel.Fare"]').first();
+  const showChoices = dialog.getByRole("group", { name: "Show field" });
+  await showChoices.getByRole("button", { name: "when filled" }).click();
+  await expect(showChoices.getByRole("button", { name: "when filled" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(preview).toContainText("18 euros");
+  await expect(preview.locator("[data-field-name]")).toHaveText("Fare");
+  await pick("Name").click();
+  await pick("Left out").click();
+  await expect(preview.locator("[data-field-name]")).toHaveCount(0);
+  await expect(preview.locator("[data-field-configure]")).toHaveCount(1);
+  await pick("On the row").click();
+  await expect(preview.locator("[data-field-configure]")).toHaveCount(0);
+  await pick("Name").click();
+  await pick("End").click();
+  await expect(preview.locator("[data-field-name]")).toHaveText("Fare");
+  await expect(preview.locator("[data-field-value-column] + [data-field-name]")).toHaveCount(1);
+  await pick("Clear").click();
+  await pick("End").click();
+  await expect(preview.locator("button[aria-label='Remove this value']")).toHaveCount(1);
+  await page.screenshot({ path: info.outputPath("field.png") });
+  await pick("On its own line").click();
+  await expect(preview.locator("[data-field-name]")).toHaveCount(0);
+  await pick("Done").click();
+  await page.goto("/node/travel.t");
+  await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
+  await pick("Fare").click();
+  await expect(dialog.getByRole("button", { name: "when filled", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await pick("After").click();
+  await expect(pick("Fare").locator("[data-row-difference]")).toBeVisible();
+  await expect(pick("Time").locator("[data-row-difference]")).toHaveCount(0);
+  await expect(dialog.locator('[data-layout-preview] [data-field-form="row"]')).toContainText(
+    "18 euros",
+  );
+  await dialog
+    .getByRole("group", { name: "Show field" })
+    .getByRole("button", { name: "never", exact: true })
+    .click();
+  await expect(dialog.locator("[data-layout-preview]")).not.toContainText("18 euros");
+  await pick("Undo").click();
+  await expect(dialog.locator("[data-layout-preview]")).toContainText("18 euros");
+  await pick("Done").click();
+  await page.goto("/node/train");
+  const header = page.locator("[data-zoomed-root-header]").first();
+  await expect(header.locator('[data-field-form="row"]')).toContainText("18 euros");
+  await expect(header.locator('[data-field-form="line"]')).toContainText("10 am");
+  await expect(header.locator('[data-field="travel.Fare"]')).toHaveCount(1);
+  const fare = header.locator('[data-field="travel.Fare"]');
+  await fare.hover();
+  await fare.getByRole("button", { name: "Remove this value" }).click();
+  await expect(header).not.toContainText("18 euros");
+  await expect(header).toContainText("10 am");
+  expect(errors).toEqual([]);
+});

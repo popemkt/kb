@@ -160,7 +160,7 @@ export const NodeBlock = memo(function NodeBlock({
   const frameView = useFrameView(shown);
   const frameViewKey = frameView?.key ?? null;
   const toolbar = useToolbarState(shownId, frameView);
-  const { opening, rowView, draw, check } = useRowPlan(shown, schema);
+  const { opening, rowView, draw, check, showByField } = useRowPlan(shown, schema);
 
   if (!node || !shown) return null;
 
@@ -172,6 +172,7 @@ export const NodeBlock = memo(function NodeBlock({
     open,
     showDebugFields,
     revealed: opening?.revealed,
+    showByField,
     viewSaid: toolbar.shown || toolbar.filtered,
   });
 
