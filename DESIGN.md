@@ -922,7 +922,7 @@ type PropValue =
   | undo of a creation, then redo (`node.putBack`) | a put-back node comes from the caller, so it proves nothing: keeps `by`, always writes `changed: true` |
   | moving to Trash and back | unchanged; an extension's child moved to Trash and back also leaves its parent untouched |
   | host upkeep (`seed.reconcile`) | unchanged; retiring or renaming an extension's own field is not "someone else" |
-  | a family migration | a node a migration creates is recorded as the family's, changed by others (`changed: true`), because it may be made from a person's words; a node a migration only edits keeps its record; creation fields are omitted from the migration's input graph and planned upserts so `migration.verify` compares only content |
+  | a family migration | a node a migration creates is recorded as the family's, changed by others (`changed: true`), because it may be made from a person's words; edited nodes keep their records unless the migration deletes any node with unknown origin or marked changed, in which case every edited node is marked changed. Words moved between two surviving notes go unseen. Creation fields are omitted from the migration's input graph and planned upserts so `migration.verify` compares only content |
   | `kb merge-jsonl` (and `mergeNodeSets`) | the more careful answer: same creator keeps `changed` true if either side has it; a record on one side only is kept with `changed` true; disagreeing creators leave the origin unknown (none), which uninstall keeps |
   | `store.restore` | the backup's record, as the backup held it |
 
@@ -1070,7 +1070,7 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
       surviving older notes. These timestamps and counts travel with a
       merge or restore, independently of the transaction log. If the
       manifest names a local `locks.adopt` action, the preview calls it
-      in read scope and reports its per-note problems. The person decides.
+      in read scope and reports its per-note problems. The time limit requests interruption, so kb still waits for an uninterruptible review to finish. The person decides.
     - In three-way merge a holder's declaration and release mark merge as
       one lock: a release on one copy wins only when the other copy left
       that holder's declaration alone; otherwise both copies' protection

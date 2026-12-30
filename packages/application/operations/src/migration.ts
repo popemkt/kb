@@ -34,6 +34,7 @@ import {
   SYSTEM_IDS,
   WRITE_KINDS,
   canonicalJson,
+  creationOf,
   currentIso,
   diffTx,
   domainError,
@@ -673,8 +674,11 @@ export const migrationApplyEffect = Effect.fn("migration.apply")(function* (
             );
           const record = { ...previewed, state: "applied" } as const;
           applied = { record, plan };
+          const dropsOthers = plan.deletes.some(
+            (gone) => creationOf(stored.get(gone))?.changed !== false,
+          );
           const markedChanged = plan.upserts
-            .filter((node) => !stored.has(node.id))
+            .filter((node) => dropsOthers || !stored.has(node.id))
             .map((node) => node.id);
           return {
             upserts: [...plan.upserts, ...recordWrite(nodes, id, migration.title, record, now)],

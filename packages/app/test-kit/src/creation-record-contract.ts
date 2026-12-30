@@ -202,6 +202,19 @@ interface World {
 }
 
 const ALPHA_MIGRATIONS = [
+  ...["clean", "edited", "unknown"].map((id) => ({
+    id,
+    title: "Fold a child into its parent",
+    run: (graph: MigrationGraph) => {
+      const parent = graph.nodeOf("n.parent-" + id);
+      const child = graph.nodeOf("n.child-" + id);
+      if (!parent || !child) return { upserts: [], deletes: [] };
+      return {
+        upserts: [{ ...parent, text: parent.text + " " + child.text, children: [] }],
+        deletes: [child.id],
+      };
+    },
+  })),
   {
     id: "copy",
     title: "Copy an extension node",
@@ -274,7 +287,10 @@ const ALPHA_MIGRATIONS = [
         id: "n.mig-ranked",
         text: "Ranked by migration",
         order: "zzzz",
-        props: {},
+        props: {
+          [CREATED_BY]: [{ t: "ref", v: BETA }],
+          [CHANGED_BY_OTHERS]: [{ t: "bool", v: false }],
+        },
         children: [],
         createdAt: graph.at,
         updatedAt: graph.at,
@@ -707,6 +723,17 @@ const copiesAndExport: Property = (world) =>
     });
     expect(creationOf(world.node("n.copy-alpha"))).toEqual({ by: ALPHA, changed: false });
 
+    yield* world.call({
+      id: "ext.alpha.make",
+      input: {
+        id: "n.unmarked",
+        text: "Original",
+        props: [{ field: CHANGED_BY_OTHERS, value: { t: "bool", v: false } }],
+      },
+      approved: true,
+    });
+    expect(world.record("n.unmarked")).toEqual({ by: ALPHA, changed: false });
+
     // When an extension copies its own person-edited note to a new id and sends
     // changedByOthers: true, that mark is kept (forged creator stays ignored);
     // a person sending the same gets no record.
@@ -1016,6 +1043,39 @@ const applyAndVerify = (world: World, migration: string) =>
 
 const migrations: Property = (world) =>
   Effect.gen(function* () {
+    for (const kind of ["clean", "edited", "unknown"]) {
+      const parent = "n.parent-" + kind;
+      const id = "n.child-" + kind;
+      succeeded(
+        yield* world.call({
+          id: "ext.alpha.make",
+          input: { id: parent, text: "Expense" },
+          approved: true,
+        }),
+      );
+      succeeded(
+        yield* world.call({
+          id: kind === "unknown" ? "node.add" : "ext.alpha.make",
+          input: { id, parent: kind === "unknown" ? null : parent, text: "detail" },
+          actor: "human",
+          approved: true,
+        }),
+      );
+      if (kind === "edited")
+        succeeded(
+          yield* world.call({
+            id: "node.update",
+            input: { id, text: "Person words" },
+            actor: "human",
+          }),
+        );
+      expect(world.record(parent)).toEqual({ by: ALPHA, changed: false });
+      expect(yield* applyAndVerify(world, "alpha." + kind)).toEqual({
+        state: "verified",
+        problems: [],
+      });
+      expect(world.record(parent)).toEqual({ by: ALPHA, changed: kind !== "clean" });
+    }
     // 1. Copying another extension's node creates a node for the migrating family, changed: true.
     yield* world.call({
       id: "ext.beta.make",
