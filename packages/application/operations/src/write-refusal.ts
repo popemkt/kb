@@ -41,6 +41,9 @@ export function graphRulesOf(
     d.graph ? [{ ...d.graph, name: d.name, family: d }] : [],
   );
   const merges = Object.freeze(parts.flatMap((part) => part.fields ?? []));
+  const ownFields = Object.freeze(merges.flatMap((part) => part.ownFields));
+  const duplicate = ownFields.find((field, i) => ownFields.indexOf(field) !== i);
+  if (duplicate !== undefined) throw new Error("More than one merge rule claims " + duplicate);
   const checks = Object.freeze(
     parts.flatMap((part) =>
       part.check ? [Object.freeze({ ...part.check, family: part.family })] : [],
@@ -60,7 +63,7 @@ export function graphRulesOf(
     onTagged: Object.freeze(onTagged),
     gesture,
     merges,
-    ownFields: Object.freeze(merges.flatMap((part) => part.ownFields)),
+    ownFields,
     held: Object.freeze(parts.flatMap(({ name, held }) => (held ? [{ ...held, name }] : []))),
     onOpen: Object.freeze(
       parts.flatMap(({ name, onOpen }) => (onOpen ? [{ ...onOpen, name }] : [])),

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { Effect } from "effect";
 import { KB_LAUNCH_FLAGS } from "@kb/child-process";
 import { typeRefsOf } from "@kb/model";
@@ -38,8 +38,9 @@ beforeAll(async () => {
     },
   });
   if (!result.metafile) throw new Error("No bare build manifest");
+  const extensions = resolve(app, "../extension") + sep;
   expect(
-    Object.keys(result.metafile.inputs).filter((p) => p.includes("packages/extension/")),
+    Object.keys(result.metafile.inputs).filter((p) => resolve(p).startsWith(extensions)),
   ).toEqual([]);
 });
 afterAll(() => rm(scratch, { recursive: true, force: true }));
