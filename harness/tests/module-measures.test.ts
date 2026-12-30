@@ -16,7 +16,7 @@ function familyNameHits(file: string, source: string, words: readonly string[]) 
   return familyHits(file, source, words, new Set())[file] ?? 0;
 }
 
-test("the growth warning counts production changes in all five layers", () => {
+test("the growth warning counts production changes in core and kit independently", () => {
   const files = CORE_NAME_LAYERS.map((layer) => `packages/${layer}/pkg/src/file.ts`);
   const rows = [
     ...files.map((file) => "3\t1\t" + file),
@@ -25,8 +25,10 @@ test("the growth warning counts production changes in all five layers", () => {
     "0\t9\tpackages/extension/locks/src/index.ts",
   ];
   const result = coreGrowth(rows.join("\0"));
-  expect(result.net).toBe(6);
-  expect(result.files).toHaveLength(6);
+  expect(result.Core.net).toBe(4);
+  expect(result.Core.files).toHaveLength(5);
+  expect(result.Kit.net).toBe(2);
+  expect(result.Kit.files).toEqual(["packages/kit/pkg/src/file.ts +2"]);
 });
 
 test("a newly owned id can only keep the occurrences already in that file at the fork", () => {

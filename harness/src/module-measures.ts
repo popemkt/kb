@@ -221,25 +221,29 @@ function forkSources(base: string) {
 }
 
 export function coreGrowth(rows: string) {
-  const files: string[] = [];
-  let net = 0;
+  const totals = {
+    Core: { net: 0, files: [] as string[] },
+    Kit: { net: 0, files: [] as string[] },
+  };
   for (const row of rows.split("\0")) {
     const [added, removed, path] = row.split("\t");
     if (path === undefined || !coreSource(path)) continue;
     const delta = Number(added) - Number(removed);
     if (!Number.isFinite(delta) || !delta) continue;
-    net += delta;
-    files.push(`${path} ${delta > 0 ? "+" : ""}${delta}`);
+    const group = path.startsWith("packages/kit/") ? totals.Kit : totals.Core;
+    group.net += delta;
+    group.files.push(`${path} ${delta > 0 ? "+" : ""}${delta}`);
   }
-  return { net, files };
+  return totals;
 }
 
 export function reportCoreGrowth(base: string) {
-  const { net, files } = coreGrowth(
+  const totals = coreGrowth(
     git(["diff", "--numstat", "-z", "--no-renames", base, "--", "packages"]),
   );
-  if (net > 0)
-    console.warn(
-      `::warning title=Core growth::Core grew by ${net} production lines. ${files.join(", ")}`,
-    );
+  for (const [name, { net, files }] of Object.entries(totals))
+    if (net > 0)
+      console.warn(
+        `::warning title=${name} growth::${name} grew by ${net} production lines. ${files.join(", ")}`,
+      );
 }
