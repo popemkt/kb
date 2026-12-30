@@ -15,6 +15,7 @@ import {
   type DomainError,
   type KbNode,
   type NodeId,
+  type StoredGraph,
   type StoreTx,
 } from "@kb/model";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
@@ -165,6 +166,7 @@ export class JsonlStore implements RootStore {
     tx: StoreTx,
     record: TxRecord,
     expected?: StoreFingerprint,
+    validate?: (applied: StoreTx, base: StoredGraph) => DomainError | null,
   ): Effect.Effect<StoreCommit, DomainError> {
     const { path, backupPath, txTail } = this;
     const file = this.#file;
@@ -186,6 +188,11 @@ export class JsonlStore implements RootStore {
             lines: null,
           };
           const applied = rankTx(kept.state, tx);
+          const refused = validate?.(applied, kept.state) ?? null;
+          if (refused !== null) {
+            keeping.keep(base, kept);
+            return yield* refused;
+          }
           const writes = writesOf(applied, (id) => kept.state.get(id));
           kept.state.apply(applied);
           const lines = kept.lines ?? linesOf(kept.state.values());

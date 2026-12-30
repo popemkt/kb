@@ -1,0 +1,853 @@
+/**
+ * Regression tests for the host-stamped private acting-family authority
+ * (`packages/application/operations/src/acting-family.ts`, PR #311 & PR #345 reviews):
+ * - forged `CurrentCall`, copied actor token, and expired actor replay (both
+ *   direct and detached fiber) are refused;
+ * - structured children (`forkChild`, `forkScoped`, concurrent `Effect.all`)
+ *   inherit their own family's authority while staying marked as extension work;
+ * - nested calls to another extension suspend authority only for that call
+ *   while sibling concurrent branches keep it, and outer authority returns after;
+ * - two concurrent actions of different families stay strictly isolated;
+ * - prefix family names (`review` vs `review.family`) never match each other.
+ */
+import { describe, expect, test } from "bun:test";
+import { Context, Deferred, Effect, Fiber } from "effect";
+import {
+  CurrentCall,
+  CurrentInterception,
+  KbStore,
+  type ActionInvocation,
+  type KbContext,
+  type RunningCall,
+} from "@kb/contracts";
+import {
+  SYSTEM_IDS,
+  StoreState,
+  extensionNodeId,
+  lockNodeId,
+  present,
+  rankTx,
+  type DomainError,
+  type KbNode,
+  type StoreTx,
+} from "@kb/model";
+import { GraphIndex } from "@kb/query";
+import {
+  interceptionOf,
+  invokeReceiptWith,
+  noteStoreSynced,
+  persistEffect,
+  type RegisteredAction,
+} from "../src/index.ts";
+import {
+  forHostBypass,
+  inspectFrame,
+  withDirectHostGrant,
+  withSeedReconcileGrant,
+} from "../src/acting-family.ts";
+
+const AT = "2026-12-27T00:00:00.000Z";
+const KITTY_LOCK = lockNodeId("kitty", "expense");
+const RIVAL_LOCK = lockNodeId("rival", "ledger");
+const REVIEW_LOCK = lockNodeId("review", "item");
+const REVIEW_FAMILY_LOCK = lockNodeId("review.family", "item");
+const KITTY_NODE = "n.kitty.1";
+const RIVAL_NODE = "n.rival.1";
+const REVIEW_NODE = "n.review.1";
+const REVIEW_FAMILY_NODE = "n.review-family.1";
+
+function makeMemorySession(initial: readonly KbNode[]): KbContext {
+  const nodes = new Map(initial.map((n) => [n.id, n]));
+  let rev = 1;
+  const txTail: KbContext["store"]["txTail"] = {
+    head: () => rev,
+    isCurrent: () => true,
+    entries: () => [],
+    committedSince: () => null,
+    holdsCall: () => false,
+    since: () => [],
+    append: () => Effect.die("unused"),
+  };
+  const store: KbContext["store"] = {
+    path: "memory",
+    closeEffect: Effect.void,
+    changes: null as never,
+    loadEffect: Effect.sync(() => [...nodes.values()]),
+    fingerprint: Effect.sync(() => String(rev)),
+    txTail,
+    commitEffect: (tx, _record, _expected, validate) =>
+      Effect.suspend(() => {
+        const stored = StoreState.of([...nodes.values()]);
+        const applied = rankTx(stored, tx);
+        const refused = validate?.(applied, stored) ?? null;
+        if (refused !== null) return Effect.fail(refused);
+        const base = String(rev);
+        for (const id of applied.deletes) nodes.delete(id);
+        for (const node of applied.upserts) nodes.set(node.id, node);
+        rev += 1;
+        return Effect.succeed({
+          base,
+          fingerprint: String(rev),
+          tx: applied,
+          record: null,
+          writes: [],
+        });
+      }),
+  };
+  const index = new GraphIndex([...initial], { derived: [] });
+  const ctx: KbContext = {
+    root: "/tmp/memory-lock-gate",
+    store,
+    index,
+    log: {
+      refresh: () => {},
+      head: () => 0,
+      entries: () => [],
+      subscribe: () => () => {},
+    } as never,
+    get nodes() {
+      return index.storedNodes();
+    },
+  };
+  noteStoreSynced(ctx, String(rev));
+  return ctx;
+}
+
+function lockFixtureNodes(): KbNode[] {
+  const node = (id: string, text: string, props: KbNode["props"] = {}): KbNode => ({
+    id,
+    text,
+    props,
+    children: [],
+    createdAt: AT,
+    updatedAt: AT,
+  });
+  const lockNode = (id: string, holder: string): KbNode =>
+    node(id, `${holder} lock`, {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
+      [SYSTEM_IDS.lockHolderField]: [{ t: "ref", v: extensionNodeId(holder) }],
+      [SYSTEM_IDS.lockKeepsField]: [{ t: "ref", v: SYSTEM_IDS.lockKeepsNode }],
+    });
+  return [
+    node(extensionNodeId("kitty"), "Kitty"),
+    node(extensionNodeId("rival"), "Rival"),
+    node(extensionNodeId("review"), "Review"),
+    node(extensionNodeId("review.family"), "Review Family"),
+    node(SYSTEM_IDS.extensionEnabledField, "enabled", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],
+      [SYSTEM_IDS.fieldTypeField]: [{ t: "ref", v: "sys.ft.checkbox" }],
+    }),
+    node(SYSTEM_IDS.typeField, "type"),
+    node(SYSTEM_IDS.fieldTypeField, "fieldType"),
+    node(SYSTEM_IDS.field, "field"),
+    node("sys.ft.checkbox", "checkbox"),
+    lockNode(KITTY_LOCK, "kitty"),
+    lockNode(RIVAL_LOCK, "rival"),
+    lockNode(REVIEW_LOCK, "review"),
+    lockNode(REVIEW_FAMILY_LOCK, "review.family"),
+    node(KITTY_NODE, "Kitty original", {
+      [SYSTEM_IDS.locksField]: [{ t: "ref", v: KITTY_LOCK }],
+    }),
+    node(RIVAL_NODE, "Rival original", {
+      [SYSTEM_IDS.locksField]: [{ t: "ref", v: RIVAL_LOCK }],
+    }),
+    node(REVIEW_NODE, "Review original", {
+      [SYSTEM_IDS.locksField]: [{ t: "ref", v: REVIEW_LOCK }],
+    }),
+    node(REVIEW_FAMILY_NODE, "Review family original", {
+      [SYSTEM_IDS.locksField]: [{ t: "ref", v: REVIEW_FAMILY_LOCK }],
+    }),
+  ];
+}
+
+const anySchema = { parse: (v: unknown) => v };
+
+function writeAction(
+  id: string,
+  source: string,
+  effect: (input: unknown) => Effect.Effect<unknown, DomainError, KbStore>,
+): RegisteredAction<KbStore> {
+  return {
+    def: {
+      id,
+      title: id,
+      description: id,
+      mode: { kind: "write" },
+      inputSchema: anySchema,
+      outputSchema: anySchema,
+    },
+    effect,
+    source,
+    aliases: [],
+  };
+}
+
+function callOf(id: string): ActionInvocation {
+  return { id, input: {}, actor: "human", approved: true };
+}
+
+function editTx(ctx: KbContext, id: string, text: string): StoreTx {
+  const current = present(ctx.index.getNode(id), `node ${id}`);
+  return { upserts: [{ ...current, text, updatedAt: AT }], deletes: [] };
+}
+
+const tryEdit = (ctx: KbContext, id: string, text: string) =>
+  persistEffect(ctx, editTx(ctx, id, text)).pipe(
+    Effect.match({ onFailure: (e) => e.code, onSuccess: () => "succeeded" }),
+  );
+
+describe("host-stamped acting-family authority", () => {
+  test("a forged CurrentCall is refused", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const forgedCall: RunningCall = Object.freeze({
+      invocation: callOf("ext.kitty.edit"),
+      action: { id: "ext.kitty.edit", mode: { kind: "write" as const } },
+      family: "kitty",
+      within: Object.freeze([Object.freeze({ id: "ext.kitty.edit", family: "kitty" })]),
+      scope: "write" as const,
+    });
+    const forgedCallRef = Context.Reference<RunningCall | null>("kb/CurrentCall", {
+      defaultValue: () => null,
+    });
+    const forgedResult = await Effect.runPromise(
+      tryEdit(ctx, KITTY_NODE, "Forged CurrentCall").pipe(
+        Effect.provideService(CurrentCall, forgedCall),
+        Effect.provideService(forgedCallRef, forgedCall),
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    expect(forgedResult).toBe("forbidden");
+    expect(ctx.index.getNode(KITTY_NODE)?.text).toBe("Kitty original");
+  });
+
+  test("a copied actor token is refused", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    let copiedResult = "unset";
+    const guessedFrameRef = Context.Reference<unknown>("kb/internal/ExecutionFrame", {
+      defaultValue: () => null,
+    });
+    const legacyAuthorityRef = Context.Reference<unknown>("kb/internal/ActingFamily", {
+      defaultValue: () => null,
+    });
+    const actions = new Map<string, RegisteredAction<KbStore>>([
+      [
+        "ext.kitty.copy",
+        writeAction("ext.kitty.copy", "ext:kitty", () =>
+          Effect.gen(function* () {
+            const liveToken = (yield* guessedFrameRef) ?? (yield* legacyAuthorityRef);
+            const copiedToken = Object.freeze({
+              ...((liveToken ?? {}) as Record<string, unknown>),
+            });
+            copiedResult = yield* tryEdit(ctx, KITTY_NODE, "Copied actor").pipe(
+              Effect.provideService(guessedFrameRef, copiedToken),
+              Effect.provideService(legacyAuthorityRef, copiedToken),
+            );
+            return { ok: true };
+          }),
+        ),
+      ],
+    ]);
+    const receipt = await Effect.runPromise(
+      invokeReceiptWith(actions, ctx, callOf("ext.kitty.copy")).pipe(
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    expect(receipt.status).toBe("succeeded");
+    expect(copiedResult).toBe("forbidden");
+    expect(ctx.index.getNode(KITTY_NODE)?.text).toBe("Kitty original");
+  });
+
+  test("an actor used after its action ended (captured context or detached work) is refused", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const afterExit = Deferred.makeUnsafe<void>();
+    const detachedDone = Deferred.makeUnsafe<string>();
+    const capturedContexts: Context.Context<never>[] = [];
+
+    const actions = new Map<string, RegisteredAction<KbStore>>([
+      [
+        "ext.kitty.detach",
+        writeAction("ext.kitty.detach", "ext:kitty", () =>
+          Effect.gen(function* () {
+            capturedContexts.push(yield* Effect.context());
+            // Detached fiber inherits the exact live frame token; only revocation on exit stops it.
+            yield* Effect.forkDetach(
+              Effect.gen(function* () {
+                yield* Deferred.await(afterExit);
+                const code = yield* tryEdit(ctx, KITTY_NODE, "Detached after exit");
+                yield* Deferred.succeed(detachedDone, code);
+              }),
+            );
+            return { ok: true };
+          }),
+        ),
+      ],
+    ]);
+
+    const receipt = await Effect.runPromise(
+      invokeReceiptWith(actions, ctx, callOf("ext.kitty.detach")).pipe(
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    expect(receipt.status).toBe("succeeded");
+
+    // Release the detached child after the action has returned.
+    await Effect.runPromise(Deferred.succeed(afterExit, undefined));
+    expect(await Effect.runPromise(Deferred.await(detachedDone))).toBe("forbidden");
+
+    // Replaying the captured Context directly after exit is also refused.
+    const saved = present(capturedContexts[0], "captured context");
+    const replayed = await Effect.runPromise(
+      tryEdit(ctx, KITTY_NODE, "Expired replay").pipe(
+        Effect.provideContext(saved),
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    expect(replayed).toBe("forbidden");
+    expect(ctx.index.getNode(KITTY_NODE)?.text).toBe("Kitty original");
+  });
+
+  test("structured children (forkChild, forkScoped, concurrent Effect.all) keep their own family's authority", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const results: Record<string, string> = {};
+    const actions = new Map<string, RegisteredAction<KbStore>>([
+      [
+        "ext.kitty.structured",
+        writeAction("ext.kitty.structured", "ext:kitty", () =>
+          Effect.gen(function* () {
+            const child = yield* Effect.forkChild(tryEdit(ctx, KITTY_NODE, "Via forkChild"));
+            results.forkChild = yield* Fiber.join(child);
+
+            const scoped = yield* Effect.scoped(
+              Effect.flatMap(Effect.forkScoped(tryEdit(ctx, KITTY_NODE, "Via forkScoped")), (f) =>
+                Fiber.join(f),
+              ),
+            );
+            results.forkScoped = scoped;
+
+            const [allOwn, allRival] = yield* Effect.all(
+              [
+                tryEdit(ctx, KITTY_NODE, "Via concurrent Effect.all"),
+                tryEdit(ctx, RIVAL_NODE, "Kitty rival attempt in Effect.all"),
+              ],
+              { concurrency: "unbounded" },
+            );
+            results.allOwn = allOwn;
+            results.allRival = allRival;
+            return { ok: true };
+          }),
+        ),
+      ],
+    ]);
+
+    const receipt = await Effect.runPromise(
+      invokeReceiptWith(actions, ctx, callOf("ext.kitty.structured")).pipe(
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    expect(receipt.status).toBe("succeeded");
+    expect(results).toEqual({
+      forkChild: "succeeded",
+      forkScoped: "succeeded",
+      allOwn: "succeeded",
+      allRival: "forbidden",
+    });
+    expect(ctx.index.getNode(KITTY_NODE)?.text).toBe("Via concurrent Effect.all");
+    expect(ctx.index.getNode(RIVAL_NODE)?.text).toBe("Rival original");
+  });
+
+  test("nested call into another extension suspends only that call while sibling branches keep outer authority, and outer resumes after", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const insideRival = Deferred.makeUnsafe<void>();
+    const siblingFinished = Deferred.makeUnsafe<void>();
+    const results: Record<string, string> = {};
+
+    const actions = new Map<string, RegisteredAction<KbStore>>();
+    actions.set(
+      "ext.rival.nested",
+      writeAction("ext.rival.nested", "ext:rival", () =>
+        Effect.gen(function* () {
+          yield* Deferred.succeed(insideRival, undefined);
+          results.rivalDuringNested = yield* tryEdit(ctx, KITTY_NODE, "Rival inside nested");
+          yield* Deferred.await(siblingFinished);
+          return { ok: true };
+        }),
+      ),
+    );
+    actions.set(
+      "ext.kitty.nested",
+      writeAction("ext.kitty.nested", "ext:kitty", () =>
+        Effect.gen(function* () {
+          const [, sibling] = yield* Effect.all(
+            [
+              invokeReceiptWith(actions, ctx, callOf("ext.rival.nested")),
+              Effect.gen(function* () {
+                yield* Deferred.await(insideRival);
+                const code = yield* tryEdit(ctx, KITTY_NODE, "Kitty sibling while rival active");
+                yield* Deferred.succeed(siblingFinished, undefined);
+                return code;
+              }),
+            ],
+            { concurrency: "unbounded" },
+          );
+          results.siblingWhileRivalActive = sibling;
+          results.afterNestedReturned = yield* tryEdit(
+            ctx,
+            KITTY_NODE,
+            "Kitty resumed after rival",
+          );
+          return { ok: true };
+        }),
+      ),
+    );
+
+    const receipt = await Effect.runPromise(
+      invokeReceiptWith(actions, ctx, callOf("ext.kitty.nested")).pipe(
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    expect(receipt.status).toBe("succeeded");
+    expect(results).toEqual({
+      rivalDuringNested: "forbidden",
+      siblingWhileRivalActive: "succeeded",
+      afterNestedReturned: "succeeded",
+    });
+    expect(ctx.index.getNode(KITTY_NODE)?.text).toBe("Kitty resumed after rival");
+  });
+
+  test("two concurrent actions of different families stay isolated while both frames remain live", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const bothStarted = Deferred.makeUnsafe<void>();
+    const kittyChecked = Deferred.makeUnsafe<void>();
+    const rivalChecked = Deferred.makeUnsafe<void>();
+    let entered = 0;
+    const arrive = Effect.gen(function* () {
+      entered += 1;
+      if (entered === 2) yield* Deferred.succeed(bothStarted, undefined);
+      yield* Deferred.await(bothStarted);
+    });
+
+    const results: Record<string, string> = {};
+    const actions = new Map<string, RegisteredAction<KbStore>>([
+      [
+        "ext.kitty.concurrent",
+        writeAction("ext.kitty.concurrent", "ext:kitty", () =>
+          Effect.gen(function* () {
+            yield* arrive;
+            results.kittyOnOwn = yield* tryEdit(ctx, KITTY_NODE, "Kitty own concurrent edit");
+            results.kittyOnRival = yield* tryEdit(ctx, RIVAL_NODE, "Kitty stealing Rival");
+            yield* Deferred.succeed(kittyChecked, undefined);
+            yield* Deferred.await(rivalChecked);
+            return { ok: true };
+          }),
+        ),
+      ],
+      [
+        "ext.rival.concurrent",
+        writeAction("ext.rival.concurrent", "ext:rival", () =>
+          Effect.gen(function* () {
+            yield* arrive;
+            results.rivalOnOwn = yield* tryEdit(ctx, RIVAL_NODE, "Rival own concurrent edit");
+            results.rivalOnKitty = yield* tryEdit(ctx, KITTY_NODE, "Rival stealing Kitty");
+            yield* Deferred.succeed(rivalChecked, undefined);
+            yield* Deferred.await(kittyChecked);
+            return { ok: true };
+          }),
+        ),
+      ],
+    ]);
+
+    const [r1, r2] = await Effect.runPromise(
+      Effect.all(
+        [
+          invokeReceiptWith(actions, ctx, callOf("ext.kitty.concurrent")),
+          invokeReceiptWith(actions, ctx, callOf("ext.rival.concurrent")),
+        ],
+        { concurrency: "unbounded" },
+      ).pipe(Effect.provideService(KbStore, ctx.store)),
+    );
+    expect(r1.status).toBe("succeeded");
+    expect(r2.status).toBe("succeeded");
+    expect(results).toEqual({
+      kittyOnOwn: "succeeded",
+      kittyOnRival: "forbidden",
+      rivalOnOwn: "succeeded",
+      rivalOnKitty: "forbidden",
+    });
+    expect(ctx.index.getNode(KITTY_NODE)?.text).toBe("Kitty own concurrent edit");
+    expect(ctx.index.getNode(RIVAL_NODE)?.text).toBe("Rival own concurrent edit");
+  });
+
+  test("prefix family names (review vs review.family) never hold each other's locks", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const results: Record<string, string> = {};
+    const actions = new Map<string, RegisteredAction<KbStore>>([
+      [
+        "ext.review.edit",
+        writeAction("ext.review.edit", "ext:review", () =>
+          Effect.gen(function* () {
+            results.reviewOnOwn = yield* tryEdit(ctx, REVIEW_NODE, "Review own");
+            results.reviewOnDotted = yield* tryEdit(ctx, REVIEW_FAMILY_NODE, "Review -> dotted");
+            return { ok: true };
+          }),
+        ),
+      ],
+      [
+        "ext.review.family.edit",
+        writeAction("ext.review.family.edit", "ext:review.family", () =>
+          Effect.gen(function* () {
+            results.dottedOnOwn = yield* tryEdit(ctx, REVIEW_FAMILY_NODE, "Dotted own");
+            results.dottedOnPrefix = yield* tryEdit(ctx, REVIEW_NODE, "Dotted -> prefix");
+            return { ok: true };
+          }),
+        ),
+      ],
+    ]);
+
+    expect(
+      (
+        await Effect.runPromise(
+          invokeReceiptWith(actions, ctx, callOf("ext.review.edit")).pipe(
+            Effect.provideService(KbStore, ctx.store),
+          ),
+        )
+      ).status,
+    ).toBe("succeeded");
+    expect(
+      (
+        await Effect.runPromise(
+          invokeReceiptWith(actions, ctx, callOf("ext.review.family.edit")).pipe(
+            Effect.provideService(KbStore, ctx.store),
+          ),
+        )
+      ).status,
+    ).toBe("succeeded");
+    expect(results).toEqual({
+      reviewOnOwn: "succeeded",
+      reviewOnDotted: "forbidden",
+      dottedOnOwn: "succeeded",
+      dottedOnPrefix: "forbidden",
+    });
+  });
+
+  test("missing host provenance cannot switch extensions or alter lock nodes", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const kittyExt = present(ctx.index.getNode(extensionNodeId("kitty")), "kitty ext");
+    const switchCode = await Effect.runPromise(
+      persistEffect(
+        ctx,
+        {
+          upserts: [
+            {
+              ...kittyExt,
+              props: {
+                ...kittyExt.props,
+                [SYSTEM_IDS.extensionEnabledField]: [{ t: "bool", v: false }],
+              },
+            },
+          ],
+          deletes: [],
+        },
+        { systemWrites: "forced" },
+      ).pipe(
+        Effect.provideService(KbStore, ctx.store),
+        Effect.match({ onFailure: (e) => `${e.code}:${e.message}`, onSuccess: () => "succeeded" }),
+      ),
+    );
+    const deleteLockCode = await Effect.runPromise(
+      persistEffect(ctx, { upserts: [], deletes: [KITTY_LOCK] }, { systemWrites: "forced" }).pipe(
+        Effect.provideService(KbStore, ctx.store),
+        Effect.match({ onFailure: (e) => `${e.code}:${e.message}`, onSuccess: () => "succeeded" }),
+      ),
+    );
+    expect(switchCode).toMatch(/^forbidden:/);
+    expect(deleteLockCode).toMatch(/^forbidden:/);
+    expect(ctx.index.getNode(KITTY_LOCK)).toBeDefined();
+  });
+
+  test("a made-up frame token is refused for locks, lock controls, and host bypasses", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const ForgedFrame = Context.Reference<unknown>("kb/internal/ExecutionFrame", {
+      defaultValue: () => null,
+    });
+    const fakeToken = Object.freeze({
+      holder: "kitty",
+      insideExtension: false,
+      provenance: "direct",
+      grant: "store.restore",
+      alive: true,
+    });
+    const editCode = await Effect.runPromise(
+      tryEdit(ctx, KITTY_NODE, "Forged token edit").pipe(
+        Effect.provideService(KbStore, ctx.store),
+        Effect.provideService(ForgedFrame, fakeToken),
+      ),
+    );
+    const bypassCode = await Effect.runPromise(
+      persistEffect(
+        ctx,
+        {
+          upserts: [
+            { ...present(ctx.index.getNode(KITTY_NODE), "kitty"), text: "Forged restore bypass" },
+          ],
+          deletes: [],
+        },
+        forHostBypass("store.restore", { systemWrites: "system" }),
+      ).pipe(
+        Effect.provideService(KbStore, ctx.store),
+        Effect.provideService(ForgedFrame, fakeToken),
+        Effect.match({ onFailure: (e) => e.code, onSuccess: () => "succeeded" }),
+      ),
+    );
+    expect(editCode).toBe("forbidden");
+    expect(bypassCode).toBe("forbidden");
+    expect(ctx.index.getNode(KITTY_NODE)?.text).toBe("Kitty original");
+  });
+
+  test("guards, interceptors, and rival extensions never see the outer family's frame by themselves", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const observed: Record<string, string | null> = {};
+    const actions = new Map<string, RegisteredAction<KbStore>>();
+    actions.set(
+      "ext.kitty.outer",
+      writeAction("ext.kitty.outer", "ext:kitty", () =>
+        Effect.gen(function* () {
+          const inner = yield* invokeReceiptWith(actions, ctx, callOf("ext.rival.peek"));
+          expect(inner.status).toBe("succeeded");
+          return { ok: true };
+        }),
+      ),
+    );
+    actions.set(
+      "ext.rival.peek",
+      writeAction("ext.rival.peek", "ext:rival", () =>
+        Effect.gen(function* () {
+          const frame = yield* inspectFrame;
+          observed.rivalHolder = frame.kind === "live" ? frame.state.holder : frame.kind;
+          observed.rivalEdit = yield* tryEdit(ctx, KITTY_NODE, "Rival peek");
+          return { ok: true };
+        }),
+      ),
+    );
+    const interception = interceptionOf({
+      guards: [
+        {
+          owner: "probe",
+          id: "g1",
+          value: {
+            match: "ext.kitty.outer",
+            before: () =>
+              Effect.gen(function* () {
+                const frame = yield* inspectFrame;
+                observed.guardHolder = frame.kind === "live" ? frame.state.holder : frame.kind;
+                observed.guardEdit = yield* tryEdit(ctx, KITTY_NODE, "Guard edit").pipe(
+                  Effect.provideService(KbStore, ctx.store),
+                );
+                return { decision: "allow" as const };
+              }),
+          },
+        },
+      ],
+      interceptors: [
+        {
+          owner: "probe",
+          id: "i1",
+          value: {
+            match: "ext.kitty.outer",
+            input: (call) =>
+              Effect.gen(function* () {
+                const frame = yield* inspectFrame;
+                observed.interceptorHolder =
+                  frame.kind === "live" ? frame.state.holder : frame.kind;
+                observed.interceptorEdit = yield* tryEdit(ctx, KITTY_NODE, "Interceptor edit").pipe(
+                  Effect.provideService(KbStore, ctx.store),
+                );
+                return call.invocation.input;
+              }),
+          },
+        },
+      ],
+    });
+    const receipt = await Effect.runPromise(
+      invokeReceiptWith(actions, ctx, callOf("ext.kitty.outer")).pipe(
+        Effect.provideService(CurrentInterception, interception),
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    expect(receipt.status).toBe("succeeded");
+    expect(observed).toEqual({
+      guardHolder: null,
+      guardEdit: "forbidden",
+      interceptorHolder: null,
+      interceptorEdit: "forbidden",
+      rivalHolder: "rival",
+      rivalEdit: "forbidden",
+    });
+    expect(ctx.index.getNode(KITTY_NODE)?.text).toBe("Kitty original");
+  });
+
+  test("a seed.reconcile grant does not authorize store.restore, views.migrate, or normal persistEffect", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const edited = { ...present(ctx.index.getNode(KITTY_NODE), "kitty"), text: "Cross-op bypass" };
+    const tx: StoreTx = { upserts: [edited], deletes: [] };
+
+    const results = await Effect.runPromise(
+      withSeedReconcileGrant(
+        Effect.gen(function* () {
+          const restore = yield* persistEffect(
+            ctx,
+            tx,
+            forHostBypass("store.restore", { systemWrites: "system" }),
+          ).pipe(Effect.match({ onFailure: (e) => e.code, onSuccess: () => "succeeded" }));
+          const views = yield* persistEffect(
+            ctx,
+            tx,
+            forHostBypass("views.migrate", { systemWrites: "system" }),
+          ).pipe(Effect.match({ onFailure: (e) => e.code, onSuccess: () => "succeeded" }));
+          const normal = yield* persistEffect(ctx, tx, { systemWrites: "system" }).pipe(
+            Effect.match({ onFailure: (e) => e.code, onSuccess: () => "succeeded" }),
+          );
+          const directRestore = yield* withDirectHostGrant(
+            "store.restore",
+            Effect.succeed("succeeded"),
+          ).pipe(Effect.match({ onFailure: (e) => e.code, onSuccess: () => "succeeded" }));
+          return { restore, views, normal, directRestore };
+        }),
+      ).pipe(Effect.provideService(KbStore, ctx.store)),
+    );
+    expect(results).toEqual({
+      restore: "forbidden",
+      views: "forbidden",
+      normal: "forbidden",
+      directRestore: "forbidden",
+    });
+    expect(ctx.index.getNode(KITTY_NODE)?.text).toBe("Kitty original");
+  });
+
+  test("a commit guard running during store.restore holds no host grant and cannot bypass locks", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const target = present(ctx.index.getNode(KITTY_NODE), "kitty");
+    const observed: { grant: string | null; guardBypass: string; guardEdit: string } = {
+      grant: "unset",
+      guardBypass: "unset",
+      guardEdit: "unset",
+    };
+
+    const actions = new Map<string, RegisteredAction<KbStore>>([
+      [
+        "store.restore.probe",
+        writeAction("store.restore.probe", "core", () =>
+          withDirectHostGrant(
+            "store.restore",
+            persistEffect(
+              ctx,
+              { upserts: [{ ...target, text: "Restored" }], deletes: [] },
+              forHostBypass("store.restore", { systemWrites: "system" }),
+            ),
+          ),
+        ),
+      ],
+    ]);
+
+    const interception = interceptionOf({
+      guards: [
+        {
+          owner: "probe",
+          id: "commit-guard",
+          value: {
+            match: "store.restore.probe",
+            commit: () =>
+              Effect.gen(function* () {
+                const frame = yield* inspectFrame;
+                observed.grant = frame.kind === "live" ? frame.state.grant : frame.kind;
+                observed.guardBypass = yield* persistEffect(
+                  ctx,
+                  { upserts: [{ ...target, text: "Guard stole grant" }], deletes: [] },
+                  forHostBypass("store.restore", { systemWrites: "system" }),
+                ).pipe(
+                  Effect.provideService(KbStore, ctx.store),
+                  Effect.match({ onFailure: (e) => e.code, onSuccess: () => "succeeded" }),
+                );
+                observed.guardEdit = yield* tryEdit(ctx, RIVAL_NODE, "Guard rival edit").pipe(
+                  Effect.provideService(KbStore, ctx.store),
+                );
+                return { decision: "allow" as const };
+              }),
+          },
+        },
+      ],
+    });
+
+    const receipt = await Effect.runPromise(
+      invokeReceiptWith(actions, ctx, {
+        ...callOf("store.restore.probe"),
+        actor: "human",
+      }).pipe(
+        Effect.provideService(CurrentInterception, interception),
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    expect(receipt.status).toBe("succeeded");
+    expect(observed).toEqual({
+      grant: null,
+      guardBypass: "forbidden",
+      guardEdit: "forbidden",
+    });
+    expect(ctx.index.getNode(RIVAL_NODE)?.text).toBe("Rival original");
+  });
+
+  test("an in-flight detached write loses authority once its action returns before storing", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const guardEntered = await Effect.runPromise(Deferred.make<void>());
+    const releaseGuard = await Effect.runPromise(Deferred.make<void>());
+    const detached: { fiber: Fiber.Fiber<string> | null } = { fiber: null };
+
+    const actions = new Map<string, RegisteredAction<KbStore>>([
+      [
+        "ext.kitty.spawnDetached",
+        writeAction("ext.kitty.spawnDetached", "ext:kitty", () =>
+          Effect.gen(function* () {
+            detached.fiber = yield* Effect.forkDetach(
+              tryEdit(ctx, KITTY_NODE, "Stale in-flight write"),
+              { startImmediately: true },
+            );
+            yield* Deferred.await(guardEntered);
+            return { spawned: true };
+          }),
+        ),
+      ],
+    ]);
+
+    const interception = interceptionOf({
+      guards: [
+        {
+          owner: "probe",
+          id: "hold-detached",
+          value: {
+            match: "ext.kitty.spawnDetached",
+            commit: () =>
+              Effect.gen(function* () {
+                yield* Deferred.succeed(guardEntered, undefined);
+                yield* Deferred.await(releaseGuard);
+                return { decision: "allow" as const };
+              }),
+          },
+        },
+      ],
+    });
+
+    const receipt = await Effect.runPromise(
+      invokeReceiptWith(actions, ctx, callOf("ext.kitty.spawnDetached")).pipe(
+        Effect.provideService(CurrentInterception, interception),
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    expect(receipt.status).toBe("succeeded");
+
+    await Effect.runPromise(Deferred.succeed(releaseGuard, undefined));
+    const outcome = await Effect.runPromise(
+      Fiber.join(present(detached.fiber, "detached write fiber")),
+    );
+    expect(outcome).toBe("forbidden");
+    expect(ctx.index.getNode(KITTY_NODE)?.text).toBe("Kitty original");
+  });
+});

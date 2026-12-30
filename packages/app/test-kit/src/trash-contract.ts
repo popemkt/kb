@@ -480,7 +480,9 @@ const running = (call: { readonly subject?: NodeId; readonly family?: string }):
 const aMoveIntoTrashIsARemoval = Effect.fn("trashContract.removal")(function* (world: World) {
   const run = "kept";
   const { id, nodes } = kept(run);
-  yield* world.write({ upserts: nodes, deletes: [] }, { systemWrites: "system" });
+  // Plant the fixture without passing the gate: raw writes at this level carry
+  // no host-stamped authority, and these nodes attach locks.
+  yield* world.plant({ upserts: nodes, deletes: [] });
   const deletedTx = (gone: NodeId): StoreTx => {
     const taken: NodeId[] = [gone];
     for (const each of taken) taken.push(...(world.nodeOf(each)?.children ?? []));
@@ -503,7 +505,8 @@ const aMoveIntoTrashIsARemoval = Effect.fn("trashContract.removal")(function* (w
   const person = null;
   const script = running({ subject: id("subject") });
   const rival = running({ family: "rival" });
-  const holder = running({ family: HOLDER });
+  // A holder's own action is covered by the lock write-path harness
+  // (`trash-holder-allowed`); a public CurrentCall carries no lock authority.
   const cases: readonly {
     readonly takes: NodeId;
     readonly by: RunningCall | null;
@@ -517,7 +520,6 @@ const aMoveIntoTrashIsARemoval = Effect.fn("trashContract.removal")(function* (w
     { takes: id("lock"), by: rival, refused: "control", forced: "control" },
     { takes: id("outside"), by: script, refused: "script", forced: "script" },
     { takes: id("inside"), by: script },
-    { takes: id("locked"), by: holder },
     { takes: id("outside"), by: person },
   ];
   for (const { takes, by, refused, forced } of cases) {
@@ -534,10 +536,7 @@ const aMoveIntoTrashIsARemoval = Effect.fn("trashContract.removal")(function* (w
         verdicts.push(answer);
         if (answer === "lands") {
           // As it was, for the other write and the next case.
-          yield* world.write(
-            { upserts: [...all.values()], deletes: [] },
-            { systemWrites: "system" },
-          );
+          yield* world.plant({ upserts: [...all.values()], deletes: [] });
         }
       }
       const [deleted, trashed] = verdicts;
@@ -602,10 +601,12 @@ const trashIsNeverRemoved = Effect.fn("trashContract.itself")(function* (world: 
     }
   }
   const deleting: StoreTx = { upserts: [], deletes: [trash, "n-in"] };
-  expect(yield* verdictOf(world.write(deleting, { systemWrites: "forced" }))).toMatchObject({
-    code: "forbidden",
-    rule: "trash",
-  });
+  for (const systemWrites of ["checked", "forced", "system"] as const) {
+    expect(yield* verdictOf(world.write(deleting, { systemWrites }))).toMatchObject({
+      code: "forbidden",
+      rule: "trash",
+    });
+  }
   expect((yield* world.stored).get(trash)?.children).toEqual(["n-in"]);
 });
 

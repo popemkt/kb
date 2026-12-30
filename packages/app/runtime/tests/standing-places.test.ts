@@ -20,6 +20,7 @@ import { extensionNodeId, hostViewIds, present, type NodeId } from "@kb/model";
 import { reloadEffect } from "@kb/operations";
 import { pointHomeAt, trashSetting } from "@kb/test-kit";
 import { invoke } from "../src/invoke.ts";
+import { heldInTrash } from "./held-in-trash.ts";
 import { kbRuntimeLayer } from "../src/layers.ts";
 import { bunFileSystemLayer } from "../src/platform.ts";
 import { resetRegistryCache } from "../src/registry.ts";
@@ -242,6 +243,10 @@ function standingPlaces(backend: StoreBackend): void {
           const above = ctx.index.stored.parentOf(goes);
           await ask("node.delete", { id: goes, force: true });
           expect(inTrash(place)).toBe(true);
+          if (goes === place)
+            await heldInTrash(ctx, goes, async () => {
+              await expect(file(world)).rejects.toThrow(`${goes}: kept by keeper`);
+            });
 
           const filed = await file(world);
           expect(inTrash(filed.node)).toBe(false);

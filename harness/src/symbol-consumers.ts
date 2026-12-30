@@ -1,9 +1,26 @@
 /** Production module imports joined to the declarations their public names expose. */
 import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { isPackageTestFile, SINGLE_FAMILY_LAYERS } from "./constraints.ts";
-import { importsOf, parseModule, sourceFilesUnder } from "./import-graph.ts";
-import { PACKAGES_ROOT, packageAxes, workspacePackages } from "./workspace.ts";
+import {
+  isPackageTestFile,
+  isTestWorldDevDependency,
+  RESTRICTED_SYMBOLS,
+  SINGLE_FAMILY_LAYERS,
+} from "./constraints.ts";
+import {
+  importsOf,
+  isAstNode,
+  parseModule,
+  sourceFilesUnder,
+  stringLiteral,
+  walkAst,
+} from "./import-graph.ts";
+import {
+  PACKAGES_ROOT,
+  packageAxes,
+  workspacePackages,
+  type WorkspacePackage,
+} from "./workspace.ts";
 
 type Parsed = ReturnType<typeof parseModule>;
 interface Module {
@@ -163,4 +180,104 @@ export function collectSingleFamily(packagesRoot: string = PACKAGES_ROOT): Recor
     if (families.size === 1 && !families.has(undefined)) findings[file] = 1;
   }
   return findings;
+}
+
+/** One property name from an identifier key or a plain string literal. */
+function propertyName(node: unknown): string | undefined {
+  if (!isAstNode(node)) return undefined;
+  if (node.type === "Identifier" && typeof node["name"] === "string") return node["name"];
+  return stringLiteral(node);
+}
+
+/** Property names used in `store.x`, `store["x"]` or `const { x } = store`. */
+function storeMethodUses(program: unknown, methods: ReadonlySet<string>): string[] {
+  const found = new Set<string>();
+  walkAst(program, (node) => {
+    if (node.type === "MemberExpression") {
+      const name =
+        node["computed"] === true
+          ? stringLiteral(node["property"])
+          : propertyName(node["property"]);
+      if (name !== undefined && methods.has(name)) found.add(name);
+    }
+    if (node.type === "ObjectPattern" && Array.isArray(node["properties"])) {
+      for (const property of node["properties"]) {
+        if (!isAstNode(property) || property.type !== "Property") continue;
+        const name =
+          property["computed"] === true
+            ? stringLiteral(property["key"])
+            : propertyName(property["key"]);
+        if (name !== undefined && methods.has(name)) found.add(name);
+      }
+    }
+  });
+  return [...found].toSorted();
+}
+
+/** Production files using restricted raw store-port methods outside their allowlists. */
+function storeMethodViolations(
+  packagesRoot: string,
+  packages: readonly WorkspacePackage[],
+  methodRules: Readonly<Record<string, readonly string[]>>,
+): string[] {
+  const methods = new Set(Object.keys(methodRules));
+  if (methods.size === 0) return [];
+  const violations: string[] = [];
+  for (const pkg of packages) {
+    if (isTestWorldDevDependency(pkg.name)) continue;
+    const root = join(packagesRoot, pkg.dir);
+    for (const path of sourceFilesUnder(root)) {
+      const rel = relative(root, path);
+      if (!rel.startsWith("src/") || isPackageTestFile(rel)) continue;
+      const source = readFileSync(path, "utf8");
+      const used = storeMethodUses(parseModule(path, source).program, methods);
+      if (used.length === 0) continue;
+      const importer = relative(packagesRoot, path);
+      for (const method of used) {
+        const allowed = methodRules[method] ?? [];
+        if (allowed.includes(importer) || allowed.includes(pkg.name)) continue;
+        violations.push(
+          `${importer} (${pkg.name}) uses restricted @kb/contracts:${method} (allowed: ${allowed.join(", ")})`,
+        );
+      }
+    }
+  }
+  return violations.toSorted();
+}
+
+/**
+ * Production imports of {@link RESTRICTED_SYMBOLS} from any file or package
+ * other than the symbol's declaring file or its allowed consumers. When an
+ * allowlist names files (entries not starting with `@`), internal same-package
+ * files are checked too; test-world support packages are exempt.
+ */
+export function restrictedSymbolViolations(
+  packagesRoot: string = PACKAGES_ROOT,
+  rules: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = RESTRICTED_SYMBOLS,
+): string[] {
+  const packages = workspacePackages(packagesRoot);
+  const ownerOf = (file: string) => packages.find((pkg) => file.startsWith(`${pkg.dir}/`))?.name;
+  const violations: string[] = [];
+  for (const symbol of symbolConsumers(packagesRoot)) {
+    const allowed = rules[symbol.owner]?.[symbol.name];
+    if (allowed === undefined) continue;
+    const byFile = allowed.some((entry) => !entry.startsWith("@"));
+    for (const importer of [...symbol.importers].toSorted()) {
+      if (importer === symbol.file) continue;
+      const importerPkg = ownerOf(importer);
+      if (importerPkg !== undefined && isTestWorldDevDependency(importerPkg)) continue;
+      if (!byFile && importerPkg === symbol.owner) continue;
+      if (
+        allowed.includes(importer) ||
+        (importerPkg !== undefined && allowed.includes(importerPkg))
+      ) {
+        continue;
+      }
+      violations.push(
+        `${importer} (${importerPkg ?? "unknown"}) imports restricted ${symbol.owner}:${symbol.name} (allowed: ${allowed.join(", ")})`,
+      );
+    }
+  }
+  violations.push(...storeMethodViolations(packagesRoot, packages, rules["@kb/contracts"] ?? {}));
+  return violations;
 }

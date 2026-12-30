@@ -1,6 +1,5 @@
 import type { KbNode, NodeId } from "./model.ts";
 import type { StoredGraph } from "./store-state.ts";
-import type { StoreTx } from "./tx.ts";
 
 /**
  * A state with a transaction laid over it, read in place: what `applyTx`
@@ -22,7 +21,11 @@ export class TxOver {
   /** Whether the written nodes list one child more than once, between them. */
   readonly listsTwice: boolean;
 
-  constructor(base: StoredGraph, tx: StoreTx, putBack: readonly KbNode[] = []) {
+  constructor(
+    base: StoredGraph,
+    tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] },
+    putBack: readonly KbNode[] = [],
+  ) {
     this.base = base;
     this.#putBack = new Map(putBack.map((node) => [node.id, node]));
     this.written = new Map(tx.upserts.map((node) => [node.id, node]));

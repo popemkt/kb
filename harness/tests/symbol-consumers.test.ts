@@ -2,7 +2,11 @@ import { readFileSync } from "node:fs";
 import { BASELINE_PATH, baselineAtRatchetBase, type BaselineLanes } from "../src/snapshot.ts";
 import { ratchetMismatches, ratchetRises } from "../src/ratchet.ts";
 import { afterAll, expect, test } from "bun:test";
-import { collectSingleFamily, symbolConsumers } from "../src/symbol-consumers.ts";
+import {
+  collectSingleFamily,
+  restrictedSymbolViolations,
+  symbolConsumers,
+} from "../src/symbol-consumers.ts";
 import {
   fixtureWorkspace,
   removeFixtureWorkspaces,
@@ -100,4 +104,108 @@ test("single-family lane matches production imports and cannot grow against its 
   const problems = ratchetMismatches(ledger["single-family"], current, "single-family");
   if (previous !== undefined) problems.push(...ratchetRises(previous, current, "single-family"));
   expect(problems, problems.join("\n")).toEqual([]);
+});
+
+test("host-only restricted symbols may be imported only by their allowed packages", () => {
+  const hostCore: FixturePackage = {
+    dir: "application/ops",
+    name: "@kb/ops",
+    scope: "shared",
+    files: {
+      "src/index.ts": 'export { secretHook } from "./hook.ts";',
+      "src/hook.ts": "export const secretHook = () => {};",
+    },
+  };
+  const runtimePkg: FixturePackage = {
+    dir: "app/runtime",
+    name: "@kb/runtime",
+    scope: "backend",
+    files: {
+      "src/index.ts": 'import { secretHook } from "@kb/ops"; export const ok = secretHook;',
+    },
+  };
+  const otherPkg: FixturePackage = {
+    dir: "app/other",
+    name: "@kb/other",
+    scope: "backend",
+    files: {
+      "src/index.ts": 'import { secretHook } from "@kb/ops"; export const bad = secretHook;',
+    },
+  };
+  const root = fixtureWorkspace([hostCore, runtimePkg, otherPkg]);
+  expect(restrictedSymbolViolations(root, { "@kb/ops": { secretHook: ["@kb/runtime"] } })).toEqual([
+    "app/other/src/index.ts (@kb/other) imports restricted @kb/ops:secretHook (allowed: @kb/runtime)",
+  ]);
+
+  // File-level restriction catches aliased imports from both other packages and the same package.
+  const opsWithInternal: FixturePackage = {
+    dir: "application/ops",
+    name: "@kb/ops",
+    scope: "shared",
+    files: {
+      "src/index.ts": 'export { persistPlannedEffect } from "./session.ts";',
+      "src/session.ts": "export const persistPlannedEffect = () => {};",
+      "src/allowed.ts":
+        'import { persistPlannedEffect } from "./session.ts"; export const ok = persistPlannedEffect;',
+      "src/raw-probe-alias.ts":
+        'import { persistPlannedEffect as write } from "./session.ts"; export const bad = write;',
+    },
+  };
+  const externalAlias: FixturePackage = {
+    dir: "app/rogue",
+    name: "@kb/rogue",
+    scope: "backend",
+    files: {
+      "src/index.ts":
+        'import { persistPlannedEffect as write } from "@kb/ops"; export const bad = write;',
+    },
+  };
+  const aliasRoot = fixtureWorkspace([opsWithInternal, externalAlias]);
+  expect(
+    restrictedSymbolViolations(aliasRoot, {
+      "@kb/ops": { persistPlannedEffect: ["application/ops/src/allowed.ts"] },
+    }),
+  ).toEqual([
+    "app/rogue/src/index.ts (@kb/rogue) imports restricted @kb/ops:persistPlannedEffect (allowed: application/ops/src/allowed.ts)",
+    "application/ops/src/raw-probe-alias.ts (@kb/ops) imports restricted @kb/ops:persistPlannedEffect (allowed: application/ops/src/allowed.ts)",
+  ]);
+
+  const live = restrictedSymbolViolations();
+  expect(live, live.join("\n")).toEqual([]);
+});
+
+test("raw storage-method uses stay within their file allowlist", () => {
+  const ops: FixturePackage = {
+    dir: "application/ops",
+    name: "@kb/ops",
+    scope: "shared",
+    files: {
+      "src/index.ts": "",
+      "src/allowed.ts":
+        'export const allowed = (store: any) => { store.commitEffect(); store["fillEffect"](); const { removeEffect } = store; return removeEffect; };',
+      "src/commit-probe.ts": "export const bad = (store: any) => store.commitEffect();",
+      "src/computed-probe.ts": 'export const bad = (store: any) => store["fillEffect"]();',
+      "src/binding-probe.ts":
+        "export const bad = (store: any) => { const { removeEffect: rm } = store; return rm; };",
+      "src/extra-probe.ts": "export const bad = (store: any) => store.writeEffect();",
+      "src/no-use.ts": '// store.commitEffect()\nexport const text = "store[\\"fillEffect\\"]()";',
+    },
+  };
+  const root = fixtureWorkspace([ops]);
+  const allowed = "application/ops/src/allowed.ts";
+  expect(
+    restrictedSymbolViolations(root, {
+      "@kb/contracts": {
+        commitEffect: [allowed],
+        fillEffect: [allowed],
+        removeEffect: [allowed],
+        writeEffect: [allowed],
+      },
+    }),
+  ).toEqual([
+    `application/ops/src/binding-probe.ts (@kb/ops) uses restricted @kb/contracts:removeEffect (allowed: ${allowed})`,
+    `application/ops/src/commit-probe.ts (@kb/ops) uses restricted @kb/contracts:commitEffect (allowed: ${allowed})`,
+    `application/ops/src/computed-probe.ts (@kb/ops) uses restricted @kb/contracts:fillEffect (allowed: ${allowed})`,
+    `application/ops/src/extra-probe.ts (@kb/ops) uses restricted @kb/contracts:writeEffect (allowed: ${allowed})`,
+  ]);
 });

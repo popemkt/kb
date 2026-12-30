@@ -15,6 +15,7 @@ import {
   VIEWS_MIGRATION,
   type DomainError,
 } from "@kb/model";
+import { forHostBypass, withViewsMigrateGrant } from "./acting-family.ts";
 import { persistPlannedEffect } from "./session.ts";
 
 /**
@@ -44,32 +45,41 @@ export const viewsMigrateEffect = Effect.fn("views.migrate")(function* (): Effec
   DomainError,
   KbCtx | KbStore | LegacyDocsViews | SessionSeed
 > {
-  const ctx = yield* KbCtx;
-  const legacy = yield* LegacyDocsViews;
-  const files = yield* legacy.read;
-  const seed = yield* SessionSeed;
-  const options = {
-    docs: files.views,
-    at: yield* currentIso,
-    retirements: seed.retired,
-    seeded: (id: string) => seed.nodes.find((node) => node.id === id),
-  };
-  const planned = yield* persistPlannedEffect(
-    ctx,
-    (stored) => {
-      const before = [...stored.values()];
-      const migration = migrateToViewNodes(before, options);
-      const tx = migration.changed ? diffTx(before, migration.nodes) : { upserts: [], deletes: [] };
-      return Effect.succeed({ ...tx, migration });
-    },
-    { systemWrites: "system" },
+  return yield* withViewsMigrateGrant((granted) =>
+    Effect.gen(function* () {
+      const ctx = yield* KbCtx;
+      const legacy = yield* LegacyDocsViews;
+      const files = yield* legacy.read;
+      const seed = yield* SessionSeed;
+      const options = {
+        docs: files.views,
+        at: yield* currentIso,
+        retirements: seed.retired,
+        seeded: (id: string) => seed.nodes.find((node) => node.id === id),
+      };
+      const persistOpts = granted
+        ? forHostBypass("views.migrate", { systemWrites: "system" as const })
+        : { systemWrites: "system" as const };
+      const planned = yield* persistPlannedEffect(
+        ctx,
+        (stored) => {
+          const before = [...stored.values()];
+          const migration = migrateToViewNodes(before, options);
+          const tx = migration.changed
+            ? diffTx(before, migration.nodes)
+            : { upserts: [], deletes: [] };
+          return Effect.succeed({ ...tx, migration });
+        },
+        persistOpts,
+      );
+      const { migration } = present(planned, "the migration always reports its plan");
+      // Only once the nodes are committed: a spec file is never removed before its view node exists.
+      yield* legacy.retire(migration.imported);
+      return {
+        changed: migration.changed,
+        imported: [...migration.imported],
+        warnings: [...files.skipped, ...migration.warnings],
+      };
+    }),
   );
-  const { migration } = present(planned, "the migration always reports its plan");
-  // Only once the nodes are committed: a spec file is never removed before its view node exists.
-  yield* legacy.retire(migration.imported);
-  return {
-    changed: migration.changed,
-    imported: [...migration.imported],
-    warnings: [...files.skipped, ...migration.warnings],
-  };
 });

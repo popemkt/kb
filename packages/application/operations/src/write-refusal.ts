@@ -1,17 +1,17 @@
 /**
- * The rule a person's write is held to (DESIGN.md → Data model → write
- * protection), asked of the index: the commit asks it under
- * `systemWrites: "checked"` (and the lock rule under `"forced"` too) and
- * fails `forbidden` with the refusal (`WriteRefusal`, in `@kb/model`) as
- * its details.
+ * Commit-time write protection (DESIGN.md → Data model → write protection):
+ * non-lock write rules (`nonLockPersonWriteRefusal`) run under
+ * `systemWrites: "checked"`, while the single commit gate runs lock and
+ * lock-control checks on every write (`"checked"`, `"forced"`, and `"system"`
+ * alike) unless authorized by a named host bypass grant, failing `forbidden`
+ * with the refusal (`WriteRefusal`, in `@kb/model`) as its details.
  */
 import type { NodeIndex } from "@kb/query";
-import { callChain, type RunningCall } from "@kb/contracts";
 import {
   SYSTEM_IDS,
-  actorKind,
   changedFields,
   extensionNameOf,
+  firstBool,
   isSysPrefixed,
   lockHolderLabel,
   lockOf,
@@ -24,26 +24,22 @@ import {
   type JudgedWrite,
   type KbNode,
   type NodeId,
+  type StoredGraph,
+  type StoreTx,
   type WriteRefusal,
 } from "@kb/model";
 
 /**
- * Which lock holders `call` holds: an extension holder `sys.extension.<name>`
- * is held iff `call`'s sealed enclosing-action chain (`callChain(call)`)
- * passes through an action provided by family `<name>`. Holders of any other
- * kind are never held for now.
+ * Which lock holders `actingFamily` holds: an extension holder
+ * `sys.extension.<name>` is held iff the host-stamped acting family is `<name>`.
+ * Never reads the public `CurrentCall`.
  */
-export function holdsFor(call: RunningCall | null): HoldsLock {
-  const families = new Set(
-    callChain(call).flatMap((frame) => (frame.family === null ? [] : [frame.family])),
-  );
-  return (holder) => {
-    const name = extensionNameOf(holder);
-    return name !== undefined && families.has(name);
-  };
+export function holdsFor(actingFamily: string | null): HoldsLock {
+  if (actingFamily === null) return () => false;
+  return (holder) => extensionNameOf(holder) === actingFamily;
 }
 
-/** Lock-definition fields on a `sys.tag.lock` node that rival extensions may never tamper with. */
+/** Lock-definition fields on a `sys.tag.lock` node that non-direct callers may never tamper with. */
 const LOCK_DEFINITION_FIELDS: ReadonlySet<NodeId> = new Set([
   SYSTEM_IDS.typeField,
   SYSTEM_IDS.lockHolderField,
@@ -52,18 +48,11 @@ const LOCK_DEFINITION_FIELDS: ReadonlySet<NodeId> = new Set([
   SYSTEM_IDS.lockEditField,
 ]);
 
-/** Whether `call` runs inside an extension's action chain or a reaction (not a direct surface call). */
-function isAutomatedLockCaller(call: RunningCall | null): boolean {
-  if (call === null) return false;
-  if (actorKind(call.invocation.actor) === "reaction") return true;
-  return callChain(call).some((frame) => frame.family !== null);
-}
-
 type NodeReader = (id: NodeId) => KbNode | undefined;
 type OwnerReader = (id: NodeId) => NodeId | undefined;
 
 /** Read a node's owning family node id (`sys.extension.<name>`) from the index. */
-export function ownerOfFrom(index: NodeIndex): OwnerReader {
+function ownerOfFrom(index: NodeIndex): OwnerReader {
   return (id) => (extensionNameOf(id) !== undefined ? id : index.related(id, ":node/owner")[0]);
 }
 
@@ -72,12 +61,29 @@ type ControlRefusal = {
   readonly details: Readonly<Record<string, unknown>>;
 };
 
-function switchControlRefusal(id: NodeId, nodeOf: NodeReader): ControlRefusal {
+export type LockControlCaller = "direct_or_host" | "unapproved" | "restricted";
+
+function switchControlRefusal(
+  id: NodeId,
+  nodeOf: NodeReader,
+  caller: "unapproved" | "restricted",
+): ControlRefusal {
   const by = lockHolderLabel(id, nodeOf);
   return {
-    message: `${id}: only a direct call outside any extension or reaction may switch ${by}`,
+    message:
+      caller === "unapproved"
+        ? `${id}: a person must switch ${by} because it holds locks that switching it off would release`
+        : `${id}: only a direct call outside any extension or reaction may switch ${by}`,
     details: { rule: "switch", id, by },
   };
+}
+
+function extensionHoldsLock(extId: NodeId, base: StoredGraph, nodeOf: NodeReader): boolean {
+  for (const node of base.values()) {
+    const lock = lockOf(node.id, nodeOf);
+    if (lock !== null && lock.holder === extId) return true;
+  }
+  return false;
 }
 
 function lockNodeControlRefusal(
@@ -195,6 +201,11 @@ function lockTargetRefusal(
   );
 }
 
+interface LockControlScope {
+  readonly caller: "unapproved" | "restricted";
+  readonly base: StoredGraph;
+}
+
 /**
  * Protect lock controls and attachment targets from automated writers
  * (extensions, reactions, and migrations — even under `force`):
@@ -205,14 +216,24 @@ function lockTargetRefusal(
  *   nodes owned by the lock's holder; `sys.f.locks` cannot target a system node
  *   owned by another family or a node already locked by another holder.
  */
-export function lockControlTxRefusal(
+function lockControlTxRefusal(
   { upserts, removes }: JudgedWrite,
   nodeOf: NodeReader,
   ownerOf: OwnerReader,
   holds: HoldsLock,
+  { caller, base }: LockControlScope,
 ): ControlRefusal | null {
+  const switchRefusal = (id: NodeId, releasesLocks: boolean): ControlRefusal | null => {
+    if (caller === "unapproved" && (!releasesLocks || !extensionHoldsLock(id, base, nodeOf)))
+      return null;
+    return switchControlRefusal(id, nodeOf, caller);
+  };
+
   for (const id of removes) {
-    if (extensionNameOf(id) !== undefined) return switchControlRefusal(id, nodeOf);
+    if (extensionNameOf(id) !== undefined) {
+      const refused = switchRefusal(id, true);
+      if (refused !== null) return refused;
+    }
     const lockRefused = lockNodeControlRefusal(id, nodeOf, holds);
     if (lockRefused !== null) return lockRefused;
   }
@@ -227,7 +248,11 @@ export function lockControlTxRefusal(
         before === undefined
           ? SYSTEM_IDS.extensionEnabledField in next.props
           : changedFields(before, next).includes(SYSTEM_IDS.extensionEnabledField);
-      if (touched) return switchControlRefusal(next.id, nodeOf);
+      if (touched) {
+        const setsOff = firstBool(SYSTEM_IDS.extensionEnabledField)(next.props) === false;
+        const refused = switchRefusal(next.id, setsOff);
+        if (refused !== null) return refused;
+      }
     }
     if (
       before !== undefined &&
@@ -242,15 +267,27 @@ export function lockControlTxRefusal(
   return null;
 }
 
-/** Commit-time wrapper around {@link lockControlTxRefusal} for automated `CurrentCall` callers. */
+/**
+ * Commit-time wrapper around {@link lockControlTxRefusal}.
+ * - `"direct_or_host"` callers pass without lock-control restriction.
+ * - `"unapproved"` top-level agents outside extensions/scripts/reactions may
+ *   still switch extensions that hold no locks (matching main), while being
+ *   refused on extensions holding locks and on any lock-definition/attachment write.
+ * - `"restricted"` callers (extensions, scripts, reactions, guards, migrations,
+ *   or absent/revoked frames) are held to all lock-control rules.
+ */
 export function lockControlRefusal(
   write: JudgedWrite,
   index: NodeIndex,
-  call: RunningCall | null,
+  caller: LockControlCaller,
   holds: HoldsLock,
+  base: StoredGraph = index.stored,
 ): ControlRefusal | null {
-  if (!isAutomatedLockCaller(call)) return null;
-  return lockControlTxRefusal(write, (id) => index.getNode(id), ownerOfFrom(index), holds);
+  if (caller === "direct_or_host") return null;
+  return lockControlTxRefusal(write, (id) => base.get(id), ownerOfFrom(index), holds, {
+    caller,
+    base,
+  });
 }
 
 /**
@@ -267,6 +304,14 @@ function virtualWriteRefusal(
   return id === undefined ? null : { rule: "virtual", id };
 }
 
+/** Non-lock write protection: virtual nodes and `sys.*` write rules. */
+export function nonLockPersonWriteRefusal(
+  write: JudgedWrite,
+  index: NodeIndex,
+): WriteRefusal | null {
+  return virtualWriteRefusal(write, index) ?? systemTxRefusal(write, (id) => index.getNode(id));
+}
+
 /**
  * Why `write` is no one's to commit over the graph `nodeOf` reads, the
  * owner's force included, or null when force may: a lock `holds` does not
@@ -277,8 +322,10 @@ export function keptTxRefusal(
   write: JudgedWrite,
   nodeOf: NodeReader,
   holds: HoldsLock,
+  stored?: StoredGraph,
+  authored?: StoreTx,
 ): WriteRefusal | null {
-  const locked = lockTxRefusal(write, nodeOf, holds);
+  const locked = lockTxRefusal(write, nodeOf, holds, stored, authored);
   if (locked !== null) return locked;
   return write.removes.includes(SYSTEM_IDS.trash) ? { rule: "trash", id: SYSTEM_IDS.trash } : null;
 }
@@ -295,10 +342,9 @@ export function personWriteRefusal(
   index: NodeIndex,
   holds: HoldsLock = () => false,
 ): WriteRefusal | null {
-  const nodeOf = (id: string) => index.getNode(id);
   return (
-    keptTxRefusal(write, nodeOf, holds) ??
+    keptTxRefusal(write, (id) => index.getNode(id), holds) ??
     virtualWriteRefusal(write, index) ??
-    systemTxRefusal(write, nodeOf)
+    systemTxRefusal(write, (id) => index.getNode(id))
   );
 }

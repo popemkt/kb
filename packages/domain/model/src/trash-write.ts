@@ -92,11 +92,17 @@ export function removedBy(tx: StoreTx, before: StoredGraph): readonly NodeId[] {
 export interface JudgedWrite {
   readonly upserts: readonly KbNode[];
   readonly removes: readonly NodeId[];
+  /**
+   * The nodes the write actually deletes, a subset of `removes`; `removes`
+   * also names nodes moved into Trash, which still exist after the write.
+   * Absent when a caller states only what it removes.
+   */
+  readonly deletes?: readonly NodeId[];
 }
 
 /** `tx` over `before` as the rules about it judge it. */
 export function judgedWrite(tx: StoreTx, before: StoredGraph): JudgedWrite {
-  return { upserts: tx.upserts, removes: removedBy(tx, before) };
+  return { upserts: tx.upserts, deletes: tx.deletes, removes: removedBy(tx, before) };
 }
 
 /** What the commit says of where nodes were: the fields of Trash each of them then holds, none for one that left. */

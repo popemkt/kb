@@ -30,6 +30,7 @@ import { onWire, STORE_CHANGES_POLL, WriteLockDeadline } from "@kb/contracts";
 import {
   applyTx,
   compareRootOrder,
+  domainError,
   isDomainError,
   mergeNodeSets,
   present,
@@ -333,6 +334,10 @@ const PROPERTIES: ReadonlyArray<readonly [string, (makeStore: StoreFactory) => P
   [
     "a conditional commit lands only on the state it names, and a stale one leaves no trace",
     conditionalCommitNamesItsBase,
+  ],
+  [
+    "a commit validator sees the rank-repaired delta and a refusal writes nothing",
+    commitValidatorSeesFinalizedDelta,
   ],
   ["two conditional commits from one state: at most one lands", conditionalCommitsRace],
   ["a commit with an exhausted lock deadline leaves the store unchanged", exhaustedLockDeadline],
@@ -638,6 +643,59 @@ function conditionalCommitNamesItsBase(makeStore: StoreFactory): Promise<void> {
         expect(isDomainError(failure) && failure.code).toBe("conflict");
         expect((yield* makeStore(root).loadEffect).map((n) => n.id)).toEqual(["n-a", "n-b"]);
         expect(store.txTail.entries()).toHaveLength(entries);
+      }),
+    ),
+  );
+}
+
+function commitValidatorSeesFinalizedDelta(makeStore: StoreFactory): Promise<void> {
+  return Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const root = yield* scratchRoot;
+        const store = makeStore(root);
+        const locked = { ...plainNode("z.locked", "locked"), order: "a" };
+        const unlocked = { ...plainNode("a.unlocked", "unlocked"), order: "z" };
+        yield* store.commitEffect({ upserts: [locked, unlocked], deletes: [] }, { at: AT });
+        const beforeFingerprint = yield* store.fingerprint;
+        const beforeEntries = store.txTail.entries().length;
+
+        let sawRepairedLocked: KbNode | undefined;
+        const exit = yield* Effect.exit(
+          store.commitEffect(
+            { upserts: [{ ...unlocked, order: "a" }], deletes: [] },
+            { at: AT },
+            undefined,
+            (applied, base) => {
+              sawRepairedLocked = applied.upserts.find((n) => n.id === locked.id);
+              const prior = base.get(locked.id);
+              if (sawRepairedLocked !== undefined && sawRepairedLocked.order !== prior?.order) {
+                return domainError("forbidden", "locked sibling order changed");
+              }
+              return null;
+            },
+          ),
+        );
+        const failure = failureOf(exit);
+        expect(isDomainError(failure) && failure.code).toBe("forbidden");
+        expect(sawRepairedLocked?.order).toBeDefined();
+        expect(sawRepairedLocked?.order).not.toBe("a");
+        expect(yield* store.fingerprint).toBe(beforeFingerprint);
+        expect(store.txTail.entries()).toHaveLength(beforeEntries);
+        expect((yield* makeStore(root).loadEffect).find((n) => n.id === locked.id)?.order).toBe(
+          "a",
+        );
+
+        // A clean commit still lands after a refused one (no poisoned cache or lock).
+        yield* store.commitEffect(
+          { upserts: [{ ...unlocked, text: "edited" }], deletes: [] },
+          { at: AT },
+          undefined,
+          () => null,
+        );
+        expect((yield* makeStore(root).loadEffect).find((n) => n.id === unlocked.id)?.text).toBe(
+          "edited",
+        );
       }),
     ),
   );
