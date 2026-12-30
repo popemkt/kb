@@ -1156,7 +1156,7 @@ describe("the global palette on a page", () => {
     { path: "/", zoom: WORKSPACE_ROOT_ID, parent: undefined },
     { path: "/node/n.inbox", zoom: "t.super", parent: "n.inbox" },
     {
-      path: outlinePath({ ontology: "t.super", zoom: "n.inbox" }),
+      path: outlinePath({ scope: "/o/t.super", zoom: "n.inbox" }),
       zoom: "t.super",
       parent: "n.inbox",
     },

@@ -1,3 +1,4 @@
+import { ontologyPath } from "@/lib/ontology-scope";
 /**
  * Which view owns which path, as the UI plugins a page loads by default
  * resolve it — the route table that used to be a closed union in
@@ -38,14 +39,7 @@ import {
 import { agentExtension } from "@kb/agent";
 import { LAB_SCENE_IDS, labExtension } from "@kb/lab";
 import { LAB_STUDIES, LabStudyPoint } from "@kb/lab-ui";
-import {
-  findView,
-  matchRoute,
-  pageFootprint,
-  ontologyPath,
-  RoutePoint,
-  SidebarSectionPoint,
-} from "@kb/ui-sdk";
+import { findView, matchRoute, pageFootprint, RoutePoint, SidebarSectionPoint } from "@kb/ui-sdk";
 import { NoParams, viewKey, type OntologyView } from "@kb/views";
 import { BROWSER_EXTENSIONS, CORE_UI_PLUGINS, familiesToLoad, importPageHalf } from "@/ui-plugins";
 

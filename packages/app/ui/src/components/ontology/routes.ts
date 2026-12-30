@@ -10,13 +10,11 @@ export function matchOntologyList(path: string): NoParams | null {
  * ontology's scope. Its outline's zoom is the outline location's.
  */
 export function matchOntologyScope(path: string): OntologyScopeParams | null {
-  const outline = outlineLocationOf(path);
-  if (outline !== null && outline.ontology !== null)
-    return { id: outline.ontology, view: "outline" };
-  const match = /^\/o\/([^/]+)(?:\/(outline|graph))?\/?$/.exec(path);
+  const base = outlineLocationOf(path)?.scope ?? path;
+  const match = /^\/o\/([^/]+)(?:\/(outline|graph))?\/?$/.exec(base);
   const id = match?.[1];
   if (id === undefined) return null;
-  const view = match?.[2];
+  const view = base === path ? match?.[2] : "outline";
   return {
     id: decodeURIComponent(id),
     view: view === "outline" || view === "graph" ? view : "page",

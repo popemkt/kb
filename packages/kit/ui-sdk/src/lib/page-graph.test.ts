@@ -42,7 +42,7 @@ describe("scopedWireNodes", () => {
     }
   });
 
-  it("hangs top-level members off the ontology so the scope has one root", () => {
+  it("hangs top-level members off the scope root so the scope has one root", () => {
     const scoped = scopedWireNodes(graph(), new Set(["n.a", "n.b"]), "o.1");
     // n.b is nested under n.a, so only n.a hangs off the scope root.
     const first = present(scoped.at(0), "first scoped");
@@ -56,7 +56,7 @@ describe("scopedWireNodes", () => {
     expect(top?.children).toEqual(["n.a", "n.b"]);
   });
 
-  it("never emits the ontology node as its own member", () => {
+  it("never emits the root node as its own member", () => {
     const scoped = scopedWireNodes(graph(), new Set(["o.1", "n.b"]), "o.1");
     expect(scoped.filter((n) => n.id === "o.1")).toHaveLength(1);
     const first = present(scoped.at(0), "first scoped");
@@ -70,7 +70,7 @@ describe("scopedWireNodes", () => {
     expect(first.children).toEqual([]);
   });
 
-  it("omits the root entirely when the ontology node is gone", () => {
+  it("omits the root entirely when the root node is gone", () => {
     const scoped = scopedWireNodes(graph(), new Set(["n.b"]), "o.missing");
     expect(scoped.map((n) => n.id)).toEqual(["n.b"]);
   });

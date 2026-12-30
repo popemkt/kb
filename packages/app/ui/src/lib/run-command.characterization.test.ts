@@ -1,3 +1,4 @@
+import { ontologyScope } from "@/lib/ontology-scope";
 /**
  * Characterization of palette-command routing (closed gap
  * [[01M1MGCRNVNBE5HW27Z83PK67B]]).
@@ -215,7 +216,7 @@ describe("palette command routing (characterization)", () => {
   });
 
   it("exit-ontology inside one returns to the root path", async () => {
-    useGraphStore.setState({ ontologyId: "o.some" });
+    useGraphStore.setState({ pageScope: ontologyScope("o.some") });
     window.history.pushState({}, "", "/o/o.some");
     await run(SYSTEM_IDS.cmdExitOntology);
     expect(window.location.pathname).toBe("/");

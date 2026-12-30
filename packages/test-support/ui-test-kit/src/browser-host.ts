@@ -79,8 +79,9 @@ const AT_HOME: PageGraphState = {
   queries: null,
   rootNodeId: WORKSPACE_ROOT_ID,
   homeRootId: WORKSPACE_ROOT_ID,
-  ontologyId: null,
-  ontologyMembers: null,
+  pageScope: null,
+  scopeWarnings: [],
+  scopeMembers: null,
 };
 const NO_IDS: ReadonlySet<string> = new Set();
 
@@ -269,10 +270,9 @@ export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrows
     zoomHome: () => {},
     graph: {
       state: () => AT_HOME,
-      subscribe: (listener) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
+      setScope: () => {},
+      leaveScope: () => {},
+      subscribe: (listener) => host.subscribe(listener),
       reach: () => true,
       reached: () => AT_HOME,
       drop: () => {},

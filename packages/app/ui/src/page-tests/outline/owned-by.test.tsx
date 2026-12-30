@@ -1,3 +1,4 @@
+import { ontologyScope } from "@/lib/ontology-scope";
 /**
  * A seeded node's page says who owns it: its owner's node (`:node/owner`,
  * read through `GraphRead.ownerOf`) as a chip under the title, by the
@@ -99,8 +100,8 @@ describe("a page's owner chip", () => {
   it("names the owner under a scope that lists the node but not its owner", async () => {
     const graph = useGraphStore.getState();
     graph.hydrateFromWire([...graph.wireNodes, FIELD_SCOPE], fixtureGraph.rev, "fixtures");
-    act(() => useGraphStore.getState().setOntologyScope(FIELD_SCOPE.id));
-    const members = present(useGraphStore.getState().ontologyMembers, "the scope's members");
+    act(() => useGraphStore.getState().setScope(ontologyScope(FIELD_SCOPE.id)));
+    const members = present(useGraphStore.getState().scopeMembers, "the scope's members");
     expect([members.has("sys.field"), members.has(CORE)]).toEqual([true, false]);
     await act(async () => {
       root.render(<OutlineEditor root="sys.field" />);

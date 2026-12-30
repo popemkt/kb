@@ -159,7 +159,7 @@ describe("ontology scope (acceptance)", () => {
     const store = useGraphStore.getState();
     expect(store.loadSource).toBe("api");
     expect(store.rev).toBe(11);
-    expect(store.ontologyId).toBeNull();
+    expect(store.pageScope).toBeNull();
     const texts = rowTexts().join("\n");
     expect(texts).toContain("tailscaled");
     expect(texts).toContain("shopping list");
@@ -171,8 +171,8 @@ describe("ontology scope (acceptance)", () => {
 
     const store = useOutlineStore.getState();
     const graph = useGraphStore.getState();
-    expect(graph.ontologyId).toBe(ONTO);
-    const members = present(graph.ontologyMembers, "ontology members");
+    expect(graph.pageScope?.root).toBe(ONTO);
+    const members = present(graph.scopeMembers, "ontology members");
     expect([...members].toSorted()).toEqual(["n.caddy", "n.notes", "n.oldvpn", "n.tailscaled"]);
 
     // Every rendered row is a member (the ontology itself is the scope root).
@@ -248,7 +248,7 @@ describe("ontology scope (acceptance)", () => {
           traceTo: null,
           tracePaths: null,
         },
-        { restrictTo: present(s.ontologyMembers, "ontology members") },
+        { restrictTo: present(s.scopeMembers, "ontology members") },
       ),
     );
     expect(graph.nodes.map((n) => n.id).toSorted()).toEqual([
@@ -278,7 +278,7 @@ describe("ontology scope (acceptance)", () => {
     const pin = pinned()?.querySelector<HTMLElement>('button[title="shopping list"]');
     await act(async () => present(pin, "the pin").click());
     await settle();
-    expect(useGraphStore.getState()).toMatchObject({ ontologyId: null, rootNodeId: "n.shopping" });
+    expect(useGraphStore.getState()).toMatchObject({ pageScope: null, rootNodeId: "n.shopping" });
   });
 
   it("leaving the ontology renders non-members exactly as before", async () => {
@@ -290,7 +290,7 @@ describe("ontology scope (acceptance)", () => {
     expect(container.querySelector("[data-ontology-scope-bar]")).not.toBeNull();
 
     await goto("/");
-    expect(useGraphStore.getState().ontologyId).toBeNull();
+    expect(useGraphStore.getState().pageScope).toBeNull();
     expect(container.querySelector("[data-ontology-scope-bar]")).toBeNull();
     expect(rowTexts()).toEqual(beforeRows);
     expect(pageContent()).toBe(before);
@@ -311,7 +311,7 @@ describe("ontology scope (acceptance)", () => {
 
     await goto("/o");
     await settle();
-    expect(useGraphStore.getState().ontologyId).toBeNull();
+    expect(useGraphStore.getState().pageScope).toBeNull();
     expect(container.textContent).toContain("Ontologies");
     expect(container.textContent).toContain("Infrastructure");
   });

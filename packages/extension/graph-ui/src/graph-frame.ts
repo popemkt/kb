@@ -44,17 +44,17 @@ export function useGraphFrame(): GraphFrame | null {
 /**
  * A view's identity: everything that makes the graph page show another view
  * rather than the same one updated — the perspective, its query and focus
- * (which re-roots a tree), the sys switch and the ontology.
+ * (which re-roots a tree), the sys switch and the scope root.
  */
 export function graphViewKey(
   perspective: Pick<LensPerspective, "id" | "query" | "focus">,
-  scope: { readonly includeSystemNodes: boolean; readonly ontologyId: string | null },
+  scope: { readonly includeSystemNodes: boolean; readonly scopeRootId: string | null },
 ): string {
   return [
     perspective.id,
     perspective.query,
     perspective.focus ?? "",
     String(scope.includeSystemNodes),
-    scope.ontologyId ?? "",
+    scope.scopeRootId ?? "",
   ].join("\n");
 }

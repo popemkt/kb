@@ -1,3 +1,4 @@
+import { listOntologyItems, ontologyPath } from "@/lib/ontology-scope";
 /**
  * The one command registry, behind both palettes and the runner.
  *
@@ -86,14 +87,12 @@ import {
   isSysPrefixed,
   shownNode,
   shownNodeId,
-  listOntologyItems,
   navigate,
   nodeAction,
   type NodeCommand,
   type NodeCommandListing,
   nodeMenu,
   NODE_MENU_GROUPS,
-  ontologyPath,
   type OutlineCommandApi,
   type PageWrites,
   type ProvidedView,
@@ -323,7 +322,7 @@ const GLOBAL_COMMANDS: readonly Command[] = [
     id: SYSTEM_IDS.cmdExitOntology,
     menu: GLOBAL,
     run: (ctx) => {
-      if (ctx.outline.ontologyId === null) {
+      if (ctx.outline.scopeRootId === null) {
         toast("Not inside an ontology");
         return;
       }

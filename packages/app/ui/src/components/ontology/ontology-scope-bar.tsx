@@ -1,5 +1,6 @@
+import { ontologyPath } from "@/lib/ontology-scope";
 import { WarningIcon } from "@phosphor-icons/react";
-import { cn, navigate, ontologyPath } from "@kb/ui-sdk";
+import { cn, navigate } from "@kb/ui-sdk";
 import type { OntologyView } from "@kb/views";
 
 export interface OntologyScopeBarProps {

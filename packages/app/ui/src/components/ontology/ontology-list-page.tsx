@@ -1,5 +1,6 @@
+import { listOntologyItems, ontologyPath } from "@/lib/ontology-scope";
 import { useMemo, useState } from "react";
-import { browserHost, listOntologyItems, navigate, ontologyPath, useGraphRead } from "@kb/ui-sdk";
+import { browserHost, navigate, useGraphRead } from "@kb/ui-sdk";
 
 /**
  * All ontologies. No default ontology is seeded — an empty list is a legitimate

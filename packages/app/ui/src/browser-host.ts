@@ -85,6 +85,8 @@ const host: BrowserHost = {
   zoomHome: () => useGraphStore.getState().zoomHome(),
   graph: {
     state: () => useGraphStore.getState(),
+    setScope: (scope) => useGraphStore.getState().setScope(scope),
+    leaveScope: () => useGraphStore.getState().leaveScope(),
     subscribe: (listener) => useGraphStore.subscribe(listener),
     reach: (id) => useGraphStore.getState().reach(id),
     reached: reachedState,

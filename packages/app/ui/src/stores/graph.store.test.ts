@@ -1,3 +1,4 @@
+import { ontologyScope } from "@/lib/ontology-scope";
 /**
  * The graph store on its own: the replica, where the page stands in it (zoom
  * and scope), the write history, and what it asks of the projection the page
@@ -142,11 +143,11 @@ describe("the outline location", () => {
   it("a zoom out of the scope is one step, to the unscoped outline", () => {
     hydrate();
     travel("/o/o.1/outline");
-    graph().setOntologyScope("o.1");
+    graph().setScope(ontologyScope("o.1"));
     const before = window.history.length;
     graph().zoomTo("n.other");
     expect(path()).toBe("/outline/n.other");
-    expect(graph().ontologyId).toBeNull();
+    expect(graph().pageScope).toBeNull();
     expect(graph().rootNodeId).toBe("n.other");
     expect(window.history.length).toBe(before + 1);
   });
@@ -154,17 +155,17 @@ describe("the outline location", () => {
   it("reaching a node outside the scope leaves it in the URL too", () => {
     hydrate();
     travel("/o/o.1/outline");
-    graph().setOntologyScope("o.1");
+    graph().setScope(ontologyScope("o.1"));
     expect(graph().reach("n.other")).toBe(true);
-    expect(graph().ontologyId).toBeNull();
-    expect(outlineLocationOf(path())?.ontology).toBeNull();
+    expect(graph().pageScope).toBeNull();
+    expect(outlineLocationOf(path())?.scope).toBeNull();
   });
 
   it("leaving the scope returns to the zoom the page entered it from", () => {
     hydrate();
     graph().zoomTo("n.other");
     travel("/o/o.1/outline");
-    graph().setOntologyScope("o.1");
+    graph().setScope(ontologyScope("o.1"));
     graph().leaveScope();
     expect(path()).toBe("/outline/n.other");
   });
@@ -174,13 +175,13 @@ describe("ontology scope", () => {
   beforeEach(() => hydrate());
 
   it("makes the ontology the zoom root and home root", () => {
-    graph().setOntologyScope("o.1");
+    graph().setScope(ontologyScope("o.1"));
     expect(graph().rootNodeId).toBe("o.1");
     expect(graph().homeRootId).toBe("o.1");
   });
 
   it("keeps wireNodes and index global — scope is a projection", () => {
-    graph().setOntologyScope("o.1");
+    graph().setScope(ontologyScope("o.1"));
     expect(graph().wireNodes.map((n) => n.id)).toContain("n.other");
     expect(graph().index?.getNode("n.other")).toBeDefined();
   });
@@ -191,7 +192,7 @@ describe("ontology scope", () => {
         .search("unrelated")
         .map((r) => r.id),
     ).toEqual(["n.other"]);
-    graph().setOntologyScope("o.1");
+    graph().setScope(ontologyScope("o.1"));
     expect(graph().search("unrelated")).toEqual([]);
     expect(
       graph()
@@ -203,13 +204,13 @@ describe("ontology scope", () => {
   it("restores the previous root and clears membership on exit", () => {
     graph().zoomTo("n.other");
     expect(graph().rootNodeId).toBe("n.other");
-    graph().setOntologyScope("o.1");
+    graph().setScope(ontologyScope("o.1"));
     expect(graph().rootNodeId).toBe("o.1");
-    graph().setOntologyScope(null);
+    graph().setScope(null);
     const s = graph();
-    expect(s.ontologyId).toBeNull();
-    expect(s.ontologyMembers).toBeNull();
-    expect(s.ontologyWarnings).toEqual([]);
+    expect(s.pageScope).toBeNull();
+    expect(s.scopeMembers).toBeNull();
+    expect(s.scopeWarnings).toEqual([]);
     expect(s.preScopeRootId).toBeNull();
     expect(s.rootNodeId).toBe("n.other");
     expect(s.homeRootId).toBe(WORKSPACE_ROOT_ID);
@@ -218,32 +219,32 @@ describe("ontology scope", () => {
   it("keeps the root it entered from across a switch to another ontology", () => {
     hydrate([...ontologyWire(), secondOntology()]);
     graph().zoomTo("n.other");
-    graph().setOntologyScope("o.1");
+    graph().setScope(ontologyScope("o.1"));
     expect(graph().preScopeRootId).toBe("n.other");
-    graph().setOntologyScope("o.2");
+    graph().setScope(ontologyScope("o.2"));
     expect(graph().preScopeRootId).toBe("n.other");
     expect(graph().rootNodeId).toBe("o.2");
-    graph().setOntologyScope(null);
+    graph().setScope(null);
     expect(graph().rootNodeId).toBe("n.other");
   });
 
   it("falls back to the workspace root when the previous root is gone", () => {
-    graph().setOntologyScope("o.1");
+    graph().setScope(ontologyScope("o.1"));
     graph().applyTx([], ["n.other"]);
-    graph().setOntologyScope(null);
+    graph().setScope(null);
     expect(graph().rootNodeId).toBe(WORKSPACE_ROOT_ID);
   });
 
   it("leaves the scope rather than dead-ending on a non-member jump", () => {
-    graph().setOntologyScope("o.1");
+    graph().setScope(ontologyScope("o.1"));
     graph().zoomTo("n.other");
-    expect(graph().ontologyId).toBeNull();
+    expect(graph().pageScope).toBeNull();
     expect(graph().rootNodeId).toBe("n.other");
   });
 
   it("re-resolves membership after a local optimistic edit at the same rev", () => {
-    graph().setOntologyScope("o.1");
-    expect([...present(graph().ontologyMembers, "ontology members")].toSorted()).toEqual([
+    graph().setScope(ontologyScope("o.1"));
+    expect([...present(graph().scopeMembers, "ontology members")].toSorted()).toEqual([
       "n.a",
       "n.b",
     ]);
@@ -262,21 +263,21 @@ describe("ontology scope", () => {
       [],
     );
     expect(graph().rev).toBe(7);
-    expect([...present(graph().ontologyMembers, "ontology members")]).toEqual(["n.a"]);
+    expect([...present(graph().scopeMembers, "ontology members")]).toEqual(["n.a"]);
   });
 
   it("a fresh hydrate clears the scope", () => {
-    graph().setOntologyScope("o.1");
+    graph().setScope(ontologyScope("o.1"));
     hydrate();
-    expect(graph().ontologyId).toBeNull();
+    expect(graph().pageScope).toBeNull();
     expect(graph().rootNodeId).toBe(WORKSPACE_ROOT_ID);
   });
 
   it("a broken ontology still opens, surfacing warnings instead of throwing", () => {
     graph().hydrateFromWire([...ontologyWire(), brokenOntology()], 8, "fixtures");
-    graph().setOntologyScope("o.bad");
-    expect(graph().ontologyId).toBe("o.bad");
-    expect(graph().ontologyWarnings.length).toBeGreaterThan(0);
+    graph().setScope(ontologyScope("o.bad"));
+    expect(graph().pageScope?.root).toBe("o.bad");
+    expect(graph().scopeWarnings.length).toBeGreaterThan(0);
   });
 });
 
@@ -301,7 +302,7 @@ describe("what a scope shows", () => {
 
   it("scoped, holds the members and the ontology itself", () => {
     hydrate();
-    graph().setOntologyScope("o.1");
+    graph().setScope(ontologyScope("o.1"));
     expectInScopeMatchesProjection();
     expect(inScope(graph(), "o.1")).toBe(true);
     expect(inScope(graph(), "n.other")).toBe(false);
@@ -309,7 +310,7 @@ describe("what a scope shows", () => {
 
   it("holds the same set after a write under a scope", () => {
     hydrate();
-    graph().setOntologyScope("o.1");
+    graph().setScope(ontologyScope("o.1"));
     graph().applyTx([], ["n.b"]);
     expectInScopeMatchesProjection();
   });
@@ -506,7 +507,7 @@ describe("the editing projection", () => {
     hydrate();
     graph().applyTx([wire("n.new", "x")], [], { rev: 8 });
     graph().refreshFromWire(graph().wireNodes, 9);
-    graph().setOntologyScope("o.1");
+    graph().setScope(ontologyScope("o.1"));
     expect(useFollowed.getState().changes).toEqual(["load", "tx", "resync", "scope"]);
   });
 
@@ -545,7 +546,7 @@ describe("the editing projection", () => {
   it("a scope change lets go of the page before it is followed", () => {
     hydrate();
     told = [];
-    graph().setOntologyScope("o.1");
+    graph().setScope(ontologyScope("o.1"));
     expect(told.map(({ told: t }) => t.member)).toEqual(["leave", "follow"]);
   });
 

@@ -118,11 +118,11 @@ describe("in-app history", () => {
 
 describe("the outline location", () => {
   const places: readonly [OutlineLocation, string][] = [
-    [{ ontology: null, zoom: null }, "/"],
-    [{ ontology: null, zoom: "n.a" }, "/outline/n.a"],
-    [{ ontology: "o.1", zoom: null }, "/o/o.1/outline"],
-    [{ ontology: "o.1", zoom: "n.a" }, "/o/o.1/outline/n.a"],
-    [{ ontology: null, zoom: "a b/c" }, "/outline/a%20b%2Fc"],
+    [{ scope: null, zoom: null }, "/"],
+    [{ scope: null, zoom: "n.a" }, "/outline/n.a"],
+    [{ scope: "/example/o.1", zoom: null }, "/example/o.1/outline"],
+    [{ scope: "/example/o.1", zoom: "n.a" }, "/example/o.1/outline/n.a"],
+    [{ scope: null, zoom: "a b/c" }, "/outline/a%20b%2Fc"],
   ];
 
   it.each(places)("%o is %s, and reads back", (at, path) => {
@@ -135,8 +135,8 @@ describe("the outline location", () => {
       "/outline",
       "/graph",
       "/node/n.a",
-      "/o/o.1",
-      "/o/o.1/graph",
+      "/example/o.1",
+      "/example/o.1/graph",
       "/outline/%E0%A4%A",
     ]) {
       expect(outlineLocationOf(path)).toBeNull();

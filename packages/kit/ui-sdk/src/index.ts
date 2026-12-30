@@ -395,7 +395,7 @@ export { type GraphRead, type GraphSource } from "./lib/graph-read";
 export {
   type GraphChange,
   inScope,
-  listOntologyItems,
+  type PageScope,
   type PageGraphState,
   type ScopeSource,
   scopedWireOf,
@@ -596,7 +596,6 @@ export {
   getPath,
   go,
   navigate,
-  ontologyPath,
   outlineLocationOf,
   type OutlineLocation,
   outlinePath,

@@ -1,3 +1,4 @@
+import { listOntologyItems, ontologyPath, ontologyScope } from "@/lib/ontology-scope";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { HexagonIcon, PlusIcon } from "@phosphor-icons/react";
 import { OntologyScopeBar } from "@/components/ontology/ontology-scope-bar";
@@ -15,11 +16,10 @@ import {
   useSchema,
   nameIn,
   browserHost,
-  listOntologyItems,
   type MatchedRoute,
   navigate,
   NotFound,
-  ontologyPath,
+  OntologyPicker,
   paramsOf,
   schemaOf,
   SidebarRow,
@@ -52,9 +52,9 @@ function useOntologyNode(id: string) {
 /** Scope chip fed from the store's resolved membership; none for an ontology that is not there. */
 export function OntologyChrome({ params }: { readonly params: OntologyScopeParams }) {
   const { id } = params;
-  const members = useGraphStore((s) => s.ontologyMembers);
-  const warnings = useGraphStore((s) => s.ontologyWarnings);
-  const leaveScope = useGraphStore((s) => s.leaveScope);
+  const members = useGraphStore((s) => s.scopeMembers);
+  const warnings = useGraphStore((s) => s.scopeWarnings);
+  const { leaveScope } = browserHost().graph;
   const onto = useOntologyNode(id);
   const schema = useSchema();
   if (onto === undefined) return null;
@@ -78,13 +78,13 @@ export function OntologyChrome({ params }: { readonly params: OntologyScopeParam
  */
 export function OntologySurface({ params }: ViewProps<OntologyScopeParams>) {
   const { id, view } = params;
-  const setOntologyScope = useGraphStore((s) => s.setOntologyScope);
+  const { setScope } = browserHost().graph;
   const exists = useOntologyNode(id) !== undefined;
   useEffect(() => {
     if (!exists) return undefined;
-    setOntologyScope(id);
-    return () => setOntologyScope(null);
-  }, [id, exists, setOntologyScope]);
+    setScope(ontologyScope(id));
+    return () => setScope(null);
+  }, [id, exists, setScope]);
 
   if (!exists)
     return <NotFound what="Ontology" id={id} back={{ label: "All ontologies", path: "/o" }} />;
@@ -114,12 +114,7 @@ function OntologyGraph({ ontologyId }: { readonly ontologyId: string }) {
   const unavailable = <ViewNotLoaded label={label ?? ONTOLOGY_GRAPH_VIEW} placement="page" />;
   if (key === null) return unavailable;
   return (
-    <ViewSlot
-      view={key}
-      params={{ ontology: ontologyId }}
-      placement="page"
-      fallback={unavailable}
-    />
+    <ViewSlot view={key} params={{ scope: ontologyId }} placement="page" fallback={unavailable} />
   );
 }
 
@@ -139,6 +134,20 @@ export function OntologyListSurface() {
     <ViewErrorBoundary title="Ontologies crashed" resetKey="ontology-list">
       <OntologyListPage />
     </ViewErrorBoundary>
+  );
+}
+
+export function OntologyScopePicker({ view }: { readonly view: string }) {
+  const schema = useSchema();
+  const items = useMemo(() => listOntologyItems(schema), [schema]);
+  if (view !== ONTOLOGY_GRAPH_VIEW || items.length === 0) return null;
+  return (
+    <OntologyPicker
+      ontologies={items}
+      activeId={null}
+      placeholder="all nodes"
+      onSelect={(id) => navigate(ontologyPath(id, "graph"))}
+    />
   );
 }
 

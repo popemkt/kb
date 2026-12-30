@@ -1,3 +1,4 @@
+import { ontologyScope } from "@/lib/ontology-scope";
 /**
  * Scope decides which content the outline shows; it never decides what the
  * schema means. Under an ontology scope the projection holds members only,
@@ -95,7 +96,7 @@ function wire(): WireNode[] {
 describe("schema lookups under an ontology scope", () => {
   beforeEach(() => {
     useGraphStore.getState().hydrateFromWire(wire(), 1, "fixtures");
-    useGraphStore.getState().setOntologyScope("o.1");
+    useGraphStore.getState().setScope(ontologyScope("o.1"));
   });
 
   it("the projection holds members only; the schema holds the whole graph", () => {
@@ -106,7 +107,7 @@ describe("schema lookups under an ontology scope", () => {
     // A schema is one object per snapshot: leaving the scope, or expanding
     // and collapsing, does not make a new one (memos keyed on it survive).
     const scopedSchema = schemaOf(graph);
-    graph.setOntologyScope(null);
+    graph.setScope(null);
     expect(schemaOf(useGraphStore.getState())).toBe(scopedSchema);
     useOutlineStore.getState().toggleCollapse(rowKey("n.a"));
     expect(schemaOf(useGraphStore.getState())).toBe(scopedSchema);
@@ -137,7 +138,7 @@ describe("schema lookups under an ontology scope", () => {
   it("zooming to a non-member tag leaves the scope", () => {
     useGraphStore.getState().zoomTo(TAG);
     const s = useGraphStore.getState();
-    expect(s.ontologyId).toBeNull();
+    expect(s.pageScope).toBeNull();
     expect(s.rootNodeId).toBe(TAG);
   });
 
@@ -161,7 +162,7 @@ describe("a contextual reference under a scope", () => {
       }),
     ];
     useGraphStore.getState().hydrateFromWire(graph, 1, "fixtures");
-    useGraphStore.getState().setOntologyScope("o.1");
+    useGraphStore.getState().setScope(ontologyScope("o.1"));
     expect(outlineNodes().has("n.far")).toBe(false);
     const ref = present(outlineNodes().get("n.ref"), "member reference");
     expect(rowText(ref, schemaOf(useGraphStore.getState()))).toBe("far away");
@@ -177,7 +178,7 @@ describe("a member's backlinks under a scope", () => {
       node("n.pointer", "", { [SYSTEM_IDS.refTargetField]: [{ t: "ref", v: "n.a" }] }),
     ];
     useGraphStore.getState().hydrateFromWire(graph, 1, "fixtures");
-    useGraphStore.getState().setOntologyScope("o.1");
+    useGraphStore.getState().setScope(ontologyScope("o.1"));
     const g = useGraphStore.getState();
     expect(outlineNodes().has("n.pointer")).toBe(false);
     const rows = await answered(g, (run) => backlinkRows(run, schemaOf(g), g.index, "n.a"));

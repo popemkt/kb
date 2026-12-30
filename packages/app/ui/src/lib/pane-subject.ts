@@ -27,7 +27,7 @@ export function paneSubjectAt(
  */
 export function shownZoomAt(path: string, zoom: string): string | undefined {
   const outline = outlineLocationOf(path);
-  return outline?.zoom ?? (outline?.ontology === null ? zoom : undefined);
+  return outline?.zoom ?? (outline?.scope === null ? zoom : undefined);
 }
 
 /** The subject node id named by a route's params, or undefined. */

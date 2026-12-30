@@ -1,3 +1,4 @@
+import { ontologyScope } from "@/lib/ontology-scope";
 /**
  * What a move projects of the graph, a reader's read of the rows included.
  * Each snapshot is carried to the schema once, and what is projected is the
@@ -132,9 +133,9 @@ describe("what a move projects", () => {
 
   it("entering a scope projects the scope alone; leaving it projects nothing", () => {
     hydrate();
-    graph().setOntologyScope("o.1");
+    graph().setScope(ontologyScope("o.1"));
     expect(moved()).toMatchObject({ graphs: 0, parts: 1 });
-    graph().setOntologyScope(null);
+    graph().setScope(null);
     expect(moved()).toMatchObject({ graphs: 0, parts: 0 });
     expect(outlineNodes()).toBe(schemaOf(graph()));
   });

@@ -2,14 +2,8 @@ import { answersOver, GraphIndex } from "@kb/ui-test-kit";
 import { describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
 import { present, resolveOntology, SYSTEM_IDS } from "@kb/model";
-import {
-  derivedWith,
-  listOntologyItems,
-  type QueryAnswers,
-  schemaOf,
-  wireToOutlineMap,
-} from "@kb/ui-sdk";
-import { excludedRows, memberRows, resolveScope } from "@/lib/ontology-scope";
+import { derivedWith, type QueryAnswers, schemaOf, wireToOutlineMap } from "@kb/ui-sdk";
+import { excludedRows, memberRows, resolveScope, listOntologyItems } from "@/lib/ontology-scope";
 
 /** The replica's answers over `wire`, with the ontology's queries already answered. */
 async function answeredOver(wire: WireNode[], ontologyId: string): Promise<QueryAnswers> {

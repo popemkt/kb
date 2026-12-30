@@ -7,6 +7,7 @@ import {
   OntologyChrome,
   OntologyListSurface,
   OntologySection,
+  OntologyScopePicker,
   OntologySurface,
 } from "@/components/ontology/surfaces";
 import { ONTOLOGY_NAMESPACE, OntologyListView, OntologyScopeView } from "@kb/views";
@@ -54,6 +55,7 @@ export const ontologyUiPlugin = definePlugin({
             pendingTitle: (params) =>
               params.view === "graph" ? "Opening graph…" : "Opening ontology…",
             Chrome: OntologyChrome,
+            ScopePicker: OntologyScopePicker,
           }),
         ),
         ctx.contribute(SidebarSectionPoint, {

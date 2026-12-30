@@ -1,3 +1,4 @@
+import { ontologyScope } from "@/lib/ontology-scope";
 /**
  * The outline under an ontology scope: what it projects and shows. The scope
  * itself — membership, the zoom and home roots, search — is the graph
@@ -31,26 +32,26 @@ describe("outline store — ontology scope", () => {
     const store = useOutlineStore.getState();
     expect(store.getVisibleNodes()).toContain("n.other");
 
-    useGraphStore.getState().setOntologyScope("o.1");
+    useGraphStore.getState().setScope(ontologyScope("o.1"));
     const scoped = useOutlineStore.getState();
     const graph = useGraphStore.getState();
     const visible = scoped.getVisibleNodes();
     expect(visible.length).toBeGreaterThan(0);
     for (const id of visible) {
-      expect(graph.ontologyMembers?.has(id)).toBe(true);
+      expect(graph.scopeMembers?.has(id)).toBe(true);
     }
     expect(visible).not.toContain("n.other");
     expect(visible).not.toContain("n.out");
   });
 
   it("shows no breadcrumbs at the ontology, its zoom root", () => {
-    useGraphStore.getState().setOntologyScope("o.1");
+    useGraphStore.getState().setScope(ontologyScope("o.1"));
     expect(useOutlineStore.getState().getBreadcrumbs()).toEqual([]);
   });
 
   it("shows non-members again once the scope is left", () => {
-    useGraphStore.getState().setOntologyScope("o.1");
-    useGraphStore.getState().setOntologyScope(null);
+    useGraphStore.getState().setScope(ontologyScope("o.1"));
+    useGraphStore.getState().setScope(null);
     // Home is the workspace again, and non-members are visible there.
     useGraphStore.getState().zoomHome();
     useOutlineStore.getState().expandAncestors("n.out");
@@ -58,7 +59,7 @@ describe("outline store — ontology scope", () => {
   });
 
   it("re-projects when a local optimistic edit at the same rev excludes a member", () => {
-    useGraphStore.getState().setOntologyScope("o.1");
+    useGraphStore.getState().setScope(ontologyScope("o.1"));
     const onto = present(
       useGraphStore.getState().wireNodes.find((n) => n.id === "o.1"),
       "ontology wire",
@@ -82,7 +83,7 @@ describe("outline store — ontology scope", () => {
     useGraphStore
       .getState()
       .hydrateFromWire([...viewOptionNodes, ...ontologyWire(), brokenOntology()], 8, "fixtures");
-    useGraphStore.getState().setOntologyScope("o.bad");
+    useGraphStore.getState().setScope(ontologyScope("o.bad"));
     expect(useOutlineStore.getState().getVisibleNodes()).toEqual([]);
   });
 });

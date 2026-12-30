@@ -1,3 +1,11 @@
+import {
+  rowsOfKind,
+  type QueryAnswers,
+  type SchemaIndex,
+  type PageScope,
+  type SidebarNavItem,
+} from "@kb/ui-sdk";
+import type { OntologyView } from "@kb/views";
 /**
  * Ontology scope — "when you use an ontology, you only see nodes of such
  * ontology and how they're connected."
@@ -10,8 +18,13 @@
  * engine is deliberately out of core (r5 §2.9).
  */
 import type { WireNode } from "@kb/contracts";
-import { resolveOntology, type MemberReason, type OntologyResolution } from "@kb/model";
-import type { QueryAnswers } from "@kb/ui-sdk";
+import {
+  nodeName,
+  SYSTEM_IDS,
+  resolveOntology,
+  type MemberReason,
+  type OntologyResolution,
+} from "@kb/model";
 
 export type { MemberReason, OntologyResolution };
 
@@ -101,4 +114,33 @@ export function excludedRows(
       pinned: false,
     }))
     .toSorted((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+}
+
+/** `/o/<id>` (page) · `/o/<id>/outline` · `/o/<id>/graph`. */
+export function ontologyPath(id: string, view: OntologyView = "page"): string {
+  const base = `/o/${encodeURIComponent(id)}`;
+  return view === "page" ? base : `${base}/${view}`;
+}
+
+/**
+ * The ontologies the page can be scoped to, for a picker or a sidebar
+ * section: the `#ontology` nodes, sorted by the label shown (an unnamed
+ * ontology sorts as "Untitled ontology", not as its id).
+ */
+export function listOntologyItems(schema: SchemaIndex): SidebarNavItem[] {
+  return rowsOfKind(schema, SYSTEM_IDS.ontologyTag)
+    .map((n) => ({
+      id: n.id,
+      label: nodeName(n.id, (id) => schema.get(id)) || "Untitled ontology",
+    }))
+    .toSorted((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+}
+
+export function ontologyScope(root: string): PageScope {
+  return {
+    root,
+    path: ontologyPath(root),
+    leaveMessage: "Left the ontology to follow that node",
+    resolve: resolveScope,
+  };
 }

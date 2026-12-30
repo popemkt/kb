@@ -20,6 +20,8 @@ export type RouteFrame = "scroll" | "fixed" | "full";
 
 /** A path resolved to a view and its params; it owns no page component. */
 export interface Route<P> {
+  /** The control a view embeds to enter this route scoped to a root. */
+  readonly ScopePicker?: ComponentType<{ readonly view: string }>;
   readonly view: ViewKey<P>;
   /**
    * The params when this route owns the path, else `null`. A path no route
@@ -54,6 +56,7 @@ export interface ResolvedRoute extends MatchedRoute {
 
 /** A route as the point holds it: resolving a path keeps its params typed inside. */
 export interface ProvidedRoute {
+  readonly ScopePicker?: Route<unknown>["ScopePicker"];
   readonly view: ViewKey<unknown>;
   readonly resolve: (path: string) => ResolvedRoute | null;
   /** How the route frames its view's page for `params`, which must be that view's. */
@@ -87,6 +90,7 @@ export function provideRoute<P>(route: Route<P>): ContributionEntry<ProvidedRout
     id: localIdOf(route.view),
     value: {
       view: route.view,
+      ScopePicker: route.ScopePicker,
       frameOf: (params) => route.frame(asParamsOf(route.view, params)),
       ...(route.entry === undefined ? {} : { entry: route.entry }),
       resolve: (path) => {

@@ -1,3 +1,4 @@
+import { ontologyScope } from "@/lib/ontology-scope";
 /**
  * A projected view under an ontology scope reads its schema from the whole
  * graph. The field, its options and the tag are not members; the frame and its
@@ -136,7 +137,7 @@ describe("a projected view under an ontology scope", () => {
   async function renderScoped(view: FramedView) {
     resetOutlineStore();
     useGraphStore.getState().hydrateFromWire(wire(view), 1, "fixtures");
-    useGraphStore.getState().setOntologyScope("o.1");
+    useGraphStore.getState().setScope(ontologyScope("o.1"));
     // The premise: the schema is not in the projection.
     expect(outlineNodes().has("f.status")).toBe(false);
     expect(outlineNodes().has("opt.done")).toBe(false);

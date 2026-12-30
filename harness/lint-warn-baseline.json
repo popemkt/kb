@@ -46,7 +46,6 @@
       "kit/ui-sdk/src/lib/pinned.test.ts": 13,
       "kit/ui-sdk/src/lib/plugins.ts": 1,
       "kit/ui-sdk/src/lib/refusal.test.ts": 3,
-      "kit/ui-sdk/src/lib/router.ts": 1,
       "kit/ui-sdk/src/lib/graph-read.component.test.tsx": 5,
       "kit/ui-sdk/src/lib/graph-read.ts": 2,
       "kit/ui-sdk/src/lib/node-sections-scope.test.ts": 4,

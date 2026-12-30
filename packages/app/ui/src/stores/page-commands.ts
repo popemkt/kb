@@ -51,7 +51,7 @@ export function pageCommandApi(): OutlineCommandApi {
     selectedNodeId: pageEditor().getState().selectedNodeId,
     paneSubjectId,
     rootNodeId: paneSubjectId ?? graph.rootNodeId,
-    ontologyId: graph.ontologyId,
+    scopeRootId: graph.pageScope?.root ?? null,
     nodes: pageRows(),
     wireNodes: graph.wireNodes,
     jumpToNode: pageProjection().reveal,
