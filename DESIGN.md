@@ -9484,3 +9484,46 @@ CLI, MCP and page writes all wait for the local drain before receiving their
 response. A chain can add four rounds of listener budgets, plus the checked
 actions those listeners invoke. Page writes react in the server process. The
 registry stays alive through the drain.
+
+## Notifications
+
+A family describes what someone should hear about in a time window through
+the registry list point `kb.notifications`. Its pure reader takes the
+live graph (Trash and its descendants excluded from targets), inclusive
+`from` and exclusive `to` in Unix milliseconds. A past fact such as a failed
+sync uses the instant recorded on the fact. There is no schedule in the
+server. A hosted family can have a registry contribution in one-shot
+commands too, under the same switch, without loading its host machinery.
+
+`notifications.upcoming` reads that window (positive, at most seven days).
+It returns the earliest 128 items ordered by time then id. Each carries
+only `title` (up to 200 characters), `at`, `node` to open and an opaque
+`id` derived from the contribution and its stable local key. A change of
+time or title replaces a pending item. A new time can ring again. Clients
+scope ids to a store and remember delivery by id and instant. A missing
+item in a successful snapshot withdraws a pending alarm. A reader that
+throws loses its own results, malformed items and missing targets drop
+out, and the first valid item for a duplicate id wins. Readers run as
+trusted synchronous extension code. A non-returning reader can block the
+process. A failed request leaves the previous snapshot in place.
+
+Every paired device for the store may read this projection, including
+devices paired before this change. Everyone paired hears the same things.
+Unlike the proposed graph-wide read grant in the
+[phone record](docs/research/2026-11-20-phone-beyond-capture.md), this
+adds one declared capture-device action without requiring re-pairing.
+It grants no graph browsing or access to a node's fields. Titles are shared
+content. Revoke a lost device to stop future reads. Already fetched content
+can remain offline. Older apps ignore this additive action and newer ones
+keep capture working if a host lacks it.
+
+Core's single text field **Remind at** (`sys.f.remindAt`) on any node
+accepts an ISO timestamp with Z or offset, e.g. `2027-01-10T14:50:00+07:00`.
+Invalid or ambiguous text is silent. Its key is the node id. Events uses
+the calendar's expansion, zone and DST rules. Repeats use the event and
+original day, including when moved. A one-off uses the event id. Done,
+skipped, removed and invalid events are silent. Google cancellations are
+the calendar's skips or removals. Events settings choose lead minutes
+(0–1440, default 10), an optional local time for all-day events (default
+silent, no lead), and whether to include Google calendars with sync on
+(default off). Lead is elapsed time before the projected start.
