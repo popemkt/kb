@@ -5967,7 +5967,7 @@ end).
   | `@kb/<family>-<adapter>` | backend (shared when isomorphic) | actions, and adapters such as Vega or the Claude SDK                                                                                                  |
 
 - **A family declares itself once.** `defineExtension({name, label,
-manifest?, optional?, required?, seed?, views?, defaultView?, tagDefaultViews?, tagRowViews?, refCarriers?, declaredOptions?})` in `@kb/<family>` is the one home of its name,
+manifest?, optional?, required?, seed?, views?, defaultView?, tagDefaultViews?, tagRowViews?, refCarriers?, textFormats?, declaredOptions?})` in `@kb/<family>` is the one home of its name,
   of what it says about itself (`manifest`, `ExtensionManifestSchema` in
   `@kb/contracts`: the one line Settings shows under its label, its author,
   links, licence and capabilities; what each field means is
@@ -7258,8 +7258,8 @@ items go under `parent` (the forest roots when omitted) at `position`,
 `position + 1`, …, or at the end, where one `node.add` would put the first.
 The action declares itself a batch of `node.add` (`batchOf`), so approval
 decides it as `node.add` too ([Action registry](#action-registry)). The
-syntax is the format's reader in `@kb/outline-paste`, pure and resolving
-nothing, which a family may check an outline it ships against. The action is in
+syntax belongs to the format's pure reader, which a family may check an
+outline it ships against. The action is in
 the isomorphic registry, so the CLI (`kb add --outline <file> [--format
 <id>]`, `-` for stdin), MCP (`node_addTree`), WebMCP, the sidebar agent and
 the page's own invoke all reach the same handler.
@@ -7334,16 +7334,24 @@ them too: an outline that fails leaves no field behind.
 
 ### Outline formats — one tree, one codec each
 
-An outline leaves and enters kb as text in one of six formats. They share
-one interchange tree, `@kb/outline-paste`'s `OutlineItem`: an item's text
-as stored (markup and ref tokens kept), its tags, its fields with each
-value as raw text, and its children. Each format is one codec over that
-tree, stated as data in `OUTLINE_FORMATS`: `{id, label, mediaType, read?,
-write}`. `node.addTree` reads through a codec, `node.export` writes through
-one, and the page's paste, copy and Copy as… use the same codecs
-(DESIGN-UI.md → [Outline editor](./DESIGN-UI.md#outline-editor-i1), "Copy,
-cut and Copy as…"). A format with no reader has no `read`, and reading it is
-refused by name. No parser stands beside a codec, and no writer.
+A family in the build declares `textFormats` on its shared declaration.
+Each format has a unique `id`, a `label`, a `mediaType`, a writer and,
+when it can be read, a reader. Both work on one interchange tree,
+`@kb/outline-paste`'s `OutlineItem`, with the stored text (markup and ref
+tokens kept), tags, fields with raw values, and children.
+
+The build folds these declarations once for the CLI, the action schemas
+and their tool descriptions, and the page. The choices survive a family
+being switched off. A repository extension cannot add formats to the build.
+Writers follow declaration order. Readers follow `readOrder` (lowest first,
+zero if omitted), then declaration order. The first of each is the default.
+A request to read a write-only format is refused by name. A build with
+no formats has no text to import or export.
+
+The outline family supplies the following six. `node.addTree` reads through
+a codec, `node.export` writes through one, and the page's paste, copy and
+Copy as… use the same codecs (DESIGN-UI.md → [Outline editor](./DESIGN-UI.md#outline-editor-i1),
+"Copy, cut and Copy as…").
 
 | `id`     | Label      | Media type         | Reads                                                                                               | Writes                                                                                                                                |
 | -------- | ---------- | ------------------ | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -7440,7 +7448,7 @@ spaces|tabs] [--no-children] [--no-fields]`, the text to stdout), MCP
 (`node_export`), WebMCP and the page reach the same handler. An id the store
 does not hold is refused (`not_found`). Writing the text to a file is the
 caller's, as with `ext.canvas.export`. Every option left out reads as
-`EXPORT_DEFAULTS` (Markdown, children, fields and tags, refs as words, two
+the build's export defaults (Markdown, children, fields and tags, refs as words, two
 spaces): one statement, which the action's schema, the page's copy and the
 Copy as… settings all read. The defaults are not the remembered Copy as…
 choice: a command gives the same answer wherever it runs.
