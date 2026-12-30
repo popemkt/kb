@@ -4,8 +4,8 @@
  * its own display options from the plan.
  */
 import { Fragment, useMemo, useSyncExternalStore, type ReactNode } from "react";
-import { templateFieldsOf, typeRefsOf } from "@kb/model";
-import { OUTLINE_POINT_DEFINITIONS } from "@kb/outline";
+import { checkRuleOf, templateFieldsOf, typeRefsOf } from "@kb/model";
+import { outlineExtension, OUTLINE_POINT_DEFINITIONS } from "@kb/outline";
 import { PointName, type Contribution } from "@kb/plugin";
 import type { FrameViewKey } from "@kb/views";
 import {
@@ -19,7 +19,8 @@ import {
   type SchemaIndex,
   type resolveRowChrome,
 } from "@kb/ui-sdk";
-import type { RowCheckState } from "./row-check-state";
+import { rowCheckOf, type RowCheckState } from "./row-check-state";
+import { RowDrawing } from "./row-drawing";
 import { rowOpening } from "./row-opening";
 
 /** The bullet and words stay fixed. The other parts can name any of these places. */
@@ -65,8 +66,13 @@ function arrange(parts: readonly Contribution<RowPart>[]) {
     const here = places.get(place);
     if (!here) return null;
     const result: ReactNode[] = [];
-    for (const { id, value } of here) {
-      const drawn = value.draw(row, pieces);
+    for (const { id, owner, value } of here) {
+      const drawn =
+        owner === outlineExtension.name ? (
+          value.draw(row, pieces)
+        ) : (
+          <RowDrawing part={value} args={[row, pieces]} />
+        );
       if (drawn === null || drawn === undefined) continue;
       if (here.length === 1) return drawn;
       result.push(<Fragment key={id}>{drawn}</Fragment>);
@@ -94,6 +100,7 @@ function planFor(
   const opening = tagOpeningOf(node, catalog, views, lookup);
   return {
     dependencies,
+    check: node ? checkRuleOf(node, lookup) : null,
     draw: arrange(parts),
     rowView: tagRowViewOf(node, catalog, views, lookup),
     opening,
@@ -132,6 +139,7 @@ export function useRowPlan(node: OutlineNode | undefined, schema: SchemaIndex) {
     }
     return {
       draw: plan.draw,
+      check: node ? rowCheckOf(node, schema, plan.check) : null,
       rowView: plan.rowView,
       opening: rowOpening(node, plan.opening, plan.template),
     };
