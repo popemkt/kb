@@ -950,6 +950,7 @@ function writesIn(gesture: Gesture | null): PageWrites {
     writes: () => bound,
   };
   const bound: PageWrites = {
+    writeAction: (id, input) => applyPlan({ actions: [{ id, input }], completion: "confirmed" }),
     ...textAndCreateWrites(scope),
     ...schemaWrites(scope),
     ...treeStructureWrites(scope),

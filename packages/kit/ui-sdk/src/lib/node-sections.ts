@@ -29,6 +29,8 @@ export interface NodeSection {
   readonly title: string;
   /** Whether it shows now, read from the graph (a family's setting, say); always when absent. */
   readonly shown?: (nodes: SchemaIndex) => boolean;
+  /** The node this section's own page opens from, for the breadcrumb. */
+  readonly pageOwner?: (id: string, parent: string | null) => string | undefined;
   readonly Component: ComponentType<NodeSectionProps>;
 }
 

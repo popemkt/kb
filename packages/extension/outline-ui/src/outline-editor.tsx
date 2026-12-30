@@ -172,7 +172,7 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
               {definition !== null && <SchemaSection nodeId={rootNodeId} kind={definition} />}
               <ReferencesSection nodeId={rootNodeId} />
             </LazyPart>
-            <NodeSections nodeId={rootNodeId} />
+            {definition !== "tag" && <NodeSections nodeId={rootNodeId} />}
           </PageSections>
         </PageBackdrop>
         {leads ? <OutlinePageKeys /> : null}

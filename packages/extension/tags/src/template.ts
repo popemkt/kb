@@ -21,7 +21,10 @@ import {
 import { z } from "zod";
 import { TAG_IDS } from "./ids.ts";
 
-export const pageId = (tag: NodeId) => "tags.template." + tag;
+const prefix = "tags.template.";
+export const pageId = (tag: NodeId) => prefix + tag;
+export const templateOwner = (id: NodeId, parent: NodeId | null) =>
+  parent === TAG_IDS.templates && id.startsWith(prefix) ? id.slice(prefix.length) : undefined;
 
 interface Changes {
   added: number;
