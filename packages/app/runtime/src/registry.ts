@@ -1,4 +1,4 @@
-import { callerActions, rootGuards } from "./bundled.ts";
+import { callerActions, callerGuards } from "./plugins.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { reconcileSessionSchema } from "./session-schema.ts";
 import { validateInstallLocks } from "./installed-extensions.ts";
@@ -48,6 +48,8 @@ import {
 import { roleSelections, type ActionSchemaError, type DomainError } from "@kb/model";
 import {
   coreActions,
+  removeApproval,
+  deleteApproval,
   coreExtension,
   installAsyncFrameCarrier,
   interceptionFrom,
@@ -195,7 +197,7 @@ const corePlugin = bundledPlugin(
             { discard: true },
           ),
           Effect.forEach(
-            rootGuards,
+            [...callerGuards, removeApproval, deleteApproval],
             (guard) =>
               guardAction(ctx, guard.match, { before: guard.before }, `${guard.match}-approval`),
             { discard: true },

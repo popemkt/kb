@@ -1,5 +1,5 @@
 import { BUNDLED_MARKETPLACES } from "@kb/bundled";
-import { registeredLocationPaths } from "./bundled.ts";
+import { registeredLocationPaths } from "./plugins.ts";
 import { SourceReader } from "@kb/extension-source";
 import { gitSourceReader } from "@kb/source-git";
 import { extensionCompilerLayer } from "./installed-extensions.ts";
