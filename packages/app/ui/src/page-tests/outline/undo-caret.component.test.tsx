@@ -302,6 +302,7 @@ describe("⌘Z while a row is edited", () => {
 
   /** Runs each worth its own look: a row moved between its words, and an empty row that goes on the way. */
   const RUNS: [string[]][] = [
+    [["Enter", "Delete", "⇧Enter", "⇧Tab", "Enter"]],
     [[TYPED, "Enter", "Tab", TYPED]],
     [["Tab", TYPED]],
     [[HOME, "Enter", "Enter", "Backspace", TYPED]],

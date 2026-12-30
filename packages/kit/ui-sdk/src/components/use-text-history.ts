@@ -194,7 +194,7 @@ export function useTextHistory({
           ? undoTextEdit(history.current, current, stacks)
           : redoTextEdit(history.current, current, stacks);
       if (!result) return;
-      const spot = result.page ? caretAfter(direction, stacks[direction]) : undefined;
+      const spot = result.page ? caretAfter(direction, stacks) : undefined;
       if (spot !== undefined && spot.nodeId !== row) {
         followed.current = true;
         // A row it goes back to select is not edited, so no history goes on there.

@@ -141,22 +141,23 @@ export function beginTextHistory(
 }
 
 /**
- * Where the caret goes once the page's next step of `stack` is taken back or
- * made again (undefined: it stays). A step made in a row that is gone since
- * goes back to where the caret came to that row from: the gesture that made
- * the row is under it, spent.
+ * A blank's first gesture may be spent even though a later gesture in it
+ * still has work to undo. Follow the caret back through every earlier
+ * spent handoff, including the ones travelling with a redo.
  */
-export function caretAfter(
-  direction: "undo" | "redo",
-  stack: readonly PageEntry[],
-): CaretSpot | undefined {
+export function caretAfter(direction: "undo" | "redo", page: PageHistory): CaretSpot | undefined {
+  const stack = page[direction];
   const at = stack.findLastIndex((entry) => !isSpent(entry));
   const entry = stack[at];
-  if (direction === "redo") return entry?.to ?? entry?.from;
-  let spot = entry?.from;
-  for (const under of stack.slice(0, Math.max(at, 0)).toReversed()) {
-    if (spot === undefined || !isSpent(under)) break;
-    if (under.to?.nodeId === spot.nodeId) spot = under.from;
+  if (entry === undefined) return undefined;
+  let spot = direction === "redo" ? (entry.to ?? entry.from) : entry.from;
+  const earlier =
+    direction === "undo"
+      ? stack.slice(0, at).toReversed()
+      : [...stack.slice(at + 1), ...page.undo.toReversed()];
+  for (const under of earlier) {
+    if (spot === undefined) break;
+    if (isSpent(under) && under.to?.nodeId === spot.nodeId) spot = under.from;
   }
   return spot;
 }
