@@ -1,3 +1,5 @@
+import { tagAncestors, tagChains, SYSTEM_IDS, firstStr } from "@kb/model";
+import { ColorSwatchEditor } from "./field-value";
 import { useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -13,6 +15,8 @@ import {
   projectedRowKey,
   useContributions,
   useGraphRead,
+  RowTabProvider,
+  useFieldWrite,
   WORKSPACE_ROOT_ID,
   type OutlineNode,
 } from "@kb/ui-sdk";
@@ -31,7 +35,7 @@ import {
   type Place,
   type RowLayout,
 } from "./row-layout";
-import { placePart, setLimit } from "./row-layout-write";
+import { placePart, setLimit, inherit } from "./row-layout-write";
 
 const { places } = layoutFields;
 type Selection = { part: string } | { place: Place };
@@ -212,6 +216,15 @@ function Sample({
   );
 }
 
+function Inherit({ owner, id }: { owner: string; id?: string | undefined }) {
+  if (owner === familyId || id === undefined) return null;
+  return (
+    <Button variant="ghost" onClick={() => void inherit(owner, id)}>
+      Same as every row
+    </Button>
+  );
+}
+
 function Options({
   layout,
   selection,
@@ -231,17 +244,18 @@ function Options({
         <Button
           aria-pressed={!two}
           variant={two ? "ghost" : "secondary"}
-          onClick={() => void setLimit(place, limit, false)}
+          onClick={() => two && void setLimit(layout.target, place, limit, false)}
         >
           Show all
         </Button>
         <Button
           aria-pressed={two}
           variant={two ? "secondary" : "ghost"}
-          onClick={() => void setLimit(place, limit, true)}
+          onClick={() => !two && void setLimit(layout.target, place, limit, true)}
         >
           Two, then …
         </Button>
+        <Inherit owner={layout.target} id={limit?.id} />
       </div>
     );
   }
@@ -251,12 +265,13 @@ function Options({
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-1">
         <span className="mr-auto text-ui font-medium">{part.value.label}</span>
+        <Inherit owner={layout.target} id={part.rule?.id} />
         {times.map((when) => (
           <Button
             key={when}
             variant={part.when === when ? "secondary" : "ghost"}
             aria-pressed={part.when === when}
-            onClick={() => void placePart(part, { when })}
+            onClick={() => part.when !== when && void placePart(layout.target, part, { when })}
           >
             {layoutFields.times[when]}
           </Button>
@@ -283,7 +298,10 @@ function Options({
   );
 }
 
-function previewRows(nodes: Iterable<OutlineNode>) {
+function previewRows(
+  nodes: Iterable<OutlineNode>,
+  accept: ((node: OutlineNode) => boolean) | null,
+) {
   const rows: OutlineNode[] = [];
   const kinds = new Set<string>();
   for (const node of nodes) {
@@ -297,7 +315,7 @@ function previewRows(nodes: Iterable<OutlineNode>) {
     )
       continue;
     const kind = node.tags[0]?.id ?? "plain";
-    if (kinds.has(kind)) continue;
+    if (accept ? !accept(node) : kinds.has(kind)) continue;
     kinds.add(kind);
     rows.push(node);
     if (rows.length === 5) break;
@@ -305,10 +323,14 @@ function previewRows(nodes: Iterable<OutlineNode>) {
   return rows;
 }
 
-function Preview() {
+function Preview({ target }: { target: string }) {
   const [phone, setPhone] = useState(() => window.innerWidth < 640);
-  const { outline } = useGraphRead();
-  const rows = previewRows(outline.values());
+  const { outline, schema } = useGraphRead();
+  const chains = tagChains((id) => schema.get(id));
+  const rows = previewRows(
+    outline.values(),
+    target === familyId ? null : (node) => chains.isA(node, target),
+  );
   return (
     <>
       <div className="flex items-center gap-1">
@@ -356,10 +378,29 @@ function Preview() {
   );
 }
 
-export default function LayoutEditor({ onClose }: { onClose: () => void }) {
+function TagColor({ tag }: { tag: OutlineNode }) {
+  const { schema } = useGraphRead();
+  const { readOnly } = useFieldWrite(tag.id, SYSTEM_IDS.colorField, schema);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-meta">Tag color</span>
+      <RowTabProvider value>
+        <ColorSwatchEditor
+          readOnly={readOnly}
+          value={firstStr(SYSTEM_IDS.colorField)(tag.props) ?? ""}
+          onCommit={(color) => void browserHost().writes.setTagColor(tag.id, color || null)}
+        />
+      </RowTabProvider>
+    </div>
+  );
+}
+
+export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onClose: () => void }) {
   const { schema } = useGraphRead();
   const entries = useContributions(RowPartPoint);
-  const layout = layoutOf(entries, (id) => schema.get(id));
+  const lookup = (id: string) => schema.get(id);
+  const tag = nodeId === familyId ? undefined : lookup(nodeId);
+  const layout = layoutOf(entries, lookup, nodeId === familyId ? [] : tagAncestors(nodeId, lookup));
   const [selected, select] = useState<Selection>({ place: "end" });
   const [message, say] = useState("");
   const settings = useRef<HTMLDivElement>(null);
@@ -377,7 +418,7 @@ export default function LayoutEditor({ onClose }: { onClose: () => void }) {
     }
     say("");
     if (part.place === place) return;
-    void placePart(part, { place }).then(() => {
+    void placePart(layout.target, part, { place }).then(() => {
       if (movingWithKeys)
         requestAnimationFrame(() =>
           document
@@ -388,7 +429,7 @@ export default function LayoutEditor({ onClose }: { onClose: () => void }) {
   };
   return createPortal(
     <Dialog
-      title="Row layout"
+      title={tag ? "Rows tagged " + tag.text : "Row layout"}
       onClose={onClose}
       className="h-160 sm:max-w-5xl"
       actions={
@@ -412,10 +453,13 @@ export default function LayoutEditor({ onClose }: { onClose: () => void }) {
           Drag a part or press it to choose a place. Press a place’s name to limit how much it
           shows.
         </p>
+        {tag && <TagColor tag={tag} />}
         <Sample
           layout={layout}
           selection={selected}
           choose={(choice) => {
+            if ("place" in choice || !("part" in selected) || choice.part !== selected.part)
+              say("");
             select(choice);
             requestAnimationFrame(() => settings.current?.scrollIntoView({ block: "nearest" }));
           }}
@@ -427,7 +471,7 @@ export default function LayoutEditor({ onClose }: { onClose: () => void }) {
           </p>
           <Options layout={layout} selection={selected} move={move} />
         </div>
-        <Preview />
+        <Preview target={layout.target} />
       </div>
     </Dialog>,
     document.body,

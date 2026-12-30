@@ -1625,6 +1625,13 @@ stays first in a limited place and cannot be left out. The bullet and the
 words are fixed. A missing part leaves no space and its rule survives.
 The editor writes the rule and its reference in one undoable change.
 
+**Rows of one tag.** On a tag's page, **Arrange rows** edits its own
+differences and its colour. Read each choice independently, following the
+first tag and the tags it extends, then the next tag and its ancestors
+(`kindsOf`), then the outline family. A tag links only the rules it changes
+in the same layout field. **Same as every row** takes back the selected
+rule so its inherited choices apply again.
+
 **A row that can open rests closed.** A row can open when that would show
 something: the node it shows has children, a query, or a field to draw, set
 or not (`canOpen`, `graph-projection.ts`; a tag's fields are drawn on every node

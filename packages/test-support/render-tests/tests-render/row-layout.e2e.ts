@@ -185,3 +185,64 @@ test("the Atlas lists the places held by a part", async ({ page }) => {
   await expect(card).toContainText("Left gutter");
   await expect(card).toContainText("Padlock · End, Left gutter, Before, After, Right gutter");
 });
+
+test("a tag changes its own rows and can take back one difference", async ({
+  page,
+  request,
+}, info) => {
+  const action = async (id: string, input: Record<string, unknown>) => {
+    const receipt = await (await request.post("/api/action", { data: { id, input } })).json();
+    expect(receipt.status, receipt.message).toBe("succeeded");
+  };
+  await action("tag.define", { id: "trip.walk", name: "Walk" });
+  await action("tag.define", { id: "trip.stop", name: "Stop" });
+  await action("node.add", {
+    id: "trip.cliff",
+    text: "Coastal path",
+    tags: ["trip.walk"],
+    position: 0,
+  });
+  await action("node.add", { id: "trip.bus", text: "Bus", tags: ["trip.stop"], position: 1 });
+  const open = async () => {
+    await page.goto("/node/trip.walk");
+    await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
+    return page.getByRole("dialog", { name: "Rows tagged Walk" });
+  };
+  const dialog = await open();
+  const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
+  const target = (place: string) => dialog.locator('[data-row-destination="' + place + '"]');
+  await expect(dialog.getByText("Coastal path", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Bus", { exact: true })).toHaveCount(0);
+  const swatch = dialog.getByRole("button", { name: /^Set color/ }).first();
+  await swatch.click();
+  await expect(swatch).toHaveAttribute("aria-pressed", "true");
+  await pick("Tags").click();
+  await pick("Under").click();
+  await expect(target("under")).toContainText("Tags");
+  await pick("End options").click();
+  await pick("Show all").click();
+  await expect(pick("Show all")).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({ path: info.outputPath("tag.png") });
+  await pick("Done").click();
+  await page.goto("/");
+  const pills = (id: string) =>
+    page.locator('[data-node-row][data-node-id="' + id + '"] [data-tag-chip]').first();
+  await expect(pills("trip.cliff")).toBeVisible();
+  await expect(pills("trip.bus")).toBeVisible();
+  const place = (id: string) =>
+    pills(id).evaluate((el) => el.closest("[data-row-place]")?.getAttribute("data-row-place"));
+  expect(await place("trip.cliff")).toBe("under");
+  expect(await place("trip.bus")).toBe("right");
+  await open();
+  await pick("Tags").click();
+  await pick("Same as every row").click();
+  await expect(target("right")).toContainText("Tags");
+  await expect(pick("Same as every row")).toHaveCount(0);
+  await pick("Undo").click();
+  await expect(target("under")).toContainText("Tags");
+  await pick("End options").click();
+  await expect(pick("Show all")).toHaveAttribute("aria-pressed", "true");
+  await pick("Same as every row").click();
+  await expect(pick("Two, then …")).toHaveAttribute("aria-pressed", "true");
+  await expect(swatch).toHaveAttribute("aria-pressed", "true");
+});

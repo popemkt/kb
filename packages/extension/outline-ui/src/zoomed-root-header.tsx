@@ -1,3 +1,5 @@
+import { typeRefsOf, SYSTEM_IDS } from "@kb/model";
+import { LayoutButton } from "./row-layout-button";
 import { useCallback, useEffect, useRef } from "react";
 import {
   asInstance,
@@ -393,6 +395,7 @@ export function ZoomedRootHeader({
       ),
     pills: shown.tags.length === 0 ? null : <TagChipGroup node={shown} />,
   };
+  const tag = typeRefsOf(shown).includes(SYSTEM_IDS.tag);
   const under = draw("under", row, pieces);
   const end = draw("end", row, pieces);
 
@@ -432,7 +435,7 @@ export function ZoomedRootHeader({
         {...menuAnchor(titleKey)}
       />
 
-      {(under !== null || owner !== null) && (
+      {(under !== null || owner !== null || tag) && (
         <OutlineLine
           depth={0}
           textClassName="flex flex-wrap items-center gap-x-3 gap-y-1 pb-1"
@@ -440,6 +443,7 @@ export function ZoomedRootHeader({
             <>
               {under}
               {owner}
+              {tag && <LayoutButton nodeId={shown.id} />}
             </>
           }
         />

@@ -17,6 +17,7 @@ type Change = readonly [string, PropValue];
 /** Creating the rule and linking it are one gesture, with one undo. */
 async function writeRule(
   writes: PageWrites,
+  owner: string,
   id: string | undefined,
   name: string,
   changes: Change[],
@@ -30,24 +31,32 @@ async function writeRule(
         : writes.replaceField(target, field, [value]),
     ),
   );
-  if (id === undefined) await writes.updateProp(familyId, fields.rows, { t: "ref", v: target });
+  if (id === undefined) await writes.updateProp(owner, fields.rows, { t: "ref", v: target });
 }
 
-export function placePart(part: Placement, change: { place?: Destination; when?: When }) {
+export function placePart(
+  owner: string,
+  part: Placement,
+  change: { place?: Destination; when?: When },
+) {
   return browserHost().writes.together(async (writes) => {
     const { place, when } = change;
     const changes: Change[] = [];
     if (!part.rule) changes.push([fields.part, { t: "str", v: part.id }]);
     if (place) changes.push([fields.place, option(fields.place, place)]);
     if (when) changes.push([fields.when, option(fields.when, when)]);
-    await writeRule(writes, part.rule?.id, part.value.label, changes);
+    await writeRule(writes, owner, part.rule?.id, part.value.label, changes);
   });
 }
 
-export function setLimit(place: Place, limit: Limit | undefined, two: boolean) {
+export function setLimit(owner: string, place: Place, limit: Limit | undefined, two: boolean) {
   const changes: Change[] = [[fields.limit, { t: "bool", v: two }]];
   if (limit?.id === undefined) changes.push([fields.place, option(fields.place, place)]);
   return browserHost().writes.together((writes) =>
-    writeRule(writes, limit?.id, OUTLINE_IDS.layout.places[place], changes),
+    writeRule(writes, owner, limit?.id, OUTLINE_IDS.layout.places[place], changes),
   );
+}
+
+export function inherit(owner: string, id: string) {
+  return browserHost().writes.removeProp(owner, fields.rows, { t: "ref", v: id });
 }
