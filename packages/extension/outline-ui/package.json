@@ -18,6 +18,7 @@
     "@kb/keybindings": "workspace:*",
     "@kb/model": "workspace:*",
     "@kb/outline": "workspace:*",
+    "@kb/outline-paste": "workspace:*",
     "@kb/plugin": "workspace:*",
     "@kb/query": "workspace:*",
     "@kb/ui-sdk": "workspace:*",
@@ -30,7 +31,6 @@
   },
   "devDependencies": {
     "@kb/bundled": "workspace:*",
-    "@kb/outline-paste": "workspace:*",
     "@kb/ui-test-kit": "workspace:*",
     "@storybook/react-vite": "catalog:",
     "@types/bun": "catalog:",

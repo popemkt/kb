@@ -1,3 +1,4 @@
+import type { TextFormats } from "@kb/outline-paste";
 import type { IsomorphicActionEnv } from "@kb/contracts";
 import { coreNative, type RegisteredAction } from "./invoke.ts";
 import {
@@ -33,9 +34,13 @@ import { viewOpeningsDef, viewOpeningsEffect } from "./view-openings.ts";
 import { ontologyMembersDef, ontologyMembersEffect } from "./ontology.ts";
 
 /** The handlers whose complete environment exists in every runtime. */
-export const isomorphicActions: readonly RegisteredAction<IsomorphicActionEnv>[] = [
+export const isomorphicActionsFor = (
+  formats: TextFormats,
+): readonly RegisteredAction<IsomorphicActionEnv>[] => [
   coreNative(nodeAddDef, nodeAddEffect),
-  coreNative(nodeAddTreeDef, nodeAddTreeEffect),
+  ...(formats.readers.length === 0
+    ? []
+    : [coreNative(nodeAddTreeDef(formats), nodeAddTreeEffect.bind(null, formats))]),
   coreNative(nodeBatchDef, nodeBatchEffect),
   coreNative(nodeUpdateDef, nodeUpdateEffect),
   coreNative(nodeDeleteDef, nodeDeleteEffect),
@@ -45,7 +50,9 @@ export const isomorphicActions: readonly RegisteredAction<IsomorphicActionEnv>[]
   coreNative(nodePutBackDef, nodePutBackEffect),
   coreNative(nodeMergeDef, nodeMergeEffect),
   coreNative(nodeGetDef, nodeGetEffect),
-  coreNative(nodeExportDef, nodeExportEffect),
+  ...(formats.all.length === 0
+    ? []
+    : [coreNative(nodeExportDef(formats), nodeExportEffect.bind(null, formats))]),
   coreNative(fieldDefineDef, fieldDefineEffect),
   coreNative(tagDefineDef, tagDefineEffect),
   coreNative(graphQueryDef, graphQueryEffect),

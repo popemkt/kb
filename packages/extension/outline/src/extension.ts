@@ -6,8 +6,9 @@ import {
   seededCommand,
   seededField,
   type KbNode,
+  type SeedOption,
 } from "@kb/model";
-import { OUTLINE_FORMATS } from "@kb/outline-paste";
+import { OUTLINE_FORMATS } from "./formats/formats.ts";
 import { OUTLINE_KEYBOARD } from "./keyboard.ts";
 /**
  * The outline family's declaration and its shared plugin (DESIGN.md →
@@ -60,16 +61,16 @@ function choiceField(id: string, text: string, options: readonly [string, string
 /**
  * Copy as…'s command and the choice it remembers (DESIGN-UI.md → Outline
  * editor, "Copy, cut and Copy as…"). The format's options are the formats
- * (`OUTLINE_FORMATS`), so no list of them is kept twice.
+ * of every family in the build, so no list of them is kept twice.
  */
-function copySeed(at: string): KbNode[] {
+function copySeed(at: string, formats: readonly SeedOption[]): KbNode[] {
   const { copy } = OUTLINE_IDS;
   return [
     seededCommand(OUTLINE_IDS.copyAsCommand, "Copy as…", at),
     ...choiceField(
       copy.formatField,
       "copy format",
-      OUTLINE_FORMATS.map((format) => [copyFormatOption(format.id), format.label]),
+      formats.map((format) => [copyFormatOption(format.id), format.label]),
       at,
     ),
     ...choiceField(
@@ -105,6 +106,7 @@ function copySeed(at: string): KbNode[] {
 export const outlineExtension = defineExtension({
   name: "outline",
   keyboard: OUTLINE_KEYBOARD,
+  textFormats: OUTLINE_FORMATS,
   label: "Outline",
   manifest: {
     description: "The outliner: the default way to read and edit a node and its children.",
@@ -125,7 +127,7 @@ export const outlineExtension = defineExtension({
   ],
   views: [viewDef(OutlineView), viewDef(OutlineListView), viewDef(OutlineSnippetView)],
   points: Object.values(OUTLINE_POINT_DEFINITIONS),
-  seed: (at) => [
+  seed: (at, formats = OUTLINE_FORMATS) => [
     // A node's own display toggles: the editor's, never drawn as field rows.
     ...DISPLAY_OPTIONS.map((option) =>
       seededField(OUTLINE_IDS.displayFields[option], `shows ${option}`, "checkbox", at, {
@@ -138,7 +140,7 @@ export const outlineExtension = defineExtension({
       one: true,
       props: CONFIGURES_OUTLINE,
     }),
-    ...copySeed(at),
+    ...copySeed(at, formats),
     seededCommand(OUTLINE_IDS.describeCommand, "Edit description", at),
   ],
 });

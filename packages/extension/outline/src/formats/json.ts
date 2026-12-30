@@ -6,7 +6,7 @@
  */
 import { Result, Schema } from "effect";
 import { markupWords } from "@kb/model";
-import type { OutlineItem, OutlineParse, WriteOptions } from "./outline.ts";
+import type { OutlineItem, OutlineParse, WriteOptions } from "@kb/outline-paste";
 import { indentUnit } from "./write.ts";
 
 /** One item as JSON holds it; every key but `text` may be left out. */

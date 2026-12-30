@@ -38,7 +38,8 @@ import {
 } from "./extension-marketplace.ts";
 import { extensionDiffDef, extensionDiffEffect } from "./extension-review.ts";
 import { coreNative, type RegisteredAction } from "./invoke.ts";
-import { isomorphicActions } from "./isomorphic-actions.ts";
+import type { TextFormats } from "@kb/outline-paste";
+import { isomorphicActionsFor } from "./isomorphic-actions.ts";
 import { extensionInstallDef, extensionInstallEffect } from "./extension-install.ts";
 import { assetUploadDef, assetUploadEffect } from "./assets.ts";
 import {
@@ -196,4 +197,7 @@ const portActions: readonly RegisteredAction[] = [
   coreNative(sandboxTrustedDef, sandboxTrustedEffect),
 ];
 
-export const coreActions: readonly RegisteredAction[] = [...isomorphicActions, ...portActions];
+export const coreActionsFor = (formats: TextFormats): readonly RegisteredAction[] => [
+  ...isomorphicActionsFor(formats),
+  ...portActions,
+];

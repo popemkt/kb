@@ -6,7 +6,7 @@ import type {
   OutlineWords,
   OutlineField,
   OutlineValue,
-} from "./outline.ts";
+} from "@kb/outline-paste";
 
 /**
  * Outline paste: the text form of a whole outline, modelled on Tana Paste.

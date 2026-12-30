@@ -2,6 +2,7 @@
  * Shared disposable fixture builders and refusal assertions for
  * {@link lockWritePathContract}.
  */
+import { BUNDLED_TEXT_FORMATS } from "@kb/bundled";
 import { expect } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -30,7 +31,7 @@ import {
   present,
   type KbNode,
 } from "@kb/model";
-import { invokeReceiptWith, isomorphicActions } from "@kb/operations";
+import { invokeReceiptWith, isomorphicActionsFor } from "@kb/operations";
 import { makeKernel } from "@kb/plugin";
 import {
   IN_PROCESS_WIRE,
@@ -264,7 +265,7 @@ export interface StoreSnapshot {
 
 const IdSchema = z.object({ id: z.string() });
 const dirs: string[] = [];
-const isoMap = new Map(isomorphicActions.map((a) => [a.def.id, a]));
+const isoMap = new Map(isomorphicActionsFor(BUNDLED_TEXT_FORMATS).map((a) => [a.def.id, a]));
 export const exercisedActions = new Set<string>();
 
 export const cleanupFixtureDirs = Effect.gen(function* () {

@@ -7,12 +7,12 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { extensionNodeId, type RefForm } from "@kb/model";
 import { copyChoiceOf, copyChoiceValues } from "@kb/outline";
-import { OUTLINE_FORMATS, type ExportOptions, type OutlineFormatId } from "@kb/outline-paste";
+import type { ExportOptions } from "@kb/outline-paste";
 import { browserHost, Button, Checkbox, cn, Dialog, writeFlavours } from "@kb/ui-sdk";
 import { copyFlavours } from "./row-copy";
 
 /** Where each format goes, said under it. */
-const WHERE: Readonly<Record<OutlineFormatId, string>> = {
+const WHERE: Readonly<Record<string, string>> = {
   md: "Notes apps, chats and plain editors",
   plain: "Just the words, nested by indent",
   html: "Documents, Slack and mail, as a list; kb cannot read it back",
@@ -33,7 +33,7 @@ const INDENTS: readonly { readonly id: ExportOptions["indent"]; readonly label: 
 ];
 
 /** Why an option means nothing to `format`, or null when it applies. */
-function ignoredBy(format: OutlineFormatId, option: "fieldsAndTags" | "indent"): string | null {
+function ignoredBy(format: string, option: "fieldsAndTags" | "indent"): string | null {
   if (option === "fieldsAndTags" && format === "plain") return "Plain text has no tags or fields";
   if (option === "indent" && format === "html") return "Rich text has no indent";
   return null;
@@ -176,9 +176,10 @@ export default function CopyAsDialog({
   readonly rows: readonly string[];
   readonly onClose: () => void;
 }) {
+  const formats = browserHost().textFormats;
   const was = useMemo(
-    () => copyChoiceOf(browserHost().nodes().get(extensionNodeId("outline"))),
-    [],
+    () => copyChoiceOf(formats, browserHost().nodes().get(extensionNodeId("outline"))),
+    [formats],
   );
   const [choice, setChoice] = useState(was);
   const set = (patch: Partial<ExportOptions>) => setChoice((current) => ({ ...current, ...patch }));
@@ -186,11 +187,11 @@ export default function CopyAsDialog({
     () => copyFlavours(rows, browserHost().schema(), choice),
     [rows, choice],
   );
-  const format = OUTLINE_FORMATS.find((candidate) => candidate.id === choice.format);
+  const format = formats.get(choice.format);
   const html = flavours["text/html"];
 
   const copy = async () => {
-    const copied = await writeFlavours(flavours, format?.label ?? "Outline");
+    const copied = await writeFlavours(flavours, format.label);
     if (!copied) return;
     await remember(was, choice);
     onClose();
@@ -215,7 +216,7 @@ export default function CopyAsDialog({
       <div className="grid gap-4 sm:grid-cols-5">
         <Section title="Format" className="sm:col-span-2 sm:col-start-1 sm:row-start-1">
           <div role="radiogroup" aria-label="Format" className="flex flex-col gap-0.5">
-            {OUTLINE_FORMATS.map((candidate) => (
+            {formats.all.map((candidate) => (
               <button
                 key={candidate.id}
                 type="button"
@@ -231,7 +232,9 @@ export default function CopyAsDialog({
                 )}
               >
                 <span className="text-ui font-medium text-foreground">{candidate.label}</span>
-                <span className="text-meta text-faint-foreground">{WHERE[candidate.id]}</span>
+                <span className="text-meta text-faint-foreground">
+                  {WHERE[candidate.id] ?? candidate.mediaType}
+                </span>
               </button>
             ))}
           </div>

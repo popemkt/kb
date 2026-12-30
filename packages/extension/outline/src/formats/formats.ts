@@ -8,32 +8,29 @@
 import { writeHtml } from "./html.ts";
 import { readJson, writeJson } from "./json.ts";
 import { LOOSE, PLAIN, STRICT, parseOutline } from "./grammar.ts";
-import type { NamesSomething, OutlineItem, OutlineParse, WriteOptions } from "./outline.ts";
+import type { NamesSomething, OutlineParse, TextFormat } from "@kb/outline-paste";
 import { writeGrammar, writePlain } from "./write.ts";
-
-/** Every format's id, in the order a person is offered them. */
-export const OUTLINE_FORMAT_IDS = ["md", "plain", "html", "tana", "logseq", "json"] as const;
-export type OutlineFormatId = (typeof OUTLINE_FORMAT_IDS)[number];
-
-export interface OutlineFormat {
-  readonly id: OutlineFormatId;
-  readonly label: string;
-  readonly mediaType: string;
-  /**
-   * The tree a text holds. Handed `names`, a mark that names nothing stays as
-   * the words it is written in; JSON has none, as its tags and fields are not
-   * written in its text.
-   */
-  readonly read?: (source: string, names?: NamesSomething) => OutlineParse;
-  readonly write: (items: readonly OutlineItem[], options: WriteOptions) => string;
-}
 
 const readLoose = (source: string, names?: NamesSomething): OutlineParse =>
   parseOutline(source, LOOSE, names);
 
-export const OUTLINE_FORMATS: readonly OutlineFormat[] = [
+/**
+ * Two or more list items, and nothing but list items and blank lines, after
+ * an optional `%%tana%%` line: what the outline claims of a paste.
+ */
+const PASTED_LIST =
+  String.raw`^(?=(?:[\s\S]*?(?:^|\n)[ \t]*[-*+](?:[ \t]|\r?\n|$)){2})` +
+  String.raw`(?:%%tana%%[ \t]*(?:\r?\n|$))?` +
+  String.raw`(?:[ \t]*(?:[-*+](?:[ \t][^\r\n]*)?)?[ \t]*(?:\r?\n|$))+$`;
+
+export const OUTLINE_FORMATS: readonly TextFormat[] = [
   {
     id: "md",
+    readOrder: -1,
+    pastePattern: PASTED_LIST,
+    readHint:
+      "Markdown, read as Tana Paste loosened: * and + bullets, and unbulleted lines under an item as its property lines or further text",
+    writeHint: "Markdown",
     label: "Markdown",
     mediaType: "text/markdown",
     read: readLoose,
@@ -42,14 +39,25 @@ export const OUTLINE_FORMATS: readonly OutlineFormat[] = [
   },
   {
     id: "plain",
+    readHint: "each line an item, nested by indent, nothing in it a tag or a field",
+    writeHint: "indented text",
     label: "Plain text",
     mediaType: "text/plain",
     read: (source) => parseOutline(source, PLAIN),
     write: writePlain,
   },
-  { id: "html", label: "Rich text", mediaType: "text/html", write: writeHtml },
+  {
+    id: "html",
+    writeHint: "rich text, a nested list",
+    label: "Rich text",
+    mediaType: "text/html",
+    write: writeHtml,
+  },
   {
     id: "tana",
+    readOrder: -2,
+    readHint: "Tana Paste",
+    writeHint: "Tana Paste",
     label: "Tana Paste",
     mediaType: "text/plain",
     read: (source, names) => parseOutline(source, STRICT, names),
@@ -62,18 +70,20 @@ export const OUTLINE_FORMATS: readonly OutlineFormat[] = [
   },
   {
     id: "logseq",
+    readOrder: -1,
+    readHint: "as md",
     label: "Logseq",
     mediaType: "text/markdown",
     read: readLoose,
     write: (items, options) =>
       writeGrammar(items, { documents: "items", fields: "properties", breaks: "lines" }, options),
   },
-  { id: "json", label: "JSON", mediaType: "application/json", read: readJson, write: writeJson },
+  {
+    id: "json",
+    readHint: "the tree node.export writes",
+    label: "JSON",
+    mediaType: "application/json",
+    read: readJson,
+    write: writeJson,
+  },
 ];
-
-/** The format `id` names. */
-export function outlineFormat(id: OutlineFormatId): OutlineFormat {
-  const format = OUTLINE_FORMATS.find((candidate) => candidate.id === id);
-  if (format === undefined) throw new Error(`no outline format ${id}`);
-  return format;
-}

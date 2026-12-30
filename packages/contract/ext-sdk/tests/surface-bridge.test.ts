@@ -98,6 +98,7 @@ type HostDeclarationKeys =
   | "manifest"
   | "required"
   | "keyboard"
+  | "textFormats"
   | "roles"
   | "points"
   | "context"

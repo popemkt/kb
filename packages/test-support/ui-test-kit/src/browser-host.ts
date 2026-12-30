@@ -10,6 +10,7 @@
  * answers that this host makes none, and a test replaces any member it
  * watches.
  */
+import { BUNDLED_TEXT_FORMATS } from "@kb/bundled";
 import { definePlugin, type Plugin } from "@kb/plugin";
 import {
   appearanceOf,
@@ -213,7 +214,12 @@ export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrows
   let caret: CaretIntent | null = null;
   const held = new Map<string, HeldReport & { readonly owner: symbol }>();
 
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
   const host: TestBrowserHost = {
+    textFormats: BUNDLED_TEXT_FORMATS,
     setNodes: (next) => {
       nodes = new Map([...next].map((node) => [node.id, node]));
       schema = null;
@@ -222,10 +228,7 @@ export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrows
     active: () => active,
     reports: () =>
       [...held.values()].map(({ pane, report, carryOut }) => ({ pane, report, carryOut })),
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
+    subscribe,
     nodes: () => nodes,
     schema: schemaNow,
     queries: () => null,
@@ -269,10 +272,7 @@ export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrows
     zoomHome: () => {},
     graph: {
       state: () => AT_HOME,
-      subscribe: (listener) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
+      subscribe,
       reach: () => true,
       reached: () => AT_HOME,
       drop: () => {},

@@ -6,8 +6,8 @@
  * media and any other link are their words, since an asset path or a page
  * route means nothing outside kb; a reference is written in its form.
  */
-import { inlineHtml, escaped } from "./inline.ts";
-import type { OutlineItem, WriteOptions } from "./outline.ts";
+import { inlineHtml, escaped } from "@kb/outline-paste";
+import type { OutlineItem, WriteOptions } from "@kb/outline-paste";
 
 function itemHtml(item: OutlineItem, options: WriteOptions): string {
   const tags = item.tags.map((tag) => ` #${escaped(tag)}`).join("");

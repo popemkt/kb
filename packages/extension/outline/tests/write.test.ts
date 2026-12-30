@@ -4,16 +4,11 @@
  */
 import { describe, expect, test } from "bun:test";
 import { SYSTEM_IDS, type NodeLike } from "@kb/model";
-import {
-  EXPORT_DEFAULTS,
-  OUTLINE_FORMATS,
-  exportOutline,
-  outlineFormat,
-  parseOutline,
-  type OutlineFormatId,
-  type OutlineItem,
-  type WriteOptions,
-} from "../src/index.ts";
+import { TextFormats, type OutlineItem, type WriteOptions } from "@kb/outline-paste";
+import { outlineExtension } from "../src/index.ts";
+import { parseOutline } from "../src/formats/grammar.ts";
+
+const formats = new TextFormats([outlineExtension]);
 
 type Spec = {
   text: string;
@@ -72,7 +67,7 @@ const SAMPLE = tree([
 ]);
 
 describe("Tana Paste", () => {
-  const tana = outlineFormat("tana");
+  const tana = formats.get("tana");
 
   test("writes the header, `- ` items, tags after the text and fields as items", () => {
     expect(tana.write(SAMPLE, SOURCE)).toBe(
@@ -108,15 +103,15 @@ describe("Tana Paste", () => {
 });
 
 /** Read `text` back through format `id`'s own reader. */
-function readBack(id: OutlineFormatId, text: string): unknown {
-  const read = outlineFormat(id).read?.(text);
+function readBack(id: string, text: string): unknown {
+  const read = formats.get(id).read?.(text);
   if (read === undefined) throw new Error(`${id} has no reader`);
   if (!read.ok) throw new Error(`line ${read.line}: ${read.reason}`);
   return bare(read.items);
 }
 
 describe("Markdown", () => {
-  const md = outlineFormat("md");
+  const md = formats.get("md");
 
   test("writes `- ` items, fields as Tana Paste does, and a line break as a further line", () => {
     const sample = tree([
@@ -193,7 +188,7 @@ describe("Markdown", () => {
   });
 
   test("a line without a bullet above every item is refused", () => {
-    expect(outlineFormat("md").read?.("no bullet")).toEqual({
+    expect(formats.get("md").read?.("no bullet")).toEqual({
       ok: false,
       line: 1,
       reason: 'expected an item starting with "- "',
@@ -202,7 +197,7 @@ describe("Markdown", () => {
 });
 
 describe("Logseq", () => {
-  const logseq = outlineFormat("logseq");
+  const logseq = formats.get("logseq");
 
   test("writes a field as a property line under the block's first line", () => {
     expect(logseq.write(SAMPLE, SOURCE)).toBe(
@@ -226,7 +221,7 @@ describe("Logseq", () => {
 });
 
 describe("Plain text", () => {
-  const plain = outlineFormat("plain");
+  const plain = formats.get("plain");
 
   test("writes each item's plain reading, nested by indent, with no tags or fields", () => {
     expect(plain.write(SAMPLE, { ...SOURCE, refs: "label", nodeOf: adaOf })).toBe(
@@ -242,7 +237,7 @@ describe("Plain text", () => {
 });
 
 describe("Rich text", () => {
-  const html = outlineFormat("html");
+  const html = formats.get("html");
 
   test("writes one nested list, fields before the children and tags after the text", () => {
     expect(html.write(SAMPLE.slice(0, 1), { ...SOURCE, refs: "label", nodeOf: adaOf })).toBe(
@@ -264,7 +259,7 @@ describe("Rich text", () => {
 });
 
 describe("JSON", () => {
-  const json = outlineFormat("json");
+  const json = formats.get("json");
 
   test("keeps every string exactly, the grammar's marks included", () => {
     const sample = tree([
@@ -294,7 +289,7 @@ describe("reference forms", () => {
   const item = tree([{ text: "see [[01KZ0000000000000000000000]]" }]);
 
   test("every grammar format writes a reference as its words, a link or its token", () => {
-    const md = outlineFormat("md");
+    const md = formats.get("md");
     expect(md.write(item, { ...SOURCE, refs: "label", nodeOf: adaOf })).toBe("- see Ada");
     expect(md.write(item, { ...SOURCE, refs: "link", nodeOf: adaOf })).toBe("- see [[Ada]]");
     expect(md.write(item, { ...SOURCE, refs: "id", nodeOf: adaOf })).toBe(
@@ -318,12 +313,12 @@ describe("a tag and fields that are deleted", () => {
   };
 
   test("are left out, and written by their ids, in every format that writes them", () => {
-    for (const { id, read } of OUTLINE_FORMATS) {
+    for (const { id, read } of formats.all) {
       if (read === undefined || id === "plain") continue;
-      const { text } = exportOutline(
+      const { text } = formats.export(
         ["row"],
         { nodeOf: (at) => nodes[at], parentOf: () => null },
-        { ...EXPORT_DEFAULTS, format: id },
+        { ...formats.defaults, format: id },
       );
       expect([id, readBack(id, text)]).toEqual([
         id,
@@ -362,12 +357,12 @@ test("copies and exports omit lock records and commit-written fields", () => {
       "f.own": [{ t: "str", v: "kept" }],
     },
   };
-  for (const { id, read } of OUTLINE_FORMATS) {
+  for (const { id, read } of formats.all) {
     if (read === undefined) continue;
-    const { text } = exportOutline(
+    const { text } = formats.export(
       ["row"],
       { nodeOf: (at) => (at === "row" ? row : undefined), parentOf: () => null },
-      { ...EXPORT_DEFAULTS, format: id, refs: "id" },
+      { ...formats.defaults, format: id, refs: "id" },
     );
     const fields = id === "plain" ? [] : [["f.own", ["kept"]] satisfies [string, string[]]];
     expect([id, readBack(id, text)]).toEqual([id, bare(tree([{ text: "Row", fields }]))]);
@@ -383,7 +378,7 @@ test("every format with a reader reads back the tree it wrote, references as ids
     },
     { text: "Second", children: [{ text: "Third" }] },
   ]);
-  for (const format of OUTLINE_FORMATS) {
+  for (const format of formats.all) {
     if (format.read === undefined) continue;
     const kept =
       format.id === "plain"

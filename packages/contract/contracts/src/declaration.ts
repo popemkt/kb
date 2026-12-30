@@ -32,9 +32,11 @@ import {
   type DeclaredOptionSet,
   type KbNode,
   type NodeId,
+  type SeedOption,
   type SeedRetirement,
 } from "@kb/model";
 import type { ValueRefCarrier } from "@kb/query";
+import type { TextFormat } from "@kb/outline-paste";
 import type { ViewKey } from "@kb/views";
 import {
   definePlugin,
@@ -102,7 +104,9 @@ export interface ExtensionDeclaration {
    * alike (DESIGN.md → Extension families → the seed is the root's fold);
    * a repository extension no one trusted here seeds only its own node.
    */
-  readonly seed?: (at: string) => readonly KbNode[];
+  readonly seed?: (at: string, formats?: readonly SeedOption[]) => readonly KbNode[];
+  /** Shared codecs available throughout this build, even with the family switched off. */
+  readonly textFormats?: readonly TextFormat[];
   /** One keyboard definition supplies default graph descriptions and the page contributions. */
   readonly keyboard?: KeyboardDefinition;
   /** Bundled role nodes derived by the same seed fold as views and options. */
@@ -234,9 +238,9 @@ export function defineExtension(declaration: ExtensionDeclaration): ExtensionDec
         },
       })),
     },
-    seed: (at) => {
+    seed: (at, formats) => {
       const { shortcuts, commands } = keyboardNodes(name, keyboard, at);
-      return [...(declaration.seed?.(at) ?? []), ...shortcuts, ...commands];
+      return [...(declaration.seed?.(at, formats) ?? []), ...shortcuts, ...commands];
     },
     /** Derived when a seed is first folded, not by every process that loads the declaration. */
     get files() {

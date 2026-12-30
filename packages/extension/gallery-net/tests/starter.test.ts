@@ -4,10 +4,13 @@
  */
 import { describe, expect, test } from "bun:test";
 import { SYSTEM_IDS } from "@kb/model";
-import { parseOutline, type OutlineItem } from "@kb/outline-paste";
+import type { OutlineItem } from "@kb/outline-paste";
+import { BUNDLED_TEXT_FORMATS } from "@kb/bundled";
 import { galleryExtension } from "@kb/gallery";
 import { NOTES_3D } from "../src/starter-3d.ts";
 import { STARTER_LIBRARY, starterOutline } from "../src/starter.ts";
+
+const parseOutline = BUNDLED_TEXT_FORMATS.defaultReader.read;
 
 const AT = "2026-01-01T00:00:00.000Z";
 

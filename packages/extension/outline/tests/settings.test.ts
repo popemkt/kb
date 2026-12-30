@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { extensionNodeId, SYSTEM_IDS, type KbNode } from "@kb/model";
-import { EXPORT_DEFAULTS, OUTLINE_FORMATS } from "@kb/outline-paste";
+import { TextFormats } from "@kb/outline-paste";
 import {
   copyChoiceOf,
   copyChoiceValues,
@@ -43,12 +43,13 @@ describe("show child counts", () => {
 
 describe("the Copy as… choice", () => {
   const { copy } = OUTLINE_IDS;
+  const formats = new TextFormats([outlineExtension]);
   const seeded: readonly KbNode[] = outlineExtension.seed?.(AT) ?? [];
   const byId = new Map(seeded.map((node) => [node.id, node]));
 
   test("reads as the export defaults while the family's node says nothing", () => {
-    expect(copyChoiceOf(undefined)).toEqual(EXPORT_DEFAULTS);
-    expect(copyChoiceOf({ props: {} })).toEqual(EXPORT_DEFAULTS);
+    expect(copyChoiceOf(formats, undefined)).toEqual(formats.defaults);
+    expect(copyChoiceOf(formats, { props: {} })).toEqual(formats.defaults);
   });
 
   test("reads back what it writes, each setting one value", () => {
@@ -62,18 +63,18 @@ describe("the Copy as… choice", () => {
     const props = Object.fromEntries(
       Object.entries(copyChoiceValues(choice)).map(([field, value]) => [field, [value]]),
     );
-    expect(copyChoiceOf({ props })).toEqual(choice);
+    expect(copyChoiceOf(formats, { props })).toEqual(choice);
   });
 
   test("an option it does not know reads as the default", () => {
     const props = { [copy.formatField]: [{ t: "ref" as const, v: "a.persons.own.option" }] };
-    expect(copyChoiceOf({ props }).format).toBe(EXPORT_DEFAULTS.format);
+    expect(copyChoiceOf(formats, { props }).format).toBe(formats.defaults.format);
   });
 
   test("its format's options are the formats, in order, each named by its label", () => {
     const field = byId.get(copy.formatField);
     expect(field?.children.map((id) => byId.get(id)?.text)).toEqual(
-      OUTLINE_FORMATS.map((format) => format.label),
+      formats.all.map((format) => format.label),
     );
   });
 

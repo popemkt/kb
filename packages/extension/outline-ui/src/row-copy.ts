@@ -5,12 +5,7 @@
  * and the page's copy and cut of the selected rows.
  */
 import { useEffect } from "react";
-import {
-  EXPORT_DEFAULTS,
-  exportOutline,
-  type ExportOptions,
-  type OutlineGraph,
-} from "@kb/outline-paste";
+import type { ExportOptions, OutlineGraph } from "@kb/outline-paste";
 import { browserHost, putFlavours, type ClipboardFlavours, type SchemaIndex } from "@kb/ui-sdk";
 import { useOutlineStore } from "./outline.store";
 import { KB_OUTLINE_TYPE } from "./outline-paste";
@@ -34,7 +29,7 @@ export function copyFlavours(
   choice: ExportOptions,
 ): ClipboardFlavours {
   const written = (format: ExportOptions["format"]) =>
-    exportOutline(rows, graphOf(schema), { ...choice, format }).text;
+    browserHost().textFormats.export(rows, graphOf(schema), { ...choice, format }).text;
   return choice.format === "html"
     ? { "text/plain": written("md"), "text/html": written("html") }
     : { "text/plain": written(choice.format) };
@@ -42,15 +37,16 @@ export function copyFlavours(
 
 /**
  * What the page's copy of `rows` puts: Markdown and Rich text with
- * `EXPORT_DEFAULTS`, never the remembered Copy as… choice, so a copy is the
+ * the build's defaults, never the remembered Copy as… choice, so a copy is the
  * same every time; and kb's own flavour, the rows as JSON written as the
  * source, which a paste into kb reads back losslessly.
  */
 function rowFlavours(rows: readonly string[], schema: SchemaIndex): ClipboardFlavours {
-  const source = { ...EXPORT_DEFAULTS, format: "json", refs: "id" } as const;
+  const { defaults } = browserHost().textFormats;
+  const source = { ...defaults, format: "json", refs: "id" } as const;
   return {
-    ...copyFlavours(rows, schema, { ...EXPORT_DEFAULTS, format: "html" }),
-    [KB_OUTLINE_TYPE]: exportOutline(rows, graphOf(schema), source).text,
+    ...copyFlavours(rows, schema, { ...defaults, format: "html" }),
+    [KB_OUTLINE_TYPE]: browserHost().textFormats.export(rows, graphOf(schema), source).text,
   };
 }
 

@@ -1,0 +1,8 @@
+{
+  "reason": "The build exposes its text formats from @kb/bundled. The page and CLI both bind the action schemas and descriptions to that list, including the default reader and writer, and the page matches paste patterns from it. Measured 2,676,389 CLI bytes and 2,021,688 page bytes.",
+  "raise": {
+    "surface": { "@kb/bundled": 1 },
+    "cli-closure": { "bytes": 1900 },
+    "page-eager": { "bytes": 1400 }
+  }
+}

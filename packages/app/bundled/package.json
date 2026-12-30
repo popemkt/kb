@@ -31,6 +31,7 @@
     "@kb/model": "workspace:*",
     "@kb/operations": "workspace:*",
     "@kb/outline": "workspace:*",
+    "@kb/outline-paste": "workspace:*",
     "@kb/query": "workspace:*",
     "@kb/routines": "workspace:*",
     "@kb/seed": "workspace:*",

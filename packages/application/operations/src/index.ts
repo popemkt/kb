@@ -64,7 +64,7 @@ export { interceptionFrom, interceptionOf } from "./interception.ts";
 
 export { extensionInstallDef } from "./extension-install.ts";
 
-export { coreActions } from "./core-actions.ts";
+export { coreActionsFor } from "./core-actions.ts";
 export { procedureListDef, procedureStatusDef, procedureStepDef } from "./procedure.ts";
 export { migrationListDef, migrationPlanDef } from "./migration.ts";
 export { storeBackupDef, storeBackupsDef, storeRestoreDef } from "./store-backup.ts";
@@ -78,7 +78,7 @@ export {
   lockReleaseDef,
   lockReleasePreviewDef,
 } from "./lock-release.ts";
-export { isomorphicActions } from "./isomorphic-actions.ts";
+export { isomorphicActionsFor } from "./isomorphic-actions.ts";
 
 export { sandboxTrustDef } from "./trust.ts";
 

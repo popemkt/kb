@@ -72,7 +72,8 @@ export interface SeedSource {
   readonly name: string;
   /** What its own node (`extensionNodeId(name)`) is called. */
   readonly label: string;
-  readonly seed?: (at: string) => readonly KbNode[];
+  readonly seed?: (at: string, formats?: readonly SeedOption[]) => readonly KbNode[];
+  readonly textFormats?: readonly SeedOption[];
   readonly roles?: readonly RoleDefinition[];
   readonly views?: readonly { readonly key: SeedView }[];
   /**
@@ -492,11 +493,12 @@ function retiredRows(
  */
 export function foldSeed(sources: readonly SeedSource[], at: string = nowIso()): FoldedSeed {
   const kinds = declaredKinds(sources);
+  const formats = sources.flatMap((source) => source.textFormats ?? []);
   const parts = sources.map((source) => {
     return {
       name: source.name,
       seed: [
-        ...(source.seed?.(at) ?? []),
+        ...(source.seed?.(at, formats) ?? []),
         ...(source.views ?? []).flatMap(({ key }) =>
           key.command === undefined
             ? []

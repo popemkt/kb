@@ -35,6 +35,7 @@ import { daysExtension } from "@kb/days";
 import { locationsExtension } from "@kb/locations";
 import { extensionNodeId, type KbNode, type NodeId } from "@kb/model";
 import { foldSeed, type FoldedSeed } from "@kb/seed";
+import { TextFormats } from "@kb/outline-paste";
 import { coreExtension } from "@kb/operations";
 import { outlineExtension } from "@kb/outline";
 import { themesExtension } from "@kb/themes";
@@ -101,6 +102,9 @@ export { BUNDLED_MARKETPLACES } from "./marketplace/index.ts";
 
 /** The role catalog both hosts admit against, derived from the same declarations as the seed. */
 export const BUNDLED_CAPABILITIES = hostCapabilities(BUNDLED_DECLARATIONS);
+
+/** Bind the same text formats to local and server actions before any family is loaded. */
+export const BUNDLED_TEXT_FORMATS = new TextFormats(BUNDLED_DECLARATIONS);
 
 /**
  * The seed a store is opened with: the bundled declarations folded in order.

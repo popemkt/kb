@@ -5,7 +5,7 @@
  * (`RefForm`, `markupWords`), never a writer's own.
  */
 import { markupWords, plainWords } from "@kb/model";
-import type { OutlineItem, WriteOptions } from "./outline.ts";
+import type { OutlineItem, WriteOptions } from "@kb/outline-paste";
 
 /** One level of indent, as the options say. */
 export function indentUnit(options: Pick<WriteOptions, "indent">): string {
