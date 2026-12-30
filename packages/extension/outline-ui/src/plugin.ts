@@ -27,6 +27,7 @@ import { outlineProjection, useOutlineStore } from "./outline.store";
 import { OUTLINE_COMMANDS } from "./outline-commands";
 import { OUTLINE_STEPS } from "./outline-steps";
 import { RowPartPoint } from "./row-plan";
+import { layoutFields } from "./row-layout";
 import { OUTLINE_ROW_PARTS } from "./row-parts";
 import { IngestPoint, OUTLINE_INGESTS } from "./ingest";
 
@@ -119,7 +120,18 @@ export const outlineUiPlugin = definePlugin({
             { id: "find-tagged", value: findTagged },
             ...VIEW_SETTINGS_STEPS,
           ].map((step) => ctx.contribute(paletteSteps, step)),
-          ...OUTLINE_ROW_PARTS.map((part) => ctx.contribute(rowParts, part)),
+          ...OUTLINE_ROW_PARTS.map(({ id, value }) =>
+            ctx.contribute(rowParts, {
+              id,
+              value: {
+                ...value,
+                address:
+                  value.label +
+                  " · " +
+                  value.places.map((place) => layoutFields.places[place]).join(", "),
+              },
+            }),
+          ),
           ...OUTLINE_INGESTS.map((handler) => ctx.contribute(ingests, handler)),
         ],
         { discard: true },

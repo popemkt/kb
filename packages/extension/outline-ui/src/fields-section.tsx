@@ -70,6 +70,7 @@ const OptionGallery = lazy(() =>
 const CloseOpenedField = createContext<((fieldId: string) => boolean) | null>(null);
 
 interface FieldsSectionProps {
+  mark?: Readonly<Record<string, string>>;
   nodeId: string;
   depth: number;
   /** The row instance these fields are drawn under (the keyboard's way back). */
@@ -699,7 +700,7 @@ export function NodeField({
 }
 
 /** Inline field rows under a node (DESIGN-RESKIN §1.4), then its hidden fields' chips. */
-export function FieldsSection({ nodeId, depth, instanceKey }: FieldsSectionProps) {
+export function FieldsSection({ nodeId, depth, instanceKey, mark }: FieldsSectionProps) {
   const Field = useFieldEditor();
   // Field definitions come from the whole graph, never the scoped projection;
   // the section depends on the definitions and values it reads, not the graph.
@@ -751,6 +752,7 @@ export function FieldsSection({ nodeId, depth, instanceKey }: FieldsSectionProps
 
   return (
     <div
+      {...mark}
       className="fields-section"
       {...fieldsSectionProps(nodeId, instanceKey)}
       {...part}

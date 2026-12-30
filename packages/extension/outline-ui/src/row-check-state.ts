@@ -3,7 +3,7 @@
  * field the box is tied to (`checkOf`), so the box holds no state of its
  * own, and the ink the row's text takes once it is checked.
  */
-import { checkOf } from "@kb/model";
+import type { checkRuleOf } from "@kb/model";
 import { refNameIn, type OutlineNode, type SchemaIndex } from "@kb/ui-sdk";
 
 /** A row's box: whether it is checked, and the name of the field it is tied to. */
@@ -17,8 +17,12 @@ export interface RowCheckState {
  * no tag of it names one.
  */
 // GAP [[01M7CZXE92JQP5495R9XJPMM8N]] a checklist row shows no box until a tag ties one to its done field
-export function rowCheckOf(shown: OutlineNode, schema: SchemaIndex): RowCheckState | null {
-  const check = checkOf(shown, (id) => schema.get(id));
+export function rowCheckOf(
+  shown: OutlineNode,
+  schema: SchemaIndex,
+  rule: ReturnType<typeof checkRuleOf>,
+): RowCheckState | null {
+  const check = rule?.(shown) ?? null;
   if (check === null) return null;
   return { checked: check.checked, label: refNameIn(schema, check.field) };
 }

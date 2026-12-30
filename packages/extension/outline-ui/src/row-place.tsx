@@ -13,6 +13,7 @@ import {
 
 export interface DrawnPart {
   readonly id: string;
+  readonly mark?: Readonly<Record<string, string>>;
   readonly label: string;
   readonly content: ReactNode;
   readonly quiet: boolean;
@@ -24,10 +25,12 @@ export interface DrawnPart {
 function OnPoint({
   children,
   quiet,
+  mark,
   eager = false,
   header = false,
 }: {
   children: ReactNode;
+  mark?: Readonly<Record<string, string>> | undefined;
   quiet: boolean;
   eager?: boolean;
   header?: boolean;
@@ -52,7 +55,11 @@ function OnPoint({
       <span ref={wait} aria-hidden className="inline-block size-6 shrink-0 pointer-coarse:w-11" />
     );
   return (
-    <Reveal by={quiet ? (header ? "header" : "node") : null} touch={header ? "rest" : "focus"}>
+    <Reveal
+      {...mark}
+      by={quiet ? (header ? "header" : "node") : null}
+      touch={header ? "rest" : "focus"}
+    >
       {children}
     </Reveal>
   );
@@ -97,8 +104,8 @@ function More({ parts }: { parts: readonly DrawnPart[] }) {
             }}
           >
             <RowTabProvider value>
-              {parts.map(({ id, label: name, content }) => (
-                <label className="flex cursor-pointer items-center gap-2 px-1" key={id}>
+              {parts.map(({ id, label: name, content, mark }) => (
+                <label {...mark} className="flex cursor-pointer items-center gap-2 px-1" key={id}>
                   {content}
                   <span>{name}</span>
                 </label>
@@ -145,8 +152,8 @@ export function RowPlace({
       )}
       onClick={(event) => event.stopPropagation()}
     >
-      {visible.map(({ id, content, quiet, required }) => (
-        <OnPoint key={id} quiet={quiet} header={header} eager={required}>
+      {visible.map(({ id, content, quiet, required, mark }) => (
+        <OnPoint mark={mark} key={id} quiet={quiet} header={header} eager={required}>
           {content}
         </OnPoint>
       ))}

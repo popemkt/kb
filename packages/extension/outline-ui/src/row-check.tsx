@@ -15,11 +15,13 @@ import type { RowCheckState } from "./row-check-state";
  * row's lead mark (`NodeRow`'s `lead`), drawn only where a tag names one.
  */
 export function RowCheck({
+  mark,
   nodeId,
   instanceKey,
   check,
 }: {
   /** The row's node: its box is the node its text is (`toggleRowChecks`). */
+  mark?: Readonly<Record<string, string>>;
   nodeId: string;
   /** The row instance Escape goes back to. */
   instanceKey: string;
@@ -30,6 +32,7 @@ export function RowCheck({
   return (
     <button
       type="button"
+      {...mark}
       role="checkbox"
       tabIndex={tab}
       aria-checked={checked}

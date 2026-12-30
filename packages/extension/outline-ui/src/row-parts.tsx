@@ -15,7 +15,12 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
       label: "Number of rows inside",
       startsOut: (family) => !showsChildCounts(family),
       places: ["gutter", "before", "after", "right", "end", "rightGutter"],
-      draw: (_, { count }) => count,
+      draw: (_, { count }, _place, mark) =>
+        count === null || count === undefined ? null : (
+          <span {...mark} className="contents">
+            {count}
+          </span>
+        ),
     },
   },
   {
@@ -23,9 +28,9 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     value: {
       label: "Checkbox",
       places: ["before", "gutter", "right", "end", "rightGutter"],
-      draw: ({ node, instanceKey, check }) =>
+      draw: ({ node, instanceKey, check }, _pieces, _place, mark) =>
         check === null ? null : (
-          <RowCheck nodeId={node.id} instanceKey={instanceKey} check={check} />
+          <RowCheck mark={mark} nodeId={node.id} instanceKey={instanceKey} check={check} />
         ),
     },
   },
@@ -45,7 +50,15 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
       label: "Tags",
       titlePlace: "under",
       places: ["right", "before", "after", "under"],
-      draw: (_, { pills }) => pills,
+      draw: (_, { pills }, place, mark) =>
+        pills === null || pills === undefined ? null : (
+          <span
+            {...mark}
+            className={place === "right" ? "contents [&>.kb-tag-group]:justify-end" : "contents"}
+          >
+            {pills}
+          </span>
+        ),
     },
   },
   {
@@ -117,9 +130,14 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     value: {
       label: "Description",
       places: ["under", "after"],
-      draw: ({ node, shown, instanceKey, title }) =>
+      draw: ({ node, shown, instanceKey, title }, _pieces, _place, mark) =>
         title?.described === false ? null : (
-          <DescriptionLine rowId={node.id} nodeId={shown.id} instanceKey={instanceKey} />
+          <DescriptionLine
+            mark={mark}
+            rowId={node.id}
+            nodeId={shown.id}
+            instanceKey={instanceKey}
+          />
         ),
     },
   },
@@ -128,9 +146,10 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     value: {
       label: "Fields",
       places: ["below", "after", "right", "under"],
-      draw: ({ shown, depth, instanceKey, chrome }, _, place) =>
+      draw: ({ shown, depth, instanceKey, chrome }, _, place, mark) =>
         !chrome.hasFields && place !== "below" ? null : (
           <FieldsSection
+            mark={mark}
             nodeId={shown.id}
             depth={place === "below" ? depth : -1}
             instanceKey={instanceKey}

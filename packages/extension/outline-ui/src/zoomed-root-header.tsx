@@ -35,7 +35,6 @@ import { SELECTION_CONTEXT_ID } from "@kb/outline";
 import { LockSimpleIcon } from "@phosphor-icons/react";
 import { localIdOf, projectsRows, type FrameViewKey } from "@kb/views";
 import { useRowPlan } from "./row-plan";
-import { rowCheckOf } from "./row-check-state";
 import { useDescriptionShown } from "./description-state";
 import { useViewToolbarShown } from "./view-toolbar-shown";
 import { NodeContent } from "./node-content";
@@ -370,7 +369,7 @@ export function ZoomedRootHeader({
   const owner = useOwner(node.id);
   const titleKey = pageTitleInstanceKey(node.id, useOutlineHost());
   const described = useDescriptionShown(node.id, titleKey);
-  const { draw } = useRowPlan(shown, schema);
+  const { draw, check } = useRowPlan(shown, schema);
   const reason = rowTextReadOnlyReason(node.id, node, schema, isVirtual);
   const toolbar = useViewToolbarShown(node.id);
   const row = {
@@ -381,7 +380,8 @@ export function ZoomedRootHeader({
     depth: -1,
     instanceKey: titleKey,
     title: { described, quiet: isList },
-    check: rowCheckOf(shown, schema),
+    check,
+    locked: reason !== null,
     chrome: { hasFields: true, showsViewControl: true },
   };
   const pieces = {

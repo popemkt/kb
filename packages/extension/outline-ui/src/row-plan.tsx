@@ -4,12 +4,14 @@
  * its own display options from the plan.
  */
 import { Fragment, useMemo, useSyncExternalStore, type ReactNode } from "react";
-import { templateFieldsOf, typeRefsOf } from "@kb/model";
-import { OUTLINE_POINT_DEFINITIONS } from "@kb/outline";
+import { checkRuleOf, templateFieldsOf, typeRefsOf } from "@kb/model";
+import { outlineExtension, OUTLINE_POINT_DEFINITIONS } from "@kb/outline";
 import { PointName, type Contribution } from "@kb/plugin";
 import type { FrameViewKey } from "@kb/views";
 import {
   browserHost,
+  contributionMark,
+  pointMark,
   pointReader,
   subscribeUiKernel,
   tagOpeningOf,
@@ -22,12 +24,14 @@ import {
 import type { ToolbarShown } from "./view-toolbar-shown";
 import { layoutOf, type RowLayout, type Place, type When } from "./row-layout";
 import { RowPlace, type DrawnPart } from "./row-place";
-import type { RowCheckState } from "./row-check-state";
+import { RowDrawing } from "./row-drawing";
+import { rowCheckOf, type RowCheckState } from "./row-check-state";
 import { rowOpening } from "./row-opening";
 
 interface Row {
   readonly node: OutlineNode;
   readonly shown: OutlineNode;
+  readonly locked: boolean;
   readonly instanceKey: string;
   readonly depth: number;
   readonly check: RowCheckState | null;
@@ -47,6 +51,7 @@ interface Pieces {
 
 export interface RowPart {
   readonly label: string;
+  readonly address?: string;
   readonly required?: boolean;
   readonly when?: When;
   readonly startsOut?: (family: OutlineNode | undefined) => boolean;
@@ -56,16 +61,29 @@ export interface RowPart {
   /** The first place is where the part starts. */
   readonly places: readonly [Place, ...Place[]];
   /** Return null when the part has nothing to show on this row. */
-  readonly draw: (row: Row, pieces: Pieces, place: Place) => ReactNode;
+  readonly draw: (
+    row: Row,
+    pieces: Pieces,
+    place: Place,
+    mark: Readonly<Record<string, string>>,
+  ) => ReactNode;
 }
 
 export const RowPartPoint = PointName<RowPart>()(OUTLINE_POINT_DEFINITIONS.rowPart.name);
 
 function arrange({ placements, limits }: RowLayout) {
-  const places = Map.groupBy(placements, ({ place }) => place);
+  const marked = placements.map((part) => ({
+    ...part,
+    mark: {
+      ...pointMark(RowPartPoint),
+      ...contributionMark([RowPartPoint, part.id]),
+      "data-row-place": part.place,
+    },
+  }));
+  const places = Map.groupBy(marked, ({ place }) => place);
   // A page title has no gutters. A value omitted from the list is still
   // available on its own page, in the place its provider chose.
-  const title = Map.groupBy(placements, ({ place, value, rule }) => {
+  const title = Map.groupBy(marked, ({ place, value, rule }) => {
     if (place === "gutter" || place === "rightGutter" || place === "out") {
       if (value.startsOut && rule === undefined) return "out";
       return (
@@ -79,11 +97,18 @@ function arrange({ placements, limits }: RowLayout) {
     if (!here) return null;
     const drawn: DrawnPart[] = [];
     const limited = limits.get(place)?.two === true;
-    for (const { id, value, when } of here) {
-      const content = value.draw(row, pieces, place);
+    for (const { id, owner, value, when, mark: at } of here) {
+      const mark = row.title ? { ...at, "data-row-place": place } : at;
+      const content =
+        owner === outlineExtension.name ? (
+          value.draw(row, pieces, place, mark)
+        ) : (
+          <RowDrawing part={value} args={[row, pieces, place, mark]} />
+        );
       if (content === null || content === undefined) continue;
       drawn.push({
         id,
+        mark,
         content,
         label: value.label,
         required: value.required === true,
@@ -91,7 +116,7 @@ function arrange({ placements, limits }: RowLayout) {
       });
     }
     if (drawn.length === 0) return null;
-    if (limited || place === "end" || drawn.some((part) => part.quiet)) {
+    if (limited || place === "end" || drawn.some((part) => part.quiet || part.required)) {
       return (
         <RowPlace
           end={place === "end"}
@@ -125,6 +150,7 @@ function planFor(
   const opening = tagOpeningOf(node, catalog, views, lookup);
   return {
     dependencies,
+    check: node ? checkRuleOf(node, lookup) : null,
     draw: arrange(layoutOf(parts, lookup)),
     rowView: tagRowViewOf(node, catalog, views, lookup),
     opening,
@@ -163,6 +189,7 @@ export function useRowPlan(node: OutlineNode | undefined, schema: SchemaIndex) {
     }
     return {
       draw: plan.draw,
+      check: node ? rowCheckOf(node, schema, plan.check) : null,
       rowView: plan.rowView,
       opening: rowOpening(node, plan.opening, plan.template),
     };

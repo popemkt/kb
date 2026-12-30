@@ -53,6 +53,11 @@ test("place and undo on the Outline card", async ({ page, request }, info) => {
   const row = page.locator('[data-node-row][data-node-id="layout.trip"]').first();
   await expect(row.locator("[data-tag-chip]")).toBeVisible();
   await expect(row.locator("[data-node-trailing] [data-tag-chip]")).toHaveCount(0);
+  await expect(
+    row.locator(
+      '[data-row-place="under"][data-kb-contribution="outline.row-part=outline.tags"] [data-tag-chip]',
+    ),
+  ).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -171,4 +176,12 @@ test("a lock keeps the tag edge and one-line parts share the same baseline and h
   await row("locked").hover();
   await expect(row("locked").locator("[data-read-only]")).toBeVisible();
   await expect(row("locked").locator("[data-node-trailing] [data-read-only]")).toHaveCount(0);
+  await expect(row("locked").locator('[data-row-place="before"] [data-read-only]')).toBeVisible();
+});
+
+test("the Atlas lists the places held by a part", async ({ page }) => {
+  await page.goto("/atlas/at/outline.row-part");
+  const card = page.locator('[data-atlas-point="outline.row-part"]');
+  await expect(card).toContainText("Left gutter");
+  await expect(card).toContainText("Padlock · End, Left gutter, Before, After, Right gutter");
 });

@@ -1,4 +1,5 @@
 import type { PointDefinition } from "@kb/contracts";
+import { OUTLINE_IDS } from "./ids.ts";
 
 /**
  * The outline declares where other plugins can draw on its rows and claim pastes and drops.
@@ -11,12 +12,15 @@ export const OUTLINE_POINT_DEFINITIONS = {
       about: {
         title: "Outline rows",
         noun: "row parts",
-        summary: "Draw a part of an outline row and say where it belongs.",
+        summary:
+          "Draw a part of an outline row. The places are " +
+          Object.values(OUTLINE_IDS.layout.places).join(", ") +
+          ". The bullet and words stay put.",
         seen: { on: "/" },
       },
       cardinality: "list",
       combine: "in contribution order within each place",
-      nameBy: "label",
+      nameBy: "address",
       kernel: "page",
       tier: "T3",
     },

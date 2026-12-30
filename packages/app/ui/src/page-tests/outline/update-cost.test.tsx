@@ -26,7 +26,14 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { backdropClassAt } from "@kb/appearance-kit";
 import { collectionsUiPlugin } from "@kb/collections-ui";
 import { OUTLINE_IDS } from "@kb/outline";
-import { extensionNodeId, isQueryNode, present, SYSTEM_IDS, type PropValue } from "@kb/model";
+import {
+  checkRuleOf,
+  extensionNodeId,
+  isQueryNode,
+  present,
+  SYSTEM_IDS,
+  type PropValue,
+} from "@kb/model";
 import type { WireNode } from "@kb/contracts";
 import {
   outlineInstanceKey,
@@ -37,6 +44,7 @@ import {
   tagRowViewOf,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
+import type * as Model from "@kb/model";
 import type * as KbPlugin from "@kb/plugin";
 import type * as UiSdk from "@kb/ui-sdk";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
@@ -77,6 +85,11 @@ vi.mock("@kb/plugin", async (importOriginal) => {
 vi.mock("../../../../../kit/ui-sdk/src/lib/refs", async (importOriginal) => {
   const actual = await importOriginal<Pick<typeof UiSdk, "referenceCandidates">>();
   return { ...actual, referenceCandidates: vi.fn(actual.referenceCandidates) };
+});
+
+vi.mock("@kb/model", async (importOriginal) => {
+  const model = await importOriginal<typeof Model>();
+  return { ...model, checkRuleOf: vi.fn(model.checkRuleOf) };
 });
 
 // Count both kinds of tag lookup at their source, including calls from inside the kit.
@@ -131,6 +144,7 @@ function graph(): WireNode[] {
 function clearTagLookups() {
   vi.mocked(tagOpeningOf).mockClear();
   vi.mocked(tagRowViewOf).mockClear();
+  vi.mocked(checkRuleOf).mockClear();
 }
 
 /** The nodes whose rows rendered since the last call, in render order. */
@@ -138,6 +152,10 @@ function renderedRows(): string[] {
   const ids = vi.mocked(resolveRowChrome).mock.calls.map(([input]) => input.node.id);
   vi.mocked(resolveRowChrome).mockClear();
   return ids;
+}
+
+function Broken(): never {
+  throw new Error("broken component");
 }
 
 describe("outline update cost", () => {
@@ -287,7 +305,8 @@ describe("outline update cost", () => {
     expect(referenceCandidates).toHaveBeenCalled();
   });
 
-  it("replans mounted rows when a plugin adds or withdraws a part", async () => {
+  it("isolates a failing drawing and its descendants while parts come and go", async () => {
+    const rows = rowCount();
     const probe = definePlugin({
       name: "row-probe",
       uses: [RowPartPoint.name],
@@ -299,7 +318,11 @@ describe("outline update cost", () => {
             value: {
               label: "Aside",
               places: ["under"],
-              draw: ({ node }) => (node.id === "n.kid-3" ? "One aside" : null),
+              draw: ({ node }) => {
+                if (node.id === "n.kid-1") throw new Error("broken draw");
+                if (node.id === "n.kid-2") return <Broken />;
+                return node.id === "n.kid-3" ? "One aside" : null;
+              },
             },
           });
         }),
@@ -308,6 +331,13 @@ describe("outline update cost", () => {
     expect(row.closest(`[data-kb-point~="${RowPartPoint.name}"]`)).not.toBeNull();
     try {
       await act(async () => syncPagePlugins([outlineUiPlugin, collectionsUiPlugin, probe]));
+      expect(rowCount()).toBe(rows);
+      for (const id of ["n.kid-1", "n.kid-2"]) {
+        expect(
+          container.querySelector('[data-node-row][data-node-id="' + id + '"] .kb-text-row')
+            ?.textContent,
+        ).toBeTruthy();
+      }
       expect(row.textContent).toContain("One aside");
     } finally {
       await act(async () => syncPagePlugins([outlineUiPlugin, collectionsUiPlugin]));
@@ -349,7 +379,13 @@ describe("outline update cost", () => {
       expect(renderedRows()).toHaveLength(size);
       const openings = vi.mocked(tagOpeningOf).mock.calls.length;
       const rowViews = vi.mocked(tagRowViewOf).mock.calls.length;
-      return { ms, openings, rowViews, subscriptions: kernelSubs.active - atRest };
+      return {
+        ms,
+        openings,
+        rowViews,
+        checks: vi.mocked(checkRuleOf).mock.calls.length,
+        subscriptions: kernelSubs.active - atRest,
+      };
     }
 
     const plain = await mount({});
@@ -361,13 +397,14 @@ describe("outline update cost", () => {
     // Times are diagnostics under the suite’s generous 60 s timeout. Work counts
     // catch regressions even on a fast machine.
     console.info(
-      `427 outline rows: plain ${plain.ms} ms, tagged ${tagged.ms} ms, ${elements} elements on the plain page, ${tagged.subscriptions} subscriptions, ${tagged.openings} opening and ${tagged.rowViews} row-view lookup`,
+      `427 outline rows: plain ${plain.ms} ms, tagged ${tagged.ms} ms, ${elements} elements on the plain page, ${tagged.subscriptions} subscriptions, ${tagged.openings} opening and ${tagged.rowViews} row-view lookup, ${tagged.checks} checkbox rule lookup`,
     );
     // The suite's initial mount may have already planned untagged rows.
     expect(plain.openings).toBeLessThanOrEqual(1);
     expect(plain.rowViews).toBeLessThanOrEqual(1);
     expect(tagged.openings).toBe(1);
     expect(tagged.rowViews).toBe(1);
+    expect(tagged.checks).toBe(1);
     expect(elements).toBeLessThanOrEqual(11 * size + 3);
     expect(plain.subscriptions).toBeLessThanOrEqual(3 * size + 8);
     expect(tagged.subscriptions).toBe(plain.subscriptions);
@@ -384,6 +421,7 @@ describe("outline update cost", () => {
     expect(renderedRows()).toEqual([]);
     expect(tagOpeningOf).not.toHaveBeenCalled();
     expect(tagRowViewOf).not.toHaveBeenCalled();
+    expect(checkRuleOf).not.toHaveBeenCalled();
 
     const updated = {
       ...wire("n.3", "Tagged three", [], props),
@@ -395,6 +433,7 @@ describe("outline update cost", () => {
     expect(renderedRows()).toEqual(["n.3"]);
     expect(tagOpeningOf).not.toHaveBeenCalled();
     expect(tagRowViewOf).not.toHaveBeenCalled();
+    expect(checkRuleOf).not.toHaveBeenCalled();
     for (const [id, expected] of [
       ["n.3", ["n.3"]],
       ["n.4", ["n.3", "n.4"]],
@@ -412,6 +451,7 @@ describe("outline update cost", () => {
     }
     expect(tagOpeningOf).not.toHaveBeenCalled();
     expect(tagRowViewOf).not.toHaveBeenCalled();
+    expect(checkRuleOf).not.toHaveBeenCalled();
 
     // Every row depends on its tag, even when another row built the plan.
     await act(async () => {
@@ -421,6 +461,7 @@ describe("outline update cost", () => {
     });
     expect(tagOpeningOf).toHaveBeenCalledTimes(1);
     expect(tagRowViewOf).toHaveBeenCalledTimes(1);
+    expect(checkRuleOf).toHaveBeenCalledTimes(1);
     expect(row.textContent).toContain("Renamed");
 
     // A new layout and later edits of its rule each reach all rows once.
@@ -453,6 +494,7 @@ describe("outline update cost", () => {
       expect(new Set(draws).size).toBe(size);
       expect(tagOpeningOf).toHaveBeenCalledTimes(1);
       expect(tagRowViewOf).toHaveBeenCalledTimes(1);
+      expect(checkRuleOf).toHaveBeenCalledTimes(1);
       expect(container.querySelectorAll("[data-node-trailing] [data-tag-chip]")).toHaveLength(
         count,
       );

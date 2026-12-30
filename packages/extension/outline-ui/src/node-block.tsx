@@ -21,6 +21,7 @@ import {
   useFollow,
   useFrameView,
   useGraphRead,
+  rowTextReadOnlyReason,
   useNodePaletteOpen,
 } from "@kb/ui-sdk";
 import { useOutlineStore } from "./outline.store";
@@ -28,7 +29,7 @@ import { bulletPress } from "./bullet-press";
 
 import { RowChildren } from "./frame-view-slot";
 import { NodeContent } from "./node-content";
-import { checkedTextClass, rowCheckOf } from "./row-check-state";
+import { checkedTextClass } from "./row-check-state";
 import { RowPreview } from "./row-preview";
 import { useRowRest } from "./row-rest";
 import { RowPartPoint, useRowPlan } from "./row-plan";
@@ -69,7 +70,7 @@ export const NodeBlock = memo(function NodeBlock({
 }: NodeBlockProps) {
   // The row depends on the nodes it reads — its own, the one it shows, the
   // definitions its fields and tags name — not on the whole graph.
-  const { outline, schema } = useGraphRead();
+  const { outline, schema, isVirtual } = useGraphRead();
   const node = outline.get(nodeId);
   const activateNode = useOutlineStore((s) => s.activateNode);
   const selectNode = useOutlineStore((s) => s.selectNode);
@@ -159,11 +160,10 @@ export const NodeBlock = memo(function NodeBlock({
   const frameView = useFrameView(shown);
   const frameViewKey = frameView?.key ?? null;
   const toolbar = useToolbarState(shownId, frameView);
-  const { opening, rowView, draw } = useRowPlan(shown, schema);
+  const { opening, rowView, draw, check } = useRowPlan(shown, schema);
 
   if (!node || !shown) return null;
 
-  const check = rowCheckOf(shown, schema);
   const chrome = resolveRowChrome({
     node,
     schema,
@@ -175,7 +175,19 @@ export const NodeBlock = memo(function NodeBlock({
     viewSaid: toolbar.shown || toolbar.filtered,
   });
 
-  const row = { node, shown, instanceKey, depth, check, chrome, toolbar, view: frameViewKey };
+  const row = {
+    node,
+    shown,
+    get locked() {
+      return rowTextReadOnlyReason(node.id, node, schema, isVirtual) !== null;
+    },
+    instanceKey,
+    depth,
+    check,
+    chrome,
+    toolbar,
+    view: frameViewKey,
+  };
   const block = (
     <div
       className={cn("node-block relative", className)}
