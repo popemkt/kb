@@ -164,6 +164,7 @@ function fixtureContext(initial: readonly KbNode[]) {
   const log = new FixtureLog(tail);
   const ctx: KbContext = {
     root: ROOT,
+    rules: [],
     store,
     index,
     log,

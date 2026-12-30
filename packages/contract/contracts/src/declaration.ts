@@ -1,3 +1,4 @@
+import type { GraphPart } from "./graph-writes.ts";
 import { ColorTokenPoint } from "./design-tokens.ts";
 import {
   SHORTCUT_IDS,
@@ -60,6 +61,8 @@ import { ExtensionManifestSchema } from "./extension-manifest.ts";
 import { ProcedurePoint } from "./procedure.ts";
 
 export interface ExtensionDeclaration {
+  /** Stored-graph rules shipped with the build, independent of kernel loading. */
+  readonly graph?: GraphPart;
   /** Pure fallback values, available even while a family is disabled. */
   readonly colorTokens?: Readonly<Record<`--${string}`, string>>;
   /** The family's name: the one home of it, which its plugins and its manifest row read. */

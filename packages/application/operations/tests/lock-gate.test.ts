@@ -18,6 +18,8 @@ import {
   KbStore,
   type ActionInvocation,
   type KbContext,
+  type CheckedWrite,
+  type WriteActor,
   type RunningCall,
 } from "@kb/contracts";
 import {
@@ -32,6 +34,8 @@ import {
 } from "@kb/model";
 import { GraphIndex } from "@kb/query";
 import {
+  coreGraph,
+  graphRulesOf,
   interceptionOf,
   invokeReceiptWith,
   noteStoreSynced,
@@ -52,7 +56,10 @@ const RIVAL_NODE = "n.rival.1";
 const REVIEW_NODE = "n.review.1";
 const REVIEW_FAMILY_NODE = "n.review-family.1";
 
-function makeMemorySession(initial: readonly KbNode[]): KbContext {
+function makeMemorySession(
+  initial: readonly KbNode[],
+  rules = graphRulesOf([coreGraph]),
+): KbContext {
   const nodes = new Map(initial.map((n) => [n.id, n]));
   let rev = 1;
   const txTail: KbContext["store"]["txTail"] = {
@@ -93,6 +100,7 @@ function makeMemorySession(initial: readonly KbNode[]): KbContext {
   const index = new GraphIndex([...initial], { derived: [] });
   const ctx: KbContext = {
     root: "/tmp/memory-lock-gate",
+    rules,
     store,
     index,
     log: {
@@ -182,6 +190,235 @@ const tryEdit = (ctx: KbContext, id: string, text: string) =>
   persistEffect(ctx, editTx(ctx, id, text)).pipe(
     Effect.match({ onFailure: (e) => e.code, onSuccess: () => "succeeded" }),
   );
+
+describe("permission checks", () => {
+  const note: KbNode = {
+    id: "n.free",
+    text: "Before",
+    props: {},
+    children: [],
+    createdAt: AT,
+    updatedAt: AT,
+  };
+  test("missing checks and exceptions on either pass leave even a system write unsaved", async () => {
+    for (const failAt of [0, 1, 2]) {
+      let calls = 0;
+      const decide = () => {
+        if (++calls === failAt) throw new Error("cannot check");
+        return null;
+      };
+      const rules = graphRulesOf(
+        failAt === 0 ? [] : [coreGraph, { name: "sample", graph: { check: { decide } } }],
+      );
+      const ctx = makeMemorySession([note], rules);
+      const error = await Effect.runPromise(
+        persistEffect(ctx, editTx(ctx, note.id, "After"), { systemWrites: "system" }).pipe(
+          Effect.provideService(KbStore, ctx.store),
+          Effect.flip,
+        ),
+      );
+      expect(error).toMatchObject({
+        code: "forbidden",
+        details: { rule: "check-failed", ...(failAt ? { family: "sample" } : {}) },
+        message: expect.stringContaining("Nothing was saved"),
+      });
+      expect(calls).toBe(failAt);
+      expect(await Effect.runPromise(ctx.store.loadEffect)).toEqual([note]);
+    }
+  });
+
+  test("rollback still names its action when writing the record after restoring", async () => {
+    const seen: WriteActor[] = [];
+    const decide = (write: CheckedWrite) => {
+      seen.push(write.by);
+      return null;
+    };
+    const ctx = makeMemorySession(
+      [note, ...lockFixtureNodes()],
+      graphRulesOf([{ name: "observer", graph: { check: { decide } } }, coreGraph]),
+    );
+    const action = "migration.rollback";
+    for (const id of [note.id, KITTY_NODE]) {
+      const actions = new Map([
+        [
+          action,
+          writeAction(action, "core", () =>
+            withDirectHostGrant(
+              "store.restore",
+              persistEffect(ctx, editTx(ctx, id, "record"), { systemWrites: "system" }),
+            ),
+          ),
+        ],
+      ]);
+      const result = await Effect.runPromise(
+        invokeReceiptWith(actions, ctx, callOf(action)).pipe(
+          Effect.provideService(KbStore, ctx.store),
+        ),
+      );
+      if (id === note.id) expect(result.status).toBe("succeeded");
+      else
+        expect(result).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: { action, rule: "kept" },
+        });
+      const by: WriteActor = { action, via: null, family: null, leaving: null, person: "direct" };
+      expect(seen.splice(0)).toEqual(id === note.id ? [by, by] : [by]);
+    }
+  });
+
+  test("a check sees the replacement when an id is deleted and upserted together", async () => {
+    const after: (KbNode | undefined)[] = [];
+    const decide = (write: CheckedWrite) => {
+      after.push(write.after(note.id));
+      return null;
+    };
+    const ctx = makeMemorySession(
+      [note],
+      graphRulesOf([coreGraph, { name: "observer", graph: { check: { decide } } }]),
+    );
+    await Effect.runPromise(
+      persistEffect(ctx, { deletes: [note.id], upserts: [{ ...note, text: "Replaced" }] }).pipe(
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    const [stored] = await Effect.runPromise(ctx.store.loadEffect);
+    expect(stored?.text).toBe("Replaced");
+    expect(after).toEqual([stored, stored]);
+  });
+
+  test("each dispatch stamps its own action and the caller’s rights on both passes", async () => {
+    const seen: WriteActor[] = [];
+    const decide = (write: CheckedWrite) => {
+      seen.push(write.by);
+      return null;
+    };
+    const ctx = makeMemorySession(
+      [note],
+      graphRulesOf([coreGraph, { name: "sample", graph: { check: { decide } } }]),
+    );
+    const actions = new Map<string, RegisteredAction<KbStore>>();
+    actions.set(
+      "ext.kitty.edit",
+      writeAction("ext.kitty.edit", "ext:kitty", () =>
+        invokeReceiptWith(actions, ctx, callOf("node.update")),
+      ),
+    );
+    actions.set(
+      "node.update",
+      writeAction("node.update", "core", () => persistEffect(ctx, editTx(ctx, note.id, "After"))),
+    );
+    actions.set(
+      "ext.kitty.write",
+      writeAction("ext.kitty.write", "ext:kitty", () =>
+        persistEffect(ctx, editTx(ctx, note.id, "Kitty")),
+      ),
+    );
+    for (const [request, family, via, action, person] of [
+      [callOf("ext.kitty.edit"), "kitty", null, "node.update", "none"],
+      [callOf("ext.kitty.write"), "kitty", "kitty", "ext.kitty.write", "none"],
+      [callOf("node.update"), null, null, "node.update", "direct"],
+      [
+        { ...callOf("node.update"), actor: "agent", approved: false },
+        null,
+        null,
+        "node.update",
+        "unapproved",
+      ],
+    ] as const) {
+      const receipt = await Effect.runPromise(
+        invokeReceiptWith(actions, ctx, request).pipe(Effect.provideService(KbStore, ctx.store)),
+      );
+      expect(receipt.status).toBe("succeeded");
+      const by = { family, via, action, person, leaving: null };
+      expect(seen.splice(0)).toEqual([by, by]);
+    }
+  });
+
+  test("a detached core action loses the family's rights when its caller returns", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const actions = new Map<string, RegisteredAction<KbStore>>();
+    const entered = await Effect.runPromise(Deferred.make<void>());
+    const resume = await Effect.runPromise(Deferred.make<void>());
+    const done = await Effect.runPromise(Deferred.make<string>());
+    actions.set(
+      "node.update",
+      writeAction("node.update", "core", () =>
+        Effect.gen(function* () {
+          yield* Deferred.succeed(entered, undefined);
+          yield* Deferred.await(resume);
+          return yield* persistEffect(ctx, editTx(ctx, KITTY_NODE, "Late"));
+        }),
+      ),
+    );
+    actions.set(
+      "ext.kitty.edit",
+      writeAction("ext.kitty.edit", "ext:kitty", () =>
+        Effect.gen(function* () {
+          yield* Effect.forkDetach(
+            invokeReceiptWith(actions, ctx, callOf("node.update")).pipe(
+              Effect.flatMap((result) =>
+                Deferred.succeed(done, result.status === "failed" ? result.code : "saved"),
+              ),
+            ),
+          );
+          yield* Deferred.await(entered);
+          return {};
+        }),
+      ),
+    );
+    const result = await Effect.runPromise(
+      invokeReceiptWith(actions, ctx, callOf("ext.kitty.edit")).pipe(
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    expect(result.status).toBe("succeeded");
+    await Effect.runPromise(Deferred.succeed(resume, undefined));
+    expect(await Effect.runPromise(Deferred.await(done))).toBe("forbidden");
+  });
+
+  test("a check sees the original request and the final ranked change and may refuse it", async () => {
+    const seen: CheckedWrite[] = [];
+    const decide = (write: CheckedWrite) => {
+      seen.push(write);
+      return {
+        code: "forbidden" as const,
+        rule: "sample",
+        id: note.id,
+        message: "kept",
+        details: { reason: "held" },
+      };
+    };
+    const ctx = makeMemorySession(
+      [],
+      graphRulesOf([coreGraph, { name: "sample", graph: { check: { decide } } }]),
+    );
+    const error = await Effect.runPromise(
+      persistEffect(ctx, { upserts: [note], deletes: [] }, { systemWrites: "forced" }).pipe(
+        Effect.provideService(KbStore, ctx.store),
+        Effect.flip,
+      ),
+    );
+    expect(error).toMatchObject({
+      code: "forbidden",
+      message: "kept",
+      details: { rule: "sample", id: note.id, reason: "held" },
+    });
+    expect(seen).toHaveLength(1);
+    const write = present(seen[0], "the refused write");
+    expect(write.before.has(note.id)).toBe(false);
+    expect(write.asked.upserts[0]?.order).toBeUndefined();
+    expect(write.after(note.id)?.order).toBeDefined();
+    expect(write.after(note.id)).toEqual(write.change.upserts[0]);
+    expect(write.by).toEqual({
+      family: null,
+      via: null,
+      action: null,
+      person: "none",
+      leaving: null,
+    });
+  });
+});
 
 describe("host-stamped acting-family authority", () => {
   test("a forged CurrentCall is refused", async () => {

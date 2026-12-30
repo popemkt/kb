@@ -95,6 +95,7 @@ const declarations: [Surface.ExtensionDeclaration] extends [ExtensionDeclaration
 const plugins: [Surface.Plugin] extends [Plugin] ? true : false = true;
 /** The standalone declaration exposes this subset of the runtime's extension contract. */
 type HostDeclarationKeys =
+  | "graph"
   | "manifest"
   | "required"
   | "keyboard"

@@ -51,7 +51,7 @@ import { tagChains, templateFieldsOf, type TagChains } from "./tag-kinds.ts";
 import { TRASH_FIELDS } from "./trash.ts";
 import type { JudgedWrite } from "./trash-write.ts";
 import { changedFields } from "./tx.ts";
-import { TxOver } from "./tx-over.ts";
+import { nodesAfter, TxOver } from "./tx-over.ts";
 import type { LockRefusal, LockRefusalPart } from "./write-refusal.ts";
 
 /** A resolved, active lock rule that applies to a node. */
@@ -486,7 +486,11 @@ function schemaImpact(delta: GraphDelta, removes: readonly NodeId[]) {
 
 /** For one decision only. The same lock text can occur on both sides of a
  * change, in the holder policy and again when checking a sibling list. */
-function recordsForWrite(): typeof lockRecordsOf {
+function recordsForWrite(
+  stored: StoredGraph | undefined,
+  upserts: readonly KbNode[],
+): typeof lockRecordsOf | null {
+  if (stored !== undefined && !stored.hasLocks && !upserts.some(carriesLocks)) return null;
   const cache = new Map<string, ReturnType<typeof lockRecordsOf>>();
   const empty = lockRecordsOf(undefined);
   return (node) => {
@@ -1050,6 +1054,7 @@ export function lockTxRefusal(
   holds: HoldsLock,
   stored?: StoredGraph,
   options: {
+    readonly after?: FullNodeOf;
     readonly authored?: {
       readonly upserts: readonly KbNode[];
       readonly deletes: readonly NodeId[];
@@ -1062,14 +1067,10 @@ export function lockTxRefusal(
     upserts,
     deletes: write.deletes ?? removes,
   };
-  if (stored !== undefined && !stored.hasLocks && !upserts.some(carriesLocks)) return null;
+  const records = recordsForWrite(stored, upserts);
+  if (records === null) return null;
   const readBefore = memoizedNodeOf(nodeOf);
-  const deletedIds = new Set(tx.deletes);
-  const upsertsById = new Map(upserts.map((node) => [node.id, node] as const));
-  const afterNodeOf: FullNodeOf = (id) =>
-    deletedIds.has(id) ? undefined : (upsertsById.get(id) ?? readBefore(id));
-
-  const records = recordsForWrite();
+  const afterNodeOf = options.after ?? nodesAfter(readBefore, tx).get;
   const beforePolicy = lockPolicyOf(readBefore, records, stored);
   const invalid = beforePolicy.unreadableHolder;
   if (invalid !== undefined) return lockRefusalFor(invalid, unreadable, "lock", readBefore);

@@ -1,3 +1,4 @@
+import { coreGraph } from "./write-refusal.ts";
 import { CAPTURE_IDS, captureSeed } from "./capture-model.ts";
 import { keyboardSchemaNodes, SHORTCUT_IDS } from "@kb/keybindings";
 import { CORE_KEYBOARD } from "./keyboard.ts";
@@ -48,7 +49,7 @@ export const KB_DESIGN_SYSTEM: SeedOption = { id: "kb", label: "kb" };
 const AS_CHIP = { [SYSTEM_IDS.showField]: [{ t: "ref" as const, v: SYSTEM_IDS.showHidden }] };
 
 export const coreExtension = defineExtension({
-  name: "core",
+  ...coreGraph,
   label: "Core",
   manifest: {
     description: "The graph itself: nodes, fields, tags, search, views and these settings.",

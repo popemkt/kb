@@ -291,7 +291,14 @@ export {
   NodeUpdateInputSchema,
   PropInputSchema,
 } from "./graph-writes.ts";
-export type { GraphWritesPort } from "./graph-writes.ts";
+export type {
+  GraphWritesPort,
+  WriteActor,
+  WriteCheck,
+  CheckedWrite,
+  CheckRefusal,
+  GraphPart,
+} from "./graph-writes.ts";
 export {
   TX_TAIL_KEEP_ENTRIES,
   TX_TAIL_MAX_ENTRIES,

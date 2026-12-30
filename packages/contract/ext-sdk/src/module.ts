@@ -169,6 +169,8 @@ export function decodeExtensionModule(
       "declaration: required is kb's own build's claim; an extension from a repository, a link or an install can always be switched off",
     );
   }
+  if (declared.graph !== undefined)
+    return Result.fail("declaration: only kb's own build may declare graph rules");
   if (declared.host !== undefined) {
     return Result.fail(
       "declaration: a host part is kb's own build's claim; no host composes an extension from a repository, a link or an install",

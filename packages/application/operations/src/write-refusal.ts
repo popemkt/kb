@@ -6,6 +6,7 @@
  * alike) unless authorized by a named host bypass grant, failing `forbidden`
  * with the refusal (`WriteRefusal`, in `@kb/model`) as its details.
  */
+import type { ExtensionDeclaration, KbContext, WriteActor, WriteCheck } from "@kb/contracts";
 import type { NodeIndex } from "@kb/query";
 import {
   LOCK_FIELDS,
@@ -30,15 +31,43 @@ import {
 } from "@kb/model";
 import type { LockWriteGrant } from "./acting-family.ts";
 
-/**
- * Which lock holders `actingFamily` holds: an extension holder
- * `sys.extension.<name>` is held iff the host-stamped acting family is `<name>`;
- * a person's lock (`people`) is never held by content writes, so it stops the
- * person too until they unlock.
- */
-export function holdsFor(actingFamily: string | null): HoldsLock {
-  if (actingFamily === null) return () => false;
-  return (holder) => holder !== LOCK_PEOPLE && extensionNameOf(holder) === actingFamily;
+/** Only the confirmed uninstall holds the departing family's locks. People hold none. */
+export function holdsFor({ family, leaving }: WriteActor): HoldsLock {
+  if (leaving !== null) return (holder) => holder === leaving;
+  if (family === null) return () => false;
+  return (holder) => holder !== LOCK_PEOPLE && extensionNameOf(holder) === family;
+}
+
+const lockCheck: WriteCheck = {
+  decide({ before, after, change, asked, by, catalog }) {
+    const kept = lockTxRefusal(change, (id) => before.get(id), holdsFor(by), before, {
+      after,
+      authored: asked,
+      catalog,
+    });
+    return kept === null
+      ? null
+      : {
+          code: "forbidden",
+          rule: kept.rule,
+          id: kept.id,
+          message: writeRefusalMessage(kept),
+          details: kept,
+        };
+  },
+};
+
+export const coreGraph = { name: "core", graph: { check: lockCheck } };
+
+/** Capture the build's checks once. The deployment and the kernel cannot remove one. */
+export function graphRulesOf(
+  declarations: readonly Pick<ExtensionDeclaration, "name" | "graph">[],
+): KbContext["rules"] {
+  return Object.freeze(
+    declarations.flatMap(({ name, graph }) =>
+      graph ? [Object.freeze({ name, decide: graph.check.decide })] : [],
+    ),
+  );
 }
 
 type NodeReader = (id: NodeId) => KbNode | undefined;

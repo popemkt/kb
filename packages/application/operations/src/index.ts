@@ -83,7 +83,7 @@ export { sandboxTrustDef } from "./trust.ts";
 
 export { reactionsFrom } from "./reactions.ts";
 export { MAX_REACTION_DEPTH } from "./commit-frame.ts";
-export { personWriteRefusal } from "./write-refusal.ts";
+export { coreGraph, graphRulesOf, personWriteRefusal } from "./write-refusal.ts";
 
 export { matchSpecificity } from "./action-match.ts";
 export { PAGE_CONTEXT_ID } from "./keyboard.ts";

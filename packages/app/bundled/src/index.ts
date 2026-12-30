@@ -106,6 +106,7 @@ export const HOSTED_FAMILIES: readonly ExtensionDeclaration[] = BUNDLED_DECLARAT
   (family) => family.host !== undefined,
 );
 
+export { BUNDLED_RULES } from "./graph.ts";
 export { BUNDLED_CARRIERS } from "./carriers.ts";
 export { BUNDLED_MARKETPLACES } from "./marketplace/index.ts";
 

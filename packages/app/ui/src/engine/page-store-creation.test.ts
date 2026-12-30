@@ -23,7 +23,7 @@ import {
   type KbContext,
   type WireNode,
 } from "@kb/contracts";
-import { BUNDLED_TEXT_FORMATS, bundledDerived, bundledSeed } from "@kb/bundled";
+import { BUNDLED_RULES, BUNDLED_TEXT_FORMATS, bundledDerived, bundledSeed } from "@kb/bundled";
 import { creationOf, extensionNodeId, SYSTEM_IDS, type KbNode } from "@kb/model";
 import {
   invokeReceiptWith,
@@ -79,6 +79,9 @@ function pageSession(extra: KbNode[] = []) {
     root: "page-test",
     store,
     index,
+    get rules() {
+      return BUNDLED_RULES;
+    },
     log: new StoreTxLog(store.txTail),
     get nodes(): KbNode[] {
       return index.storedNodes();

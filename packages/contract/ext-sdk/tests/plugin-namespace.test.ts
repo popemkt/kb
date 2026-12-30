@@ -54,6 +54,15 @@ test.each<[object, string]>([
   expect(Result.isFailure(decoded) ? decoded.failure : "taken").toContain(`at ${member}`);
 });
 
+test("a repository module cannot install a permission check", () => {
+  const graph = { check: { decide: () => null } };
+  const decoded = decodeExtensionModule(
+    { declaration: { name: "sample", label: "Sample", graph } },
+    "sample",
+  );
+  expect(Result.isFailure(decoded) ? decoded.failure : "taken").toContain("graph");
+});
+
 test("the extension SDK does not serve a point constructor", () => {
   expect(Object.hasOwn(EXTENSION_SDK, "Point")).toBe(false);
 });
