@@ -37,7 +37,6 @@ interface PropUnset {
 
 /** What `node.update` edits of a node's props. */
 export interface PropEdits {
-  readonly source?: "restore" | undefined;
   readonly setProps?: readonly PropEntry[] | undefined;
   readonly unsetProps?: readonly PropUnset[] | undefined;
 }
@@ -113,10 +112,13 @@ function tagged(
   const written: NodeId[] = [];
   const deletes: NodeId[] = [];
   const held = new Set(typeRefsOf(before));
+  if (before) {
+    const initial = typeRefsOf(node);
+    if (initial.length === held.size && initial.every((id) => held.has(id)))
+      return { node, written, deletes };
+  }
   for (const extend of rules.onTagged) {
-    const next = typeRefsOf(node);
-    const gained = next.filter((id) => !held.has(id));
-    if (before !== undefined && gained.length === 0 && next.length === held.size) break;
+    const gained = typeRefsOf(node).filter((id) => !held.has(id));
     const change = extend({ nodes, parent, node, gained, before, source });
     node = change.node;
     if (change.written) written.push(...change.written);
@@ -128,13 +130,12 @@ function tagged(
 export function projectPropEdits(
   nodes: NodeGraph,
   node: KbNode,
-  edits: PropEdits,
+  edits: PropEdits & { readonly text?: string | undefined },
   at: string,
   rules: TagRules,
 ) {
   const props = editedProps(nodes, node, edits);
-  const draft = { ...node, props, updatedAt: at };
-  if (edits.source === "restore") return { node: draft, written: [], deletes: [] };
+  const draft = { ...node, text: edits.text ?? node.text, props, updatedAt: at };
   return tagged(nodes, draft, nodes.parentOf(node.id), rules, {
     source: "update",
     before: node,

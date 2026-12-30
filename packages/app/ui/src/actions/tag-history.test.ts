@@ -1,7 +1,9 @@
-import { describe, expect, it, afterAll, beforeAll } from "vitest";
+import { describe, expect, it, afterAll, afterEach, beforeAll } from "vitest";
 import { bundledSeed } from "@kb/bundled";
 import { extensionNodeId, present, SYSTEM_IDS, typeRefsOf, type KbNode } from "@kb/model";
 import { setToastSink, syncUiPlugins } from "@kb/ui-sdk";
+import { setPostAction } from "@/api/action";
+import { waitForBrowserPushes } from "@/session/runtime";
 import { mutations } from "@/actions/mutations";
 import { useGraphStore } from "@/stores/graph.store";
 import { resetOutlineStore } from "@/test-support/outline-store";
@@ -23,10 +25,16 @@ const note = () => present(lookup("note"), "the tagged note");
 
 beforeAll(() => syncPagePlugins([]));
 afterAll(() => syncUiPlugins([]));
+afterEach(() => setPostAction(null));
 
 describe("template rows in history", () => {
   it.each([true, false])("undoes the tag and all its rows together (Trash %s)", async (trash) => {
     resetOutlineStore();
+    const history: (string | undefined)[] = [];
+    setPostAction(async ({ id, history: direction }) => {
+      history.push(direction);
+      return { status: "succeeded", id, output: {}, rev: 1 + history.length };
+    });
     const told: string[] = [];
     setToastSink((message) => told.push(message));
     const nodes = bundledSeed(at);
@@ -54,7 +62,7 @@ describe("template rows in history", () => {
           row("c"),
         ],
         1,
-        "fixtures",
+        "api",
       );
     await mutations.addTag("note", tag);
     expect(typeRefsOf(note())).toEqual([tag]);
@@ -78,6 +86,8 @@ describe("template rows in history", () => {
     expect(lookup(first)?.children).toEqual([child]);
     expect(await mutations.redo()).toBe(true);
     expect(note().children).toEqual(["existing"]);
+    await waitForBrowserPushes();
+    expect(history).toEqual([undefined, "undo", "redo", undefined, "undo", "redo"]);
     expect(told).toEqual([]);
   });
 });
