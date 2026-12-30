@@ -11,7 +11,9 @@
   },
   "dependencies": {
     "@kb/contracts": "workspace:*",
-    "@kb/model": "workspace:*"
+    "@kb/model": "workspace:*",
+    "effect": "catalog:",
+    "zod": "catalog:"
   },
   "nx": {
     "tags": [

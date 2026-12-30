@@ -1,4 +1,21 @@
 import { defineExtension, declarationPlugin } from "@kb/contracts";
+import {
+  lockCalls,
+  nodeLockDef,
+  nodeLockEffect,
+  nodeUnlockDef,
+  nodeUnlockEffect,
+} from "./actions.ts";
+import {
+  lockAdoptDef,
+  lockAdoptEffect,
+  lockAdoptPreviewDef,
+  lockAdoptPreviewEffect,
+  lockReleaseDef,
+  lockReleaseEffect,
+  lockReleasePreviewDef,
+  lockReleasePreviewEffect,
+} from "./release.ts";
 import { SYSTEM_IDS, seededField } from "@kb/model";
 import { lockGraph } from "./graph.ts";
 
@@ -37,3 +54,24 @@ export const locksExtension = defineExtension({
   ],
 });
 export const locksPlugin = declarationPlugin(locksExtension);
+
+export { lockAdoptDef, lockAdoptPreviewDef, lockReleaseDef, lockReleasePreviewDef };
+export const lockApprovalGuards = Object.values(lockCalls);
+
+// Caller actions belong to the root namespace. Their provider is still the locks family.
+const caller = {
+  source: "core",
+  aliases: [],
+  runsAs: "caller",
+  bundled: locksExtension.name,
+} as const;
+export const lockPageActions = [
+  { ...caller, def: nodeLockDef, effect: nodeLockEffect },
+  { ...caller, def: nodeUnlockDef, effect: nodeUnlockEffect },
+];
+export const lockServerActions = [
+  { ...caller, def: lockReleasePreviewDef, effect: lockReleasePreviewEffect },
+  { ...caller, def: lockReleaseDef, effect: lockReleaseEffect },
+  { ...caller, def: lockAdoptPreviewDef, effect: lockAdoptPreviewEffect },
+  { ...caller, def: lockAdoptDef, effect: lockAdoptEffect },
+];

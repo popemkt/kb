@@ -23,11 +23,11 @@ import {
   type KbContext,
   type WireNode,
 } from "@kb/contracts";
-import { BUNDLED_RULES, bundledDerived, bundledSeed } from "@kb/bundled";
+import { pageActions, BUNDLED_RULES, bundledDerived, bundledSeed } from "@kb/bundled";
 import { creationOf, extensionNodeId, SYSTEM_IDS, type KbNode } from "@kb/model";
 import {
   invokeReceiptWith,
-  isomorphicActions,
+  graphWritesLayer,
   noteStoreSynced,
   type RegisteredAction,
 } from "@kb/operations";
@@ -98,11 +98,12 @@ function pageSession(extra: KbNode[] = []) {
     Layer.succeed(ViewCatalog, livePageCatalog),
     Layer.succeed(CaptureTarget, topLevelPlan),
   );
-  const actions = new Map<string, RegisteredAction<IsomorphicActionEnv>>(
-    isomorphicActions.map((action) => [action.def.id, action]),
-  );
+  const actions = new Map<string, RegisteredAction<IsomorphicActionEnv>>(pageActions);
   const call = (request: Call): Effect.Effect<ActionReceipt> =>
-    invokeReceiptWith(actions, ctx, onWire(PAGE_WIRE, request)).pipe(Effect.provide(base));
+    invokeReceiptWith(actions, ctx, onWire(PAGE_WIRE, request)).pipe(
+      Effect.provide(graphWritesLayer),
+      Effect.provide(base),
+    );
   const act = <I>(
     id: string,
     family: string | null,

@@ -1,18 +1,10 @@
-/**
- * Regression tests for the host-stamped private acting-family authority
- * (`packages/application/operations/src/acting-family.ts`, PR #311 & PR #345 reviews):
- * - forged `CurrentCall`, copied actor token, and expired actor replay (both
- *   direct and detached fiber) are refused;
- * - structured children (`forkChild`, `forkScoped`, concurrent `Effect.all`)
- *   inherit their own family's authority while staying marked as extension work;
- * - nested calls to another extension suspend authority only for that call
- *   while sibling concurrent branches keep it, and outer authority returns after;
- * - two concurrent actions of different families stay strictly isolated;
- * - prefix family names (`review` vs `review.family`) never match each other.
- */
+/** The private frame is revocable, inherited by structured children and isolated across callers. */
 import { describe, expect, test } from "bun:test";
 import { Context, Deferred, Effect, Fiber } from "effect";
 import {
+  CurrentActor,
+  GraphWrites,
+  KbCtx,
   CurrentCall,
   CurrentInterception,
   KbStore,
@@ -37,6 +29,7 @@ import { bundledFold, BUNDLED_DECLARATIONS, BUNDLED_RULES } from "@kb/bundled";
 import { GraphIndex } from "@kb/query";
 import {
   graphRulesOf,
+  graphWritesLayer,
   reconcileSeedEffect,
   interceptionOf,
   invokeReceiptWith,
@@ -48,7 +41,7 @@ import {
   forHostBypass,
   inspectFrame,
   withDirectHostGrant,
-  withLockWriteGrant,
+  withRemoval,
   withSeedReconcileGrant,
 } from "../src/acting-family.ts";
 
@@ -547,6 +540,78 @@ describe("permission checks", () => {
 });
 
 describe("host-stamped acting-family authority", () => {
+  test("forging the planning actor grants neither a holder’s rights nor system writes", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const id = "ext.rival.claim";
+    const action = writeAction(id, "ext:rival", () =>
+      Effect.gen(function* () {
+        const writes = yield* GraphWrites;
+        const held = yield* Effect.flip(
+          writes.commit(() => Effect.succeed(editTx(ctx, KITTY_NODE, "mine"))),
+        ).pipe(Effect.orDie);
+        const system = yield* Effect.flip(
+          writes.commit(() => Effect.succeed(editTx(ctx, SYSTEM_IDS.typeField, "new")), {
+            systemWrites: "system",
+          }),
+        ).pipe(Effect.orDie);
+        return [held.code, system.code, system.message];
+      }).pipe(
+        Effect.provideService(CurrentActor, {
+          family: "kitty",
+          via: "locks",
+          action: "lock.release",
+          person: "direct",
+          leaving: null,
+        }),
+        Effect.provide(graphWritesLayer),
+        Effect.provideService(KbCtx, ctx),
+      ),
+    );
+    const receipt = await Effect.runPromise(
+      invokeReceiptWith(new Map([[id, action]]), ctx, callOf(id)).pipe(
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    expect(receipt).toMatchObject({
+      status: "succeeded",
+      output: ["forbidden", "forbidden", expect.stringContaining("bundled action")],
+    });
+    expect(ctx.index.getNode(KITTY_NODE)?.text).toBe("Kitty original");
+    expect(ctx.index.getNode(SYSTEM_IDS.typeField)?.text).toBe("type");
+  });
+
+  test("a nested core dispatch drops its provider and the outer action regains it", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const actions = new Map<string, RegisteredAction<KbStore>>();
+    const innerAction = writeAction("inner", "core", () => CurrentActor);
+    actions.set("inner", innerAction);
+    actions.set("outer", {
+      ...writeAction("outer", "core", () =>
+        Effect.gen(function* () {
+          const inner = yield* invokeReceiptWith(actions, ctx, callOf("inner"));
+          return { inner, outer: yield* CurrentActor };
+        }),
+      ),
+      bundled: "example",
+      runsAs: "caller",
+    });
+    const result = await Effect.runPromise(
+      invokeReceiptWith(actions, ctx, callOf("outer")).pipe(
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    expect(result).toMatchObject({
+      status: "succeeded",
+      output: {
+        inner: {
+          status: "succeeded",
+          output: { family: null, via: null, action: "inner", person: "direct" },
+        },
+        outer: { family: null, via: "example", action: "outer", person: "direct" },
+      },
+    });
+  });
+
   test("a forged CurrentCall is refused", async () => {
     const ctx = makeMemorySession(lockFixtureNodes());
     const forgedCall: RunningCall = Object.freeze({
@@ -1266,7 +1331,7 @@ describe("host-stamped acting-family authority", () => {
       const ctx = makeMemorySession([clear ? marked : original]);
       const action = "extension.remove.delete";
       const attempt = writeAction(action, "core", () =>
-        withLockWriteGrant(
+        withRemoval(
           { holder, removes: new Set() },
           persistEffect(
             ctx,
@@ -1299,7 +1364,7 @@ describe("host-stamped acting-family authority", () => {
           [
             "extension.remove.delete",
             writeAction("extension.remove.delete", "core", () =>
-              withLockWriteGrant(
+              withRemoval(
                 { holder: kittyHolder, removes: new Set([KITTY_NODE]) },
                 persistEffect(
                   ctx,
@@ -1325,7 +1390,7 @@ describe("host-stamped acting-family authority", () => {
           [
             "other.delete",
             writeAction("other.delete", "core", () =>
-              withLockWriteGrant(
+              withRemoval(
                 { holder: kittyHolder, removes: new Set([KITTY_NODE]) },
                 persistEffect(
                   ctx,
@@ -1350,7 +1415,7 @@ describe("host-stamped acting-family authority", () => {
           [
             "extension.remove.delete",
             writeAction("extension.remove.delete", "core", () =>
-              withLockWriteGrant(
+              withRemoval(
                 { holder: kittyHolder, removes: new Set([RIVAL_NODE]) },
                 persistEffect(
                   ctx,
@@ -1380,7 +1445,7 @@ describe("host-stamped acting-family authority", () => {
     nestedActions.set(
       "extension.remove.delete",
       writeAction("extension.remove.delete", "core", () =>
-        withLockWriteGrant(
+        withRemoval(
           { holder: kittyHolder, removes: new Set([KITTY_NODE]) },
           invokeReceiptWith(nestedActions, ctx, callOf("node.delete")),
         ),
@@ -1404,7 +1469,7 @@ describe("host-stamped acting-family authority", () => {
           [
             "extension.remove.delete",
             writeAction("extension.remove.delete", "core", () =>
-              withLockWriteGrant(
+              withRemoval(
                 { holder: kittyHolder, removes: new Set([KITTY_NODE]) },
                 persistEffect(
                   ctx,

@@ -5,7 +5,6 @@
       "application/operations/src/node-add-matching.ts": 2,
       "application/operations/src/invoke.ts": 1,
       "application/operations/src/trim-breaks-migration.ts": 5,
-      "application/operations/src/lock-actions.ts": 2,
       "application/operations/src/docs/views.ts": 6,
       "application/operations/src/docs/docs.ts": 2,
       "application/operations/src/trash.ts": 9,

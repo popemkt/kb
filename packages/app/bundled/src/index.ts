@@ -25,18 +25,27 @@ import { chartExtension } from "@kb/chart";
 import { collectionsExtension } from "@kb/collections";
 import { checkExtension } from "@kb/check";
 import { codeExtension } from "@kb/code";
-import { hostCapabilities, type ExtensionDeclaration } from "@kb/contracts";
+import {
+  hostCapabilities,
+  type IsomorphicActionEnv,
+  type ExtensionDeclaration,
+} from "@kb/contracts";
 import { docsExtension } from "@kb/docs";
 import { galleryExtension } from "@kb/gallery";
 import { governanceExtension } from "@kb/governance";
 import { graphExtension } from "@kb/graph";
-import { locksExtension } from "@kb/locks";
+import { lockPageActions, locksExtension } from "@kb/locks";
 import { labExtension } from "@kb/lab";
 import { daysExtension } from "@kb/days";
 import { locationsExtension } from "@kb/locations";
 import { extensionNodeId, type KbNode, type NodeId } from "@kb/model";
 import { foldSeed, type FoldedSeed } from "@kb/seed";
-import { graphRulesOf, coreExtension } from "@kb/operations";
+import {
+  graphRulesOf,
+  coreExtension,
+  isomorphicActions,
+  type RegisteredAction,
+} from "@kb/operations";
 import { outlineExtension } from "@kb/outline";
 import { themesExtension } from "@kb/themes";
 import { transistorExtension } from "@kb/transistor";
@@ -98,6 +107,10 @@ export const BUNDLED_DECLARATIONS: readonly ExtensionDeclaration[] = [
   ...HOSTED_FAMILIES,
 ];
 
+/** Actions the page can run over its local store, with the same owners as on the server. */
+export const pageActions: ReadonlyMap<string, RegisteredAction<IsomorphicActionEnv>> = new Map(
+  [...isomorphicActions, ...lockPageActions].map((action) => [action.def.id, action] as const),
+);
 export const BUNDLED_RULES = graphRulesOf(BUNDLED_DECLARATIONS);
 export { BUNDLED_CARRIERS } from "./carriers.ts";
 export { BUNDLED_MARKETPLACES } from "./marketplace/index.ts";

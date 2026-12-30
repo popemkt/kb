@@ -22,8 +22,13 @@
  *   `@kb/runtime` (`AsyncLocalStorage`), keeping `@kb/operations` isomorphic.
  */
 import { Context, Effect } from "effect";
-import { invocationCaller, type ActionInvocation, type WriteActor } from "@kb/contracts";
-import { actorKind, domainError, type DomainError, type LOCK_FIELDS } from "@kb/model";
+import {
+  CurrentActor,
+  invocationCaller,
+  type ActionInvocation,
+  type WriteActor,
+} from "@kb/contracts";
+import { actorKind, domainError, type DomainError } from "@kb/model";
 
 const EXTENSION_SOURCE = "ext:";
 
@@ -38,9 +43,10 @@ export type UpkeepOp = "store.restore" | "seed.reconcile" | "views.migrate";
 /** Positive caller classification; absent or revoked frames are never `"direct"` or `"host"`. */
 type CallerProvenance = "direct" | "host" | "unapproved" | "extension" | "automated";
 
-export type LockWriteGrant =
-  | (typeof LOCK_FIELDS)[number]
-  | { readonly holder: string; readonly removes: ReadonlySet<string> };
+interface Removal {
+  readonly holder: string;
+  readonly removes: ReadonlySet<string>;
+}
 
 interface FrameState {
   readonly via: string | null;
@@ -49,20 +55,20 @@ interface FrameState {
   readonly insideExtension: boolean;
   readonly provenance: CallerProvenance;
   readonly grant: UpkeepOp | null;
-  readonly lockWrite: LockWriteGrant | null;
+  readonly removal: Removal | null;
+  readonly bundled?: boolean;
   /** Nested core work may use the caller's rights only while that call is live. */
   readonly lender?: FrameToken;
 }
 
 export function writeActor(state: FrameState | null): WriteActor {
-  const grant = state?.lockWrite;
   const person = state?.provenance;
   return {
     family: state?.holder ?? null,
     via: state?.via ?? null,
     action: state?.action ?? null,
     person: person === "direct" || person === "unapproved" ? person : "none",
-    leaving: typeof grant === "object" ? (grant?.holder ?? null) : null,
+    leaving: state?.removal?.holder ?? null,
   };
 }
 
@@ -169,7 +175,7 @@ export const tryPromiseInCurrentAsyncFrame = <A, E>(
 /** Open a fresh host-stamped frame (defaulting to `grant: null`) and revoke it on exit. */
 function withFrame<A, E, R>(
   spec: Pick<FrameState, "holder" | "insideExtension" | "provenance"> &
-    Partial<Pick<FrameState, "via" | "action" | "grant" | "lockWrite" | "lender">>,
+    Partial<Pick<FrameState, "via" | "action" | "grant" | "removal" | "lender" | "bundled">>,
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> {
   return Effect.gen(function* () {
@@ -179,11 +185,12 @@ function withFrame<A, E, R>(
       action: null,
       ...spec,
       grant: spec.grant ?? null,
-      lockWrite: spec.lockWrite ?? null,
+      removal: spec.removal ?? null,
     };
     LIVE_FRAMES.set(token, state);
     return yield* effect.pipe(
       Effect.provideService(CurrentFrame, token),
+      Effect.provideService(CurrentActor, writeActor(state)),
       Effect.ensuring(
         Effect.sync(() => {
           LIVE_FRAMES.delete(token);
@@ -240,13 +247,15 @@ export function stampHandler<A, E, R>(
   options: {
     readonly write: boolean;
     readonly family: string | null;
+    readonly via: string | null;
+    readonly bundled: boolean;
     readonly invocation: ActionInvocation;
     readonly enteringScript: boolean;
   },
 ): Effect.Effect<A, E, R> {
   return Effect.gen(function* () {
     const ambient = yield* inspectFrame;
-    const dispatch = { via: options.family, action: options.invocation.id };
+    const dispatch = { via: options.via, action: options.invocation.id, bundled: options.bundled };
     if (ambient.kind === "revoked") {
       return yield* withFrame(
         { ...dispatch, holder: null, insideExtension: true, provenance: "automated" },
@@ -320,7 +329,7 @@ export function withDirectHostGrant<A, E, R>(
       return yield* bypassRefusal(op);
     }
     return yield* withFrame(
-      { ...frame.state, lockWrite: null, grant: op, lender: frame.token },
+      { ...frame.state, removal: null, grant: op, lender: frame.token },
       effect,
     );
   });
@@ -342,7 +351,7 @@ export function withViewsMigrateGrant<A, E, R>(
     }
     if (frame.state.provenance === "direct") {
       return yield* withFrame(
-        { ...frame.state, lockWrite: null, grant: "views.migrate", lender: frame.token },
+        { ...frame.state, removal: null, grant: "views.migrate", lender: frame.token },
         run(true),
       );
     }
@@ -376,21 +385,21 @@ export function withSeedReconcileGrant<A, E, R>(
   });
 }
 
-/** Run `effect` with a private lock-field write grant (kb's lock actions only). */
-export function withLockWriteGrant<A, E, R>(
-  lockWrite: Exclude<LockWriteGrant, "all">,
+/** Only a confirmed uninstall may remove the exact set previewed for that holder. */
+export function withRemoval<A, E, R>(
+  removal: Removal,
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> {
   return Effect.gen(function* () {
     const ambient = yield* inspectFrame;
     if (ambient.kind !== "live")
-      return yield* Effect.die("a lock write needs a live execution frame");
+      return yield* Effect.die("an uninstall needs a live execution frame");
     const { state } = ambient;
     return yield* withFrame(
       {
         ...state,
         lender: ambient.token,
-        lockWrite,
+        removal,
       },
       effect,
     );

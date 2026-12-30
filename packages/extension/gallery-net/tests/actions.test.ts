@@ -91,7 +91,7 @@ function run<A, E>(
   return Effect.runPromiseExit(
     effect.pipe(
       Effect.provideService(KbCtx, ctx),
-      Effect.provideService(GraphWrites, { commit }),
+      Effect.provideService(GraphWrites, { commit, snapshot: () => undefined }),
       Effect.provideService(CoreInvoke, invoke),
     ),
   );

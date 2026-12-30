@@ -9,6 +9,7 @@
  * against. `validate` is admission (`admitExtensions`): it fails while any
  * of the root's extensions would be skipped, so a gate can refuse one.
  */
+import { lockLifecycle } from "../host-plugins.ts";
 import { dirname } from "node:path";
 import { Option, type Command } from "commander";
 import { kernelHosts } from "@kb/plugin";
@@ -45,10 +46,6 @@ import {
   extensionLinkDef,
   extensionUnlinkDef,
   extensionGcDef,
-  lockAdoptDef,
-  lockAdoptPreviewDef,
-  lockReleaseDef,
-  lockReleasePreviewDef,
   marketplaceAddDef,
   marketplaceRemoveDef,
   marketplaceUpdateDef,
@@ -609,13 +606,13 @@ function removeCommand(ext: Command) {
             return exit;
           }
           if (opts.release === true) {
-            const pre = yield* run(lockReleasePreviewDef.id, { holder: name });
+            const pre = yield* run(lockLifecycle.release.preview.id, { holder: name });
             if (pre.status !== "succeeded") return report(pre, globals, () => []);
-            const out = lockReleasePreviewDef.outputSchema.parse(pre.output);
+            const out = lockLifecycle.release.preview.outputSchema.parse(pre.output);
             const lines = releaseLines(out);
             if (lines.shown) {
               const result = yield* run(
-                lockReleaseDef.id,
+                lockLifecycle.release.action.id,
                 { holder: name, snapshot: out.snapshot },
                 lines.shown,
               );
@@ -664,7 +661,7 @@ function lifecycleCommands(ext: Command): void {
     extensionVerb(marketplace, verb, definition);
 }
 
-function releaseLines(out: z.infer<typeof lockReleasePreviewDef.outputSchema>) {
+function releaseLines(out: z.infer<typeof lockLifecycle.release.preview.outputSchema>) {
   const { by, counts, releasedAt } = out;
   if (releasedAt !== undefined) return { skip: `${by} was already released on ${releasedAt}.` };
   const dropped = out.scope === "dropped";
@@ -678,7 +675,7 @@ function releaseLines(out: z.infer<typeof lockReleasePreviewDef.outputSchema>) {
   };
 }
 
-function adoptLines(out: z.infer<typeof lockAdoptPreviewDef.outputSchema>) {
+function adoptLines(out: z.infer<typeof lockLifecycle.adopt.preview.outputSchema>) {
   const { by, releasedAt, changed, added, gone, review } = out;
   if (releasedAt === undefined) return { skip: `${by} has no released data.` };
   const shown = [
@@ -695,10 +692,7 @@ function adoptLines(out: z.infer<typeof lockAdoptPreviewDef.outputSchema>) {
 }
 
 function lockLifecycleCommands(ext: Command): void {
-  for (const [verb, preview, action] of [
-    ["release", lockReleasePreviewDef, lockReleaseDef],
-    ["adopt", lockAdoptPreviewDef, lockAdoptDef],
-  ] as const) {
+  for (const [verb, { preview, action }] of Object.entries(lockLifecycle)) {
     const command = ext
       .command(verb)
       .description(action.description)

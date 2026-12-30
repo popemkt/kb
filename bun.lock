@@ -79,6 +79,7 @@
         "@kb/child-process": "workspace:*",
         "@kb/contracts": "workspace:*",
         "@kb/ext-sdk": "workspace:*",
+        "@kb/locks": "workspace:*",
         "@kb/mcp": "workspace:*",
         "@kb/model": "workspace:*",
         "@kb/operations": "workspace:*",
@@ -1245,6 +1246,8 @@
       "dependencies": {
         "@kb/contracts": "workspace:*",
         "@kb/model": "workspace:*",
+        "effect": "catalog:",
+        "zod": "catalog:",
       },
     },
     "packages/extension/outline": {

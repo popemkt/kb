@@ -28,7 +28,8 @@ import { galleryServerPlugin } from "@kb/gallery-net";
 import { governancePlugin } from "@kb/governance";
 import { graphServerPlugin } from "@kb/graph";
 import { atlasPlugin } from "@kb/atlas";
-import { locksPlugin } from "@kb/locks";
+import { locksPlugin, lockPageActions, lockServerActions, lockApprovalGuards } from "@kb/locks";
+import { removeApproval, deleteApproval, type RegisteredAction } from "@kb/operations";
 import { labPlugin } from "@kb/lab";
 import { locationsPlugin } from "@kb/locations-fs";
 import { outlinePlugin } from "@kb/outline";
@@ -62,6 +63,13 @@ export function serverEntriesFor(
   }
   return paired;
 }
+
+/** The host installs these actions and their approval guards in the root namespace. */
+export const callerActions: readonly RegisteredAction[] = [
+  ...lockPageActions,
+  ...lockServerActions,
+];
+export const rootGuards = [removeApproval, deleteApproval, ...lockApprovalGuards];
 
 export const BUNDLED_EXTENSIONS: readonly ExtensionEntry[] = serverEntriesFor(BUNDLED_FAMILIES, [
   governancePlugin,

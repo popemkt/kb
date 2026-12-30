@@ -22,8 +22,12 @@ export interface WriteActor {
   readonly leaving: NodeId | null;
 }
 
+/** A handler can plan for its caller. Only the host's live frame decides at commit. */
+export const CurrentActor = Context.Reference<WriteActor | null>("kb/CurrentActor", {
+  defaultValue: () => null,
+});
+
 export interface CheckedWrite {
-  readonly grantedField?: NodeId;
   readonly before: StoredGraph;
   readonly after: (id: NodeId) => KbNode | undefined;
   /** The final change, including rank repairs, and what the caller itself asked for. */
@@ -137,8 +141,12 @@ export type GraphPlan<W extends GraphWrite = StoreTx, E = DomainError, R = never
  * refusal, as the plan refused.
  */
 export interface GraphWritesPort {
+  /** The token a preview compares again in its plan, after catch-up. */
+  readonly snapshot: () => string | undefined;
   readonly commit: <W extends GraphWrite, E = DomainError, R = never>(
     plan: GraphPlan<W, E, R>,
+    /** Only a live handler from a bundled family can request system writes. */
+    options?: { readonly systemWrites: "system" },
   ) => Effect.Effect<W | null, DomainError | E, R>;
 }
 

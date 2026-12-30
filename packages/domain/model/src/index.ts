@@ -119,7 +119,6 @@ export {
   fieldValueLockOf,
   holderLockCoverage,
   lockGestureRefusal,
-  extensionHoldsLock,
   lockHolderLabel,
   lockRefusalFor,
   lockTxRefusal,
