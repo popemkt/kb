@@ -108,8 +108,15 @@ export interface NodeTextHostProps extends NodeTextHostBinding {
    */
   state?: RefState;
   textClassName?: string;
-  /** Place the text's own pieces together with the surface's controls in its first-line float. */
-  renderTrailing?: ((pieces: { padlock: ReactNode; pills: ReactNode }) => ReactNode) | undefined;
+  /** The surface may arrange the words and their controls together. Only the
+   * text host knows which chips and lock belong to the text being edited. */
+  renderLine?:
+    | ((pieces: {
+        words: (trailing: ReactNode) => ReactNode;
+        padlock: ReactNode;
+        pills: ReactNode;
+      }) => ReactNode)
+    | undefined;
   onBlur?: () => void;
   zoomTitleEditor?: boolean;
   onActivate: (cursorPos?: number) => void;
@@ -207,12 +214,14 @@ function useOpenPills(
   });
 }
 
-const textTrailing: NonNullable<NodeTextHostProps["renderTrailing"]> = ({ padlock, pills }) =>
-  padlock === null && pills === null ? null : (
-    <>
-      {padlock}
-      {pills}
-    </>
+const textLine: NonNullable<NodeTextHostProps["renderLine"]> = ({ words, padlock, pills }) =>
+  words(
+    padlock === null && pills === null ? null : (
+      <>
+        {padlock}
+        {pills}
+      </>
+    ),
   );
 
 export function NodeTextHost({
@@ -226,7 +235,7 @@ export function NodeTextHost({
   shown = content,
   state: worn = "live",
   textClassName,
-  renderTrailing = textTrailing,
+  renderLine = textLine,
   onBlur,
   zoomTitleEditor,
   onActivate,
@@ -617,14 +626,13 @@ export function NodeTextHost({
         tagOpening={tagOpening}
       />
     );
-  const end = renderTrailing({ padlock, pills });
   const textClass = cn(
     KB_TEXT_CLASS,
     "kb-text-row kb-md-view min-h-6 min-w-0 outline-none text-foreground",
     textClassName,
   );
 
-  return (
+  const words = (end: ReactNode) => (
     <>
       <div
         className="relative min-h-6 min-w-0 flex-1"
@@ -677,4 +685,5 @@ export function NodeTextHost({
       </div>
     </>
   );
+  return renderLine({ words, padlock, pills });
 }

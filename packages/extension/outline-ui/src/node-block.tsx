@@ -182,7 +182,6 @@ export const NodeBlock = memo(function NodeBlock({
   });
 
   const row = { node, shown, instanceKey, depth, check, chrome, toolbar, view: frameViewKey };
-  const rightGutter = draw("rightGutter", row);
   const block = (
     <div
       className={cn("node-block relative", className)}
@@ -194,56 +193,81 @@ export const NodeBlock = memo(function NodeBlock({
       <div className="relative flex items-center" onClickCapture={handleShiftClick}>
         {/* The row's line, which its view control shows with: never the rows under it. */}
         <div className="group/node relative flex-1 min-w-0">
-          <NodeRow
-            depth={depth}
-            nodeId={nodeId}
+          <NodeContent
+            node={node}
             instanceKey={instanceKey}
-            isSelected={isSelected || isPaletteAnchor}
-            inRange={inRange}
             isActive={isActive}
-            isResting={isResting}
-            isOpen={chrome.isExpandable ? open : undefined}
-            onRowClick={handleRowSelect}
-            bullet={
+            tags={shown.tags}
+            tagOpening={opening}
+            rowView={rowView?.key ?? null}
+            textClassName={checkedTextClass(check)}
+            onActivate={handleActivate}
+            onKeyDown={handleKeyDown}
+            renderLine={({ words, ...text }) => (
               <Bullet
                 node={shown}
                 collapsed={!open}
                 collapsible={chrome.isExpandable}
                 countChildren={countChildren}
-                gutter={(count) => draw("gutter", row, { count })}
                 isRef={chrome.bulletIsRef}
                 onMouseDown={pressKeepsKeyboard}
                 onClick={handleBulletClick}
                 {...press}
-              />
-            }
-            lead={draw("before", row) ?? undefined}
-            subtitle={draw("under", row)}
-            content={
-              <NodeContent
-                node={node}
-                instanceKey={instanceKey}
-                isActive={isActive}
-                tags={shown.tags}
-                tagOpening={opening}
-                rowView={rowView?.key ?? null}
-                renderEnd={(pieces) => {
+                renderLine={(bullet, count) => {
+                  const pieces = { ...text, count };
+                  const gutter = draw("gutter", row, pieces);
+                  const rightGutter = draw("rightGutter", row, pieces);
                   const right = draw("right", row, pieces);
                   const end = draw("end", row, pieces);
-                  return right === null && end === null ? null : (
+                  const trailing =
+                    right === null && end === null ? null : (
+                      <>
+                        {right}
+                        {end}
+                      </>
+                    );
+                  return (
                     <>
-                      {right}
-                      {end}
+                      <NodeRow
+                        depth={depth}
+                        nodeId={nodeId}
+                        instanceKey={instanceKey}
+                        isSelected={isSelected || isPaletteAnchor}
+                        inRange={inRange}
+                        isActive={isActive}
+                        isResting={isResting}
+                        isOpen={chrome.isExpandable ? open : undefined}
+                        onRowClick={handleRowSelect}
+                        bullet={
+                          gutter === null ? (
+                            bullet
+                          ) : (
+                            <span className="relative inline-flex shrink-0">
+                              {bullet}
+                              <span className="absolute right-full top-1/2 -translate-y-1/2">
+                                {gutter}
+                              </span>
+                            </span>
+                          )
+                        }
+                        lead={draw("before", row, pieces) ?? undefined}
+                        subtitle={draw("under", row, pieces)}
+                        content={
+                          <>
+                            {words(trailing)}
+                            {draw("after", row, pieces)}
+                          </>
+                        }
+                      />
+                      {rightGutter !== null && (
+                        <div className="absolute left-full top-0">{rightGutter}</div>
+                      )}
                     </>
                   );
                 }}
-                textClassName={checkedTextClass(check)}
-                onActivate={handleActivate}
-                onKeyDown={handleKeyDown}
               />
-            }
+            )}
           />
-          {rightGutter !== null && <div className="absolute left-full top-0">{rightGutter}</div>}
         </div>
       </div>
 

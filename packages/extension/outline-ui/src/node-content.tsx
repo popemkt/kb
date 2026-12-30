@@ -91,21 +91,21 @@ export function NodeContent({
   | "readText"
   | "ingest"
   | "onRemoveTag"
-  | "renderTrailing"
+  | "renderLine"
 > & {
   /** The row's node, as the surface renders it (a projection may pass its own map). */
   node: OutlineNode;
   /** The view the shown node's row is drawn as, if its tag names one this page draws. */
   rowView?: ViewKey<unknown> | null;
   /** Place any Trash actions alongside this surface’s other controls. */
-  renderEnd?: (pieces: {
-    padlock: ReactNode;
-    pills: ReactNode;
-    trash: ReturnType<typeof trashActions>;
-  }) => ReactNode;
+  renderLine?: (
+    pieces: Parameters<NonNullable<NodeTextHostProps["renderLine"]>>[0] & {
+      trash: ReturnType<typeof trashActions>;
+    },
+  ) => ReactNode;
 }) {
   const binding = useNodeTextBinding(props.instanceKey);
-  const { rowView, renderEnd, ...hostProps } = props;
+  const { rowView, renderLine, ...hostProps } = props;
   const content = rowText(node, binding.schema);
   const textNodeId = shownNodeId(node);
   const ingest = useRowIngest(textNodeId, content);
@@ -138,7 +138,7 @@ export function NodeContent({
   const text = (
     <NodeTextHost
       {...hostProps}
-      renderTrailing={renderEnd && ((pieces) => renderEnd({ ...pieces, trash }))}
+      renderLine={renderLine && ((pieces) => renderLine({ ...pieces, trash }))}
       {...binding}
       nodeId={node.id}
       content={content}
@@ -166,7 +166,7 @@ export function NodeContent({
   return (
     <>
       {text}
-      {renderEnd === undefined && trash !== null && (
+      {renderLine === undefined && trash !== null && (
         <RowActions touch="focus">
           {trash.restore}
           {trash.delete}

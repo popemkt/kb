@@ -33,8 +33,8 @@ export interface BulletPress {
 
 interface BulletProps extends OutlineBulletOptions, BulletPress {
   node: OutlineNode;
-  /** The surface places the count beside the bullet, in its gutter. */
-  gutter?: (count: ReactNode) => ReactNode;
+  /** The surface can give the count its own place on the line. */
+  renderLine?: (bullet: ReactNode, count: ReactNode) => ReactNode;
   onClick: (e: React.MouseEvent) => void;
   /**
    * The press as it goes down. A bullet that acts on its row where it is
@@ -181,7 +181,7 @@ export function Bullet({
   onMouseDown,
   onMenu,
   onCarry,
-  gutter,
+  renderLine,
   ...options
 }: BulletProps) {
   const appearance = outlineBulletAppearance(node, options);
@@ -227,20 +227,23 @@ export function Bullet({
   );
   const count = appearance.showCount ? (
     <span
-      className="pointer-events-none absolute right-full top-1/2 -translate-y-1/2 pr-0.5 text-micro font-medium tabular-nums text-muted-foreground"
+      className={cn(
+        "pointer-events-none pr-0.5 text-micro font-medium tabular-nums text-muted-foreground",
+        renderLine === undefined && "absolute right-full top-1/2 -translate-y-1/2",
+      )}
       data-bullet-count
     >
       {appearance.childCount}
     </span>
   ) : null;
-  const beside = gutter === undefined ? count : gutter(count);
-  if (beside === null || beside === undefined) return bullet;
+  if (renderLine) return renderLine(bullet, count);
+  if (count === null) return bullet;
   // The count sits beside the bullet, in the indent gutter, not over its
   // corner; outside the button, so the bullet's hover tint never lies under it.
   return (
     <span className="relative inline-flex shrink-0">
       {bullet}
-      {beside}
+      {count}
     </span>
   );
 }
