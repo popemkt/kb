@@ -433,6 +433,15 @@ export type ViewText<P> = NonNullable<ViewDef<P>["text"]>;
  * node under `sys.views`.
  */
 export interface ExtensionDeclaration {
+  /** Runs synchronously once before each write, while this extension is trusted and on. */
+  readonly graph?: {
+    readonly check: {
+      readonly kind: "validation";
+      readonly decide: (
+        write: ValidationWrite,
+      ) => { readonly code: "forbidden"; readonly rule: string; readonly message: string } | null;
+    };
+  };
   readonly colorTokens?: Readonly<Record<`--${string}`, string>>;
   /** The module's file name without `.ts`: its `ext.<name>` namespace and its node's name. */
   readonly name: string;
@@ -681,6 +690,13 @@ export interface ActionInvocation {
 export interface NodeWrite {
   readonly before: KbNode | undefined;
   readonly after: KbNode | undefined;
+}
+
+/** Frozen copies. Each changed node appears once, as the store will save it. */
+export interface ValidationWrite {
+  readonly writes: readonly NodeWrite[];
+  readonly before: { readonly get: (id: NodeId) => KbNode | undefined };
+  readonly after: (id: NodeId) => KbNode | undefined;
 }
 
 /** What a guard decides about a call. */

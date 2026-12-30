@@ -16,6 +16,7 @@
  * code the server loads, which is what a governing policy would decide
  * about; none ships for now (DESIGN.md → Action registry → Current stance).
  */
+import { checkOn } from "./write-refusal.ts";
 import { Effect } from "effect";
 import { z } from "zod";
 import {
@@ -253,7 +254,7 @@ export const extensionListDef = {
 /**
  * `extension.list`: the catalog's rows, each with how its plugins sit in
  * every kernel this host holds families in (`organisationOf`), the ordered
- * points of those kernels, and the modules discovery refused. `kb ext list`
+ * points of those kernels, the active checks and the modules discovery refused. `kb ext list`
  * prints it and the page's Settings draws it.
  */
 export const extensionListEffect = Effect.fn("extension.list")(function* (): Effect.fn.Return<
@@ -273,6 +274,9 @@ export const extensionListEffect = Effect.fn("extension.list")(function* (): Eff
       ...heldState(ctx, row.name, row),
     })),
     points: orderedPoints(kernels),
+    checks: ctx.rules.checks
+      .filter((rule) => checkOn(rule, ctx.index.stored))
+      .map(({ family, kind }) => ({ family: family.name, kind })),
     roles: orderedRoles(kernels),
     failures: [
       ...(yield* ExtensionFailures),

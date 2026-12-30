@@ -201,7 +201,12 @@ describe("permission checks", () => {
     );
     expect(required.props["sys.f.extension.required"]).toEqual([{ t: "bool", v: true }]);
     const checks = graphRulesOf([
-      { name: "other", graph: { check: { gesture: () => null, decide: () => null } } },
+      // A validation with the right name cannot stand in for the missing permission.
+      { name: "locks", graph: { check: { kind: "validation", decide: () => null } } },
+      {
+        name: "other",
+        graph: { check: { kind: "permission", gesture: () => null, decide: () => null } },
+      },
     ]);
     const ctx = makeMemorySession([note, required], checks);
     expect(
@@ -260,6 +265,7 @@ describe("permission checks", () => {
         name: "sample",
         graph: {
           check: {
+            kind: "permission",
             decide: () => null,
             gesture: (step, nodeOf) => (nodeOf(step.id) === note ? { by: "Sample" } : null),
           },
@@ -283,7 +289,10 @@ describe("permission checks", () => {
           ? []
           : [
               ...BUNDLED_DECLARATIONS,
-              { name: "sample", graph: { check: { decide, gesture: () => null } } },
+              {
+                name: "sample",
+                graph: { check: { kind: "permission", decide, gesture: () => null } },
+              },
             ],
       );
       const ctx = makeMemorySession([note], rules);
@@ -343,7 +352,7 @@ describe("permission checks", () => {
     const ctx = makeMemorySession(
       [note, ...lockFixtureNodes()],
       graphRulesOf([
-        { name: "observer", graph: { check: { decide, gesture: () => null } } },
+        { name: "observer", graph: { check: { kind: "permission", decide, gesture: () => null } } },
         ...BUNDLED_DECLARATIONS,
       ]),
     );
@@ -387,7 +396,7 @@ describe("permission checks", () => {
       [note],
       graphRulesOf([
         ...BUNDLED_DECLARATIONS,
-        { name: "observer", graph: { check: { decide, gesture: () => null } } },
+        { name: "observer", graph: { check: { kind: "permission", decide, gesture: () => null } } },
       ]),
     );
     await Effect.runPromise(
@@ -410,7 +419,7 @@ describe("permission checks", () => {
       [note],
       graphRulesOf([
         ...BUNDLED_DECLARATIONS,
-        { name: "sample", graph: { check: { decide, gesture: () => null } } },
+        { name: "sample", graph: { check: { kind: "permission", decide, gesture: () => null } } },
       ]),
     );
     const actions = new Map<string, RegisteredAction<KbStore>>();
@@ -509,7 +518,7 @@ describe("permission checks", () => {
       [],
       graphRulesOf([
         ...BUNDLED_DECLARATIONS,
-        { name: "sample", graph: { check: { decide, gesture: () => null } } },
+        { name: "sample", graph: { check: { kind: "permission", decide, gesture: () => null } } },
       ]),
     );
     const error = await Effect.runPromise(

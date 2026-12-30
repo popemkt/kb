@@ -137,7 +137,9 @@ function settingsLines(output: unknown): readonly string[] {
 /** `extension.list`'s report, as the action answers it; empty when it answers otherwise. */
 function reportOf(output: unknown): ExtensionReport {
   const parsed = ExtensionReportSchema.safeParse(output);
-  return parsed.success ? parsed.data : { extensions: [], points: [], roles: [], failures: [] };
+  return parsed.success
+    ? parsed.data
+    : { extensions: [], points: [], checks: [], roles: [], failures: [] };
 }
 
 /** Each ordered point's listeners, in the order a host asks them. */
@@ -236,7 +238,7 @@ function listLines(
     readonly contributes: number;
     readonly actions: readonly RegisteredAction[];
   })[],
-  { points, roles, failures }: ExtensionReport,
+  { points, checks, roles, failures }: ExtensionReport,
 ): string[] {
   const lines: string[] = [];
   for (const e of listed) {
@@ -256,6 +258,7 @@ function listLines(
     }
   }
   lines.push(...pointLines(points));
+  for (const { family, kind } of checks) lines.push(`check (${family}): ${kind}`);
   for (const role of roles) {
     lines.push(
       `${role.role} (${role.source}): elected ${role.elected ?? "nobody"}; selected ${role.selected ?? "best approved"}`,
@@ -770,7 +773,7 @@ export function extensionCommands(program: Command): void {
           const extensionReport = reportOf(listing.status === "succeeded" ? listing.output : null);
           // The report's rows, each with the actions it registered when loaded
           // and how many footprint rows it has.
-          const { points, failures } = extensionReport;
+          const { points, checks, failures } = extensionReport;
           const listed = extensionReport.extensions.map((family) => ({
             ...family,
             actions: registry.extensions.find(({ name }) => name === family.name)?.actions ?? [],
@@ -803,6 +806,7 @@ export function extensionCommands(program: Command): void {
                   })),
                   failures,
                   points,
+                  checks,
                 },
               }),
             );

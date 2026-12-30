@@ -1,6 +1,6 @@
 import { Context, type Effect } from "effect";
 import { z } from "zod";
-import type { CatalogRow } from "./declaration.ts";
+import type { ExtensionDeclaration, CatalogRow } from "./declaration.ts";
 import type { ExtensionManifest } from "./extension-manifest.ts";
 import type {
   FieldMerge,
@@ -8,6 +8,7 @@ import type {
   JudgedWrite,
   KbNode,
   NodeId,
+  NodeWrite,
   StoredGraph,
   StoreTx,
 } from "@kb/model";
@@ -33,6 +34,7 @@ export interface CheckedWrite {
   readonly change: JudgedWrite;
   readonly asked: StoreTx;
   readonly by: WriteActor;
+  readonly confirmed: boolean;
   /** For wording a refusal only. */
   readonly catalog: readonly CatalogRow[] | undefined;
 }
@@ -45,14 +47,33 @@ export interface CheckRefusal {
   readonly details: Readonly<Record<string, unknown>>;
 }
 
-/** Pure and synchronous. A permission check can refuse a write, never grant one. */
-export interface WriteCheck {
+/** Validation sees the final edits, including writes made without an action. */
+export interface ValidationWrite extends Pick<CheckedWrite, "after" | "confirmed"> {
+  readonly before: Pick<StoredGraph, "get" | "holding">;
+  readonly writes: readonly NodeWrite[];
+}
+
+export interface ValidationCheck {
+  readonly kind: "validation";
+  /** The contributor credited in receipts when it is a child of the family. */
+  readonly owner?: string;
+  readonly decide: (write: ValidationWrite) => {
+    readonly code: "forbidden" | "approval_required";
+    readonly rule: string;
+    readonly message: string;
+  } | null;
+}
+
+/** Only permissions see a live store and run again inside the write exclusion. */
+interface PermissionCheck {
+  readonly kind: "permission";
   readonly gesture: (
     gesture: Gesture,
     nodeOf: (id: NodeId) => KbNode | undefined,
   ) => { readonly by: string; readonly edit?: string } | null;
   readonly decide: (write: CheckedWrite) => CheckRefusal | null;
 }
+export type WriteCheck = PermissionCheck | ValidationCheck;
 
 /** A planned UI gesture checked against the commit’s permission checks. */
 export type Gesture =
@@ -108,8 +129,10 @@ export interface GraphPart {
   readonly held?: HeldData;
 }
 export interface GraphRules {
-  readonly gesture: WriteCheck["gesture"];
-  readonly checks: readonly (WriteCheck & { readonly name: string })[];
+  readonly gesture: PermissionCheck["gesture"];
+  readonly checks: readonly (WriteCheck & {
+    readonly family: Pick<ExtensionDeclaration, "name" | "optional" | "required">;
+  })[];
   readonly merges: readonly FieldMerge[];
   readonly ownFields: readonly NodeId[];
   readonly held: readonly (HeldData & { readonly name: string })[];

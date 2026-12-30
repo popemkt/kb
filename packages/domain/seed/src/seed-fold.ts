@@ -70,7 +70,7 @@ export interface SeedView {
  */
 export interface SeedSource {
   readonly required?: string;
-  readonly graph?: { readonly check?: unknown };
+  readonly graph?: { readonly check?: { readonly kind: string } };
   readonly name: string;
   /** What its own node (`extensionNodeId(name)`) is called. */
   readonly label: string;
@@ -349,7 +349,7 @@ function extensionNode(source: SeedSource, at: string): KbNode {
     id: extensionNodeId(source.name),
     text: source.label,
     props: Object.assign(
-      source.required !== undefined && source.graph?.check !== undefined
+      source.required !== undefined && source.graph?.check?.kind === "permission"
         ? { [SYSTEM_IDS.extensionRequiredField]: [{ t: "bool" as const, v: true }] }
         : {},
       ...tagOpened(source).map(displaySettingValues),

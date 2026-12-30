@@ -52,3 +52,9 @@ test("a contribution is reported by the name its point finds, where it has one",
 test("a point that says nothing of names reports none", () => {
   expect(listenersAt()?.some((listener) => "name" in listener)).toBe(false);
 });
+
+test("a page still reads extension.list from a server predating the checks list", () => {
+  expect(
+    ExtensionReportSchema.parse({ extensions: [], points: [], roles: [], failures: [] }).checks,
+  ).toEqual([]);
+});

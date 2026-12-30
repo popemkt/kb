@@ -68,7 +68,7 @@ export { procedureListDef, procedureStatusDef, procedureStepDef } from "./proced
 export { migrationListDef, migrationPlanDef } from "./migration.ts";
 export { storeBackupDef, storeBackupsDef, storeRestoreDef } from "./store-backup.ts";
 export { nodePurgeDef } from "./node-purge.ts";
-export { nodeRestoreDef, trashSettingsGuard } from "./trash.ts";
+export { nodeRestoreDef } from "./trash.ts";
 export { trashListDef } from "./trash-list.ts";
 export { removeApproval } from "./extension-lifecycle.ts";
 export { deleteApproval } from "./extension-uninstall.ts";

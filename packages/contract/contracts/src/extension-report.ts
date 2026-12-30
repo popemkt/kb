@@ -110,6 +110,9 @@ export function orderedRoles(kernels: readonly FamilyKernel[]): OrderedRole[] {
 export const ExtensionReportSchema = z.object({
   extensions: z.array(ExtensionReportRowSchema),
   points: z.array(OrderedPointSchema),
+  checks: z
+    .array(z.object({ family: z.string(), kind: z.enum(["permission", "validation"]) }))
+    .default([]),
   roles: z.array(OrderedRoleSchema),
   /** The repository modules discovery refused, each skipped: one not trusted names its digest. */
   failures: z.array(z.object({ file: z.string(), error: z.string() })),

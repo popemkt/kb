@@ -5,12 +5,13 @@ import { foldSeed, type FoldedSeed } from "@kb/seed";
 import {
   KbStore,
   type KbContext,
+  type GraphRules,
   type ExtensionDeclaration,
   type ExtensionManifest,
 } from "@kb/contracts";
 import type { FileSystem } from "effect/FileSystem";
-import { BUNDLED_DECLARATIONS, derivedOf } from "@kb/bundled";
-import { reconcileSeedEffect, reloadEffect } from "@kb/operations";
+import { BUNDLED_DECLARATIONS, BUNDLED_RULES, derivedOf } from "@kb/bundled";
+import { graphRulesOf, reconcileSeedEffect, reloadEffect } from "@kb/operations";
 import { rootFamilies, type RootFamilies } from "./families.ts";
 
 const BUNDLED_NAMES: ReadonlySet<string> = new Set(
@@ -36,6 +37,7 @@ const states = new WeakMap<
     current?: {
       readonly declarations: readonly ExtensionDeclaration[];
       readonly fold: FoldedSeed;
+      readonly rules: GraphRules;
       readonly manifestKey: string;
     };
   }
@@ -66,11 +68,22 @@ export const reconcileSessionSchema = Effect.fn("kb.reconcileSessionSchema")(fun
         Effect.provideService(Logger.LogToStderr, true),
       );
       ctx.index.setDerived(derivedOf(declarations, fold));
-      held.current = { declarations, fold, manifestKey };
+      const extensions = families.families.flatMap(({ source, declaration }) =>
+        source !== "bundled" && declaration.graph?.check ? [declaration] : [],
+      );
+      const rules = extensions.length
+        ? graphRulesOf([...BUNDLED_DECLARATIONS, ...extensions])
+        : BUNDLED_RULES;
+      held.current = { declarations, fold, manifestKey, rules };
       return families;
     }),
   );
 });
+
+/** Bare store sessions have the build's checks. A host also knows the extensions it trusted. */
+export function sessionRules(ctx: KbContext) {
+  return states.get(ctx)?.current?.rules ?? BUNDLED_RULES;
+}
 
 /** The one fold held after reconciling the session's schema. */
 export function sessionSeed(ctx: KbContext): FoldedSeed {
