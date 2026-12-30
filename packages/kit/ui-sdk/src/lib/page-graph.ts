@@ -69,7 +69,7 @@ export interface PageGraphPort {
   readonly reached: (id: string) => PageGraphState | null;
   /**
    * Delete the row `id` while it is empty (`isEmptyRow`; `madeWith` is what it
-   * was made with), here and on the server, without an undo step.
+   * was made with), here and on the server, as part of the last edit.
    */
   readonly drop: (id: string, madeWith: HeldFromStart["props"]) => void;
 }

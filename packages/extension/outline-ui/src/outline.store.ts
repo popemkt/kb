@@ -142,13 +142,19 @@ interface OutlineState {
    * Edit row `id` with the caret at `at` (its start when omitted), typing
    * `insert` there as the row opens (`CaretIntent`).
    */
-  activateNode: (id: string, at?: CaretIntent["at"], instanceKey?: string, insert?: string) => void;
+  activateNode: (
+    id: string,
+    at?: CaretIntent["at"],
+    instanceKey?: string,
+    insert?: string,
+    source?: "restore",
+  ) => void;
   placeCaret: (instanceKey: string, at: CaretIntent["at"]) => void;
   consumeCaret: (instanceKey: string) => CaretIntent | null;
   registerTextHost: (instanceKey: string) => void;
   unregisterTextHost: (instanceKey: string) => void;
   deactivateNode: () => void;
-  selectNode: (id: string | null, instanceKey?: string) => void;
+  selectNode: (id: string | null, instanceKey?: string, source?: "restore") => void;
   /**
    * Escape in the text of row `id`: the caret leaves it, and the row is
    * selected, or, left empty, goes (`pruneLeft`) and the row beside it is.
@@ -640,7 +646,7 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
   return {
     ...initialOutlineState,
 
-    activateNode: (id, at = 0, instanceKey, insert) => {
+    activateNode: (id, at = 0, instanceKey, insert, source) => {
       if (!outlineNodes().has(id)) return;
       // A row whose text cannot be written is read-only at the DOM level:
       // activation degrades to selection so no caret ever enters it (r1 D20).
@@ -649,7 +655,7 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
       if (rowTextReadOnlyReason(id, outlineNodes().get(id), schemaNow(), virtualNow) !== null) {
         // The outline being worked in is the one the focus is leaving.
         const roKey = resolveActivateKey(id, instanceKey, get().selectedInstanceKey, rowsNow());
-        pruneLeft([id]);
+        pruneLeft([id], source);
         set({
           ...selectionOf(id, roKey),
           activeNodeId: null,
@@ -670,7 +676,7 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
         if (revealed.selectedNodeId === id) letGo([]);
         return;
       }
-      pruneLeft([id]);
+      pruneLeft([id], source);
       set({
         activeNodeId: id,
         activeInstanceKey: key,
@@ -717,7 +723,7 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
       if (get().restingKey !== instanceKey) set({ restingKey: instanceKey });
     },
 
-    selectNode: (id, instanceKey) => {
+    selectNode: (id, instanceKey, source) => {
       if (id === null) {
         letGo([]);
         return;
@@ -727,7 +733,7 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
       if (!nodes.has(id)) return;
       // The outline being worked in is the one the focus is leaving.
       const key = resolveActivateKey(id, instanceKey, selectedInstanceKey, rowsNow());
-      pruneLeft([id]);
+      pruneLeft([id], source);
       set({
         ...selectionOf(id, key),
         activeNodeId: null,
@@ -1187,10 +1193,10 @@ function follow(change: GraphChange, prev: PageGraphState, next: PageGraphState)
  * The removal is a graph write like any other, so the outline follows it as
  * it follows every write.
  */
-function pruneLeft(to: readonly string[]): void {
+function pruneLeft(to: readonly string[], source?: "restore"): void {
   const { activeNodeId, selectedNodeId, madeRows } = useOutlineStore.getState();
   const at = activeNodeId ?? selectedNodeId;
-  if (madeRows.size === 0 || (at !== null && to.includes(at))) return;
+  if (madeRows.size === 0 || source === "restore" || (at !== null && to.includes(at))) return;
   const rows = outlineNodes();
   for (const [id, madeWith] of madeRows) {
     const row = rows.get(id);

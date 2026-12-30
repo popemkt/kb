@@ -12,7 +12,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { present } from "@kb/model";
 import {
   getCaretSerializedOffset,
-  isSpent,
   outlineInstanceKey,
   setCaretSerializedOffset,
   syncUiPlugins,
@@ -48,11 +47,6 @@ type Read = readonly [text: string, rows: readonly Read[]];
 const read = (id: string = WORKSPACE_ROOT_ID): Read => [
   textOf(id),
   (outlineNodes().get(id)?.children ?? []).map((child) => read(child)),
-];
-/** It without its empty rows. */
-const filled = ([text, rows]: Read): Read => [
-  text,
-  rows.map(filled).filter(([held, under]) => held !== "" || under.length > 0),
 ];
 /** The row edited, and where the caret is in its text. */
 const caret = () => {
@@ -328,18 +322,6 @@ describe("⌘Z while a row is edited", () => {
             await settle();
           }
           const after = now();
-          /**
-           * An empty row made on the way goes once the caret has left it, and its steps with it.
-           */
-          const expectNow = (was: typeof before) => {
-            const { undoStack, redoStack } = useGraphStore.getState();
-            const went = [...undoStack, ...redoStack].some(isSpent);
-            const held = ({ rows, edited: text }: typeof before) => [
-              went ? filled(rows) : rows,
-              text,
-            ];
-            expect(held(now())).toEqual(held(was));
-          };
           const steps = async (step: () => Promise<void>) => {
             // A key makes at most one step, and one press more says there is none left.
             for (let i = 0; i <= run.length; i += 1) {
@@ -348,9 +330,9 @@ describe("⌘Z while a row is edited", () => {
             }
           };
           await steps(undo);
-          expectNow(before);
+          expect(now()).toEqual(before);
           await steps(redo);
-          expectNow(after);
+          expect(now()).toEqual(after);
         },
       ),
       { numRuns: 12, examples: RUNS },

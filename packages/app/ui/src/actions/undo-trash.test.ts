@@ -229,6 +229,23 @@ describe("what the page made, where deletes go to Trash", () => {
     expect(inTrash()).toEqual([kept]);
   });
 
+  it("redo prunes the blank with its starting values without putting it in Trash", async () => {
+    const madeWith = [{ field: NOTE, value: { t: "str" as const, v: "a value" } }];
+    const id = present(
+      await mutations.createEmptyNode("n.a", null, { tags: [], props: madeWith }),
+      "a row",
+    );
+    const before = graph();
+    await mutations.setNodeText("n.b", "later");
+    await dropEmptyRow(id, madeWith);
+    const after = graph();
+    expect(await mutations.undo()).toBe(true);
+    expect(graph()).toEqual(before);
+    expect(await mutations.redo()).toBe(true);
+    expect(graph()).toEqual(after);
+    expect(inTrash()).toEqual([]);
+  });
+
   it("goes for good as a draft that was made into something, and comes back empty", async () => {
     const draft = present(await mutations.createEmptyNode("n.a", null), "a row");
     await mutations.updateNodeContent(draft, "> status");

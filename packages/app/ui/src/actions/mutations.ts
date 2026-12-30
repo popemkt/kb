@@ -81,7 +81,6 @@ import {
   type PageWrites,
   type PropValue,
   type RefCreation,
-  type TakenRow,
   toast,
   wordsOf,
   WORKSPACE_ROOT_ID,
@@ -103,22 +102,10 @@ const AddedTreeSchema = z.object({
 /** A size in whole megabytes, as a toast says it. */
 const mb = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
 
-import { placements, restoreInvocations } from "@/actions/restore";
-import {
-  requestsOf,
-  type Placement,
-  type HistoryAction,
-  type HistoryDirection,
-} from "@/lib/history-action";
+import { restoreInvocations } from "@/actions/restore";
+import type { HistoryDirection } from "@/lib/history-action";
 import type { ActionReceipt, ActionRequest, WireNode } from "@kb/contracts";
-import {
-  IndexedNodes,
-  contextualTargetOf,
-  isEmptyRow,
-  judgedWrite,
-  typeRefsOf,
-  SYSTEM_IDS,
-} from "@kb/model";
+import { contextualTargetOf, isEmptyRow, judgedWrite, typeRefsOf, SYSTEM_IDS } from "@kb/model";
 import {
   type HistoryStep,
   shownNodes,
@@ -183,14 +170,23 @@ function indexed(id: string): KbNode | undefined {
 function inverseOf(
   commits: readonly LocalCommitChange[],
   press: HistoryDirection,
-  drafts: ReadonlyMap<string, string> = new Map(),
-): HistoryAction[] {
+  {
+    drafts,
+    pruned,
+  }: {
+    drafts?: ReadonlyMap<string, string> | undefined;
+    pruned?: ReadonlySet<string> | undefined;
+  } = {},
+): ActionRequest[] {
   return commits.toReversed().flatMap(({ before, after }) => {
-    const restored = before.map((node) => {
-      const text = drafts.get(node.id);
-      return text === undefined ? node : { ...node, text };
-    });
-    return restoreInvocations(after, drafts.size === 0 ? before : restored, press);
+    const restored =
+      drafts === undefined
+        ? before
+        : before.map((node) => {
+            const text = drafts.get(node.id);
+            return text === undefined ? node : { ...node, text };
+          });
+    return restoreInvocations(after, restored, press, pruned);
   });
 }
 
@@ -280,7 +276,7 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
     /** Taken again or back since, or its write refused: that write says what became of it. */
     const passed = () => step.inverse !== back;
     // oxlint-disable-next-line eslint/no-await-in-loop -- one step is taken: the next is tried only when this one is refused
-    const result = await runOptimistic({ actions: requestsOf(inverse) }, (failure) => {
+    const result = await runOptimistic({ actions: [...inverse] }, (failure) => {
       const said = `Could not ${direction}: ${SINCE.get(failure.code) ?? failureText(failure)}`;
       if (passed()) return null;
       if (step.refused === undefined) return said;
@@ -292,7 +288,9 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
       if (step === entry) stepBack(direction, step, found);
       continue;
     }
-    back = inverseOf(result.commits ?? [], direction === "undo" ? "redo" : "undo");
+    back = inverseOf(result.commits ?? [], direction === "undo" ? "redo" : "undo", {
+      pruned: step.pruned,
+    });
     step.inverse = back;
     step.refused = undefined;
     if (step !== entry) {
@@ -331,14 +329,11 @@ async function runPlanIn(
   const from = placeNow();
   const result = await runOptimistic(plan);
   if (!result.ok) return result;
-  const inverse = inverseOf(result.commits ?? [], "undo", plan.undoText);
+  const inverse = inverseOf(result.commits ?? [], "undo", { drafts: plan.undoText });
   if (plan.completion === "confirmed" && (await result.confirmed) !== true) return { ok: false };
   const { focusId, focusCursor = 0, focusInstanceKey } = result;
   // Before it opens: a view that pages its rows draws a row made wherever it falls.
   for (const [id, made] of plan.made ?? []) editor().markTransient(id, made);
-  // Its row where the page is being edited: at the instance the write names,
-  // else the one the editor resolves.
-  if (focusId !== undefined) editor().activateNode(focusId, focusCursor, focusInstanceKey);
   const to =
     focusId === undefined
       ? undefined
@@ -352,6 +347,8 @@ async function runPlanIn(
       if (!taken) dropUndo(entry);
     });
   }
+  // Opening the new row can prune the one just left. Its step must already exist.
+  if (focusId !== undefined) editor().activateNode(focusId, focusCursor, focusInstanceKey);
   return result;
 }
 
@@ -749,38 +746,58 @@ function gestureAndPropWrites({ inGesture, runPlan, applyPlan, writes }: WriteSc
 }
 
 /**
- * Delete the row `id`, made with `madeWith`, while it is an empty one, with no
- * undo step of its own; null when it is not, or is refused here. Nobody asked for it to go, so it
- * stays without a word when the server refuses: another writer has put
- * something in it, or under it, by then.
+ * Leaving an empty row completes the last edit. A paste names the step it
+ * completes because it waits for the server before dropping the old row.
+ * Undo restores the row first, so every older action sees its original tree.
  */
-export async function dropEmptyRow(
+export function dropEmptyRow(
   id: string,
   madeWith: HeldFromStart["props"],
-): Promise<(Invoked & { placement: Placement }) | null> {
-  const nodes = wire();
-  const row = nodes.find((node) => node.id === id);
+  paste?: UndoEntry,
+): Promise<void> {
+  const store = useGraphStore.getState();
+  const row = store.wireNodes.find((node) => node.id === id);
   const made = { props: madeWith };
-  if (row === undefined || !isEmptyRow(row, made)) return null;
-  const gone = await writeHere({ id: "node.delete", input: { id, made } }, { words: () => null });
-  if (gone.receipt.status === "failed") return null;
-  const before = gone.commits?.[0]?.before ?? nodes;
-  return { ...gone, placement: placements(IndexedNodes.of(before))(id) };
+  if (row === undefined || !isEmptyRow(row, made)) return Promise.resolve();
+  if (paste !== undefined && !store.undoStack.includes(paste)) return Promise.resolve();
+  if (paste === undefined) store.joinTyping(null);
+  const { undoStack, redoStack } = useGraphStore.getState();
+  const step = paste ?? undoStack.findLast((entry) => !isSpent(entry));
+  // Leaving a blank restored by Undo starts a new edit. A press made
+  // immediately afterwards waits for the local deletion, never the network.
+  if (paste === undefined && redoStack.length > 0) useGraphStore.setState({ redoStack: [] });
+  const local = prune(id, made, step);
+  stepping = Promise.all([stepping, local]).catch(() => undefined);
+  return local;
 }
 
-/**
- * Delete the empty row `over` the tree of `step` was pasted in, as part of
- * that step: once the server has taken the tree, so a refused one leaves the
- * row. The row of a paste taken back meanwhile stays.
- */
-async function replaced(step: UndoEntry, over: TakenRow): Promise<void> {
-  if (!useGraphStore.getState().undoStack.includes(step)) return;
-  const gone = await dropEmptyRow(over.id, over.madeWith);
-  if (gone === null) return;
+async function prune(
+  id: string,
+  made: Pick<HeldFromStart, "props">,
+  step?: UndoEntry,
+): Promise<void> {
+  const gone = await writeHere({ id: "node.delete", input: { id, made } }, { words: () => null });
+  if (gone.receipt.status === "failed" || step === undefined) return;
   const restore = inverseOf(gone.commits ?? [], "undo");
-  step.inverse = [...restore, ...step.inverse];
-  if ((await gone.settled).status === "failed")
-    step.inverse = step.inverse.filter((action) => !restore.includes(action));
+  if (restore.length === 0) return;
+  const before = step.inverse;
+  const [only] = before;
+  // Making a blank and leaving it immediately has no effect to undo.
+  const cancels =
+    before.length === 1 &&
+    only?.id === "node.delete" &&
+    typeof only.input === "object" &&
+    only.input !== null &&
+    "id" in only.input &&
+    only.input.id === id;
+  step.inverse = cancels ? [] : [...restore, ...before];
+  const pruned = (step.pruned ??= new Set());
+  pruned.add(id);
+  void gone.settled.then((receipt) => {
+    if (receipt.status !== "failed") return;
+    pruned.delete(id);
+    step.inverse = cancels ? before : step.inverse.filter((action) => !restore.includes(action));
+  });
 }
 
 function assetAndQueryWrites({ applyPlan, writes }: WriteScope) {
@@ -848,7 +865,7 @@ function assetAndQueryWrites({ applyPlan, writes }: WriteScope) {
         dropUndo(step);
         return null;
       }
-      if (over !== undefined) await replaced(step, over);
+      if (over !== undefined) await dropEmptyRow(over.id, over.madeWith, step);
       return AddedTreeSchema.parse(receipt.output);
     },
 

@@ -9,7 +9,7 @@
  * graph, and among all its siblings where one of them moved. Each is read
  * through one index (`IndexedNodes`), never scanned per node it places.
  */
-import type { WireNode } from "@kb/contracts";
+import type { ActionRequest, WireNode } from "@kb/contracts";
 import {
   COMMIT_FIELDS,
   IndexedNodes,
@@ -27,12 +27,7 @@ import {
 } from "@kb/model";
 import { isSeedChoiceId } from "@kb/seed";
 import type { PropValue } from "@kb/ui-sdk";
-import {
-  placedAmong,
-  type HistoryAction,
-  type HistoryDirection,
-  type Placement,
-} from "@/lib/history-action";
+import type { HistoryDirection } from "@/lib/history-action";
 
 const saysSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -70,13 +65,21 @@ function propEdits(
   };
 }
 
-/** What the write being taken back made `node` with: a row that holds more by now is kept in Trash. */
-const madeOf = ({ text, props }: WireNode): Made => ({
-  text,
-  props: Object.entries(props).flatMap(([field, values]) =>
-    values.map((value) => ({ field, value })),
-  ),
-});
+/** Undoing a creation and redoing automatic cleanup both leave later edits in Trash. */
+function deletion(
+  { id, text, props }: WireNode,
+  press: HistoryDirection,
+  pruned?: ReadonlySet<string>,
+): ActionRequest {
+  const made: Made = {
+    text,
+    props: Object.entries(props).flatMap(([field, values]) =>
+      values.map((value) => ({ field, value })),
+    ),
+  };
+  const discard = press === "undo" || pruned?.has(id) === true;
+  return { id: "node.delete", input: discard ? { id, made } : { id } };
+}
 
 /**
  * `removed` in the order they are deleted, so that each holds nothing and is
@@ -134,8 +137,11 @@ function groupIds(graph: NodeGraph, parent: string | null): string[] {
   return Array.from({ length: slots.length }, (_, i) => slots.at(i)?.id ?? []).flat();
 }
 
-/** What a node that stays where it is is given. */
-const UNMOVED: Partial<Placement> = {};
+/** Sibling order is needed only while placing rows that crossed into Trash. */
+interface Placement {
+  readonly place: { readonly parent: string | null; readonly position: number };
+  readonly among: readonly string[];
+}
 
 /**
  * Where a node sits in a graph: its parent (null: a root) and its index in
@@ -143,7 +149,7 @@ const UNMOVED: Partial<Placement> = {};
  * the rank it implies is the server's to derive, like any other placement.
  * Each group is read once, and shared by what is placed in it.
  */
-export function placements(graph: NodeGraph): (id: string) => Placement {
+function placements(graph: NodeGraph): (id: string) => Placement {
   const groups = new Map<
     string | null,
     { readonly ids: readonly string[]; readonly positions: Map<string, number> }
@@ -187,7 +193,7 @@ interface Edit {
   /** Its place, which may be under one; null for a node that stays where it is. */
   readonly placement: Placement | null;
   /** Person-placed lock actions (`node.unlock` / `node.lock`) replaying `sys.f.lock`. */
-  readonly locks: readonly HistoryAction[];
+  readonly locks: readonly ActionRequest[];
 }
 
 /**
@@ -206,7 +212,7 @@ function lockRestore(
   to: WireNode,
 ): {
   readonly left: string[];
-  readonly actions: HistoryAction[];
+  readonly actions: ActionRequest[];
 } {
   const fromEntries = placedLocksOf(from);
   const toEntries = placedLocksOf(to);
@@ -218,7 +224,7 @@ function lockRestore(
   }
   const before = fromEntries.find((entry) => entry.holder === LOCK_PEOPLE);
   const target = toEntries.find((entry) => entry.holder === LOCK_PEOPLE);
-  const actions: HistoryAction[] = [];
+  const actions: ActionRequest[] = [];
   type Entry = (typeof fromEntries)[number];
   // Named fields can be subtracted individually. Narrowing all values must
   // release that part first and then restore the named scope.
@@ -267,13 +273,15 @@ function lockRestore(
  *
  * `press` is what they are for. An undo deletes what the gesture made, and
  * says so (`made`): that is no loss. A redo deletes what the gesture deleted,
- * so it says nothing of it and that goes where a delete goes by now.
+ * so it goes where a delete goes by now. A row left empty (`pruned`) goes
+ * as it did on the way out, with the same protection against later edits.
  */
 export function restoreInvocations(
   from: WireNode[],
   to: WireNode[],
   press: HistoryDirection,
-): HistoryAction[] {
+  pruned?: ReadonlySet<string>,
+): ActionRequest[] {
   const fromById = new Map(from.map((node) => [node.id, node]));
   const toById = new Map(to.map((node) => [node.id, node]));
   const isMissing = (id: string | null): boolean =>
@@ -286,10 +294,10 @@ export function restoreInvocations(
   const fromGraph = IndexedNodes.of(from);
   const toGraph = IndexedNodes.of(to);
   const edits = editsBetween(fromGraph, toGraph, to);
-  const actions: HistoryAction[] = [];
-  const update = (id: string, input: Record<string, unknown>, among?: readonly string[]): void => {
+  const actions: ActionRequest[] = [];
+  const update = (id: string, input: Record<string, unknown>): void => {
     if (Object.keys(input).length === 0) return;
-    actions.push(placedAmong({ id: "node.update", input: { id, ...input } }, among));
+    actions.push({ id: "node.update", input: { id, ...input } });
   };
 
   const namesRemoved = new Set([...written.values()].flatMap((writers) => [...writers.keys()]));
@@ -298,10 +306,7 @@ export function restoreInvocations(
   // what stays steps out first; its own place is given to it below.
   for (const child of removed.flatMap((node) => node.children))
     if (toById.has(child)) update(child, { parent: null });
-  for (const node of inDeleteOrder(removed, written)) {
-    const input = { id: node.id, ...(press === "undo" ? { made: madeOf(node) } : {}) };
-    actions.push({ id: "node.delete", input });
-  }
+  for (const node of inDeleteOrder(removed, written)) actions.push(deletion(node, press, pruned));
 
   const placementIn = placements(toGraph);
   const missing = to.filter((node) => !fromById.has(node.id));
@@ -310,7 +315,7 @@ export function restoreInvocations(
     .filter((node) => !isMissing(parentIn(toGraph, node.id)))
     .map((node) => ({ node, ...placementIn(node.id) }))
     .toSorted((x, y) => x.place.position - y.place.position);
-  for (const { node, place, among } of tops) {
+  for (const { node, place } of tops) {
     const nodes = [node];
     const seen = new Set([node.id]);
     // The list grows as it is walked: each node is followed by what was under it.
@@ -322,7 +327,7 @@ export function restoreInvocations(
         nodes.push(child);
       }
     }
-    actions.push(placedAmong({ id: "node.putBack", input: { nodes, ...place } }, among));
+    actions.push({ id: "node.putBack", input: { nodes, ...place } });
   }
   // One node.update for a node that had nothing to let go of first, which
   // removes before it adds, like every other replacement. Unlock before the
@@ -332,12 +337,9 @@ export function restoreInvocations(
     fromGraph,
     toGraph,
   )) {
-    const { place, among } = placement ?? UNMOVED;
-    for (const action of locks)
-      if (action.id === "node.unlock") actions.push(placedAmong(action, among));
-    update(id, { ...(namesRemoved.has(id) ? {} : sheds), ...gains, ...place }, among);
-    for (const action of locks)
-      if (action.id === "node.lock") actions.push(placedAmong(action, among));
+    for (const action of locks) if (action.id === "node.unlock") actions.push(action);
+    update(id, { ...(namesRemoved.has(id) ? {} : sheds), ...gains, ...placement?.place });
+    for (const action of locks) if (action.id === "node.lock") actions.push(action);
   }
   return actions;
 }

@@ -140,26 +140,10 @@ export function beginTextHistory(
   return emptyTextHistory(handedOn ? since.base : (page.undo.at(-2) ?? null));
 }
 
-/**
- * A blank's first gesture may be spent even though a later gesture in it
- * still has work to undo. Follow the caret back through every earlier
- * spent handoff, including the ones travelling with a redo.
- */
+/** Where the next step returns the caret, including a row restored by that step. */
 export function caretAfter(direction: "undo" | "redo", page: PageHistory): CaretSpot | undefined {
-  const stack = page[direction];
-  const at = stack.findLastIndex((entry) => !isSpent(entry));
-  const entry = stack[at];
-  if (entry === undefined) return undefined;
-  let spot = direction === "redo" ? (entry.to ?? entry.from) : entry.from;
-  const earlier =
-    direction === "undo"
-      ? stack.slice(0, at).toReversed()
-      : [...stack.slice(at + 1), ...page.undo.toReversed()];
-  for (const under of earlier) {
-    if (spot === undefined) break;
-    if (isSpent(under) && under.to?.nodeId === spot.nodeId) spot = under.from;
-  }
-  return spot;
+  const entry = nextOf(page[direction]);
+  return direction === "redo" ? (entry?.to ?? entry?.from) : entry?.from;
 }
 
 /** Where the change of a text from `before` to `after` ended: past what it put in, or where it took text out. */

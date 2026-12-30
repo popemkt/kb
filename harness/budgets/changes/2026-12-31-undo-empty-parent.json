@@ -1,8 +1,0 @@
-{
-  "reason": "Undo keeps the former place of an empty parent that went away so its children can come back there in order. The page now measures 2,020,641 eager bytes.",
-  "raise": {
-    "page-eager": {
-      "bytes": 290
-    }
-  }
-}

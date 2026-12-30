@@ -219,7 +219,7 @@ describe("the outline's rows", () => {
     expect(useUiStore.getState().toasts).toEqual([]);
   });
 
-  it("leaves a row deleted below it its place, though it had words when that went", async () => {
+  it("restores the words in the blank before putting back the row deleted below it", async () => {
     const before = rows();
     await MADE["Enter at the start"]?.();
     const made = present(store().getPreviousVisibleInstance(keyOf(ROW))?.nodeId, "the new row");
@@ -231,6 +231,12 @@ describe("the outline's rows", () => {
     await vi.waitFor(() => expect(rows()).toEqual(before?.filter((id) => id !== ROW)));
     await act(async () => void (await mutations.undo()));
     await settle();
+    expect(textOf(made)).toBe("words");
+    expect(rows()).not.toContain(ROW);
+    await act(async () => void (await mutations.undo()));
+    expect(store().getPreviousVisibleInstance(keyOf(ROW))?.nodeId).toBe(made);
+    await act(async () => void (await mutations.undo()));
+    await act(async () => void (await mutations.undo()));
     expect(rows()).toEqual(before);
   });
 

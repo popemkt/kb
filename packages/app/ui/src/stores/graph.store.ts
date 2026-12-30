@@ -40,15 +40,7 @@ import type { GraphLoadSource } from "@/api/graph";
 import { followProvided, portSlot } from "@/stores/port-slot";
 import type { ActionRequest, WireNode } from "@kb/contracts";
 import { nodeTitleOf } from "@kb/model";
-import {
-  hasPlacement,
-  inPlaceOf,
-  placedAmong,
-  uncounted,
-  type HistoryAction,
-  type HistoryDirection,
-  type Placement,
-} from "@/lib/history-action";
+import type { HistoryDirection } from "@/lib/history-action";
 import { resolveScope } from "@/lib/ontology-scope";
 import { pageClock, replicaOver } from "@/session/engine";
 import { ingestBrowserTx, installBrowserNodes, replaceBrowserSession } from "@/session/runtime";
@@ -83,7 +75,9 @@ function answersOver(index: RemoteIndex): QueryAnswers {
  * history reads where the person was and the caret went (`PageEntry`).
  */
 export interface UndoEntry extends PageEntry {
-  inverse: readonly HistoryAction[];
+  inverse: readonly ActionRequest[];
+  /** Rows pruned as part of this step. A redo removes them as made, even with Trash on. */
+  pruned?: Set<string>;
   /**
    * It was refused when it was last tried, and the person was told. It keeps
    * its place and is tried again, since what refused it may be taken back by
@@ -193,12 +187,6 @@ interface GraphState extends PageGraphState {
   typedLast: (edited: string | null) => boolean;
   /** Drop the entry of a write that was refused itself: there is nothing to take back or make again. */
   dropUndo: (entry: UndoEntry) => void;
-  /**
-   * Leave `id` out of the history: the empty row a gesture made has gone
-   * again with nothing in it (`PageGraphPort.drop`), so taking the gesture
-   * back, or making it again, does the rest of what it did, if anything.
-   */
-  forgetNode: (id: string, dropped: Placement) => void;
 }
 
 /** Data half of `GraphState` — every member that is not a function. */
@@ -707,98 +695,6 @@ function dropUndo(entry: UndoEntry): void {
   }));
 }
 
-/** Whether `row`, as an action names it or puts it back, is node `id`. */
-const isNode = (row: unknown, id: string): row is object =>
-  typeof row === "object" && row !== null && "id" in row && row.id === id;
-
-/** Whether `row`, as an action says it, has words in it or rows under it. */
-const isFilled = (row: object): boolean =>
-  ("text" in row && row.text !== "") ||
-  ("children" in row && Array.isArray(row.children) && row.children.length > 0);
-
-/**
- * What is left of `action` once the empty row `id` is gone, or null when
- * nothing is: the row is not added, changed, moved or deleted, nor put back
- * empty (`node.putBack`), and no place counts it. Put back with something in
- * it, it is not the row that went, and nothing of what it held may be lost.
- */
-function leftOf(said: HistoryAction, id: string, dropped: Placement): HistoryAction | null {
-  const action = uncounted(said, id, dropped);
-  const { input } = action;
-  if (typeof input !== "object" || input === null) return action;
-  if (!("nodes" in input && Array.isArray(input.nodes))) return isNode(input, id) ? null : action;
-  const put: readonly unknown[] = input.nodes;
-  const nodes = put.filter((node) => !isNode(node, id) || isFilled(node));
-  if (nodes.length === put.length) return action;
-  return nodes.length === 0 ? null : { ...action, input: { ...input, nodes } };
-}
-
-/** Whether `action` puts words in node `id`, or a row under it. */
-function fillsNode({ input }: ActionRequest, id: string): boolean {
-  if (typeof input !== "object" || input === null) return false;
-  if ("parent" in input && input.parent === id) return true;
-  return isNode(input, id) && isFilled(input);
-}
-
-/** Children that a press puts back under the vanished row stand in its
- * place. Its earlier moves now move those children together. */
-function withoutRow(id: string, dropped: Placement) {
-  let placement = dropped;
-  let children: readonly string[] = [];
-  return (action: HistoryAction): HistoryAction | HistoryAction[] => {
-    const { input } = action;
-    const placed = hasPlacement(action);
-    if (placed && isNode(input, id)) {
-      const from = placement.place;
-      placement = { place: action.input, among: action.among };
-      if (children.length === 0) return [];
-      const { place, among } = inPlaceOf(id, placement, children);
-      const moves = children.map((child, offset) =>
-        placedAmong(
-          {
-            id: "node.update",
-            input: { id: child, parent: place.parent, position: place.position + offset },
-          },
-          among,
-        ),
-      );
-      // Move the far end first when crossing a sibling towards the end.
-      return place.parent === from.parent && place.position > from.position
-        ? moves.toReversed()
-        : moves;
-    }
-    if (placed && action.input.parent === id) children = action.among;
-    else if (children.length > 0 && (placed || action.id === "node.delete")) {
-      children = children.filter((child) => !isNode(input, child));
-    }
-    return leftOf(action, id, placement) ?? [];
-  };
-}
-
-function forgetNode(id: string, dropped: Placement): void {
-  typing = typing.filter((run) => run.nodeId !== id);
-  const { undoStack, redoStack } = now();
-  // Each stack starts at the row's last place. Follow the moves in press
-  // order before dropping them so each child sees the place at its own step.
-  for (const stack of [undoStack, redoStack]) {
-    const keep = withoutRow(id, dropped);
-    for (const entry of stack.toReversed()) {
-      // A redo that puts words or children into the vanished row would lose them.
-      if (stack === redoStack && entry.inverse.some((action) => fillsNode(action, id))) {
-        entry.inverse = [];
-        continue;
-      }
-      const left = entry.inverse.flatMap(keep);
-      // A step on its way knows an unchanged inverse by identity (takeStep).
-      if (
-        left.length !== entry.inverse.length ||
-        left.some((action, at) => action !== entry.inverse[at])
-      )
-        entry.inverse = left;
-    }
-  }
-}
-
 export const useGraphStore = create<GraphState>()(() => ({
   ...initialGraphState,
   hydrateFromWire,
@@ -819,7 +715,6 @@ export const useGraphStore = create<GraphState>()(() => ({
   joinTyping,
   typedLast,
   dropUndo,
-  forgetNode,
 }));
 
 // The projection a plugin provides is the one this store tells.

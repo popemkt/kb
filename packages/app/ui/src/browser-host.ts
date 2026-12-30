@@ -89,9 +89,7 @@ const host: BrowserHost = {
     reach: (id) => useGraphStore.getState().reach(id),
     reached: reachedState,
     drop: (id, madeWith) => {
-      void dropEmptyRow(id, madeWith).then((gone) => {
-        if (gone !== null) useGraphStore.getState().forgetNode(id, gone.placement);
-      });
+      void dropEmptyRow(id, madeWith);
     },
   },
   debugFields: {
@@ -105,8 +103,8 @@ const host: BrowserHost = {
   nodePaletteOpen: () => useUiStore.getState().nodePaletteOpen,
   nodePaletteStep: () => useUiStore.getState().nodePaletteStep,
   nodeCommands: (target, palette) => listNodeCommands(pageCommandContext(target, palette)),
-  activateNode: (nodeId, cursorPos, instanceKey) =>
-    pageEditor().getState().activateNode(nodeId, cursorPos, instanceKey),
+  activateNode: (nodeId, cursorPos, instanceKey, source) =>
+    pageEditor().getState().activateNode(nodeId, cursorPos, instanceKey, undefined, source),
   expandAncestors: (...nodeIds) =>
     pageEditor()
       .getState()

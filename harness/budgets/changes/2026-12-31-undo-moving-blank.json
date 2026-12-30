@@ -1,6 +1,0 @@
-{
-  "reason": "Undo follows a blank row through its moves and carries its restored children in order. Undo and Redo both keep the caret in a surviving row. The page now measures 2,021,416 eager bytes.",
-  "raise": {
-    "page-eager": { "bytes": 775 }
-  }
-}

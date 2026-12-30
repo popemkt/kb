@@ -86,7 +86,12 @@ export interface BrowserHost extends NodeTextPort {
     palette: PaletteSurface,
   ) => readonly NodeCommandListing[];
   /** Start editing a node's text in one instance, with the caret at `cursorPos`. */
-  readonly activateNode: (nodeId: string, cursorPos?: number, instanceKey?: string) => void;
+  readonly activateNode: (
+    nodeId: string,
+    cursorPos?: number,
+    instanceKey?: string,
+    source?: "restore",
+  ) => void;
   /** Open every row above each of these nodes, so each is drawn. */
   readonly expandAncestors: (...nodeIds: readonly string[]) => void;
   /** The focused pane: the one a navigation moves, whose page the keyboard is on. */
@@ -191,7 +196,8 @@ export function browserHost(): BrowserHost {
  */
 export function keepEditing(nodeId: string, caret: number): void {
   const resume = () => {
-    if (focusIsFree(document.activeElement)) browserHost().activateNode(nodeId, caret);
+    if (focusIsFree(document.activeElement))
+      browserHost().activateNode(nodeId, caret, undefined, "restore");
   };
   if (typeof requestAnimationFrame === "function") requestAnimationFrame(resume);
   else resume();

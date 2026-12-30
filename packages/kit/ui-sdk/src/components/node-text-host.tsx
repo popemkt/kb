@@ -375,8 +375,8 @@ export function NodeTextHost({
         const host = browserHost();
         const stepped = await (direction === "undo" ? host.writes.undo() : host.writes.redo());
         if (!stepped) return false;
-        if (spot.at === undefined) host.selectNode(spot.nodeId, spot.instanceKey);
-        else host.activateNode(spot.nodeId, spot.at, spot.instanceKey);
+        if (spot.at === undefined) host.selectNode(spot.nodeId, spot.instanceKey, "restore");
+        else host.activateNode(spot.nodeId, spot.at, spot.instanceKey, "restore");
         return true;
       },
     }),

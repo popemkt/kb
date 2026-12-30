@@ -151,21 +151,18 @@ describe("where a row's history begins", () => {
     expect(caretAfter("undo", pageOf([]))).toBeUndefined();
   });
 
-  // Enter in "a" made "b", Enter in "b", still empty, made "c", and "b" went as it was left.
-  const made: PageEntry = { from: spot("a"), to: spot("b"), inverse: [] };
-  const next: PageEntry = { from: spot("b"), to: spot("c"), inverse: ["delete c"] };
-
-  it("reaches the row before a vanished blank even across a join that can still be undone", () => {
-    const join: PageEntry = { from: spot("b"), to: spot("b"), inverse: ["restore words"] };
-    expect(caretAfter("undo", pageOf([made, join, next]))).toEqual(spot("a"));
-    expect(caretAfter("redo", pageOf([made], [next, join]))).toEqual(spot("a"));
-    expect(caretAfter("redo", pageOf([], [next, join, made]))).toEqual(spot("a"));
+  it("returns to the blank the second Enter brings back", () => {
+    const next: PageEntry = { from: spot("b"), to: spot("c"), inverse: ["restore b", "delete c"] };
+    expect(caretAfter("undo", pageOf([split, next]))).toEqual(spot("b"));
+    expect(caretAfter("redo", pageOf([split], [next]))).toEqual(spot("c"));
   });
 
-  it("goes over a write whose row is gone: neither a step nor a place for the caret", () => {
+  it("skips an empty row that was made and immediately left", () => {
+    const made: PageEntry = { from: spot("a"), to: spot("b"), inverse: [] };
+    const next: PageEntry = { from: spot("a"), to: spot("c"), inverse: ["delete c"] };
     expect(caretAfter("undo", pageOf([older, made, next]))).toEqual(spot("a"));
     const history = beginTextHistory("c", pageOf([older, made, next]), {
-      row: "b",
+      row: "a",
       base: older,
       last: made,
     });
