@@ -73,7 +73,8 @@ export function readSetOf(program: Program, world: World): ReadSet {
     if (item.kind === "pull") pullReads(item.pattern, scope.get(item.of)?.among, reads);
   }
   if (program.leftOut !== null)
-    conjunctionReads(leftOutClauses(program.leftOut), new Map(), world, reads);
+    for (const top of program.leftOut.tops)
+      conjunctionReads(leftOutClauses(program.leftOut, top), new Map(), world, reads);
   const known = reads.filter((read) => read !== null);
   return known.length < reads.length || known.length > MAX_READS
     ? EVERYTHING
@@ -81,7 +82,7 @@ export function readSetOf(program: Program, world: World): ReadSet {
 }
 
 /** What a run asks to know the nodes it leaves out, as a query would ask it. */
-function leftOutClauses({ id, member, top }: LeftOut): ProgramClause[] {
+function leftOutClauses({ id, member }: LeftOut, top: string): ProgramClause[] {
   return [
     {
       kind: "pattern",

@@ -285,13 +285,8 @@ export { KbCtx, KbStore, SessionSeed, inProcess, kbCtxLayer, kbStoreLayer } from
 export { HostSecrets, NO_SECRETS, SecretError, readSecret } from "./secrets.ts";
 export { actionAvailable, invokeAction } from "./invoke-within.ts";
 export type { SecretSource, SecretSink, SecretStore } from "./secrets.ts";
-export {
-  CurrentActor,
-  CreateFieldsSchema,
-  GraphWrites,
-  NodeUpdateInputSchema,
-  PropInputSchema,
-} from "./graph-writes.ts";
+export { CurrentActor, GraphWrites } from "./graph-writes.ts";
+export { CreateFieldsSchema, NodeUpdateInputSchema, PropInputSchema } from "./node-inputs.ts";
 export type {
   GraphWritesPort,
   WriteActor,

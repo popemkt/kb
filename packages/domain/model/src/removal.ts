@@ -5,7 +5,7 @@
  * location), and `node.purge`. It is pure, over the graph the write is planned
  * in.
  */
-import { isUnder } from "./forest.ts";
+import { isUnder, subtreesOf } from "./forest.ts";
 import { isSysPrefixed, SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
 import type { NodeGraph } from "./node-graph.ts";
 import { isEmptyRow, type Made } from "./node-like.ts";
@@ -146,15 +146,4 @@ function letGo(
     nodes.put({ ...list, children, updatedAt: at });
   }
   return staying.map((list) => list.id);
-}
-
-/** `ids`, and everything under them, each node before what is under it. */
-export function subtreesOf(
-  nodes: { get(id: NodeId): Pick<KbNode, "children"> | undefined },
-  ids: Iterable<NodeId>,
-): ReadonlySet<NodeId> {
-  const found = new Set(ids);
-  // A set gives what is added while it is walked, so this goes down to the leaves.
-  for (const id of found) for (const child of nodes.get(id)?.children ?? []) found.add(child);
-  return found;
 }

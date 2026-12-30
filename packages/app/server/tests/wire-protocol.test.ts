@@ -210,9 +210,11 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // Protocol 19 carried a template preview build whose updates took a source.
 // Protocol 20: history travels on the page envelope. An older server would
 // reapply tag defaults when replaying the saved properties.
+// Protocol 21: an earlier page sends a paste as an ordinary add. The server
+// would supply extra rows and the page could not undo them together.
 const RECORDED = {
-  protocol: 20,
-  fingerprint: "10f81e3c20648f2ff8c16349d5044098861f2c2f787d6c1eca2d301558efe795",
+  protocol: 21,
+  fingerprint: "f690e4e94cb0a0bb2174253e49ef3bdb800b6d9b68f4ce998c1e7f23473498f5",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */
