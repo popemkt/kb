@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { cn } from "../lib/cn";
 import { type CarryPress, usePressGesture } from "../lib/press-gesture";
 import {
@@ -33,8 +32,6 @@ export interface BulletPress {
 
 interface BulletProps extends OutlineBulletOptions, BulletPress {
   node: OutlineNode;
-  /** The surface can give the count its own place on the line. */
-  renderLine?: (bullet: ReactNode, count: ReactNode) => ReactNode;
   onClick: (e: React.MouseEvent) => void;
   /**
    * The press as it goes down. A bullet that acts on its row where it is
@@ -175,15 +172,22 @@ export function BulletMark({ node }: { readonly node: OutlineNode }) {
   );
 }
 
-export function Bullet({
-  node,
-  onClick,
-  onMouseDown,
-  onMenu,
-  onCarry,
-  renderLine,
-  ...options
-}: BulletProps) {
+/** The same count can sit beside a bullet or in a place of its own. */
+function BulletCount({ count, className }: { count: number; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "pointer-events-none pr-0.5 text-micro font-medium tabular-nums text-muted-foreground",
+        className,
+      )}
+      data-bullet-count
+    >
+      {count}
+    </span>
+  );
+}
+
+export function Bullet({ node, onClick, onMouseDown, onMenu, onCarry, ...options }: BulletProps) {
   const appearance = outlineBulletAppearance(node, options);
   const Shape = BULLET_SHAPES[appearance.shape];
   const press = usePressGesture({ menu: onMenu, carry: onCarry });
@@ -225,25 +229,18 @@ export function Bullet({
       <Shape a={appearance} />
     </button>
   );
-  const count = appearance.showCount ? (
-    <span
-      className={cn(
-        "pointer-events-none pr-0.5 text-micro font-medium tabular-nums text-muted-foreground",
-        renderLine === undefined && "absolute right-full top-1/2 -translate-y-1/2",
-      )}
-      data-bullet-count
-    >
-      {appearance.childCount}
-    </span>
-  ) : null;
-  if (renderLine) return renderLine(bullet, count);
-  if (count === null) return bullet;
+  if (!appearance.showCount) return bullet;
   // The count sits beside the bullet, in the indent gutter, not over its
   // corner; outside the button, so the bullet's hover tint never lies under it.
   return (
     <span className="relative inline-flex shrink-0">
       {bullet}
-      {count}
+      <BulletCount
+        count={appearance.childCount}
+        className="absolute right-full top-1/2 -translate-y-1/2"
+      />
     </span>
   );
 }
+
+Bullet.Count = BulletCount;

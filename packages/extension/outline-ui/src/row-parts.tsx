@@ -1,3 +1,4 @@
+import { Bullet } from "@kb/ui-sdk";
 import { showsChildCounts } from "@kb/outline";
 import type { ContributionEntry } from "@kb/plugin";
 import { DescriptionLine } from "./description-line";
@@ -16,9 +17,9 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
       startsOut: (family) => !showsChildCounts(family),
       places: ["gutter", "before", "after", "right", "end", "rightGutter"],
       draw: (_, { count }, _place, mark) =>
-        count === null || count === undefined ? null : (
+        count === undefined || count === 0 ? null : (
           <span {...mark} className="contents">
-            {count}
+            <Bullet.Count count={count} />
           </span>
         ),
     },

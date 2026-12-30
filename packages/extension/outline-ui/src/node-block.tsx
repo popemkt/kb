@@ -212,64 +212,67 @@ export const NodeBlock = memo(function NodeBlock({
             textClassName={checkedTextClass(check)}
             onActivate={handleActivate}
             onKeyDown={handleKeyDown}
-            renderLine={({ words, ...text }) => (
-              <Bullet
-                node={shown}
-                collapsed={!open}
-                collapsible={chrome.isExpandable}
-                countChildren
-                isRef={chrome.bulletIsRef}
-                onMouseDown={pressKeepsKeyboard}
-                onClick={handleBulletClick}
-                {...press}
-                renderLine={(bullet, count) => {
-                  const pieces = { ...text, count };
-                  const gutter = draw("gutter", row, pieces);
-                  const rightGutter = draw("rightGutter", row, pieces);
-                  const right = draw("right", row, pieces);
-                  const end = draw("end", row, pieces);
-                  const trailing =
-                    right === null && end === null ? null : (
-                      <>
-                        {right}
-                        {end}
-                      </>
-                    );
-                  return (
-                    <>
-                      <NodeRow
-                        className="[&>span]:min-w-min [&_.kb-text-trailing]:min-h-(--kb-text-line)"
-                        depth={depth}
-                        nodeId={nodeId}
-                        instanceKey={instanceKey}
-                        isSelected={isSelected || isPaletteAnchor}
-                        inRange={inRange}
-                        isActive={isActive}
-                        isResting={isResting}
-                        isOpen={chrome.isExpandable ? open : undefined}
-                        onRowClick={handleRowSelect}
-                        bullet={
-                          gutter === null ? (
-                            bullet
-                          ) : (
-                            <span className="relative inline-flex shrink-0">
-                              {bullet}
-                              <span className="absolute right-full top-1/2 -translate-y-1/2">
-                                {gutter}
-                              </span>
-                            </span>
-                          )
-                        }
-                        lead={draw("before", row, pieces) ?? undefined}
-                        subtitle={draw("under", row, pieces)}
-                        content={words(trailing, draw("after", row, pieces))}
-                      />
-                      {rightGutter !== null && <div className="shrink-0">{rightGutter}</div>}
-                    </>
-                  );
-                }}
-              />
-            )}
+            renderLine={({ words, ...text }) => {
+              const bullet = (
+                <Bullet
+                  node={shown}
+                  collapsed={!open}
+                  collapsible={chrome.isExpandable}
+                  isRef={chrome.bulletIsRef}
+                  onMouseDown={pressKeepsKeyboard}
+                  onClick={handleBulletClick}
+                  {...press}
+                />
+              );
+              const pieces = {
+                ...text,
+                count: !open && chrome.isExpandable ? shown.children.length : 0,
+                trash: NodeContent.trashActions(node.id, instanceKey, schema),
+              };
+              const gutter = draw("gutter", row, pieces);
+              const rightGutter = draw("rightGutter", row, pieces);
+              const right = draw("right", row, pieces);
+              const end = draw("end", row, pieces);
+              const trailing =
+                right === null && end === null ? null : (
+                  <>
+                    {right}
+                    {end}
+                  </>
+                );
+              return (
+                <>
+                  <NodeRow
+                    className="[&>span]:min-w-min [&_.kb-text-trailing]:min-h-(--kb-text-line)"
+                    depth={depth}
+                    nodeId={nodeId}
+                    instanceKey={instanceKey}
+                    isSelected={isSelected || isPaletteAnchor}
+                    inRange={inRange}
+                    isActive={isActive}
+                    isResting={isResting}
+                    isOpen={chrome.isExpandable ? open : undefined}
+                    onRowClick={handleRowSelect}
+                    bullet={
+                      gutter === null ? (
+                        bullet
+                      ) : (
+                        <span className="relative inline-flex shrink-0">
+                          {bullet}
+                          <span className="absolute right-full top-1/2 -translate-y-1/2">
+                            {gutter}
+                          </span>
+                        </span>
+                      )
+                    }
+                    lead={draw("before", row, pieces) ?? undefined}
+                    subtitle={draw("under", row, pieces)}
+                    content={words(trailing, draw("after", row, pieces))}
+                  />
+                  {rightGutter !== null && <div className="shrink-0">{rightGutter}</div>}
+                </>
+              );
+            }}
           />
         </div>
       </div>

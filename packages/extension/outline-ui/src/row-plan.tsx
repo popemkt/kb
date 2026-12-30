@@ -5,7 +5,7 @@
  */
 import { Fragment, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { checkRuleOf, templateFieldsOf, typeRefsOf } from "@kb/model";
-import { outlineExtension, OUTLINE_POINT_DEFINITIONS } from "@kb/outline";
+import { OUTLINE_POINT_DEFINITIONS } from "@kb/outline";
 import { PointName, type Contribution } from "@kb/plugin";
 import type { FrameViewKey } from "@kb/views";
 import {
@@ -24,7 +24,7 @@ import {
 import type { ToolbarShown } from "./view-toolbar-shown";
 import { layoutOf, type RowLayout, type Place, type When } from "./row-layout";
 import { RowPlace, type DrawnPart } from "./row-place";
-import { RowDrawing } from "./row-drawing";
+import { drawContribution } from "./row-drawing";
 import { rowCheckOf, type RowCheckState } from "./row-check-state";
 import { rowOpening } from "./row-opening";
 
@@ -43,7 +43,7 @@ interface Row {
 
 /** Pieces the fixed bullet and text already know how to draw. */
 interface Pieces {
-  readonly count?: ReactNode;
+  readonly count?: number;
   readonly padlock?: ReactNode;
   readonly pills?: ReactNode;
   readonly trash?: { restore: ReactNode; delete: ReactNode } | null;
@@ -97,23 +97,10 @@ function arrange({ placements, limits }: RowLayout) {
     if (!here) return null;
     const drawn: DrawnPart[] = [];
     const limited = limits.get(place)?.two === true;
-    for (const { id, owner, value, when, mark: at } of here) {
-      const mark = row.title ? { ...at, "data-row-place": place } : at;
-      const content =
-        owner === outlineExtension.name ? (
-          value.draw(row, pieces, place, mark)
-        ) : (
-          <RowDrawing part={value} args={[row, pieces, place, mark]} />
-        );
-      if (content === null || content === undefined) continue;
-      drawn.push({
-        id,
-        mark,
-        content,
-        label: value.label,
-        required: value.required === true,
-        quiet: when === "point" && value.atRest?.(row) !== true && row.title?.quiet !== false,
-      });
+    for (const entry of here) {
+      const mark = row.title ? { ...entry.mark, "data-row-place": place } : entry.mark;
+      const part = drawContribution(entry, row, pieces, place, mark);
+      if (part) drawn.push(part);
     }
     if (drawn.length === 0) return null;
     if (limited || place === "end" || drawn.some((part) => part.quiet || part.required)) {
