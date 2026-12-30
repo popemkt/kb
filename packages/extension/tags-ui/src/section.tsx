@@ -1,4 +1,4 @@
-import { Button, Dialog, type NodeSectionProps, OutlineLine } from "@kb/ui-sdk";
+import { browserHost, Button, Dialog, type NodeSectionProps, OutlineLine } from "@kb/ui-sdk";
 import { openTemplate, update, usePreview } from "./template";
 
 export function TemplateSection({ id }: NodeSectionProps) {
@@ -12,7 +12,7 @@ export function TemplateSection({ id }: NodeSectionProps) {
           <Button className="-ml-[calc(--spacing(2)+1px)]" onClick={() => void openTemplate(id)}>
             Open template
           </Button>
-          <Button variant="ghost" onClick={() => void update({ tag: id })}>
+          <Button variant="ghost" onClick={() => void update(browserHost().writes, { tag: id })}>
             Update
           </Button>
         </>

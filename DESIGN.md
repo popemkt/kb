@@ -741,7 +741,8 @@ type PropValue =
     stay where the person put them. Giving the action a row as `from`
     copies the row and its children onto the page. When the parent has
     the tag it remembers the originals as its own rows. Update leaves
-    them alone and taking off the tag keeps them.
+    them alone and taking off the tag keeps them. Offering a supplied row
+    makes it and its children personal across all tags.
     Gaining a tag appends its rows after the note's own. Ancestors come
     first, then direct tags in order. A contextual reference keeps its
     target, once across all the templates. Imports and rows under Templates
@@ -750,14 +751,16 @@ type PropValue =
     `ext.tags.preview` counts additions, edits, removals and affected
     notes. `ext.tags.update` takes those counts and checks again at the
     write, for one note or for all notes of one tag. It applies that tag
-    and its ancestors, or every tag on the one note. An untouched copy can
-    change. One whose source went away, as when its tag is taken off, goes
-    through ordinary removal. A row the person added or changed keeps its
+    and its ancestors, or every tag on the one note. An untouched copy follows
+    the source’s text, fields, order and nesting, keeping its id. One whose
+    source went away, as when its tag is taken off, goes through ordinary
+    removal. A row the person added or changed keeps its
     place and its ancestors.
     The note remembers source and copy ids in `sys.f.tags.supplied`, even
     when a person deleted the copy. That row stays gone. Each copy's
     `sys.f.tags.source` records the content and placement last supplied,
-    ignoring folding and commit stamps. These hidden text values keep no
+    including its own sibling rank but ignoring folding and commit stamps.
+    These hidden text values keep no
     node alive. A mismatch never authorises overwriting the row.
   - **title** (`sys.f.tag.title`, on a tag; one, text). How a node of the
     tag is named on the page: a template whose `[[id]]` references name

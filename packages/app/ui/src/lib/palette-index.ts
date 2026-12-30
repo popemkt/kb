@@ -5,6 +5,7 @@
  * remove a node last, then the nodes last stood at, then the others, the last
  * edited first.
  */
+import { BUNDLED_RULES } from "@kb/bundled";
 import { SHORTCUT_IDS } from "@kb/keybindings";
 import type { WireNode } from "@kb/contracts";
 import {
@@ -17,6 +18,7 @@ import {
 } from "@kb/model";
 import {
   type NodeMap,
+  omitted,
   orderCandidates,
   type PickerCandidate,
   type PickerRow,
@@ -28,7 +30,7 @@ import {
   viewHostsIn,
 } from "@kb/ui-sdk";
 
-/** What the palette offers, which is nothing in Trash: commands, then every other node. */
+/** Typed searches follow the same exclusions as shown queries. Recent can reopen an unlisted page. */
 export interface PaletteIndex {
   /** The commands of the node the palette acts on, in its menu's order (`withNodeCommands`). */
   readonly nodeCommands: readonly PickerCandidate[];
@@ -76,6 +78,7 @@ export function buildPaletteIndex(nodes: readonly WireNode[]): PaletteIndex {
   const nodeOf = (id: string) => byId.get(id);
   const schema = schemaOf({ wireNodes: nodes });
   const trashed = trashedOf(schema);
+  const hidden = omitted({ stored: byId, trashed, unlistedRoots: BUNDLED_RULES.unlisted });
   const hostOf = viewHostsIn(schema);
   const commands: WireNode[] = [];
   const own: WireNode[] = [];
@@ -84,7 +87,7 @@ export function buildPaletteIndex(nodes: readonly WireNode[]): PaletteIndex {
   const isArrangement = (node: WireNode) =>
     isViewNode(node) && node.text === "" && hostOf(node.id) !== undefined;
   for (const node of nodes) {
-    if (trashed.has(node.id) || isArrangement(node)) continue;
+    if (hidden.has(node.id) || isArrangement(node)) continue;
     if (!isCommandNode(node)) (isSysPrefixed(node.id) ? system : own).push(node);
     else if (node.props[SHORTCUT_IDS.commandContext] === undefined) commands.push(node);
   }

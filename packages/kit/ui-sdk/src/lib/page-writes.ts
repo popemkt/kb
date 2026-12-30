@@ -104,6 +104,8 @@ export interface DocumentWrite {
 }
 
 export interface PageWrites {
+  /** A family write the page runs locally and sends to the server as one undo step. */
+  readonly writeAction: (id: `ext.${string}`, input: unknown) => Promise<boolean>;
   /**
    * A keystroke's text: local text action first; coalesce its ordered remote
    * confirmation. While a row is edited its text undo is the editor's own;

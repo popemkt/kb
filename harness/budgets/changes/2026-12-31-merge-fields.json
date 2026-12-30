@@ -1,5 +1,5 @@
 {
-  "reason": "The page and CLI check that only one rule claims each merge field. The CLI also refuses a merge result that writes outside that claim. The CLI measures 2,696,627 bytes and the eager page 2,045,209 bytes.",
+  "reason": "The page and CLI check that only one rule claims each merge field. The CLI also refuses a merge result that writes outside that claim. The CLI measures 2,698,331 bytes and the eager page 2,046,509 bytes.",
   "raise": {
     "cli-closure": { "bytes": 415 },
     "page-eager": { "bytes": 106 }

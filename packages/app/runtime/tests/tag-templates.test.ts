@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import fc from "fast-check";
 import { Effect } from "effect";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -113,6 +114,187 @@ for (const backend of STORE_BACKENDS)
       expect(children(another)[1]?.id).not.toBe(copy?.id);
       expect(contextualTargetOf(children(another)[2])).toBe(shared);
     });
+
+    test("a moved copy survives edits and both kinds of removal while its unmoved neighbour follows the template", async () => {
+      const { ok, define, page, add, node, texts, update } = await store(backend);
+      const tag = await define("order");
+      const template = await page(tag);
+      const first = await add("one", template);
+      const second = await add("two", template);
+      const note = await add("note", null, [tag]);
+      const other = await add("other", null, [tag]);
+      const moved = [note, other].map((id) => present(node(id).children[1], "second"));
+      for (const [i, parent] of [note, other].entries())
+        await ok("node.update", { id: moved[i], parent, position: 0 });
+      await ok("node.update", { id: first, text: "changed" });
+      await ok("node.update", { id: second, text: "ignored" });
+      await update({ node: note });
+      expect(texts(note)).toEqual(["two", "changed"]);
+      await ok("node.update", { id: other, unsetProps: [tagValue(tag)] });
+      expect(node(other).children).toEqual([present(moved[1], "moved")]);
+      await ok("node.delete", { id: second });
+      await update({ node: note });
+      expect(node(note).children[0]).toBe(moved[0]);
+    });
+
+    test("Update moves a surviving child out before deleting its heading and follows insertion and reordering", async () => {
+      const { ok, define, page, add, node, texts, update, preview } = await store(backend);
+      const tag = await define("plan");
+      const template = await page(tag);
+      const header = await add("Heading", template);
+      const one = await add("one", header);
+      const three = await add("three", template);
+      const note = await add("note", null, [tag]);
+      const [group, tail] = node(note).children;
+      const last = present(tail, "three");
+      const first = present(node(present(group, "heading")).children[0], "one");
+      await ok("node.update", { id: one, parent: template, position: 0 });
+      await ok("node.delete", { id: header });
+      expect(await update({ tag })).toEqual({ ...nothing, changed: 1, removed: 1, affected: 1 });
+      expect(node(note).children).toEqual([first, last]);
+      const two = await add("two", template);
+      await ok("node.update", { id: two, parent: template, position: 1 });
+      expect(await update({ node: note })).toEqual({ ...nothing, added: 1, affected: 1 });
+      expect(texts(note)).toEqual(["one", "two", "three"]);
+      const middle = present(node(note).children[1], "two");
+      const own = await add("mine", note);
+      await ok("node.update", { id: own, parent: note, position: 1 });
+      await ok("node.update", { id: three, parent: template, position: 0 });
+      await update({ node: note });
+      expect(node(note).children).toEqual([last, own, first, middle]);
+      await ok("node.update", { id: one, parent: two });
+      await update({ tag });
+      expect(node(note).children).toEqual([last, own, middle]);
+      expect(node(middle).children).toEqual([first]);
+      expect(await preview({ tag })).toEqual(nothing);
+    });
+
+    test("the second tag keeps a shared link in its own place without the first tag's empty heading", async () => {
+      const { ok, define, page, add, node, update } = await store(backend);
+      const a = await define("a");
+      const b = await define("b");
+      const heading = await add("heading", await page(a));
+      const shared = await add("target");
+      for (const parent of [heading, await page(b)])
+        await ok("node.add", {
+          parent,
+          text: "",
+          props: [{ field: SYSTEM_IDS.refTargetField, value: { t: "ref", v: shared } }],
+        });
+      const note = await add("note", null, [a, b]);
+      const link = present(node(present(node(note).children[0], "heading")).children[0], "link");
+      await ok("node.update", { id: note, unsetProps: [tagValue(a)] });
+      expect(node(note).children).toEqual([link]);
+      expect(await update({ node: note })).toEqual(nothing);
+    });
+
+    test("offering a supplied group to another template makes every original personal", async () => {
+      const { ok, define, page, add, node, update } = await store(backend);
+      const a = await define("a");
+      const b = await define("b");
+      const source = await add("one", await page(a));
+      await add("child", source);
+      const note = await add("note", null, [a, b]);
+      const original = present(node(note).children[0], "one");
+      const below = node(original).children;
+      await page(b, original);
+      await ok("node.update", { id: source, text: "edited" });
+      expect(await update({ node: note })).toEqual(nothing);
+      await ok("node.update", { id: note, unsetProps: [tagValue(a)] });
+      await ok("node.update", { id: note, unsetProps: [tagValue(b)] });
+      expect(node(note).children).toEqual([original]);
+      expect(node(original).children).toEqual(below);
+      await ok("node.update", { id: note, setProps: [tagValue(a), tagValue(b)] });
+      expect(await update({ node: note })).toEqual(nothing);
+      expect(node(note).children).toEqual([original]);
+    });
+
+    test("mixed template edits keep personal rows and Update reaches a fixed point", async () => {
+      const steps = fc.array(
+        fc.tuple(
+          fc.constantFrom(
+            "write",
+            "edit",
+            "move",
+            "offer",
+            "tag",
+            "insert",
+            "rename",
+            "reorder",
+            "remove",
+            "update",
+          ),
+          fc.nat(),
+          fc.boolean(),
+        ),
+        { minLength: 18, maxLength: 32 },
+      );
+      await fc.assert(
+        fc.asyncProperty(steps, async (actions) => {
+          const { ctx, ok, define, page, add, node, update } = await store(backend);
+          const a = await define("a");
+          const b = await define("b");
+          const left = await page(a);
+          const right = await page(b);
+          for (const parent of [left, right]) {
+            await add("one", parent);
+            await add("two", parent);
+          }
+          const note = await add("note", null, [a, b]);
+          const personal = new Map<string, string>();
+          async function changeSource(template: string, step: string, n: number, text: string) {
+            const rows = node(template).children;
+            const source = rows[n % rows.length];
+            if (step === "insert") await add(text, template);
+            if (source !== undefined) {
+              if (step === "rename") await ok("node.update", { id: source, text });
+              if (step === "reorder")
+                await ok("node.update", { id: source, parent: template, position: 0 });
+              if (step === "remove") await ok("node.delete", { id: source });
+            }
+          }
+          async function twice() {
+            await update({ node: note });
+            const head = ctx.store.txTail.head();
+            expect(await update({ node: note })).toEqual(nothing);
+            expect(ctx.store.txTail.head()).toBe(head);
+          }
+          for (const [index, [step, n, second]] of actions.entries()) {
+            const tag = second ? b : a;
+            const template = second ? right : left;
+            const text = step + index;
+            const children = node(note).children;
+            const id = children[n % children.length];
+            if (step === "write") personal.set(await add(text, note), text);
+            if (step === "tag") {
+              const key = typeRefsOf(node(note)).includes(tag) ? "unsetProps" : "setProps";
+              await ok("node.update", { id: note, [key]: [tagValue(tag)] });
+            }
+            await changeSource(template, step, n, text);
+            if (id !== undefined) {
+              if (step === "edit") {
+                await ok("node.update", { id, text });
+                personal.set(id, text);
+              }
+              if (step === "move" && children.length > 1 && !personal.has(id)) {
+                await ok("node.update", { id, parent: note, position: children[0] === id ? 1 : 0 });
+                personal.set(id, node(id).text);
+              }
+              if (step === "offer" && typeRefsOf(node(note)).includes(tag)) {
+                await page(tag, id);
+                personal.set(id, node(id).text);
+              }
+            }
+            if (step === "update" || index === actions.length - 1) await twice();
+            for (const [key, content] of personal) {
+              expect(node(note).children).toContain(key);
+              expect(node(key).text).toBe(content);
+            }
+          }
+        }),
+        { numRuns: 12 },
+      );
+    }, 45000);
 
     test("the preview waits for Update, skips edited or deleted copies and reconciles missing source rows", async () => {
       const { ctx, ok, call, define, page, add, node, children, texts, preview, update, root } =
