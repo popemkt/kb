@@ -12,6 +12,7 @@
  * Pure and isomorphic: no DOM, no `URL` global (the iso preset has no DOM
  * types), no locale lookup — a surface that has a locale passes it in.
  */
+import { z } from "zod";
 import { acceptsValueKind, fieldTypeOf, shownRefusedValue, type FieldType } from "./field-type.ts";
 import type { NodeLike } from "./node-like.ts";
 import { sameValue, type NodeId, type PropValue } from "./model.ts";
@@ -49,6 +50,7 @@ export function normalizeUrl(raw: string): string | null {
 /** Raw input read as a value, or why it cannot be one. */
 export type ParsedValue = { ok: true; value: PropValue } | { ok: false; reason: string };
 
+const INSTANT = /* @__PURE__ */ z.regexes.datetime({ offset: true });
 const LOCAL_TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 function parseClockTime(raw: string): ParsedValue {
@@ -125,6 +127,11 @@ export function parseTypedValue(
       const date = parseDateInput(raw, today);
       return date === null ? refuse(`not a date: ${raw}`) : ok({ t: "str", v: date });
     }
+    case "instant": {
+      const value = { t: "str", v: raw.trim() } as const;
+      const error = valueFormError(type, value);
+      return error === null ? ok(value) : refuse(error);
+    }
     case "time":
       return parseClockTime(raw);
     case "text":
@@ -173,6 +180,9 @@ export function valueSource(value: PropValue): string {
  */
 function valueFormError(type: FieldType, value: PropValue): string | null {
   if (value.t !== "str" || value.v === "") return null;
+  if (type === "instant" && !INSTANT.test(value.v)) {
+    return "expected a real date and time with Z or an offset (2027-01-15T15:00:00+07:00)";
+  }
   if (type === "time" && !LOCAL_TIME.test(value.v)) {
     return "is not a local time (HH:MM)";
   }

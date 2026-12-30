@@ -159,6 +159,7 @@ const FIELD_TYPE_SPEC: Record<FieldType, FieldTypeSpec> = {
   text: { empty: { t: "str", v: "" } },
   // GAP [[01M7YW0HJFHQ08HTGBBW1EWYER]] Add field writes 0 to make a number field's row appear
   number: { empty: { t: "str", v: "" }, initial: { t: "num", v: 0 } },
+  instant: { empty: { t: "str", v: "" } },
   time: { empty: { t: "str", v: "" } },
   date: { empty: { t: "str", v: "" } },
   url: { empty: { t: "str", v: "" } },

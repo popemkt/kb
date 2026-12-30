@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { LocalDate } from "@kb/model";
-import { relativeDateLabel, todayLocal, weekdayInitials } from "./date-display";
+import {
+  instantFormat,
+  parseInstantInput,
+  relativeDateLabel,
+  todayLocal,
+  weekdayInitials,
+} from "./date-display";
 
 /** A Monday. */
 const TODAY: LocalDate = { year: 2026, month: 9, day: 28 };
@@ -37,5 +43,27 @@ describe("a date's label", () => {
   it("heads a calendar with the locale's weekday initials from its first day", () => {
     expect(weekdayInitials(0, "en-US")).toEqual(["S", "M", "T", "W", "T", "F", "S"]);
     expect(weekdayInitials(1, "en-US")[0]).toBe("M");
+  });
+});
+
+describe("an instant in the browser's time zone", () => {
+  it("reads a clock after a phrase and shows the same local time", () => {
+    const at = new Date(2026, 8, 29, 15, 0).toISOString();
+    expect(parseInstantInput("tomorrow 15:00", TODAY)).toEqual({
+      ok: true,
+      value: { t: "str", v: at },
+    });
+    expect(instantFormat.display(at).edit).toBe("2026-09-29 15:00");
+    expect(instantFormat.display(at).label).toContain("15:00");
+  });
+  it("accepts an explicit offset, refuses an incomplete or impossible value", () => {
+    const v = "2026-11-01T01:30:00-05:00";
+    expect(parseInstantInput(v, TODAY)).toEqual({ ok: true, value: { t: "str", v } });
+    for (const text of ["tomorrow", "2027-02-29 10:00", "tomorrow 25:10", "2027-02-20Tbad 10:00"]) {
+      expect(parseInstantInput(text, TODAY)).toMatchObject({
+        ok: false,
+        reason: expect.any(String),
+      });
+    }
   });
 });

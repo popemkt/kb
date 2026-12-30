@@ -48,7 +48,7 @@ import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { RefState } from "@kb/model";
 import { WarningIcon } from "@phosphor-icons/react";
 import { FieldPicker } from "./field-picker";
-import { dayFormat, type CalendarFormat } from "./date-display";
+import { dayFormat, instantFormat, type CalendarFormat } from "./date-display";
 import { formatNumber } from "./number-format";
 import { urlLabel } from "./url-label";
 import { DateEditor } from "./date-editor";
@@ -633,6 +633,10 @@ export function DateSurface({
       )}
     </span>
   );
+}
+
+export function InstantSurface(props: ValueSurfaceProps) {
+  return <DateSurface {...props} format={instantFormat} />;
 }
 
 export function ColorSurface({ value, spec, field, onEnd }: ValueSurfaceProps) {

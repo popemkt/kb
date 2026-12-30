@@ -64,7 +64,7 @@ export function parseFieldValue(
 ): PropValue {
   const parsed = parseTypedValue(raw, type, context);
   if (parsed.ok) return parsed.value;
-  throw new UsageError({ message: `${field} is a ${type} field; ${parsed.reason}` });
+  throw new UsageError({ message: `${field} has type ${type} — ${parsed.reason}` });
 }
 
 /** One `--prop field=value` fragment, parsed as the field's declared type. */
