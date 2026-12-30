@@ -59,6 +59,28 @@ const graph = (...nodes: KbNode[]) => {
 };
 const stateOf = (...nodes: KbNode[]): StoreState => StoreState.of(nodes);
 
+test("a parent-only edit keeps an unreadable lock in place among other locked children", () => {
+  const parent = node("p", "Parent", {}, ["future", "free", "held"]);
+  const nodes = [
+    parent,
+    node("future", "Future", {
+      [SYSTEM_IDS.lockField]: [{ t: "str", v: '{"holder":"people","parts":["future"]}' }],
+    }),
+    node("free"),
+    node("held", "Held", lockField("people", ["node"])),
+  ];
+  const change = (children: string[]) =>
+    lockTxRefusal(
+      { upserts: [{ ...parent, children }], removes: [] },
+      graph(...nodes),
+      PERSON,
+      stateOf(...nodes),
+    );
+  expect(change(["free", "future", "held"])).toBeNull();
+  expect(change(["free", "held", "future"])).toMatchObject({ id: "future", part: "place" });
+  expect(change(["free", "held"])).toMatchObject({ id: "future", part: "place" });
+});
+
 describe("removal reads both sides and counts a placed lock on an empty field", () => {
   test("a placed scoped values lock counts when the field is empty, a declared field lock does not", () => {
     const placed = node(

@@ -104,6 +104,7 @@ export {
   lockReleaseOf,
   placedLocksOf,
   unreadableLockOn,
+  unreadableLockMessage,
   joinDeclarations,
   joinLocks,
   type LockDeclaration,

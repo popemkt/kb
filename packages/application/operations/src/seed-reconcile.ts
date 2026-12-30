@@ -21,6 +21,7 @@ import {
   encodeLockDeclaration,
   declaredLocksOf,
   unreadableLockOn,
+  unreadableLockMessage,
   domainError,
   joinDeclarations,
   extensionNameOf,
@@ -68,11 +69,7 @@ const seedReconcilePlan = Effect.fnUntraced(function* (
 ): Effect.fn.Return<SeedPlan, DomainError> {
   for (const node of nodes) {
     if (unreadableLockOn(node))
-      return yield* domainError(
-        "invalid_input",
-        `${node.id} has a lock record this version of kb cannot read. Open the store with a compatible version.`,
-        { id: node.id },
-      );
+      return yield* domainError("invalid_input", unreadableLockMessage(node.id), { id: node.id });
   }
   const converted = convertLegacyLocks(nodes, at);
   const { nodes: seeded } = ensureSystemSeed([...converted.nodes], seed);

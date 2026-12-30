@@ -23,6 +23,7 @@ import { bunFileSystemLayer } from "../src/platform.ts";
 import { resetRegistryCache } from "../src/registry.ts";
 import type { KbContext } from "@kb/contracts";
 import { openKb } from "../src/session.ts";
+import { createStore, STORE_BACKENDS } from "../src/store-selection.ts";
 
 const AT = "2026-01-01T00:00:00.000Z";
 const KITTY = extensionNodeId("kitty");
@@ -349,6 +350,60 @@ test("the lock field on an unlocked node explains the allowed operation without 
   if (receipt.status === "failed") expect(receipt.message).not.toContain("people");
   await Effect.runPromise(ctx.store.closeEffect);
 });
+
+for (const backend of STORE_BACKENDS) {
+  test(`${backend}: an open session refuses an edit after another writer places an unreadable lock`, async () => {
+    const root = await scratch();
+    await Effect.runPromise(createStore(root, backend).pipe(Effect.provide(bunFileSystemLayer)));
+    const ctx = await openKb(root);
+    const id = "n.future";
+    const parent = "n.parent";
+    await plant(ctx, node(id, "Note"), { ...node(parent, "Parent"), children: [id] });
+    const writer = await openKb(root);
+    const future = node(id, "Note", {
+      [SYSTEM_IDS.lockField]: [{ t: "str", v: '{"holder":"people","parts":["node","future"]}' }],
+    });
+    await plant(writer, future);
+    await Effect.runPromise(writer.store.closeEffect);
+    const receipt = await invoke(ctx, {
+      id: "node.update",
+      input: { id, text: "Edited", force: true },
+      actor: "cli",
+    });
+    expect(receipt).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      message: expect.stringContaining(id + " has a lock record this version of kb cannot read"),
+    });
+    const sibling = "n.free";
+    for (const [action, input] of [
+      ["node.add", { id: sibling, text: "Free", parent }],
+      ["node.update", { id: sibling, text: "Edited" }],
+      ["node.update", { id: sibling, parent, position: 0 }],
+      ["node.delete", { id: sibling }],
+    ] as const) {
+      expect(await invoke(ctx, { id: action, input, actor: "cli" })).toMatchObject({
+        status: "succeeded",
+      });
+    }
+    for (const [action, input] of [
+      ["node.update", { id, parent: null }],
+      ["node.delete", { id: parent }],
+    ] as const) {
+      expect(await invoke(ctx, { id: action, input, actor: "cli" })).toMatchObject({
+        status: "failed",
+        code: "forbidden",
+        message: expect.stringContaining("cannot read"),
+      });
+    }
+    const stored = await Effect.runPromise(ctx.store.loadEffect);
+    await Effect.runPromise(ctx.store.closeEffect);
+    expect(stored.find((n) => n.id === id)).toMatchObject({
+      text: future.text,
+      props: future.props,
+    });
+  });
+}
 
 test("an unreadable stored lock stops opening with the node id and leaves the record intact", async () => {
   const root = await scratch();

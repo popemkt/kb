@@ -140,6 +140,10 @@ export function lockReleaseOf(node: Pick<NodeLike, "props"> | undefined): LockRe
   return raw?.t === "str" ? read(releaseRecord, raw.v) : null;
 }
 
+export function unreadableLockMessage(id: NodeId): string {
+  return `${id} has a lock record this version of kb cannot read. Open the store with a compatible version.`;
+}
+
 /** Whether `node` holds a lock value this version cannot read, or two placed entries for one holder. */
 export function unreadableLockOn(node: Pick<NodeLike, "props"> | undefined): boolean {
   const placedCount = node?.props[SYSTEM_IDS.lockField]?.length ?? 0;

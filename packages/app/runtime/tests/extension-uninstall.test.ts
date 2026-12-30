@@ -468,7 +468,7 @@ for (const backend of STORE_BACKENDS)
       test("uninstall reports a kept field without naming a permanently removed tag", async () => {
         const { ctx, call, preview, remove } = await fixture(backend, trash, {
           tags: { [tag]: { parts: ["node"] } },
-          fields: { [field]: {} },
+          fields: { [field]: {}, [kindField]: {} },
         });
         const holder = () => ctx.index.getNode(extensionNodeId("alpha"));
         const before = declaredLocksOf(holder());
@@ -477,8 +477,29 @@ for (const backend of STORE_BACKENDS)
         expect(plan.remove.map((r) => r.id)).toContain(tag);
         expect(plan.facts.retainedLocks).toBe(true);
         const out = backupSchema.parse(await remove(plan.confirm));
-        expect(out.locks?.protected).toMatchObject({ fields: [field], tags: trash ? [tag] : [] });
+        expect(out.locks?.protected).toMatchObject({
+          fields: trash ? [field, kindField].toSorted() : [field],
+          tags: trash ? [tag] : [],
+        });
         expect(declaredLocksOf(holder())).toEqual(before);
+      });
+      test("a placed lock alone protects a surviving note", async () => {
+        const { add, call, preview, remove } = await fixture(backend, trash, {});
+        await add("mine");
+        await call("node.lock", { id: "mine" }, "alpha");
+        const plan = await preview();
+        expect(plan.facts.retainedLocks).toBe(true);
+        const out = backupSchema.parse(await remove(plan.confirm));
+        expect(out.locks?.protected).toEqual({ notes: 1, placed: 1, fields: [], tags: [] });
+      });
+      test("a declared id absent from the store protects nothing", async () => {
+        const { preview, remove } = await fixture(backend, trash, {
+          fields: { "sys.f.alpha.gone": {} },
+        });
+        const plan = await preview();
+        expect(plan.facts.retainedLocks).toBe(false);
+        const out = backupSchema.parse(await remove(plan.confirm));
+        expect(out.locks?.protected).toBeUndefined();
       });
       test("a stale confirmation returns the replacement preview and changes nothing", async () => {
         const { ctx, add, preview, call } = await fixture(backend, trash);
@@ -542,6 +563,7 @@ for (const backend of STORE_BACKENDS)
         await call("lock.release", { holder: "alpha" });
         const plan = await preview();
         expect(plan.keep.map((r) => r.id)).toContain(field);
+        expect(plan.facts.retainedLocks).toBe(false);
         await remove(plan.confirm);
         expect(
           ctx.index.getNode(extensionNodeId("alpha"))?.props[SYSTEM_IDS.extensionLockReleaseField],

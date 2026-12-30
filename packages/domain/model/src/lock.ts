@@ -26,7 +26,9 @@ import {
   declaredLocksOf,
   lockReleaseOf,
   placedLocksOf,
+  LOCK_PARTS,
   LOCK_PEOPLE,
+  unreadableLockOn,
   type LockDeclaration,
   type LockTagDeclaration,
   type LockPart,
@@ -257,7 +259,8 @@ export function lockRefusalFor(
   nodeOf: LockNodeOf,
   options?: { readonly field?: NodeId; readonly catalog?: readonly HolderCatalogEntry[] },
 ): LockRefusal {
-  const holderState = holderStateOf(rule.holder, nodeOf, options?.catalog);
+  const holderState =
+    rule === unreadable ? "unreadable" : holderStateOf(rule.holder, nodeOf, options?.catalog);
   return {
     rule: "kept",
     id,
@@ -477,11 +480,21 @@ function memoizedNodeOf(nodeOf: FullNodeOf): FullNodeOf {
   };
 }
 
+// A newer writer may have placed a lock since open. No family can claim
+// the lock field itself. Keep every part, including place during rank repair.
+const unreadable: LockRule = placedRule({
+  holder: SYSTEM_IDS.lockField,
+  parts: LOCK_PARTS,
+  fields: [],
+});
+
 function cachedBeforeLocks(node: KbNode | undefined, delta: GraphDelta): LockRule[] {
   if (node === undefined) return [];
   const hit = delta.beforeLocksCache.get(node.id);
   if (hit !== undefined) return hit;
-  const computed = effectiveLocks(node, delta.nodeOf, delta.beforeChains, delta.beforePolicy);
+  const computed = unreadableLockOn(node)
+    ? [unreadable]
+    : effectiveLocks(node, delta.nodeOf, delta.beforeChains, delta.beforePolicy);
   delta.beforeLocksCache.set(node.id, computed);
   return computed;
 }
@@ -626,6 +639,7 @@ function placedNodePartLockOn(
   holds: HoldsLock,
 ): LockRule | null {
   if (!carriesPlacedLock(node)) return null;
+  if (unreadableLockOn(node)) return unreadable;
   for (const entry of placedLocksOf(node)) {
     if (
       entry.parts.includes("node") &&
@@ -790,6 +804,8 @@ function existingNodeRefusal(
   delta: GraphDelta,
   holds: HoldsLock,
 ): LockRefusal | null {
+  if (allLocks.includes(unreadable) && delta.authoredUpserts?.has(next.id) !== false)
+    return refusalFor(delta, next.id, unreadable, "lock");
   const nodeLock = allLocks.find((rule) => rule.parts.includes("node") && !holds(rule.holder));
   if (nodeLock !== undefined) {
     if (before.text !== next.text) return refusalFor(delta, next.id, nodeLock, "text");
