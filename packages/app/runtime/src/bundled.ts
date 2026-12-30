@@ -69,7 +69,7 @@ export const callerActions: readonly RegisteredAction[] = [
   ...lockPageActions,
   ...lockServerActions,
 ];
-export const rootGuards = [removeApproval, deleteApproval, ...lockApprovalGuards];
+export const rootGuards = [...lockApprovalGuards, removeApproval, deleteApproval];
 
 export const BUNDLED_EXTENSIONS: readonly ExtensionEntry[] = serverEntriesFor(BUNDLED_FAMILIES, [
   governancePlugin,
