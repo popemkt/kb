@@ -3,7 +3,14 @@ import { Effect } from "effect";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { contextualTargetOf, extensionNodeId, present, SYSTEM_IDS, typeRefsOf } from "@kb/model";
+import {
+  contextualTargetOf,
+  extensionNodeId,
+  nodeName,
+  present,
+  SYSTEM_IDS,
+  typeRefsOf,
+} from "@kb/model";
 import { DAYS_IDS } from "@kb/days";
 import {
   bunFileSystemLayer,
@@ -61,7 +68,11 @@ for (const backend of STORE_BACKENDS)
       const first = await page(base);
       const second = await page(task);
       const last = await page(also);
-      expect(node(first).text).toBe("Template");
+      const title = () => nodeName(first, (id) => ctx.index.getNode(id));
+      expect(title()).toBe("#base template");
+      await ok("node.update", { id: base, text: "renamed" });
+      expect(title()).toBe("#renamed template");
+      expect(ctx.index.search("renamed template")).toHaveLength(0);
       const opened = ctx.store.txTail.head();
       expect(await page(base)).toBe(first);
       expect(ctx.store.txTail.head()).toBe(opened);
@@ -187,6 +198,37 @@ for (const backend of STORE_BACKENDS)
       await ok("node.delete", { id: source });
       expect(await update({ node: note })).toEqual(nothing);
       expect(texts(copy)).toEqual(["my row"]);
+    });
+
+    test("a row offered to a template already belongs to its note, including descendants, and stays personal", async () => {
+      const { ok, define, add, page, children, texts, node, update, preview } =
+        await store(backend);
+      const tag = await define("trip");
+      const first = await add("today", null, [tag]);
+      const second = await add("tomorrow", null, [tag]);
+      const original = await add("Call the boat yard", first);
+      const below = await add("Ask about fuel", original);
+      const template = await page(tag, original);
+      expect(await preview({ node: first })).toEqual(nothing);
+      const changes = { ...nothing, added: 2, affected: 1 };
+      expect(await preview({ tag })).toEqual(changes);
+      expect(await update({ tag })).toEqual(changes);
+      expect(node(first).children).toEqual([original]);
+      expect(node(original).children).toEqual([below]);
+      expect(texts(second)).toEqual(["Call the boat yard"]);
+      expect(texts(present(children(second)[0], "copy").id)).toEqual(["Ask about fuel"]);
+      const source = present(children(template)[0], "source");
+      await ok("node.update", { id: source.id, text: "Call back" });
+      await ok("node.update", { id: source.children[0], text: "Ask about ice" });
+      await update({ tag });
+      expect(texts(first)).toEqual(["Call the boat yard"]);
+      expect(texts(original)).toEqual(["Ask about fuel"]);
+      await ok("node.update", { id: first, unsetProps: [tagValue(tag)] });
+      expect(node(first).children).toEqual([original]);
+      expect(node(original).children).toEqual([below]);
+      await ok("node.update", { id: first, setProps: [tagValue(tag)] });
+      expect(node(first).children).toEqual([original]);
+      expect(await preview({ node: first })).toEqual(nothing);
     });
 
     test.each([false, true])(

@@ -731,11 +731,13 @@ type PropValue =
     or year's key is not a date and the walk goes on past it. Core names
     no family: it reads the field it is told to.
   - **Template rows** belong to the required `tags` family. A tag's
-    `Template` page (`ext.tags.template`) is a separate outline under
+    template page (`ext.tags.template`) names the tag by id. It is an outline under
     `sys.tags.templates`. Its children keep their real tags. Shown queries
     and search leave this tree out. The tag's own children and field list
     stay where the person put them. Giving the action a row as `from`
-    copies the row and its children onto the page.
+    copies the row and its children onto the page. When the parent has
+    the tag it remembers the originals as its own rows. Update leaves
+    them alone and taking off the tag keeps them.
     Gaining a tag appends its rows after the note's own. Ancestors come
     first, then direct tags in order. A contextual reference keeps its
     target, once across all the templates. Imports and rows under Templates
