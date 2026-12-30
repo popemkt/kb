@@ -1,4 +1,4 @@
-import type { PropValue } from "@kb/model";
+import { withoutCreationFields, type PropValue } from "@kb/model";
 import { OUTLINE_IDS } from "@kb/outline";
 import { browserHost, type PageWrites } from "@kb/ui-sdk";
 import {
@@ -17,6 +17,7 @@ type Change = readonly [string, PropValue];
 /** Creating the rule and linking it are one gesture, with one undo. */
 async function writeRule(
   writes: PageWrites,
+  owner: string,
   id: string | undefined,
   name: string,
   changes: Change[],
@@ -30,24 +31,63 @@ async function writeRule(
         : writes.replaceField(target, field, [value]),
     ),
   );
-  if (id === undefined) await writes.updateProp(familyId, fields.rows, { t: "ref", v: target });
+  if (id === undefined) await writes.updateProp(owner, fields.rows, { t: "ref", v: target });
 }
 
-export function placePart(part: Placement, change: { place?: Destination; when?: When }) {
+export function placePart(
+  owner: string,
+  part: Placement,
+  change: { place?: Destination; when?: When },
+) {
   return browserHost().writes.together(async (writes) => {
     const { place, when } = change;
     const changes: Change[] = [];
     if (!part.rule) changes.push([fields.part, { t: "str", v: part.id }]);
     if (place) changes.push([fields.place, option(fields.place, place)]);
     if (when) changes.push([fields.when, option(fields.when, when)]);
-    await writeRule(writes, part.rule?.id, part.value.label, changes);
+    await writeRule(writes, owner, part.rule?.id, part.value.label, changes);
   });
 }
 
-export function setLimit(place: Place, limit: Limit | undefined, two: boolean) {
+export function setLimit(owner: string, place: Place, limit: Limit | undefined, two: boolean) {
   const changes: Change[] = [[fields.limit, { t: "bool", v: two }]];
   if (limit?.id === undefined) changes.push([fields.place, option(fields.place, place)]);
   return browserHost().writes.together((writes) =>
-    writeRule(writes, limit?.id, OUTLINE_IDS.layout.places[place], changes),
+    writeRule(writes, owner, limit?.id, OUTLINE_IDS.layout.places[place], changes),
   );
+}
+
+/** Only retire a rule that is still the leaf the editor made. Other
+ * owners, references, a rename or additions turn it into a kept node. */
+function disposable(owner: string, id: string, label: string) {
+  const { index } = browserHost().graph.state();
+  const rule = index?.getNode(id);
+  const from = index?.getNode(owner);
+  if (!index || !rule || !from || index.getNode(familyId)?.children.includes(id) !== true)
+    return false;
+  if (rule.children.length > 0 || rule.text !== label) return false;
+  const allowed = new Set<string>(
+    rule.props[fields.part]
+      ? [fields.part, fields.place, fields.when]
+      : [fields.place, fields.limit],
+  );
+  if (
+    Object.entries(withoutCreationFields(rule).props).some(
+      ([field, values]) => !allowed.has(field) || values.length !== 1,
+    )
+  )
+    return false;
+  const refs = index.referrersOf([id]).get(id);
+  if (refs?.length !== 1 || refs[0] !== owner) return false;
+  const props = { ...from.props };
+  delete props[fields.rows];
+  return !index.refersTo({ ...from, props }).has(id);
+}
+
+export function inherit(owner: string, id: string, label: string) {
+  const retire = disposable(owner, id, label);
+  return browserHost().writes.together(async (writes) => {
+    await writes.removeProp(owner, fields.rows, { t: "ref", v: id });
+    if (retire) await writes.deleteNode(id);
+  });
 }

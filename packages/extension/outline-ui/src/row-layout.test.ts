@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { kindsOf, SYSTEM_IDS } from "@kb/model";
 import type { Contribution } from "@kb/plugin";
 import type { OutlineNode } from "@kb/ui-sdk";
 import { familyId, layoutFields as f, layoutOf, option } from "./row-layout";
 import type { RowPart } from "./row-plan";
+
+const references = (...ids: string[]) => ids.map((v) => ({ t: "ref" as const, v }));
 
 function node(id: string, props: OutlineNode["props"]): OutlineNode {
   return {
@@ -66,5 +69,49 @@ describe("row layout data", () => {
       { place: "right", when: "always" },
     ]);
     expect(plan([]).limits.get("end")?.two).toBe(true);
+  });
+  it("resolves place, timing and limit independently, first tag then its ancestors", () => {
+    const forPart = { [f.part]: [{ t: "str" as const, v: part.id }] };
+    const child = node("short", {
+      [SYSTEM_IDS.extendsField]: references("parent"),
+      [f.rows]: references("quiet"),
+    });
+    const general = node(familyId, { [f.rows]: references("all", "familyLimit") });
+    const settings = [
+      child,
+      general,
+      node("all", { ...forPart, [f.place]: [option(f.place, "after")] }),
+      node("familyLimit", {
+        [f.place]: [option(f.place, "end")],
+        [f.limit]: [{ t: "bool", v: false }],
+      }),
+      node("quiet", { ...forPart, [f.when]: [option(f.when, "point")] }),
+      node("parent", { [f.rows]: references("move") }),
+      node("move", { ...forPart, [f.place]: [option(f.place, "right")] }),
+      node("second", { [f.rows]: references("hide", "two") }),
+      node("hide", { ...forPart, [f.place]: [option(f.place, "out")] }),
+      node("two", { [f.place]: [option(f.place, "end")], [f.limit]: [{ t: "bool", v: true }] }),
+    ];
+    const nodes = new Map(settings.map((n) => [n.id, n]));
+    const lookup = (id: string) => nodes.get(id);
+    const forTags = (...tags: string[]) =>
+      layoutOf(
+        [part],
+        lookup,
+        kindsOf(node("task", { [SYSTEM_IDS.typeField]: references(...tags) }), lookup),
+      );
+    const layout = forTags("short", "second");
+    expect(layout.placements[0]).toMatchObject({
+      place: "right",
+      when: "point",
+      rule: { id: "quiet", place: undefined },
+    });
+    expect(layout.limits.get("end")).toEqual({ two: true });
+    expect(forTags("second", "short").placements[0]).toMatchObject({ place: "out", when: "point" });
+    expect(forTags("short").limits.get("end")).toEqual({ two: false });
+    nodes.delete("move");
+    expect(forTags("short").placements[0]).toMatchObject({ place: "after", when: "point" });
+    nodes.set("all", node("all", { ...forPart, [f.place]: [option(f.place, "out")] }));
+    expect(forTags("short").placements[0]).toMatchObject({ place: "out", when: "point" });
   });
 });

@@ -4,7 +4,7 @@
  * its own display options from the plan.
  */
 import { Fragment, useMemo, useSyncExternalStore, type ReactNode } from "react";
-import { checkRuleOf, templateFieldsOf, typeRefsOf } from "@kb/model";
+import { checkRuleOf, kindsOf, templateFieldsOf, typeRefsOf } from "@kb/model";
 import { OUTLINE_POINT_DEFINITIONS } from "@kb/outline";
 import { PointName, type Contribution } from "@kb/plugin";
 import type { FrameViewKey } from "@kb/views";
@@ -83,17 +83,7 @@ function arrange({ placements, limits }: RowLayout) {
     },
   }));
   const places = Map.groupBy(marked, ({ place }) => place);
-  // A page title has no gutters. A value omitted from the list is still
-  // available on its own page, in the place its provider chose.
-  const title = Map.groupBy(marked, ({ place, value, rule }) => {
-    if (place === "gutter" || place === "rightGutter" || place === "out") {
-      if (value.startsOut && rule === undefined) return "out";
-      return (
-        value.titlePlace ?? value.places.find((p) => p !== "gutter" && p !== "rightGutter") ?? "out"
-      );
-    }
-    return rule?.place === undefined ? (value.titlePlace ?? place) : place;
-  });
+  const title = Map.groupBy(marked, (placement) => placement.title);
   return (place: Place, row: Row, pieces: Pieces = {}) => {
     // An explicit edit opens the part in its primary place for this instance,
     // even when the saved layout omits it or leaves it behind More.
@@ -153,7 +143,7 @@ function planFor(
   return {
     dependencies,
     check: node ? checkRuleOf(node, lookup) : null,
-    draw: arrange(layoutOf(parts, lookup)),
+    draw: arrange(layoutOf(parts, lookup, kindsOf(node, lookup))),
     rowView: tagRowViewOf(node, catalog, views, lookup),
     opening,
     template: opening === null ? [] : templateFieldsOf([opening.tag], lookup),

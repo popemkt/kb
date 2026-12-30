@@ -27,6 +27,7 @@ export interface Placement extends Contribution<RowPart> {
   readonly place: Destination;
   readonly when: When;
   readonly rule: Rule | undefined;
+  readonly title: Destination;
 }
 export interface Limit {
   readonly id?: string;
@@ -67,18 +68,49 @@ function rulesOf(owner: OutlineNode | undefined, lookup: Lookup) {
   return { parts, limits };
 }
 
-export function layoutOf(entries: readonly Contribution<RowPart>[], lookup: Lookup) {
+/** Earlier tags win each choice separately, in kb's order for inherited
+ * settings. The editor writes only to the first layer it is editing. */
+export function layoutOf(
+  entries: readonly Contribution<RowPart>[],
+  lookup: Lookup,
+  tags: readonly string[] = [],
+) {
   const family = lookup(familyId);
-  const { parts, limits } = rulesOf(family, lookup);
-  if (!limits.has("end")) limits.set("end", { two: true });
+  const defaults = rulesOf(family, lookup);
+  const layers = [...tags.map((tag) => rulesOf(lookup(tag), lookup)), defaults];
+  const own = layers[0] ?? defaults;
+  const limits = new Map<Place, Limit>();
+  for (const place of destinations) {
+    if (place === "out") continue;
+    const local = own.limits.get(place);
+    const resolved = layers.find((layer) => layer.limits.has(place))?.limits.get(place);
+    if (resolved || place === "end") limits.set(place, local ?? { two: resolved?.two ?? true });
+  }
   const placements = entries.map((entry): Placement => {
-    const { value } = entry;
-    const rule = value.fixed === true ? undefined : parts.get(entry.id);
-    const base = value.startsOut?.(family) === true ? "out" : value.places[0];
-    const requested = rule?.place;
-    const place = requested && fits(value, requested) ? requested : base;
-    return { ...entry, rule, place, when: rule?.when ?? value.when ?? "always" };
+    const { id, value } = entry;
+    const rules = value.fixed === true ? [] : layers.map((layer) => layer.parts.get(id));
+    const requested = rules.find(
+      (rule) => rule?.place !== undefined && fits(value, rule.place),
+    )?.place;
+    const when = rules.find((rule) => rule?.when !== undefined)?.when ?? value.when ?? "always";
+    const initial = value.startsOut?.(family) === true ? "out" : value.places[0];
+    const place = requested ?? initial;
+    const title = titlePlace(value, place, requested !== undefined);
+    return { ...entry, rule: rules[0], place, when, title };
   });
-  return { placements, limits };
+  return { placements, limits, target: tags[0] ?? familyId };
 }
+
+/** A value left out of a list is still available on its page. A title has
+ * neither gutter, so the provider's first fitting place takes their parts. */
+function titlePlace(value: RowPart, place: Destination, moved: boolean): Destination {
+  if (place === "gutter" || place === "rightGutter" || place === "out") {
+    if (value.startsOut && !moved) return "out";
+    return (
+      value.titlePlace ?? value.places.find((p) => p !== "gutter" && p !== "rightGutter") ?? "out"
+    );
+  }
+  return !moved ? (value.titlePlace ?? place) : place;
+}
+
 export type RowLayout = ReturnType<typeof layoutOf>;

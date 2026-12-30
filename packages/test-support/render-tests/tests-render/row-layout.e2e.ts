@@ -331,3 +331,124 @@ test("the Atlas lists the places held by a part", async ({ page }) => {
   await expect(card).toContainText("Left gutter");
   await expect(card).toContainText("Padlock · End, Left gutter, Before, After, Right gutter");
 });
+
+async function layoutChildren(request: APIRequestContext) {
+  const data = { id: "node.get", input: { id: "sys.extension.outline", depth: 1 } };
+  const receipt = await (await request.post("/api/action", { data })).json();
+  expect(receipt.status, receipt.message).toBe("succeeded");
+  const children: { id: string; text: string }[] = receipt.output.node.children ?? [];
+  return children.map((child) => child.id);
+}
+
+test("a tag changes its own rows and can take back one difference", async ({
+  page,
+  request,
+}, info) => {
+  const action = async (id: string, input: Record<string, unknown>) => {
+    const receipt = await (await request.post("/api/action", { data: { id, input } })).json();
+    expect(receipt.status, receipt.message).toBe("succeeded");
+  };
+  await action("tag.define", { id: "trip.walk", name: "Walk" });
+  await action("tag.define", { id: "trip.stop", name: "Stop" });
+  await action("node.add", {
+    id: "trip.cliff",
+    text: "Coastal path",
+    tags: ["trip.walk"],
+    position: 0,
+  });
+  await action("node.add", { id: "trip.bus", text: "Bus", tags: ["trip.stop"], position: 1 });
+  const open = async () => {
+    await page.goto("/node/trip.walk");
+    await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
+    return page.getByRole("dialog", { name: "Rows tagged Walk" });
+  };
+  const original = await layoutChildren(request);
+  const dialog = await open();
+  const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
+  const target = (place: string) => dialog.locator('[data-row-destination="' + place + '"]');
+  await expect(dialog.getByText("Coastal path", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Bus", { exact: true })).toHaveCount(0);
+  const swatch = dialog.getByRole("button", { name: /^Set color/ }).first();
+  await swatch.click();
+  await expect(swatch).toHaveAttribute("aria-pressed", "true");
+  await pick("Tags").click();
+  await pick("Under").click();
+  await expect(target("under")).toContainText("Tags");
+  await pick("End options").click();
+  await pick("Show all").click();
+  await expect(pick("Show all")).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({ path: info.outputPath("tag.png") });
+  await pick("Done").click();
+  await page.goto("/");
+  const pills = (id: string) =>
+    page.locator('[data-node-row][data-node-id="' + id + '"] [data-tag-chip]').first();
+  await expect(pills("trip.cliff")).toBeVisible();
+  await expect(pills("trip.bus")).toBeVisible();
+  const place = (id: string) =>
+    pills(id).evaluate((el) => el.closest("[data-row-place]")?.getAttribute("data-row-place"));
+  expect(await place("trip.cliff")).toBe("under");
+  expect(await place("trip.bus")).toBe("right");
+  await open();
+  await pick("Tags").click();
+  await pick("Same as every row").click();
+  await expect(target("right")).toContainText("Tags");
+  await expect(pick("Same as every row")).toHaveCount(0);
+  await expect.poll(async () => (await layoutChildren(request)).length).toBe(original.length + 1);
+  await pick("Undo").click();
+  await expect.poll(async () => (await layoutChildren(request)).length).toBe(original.length + 2);
+  await expect(target("under")).toContainText("Tags");
+  await pick("End options").click();
+  await expect(pick("Show all")).toHaveAttribute("aria-pressed", "true");
+  await pick("Same as every row").click();
+  await expect(pick("Two, then …")).toHaveAttribute("aria-pressed", "true");
+  await expect(swatch).toHaveAttribute("aria-pressed", "true");
+  await pick("Tags").click();
+  await pick("Same as every row").click();
+  await expect.poll(() => layoutChildren(request)).toEqual(original);
+});
+
+test("a child tag names its inherited reset, wraps a long heading and preserves shared or extended rules", async ({
+  page,
+  request,
+}) => {
+  const longName = "Walk".repeat(45);
+  await perform(request, "tag.define", { id: "base", name: "Trip" });
+  await perform(request, "node.add", {
+    id: "child.tag",
+    text: longName,
+    props: [optionOf("sys.f.type", "sys.tag"), optionOf("sys.f.extends", "base")],
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const open = async (id: string) => {
+    await page.goto("/node/" + id);
+    await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Tags", exact: true }).click();
+    return dialog;
+  };
+  const before = await layoutChildren(request);
+  const dialog = await open("child.tag");
+  await expect(dialog).toHaveAccessibleName("Rows tagged " + longName);
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
+  await pick("Under").click();
+  await expect(pick("Use inherited settings")).toBeVisible();
+  await expect.poll(() => layoutChildren(request)).toHaveLength(before.length + 1);
+  const id = (await layoutChildren(request)).find((key) => !before.includes(key));
+  if (id === undefined) throw new Error("missing layout rule");
+  await perform(request, "node.update", {
+    id: "base",
+    setProps: [optionOf("sys.f.outline.layout", id)],
+  });
+  await open("child.tag");
+  await pick("Use inherited settings").click();
+  await expect(pick("Use inherited settings")).toHaveCount(0);
+  await expect(pick("Under")).toHaveAttribute("aria-pressed", "true");
+  expect(await layoutChildren(request)).toContain(id);
+  await perform(request, "node.add", { text: "Keep this note", parent: id });
+  await open("base");
+  await pick("Same as every row").click();
+  await expect(pick("Same as every row")).toHaveCount(0);
+  expect(await layoutChildren(request)).toContain(id);
+});
