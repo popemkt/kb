@@ -188,6 +188,8 @@ export function FieldRow({
         className={cn("min-w-0 flex-1 self-start", valueOnly ? "px-0" : "px-1")}
         data-field-value-column=""
         title={valueTitle}
+        role={valueTitle === undefined ? undefined : "group"}
+        aria-label={valueTitle}
       >
         {children}
       </div>

@@ -1,4 +1,4 @@
-import { Suspense, useState, type ComponentType } from "react";
+import { Suspense, useState, type ComponentType, type ReactNode } from "react";
 import { IconButton, iconOf, ViewErrorBoundary, type IconName, type OutlineNode } from "@kb/ui-sdk";
 import type { LayoutPart, Place } from "./row-layout";
 import type { RowPart } from "./row-plan";
@@ -18,11 +18,11 @@ type Form =
 export type OfferedPart = RowPart | (Pick<LayoutPart, "label" | "places" | "when"> & Form);
 
 interface DrawingProps {
-  part: OfferedPart;
+  children: ReactNode;
   args: Parameters<RowPart["draw"]>;
 }
 
-function Action({
+export function Action({
   part,
   subject,
 }: {
@@ -48,46 +48,38 @@ function Action({
   );
 }
 
-function subjectOf([{ shown, locked }, , place]: DrawingProps["args"]): Subject {
-  return { row: shown, place, locked };
-}
-
-function Custom({ part, args }: DrawingProps) {
+export function Custom({
+  Component,
+  subject,
+}: {
+  Component: ComponentType<Subject>;
+  subject: Subject;
+}) {
   const [box, seen] = useSeen("0px");
-  if (!seen) return <span aria-hidden ref={box} className="inline-block align-top" />;
-  if ("Component" in part) return <part.Component {...subjectOf(args)} />;
-  return "draw" in part ? part.draw(...args) : null;
-}
-
-function Drawing({ part, args }: DrawingProps) {
-  const [, , place, mark] = args;
-  const block = place === "under" || place === "below";
-  function content() {
-    if ("text" in part)
-      return typeof part.text === "string" ? part.text : part.text(subjectOf(args));
-    if ("action" in part) return <Action part={part} subject={subjectOf(args)} />;
-    return <Custom part={part} args={args} />;
-  }
-  return (
-    <span
-      {...mark}
-      className={
-        block
-          ? "block w-full min-w-0 overflow-x-auto empty:hidden"
-          : "inline-block max-h-(--kb-text-line) max-w-40 overflow-hidden align-top whitespace-nowrap contain-paint empty:hidden"
-      }
-      onClick={(event) => event.stopPropagation()}
-    >
-      {content()}
-    </span>
+  return seen ? (
+    <Component {...subject} />
+  ) : (
+    <span aria-hidden ref={box} className="inline-block align-top" />
   );
 }
 
-export function RowDrawing({ part, args }: DrawingProps) {
+export function RowDrawing({ children, args }: DrawingProps) {
+  const [{ shown }, , place, mark] = args;
+  const block = place === "under" || place === "below";
   return (
-    <ViewErrorBoundary fallback={null} resetKey={args[0].shown.id}>
+    <ViewErrorBoundary fallback={null} resetKey={shown.id}>
       <Suspense fallback={null}>
-        <Drawing part={part} args={args} />
+        <span
+          {...mark}
+          className={
+            block
+              ? "block w-full min-w-0 overflow-x-auto empty:hidden"
+              : "inline-block max-h-(--kb-text-line) max-w-40 overflow-hidden align-top whitespace-nowrap contain-paint empty:hidden"
+          }
+          onClick={(event) => event.stopPropagation()}
+        >
+          {children}
+        </span>
       </Suspense>
     </ViewErrorBoundary>
   );

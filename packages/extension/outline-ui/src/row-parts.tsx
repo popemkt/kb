@@ -1,7 +1,9 @@
+import { Bullet } from "@kb/ui-sdk";
 import { showsChildCounts } from "@kb/outline";
 import type { ContributionEntry } from "@kb/plugin";
+import { descriptionPart } from "./description-state";
 import { DescriptionLine } from "./description-line";
-import { FieldsSection } from "./fields-section";
+import { FieldGroup } from "./fields-section";
 import { RowCheck } from "./row-check";
 import type { RowPart } from "./row-plan";
 import { queryTextOf } from "@kb/model";
@@ -13,12 +15,13 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: "count",
     value: {
       label: "Number of rows inside",
+      titlePlace: "right",
       startsOut: (family) => !showsChildCounts(family),
       places: ["gutter", "before", "after", "right", "end", "rightGutter"],
       draw: (_, { count }, _place, mark) =>
-        count === null || count === undefined ? null : (
+        count === undefined || count === 0 ? null : (
           <span {...mark} className="contents">
-            {count}
+            <Bullet.Count count={count} />
           </span>
         ),
     },
@@ -126,12 +129,12 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     },
   },
   {
-    id: "description",
+    id: descriptionPart,
     value: {
       label: "Description",
       places: ["under", "after"],
-      draw: ({ node, shown, instanceKey, title }, _pieces, _place, mark) =>
-        title?.described === false ? null : (
+      draw: ({ node, shown, instanceKey, described }, _pieces, _place, mark) =>
+        !described ? null : (
           <DescriptionLine
             mark={mark}
             rowId={node.id}
@@ -171,15 +174,18 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
 ];
 
 function drawFields(fieldId?: string): RowPart["draw"] {
-  return ({ shown, depth, instanceKey, chrome }, _, place, mark) =>
-    (place === "below" ? !chrome.showsChildContainer : !chrome.hasFields) ? null : (
-      <FieldsSection
+  return ({ shown, depth, instanceKey, fields, chrome }, _, place, mark) => {
+    if (place === "below" && !chrome.showsChildContainer) return null;
+    const entries = fields.get(fieldId);
+    return !entries ? null : (
+      <FieldGroup
         mark={mark}
         nodeId={shown.id}
         depth={place === "below" ? depth : -1}
         instanceKey={instanceKey}
-        fieldId={fieldId}
+        entries={entries}
         form={place === "below" ? "line" : "row"}
       />
     );
+  };
 }

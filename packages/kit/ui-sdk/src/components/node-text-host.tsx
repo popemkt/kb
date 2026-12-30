@@ -218,7 +218,11 @@ const textLine: NonNullable<NodeTextHostProps["renderLine"]> = ({ words, padlock
   words(
     padlock === null && pills === null ? null : (
       <>
-        {padlock}
+        {padlock !== null && (
+          <Reveal by="node" touch="focus">
+            {padlock}
+          </Reveal>
+        )}
         {pills}
       </>
     ),
@@ -603,15 +607,9 @@ export function NodeTextHost({
   const { attrs, said } = refStateLook(worn, shown);
   const padlock =
     readOnly && !isActive ? (
-      <Reveal
-        by={renderLine === textLine ? "node" : null}
-        touch="focus"
-        className="shrink-0 text-mark-foreground"
-        title={readOnlyReason}
-        data-read-only="true"
-      >
+      <span className="shrink-0 text-mark-foreground" title={readOnlyReason} data-read-only="true">
         <LockSimpleIcon size={12} weight="bold" />
-      </Reveal>
+      </span>
     ) : null;
   const pills =
     tags.length === 0 ? null : (
@@ -653,7 +651,10 @@ export function NodeTextHost({
           later line runs full width. As a flex sibling it narrowed all of them.
         */}
         {end !== null && end !== undefined && (
-          <span className="kb-text-trailing flex items-center gap-1.5" data-node-trailing="true">
+          <span
+            className="kb-text-trailing flex flex-wrap items-center justify-end gap-x-1.5"
+            data-node-trailing="true"
+          >
             {end}
           </span>
         )}
@@ -691,7 +692,7 @@ export function NodeTextHost({
           <>
             {" "}
             <span
-              className="inline-flex max-w-full items-center align-top empty:hidden"
+              className="inline-flex max-w-full flex-wrap items-start align-top empty:hidden"
               onClick={(e) => e.stopPropagation()}
             >
               {after}

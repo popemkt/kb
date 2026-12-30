@@ -13,6 +13,8 @@ import {
   contributionMark,
   pointMark,
   pointReader,
+  resolveVisibleProps,
+  useDebugFields,
   subscribeUiKernel,
   tagOpeningOf,
   tagRowViewOf,
@@ -25,6 +27,7 @@ import type { ToolbarShown } from "./view-toolbar-shown";
 import {
   fieldPlace,
   isDestination,
+  type Placement,
   layoutOf,
   planIn,
   type Resolved,
@@ -34,9 +37,33 @@ import {
   type Lookup,
 } from "./row-layout";
 import { RowPlace, type DrawnPart } from "./row-place";
-import { RowDrawing, type OfferedPart } from "./row-drawing";
+import { Action, Custom, RowDrawing, type OfferedPart } from "./row-drawing";
 import { rowCheckOf, type RowCheckState } from "./row-check-state";
 import { rowOpening } from "./row-opening";
+
+/** A field has one destination. Keep unsplit fields together in their
+ * original order and give each exception just its own values. */
+type Fields = ReturnType<typeof resolveVisibleProps>;
+const empty = new Map<string | undefined, Fields>();
+export function fieldGroups(fields: Fields, separate: ReadonlySet<string>) {
+  return fields.length === 0
+    ? empty
+    : Map.groupBy(fields, ({ fieldId }) => (separate.has(fieldId) ? fieldId : undefined));
+}
+
+/** Titles and freestanding sections have no bullet to resolve their fields. */
+export function usePageFields(node: OutlineNode | undefined, schema: SchemaIndex) {
+  const plan = useRowPlan(node, schema);
+  const showDebugFields = useDebugFields(node?.id ?? "");
+  const visible = node
+    ? resolveVisibleProps(node, schema, {
+        showDebugFields,
+        revealed: plan.opening?.revealed,
+        showByField: plan.showByField,
+      })
+    : [];
+  return { ...plan, fields: fieldGroups(visible, plan.separate) };
+}
 
 interface Row {
   readonly node: OutlineNode;
@@ -49,14 +76,17 @@ interface Row {
     ReturnType<typeof resolveRowChrome>,
     "hasFields" | "showsViewControl" | "showsChildContainer"
   >;
-  readonly title?: { described: boolean; quiet: boolean };
+  readonly fields: ReturnType<typeof fieldGroups>;
+  readonly described: boolean;
+  readonly editing: string | null;
+  readonly title?: { quiet: boolean };
   readonly view: FrameViewKey | null;
   readonly toolbar: ToolbarShown;
 }
 
 /** Pieces the fixed bullet and text already know how to draw. */
 interface Pieces {
-  readonly count?: ReactNode;
+  readonly count?: number;
   readonly padlock?: ReactNode;
   readonly pills?: ReactNode;
   readonly trash?: { restore: ReactNode; delete: ReactNode } | null;
@@ -82,7 +112,7 @@ export interface RowPart extends LayoutPart {
 export const RowPartPoint = PointName<OfferedPart>()(OUTLINE_POINT_DEFINITIONS.rowPart.name);
 
 /** Only the outline supplies fixed pieces, required parts and field groups.
- * Never let a bad place or a callback from a contribution into the plan. */
+ * Only invoke contributed code inside the per-row check or the drawing boundary. */
 function installedPart(part: OfferedPart | null | undefined): RowPart | undefined {
   if (
     !part ||
@@ -96,7 +126,14 @@ function installedPart(part: OfferedPart | null | undefined): RowPart | undefine
     label: part.label,
     places: part.places,
     when: part.when === "point" ? "point" : "always",
-    draw: (row, _, place, mark) => <RowDrawing part={part} args={[row, {}, place, mark]} />,
+    ...("draw" in part && part.atRest ? { atRest: part.atRest } : {}),
+    draw: (row, _, place, mark) => {
+      if ("draw" in part) return part.draw(row, {}, place, mark);
+      const subject = { row: row.shown, place, locked: row.locked };
+      if ("text" in part) return typeof part.text === "string" ? part.text : part.text(subject);
+      if ("action" in part) return <Action part={part} subject={subject} />;
+      return <Custom Component={part.Component} subject={subject} />;
+    },
   };
 }
 
@@ -117,6 +154,34 @@ export function rowLayout(
   return layoutOf(entries, lookup, tags);
 }
 
+/** Decide whether there is anything to place before reserving a column.
+ * Drawing or deciding visibility can fail here, and its children can fail later in React. */
+function drawContribution(
+  { id, owner, value: part, when }: Placement<RowPart>,
+  ...args: Parameters<RowPart["draw"]>
+) {
+  const [row, , , mark] = args;
+  try {
+    const content = part.draw(...args);
+    if (content === null || content === undefined || typeof content === "boolean") return null;
+    return {
+      id,
+      mark,
+      label: part.label,
+      required: part.required === true || row.editing === id,
+      quiet:
+        row.editing !== id &&
+        when === "point" &&
+        part.atRest?.(row) !== true &&
+        row.title?.quiet !== false,
+      content:
+        owner === outlineExtension.name ? content : <RowDrawing args={args}>{content}</RowDrawing>,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function arrange({ placements, limits, separate }: RowLayout<RowPart>) {
   const marked = placements
     .filter(({ value }) => value.fieldId === undefined || separate.has(value.fieldId))
@@ -131,22 +196,27 @@ function arrange({ placements, limits, separate }: RowLayout<RowPart>) {
   const places = Map.groupBy(marked, ({ place }) => place);
   const title = Map.groupBy(marked, (placement) => placement.title);
   return (place: Place, row: Row, pieces: Pieces = {}) => {
-    const here = (row.title ? title : places).get(place);
+    // An explicit edit opens the part in its primary place for this instance,
+    // even when the saved layout omits it or leaves it behind More.
+    const assigned = (row.title ? title : places).get(place);
+    const editing =
+      row.editing === null ? undefined : marked.find((part) => part.id === row.editing);
+    const here = editing
+      ? [
+          ...(editing.value.places[0] === place ? [editing] : []),
+          ...(assigned ?? []).filter((entry) => entry !== editing),
+        ]
+      : assigned;
     if (!here) return null;
     const drawn: DrawnPart[] = [];
     const limited = limits.get(place)?.two === true;
-    for (const { id, value, when, mark: at } of here) {
-      const mark = row.title ? { ...at, "data-row-place": place } : at;
-      const content = value.draw(row, pieces, place, mark);
-      if (content === null || content === undefined) continue;
-      drawn.push({
-        id,
-        mark,
-        content,
-        label: value.label,
-        required: value.required === true,
-        quiet: when === "point" && value.atRest?.(row) !== true && row.title?.quiet !== false,
-      });
+    for (const entry of here) {
+      const mark =
+        row.title || entry.id === row.editing
+          ? { ...entry.mark, "data-row-place": place }
+          : entry.mark;
+      const part = drawContribution(entry, row, pieces, place, mark);
+      if (part) drawn.push(part);
     }
     if (drawn.length === 0) return null;
     if (limited || place === "end" || drawn.some((part) => part.quiet || part.required)) {

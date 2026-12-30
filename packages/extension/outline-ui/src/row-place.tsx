@@ -58,6 +58,7 @@ function OnPoint({
   return (
     <Reveal
       {...mark}
+      className="max-w-full"
       by={quiet ? (header ? "header" : "node") : null}
       touch={header ? "rest" : "focus"}
     >
@@ -119,33 +120,6 @@ function More({ parts }: { parts: readonly DrawnPart[] }) {
   );
 }
 
-function useShownParts(parts: readonly DrawnPart[], place: Place, header: boolean) {
-  // Below sits outside the line's hover group. Follow only the enclosing
-  // row here: a child row has its own group, even inside this block.
-  const [pointed, point] = useState(false);
-  const follow = useCallback((element: HTMLSpanElement | null) => {
-    const block = element?.closest("[data-node-block]");
-    if (!block) return undefined;
-    const track = () =>
-      point(
-        block.matches(":hover, :focus-within") &&
-          !block.querySelector("[data-node-block]:is(:hover, :focus-within)"),
-      );
-    const events = ["pointerover", "pointerleave", "focusin", "focusout"];
-    track();
-    for (const name of events) block.addEventListener(name, track);
-    return () => {
-      for (const name of events) block.removeEventListener(name, track);
-    };
-  }, []);
-  const below = place === "below" && !header;
-  if (!below || !parts.some((part) => part.quiet)) return { shown: parts };
-  const shown = pointed
-    ? parts.map((part) => ({ ...part, quiet: false }))
-    : parts.filter((part) => !part.quiet);
-  return { shown, follow };
-}
-
 /** The padlock keeps the first place. Two parts stay beside the words,
  * and the others keep their own controls inside the popover. */
 export function RowPlace({
@@ -160,12 +134,11 @@ export function RowPlace({
   header?: boolean;
 }) {
   const end = place === "end";
-  const { shown, follow } = useShownParts(parts, place, header);
   const ordered = limited
-    ? shown.toSorted(
+    ? parts.toSorted(
         (a, b) => Number(b.required) - Number(a.required) || Number(a.quiet) - Number(b.quiet),
       )
-    : shown;
+    : parts;
   // A quiet padlock has room in the margin. Keeping it out of the
   // float leaves the tags on the same edge, even while the lock shows.
   const beside =
@@ -178,12 +151,16 @@ export function RowPlace({
       className={cn(
         "shrink-0 gap-1 select-none",
         place === "below" || place === "under"
-          ? "flex w-full flex-wrap items-start [&>span]:max-w-full"
+          ? "flex w-full items-start"
           : "inline-flex items-center",
-        end && "h-(--kb-text-line)",
+        end ? "h-(--kb-text-line)" : "max-w-full flex-wrap",
+        // A quiet block needs no spare line. Keep its controls reachable as soon as the row takes focus.
+        place === "below" &&
+          !header &&
+          parts.every((part) => part.quiet) &&
+          "h-0 overflow-clip group-hover/node:h-auto group-focus-within/node:h-auto has-[[aria-expanded=true]]:h-auto",
         beside && "absolute top-0 left-full ml-1",
       )}
-      ref={follow}
       onClick={(event) => event.stopPropagation()}
     >
       {visible.map(({ id, content, quiet, required, mark }) => (

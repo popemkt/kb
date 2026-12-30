@@ -75,8 +75,18 @@ test("an installed drawing waits for its row and follows the editor from Atlas",
   await row("last").scrollIntoViewIfNeeded();
   await expect(chart("last")).toHaveAttribute("data-locked", "false");
   await expect(page.getByText("Details last", { exact: true })).toHaveCount(0);
+  // On pointing, Below opens inside this row. It leaves no empty line at rest.
+  const extraHeight = () =>
+    row("last").evaluate(
+      (el) => (el.closest("[data-row-line]")?.clientHeight ?? -1) - el.clientHeight,
+    );
+  await expect.poll(extraHeight).toBe(0);
   await row("last").hover();
   await expect(page.getByText("Details last", { exact: true })).toBeVisible();
+  await expect.poll(extraHeight).toBeGreaterThan(0);
+  await page.mouse.move(0, 0);
+  await expect.poll(extraHeight).toBe(0);
+  await row("last").hover();
   await star.click();
   await expect(page.locator("body")).toHaveAttribute("data-starred", "last");
   await page.goto("/atlas/at/outline.row-part");

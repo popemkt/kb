@@ -81,7 +81,7 @@ function Part({
       type="button"
       data-row-part={part.id}
       aria-label={part.value.label}
-      title={different ? "Changed for this tag · Same as every row" : undefined}
+      title={different ? "Changed for this tag" : undefined}
       aria-pressed={selected}
       className={cn(
         "flex max-w-full touch-none select-none items-center gap-1 rounded-md border px-1.5 py-1 text-caption font-medium pointer-coarse:min-h-8",
@@ -126,7 +126,7 @@ function Part({
       ) : (
         <DotsSixVerticalIcon className="shrink-0 text-faint-foreground" size={13} />
       )}
-      {part.value.label}
+      <span className="min-w-0 truncate">{part.value.label}</span>
       {different && (
         <span
           data-row-difference=""
@@ -243,11 +243,14 @@ function Sample({
   );
 }
 
-function Inherit({ owner, id }: { owner: string; id?: string | undefined }) {
+function Inherit({ owner, id, label }: { owner: string; id?: string | undefined; label: string }) {
+  const { schema } = useGraphRead();
   if (owner === familyId || id === undefined) return null;
   return (
-    <Button variant="ghost" onClick={() => void inherit(owner, id)}>
-      Same as every row
+    <Button variant="ghost" onClick={() => void inherit(owner, id, label)}>
+      {tagAncestors(owner, (key) => schema.get(key)).length > 1
+        ? "Use inherited settings"
+        : "Same as every row"}
     </Button>
   );
 }
@@ -315,7 +318,7 @@ function Options({
         >
           Two, then …
         </Button>
-        <Inherit owner={layout.target} id={limit?.id} />
+        <Inherit owner={layout.target} id={limit?.id} label={places[place]} />
       </div>
     );
   }
@@ -324,8 +327,10 @@ function Options({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-1">
-        <span className="mr-auto text-ui font-medium">{part.value.label}</span>
-        {!field && <Inherit owner={layout.target} id={part.rule?.id} />}
+        <span className="mr-auto min-w-0 max-w-full truncate text-ui font-medium">
+          {part.value.label}
+        </span>
+        {!field && <Inherit owner={layout.target} id={part.rule?.id} label={part.value.label} />}
         {times.map((when) => (
           <Button
             key={when}
@@ -550,10 +555,12 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
       ? { part: form + ".icon" }
       : picked;
   const [message, say] = useState("");
+  const [moved, announce] = useState("");
   const settings = useRef<HTMLDivElement>(null);
   const move: Move = (part, place) => {
     const movingWithKeys = document.activeElement?.getAttribute("data-row-part") === part.id;
     select({ part: part.id });
+    announce("");
     if (!fits(part.value, place)) {
       say(
         part.value.label +
@@ -566,19 +573,20 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
     say("");
     if (part.place === place) return;
     void placePart(layout.target, part, { place }).then(() => {
-      if (movingWithKeys)
-        requestAnimationFrame(() =>
-          document
-            .querySelector<HTMLElement>('[data-row-part="' + CSS.escape(part.id) + '"]')
-            ?.focus(),
-        );
+      if (!movingWithKeys) return;
+      announce(part.value.label + " moved to " + places[place] + ".");
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLElement>('[data-row-part="' + CSS.escape(part.id) + '"]')
+          ?.focus(),
+      );
     });
   };
   return createPortal(
     <Dialog
       title={owner ? (field ? "Field layout · " : "Rows tagged ") + owner.text : "Row layout"}
       onClose={onClose}
-      className="h-160 sm:max-w-5xl"
+      className="h-160 sm:max-w-5xl [&_h2]:truncate"
       actions={
         <>
           <Button
@@ -622,6 +630,7 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
         <div ref={settings} className="flex min-h-36 flex-col gap-2 border-y border-border py-3">
           <p role="status" className="min-h-5 text-meta text-destructive">
             {message}
+            <span className="sr-only">{moved}</span>
           </p>
           <Options field={field} layout={layout} selection={selected} move={move} />
         </div>

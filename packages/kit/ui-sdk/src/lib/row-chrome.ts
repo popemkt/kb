@@ -15,8 +15,7 @@ import { isContextualRef, isQueryNode } from "@kb/model";
 import { projectsRows, type FrameViewKey } from "@kb/views";
 import { shownNode, showsAncestor } from "./contextual-ref";
 import { isProjectedRow } from "./instance-key";
-import type { ResolvePropsOptions } from "./field-visibility";
-import { resolveProps } from "./graph-view";
+import { resolveVisibleProps, type ResolvePropsOptions } from "./field-visibility";
 import type { OutlineNode } from "./types";
 import type { SchemaIndex } from "./schema";
 
@@ -38,6 +37,7 @@ export interface RowChrome extends RowRows {
    * gates keep reading `projectedRow`, not this.
    */
   bulletIsRef: boolean;
+  fields: ReturnType<typeof resolveVisibleProps>;
   hasFields: boolean;
   /** Children or query results — the rows a frame's chrome belongs to. */
   hasFrameRows: boolean;
@@ -131,15 +131,19 @@ export function resolveRowChrome({
 }: RowChromeInput): RowChrome {
   const rows = resolveRowRows({ node, schema, view, instanceKey });
   const hasFrameRows = rows.showsChildren || rows.showsQueryResults;
-  const hasFields =
-    resolveProps(shownNode(node, schema), schema, { showDebugFields, revealed, showByField })
-      .length > 0;
+  const fields = resolveVisibleProps(shownNode(node, schema), schema, {
+    showDebugFields,
+    revealed,
+    showByField,
+  });
+  const hasFields = fields.length > 0;
   const isExpandable = hasFrameRows || hasFields;
   const projected = projectsRows(view);
 
   return {
     ...rows,
     bulletIsRef: isReferenceRow(node, isProjectedRow(instanceKey)),
+    fields,
     hasFields,
     hasFrameRows,
     isExpandable,

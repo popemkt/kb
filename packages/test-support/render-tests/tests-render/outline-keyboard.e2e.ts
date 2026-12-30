@@ -68,6 +68,9 @@ async function centre(locator: Locator): Promise<{ x: number; y: number }> {
 }
 
 test.beforeEach(async ({ page, request }) => {
+  // Home can see a leaf gain its first child and remember it as open.
+  // Build the tree before any outline watches it so the first press opens it.
+  await page.goto("about:blank");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await invoke(request, "node.add", { id: PAGE, text: "Keyboard", parent: null });
   await add(request, "ok.tag", "errand", "ok.page", [["sys.f.type", ref("sys.tag")]]);
