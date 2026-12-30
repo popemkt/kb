@@ -1,14 +1,23 @@
-import { Button, Dialog, type NodeSectionProps } from "@kb/ui-sdk";
+import { Button, Dialog, type NodeSectionProps, OutlineLine } from "@kb/ui-sdk";
 import { openTemplate, update, usePreview } from "./template";
 
 export function TemplateSection({ id }: NodeSectionProps) {
   return (
-    <div className="flex gap-2">
-      <Button onClick={() => void openTemplate(id)}>Open template</Button>
-      <Button variant="ghost" onClick={() => void update({ tag: id })}>
-        Update
-      </Button>
-    </div>
+    <OutlineLine
+      depth={0}
+      textClassName="flex gap-2"
+      text={
+        <>
+          {/* Hang the button's padding and border outside the text column. */}
+          <Button className="-ml-[calc(--spacing(2)+1px)]" onClick={() => void openTemplate(id)}>
+            Open template
+          </Button>
+          <Button variant="ghost" onClick={() => void update({ tag: id })}>
+            Update
+          </Button>
+        </>
+      }
+    />
   );
 }
 

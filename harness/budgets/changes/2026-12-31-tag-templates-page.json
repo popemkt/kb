@@ -1,8 +1,8 @@
 {
-  "reason": "Tags contributes the template section, row commands and preview. The eager page measures 2,044,640 bytes. Reading the page id from either direction shares the same prefix and costs the CLI 18 bytes. Tags and days share nodeArrived so either page waits for its newly created node before navigating.",
+  "reason": "Tags contributes the template section, row commands and preview. The eager page measures 2,044,719 bytes, including 79 for aligning the template actions with the other outline rows. Reading the page id from either direction shares the same prefix and costs the CLI 18 bytes. Tags and days share nodeArrived so either page waits for its newly created node before navigating.",
   "raise": {
     "surface": { "@kb/ui-sdk": 1 },
     "cli-closure": { "bytes": 18 },
-    "page-eager": { "bytes": 5704 }
+    "page-eager": { "bytes": 5783 }
   }
 }
