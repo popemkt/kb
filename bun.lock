@@ -1380,6 +1380,9 @@
       "dependencies": {
         "@kb/contracts": "workspace:*",
         "@kb/model": "workspace:*",
+        "@kb/plugin": "workspace:*",
+        "effect": "catalog:",
+        "zod": "catalog:",
       },
       "devDependencies": {
         "@kb/seed": "workspace:*",

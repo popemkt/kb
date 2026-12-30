@@ -730,6 +730,29 @@ type PropValue =
     (`sys.f.days.key`) takes the day the node sits under, since a week's
     or year's key is not a date and the walk goes on past it. Core names
     no family: it reads the field it is told to.
+  - **Template rows** belong to the required `tags` family. A tag's
+    `Template` page (`ext.tags.template`) is a separate outline under
+    `sys.tags.templates`. Its children keep their real tags. Shown queries
+    and search leave this tree out. The tag's own children and field list
+    stay where the person put them. Giving the action a row as `from`
+    copies the row and its children onto the page.
+    Gaining a tag appends its rows after the note's own. Ancestors come
+    first, then direct tags in order. A contextual reference keeps its
+    target, once across all the templates. Imports and rows under Templates
+    do not expand templates. A template cannot supply itself again through
+    its copies, even through a second tag.
+    `ext.tags.preview` counts additions, edits, removals and affected
+    notes. `ext.tags.update` takes those counts and checks again at the
+    write, for one note or for all notes of one tag. It applies that tag
+    and its ancestors, or every tag on the one note. An untouched copy can
+    change. One whose source went away, as when its tag is taken off, goes
+    through ordinary removal. A row the person added or changed keeps its
+    place and its ancestors.
+    The note remembers source and copy ids in `sys.f.tags.supplied`, even
+    when a person deleted the copy. That row stays gone. Each copy's
+    `sys.f.tags.source` records the content and placement last supplied,
+    ignoring folding and commit stamps. These hidden text values keep no
+    node alive. A mismatch never authorises overwriting the row.
   - **title** (`sys.f.tag.title`, on a tag; one, text). How a node of the
     tag is named on the page: a template whose `[[id]]` references name
     fields (`[[sys.f.node.text]]` is the node's own text) and whose other

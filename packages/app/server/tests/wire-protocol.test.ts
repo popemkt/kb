@@ -209,9 +209,11 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // extension.list adds checks. Older pages ignore them and newer ones read an absent list as empty.
 // node.addTree and node.update accept optional source information. Earlier
 // builds fill and inherit as before, and neither build adds template rows.
+// Protocol 19: an earlier page sends a paste as an ordinary add. The server
+// would now supply extra rows and the page could not undo them together.
 const RECORDED = {
-  protocol: 18,
-  fingerprint: "08bc10e266cec224602979a6890392bed274f80e120aa4cd291e4ade5e9a8c2b",
+  protocol: 19,
+  fingerprint: "28562f82b1f1f51154d43a6160f1fe16077678ca463886560b1626a55b324ce3",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */
