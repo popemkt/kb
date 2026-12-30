@@ -2,7 +2,6 @@ import { extensionNodeId, firstBool, firstStr, refValuesOf, type PropValue } fro
 import { OUTLINE_IDS } from "@kb/outline";
 import type { Contribution } from "@kb/plugin";
 import type { OutlineNode } from "@kb/ui-sdk";
-import type { RowPart } from "./row-plan";
 
 export const familyId = extensionNodeId("outline");
 export const layoutFields = OUTLINE_IDS.layout;
@@ -18,12 +17,23 @@ export const times = Object.keys(layoutFields.times).filter((key): key is When =
 );
 type Lookup = (id: string) => OutlineNode | undefined;
 
+export interface LayoutPart {
+  readonly label: string;
+  readonly required?: boolean;
+  readonly when?: When;
+  readonly startsOut?: (family: OutlineNode | undefined) => boolean;
+  readonly fixed?: boolean;
+  readonly titlePlace?: Place;
+  /** The first place is where the part starts. */
+  readonly places: readonly [Place, ...Place[]];
+}
+
 interface Rule {
   readonly id: string;
   readonly place: Destination | undefined;
   readonly when: When | undefined;
 }
-export interface Placement extends Contribution<RowPart> {
+export interface Placement<P extends LayoutPart = LayoutPart> extends Contribution<P> {
   readonly place: Destination;
   readonly when: When;
   readonly rule: Rule | undefined;
@@ -34,7 +44,7 @@ export interface Limit {
   readonly two: boolean;
 }
 
-export function fits(part: RowPart, place: Destination) {
+export function fits(part: LayoutPart, place: Destination) {
   return place === "out" ? part.required !== true : part.places.includes(place);
 }
 
@@ -70,8 +80,8 @@ function rulesOf(owner: OutlineNode | undefined, lookup: Lookup) {
 
 /** Earlier tags win each choice separately, in kb's order for inherited
  * settings. The editor writes only to the first layer it is editing. */
-export function layoutOf(
-  entries: readonly Contribution<RowPart>[],
+export function layoutOf<P extends LayoutPart>(
+  entries: readonly Contribution<P>[],
   lookup: Lookup,
   tags: readonly string[] = [],
 ) {
@@ -86,7 +96,7 @@ export function layoutOf(
     const resolved = layers.find((layer) => layer.limits.has(place))?.limits.get(place);
     if (resolved || place === "end") limits.set(place, local ?? { two: resolved?.two ?? true });
   }
-  const placements = entries.map((entry): Placement => {
+  const placements = entries.map((entry): Placement<P> => {
     const { id, value } = entry;
     const rules = value.fixed === true ? [] : layers.map((layer) => layer.parts.get(id));
     const requested = rules.find(
@@ -103,7 +113,7 @@ export function layoutOf(
 
 /** A value left out of a list is still available on its page. A title has
  * neither gutter, so the provider's first fitting place takes their parts. */
-function titlePlace(value: RowPart, place: Destination, moved: boolean): Destination {
+function titlePlace(value: LayoutPart, place: Destination, moved: boolean): Destination {
   if (place === "gutter" || place === "rightGutter" || place === "out") {
     if (value.startsOut && !moved) return "out";
     return (
@@ -113,4 +123,4 @@ function titlePlace(value: RowPart, place: Destination, moved: boolean): Destina
   return !moved ? (value.titlePlace ?? place) : place;
 }
 
-export type RowLayout = ReturnType<typeof layoutOf>;
+export type RowLayout<P extends LayoutPart = LayoutPart> = ReturnType<typeof layoutOf<P>>;

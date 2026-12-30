@@ -22,7 +22,7 @@ import {
   type resolveRowChrome,
 } from "@kb/ui-sdk";
 import type { ToolbarShown } from "./view-toolbar-shown";
-import { layoutOf, type RowLayout, type Place, type When } from "./row-layout";
+import { layoutOf, type RowLayout, type Place, type LayoutPart } from "./row-layout";
 import { RowPlace, type DrawnPart } from "./row-place";
 import { RowDrawing } from "./row-drawing";
 import { rowCheckOf, type RowCheckState } from "./row-check-state";
@@ -49,17 +49,9 @@ interface Pieces {
   readonly trash?: { restore: ReactNode; delete: ReactNode } | null;
 }
 
-export interface RowPart {
-  readonly label: string;
+export interface RowPart extends LayoutPart {
   readonly address?: string;
-  readonly required?: boolean;
-  readonly when?: When;
-  readonly startsOut?: (family: OutlineNode | undefined) => boolean;
-  readonly fixed?: boolean;
-  readonly titlePlace?: Place;
   readonly atRest?: (row: Row) => boolean;
-  /** The first place is where the part starts. */
-  readonly places: readonly [Place, ...Place[]];
   /** Return null when the part has nothing to show on this row. */
   readonly draw: (
     row: Row,
@@ -71,7 +63,7 @@ export interface RowPart {
 
 export const RowPartPoint = PointName<RowPart>()(OUTLINE_POINT_DEFINITIONS.rowPart.name);
 
-function arrange({ placements, limits }: RowLayout) {
+function arrange({ placements, limits }: RowLayout<RowPart>) {
   const marked = placements.map((part) => ({
     ...part,
     mark: {
