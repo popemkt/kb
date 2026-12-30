@@ -205,9 +205,11 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // Neither page calls `extension.remove.preview` or `extension.remove.delete`.
 // Both send `extension.remove` to keep data protected, so protocol 18 still fits.
 // notifications.upcoming and notifications.subscribe are additive. Existing apps never request them.
+// Protocol 19: extension.settings may carry the instant field type. An older
+// page rejects that answer and would edit a reminder as unconstrained text.
 const RECORDED = {
-  protocol: 18,
-  fingerprint: "c6d69b8a9ac31add77321e70e75cb9d925118916c6d2c03550dc87eefcddcf83",
+  protocol: 19,
+  fingerprint: "347289f5d13ef6082840d4628688c0f0dcfa8c95847cdee9601a581e46838ac4",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

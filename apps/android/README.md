@@ -249,9 +249,10 @@ APK and runs these tests, and neither parses it
 
 ## Notifications
 
-Allow notifications and enable **Alarms & reminders** in Android's special
-app access settings for precise delivery. Otherwise Android can delay a
-reminder. On a POCO or Xiaomi, allow background autostart and choose
+On Android 13 or later, allow notifications when kb asks. Installing kb
+already enables exact alarms. On Android 12 and 12L check **Alarms &
+reminders** under special app access if reminders arrive late.
+On a POCO or Xiaomi, allow background autostart and choose
 **No restrictions** under battery use for kb. Reopen kb after force-stop
 or changing permissions. WorkManager can run much later than requested.
 

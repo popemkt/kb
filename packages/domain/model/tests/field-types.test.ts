@@ -304,6 +304,7 @@ describe("accepted value kinds", () => {
       ref: ["ref"],
       secret: ["str"],
       time: ["str"],
+      instant: ["str"],
     });
   });
 });

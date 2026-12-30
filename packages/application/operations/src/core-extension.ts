@@ -70,7 +70,7 @@ export const coreExtension = defineExtension({
     ...systemSeedNodes(at),
     ...keyboardSchemaNodes(at),
     ...captureSeed(at),
-    seededField(REMIND_AT, "Remind at", "text", at, { one: true, show: "filled" }),
+    seededField(REMIND_AT, "Remind at", "instant", at, { one: true, show: "filled" }),
   ],
   keyboard: CORE_KEYBOARD,
   views: [

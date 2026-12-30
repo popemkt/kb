@@ -241,3 +241,28 @@ describe("reading a number", () => {
     expect(parseTypedValue("12 apples", "number", { numbers: en }).ok).toBe(false);
   });
 });
+
+test("instants need a real date, a clock time and an offset at parse and commit", () => {
+  const state = StoreState.of([
+    node("f", { [SYSTEM_IDS.fieldTypeField]: [fieldTypeValue("instant")] }),
+  ]);
+  const write = (v: string) =>
+    txIntegrityError(state, {
+      upserts: [node("event", { f: [{ t: "str", v }] })],
+      deletes: [],
+    });
+  for (const v of ["", "2028-02-29T15:00:00+07:00", AT]) {
+    expect(parseTypedValue(v, "instant")).toEqual({ ok: true, value: { t: "str", v } });
+    expect(write(v)).toBeNull();
+  }
+  for (const v of [
+    "2027-02-29T01:30:00Z",
+    "2027-01-15T15:00",
+    "2027-01-15T24:00Z",
+    "2027-01-15T15:00+25:30",
+    "tomorrow",
+  ]) {
+    expect(parseTypedValue(v, "instant").ok).toBe(false);
+    expect(write(v)).toContain("real date and time");
+  }
+});

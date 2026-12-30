@@ -310,6 +310,21 @@ describe("MCP surface", () => {
     }
   });
 
+  test("node_add explains why an impossible reminder cannot be stored", async () => {
+    const { client, close } = await connect(root);
+    try {
+      const reply = await callJson(client, "node_add", {
+        text: "Dentist",
+        parent: null,
+        props: [{ field: "sys.f.remindAt", value: { t: "str", v: "2027-02-29T15:00:00Z" } }],
+      });
+      expect(reply.isError).toBe(true);
+      expect(JSON.stringify(reply.body)).toContain("real date and time");
+    } finally {
+      await close();
+    }
+  });
+
   test("graph_query with malformed EDN returns isError invalid_input", async () => {
     const server = await run(createMcpServer(root));
     const client = new Client({ name: "kb-mcp-test", version: "0.0.0" });
