@@ -4,7 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import fc from "fast-check";
-import { ExtensionStorage, KbRoots } from "@kb/contracts";
+import {
+  ExtensionStorage,
+  KbRoots,
+  type HostedFamilies,
+  type MigrationGraph,
+  declarationPlugin,
+  defineExtension,
+} from "@kb/contracts";
+import { makeKernel } from "@kb/plugin";
 import { kbRuntimeLayer } from "../src/layers.ts";
 import { z } from "zod";
 import { domainError, SYSTEM_IDS, creationOf, extensionNodeId, canonicalJson } from "@kb/model";
@@ -17,9 +25,15 @@ import { STORE_BACKENDS, createStore, type StoreBackend } from "../src/store-sel
 
 const tag = "sys.tag.alpha.entry";
 const field = "sys.f.alpha.price";
+const kindField = "sys.f.alpha.kind";
+const optFood = "sys.opt.alpha.food";
+const optRent = "sys.opt.alpha.rent";
 const seed = `seed: at => [
   {id:"${tag}", text:"Entry", props:{"sys.f.type":[{t:"ref",v:"sys.tag"}]}, children:[], createdAt:at,updatedAt:at},
   {id:"${field}", text:"Price", props:{"sys.f.type":[{t:"ref",v:"sys.field"}],"sys.f.fieldType":[{t:"ref",v:"sys.ft.number"}]}, children:[], createdAt:at,updatedAt:at},
+  {id:"${kindField}", text:"Kind", props:{"sys.f.type":[{t:"ref",v:"sys.field"}],"sys.f.fieldType":[{t:"ref",v:"sys.ft.ref"}]}, children:["${optFood}","${optRent}"], createdAt:at,updatedAt:at},
+  {id:"${optFood}", text:"Food", props:{}, children:[], createdAt:at,updatedAt:at},
+  {id:"${optRent}", text:"Rent", props:{}, children:[], createdAt:at,updatedAt:at},
 ]`;
 
 const source = (name: string) => `
@@ -41,17 +55,45 @@ afterEach(async () => {
   resetRegistryCache();
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
-const row = z.object({ id: z.string(), reason: z.string(), selectable: z.boolean() });
+const row = z.object({
+  id: z.string(),
+  code: z.string(),
+  reason: z.string(),
+  selectable: z.boolean(),
+});
+const factsSchema = z.object({
+  backupExcludes: z.array(z.string()),
+  backupsKept: z.number(),
+  unseenEdits: z.array(z.string()),
+  retainedLocks: z.boolean(),
+  installed: z.boolean(),
+  localFile: z.string().optional(),
+});
 const previewSchema = z.object({
   confirm: z.string(),
   trash: z.boolean(),
   remove: z.array(row),
   keep: z.array(row),
   lift: z.array(z.string()),
+  permanent: z.array(z.string()),
+  facts: factsSchema,
 });
 const backupSchema = z.object({
   backup: z.object({ id: z.string(), path: z.string() }),
   restore: z.string(),
+  uninstalled: z.boolean(),
+  locks: z
+    .object({
+      protected: z
+        .object({
+          notes: z.number(),
+          tags: z.array(z.string()),
+          fields: z.array(z.string()),
+          placed: z.number(),
+        })
+        .optional(),
+    })
+    .optional(),
 });
 async function fixture(backend: StoreBackend, trash: boolean) {
   const root = await mkdtemp(join(tmpdir(), "kb-uninstall-"));
@@ -125,7 +167,21 @@ for (const backend of STORE_BACKENDS)
         const plan = await preview();
         expect(canonicalJson(ctx.nodes)).toBe(before);
         expect(plan.trash).toBe(trash);
-        expect(plan.remove.map((r) => r.id).toSorted()).toEqual(["a", "b", field]);
+        expect(plan.remove.map((r) => r.id).toSorted()).toEqual([
+          "a",
+          "b",
+          kindField,
+          field,
+          optFood,
+          optRent,
+        ]);
+        expect(plan.remove.find((r) => r.id === "a")).toMatchObject({
+          code: "untouched",
+          reason: "not changed by others",
+        });
+        expect(plan.facts.localFile).toContain("alpha.ts");
+        expect(plan.facts.installed).toBe(false);
+        expect(plan.facts.retainedLocks).toBe(true);
         for (const id of [
           "edited",
           "outer",
@@ -139,9 +195,13 @@ for (const backend of STORE_BACKENDS)
           expect(plan.keep).toContainEqual(expect.objectContaining({ id, selectable: true }));
         for (const id of [tag, "mine", "locked", "other"])
           expect(plan.keep).toContainEqual(expect.objectContaining({ id, selectable: false }));
-        expect(plan.keep.find((r) => r.id === "mine")?.reason).toBe("origin unknown");
+        expect(plan.keep.find((r) => r.id === "mine")).toMatchObject({
+          code: "origin_unknown",
+          reason: "origin unknown",
+        });
         await remove(plan.confirm);
-        for (const id of ["a", "b", field]) expect(alive(id)).toBe(false);
+        for (const id of ["a", "b", field, kindField, optFood, optRent])
+          expect(alive(id)).toBe(false);
         for (const { id } of plan.keep) expect(alive(id)).toBe(true);
         expect(alive("rival")).toBe(true);
       });
@@ -155,9 +215,36 @@ for (const backend of STORE_BACKENDS)
         await add("own", "alpha");
         await call("node.lock", { id: "own" }, "alpha");
         const before = canonicalJson([...ctx.nodes].toSorted((a, b) => a.id.localeCompare(b.id)));
-        const plan = await preview(["folder", "keep", "child"]);
+        // Unknown or unselectable --also ids are refused with the reason.
+        expect(
+          await invoke(ctx, {
+            id: "extension.remove.preview",
+            input: { name: "alpha", also: ["missing"] },
+            actor: "human",
+          }),
+        ).toMatchObject({ status: "failed", code: "invalid_input" });
+        expect(
+          await invoke(ctx, {
+            id: "extension.remove.preview",
+            input: { name: "alpha", also: ["keep"] },
+            actor: "human",
+          }),
+        ).toMatchObject({
+          status: "failed",
+          code: "invalid_input",
+          message: expect.stringContaining("another holder's lock"),
+        });
+        expect(
+          await invoke(ctx, {
+            id: "extension.remove.preview",
+            input: { name: "alpha", also: ["child"] },
+            actor: "human",
+          }),
+        ).toMatchObject({ status: "failed", code: "invalid_input" });
+        const plan = await preview(["folder"]);
         expect(plan.lift).toEqual(["child"]);
-        const out = backupSchema.parse(await remove(plan.confirm, ["folder", "keep", "child"]));
+        const out = backupSchema.parse(await remove(plan.confirm, ["folder"]));
+        expect(out.uninstalled).toBe(false);
         expect(out.restore).toBe("kb store restore " + out.backup.id);
         expect(ctx.index.stored.parentOf("child")).toBeUndefined();
         expect(alive("child")).toBe(true);
@@ -170,6 +257,191 @@ for (const backend of STORE_BACKENDS)
         expect(canonicalJson([...ctx.nodes].toSorted((a, b) => a.id.localeCompare(b.id)))).toBe(
           before,
         );
+      });
+      test("every kb-shipped extension under sys.extensions is refused even with a note in Trash", async () => {
+        const { ctx, add, call } = await fixture(backend, trash);
+        await add("trashed-note", undefined);
+        await call("node.update", { id: "trashed-note", parent: SYSTEM_IDS.trash });
+        const shipped = (ctx.index.getNode(SYSTEM_IDS.extensionsRoot)?.children ?? [])
+          .map((id) => id.replace(/^sys\.extension\./, ""))
+          .filter((name) => name !== "alpha" && name !== "beta");
+        expect(shipped).toEqual(expect.arrayContaining(["core", "routines", "agent"]));
+        for (const name of shipped) {
+          expect(
+            await invoke(ctx, {
+              id: "extension.remove.preview",
+              input: { name },
+              actor: "human",
+            }),
+            `preview ${name}`,
+          ).toMatchObject({ status: "failed", code: "invalid_input" });
+          expect(
+            await invoke(ctx, {
+              id: "extension.remove.delete",
+              input: { name, confirm: "any" },
+              actor: "human",
+              approved: true,
+            }),
+            `delete ${name}`,
+          ).toMatchObject({ status: "failed", code: "invalid_input" });
+        }
+      });
+      test("unknown extension name is refused with not_found", async () => {
+        const { ctx } = await fixture(backend, trash);
+        expect(
+          await invoke(ctx, {
+            id: "extension.remove.preview",
+            input: { name: "nosuch" },
+            actor: "human",
+          }),
+        ).toMatchObject({ status: "failed", code: "not_found" });
+        expect(
+          await invoke(ctx, {
+            id: "extension.remove.delete",
+            input: { name: "nosuch", confirm: "any" },
+            actor: "human",
+            approved: true,
+          }),
+        ).toMatchObject({ status: "failed", code: "not_found" });
+      });
+      test("a kept select field keeps all of its options, even unused ones", async () => {
+        const { add, preview, remove, alive } = await fixture(backend, trash);
+        await add("person-food", undefined, {
+          props: [{ field: kindField, value: { t: "ref", v: optFood } }],
+        });
+        const plan = await preview();
+        expect(plan.keep).toContainEqual(
+          expect.objectContaining({ id: kindField, code: "field_in_use", selectable: false }),
+        );
+        expect(plan.keep).toContainEqual(
+          expect.objectContaining({ id: optFood, selectable: false }),
+        );
+        expect(plan.keep).toContainEqual(
+          expect.objectContaining({ id: optRent, code: "field_option", selectable: false }),
+        );
+        await remove(plan.confirm);
+        expect(alive(kindField)).toBe(true);
+        expect(alive(optFood)).toBe(true);
+        expect(alive(optRent)).toBe(true);
+      });
+      test("a pinned note picked with --also lists its pin in remove and deletes cleanly", async () => {
+        const { add, preview, remove, alive } = await fixture(backend, trash);
+        await add("pinned-note", "alpha");
+        await add("pin-row", undefined, {
+          text: "",
+          parent: SYSTEM_IDS.pinnedRoot,
+          props: [{ field: SYSTEM_IDS.refTargetField, value: { t: "ref", v: "pinned-note" } }],
+        });
+        const plan = await preview(["pinned-note"]);
+        expect(plan.remove.map((r) => r.id)).toContain("pinned-note");
+        if (!trash) {
+          expect(plan.remove).toContainEqual(
+            expect.objectContaining({ id: "pin-row", code: "pin_of_removed", selectable: false }),
+          );
+          expect(plan.permanent).toContain("pin-row");
+        }
+        await remove(plan.confirm, ["pinned-note"]);
+        expect(alive("pinned-note")).toBe(false);
+        expect(alive("pin-row")).toBe(trash);
+      });
+      test("safeguards: field in use alone, placed lock field, locked child list, Trash protection, backup race", async () => {
+        const { ctx, root, add, call, preview, alive } = await fixture(backend, trash);
+        // 1. Person note using only alpha's field (no tag) keeps the field.
+        await add("uses-field", undefined, {
+          props: [{ field, value: { t: "num", v: 7 } }],
+        });
+        // 2. Surviving note with a placed lock naming kindField (no value in it) keeps kindField.
+        await add("locks-field", undefined);
+        await call("node.lock", { id: "locks-field", parts: ["values"], fields: [kindField] });
+        // 3. Parent with locked child list keeps alpha's untouched child.
+        await add("locked-parent", undefined);
+        await add("child-in-locked", "alpha", { parent: "locked-parent" });
+        await call("node.lock", { id: "locked-parent", parts: ["children"] });
+        const plan = await preview();
+        expect(plan.keep).toContainEqual(
+          expect.objectContaining({ id: field, code: "field_in_use", selectable: false }),
+        );
+        expect(plan.keep).toContainEqual(
+          expect.objectContaining({ id: kindField, code: "field_in_use", selectable: false }),
+        );
+        expect(plan.keep).toContainEqual(
+          expect.objectContaining({
+            id: "child-in-locked",
+            code: "locked_children",
+            selectable: false,
+          }),
+        );
+
+        // 4. Concurrent write from another process between store.backup and delete conflicts and deletes nothing.
+        await add("raced", "alpha");
+        const beforeRace = await preview();
+        const other = await openKb(root);
+        opened.push(other);
+        const racedReceipt = await Effect.runPromise(
+          Effect.gen(function* () {
+            const locations = yield* KbRoots;
+            return yield* invokeReceiptEffect(ctx, {
+              id: "extension.remove.delete",
+              input: { name: "alpha", confirm: beforeRace.confirm },
+              actor: "human",
+              approved: true,
+            }).pipe(
+              Effect.provideService(KbRoots, {
+                ...locations,
+                useBackup: (backup, run) =>
+                  locations.useBackup(backup, (nodes) =>
+                    Effect.promise(() =>
+                      invoke(other, {
+                        id: "node.add",
+                        input: { id: "n.other-proc", text: "Other process", parent: null },
+                        actor: "human",
+                      }),
+                    ).pipe(Effect.andThen(run(nodes))),
+                  ),
+              }),
+            );
+          }).pipe(Effect.provide(kbRuntimeLayer(ctx))),
+        );
+        expect(racedReceipt).toMatchObject({ status: "failed", code: "conflict" });
+        expect(alive("raced")).toBe(true);
+      });
+      test("Trash on: protects_trash keeps holder when only Trash holds protected data", async () => {
+        if (!trash) return;
+        const { add, call, preview } = await fixture(backend, trash);
+        await add("trashed-protected", "alpha", { tags: [tag] });
+        await call("node.update", { id: "trashed-protected", parent: SYSTEM_IDS.trash }, "alpha");
+        const plan = await preview();
+        expect(plan.keep).toContainEqual(
+          expect.objectContaining({
+            id: extensionNodeId("alpha"),
+            code: "protects_trash",
+            selectable: false,
+          }),
+        );
+      });
+      test("full delete clears switched-off holder and does not claim to protect deleted tags", async () => {
+        if (trash) return;
+        const { add, call, preview, remove, alive } = await fixture(backend, trash);
+        await add("only", "alpha", { tags: [tag] });
+        await call("extension.switch", { name: "alpha", on: false });
+        const plan = await preview();
+        expect(plan.facts.retainedLocks).toBe(false);
+        expect(plan.remove.map((r) => r.id)).toContain(extensionNodeId("alpha"));
+        const out = backupSchema.parse(await remove(plan.confirm));
+        expect(alive(extensionNodeId("alpha"))).toBe(false);
+        expect(out.locks).toBeUndefined();
+      });
+      test("full delete when holder stays (customized) does not claim to protect deleted tags", async () => {
+        if (trash) return;
+        const { add, call, preview, remove } = await fixture(backend, trash);
+        await add("only", "alpha", { tags: [tag] });
+        await call("node.update", { id: extensionNodeId("alpha"), text: "Custom Alpha" });
+        const plan = await preview();
+        expect(plan.keep.map((r) => r.id)).toContain(extensionNodeId("alpha"));
+        expect(plan.remove.map((r) => r.id)).toContain(tag);
+        expect(plan.facts.retainedLocks).toBe(false);
+        const out = backupSchema.parse(await remove(plan.confirm));
+        expect(out.locks?.protected?.tags ?? []).not.toContain(tag);
       });
       test("a stale confirmation returns the replacement preview and changes nothing", async () => {
         const { ctx, add, preview, call } = await fixture(backend, trash);
@@ -380,6 +652,90 @@ for (const backend of STORE_BACKENDS)
           expect(next.index.getNode("person")).toBeDefined();
           expect(next.index.getNode(tag)).toBeDefined();
         });
+      test("migration moving words between two staying notes keeps dst; touching only untouched own notes leaves them deletable", async () => {
+        const { ctx, add, call, preview, remove, alive } = await fixture(backend, trash);
+        await add("mig-src-edited", "alpha", { text: "Alpha before" });
+        await add("mig-dst-edited", "alpha", { text: "Dest" });
+        await call("node.update", { id: "mig-src-edited", text: "Person words moved" });
+        await add("mig-src-clean", "alpha", { text: "Clean A" });
+        await add("mig-dst-clean", "alpha", { text: "Clean B" });
+
+        const kernel = makeKernel({ host: "server" });
+        await Effect.runPromise(
+          kernel.load(
+            declarationPlugin(
+              defineExtension({
+                name: "alpha",
+                label: "alpha",
+                migrations: [
+                  {
+                    id: "moveEdited",
+                    title: "Move edited words between surviving notes",
+                    run: (g: MigrationGraph) => {
+                      const src = g.nodeOf("mig-src-edited");
+                      const dst = g.nodeOf("mig-dst-edited");
+                      if (!src || !dst || src.text === "") return { upserts: [], deletes: [] };
+                      return {
+                        upserts: [
+                          { ...src, text: "" },
+                          { ...dst, text: dst.text + " " + src.text },
+                        ],
+                        deletes: [],
+                      };
+                    },
+                  },
+                  {
+                    id: "touchClean",
+                    title: "Touch only alpha's own untouched notes",
+                    run: (g: MigrationGraph) => {
+                      const src = g.nodeOf("mig-src-clean");
+                      const dst = g.nodeOf("mig-dst-clean");
+                      if (!src || !dst || src.text === "") return { upserts: [], deletes: [] };
+                      return {
+                        upserts: [
+                          { ...src, text: "" },
+                          { ...dst, text: dst.text + " " + src.text },
+                        ],
+                        deletes: [],
+                      };
+                    },
+                  },
+                ],
+              }),
+            ),
+          ),
+        );
+        const hosted: HostedFamilies = { rows: Effect.succeed([]), kernel };
+        const runMig = async (migration: string) => {
+          const invokeHosted = (id: string, input: unknown) =>
+            Effect.runPromise(
+              invokeReceiptEffect(ctx, { id, input, actor: "human", approved: true }).pipe(
+                Effect.provide(kbRuntimeLayer(ctx, undefined, hosted)),
+              ),
+            );
+          expect(await invokeHosted("store.backup", {})).toMatchObject({ status: "succeeded" });
+          expect(await invokeHosted("migration.preview", { migration })).toMatchObject({
+            status: "succeeded",
+          });
+          expect(await invokeHosted("migration.apply", { migration })).toMatchObject({
+            status: "succeeded",
+          });
+        };
+        await runMig("alpha.moveEdited");
+        await runMig("alpha.touchClean");
+
+        const plan = await preview();
+        expect(plan.keep).toContainEqual(
+          expect.objectContaining({ id: "mig-dst-edited", code: "changed", selectable: true }),
+        );
+        expect(plan.remove).toContainEqual(
+          expect.objectContaining({ id: "mig-dst-clean", code: "untouched" }),
+        );
+        await remove(plan.confirm);
+        expect(alive("mig-dst-edited")).toBe(true);
+        expect(ctx.index.getNode("mig-dst-edited")?.text).toContain("Person words moved");
+        expect(alive("mig-dst-clean")).toBe(false);
+      });
       test("mixed histories keep other people's words and every surviving reference", async () => {
         const { ctx, add, call, preview, remove, alive } = await fixture(backend, trash);
         const actor = fc.constantFrom(undefined, "alpha", "beta");

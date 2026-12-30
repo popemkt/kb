@@ -1,0 +1,4 @@
+{
+  "reason": "The uninstall review adds refusal of kb's own families and of unknown or unselectable ids, a fixed code beside each reason, separate facts for the warning, and a question that names the outcome. The CLI closure measures 2,675,269 bytes.",
+  "raise": { "cli-closure": { "bytes": 3749 } }
+}

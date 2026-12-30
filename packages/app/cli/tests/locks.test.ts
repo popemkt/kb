@@ -200,7 +200,10 @@ describe("kb lock and kb unlock", () => {
     expect((await kb([...deletion, "--release"])).exitCode).not.toBe(0);
     const refused = await ask("n", deletion);
     expect(refused.code).toBe(1);
-    expect(refused.lines.join(" ")).toMatch(/Delete for good.*own screens.*Approve this call/);
+    expect(refused.lines.join(" ")).toMatch(
+      /Delete for good.*Local file .*kitty\.ts.*excludes saved query files.*newer backups.*own screens.*Delete 0 nodes for good for kitty\? \[y\/N\]/,
+    );
+    expect(refused.lines.at(-1)).toContain("Nothing was deleted");
     const conflict = await ask("y", deletion, () => kb(["add", "new note"]));
     expect(conflict.code).toBe(1);
     expect(conflict.lines.join(" ")).toContain("Review the new preview");
@@ -232,6 +235,9 @@ describe("kb lock and kb unlock", () => {
     expect(free.lines.join(" ")).toContain("may not understand");
     const removed = await ask("y", deletion);
     expect(removed.code).toBe(0);
-    expect(removed.lines.join(" ")).toMatch(/Backup .*kb store restore/);
+    expect(removed.lines.join(" ")).toMatch(
+      /Removed data for kitty.*Local file .*kitty\.ts.*Backup .*kb store restore/,
+    );
+    expect(removed.lines.join(" ")).not.toContain("Uninstalled kitty");
   }, 60_000);
 });

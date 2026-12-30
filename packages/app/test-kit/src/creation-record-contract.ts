@@ -215,6 +215,22 @@ const ALPHA_MIGRATIONS = [
       };
     },
   })),
+  ...["stayEdited", "stayClean"].map((id) => ({
+    id,
+    title: "Move words between two surviving notes",
+    run: (graph: MigrationGraph) => {
+      const src = graph.nodeOf("n.src-" + id);
+      const dst = graph.nodeOf("n.dst-" + id);
+      if (!src || !dst || src.text === "") return { upserts: [], deletes: [] };
+      return {
+        upserts: [
+          { ...src, text: "" },
+          { ...dst, text: dst.text + " " + src.text },
+        ],
+        deletes: [],
+      };
+    },
+  })),
   {
     id: "copy",
     title: "Copy an extension node",
@@ -1041,6 +1057,43 @@ const applyAndVerify = (world: World, migration: string) =>
     );
   });
 
+const movedWords: Property = (world) =>
+  Effect.gen(function* () {
+    // Moving words between two surviving notes marks dst when src was edited by a person,
+    // and keeps dst untouched when both are alpha's own untouched notes.
+    for (const kind of ["stayEdited", "stayClean"] as const) {
+      const src = "n.src-" + kind;
+      const dst = "n.dst-" + kind;
+      succeeded(
+        yield* world.call({
+          id: "ext.alpha.make",
+          input: { id: src, text: "Alpha words" },
+          approved: true,
+        }),
+      );
+      succeeded(
+        yield* world.call({
+          id: "ext.alpha.make",
+          input: { id: dst, text: "Target" },
+          approved: true,
+        }),
+      );
+      if (kind === "stayEdited")
+        succeeded(
+          yield* world.call({
+            id: "node.update",
+            input: { id: src, text: "Person words" },
+            actor: "human",
+          }),
+        );
+      expect(yield* applyAndVerify(world, "alpha." + kind)).toEqual({
+        state: "verified",
+        problems: [],
+      });
+      expect(world.record(dst)).toEqual({ by: ALPHA, changed: kind === "stayEdited" });
+    }
+  });
+
 const migrations: Property = (world) =>
   Effect.gen(function* () {
     for (const kind of ["clean", "edited", "unknown"]) {
@@ -1328,6 +1381,10 @@ const PROPERTIES: readonly (readonly [string, Property])[] = [
   ["merges mark the target changed whenever another party's node enters it", merges],
   ["Trash leaves node and parent untouched; putBack keeps by with changed true", trashAndPutBack],
   ["migrations mark created nodes changed, keep edited own nodes, and verify cleanly", migrations],
+  [
+    "a migration that moves words between two kept nodes marks both only when someone else wrote",
+    movedWords,
+  ],
   [
     "store.restore, reactions and host upkeep each keep the record right",
     upkeepRestoreAndReactions,

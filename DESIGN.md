@@ -922,7 +922,7 @@ type PropValue =
   | undo of a creation, then redo (`node.putBack`) | a put-back node comes from the caller, so it proves nothing: keeps `by`, always writes `changed: true` |
   | moving to Trash and back | unchanged; an extension's child moved to Trash and back also leaves its parent untouched |
   | host upkeep (`seed.reconcile`) | unchanged; retiring or renaming an extension's own field is not "someone else" |
-  | a family migration | a node a migration creates is recorded as the family's, changed by others (`changed: true`), because it may be made from a person's words; edited nodes keep their records unless the migration deletes any node with unknown origin or marked changed, in which case every edited node is marked changed. Words moved between two surviving notes go unseen. Creation fields are omitted from the migration's input graph and planned upserts so `migration.verify` compares only content |
+  | a family migration | a node a migration creates is recorded as the family's, changed by others (`changed: true`), because it may be made from a person's words; edited nodes keep their records unless the migration also writes or deletes any stored node that has no record, another creator, or is marked changed, in which case every edited node is marked changed too. Creation fields are omitted from the migration's input graph and planned upserts so `migration.verify` compares only content |
   | `kb merge-jsonl` (and `mergeNodeSets`) | the more careful answer: same creator keeps `changed` true if either side has it; a record on one side only is kept with `changed` true; disagreeing creators leave the origin unknown (none), which uninstall keeps |
   | `store.restore` | the backup's record, as the backup held it |
 
@@ -1054,21 +1054,29 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     uninstalling. `--delete` shows it and asks for separate approval.
     Only people and approved agents may uninstall. Source files, links,
     other scopes and cache collection are separate from this choice.
-    - `extension.remove.preview` starts with the creation record and
+    - `extension.remove.preview` refuses kb-shipped families (by catalog origin
+      or reconciled session seed) and unknown names with no stored data or
+      selection (`not_found`), and starts with the creation record and
       `extension.footprint`'s seed ownership. A namespace helps list
       orphaned schema but never proves ownership. A person-created node
       and older data without a record both show as **origin unknown**
       when carrying the family's tags or fields. Neither is selectable.
-      Customized seed content, nodes already in Trash and other holders'
-      locks stay. The holder stays while needed to protect retained data,
-      including protected items in Trash.
-    - From every survivor, follow fields and `:node/mentions` (including
-      text and mirrors), and keep its parent. Repeat from each newly kept
-      node. Cycles with no outside user can go together. Changed, referenced
-      and containing notes stay unless individually selected (`--also <ids...>`).
-      Kept children of a selected parent move to the top level with their
-      subtrees. Selecting a referenced note for permanent deletion can break
-      links. In-use fields and tags stay.
+      Customized seed content (ignoring the on/off switch), nodes already in
+      Trash and other holders' locks stay. The holder stays while needed to
+      protect retained data, including protected items in Trash. Every item
+      carries a fixed reason `code` beside its `reason` text, and `facts`
+      reports backup exclusions, backup retention count, local-file path,
+      unseen-edit limits, link-break risk and whether locks remain.
+    - From every survivor, follow fields, options of kept fields, and
+      `:node/mentions` (including text and mirrors), and keep its parent.
+      Repeat from each newly kept node. Cycles with no outside user can go
+      together. Changed, referenced and containing notes stay unless
+      individually selected (`--also <ids...>`; unknown or unselectable ids
+      are refused with the reason). Kept children of a selected parent move
+      to the top level with their subtrees. Bare pins of permanently deleted
+      nodes appear as rows of `remove` and `permanent` and are checked by
+      the gate alongside the rest. Selecting a referenced note for permanent
+      deletion can break links. In-use fields, their options and tags stay.
     - `extension.remove.delete` requires the preview's confirmation digest.
       It checks the plan, runs `store.backup` and uses the validated backup
       under retention exclusion. It replans on the matching graph before a
@@ -1076,10 +1084,15 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
       Ordinary [removal](#removal) applies, including empty rows. The private
       grant covers this action's holder only and requires the exact finalized
       removal set. A complete removal clears the release mark so a fresh
-      install protects data again. Only then does the selection go.
-      The result gives the backup path and `kb store restore <backup>` for
-      the graph. If removing the selection fails, retry `kb ext remove <name>`
-      with the same scope. A graph restore leaves installations alone.
+      install protects data again, and permanent deletion of locked tags or
+      fields prunes them from the holder's declaration so the store does not
+      claim to protect schema that is gone. Only then does the selection go;
+      when nothing was selected (e.g. a local `.kb/extensions/` file),
+      `uninstalled` is `false` and the CLI names the file that stays instead
+      of printing "Uninstalled". The result gives the backup path and
+      `kb store restore <backup>` for the graph. If removing the selection
+      fails, retry `kb ext remove <name>` with the same scope. A graph
+      restore leaves installations alone.
   - **Release and adopt.** `lock.release` and `lock.adopt` require approval.
     A person or an agent with a person's approval may run them. An extension,
     script or reaction cannot. The CLI shows the corresponding `.preview`

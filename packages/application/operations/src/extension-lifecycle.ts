@@ -201,6 +201,7 @@ export const extensionRemoveDef = {
   outputSchema: z.object({
     name: z.string(),
     scope: ExtensionScopeSchema,
+    uninstalled: z.boolean(),
     locks: ExtensionLockStateSchema.optional(),
   }),
 } satisfies ActionDefinition;
@@ -212,6 +213,7 @@ export const extensionRemoveEffect = Effect.fn("extension.remove")(function* (
   const ctx = yield* KbCtx;
   const { root } = ctx;
   const scope = input.scope ?? DEFAULT_EXTENSION_SCOPE;
+  let uninstalled = false;
   yield* storage.mutate(
     Effect.fnUntraced(function* (tx: ExtensionTransaction) {
       if (
@@ -219,15 +221,20 @@ export const extensionRemoveEffect = Effect.fn("extension.remove")(function* (
         (yield* storage.fingerprint(root)) !== input.installation
       )
         return yield* domainError("conflict", "Installation changed. The new selection was kept.");
-      return yield* tx.update(root, scope, (held) => ({
-        ...held,
-        extensions: Object.fromEntries(
-          Object.entries(held.extensions).filter(([name]) => name !== input.name),
-        ),
-      }));
+      return yield* tx.update(root, scope, (held) => {
+        if (!(input.name in held.extensions)) return held;
+        uninstalled = true;
+        const { [input.name]: _drop, ...extensions } = held.extensions;
+        return { ...held, extensions };
+      });
     }),
   );
-  return { name: input.name, scope, ...extensionLockState(ctx.index.stored, input.name) };
+  return {
+    name: input.name,
+    scope,
+    uninstalled,
+    ...extensionLockState(ctx.index.stored, input.name),
+  };
 });
 
 const LinkInput = z.object({ path: z.string().min(1), scope: ExtensionScopeSchema.optional() });

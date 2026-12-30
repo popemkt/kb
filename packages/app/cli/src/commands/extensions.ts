@@ -494,8 +494,12 @@ function extensionVerb(
     }),
   );
 }
-function removalLines(plan: z.infer<typeof extensionRemovePreviewDef.outputSchema>) {
+export function removalLines(
+  plan: z.infer<typeof extensionRemovePreviewDef.outputSchema>,
+  name: string,
+) {
   const permanent = new Set(plan.permanent);
+  const { facts } = plan;
   return [
     `${plan.trash ? "Move to Trash" : "Delete for good"} (${plan.counts.remove})`,
     ...plan.remove.map(
@@ -508,9 +512,25 @@ function removalLines(plan: z.infer<typeof extensionRemovePreviewDef.outputSchem
         `  ${r.id}  ${JSON.stringify(r.text)} — ${r.reason}${r.selectable ? " (select with --also " + r.id + ")" : ""}`,
     ),
     ...plan.lift.map((id) => `Keep ${id} at the top level with its children.`),
-    plan.warning,
-  ];
+    facts.localFile !== undefined
+      ? `Local file ${facts.localFile} stays and will load again until you delete it.`
+      : "",
+    `The backup covers the graph only (excludes ${facts.backupExcludes.join(", ")}). It is kept for ${facts.backupsKept} newer backups unless pinned (backup pin).`,
+    plan.remove.some((r) => r.code === "referenced")
+      ? "Explicitly deleting a referenced note can break links."
+      : "",
+    `“Not changed by others” includes what you typed in ${name}'s own screens. kb cannot see ${facts.unseenEdits.join(" or ")}.`,
+    facts.retainedLocks
+      ? `Retained locks stay in effect. Run kb ext release ${name} to release them.`
+      : "",
+  ].filter(Boolean);
 }
+
+export const removalQuestion = (
+  { counts, trash, facts }: z.infer<typeof extensionRemovePreviewDef.outputSchema>,
+  name: string,
+) =>
+  `${trash ? "Move" : "Delete"} ${counts.remove} node${counts.remove === 1 ? "" : "s"} ${trash ? "to Trash" : "for good"}${facts.installed ? " and uninstall" : " for"} ${name}?`;
 
 interface RemoveOptions {
   scope?: string;
@@ -541,35 +561,50 @@ function removeCommand(ext: Command) {
       kbAction((ctx, globals, [name, opts]: [string, RemoveOptions]) =>
         Effect.gen(function* () {
           const input = { name, scope: opts.scope };
-          const run = (id: string, args: unknown, shown?: string[]) =>
-            invokeCliEffect(ctx, onWire(ACTION_INVOKE_WIRE, { id, input: args }), shown);
+          const run = (id: string, args: unknown, shown?: string[], question?: string) =>
+            invokeCliEffect(ctx, onWire(ACTION_INVOKE_WIRE, { id, input: args }), shown, question);
           if (opts.delete === true || opts.preview === true || opts.also) {
             const selection = { ...input, also: opts.also };
             const pre = yield* run(extensionRemovePreviewDef.id, selection);
+            const show = (p: z.infer<typeof extensionRemovePreviewDef.outputSchema>) =>
+              removalLines(p, name);
             if (pre.status !== "succeeded" || opts.delete !== true)
-              return report(pre, globals, outputLines(extensionRemovePreviewDef, removalLines));
+              return report(pre, globals, outputLines(extensionRemovePreviewDef, show));
             const plan = extensionRemovePreviewDef.outputSchema.parse(pre.output);
             const result = yield* run(
               extensionRemoveDeleteDef.id,
               { ...selection, confirm: plan.confirm },
-              removalLines(plan),
+              show(plan),
+              removalQuestion(plan, name),
             );
             if (result.status === "failed" && globals.json !== true) {
               const next = z
                 .object({ preview: extensionRemovePreviewDef.outputSchema })
                 .safeParse(result.details);
-              if (next.success) writeErr(removalLines(next.data.preview).join("\n"));
+              if (next.success) writeErr(show(next.data.preview).join("\n"));
             }
-            return report(
+            const exit = report(
               result,
               globals,
               outputLines(extensionRemoveDeleteDef, (out) => [
-                `Uninstalled ${name}. Removed ${out.plan.counts.remove}, kept ${out.plan.counts.keep}.`,
+                `${out.uninstalled ? `Uninstalled ${name}` : `Removed data for ${name}`}. Removed ${out.plan.counts.remove}, kept ${out.plan.counts.keep}.`,
+                ...(out.plan.facts.localFile !== undefined
+                  ? [
+                      `Local file ${out.plan.facts.localFile} stays; delete it to finish removing ${name}.`,
+                    ]
+                  : []),
                 `Backup ${out.backup.path}`,
                 `Restore the graph with ${out.restore}`,
                 ...lockStateLines(name, out.locks),
               ]),
             );
+            if (
+              globals.json !== true &&
+              result.status === "failed" &&
+              result.code === "approval_required"
+            )
+              writeOut("Nothing was deleted");
+            return exit;
           }
           if (opts.release === true) {
             const pre = yield* run(lockReleasePreviewDef.id, { holder: name });

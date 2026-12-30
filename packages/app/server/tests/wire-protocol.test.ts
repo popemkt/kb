@@ -206,7 +206,7 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // Both send `extension.remove` to keep data protected, so protocol 18 still fits.
 const RECORDED = {
   protocol: 18,
-  fingerprint: "006184b9994aaa2871707af18e27e73f1b246c9c8e33102e397e94d622217d22",
+  fingerprint: "38a2f9f7650d89a48d00d983add190e9549db14977b2e742a22bf0154d39f17e",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

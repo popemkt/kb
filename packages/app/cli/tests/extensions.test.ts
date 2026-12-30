@@ -9,6 +9,7 @@ import { openKb, invoke, registryFor, resetRegistryCache, bunFileSystemLayer } f
 import { BUNDLED_FAMILIES } from "@kb/bundled";
 import { kbManifestDef } from "@kb/operations";
 import { main } from "../src/cli.ts";
+import { removalLines, removalQuestion } from "../src/commands/extensions.ts";
 import {
   extensionModule,
   writeExtension as writeUntrustedExtension,
@@ -550,4 +551,68 @@ test("marketplace add derives the explicit replace switch from its action schema
     code: "invalid_input",
     message: expect.stringContaining("expected github:"),
   });
+});
+
+test("removalLines and removalQuestion render structured facts cleanly", () => {
+  const base = {
+    confirm: "sha256:abc",
+    trash: false,
+    remove: [
+      {
+        id: "n.1",
+        text: "Expense",
+        code: "untouched" as const,
+        reason: "not changed by others",
+        selectable: false,
+      },
+      {
+        id: "n.pin",
+        text: "",
+        code: "pin_of_removed" as const,
+        reason: "pin of removed note",
+        selectable: false,
+      },
+    ],
+    keep: [],
+    lift: [],
+    permanent: ["n.1", "n.pin"],
+    counts: { remove: 2, keep: 0 },
+    facts: {
+      backupExcludes: ["saved query files", "pages", "page settings", "extensions", "attachments"],
+      backupsKept: 3,
+      unseenEdits: ["edits by hand in nodes.jsonl", "edits by older kb versions"],
+      retainedLocks: false,
+      installed: true,
+    },
+  };
+  const lines = removalLines(base, "kitty").join("\n");
+  expect(lines).toContain("Delete for good (2)");
+  expect(lines).toContain('n.1  "Expense" — not changed by others');
+  expect(lines).toContain('n.pin  "" — pin of removed note');
+  expect(lines).toContain(
+    "excludes saved query files, pages, page settings, extensions, attachments",
+  );
+  expect(lines).toContain("kept for 3 newer backups unless pinned (backup pin)");
+  expect(lines).toContain("“Not changed by others” includes what you typed in kitty's own screens");
+  expect(lines).not.toContain("Retained locks stay in effect");
+  expect(lines).not.toContain("Local file");
+  expect(removalQuestion(base, "kitty")).toBe("Delete 2 nodes for good and uninstall kitty?");
+
+  const localPlan = {
+    ...base,
+    trash: true,
+    counts: { remove: 1, keep: 1 },
+    facts: {
+      ...base.facts,
+      installed: false,
+      retainedLocks: true,
+      localFile: "/repo/.kb/extensions/kitty.ts",
+    },
+  };
+  const localLines = removalLines(localPlan, "kitty").join("\n");
+  expect(localLines).toContain("Local file /repo/.kb/extensions/kitty.ts stays");
+  expect(localLines).toContain(
+    "Retained locks stay in effect. Run kb ext release kitty to release them.",
+  );
+  expect(removalQuestion(localPlan, "kitty")).toBe("Move 1 node to Trash for kitty?");
 });
