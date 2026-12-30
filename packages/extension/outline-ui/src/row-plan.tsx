@@ -5,7 +5,7 @@
  */
 import { Fragment, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { checkRuleOf, templateFieldsOf, typeRefsOf } from "@kb/model";
-import { outlineExtension, OUTLINE_POINT_DEFINITIONS } from "@kb/outline";
+import { OUTLINE_POINT_DEFINITIONS } from "@kb/outline";
 import { PointName, type Contribution } from "@kb/plugin";
 import type { FrameViewKey } from "@kb/views";
 import {
@@ -21,7 +21,7 @@ import {
 } from "@kb/ui-sdk";
 import type { ToolbarShown } from "./view-toolbar-shown";
 import { RowPlace, type DrawnPart } from "./row-place";
-import { RowDrawing } from "./row-drawing";
+import { drawContribution } from "./row-drawing";
 import { rowCheckOf, type RowCheckState } from "./row-check-state";
 import { rowOpening } from "./row-opening";
 
@@ -66,21 +66,9 @@ function arrange(parts: readonly Contribution<RowPart>[]) {
     const here = places.get(place);
     if (!here) return null;
     const drawn: DrawnPart[] = [];
-    for (const { id, owner, value } of here) {
-      const content =
-        owner === outlineExtension.name ? (
-          value.draw(row, pieces)
-        ) : (
-          <RowDrawing part={value} args={[row, pieces]} />
-        );
-      if (content === null || content === undefined) continue;
-      drawn.push({
-        id,
-        content,
-        label: value.label,
-        required: value.required === true,
-        quiet: value.when === "point" && value.atRest?.(row) !== true,
-      });
+    for (const entry of here) {
+      const part = drawContribution(entry, row, pieces);
+      if (part) drawn.push(part);
     }
     if (drawn.length === 0) return null;
     if (place === "end" || drawn.some((part) => part.quiet)) {
