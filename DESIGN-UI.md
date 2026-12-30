@@ -1636,7 +1636,11 @@ individually. Their show setting follows the same inheritance order and
 otherwise comes from each field's own `sys.f.show`.
 
 **A field's two drawings.** On the field's page, **Arrange field** edits the
-same show setting. The field's layout links to separate rules for its own
+same show setting. Choosing **On the row** puts this field after the words,
+even on a row where someone added it by hand. **On its own line** places
+it below. The field stores that choice in `sys.f.outline.place`. A tag’s
+choice for this field wins. **Same as every row** clears the field’s choice
+so it follows Fields again. The field’s layout links to separate rules for its own
 line and for its value on a row. Both use the field's editor. The value
 stays in place, the icon and name can go before or after it, and Clear
 can be shown at the end. Each can be left out except the value. A hidden

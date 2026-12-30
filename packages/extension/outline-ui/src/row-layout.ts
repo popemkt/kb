@@ -97,9 +97,14 @@ export function option(field: string, value: string): PropValue {
   return { t: "ref", v: field + "." + value };
 }
 
-function selected<T extends string>(node: OutlineNode, field: string, options: T[]) {
+function selected<T extends string>(node: OutlineNode, field: string, options: readonly T[]) {
   const [chosen] = refValuesOf(node, field);
   return options.find((key) => chosen === option(field, key).v);
+}
+
+/** On the field itself, only its two forms are choices. */
+export function fieldPlace(field: OutlineNode | undefined) {
+  return field && selected(field, layoutFields.place, ["after", "below"] as const);
 }
 
 /** The reference list is the layout. Unknown contributions and broken links
@@ -126,6 +131,16 @@ function rulesOf(owner: OutlineNode | undefined, lookup: Lookup) {
     }
   }
   return { parts, limits };
+}
+
+function defaultPlace(
+  part: LayoutPart,
+  lookup: Lookup,
+  parent: Placement | undefined,
+  family: OutlineNode | undefined,
+) {
+  const field = part.fieldId === undefined ? undefined : fieldPlace(lookup(part.fieldId));
+  return field ?? parent?.place ?? (part.startsOut?.(family) === true ? "out" : part.places[0]);
 }
 
 /** Earlier tags win each choice separately, in kb's order for inherited
@@ -163,8 +178,7 @@ export function layoutOf<P extends LayoutPart>(
       value.when ??
       "always";
     const show = rules.find((rule) => rule?.show !== undefined)?.show;
-    const initial = value.startsOut?.(family) === true ? "out" : value.places[0];
-    const place = requested ?? parent?.place ?? initial;
+    const place = requested ?? defaultPlace(value, lookup, parent, family);
     if (value.fieldId !== undefined) {
       if (show !== undefined)
         showByField.set(

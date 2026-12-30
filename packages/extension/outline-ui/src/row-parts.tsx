@@ -4,7 +4,7 @@ import { DescriptionLine } from "./description-line";
 import { FieldsSection } from "./fields-section";
 import { RowCheck } from "./row-check";
 import type { RowPart } from "./row-plan";
-import { queryTextOf, templateFieldsOf } from "@kb/model";
+import { queryTextOf } from "@kb/model";
 import { QueryButton, ViewButton } from "./view-control";
 
 /** The outline's own contributions, in reading order within each place. */
@@ -146,8 +146,8 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     value: {
       label: "Fields",
       places: ["below", "after", "right", "under"],
-      members: ({ id, owner }, tags, lookup) =>
-        templateFieldsOf(tags, lookup).flatMap((fieldId) => {
+      members: ({ id, owner }, fields, lookup) =>
+        fields.flatMap((fieldId) => {
           const field = lookup(fieldId);
           if (!field) return [];
           return [

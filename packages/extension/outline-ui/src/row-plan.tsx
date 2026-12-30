@@ -23,6 +23,7 @@ import {
 } from "@kb/ui-sdk";
 import type { ToolbarShown } from "./view-toolbar-shown";
 import {
+  fieldPlace,
   layoutOf,
   planIn,
   type Resolved,
@@ -60,7 +61,7 @@ interface Pieces {
 export interface RowPart extends LayoutPart {
   readonly members?: (
     entry: Contribution<RowPart>,
-    tags: readonly string[],
+    fields: readonly string[],
     lookup: Lookup,
   ) => readonly Contribution<RowPart>[];
   readonly address?: string;
@@ -80,11 +81,12 @@ export function rowLayout(
   parts: readonly Contribution<RowPart>[],
   lookup: Lookup,
   tags: readonly string[],
+  fields: readonly string[] = templateFieldsOf(tags, lookup),
 ) {
   const entries =
-    tags.length === 0
+    fields.length === 0
       ? parts
-      : parts.flatMap((entry) => [entry, ...(entry.value.members?.(entry, tags, lookup) ?? [])]);
+      : parts.flatMap((entry) => [entry, ...(entry.value.members?.(entry, fields, lookup) ?? [])]);
   return layoutOf(entries, lookup, tags);
 }
 
@@ -151,12 +153,30 @@ function planFor(
   const catalog = browserHost().viewCatalog();
   const views = readViews();
   const opening = tagOpeningOf(node, catalog, views, lookup);
-  const layout = rowLayout(parts, lookup, kindsOf(node, lookup));
+  const tags = kindsOf(node, lookup);
+  const fields = templateFieldsOf(tags, lookup);
+  const members = new Set(fields);
+  function drawing(ids: readonly string[], read: Lookup) {
+    const layout = rowLayout(parts, read, tags, ids);
+    return { draw: arrange(layout), separate: layout.separate, showByField: layout.showByField };
+  }
+  const base = drawing(fields, lookup);
+  // A field added by hand has no template. Keep just the combinations
+  // with an explicit choice alongside the common plan for these tags.
+  const variants = new Map<string, Resolved<typeof base>>();
+  function drawingFor(row: OutlineNode | undefined, schema: SchemaIndex) {
+    if (!row) return base;
+    const extra = Object.keys(row.props).filter(
+      (id) => !members.has(id) && fieldPlace(schema.get(id)) !== undefined,
+    );
+    if (!extra.length) return base;
+    return planIn(variants, JSON.stringify(extra), schema, (read) =>
+      drawing([...fields, ...extra], read),
+    );
+  }
   return {
     check: node ? checkRuleOf(node, lookup) : null,
-    draw: arrange(layout),
-    showByField: layout.showByField,
-    separate: layout.separate,
+    drawingFor,
     rowView: tagRowViewOf(node, catalog, views, lookup),
     opening,
     template: opening === null ? [] : templateFieldsOf([opening.tag], lookup),
@@ -180,9 +200,7 @@ export function useRowPlan(node: OutlineNode | undefined, schema: SchemaIndex) {
     const key = JSON.stringify(typeRefsOf(node));
     const plan = planIn(cache, key, schema, (lookup) => planFor(parts, node, lookup));
     return {
-      draw: plan.draw,
-      showByField: plan.showByField,
-      separate: plan.separate,
+      ...plan.drawingFor(node, schema),
       check: node ? rowCheckOf(node, schema, plan.check) : null,
       rowView: plan.rowView,
       opening: rowOpening(node, plan.opening, plan.template),

@@ -27,6 +27,8 @@ import { RowPartPoint, rowLayout } from "./row-plan";
 import {
   destinations,
   familyId,
+  fieldPlace,
+  option as refOption,
   fits,
   isDestination,
   layoutFields,
@@ -477,17 +479,76 @@ function TagColor({ tag }: { tag: OutlineNode }) {
   );
 }
 
+function FieldChoice({
+  nodeId,
+  form,
+  ownPlace,
+  onChange,
+}: {
+  nodeId: string;
+  form: Form;
+  ownPlace: ReturnType<typeof fieldPlace>;
+  onChange: () => void;
+}) {
+  const { schema } = useGraphRead();
+  const { readOnly } = useFieldWrite(nodeId, layoutFields.place, schema);
+  const setPlace = (place?: "after" | "below") =>
+    browserHost().writes.replaceField(
+      nodeId,
+      layoutFields.place,
+      place ? [refOption(layoutFields.place, place)] : [],
+    );
+  return (
+    <>
+      <FieldShow id={nodeId} owner={nodeId} />
+      <div className="flex flex-wrap gap-1">
+        {(["line", "row"] as const).map((mode) => (
+          <Button
+            key={mode}
+            disabled={readOnly}
+            variant={mode === form ? "secondary" : "ghost"}
+            aria-pressed={mode === form}
+            onClick={() => {
+              const place = mode === "line" ? "below" : "after";
+              if (ownPlace !== place) void setPlace(place);
+              onChange();
+            }}
+          >
+            {mode === "line" ? "On its own line" : "On the row"}
+          </Button>
+        ))}
+        {ownPlace !== undefined && (
+          <Button disabled={readOnly} variant="ghost" onClick={() => void setPlace()}>
+            Same as every row
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
 export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onClose: () => void }) {
   const { schema } = useGraphRead();
   const entries = useContributions(RowPartPoint);
   const lookup = (id: string) => schema.get(id);
   const owner = nodeId === familyId ? undefined : lookup(nodeId);
   const field = typeRefsOf(owner).includes(SYSTEM_IDS.field);
-  const [form, setForm] = useState<Form>("line");
+  const ownPlace = fieldPlace(owner);
+  const inherited =
+    field && ownPlace === undefined
+      ? rowLayout(entries, lookup, []).placements.find((p) => p.value.members)?.place
+      : undefined;
+  const form: Form = ["after", "right", "under"].includes(ownPlace ?? inherited ?? "below")
+    ? "row"
+    : "line";
   const layout = field
     ? fieldLayout(nodeId, form, lookup)
     : rowLayout(entries, lookup, owner ? tagAncestors(nodeId, lookup) : []);
-  const [selected, select] = useState<Selection>(field ? { part: "line.icon" } : { place: "end" });
+  const [picked, select] = useState<Selection>(field ? { part: form + ".icon" } : { place: "end" });
+  const selected =
+    field && "part" in picked && !picked.part.startsWith(form + ".")
+      ? { part: form + ".icon" }
+      : picked;
   const [message, say] = useState("");
   const settings = useRef<HTMLDivElement>(null);
   const move: Move = (part, place) => {
@@ -542,25 +603,7 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
             : "Press a place’s name to limit how much it shows."}
         </p>
         {field ? (
-          <>
-            <FieldShow id={nodeId} owner={nodeId} />
-            <div className="flex gap-1">
-              {(["line", "row"] as const).map((mode) => (
-                <Button
-                  key={mode}
-                  variant={mode === form ? "secondary" : "ghost"}
-                  aria-pressed={mode === form}
-                  onClick={() => {
-                    setForm(mode);
-                    say("");
-                    select({ part: mode + ".icon" });
-                  }}
-                >
-                  {mode === "line" ? "On its own line" : "On the row"}
-                </Button>
-              ))}
-            </div>
-          </>
+          <FieldChoice nodeId={nodeId} form={form} ownPlace={ownPlace} onChange={() => say("")} />
         ) : (
           owner && <TagColor tag={owner} />
         )}
