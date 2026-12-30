@@ -6,7 +6,7 @@
 // omitting "Open in …" when the page already shows that tag's own view, a
 // locked node, a read-only system node, and a node with no tags.
 import type { APIRequestContext } from "playwright/test";
-import { LOCK_KEEPS_OPTION_IDS, present, SYSTEM_IDS } from "@kb/model";
+import { present, SYSTEM_IDS } from "@kb/model";
 import { expect, test } from "./harness-test.ts";
 
 test.use({ harnessOptions: { example: true } });
@@ -15,8 +15,16 @@ const ROOT = "render.fixture.root";
 const BOARD_VIEW = "sys.view.example.board";
 const ref = (v: string) => ({ t: "ref", v });
 
-async function ok(request: APIRequestContext, id: string, input: Record<string, unknown>) {
-  const response = await request.post("/api/action", { data: { id, input } });
+async function ok(
+  request: APIRequestContext,
+  id: string,
+  input: Record<string, unknown>,
+  origin?: string,
+) {
+  const response = await request.post("/api/action", {
+    data: { id, input },
+    ...(origin === undefined ? {} : { headers: { Origin: origin } }),
+  });
   const receipt = (await response.json()) as {
     status: string;
     message?: string;
@@ -35,6 +43,7 @@ async function tagsOf(request: APIRequestContext, id: string): Promise<string[]>
 test("NodeTags on an extension page: click, Shift/Mod-click, remove + undo, Tab + Enter, own-view action, locked, read-only, untagged", async ({
   page,
   request,
+  harness,
 }) => {
   // Seed tags: one whose default view is `example.board`, and one plain tag.
   await ok(request, "tag.define", { id: "ent.board-tag", name: "board-tag" });
@@ -63,8 +72,6 @@ test("NodeTags on an extension page: click, Shift/Mod-click, remove + undo, Tab 
     parent: ROOT,
   });
 
-  await ok(request, "node.add", { id: "ent.ext", text: "Demo", parent: null });
-  await ok(request, "node.add", { id: "ent.lock", text: "Demo lock", parent: null });
   await ok(request, "tag.define", { id: "ent.locked-tag", name: "locked-tag" });
   await ok(request, "node.add", {
     id: "ent.locked",
@@ -72,18 +79,7 @@ test("NodeTags on an extension page: click, Shift/Mod-click, remove + undo, Tab 
     parent: ROOT,
     tags: ["ent.locked-tag"],
   });
-  await ok(request, "node.update", {
-    id: "ent.locked-tag",
-    setProps: [{ field: SYSTEM_IDS.locksTaggedField, value: ref("ent.lock") }],
-  });
-  await ok(request, "node.update", {
-    id: "ent.lock",
-    setProps: [
-      { field: SYSTEM_IDS.typeField, value: ref(SYSTEM_IDS.lockTag) },
-      { field: SYSTEM_IDS.lockHolderField, value: ref("ent.ext") },
-      { field: SYSTEM_IDS.lockKeepsField, value: ref(LOCK_KEEPS_OPTION_IDS.node) },
-    ],
-  });
+  await ok(request, "node.lock", { id: "ent.locked", parts: ["node"] }, harness.url);
 
   // 1. On the node's own outline page, `#board-tag` shows "Open in Example board".
   await page.goto("/node/ent.item/sys.view.outline.main");

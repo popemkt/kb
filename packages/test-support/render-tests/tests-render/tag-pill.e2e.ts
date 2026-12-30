@@ -7,14 +7,22 @@
 // in order, Undo restores a removed tag, and protected/system nodes refuse both
 // the Remove affordance and direct writes.
 import type { APIRequestContext, Locator, Page } from "playwright/test";
-import { LOCK_KEEPS_OPTION_IDS, present, SYSTEM_IDS } from "@kb/model";
+import { present, SYSTEM_IDS } from "@kb/model";
 import { expect, test } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
 const ref = (v: string) => ({ t: "ref", v });
 
-async function postAction(request: APIRequestContext, id: string, input: Record<string, unknown>) {
-  const response = await request.post("/api/action", { data: { id, input } });
+async function postAction(
+  request: APIRequestContext,
+  id: string,
+  input: Record<string, unknown>,
+  origin?: string,
+) {
+  const response = await request.post("/api/action", {
+    data: { id, input },
+    ...(origin === undefined ? {} : { headers: { Origin: origin } }),
+  });
   return (await response.json()) as {
     status: string;
     message?: string;
@@ -22,8 +30,13 @@ async function postAction(request: APIRequestContext, id: string, input: Record<
   };
 }
 
-async function ok(request: APIRequestContext, id: string, input: Record<string, unknown>) {
-  const receipt = await postAction(request, id, input);
+async function ok(
+  request: APIRequestContext,
+  id: string,
+  input: Record<string, unknown>,
+  origin?: string,
+) {
+  const receipt = await postAction(request, id, input, origin);
   expect(receipt.status, receipt.message).toBe("succeeded");
   return receipt.output ?? {};
 }
@@ -310,6 +323,7 @@ test("Tab visits Go then Remove as sibling stops, and Enter activates each", asy
 test("protected system nodes and locked nodes omit Remove and refuse direct untag writes", async ({
   page,
   request,
+  harness,
 }) => {
   // 1. Seeded system nodes (`isWritableField` closed on `sys.f.type`).
   for (const sysId of ["sys.gallery.source.openverse", "sys.role.ui.date-target"]) {
@@ -330,8 +344,6 @@ test("protected system nodes and locked nodes omit Remove and refuse direct unta
   }
 
   // 2. Active lock hides Remove on title and inline pills and refuses direct untagging.
-  await ok(request, "node.add", { id: "tp.ext", text: "Demo", parent: null });
-  await ok(request, "node.add", { id: "tp.lock", text: "Demo lock", parent: null });
   await ok(request, "tag.define", { id: "tp.locked-tag", name: "locked-item" });
   await ok(request, "node.add", {
     id: "tp.locked-node",
@@ -345,18 +357,8 @@ test("protected system nodes and locked nodes omit Remove and refuse direct unta
     parent: "tp.locked-node",
     tags: ["tp.locked-tag"],
   });
-  await ok(request, "node.update", {
-    id: "tp.locked-tag",
-    setProps: [{ field: SYSTEM_IDS.locksTaggedField, value: ref("tp.lock") }],
-  });
-  await ok(request, "node.update", {
-    id: "tp.lock",
-    setProps: [
-      { field: SYSTEM_IDS.typeField, value: ref(SYSTEM_IDS.lockTag) },
-      { field: SYSTEM_IDS.lockHolderField, value: ref("tp.ext") },
-      { field: SYSTEM_IDS.lockKeepsField, value: ref(LOCK_KEEPS_OPTION_IDS.node) },
-    ],
-  });
+  await ok(request, "node.lock", { id: "tp.locked-node", parts: ["node"] }, harness.url);
+  await ok(request, "node.lock", { id: "tp.locked-child", parts: ["node"] }, harness.url);
 
   await page.goto("/node/tp.locked-node");
   const lockedTitle = page.locator("[data-zoomed-root-header] [data-tag-chip]").first();

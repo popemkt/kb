@@ -13,9 +13,8 @@ import { bundledSeed } from "@kb/bundled";
 import { collectionsUiPlugin } from "@kb/collections-ui";
 import { ViewKeyPoint, type WireNode } from "@kb/contracts";
 import {
+  encodeLockDeclaration,
   extensionNodeId,
-  LOCK_KEEPS_OPTION_IDS,
-  lockNodeId,
   present,
   seededField,
   SYSTEM_IDS,
@@ -54,7 +53,7 @@ const wire = (
 ): WireNode => ({ id, text, props, children, createdAt: AT, updatedAt: AT });
 
 const DEMO_EXT = extensionNodeId("demo");
-const DEMO_LOCK = lockNodeId("demo", "item");
+const LOCKED_TAG = "sys.tag.demo.locked";
 const TAG_VIEW = viewKey("test.board", "Board", NoParams);
 
 const boardViewPlugin = definePlugin({
@@ -77,13 +76,20 @@ const boardViewPlugin = definePlugin({
 });
 
 function fixture(): WireNode[] {
+  const seeded = bundledSeed(AT).map((node) =>
+    node.id === SYSTEM_IDS.extensionsRoot
+      ? { ...node, children: [...node.children, DEMO_EXT] }
+      : node,
+  );
   return [
-    ...bundledSeed(AT),
-    wire(DEMO_EXT, "Demo"),
-    wire(DEMO_LOCK, "Demo lock", {
-      [SYSTEM_IDS.typeField]: [ref(SYSTEM_IDS.lockTag)],
-      [SYSTEM_IDS.lockHolderField]: [ref(DEMO_EXT)],
-      [SYSTEM_IDS.lockKeepsField]: [ref(LOCK_KEEPS_OPTION_IDS.node)],
+    ...seeded,
+    wire(DEMO_EXT, "Demo", {
+      [SYSTEM_IDS.extensionLocksField]: [
+        {
+          t: "str",
+          v: encodeLockDeclaration({ tags: { [LOCKED_TAG]: { parts: ["node"] } } }),
+        },
+      ],
     }),
     seededField("f.members", "Members", "ref", AT),
     wire("t.group", "group", {
@@ -96,9 +102,8 @@ function fixture(): WireNode[] {
       [SYSTEM_IDS.typeField]: [ref(SYSTEM_IDS.tag)],
       [SYSTEM_IDS.viewDefaultField]: [ref(TAG_VIEW.option)],
     }),
-    wire("t.locked", "locked-item", {
+    wire(LOCKED_TAG, "locked-item", {
       [SYSTEM_IDS.typeField]: [ref(SYSTEM_IDS.tag)],
-      [SYSTEM_IDS.locksTaggedField]: [ref(DEMO_LOCK)],
     }),
     wire("n.hoang", "Hoang", { [SYSTEM_IDS.typeField]: [ref("t.member")] }),
     wire(
@@ -111,16 +116,16 @@ function fixture(): WireNode[] {
       ["n.child"],
     ),
     wire("n.child", "Inline row", { [SYSTEM_IDS.typeField]: [ref("t.member"), ref("t.board")] }),
-    wire("n.locked", "Locked Stuff", { [SYSTEM_IDS.typeField]: [ref("t.locked")] }, [
+    wire("n.locked", "Locked Stuff", { [SYSTEM_IDS.typeField]: [ref(LOCKED_TAG)] }, [
       "n.locked-child",
     ]),
-    wire("n.locked-child", "Locked Child", { [SYSTEM_IDS.typeField]: [ref("t.locked")] }),
+    wire("n.locked-child", "Locked Child", { [SYSTEM_IDS.typeField]: [ref(LOCKED_TAG)] }),
     ...framedAs(wire("n.cards", "Cards", {}, ["n.card-a", "n.card-locked"]), "cards"),
     wire("n.card-a", "Card A", { [SYSTEM_IDS.typeField]: [ref("t.group")] }),
-    wire("n.card-locked", "Locked Card", { [SYSTEM_IDS.typeField]: [ref("t.locked")] }),
+    wire("n.card-locked", "Locked Card", { [SYSTEM_IDS.typeField]: [ref(LOCKED_TAG)] }),
     ...framedAs(wire("n.detail", "Detail", {}, ["n.detail-a", "n.detail-locked"]), "detail"),
     wire("n.detail-a", "Detail A", { [SYSTEM_IDS.typeField]: [ref("t.group")] }),
-    wire("n.detail-locked", "Locked Detail", { [SYSTEM_IDS.typeField]: [ref("t.locked")] }),
+    wire("n.detail-locked", "Locked Detail", { [SYSTEM_IDS.typeField]: [ref(LOCKED_TAG)] }),
   ];
 }
 
@@ -232,12 +237,12 @@ describe("shared tag pills across surfaces", () => {
     await act(async () => root.render(createElement(OutlineEditor)));
     expect(container.querySelector("[data-zoomed-root-header] [data-tag-remove]")).toBeNull();
     expect(container.querySelector('[data-node-id="n.locked-child"] [data-tag-remove]')).toBeNull();
-    await mutations.removeTag("n.locked", "t.locked");
+    await mutations.removeTag("n.locked", LOCKED_TAG);
     expect(
       outlineNodes()
         .get("n.locked")
         ?.tags.map((t) => t.id),
-    ).toEqual(["t.locked"]);
+    ).toEqual([LOCKED_TAG]);
     expect(useUiStore.getState().toasts.map((t) => t.text)).toEqual([
       "Kept by Demo — change it in Demo.",
     ]);
