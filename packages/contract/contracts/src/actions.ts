@@ -461,6 +461,8 @@ export const ActionRequestSchema = z.object({
   via: z.string().min(1).max(VIA_MAX).optional(),
   callId: z.string().min(1).max(CALL_ID_MAX).optional(),
   seen: SeenSchema.optional(),
+  /** Page history already carries the values and rows of a tag change. */
+  history: z.enum(["undo", "redo"]).optional(),
   /**
    * A script's call: what its run may reach — the node it runs for and its
    * grant — stamped by the host that answers the guest (`answerToolCall`)
@@ -491,7 +493,7 @@ export function requestOf(
  * and can carry a restriction to program callers or a decline.
  */
 export function envelopeOf(call: ActionRequest): ActionRequest {
-  const { id, input, approved, caller, session, via, callId, seen, script } = call;
+  const { id, input, approved, caller, session, via, callId, seen, history, script } = call;
   return {
     id,
     input,
@@ -501,6 +503,7 @@ export function envelopeOf(call: ActionRequest): ActionRequest {
     ...(via === undefined ? {} : { via }),
     ...(callId === undefined ? {} : { callId }),
     ...(seen === undefined ? {} : { seen }),
+    ...(history === undefined ? {} : { history }),
     ...(script === undefined ? {} : { script }),
   };
 }

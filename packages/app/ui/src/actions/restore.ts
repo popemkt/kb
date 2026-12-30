@@ -13,7 +13,6 @@ import { lockRecords } from "@kb/bundled";
 import type { WireNode } from "@kb/contracts";
 import {
   COMMIT_FIELDS,
-  SYSTEM_IDS,
   IndexedNodes,
   TRASH_FIELDS,
   trashRootOf,
@@ -418,9 +417,9 @@ function editsBetween(
         current.text === target.text ? {} : { text: target.text, expectedText: current.text };
       const sheds = {
         ...text,
-        ...(unsetProps === undefined ? {} : { unsetProps, ...replaying(unsetProps) }),
+        ...(unsetProps === undefined ? {} : { unsetProps }),
       };
-      const gains = setProps === undefined ? {} : { setProps, ...replaying(setProps) };
+      const gains = setProps === undefined ? {} : { setProps };
       return placement === null &&
         lockReplay.actions.length === 0 &&
         Object.keys({ ...sheds, ...gains }).length === 0
@@ -428,9 +427,4 @@ function editsBetween(
         : [[target.id, { sheds, gains, placement, locks: lockReplay.actions }]];
     }),
   );
-}
-
-/** History already carries the rows and values the tag change made. */
-function replaying(values: readonly { field: string }[]) {
-  return values.some(({ field }) => field === SYSTEM_IDS.typeField) ? { source: "restore" } : {};
 }

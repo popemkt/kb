@@ -221,8 +221,6 @@ export const CreateFieldsSchema = z
  */
 export const NodeUpdateInputSchema = z.object({
   id: z.string(),
-  /** Replay saved properties and rows without applying tag rules again. */
-  source: z.literal("restore").optional(),
   text: z.string().optional(),
   /** Refuse the entire update if this is no longer the node’s text. */
   expectedText: z.string().optional(),

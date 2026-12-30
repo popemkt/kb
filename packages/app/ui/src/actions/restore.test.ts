@@ -62,18 +62,17 @@ const undoing = (from: WireNode[], to: WireNode[]) =>
   requestsOf(restoreInvocations(from, to, "undo"));
 
 describe("restoreInvocations", () => {
-  it("restores the tag with its saved rows, without asking for new ones", () => {
+  it("restores a tag through ordinary updates with no replay option in the input", () => {
     const bare = wire("a");
     const tag = { t: "ref" as const, v: "t" };
     const tagged = { ...bare, props: { [SYSTEM_IDS.typeField]: [tag] } };
-    for (const [from, to] of [
-      [bare, tagged],
-      [tagged, bare],
-    ] as const)
-      expect(undoing([from], [to])[0]).toMatchObject({
-        id: "node.update",
-        input: { id: "a", source: "restore" },
-      });
+    const values = [{ field: SYSTEM_IDS.typeField, value: tag }];
+    expect(undoing([bare], [tagged])).toEqual([
+      { id: "node.update", input: { id: "a", setProps: values } },
+    ]);
+    expect(undoing([tagged], [bare])).toEqual([
+      { id: "node.update", input: { id: "a", unsetProps: values } },
+    ]);
   });
   it("undoes and redoes only the extra part of a person's lock", () => {
     const locked = (parts: string[], fields?: string[]): WireNode => ({

@@ -5,6 +5,7 @@ import {
   type CaptureTarget,
   type KbContext,
   CurrentCall,
+  type RunningCall,
   hasPerson,
   KbCtx,
   type KbStore,
@@ -606,6 +607,23 @@ export const nodeDeleteEffect = Effect.fn("node.delete")(function* (
   return { id: input.id, outcome };
 });
 
+/** A history step already contains the rows and values a rule would add.
+ * An unidentified page can still replay edits that do not change tags. */
+function updateRules(rules: TagRules, call: RunningCall | null): TagRules {
+  if (
+    call?.invocation.history === undefined ||
+    call.within.length > 0 ||
+    rules.onTagged.length === 0
+  )
+    return rules;
+  const { actor, caller } = call.invocation;
+  return { onTagged: actor === "human" && caller === "person" ? [] : [refuseTagReplay] };
+}
+
+function refuseTagReplay(): never {
+  throw new ResolveError("forbidden", "kb needs to know who you are to undo or redo a tag change.");
+}
+
 /**
  * What one `node.update` writes over `stored`, stated once for the action and
  * a batch of it (`node.batch`): the node as it becomes, and every node the
@@ -653,15 +671,15 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
     }
   }
 
-  yield* syncDomain(() => {
-    if (input.text !== undefined) node.text = input.text;
-    if (input.unsetProps !== undefined || input.setProps !== undefined) {
-      const edit = projectPropEdits(graph, node, input, at, rules);
-      node = edit.node;
-      written.push(...edit.written);
-      deletes.push(...edit.deletes);
-    }
-  });
+  if (input.unsetProps !== undefined || input.setProps !== undefined) {
+    const call = yield* CurrentCall;
+    const edit = yield* syncDomain(() =>
+      projectPropEdits(graph, node, input, at, updateRules(rules, call)),
+    );
+    node = edit.node;
+    written.push(...edit.written);
+    deletes.push(...edit.deletes);
+  } else if (input.text !== undefined) node.text = input.text;
 
   // A placement is a move to `parent` (null: the forest roots), or, with only
   // `position`, a reorder inside the group the node is already in.
