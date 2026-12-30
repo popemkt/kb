@@ -249,7 +249,7 @@ export const NodeBlock = memo(function NodeBlock({
               return (
                 <>
                   <NodeRow
-                    className="[&>span:first-child]:min-w-min [&_.kb-text-trailing]:min-h-(--kb-text-line)"
+                    className="[&>span:first-child]:min-w-max [&_.kb-text-trailing]:min-h-(--kb-text-line)"
                     depth={depth}
                     nodeId={nodeId}
                     instanceKey={instanceKey}
