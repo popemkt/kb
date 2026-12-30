@@ -24,21 +24,49 @@ export interface HistoryAction extends ActionRequest {
 export const placedAmong = (action: ActionRequest, among?: readonly string[]): HistoryAction =>
   among === undefined ? action : { ...action, among };
 
+export function hasPlacement(action: HistoryAction): action is HistoryAction & {
+  readonly input: Placement["place"];
+  readonly among: Placement["among"];
+} {
+  const { input, among } = action;
+  return (
+    among !== undefined &&
+    typeof input === "object" &&
+    input !== null &&
+    "position" in input &&
+    typeof input.position === "number" &&
+    "parent" in input &&
+    (input.parent === null || typeof input.parent === "string")
+  );
+}
+
+/** The row's children take its slot as a group. A child moved out may
+ * already be beside it. Count it only once. */
+export function inPlaceOf(id: string, dropped: Placement, children: readonly string[]): Placement {
+  const held = new Set(children);
+  const siblings = dropped.among.filter((other) => !held.has(other));
+  const position = siblings.indexOf(id);
+  return {
+    place: { parent: dropped.place.parent, position },
+    among: siblings.toSpliced(position, 1, ...children),
+  };
+}
+
 /** A place inside a vanished row now stands where the row stood.
  * A place beside it no longer counts it. */
 export function uncounted(action: HistoryAction, id: string, dropped: Placement): HistoryAction {
+  if (!hasPlacement(action)) return action;
   const { input, among } = action;
-  if (among === undefined || typeof input !== "object" || input === null) return action;
-  if (!("position" in input && typeof input.position === "number")) return action;
-  if ("parent" in input && input.parent === id) {
-    // A child moved out may already be beside the blank. Count it only once.
-    const children = new Set(among);
-    const siblings = dropped.among.filter((other) => !children.has(other));
-    const slot = siblings.indexOf(id);
+  if (input.parent === id) {
+    const group = inPlaceOf(id, dropped, among);
     return {
       ...action,
-      input: { ...input, parent: dropped.place.parent, position: slot + input.position },
-      among: siblings.toSpliced(slot, 1, ...among),
+      input: {
+        ...input,
+        parent: group.place.parent,
+        position: group.place.position + input.position,
+      },
+      among: group.among,
     };
   }
   const at = among.indexOf(id);

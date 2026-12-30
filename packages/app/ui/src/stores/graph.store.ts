@@ -41,6 +41,9 @@ import { followProvided, portSlot } from "@/stores/port-slot";
 import type { ActionRequest, WireNode } from "@kb/contracts";
 import { nodeTitleOf } from "@kb/model";
 import {
+  hasPlacement,
+  inPlaceOf,
+  placedAmong,
   uncounted,
   type HistoryAction,
   type HistoryDirection,
@@ -737,21 +740,62 @@ function fillsNode({ input }: ActionRequest, id: string): boolean {
   return isNode(input, id) && isFilled(input);
 }
 
+/** Children that a press puts back under the vanished row stand in its
+ * place. Its earlier moves now move those children together. */
+function withoutRow(id: string, dropped: Placement) {
+  let placement = dropped;
+  let children: readonly string[] = [];
+  return (action: HistoryAction): HistoryAction | HistoryAction[] => {
+    const { input } = action;
+    const placed = hasPlacement(action);
+    if (placed && isNode(input, id)) {
+      const from = placement.place;
+      placement = { place: action.input, among: action.among };
+      if (children.length === 0) return [];
+      const { place, among } = inPlaceOf(id, placement, children);
+      const moves = children.map((child, offset) =>
+        placedAmong(
+          {
+            id: "node.update",
+            input: { id: child, parent: place.parent, position: place.position + offset },
+          },
+          among,
+        ),
+      );
+      // Move the far end first when crossing a sibling towards the end.
+      return place.parent === from.parent && place.position > from.position
+        ? moves.toReversed()
+        : moves;
+    }
+    if (placed && action.input.parent === id) children = action.among;
+    else if (children.length > 0 && (placed || action.id === "node.delete")) {
+      children = children.filter((child) => !isNode(input, child));
+    }
+    return leftOf(action, id, placement) ?? [];
+  };
+}
+
 function forgetNode(id: string, dropped: Placement): void {
   typing = typing.filter((run) => run.nodeId !== id);
   const { undoStack, redoStack } = now();
-  // An entry is its write's identity, which the rows' own histories hold: it stays, saying less.
-  const forget = (entry: UndoEntry) => {
-    const left = entry.inverse.map((action) => leftOf(action, id, dropped));
-    // One that says nothing of the row keeps what it says: a step on its way knows it by that (`takeStep`).
-    if (left.every((action, at) => action === entry.inverse[at])) return;
-    entry.inverse = left.filter((action) => action !== null);
-  };
-  for (const entry of undoStack) forget(entry);
-  // What would move words or rows into it again has nowhere to put them: made by half, it would lose them.
-  for (const entry of redoStack) {
-    if (entry.inverse.some((action) => fillsNode(action, id))) entry.inverse = [];
-    else forget(entry);
+  // Each stack starts at the row's last place. Follow the moves in press
+  // order before dropping them so each child sees the place at its own step.
+  for (const stack of [undoStack, redoStack]) {
+    const keep = withoutRow(id, dropped);
+    for (const entry of stack.toReversed()) {
+      // A redo that puts words or children into the vanished row would lose them.
+      if (stack === redoStack && entry.inverse.some((action) => fillsNode(action, id))) {
+        entry.inverse = [];
+        continue;
+      }
+      const left = entry.inverse.flatMap(keep);
+      // A step on its way knows an unchanged inverse by identity (takeStep).
+      if (
+        left.length !== entry.inverse.length ||
+        left.some((action, at) => action !== entry.inverse[at])
+      )
+        entry.inverse = left;
+    }
   }
 }
 

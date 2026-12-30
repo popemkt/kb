@@ -72,11 +72,60 @@ const gesture = fc.record({
 });
 
 const siblings = () => outlineNodes().get("n.root-a")?.children;
-async function openFixture() {
+async function openFixture(nodes = rankedFixture()) {
   resetOutlineStore();
-  useGraphStore.getState().hydrateFromWire(rankedFixture(), 1, "fixtures");
+  useGraphStore.getState().hydrateFromWire(nodes, 1, "fixtures");
   await useOutlineStore.getState().expandAllInScope();
 }
+
+async function roundTrip(began: ReturnType<typeof graph>, told: string[]) {
+  useOutlineStore.getState().selectNode(null);
+  // The rows left empty go, which is a write.
+  await settled();
+  const ended = graph();
+  told.length = 0;
+  while (await mutations.undo());
+  await settled();
+  expect(told.join("\n")).toBe("");
+  expect(graph()).toEqual(began);
+  while (await mutations.redo());
+  await settled();
+  expect(told.join("\n")).toBe("");
+  expect(graph()).toEqual(ended);
+}
+
+const blankMoves = ["up", "down", "indent", "outdent"] as const;
+
+async function splitAndIndent() {
+  const [a, b, c] = ["n.child-a1", "n.child-a2", "n.root-c"] as const;
+  await openFixture(
+    rankedFixture().map((node) =>
+      node.id === "n.root-a" ? { ...node, children: [a, b, c] } : node,
+    ),
+  );
+  const told: string[] = [];
+  setToastSink((message) => told.push(message));
+  expect(siblings()).toEqual([a, b, c]);
+  const began = graph();
+  const blank = await mutations.splitNode(a, "end");
+  if (blank === null) throw new Error("split did not make a row");
+  await mutations.indentNodes([b, c]);
+  return { a, b, c, blank, began, told };
+}
+
+async function moveBlank(run: readonly (typeof blankMoves)[number][], deleteNeighbour = false) {
+  const { a, b, c, blank, began, told } = await splitAndIndent();
+  await mutations.outdentNodes([b]);
+  expect(siblings()).toEqual([a, blank, b]);
+  expect(outlineNodes().get(blank)?.children).toEqual([c]);
+  const row = rows().find(({ nodeId }) => nodeId === blank);
+  if (!row) throw new Error("the blank is missing");
+  for (const move of run) await GESTURES[move]?.(row, 0);
+  if (deleteNeighbour && outlineNodes().get(blank)?.parentId !== a) await mutations.deleteNode(a);
+  await mutations.deleteNode(c);
+  await roundTrip(began, told);
+}
+
 const runs = [
   { name: "random gestures", options: { numRuns: 40 } },
   {
@@ -116,6 +165,48 @@ describe("the history over any run of gestures", () => {
     },
   );
 
+  it.each([
+    { place: "above A", moves: ["up"] },
+    { place: "under B", moves: ["down", "indent"] },
+  ] as const)("undoes and redoes moving the blank $place and deleting C", ({ moves }) =>
+    moveBlank(moves),
+  );
+
+  it("moves two restored children back across a sibling in order", async () => {
+    const { a, b, c, blank, began, told } = await splitAndIndent();
+    await mutations.moveNodesUp([blank]);
+    await mutations.deleteNode(b);
+    await mutations.deleteNode(c);
+    useOutlineStore.getState().selectNode(null);
+    await settled();
+    expect(siblings()).toEqual([a]);
+    await mutations.undo();
+    await mutations.undo();
+    expect(siblings()).toEqual([b, c, a]);
+    await mutations.undo();
+    expect(siblings()).toEqual([a, b, c]);
+    await mutations.redo();
+    expect(siblings()).toEqual([b, c, a]);
+    await mutations.redo();
+    await mutations.redo();
+    expect(siblings()).toEqual([a]);
+    await roundTrip(began, told);
+  });
+
+  it("moves a blank at random and deletes a neighbour or its remaining child", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(fc.constantFrom(...blankMoves), {
+          minLength: 1,
+          maxLength: 5,
+        }),
+        fc.boolean(),
+        (run, remove) => moveBlank(run, remove),
+      ),
+      { numRuns: 40 },
+    );
+  }, 60_000);
+
   it.each(runs)(
     "undoes and redoes $name",
     async ({ options }) => {
@@ -130,19 +221,7 @@ describe("the history over any run of gestures", () => {
             const on = shown[row % Math.max(shown.length, 1)];
             if (on !== undefined) await GESTURES[kind]?.(on, n);
           }
-          useOutlineStore.getState().selectNode(null);
-          // The rows left empty go, which is a write.
-          await settled();
-          const ended = graph();
-          told.length = 0;
-          while (await mutations.undo());
-          await settled();
-          expect(told.join("\n")).toBe("");
-          expect(graph()).toEqual(began);
-          while (await mutations.redo());
-          await settled();
-          expect(told.join("\n")).toBe("");
-          expect(graph()).toEqual(ended);
+          await roundTrip(began, told);
         }),
         options,
       );
