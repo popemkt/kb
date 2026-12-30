@@ -6,7 +6,15 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { Cause, Clock, Effect, Exit, Fiber } from "effect";
-import { copyFileSync, existsSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  truncateSync,
+} from "node:fs";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -197,6 +205,8 @@ describe("SqliteStore", () => {
               }
             }
             expect(existsSync(warning)).toBe(true);
+            // Even a kill between creating and filling the warning must block opens.
+            if (scenario === "kill") truncateSync(warning);
             yield* store.closeEffect;
             const blocked = yield* open;
             expect((yield* Effect.flip(blocked.loadEffect)).message).toContain(warning);
@@ -252,6 +262,53 @@ describe("SqliteStore", () => {
       ),
     15000,
   );
+
+  test("a removal killed before unlink leaves the next idle session protected", () =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const store = yield* scratchStore;
+          const root = dirname(dirname(store.path));
+          const base = node("n-a", "saved");
+          yield* store.commitEffect({ upserts: [base], deletes: [] }, { at: AT });
+          const saved = yield* store.loadEffect;
+          yield* store.closeEffect;
+          const child = yield* startWriter(
+            `const { sqliteConnection } = await import(process.argv[1]);
+             const { Effect } = await import(process.argv[2]);
+             const source = sqliteConnection(process.argv[3], true);
+             await Effect.runPromise(source.reserveRemoval);
+             const files = Object.defineProperty([], 0, { get() {
+               console.log("unlink");
+               Bun.sleepSync(15000);
+               throw new Error("not killed");
+             }});
+             await Effect.runPromise(source.remove(files, () => {}));`,
+            [
+              import.meta.resolve("../src/connection.ts"),
+              import.meta.resolve("effect"),
+              store.path,
+            ],
+            "unlink",
+          );
+          child.kill("SIGKILL");
+          yield* Effect.promise(() => child.exited);
+          expect(yield* store.loadEffect).toEqual(saved);
+          const retry = yield* Effect.acquireRelease(
+            Effect.sync(() => new SqliteStore(root)),
+            (held) => held.closeEffect,
+          );
+          expect(failureOf(yield* Effect.exit(retry.removeEffect()))).toMatchObject({
+            code: "conflict",
+            message: expect.stringContaining("close the other kb"),
+          });
+          expect(yield* store.loadEffect).toEqual(saved);
+          yield* store.closeEffect;
+          yield* retry.removeEffect();
+          expect(readdirSync(dirname(store.path))).toEqual([]);
+        }),
+      ),
+    ));
 
   test("a store that is only read from never creates its file", () =>
     Effect.runPromise(

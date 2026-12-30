@@ -63,8 +63,8 @@ export interface StoreCommit {
  * a value, not a nullary function — an Effect is already the deferred call.
  *
  * A store can go: be removed, converted to another backend, or have another
- * file put in its place, while an instance has it. A commit that succeeds is
- * in the store that is there, never in one that is not. An instance whose
+ * file put in its place between operations. Among kb writers a commit that
+ * succeeds is in the store that is there (DESIGN.md → Storage). An instance whose
  * store is gone refuses every load and commit in words
  * ({@link goneStoreError}), its {@link fingerprint} is null, and it never
  * makes the store anew; what is there now is opened by a new instance. A

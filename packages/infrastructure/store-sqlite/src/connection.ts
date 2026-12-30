@@ -85,8 +85,8 @@ export interface SqliteConnection {
   read: <A>(run: (db: Database | null) => A) => Effect.Effect<A, DomainError>;
   /**
    * Wait for the write lock, then run and finish a transaction in one
-   * synchronous turn. It succeeds only while the files it wrote are the ones
-   * at the path, so no write to a store that went is acknowledged.
+   * synchronous turn. Check for a move before writing and after commit
+   * (DESIGN.md → A database file that moved is a store that is gone).
    */
   write: <A>(run: (db: Database) => A) => Effect.Effect<A, DomainError>;
   readonly reserveRemoval: Effect.Effect<void, DomainError>;
@@ -207,11 +207,12 @@ function beginWrite(db: Database): void {
  * one synchronous turn once the lock is had.
  */
 function inWriteLock<A>(
-  path: string,
+  file: DatabaseFile,
   open: () => Database,
   run: (db: Database) => A,
   finished: () => void,
 ): Effect.Effect<A, DomainError> {
+  const { path } = file;
   return takeWriteLock(
     () =>
       Effect.try({
@@ -225,6 +226,7 @@ function inWriteLock<A>(
             throw error;
           }
           try {
+            file.used();
             // Upgrade under the lock this write already acquired.
             if (!hasCurrentSchema(db)) migrate(db);
             const value = run(db);
@@ -317,6 +319,8 @@ export function sqliteConnection(path: string, here?: boolean): SqliteConnection
     handle = null;
   };
 
+  const busy = () =>
+    domainError("conflict", `store busy: close the other kb using ${path} and try again`, { path });
   const exclusive = (run: (db: Database) => void) =>
     Effect.try({
       try: () => {
@@ -326,30 +330,24 @@ export function sqliteConnection(path: string, here?: boolean): SqliteConnection
         file.used();
         run(db);
       },
-      catch: (err) =>
-        sqliteLockCode(err) === null
-          ? ensureDomainError(err)
-          : domainError("conflict", `store busy: close the other kb using ${path} and try again`, {
-              path,
-            }),
+      catch: (err) => (sqliteLockCode(err) === null ? ensureDomainError(err) : busy()),
     });
 
   return {
     peek,
     refusal: () => (gone() ? file.refusal() : null),
     read: (run) => inTurn(path, () => run(peek())),
-    write: (run) =>
-      inWriteLock(path, writer, run, () => {
-        stillHere();
-        file.used();
-      }),
+    write: (run) => inWriteLock(file, writer, run, stillHere),
     reserveRemoval: exclusive(stillHere),
     remove: (files, refuse) =>
       exclusive((db) => {
         stillHere();
         refuse(db);
-        // Fold the log into its own file before unlinking either of them.
-        db.run("PRAGMA journal_mode=DELETE");
+        // Keep WAL mode. If interrupted here, the next idle reader must still hold a lock.
+        const check = db.query<{ busy: number }, []>("PRAGMA wal_checkpoint(TRUNCATE)").get();
+        if (check?.busy !== 0) throw busy();
+        file.keepLog(db);
+        stillHere();
         for (const owned of files) rmSync(owned, { force: true });
         drop();
       }),

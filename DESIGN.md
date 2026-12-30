@@ -3084,9 +3084,9 @@ A caller that supplies its own expected fingerprint gets one attempt against
 that state. A refusal from the planner reaches the caller immediately.
 
 **A store can go.** It can be removed, converted to another backend, or have
-another file put in its place while a long-running `kb ui` or `kb mcp` has
-it. The port promises that a commit that succeeds is in the store that is
-there. An instance whose store is gone refuses every load and commit in
+another file put in its place between operations of a running `kb ui` or
+`kb mcp`. Among kb writers a commit that succeeds is in the store that
+is there. An instance whose store is gone refuses every load and commit in
 words (`goneStoreError`), its fingerprint is null and its tail does not
 describe a store, and it never makes the store anew: the host is started
 again to open what is there now. A file that comes back is the store again,
@@ -3306,8 +3306,9 @@ CREATE TABLE meta  (key TEXT PRIMARY KEY, value TEXT);   -- schema_version, rev
 - **A database file that moved is a store that is gone** (`DatabaseFile`).
   SQLite writes on to a database, or a write-ahead log, that was removed or
   replaced under it and says nothing. So the connection asks whether both are
-  still the ones at their paths (a few stats) before each read, and once more
-  when a commit is finished, before it is acknowledged. Closing checks too.
+  still at their paths before use, after a commit, before removal and on close.
+  These checks cover a swap while kb is idle. Another program moving the
+  database or its log during a save or conversion is outside this guarantee.
   If a session detects a move with its log still in place, it stops and
   leaves `kb.sqlite.moved` before attempting a copy. That warning blocks
   opens even if the database is absent. The database and log stay in place.
@@ -3436,9 +3437,9 @@ exists — that is the "both present" state the selector rejects, and the
 migration is not entitled to resolve it. After an interruption, move the
 unfinished copy and its sidecars aside before retrying with the original.
 SQLite reserves its own exclusive file lock before copying and keeps it
-through removal. Even an idle open connection makes it refuse with advice
-to close the other session and retry. JSONL can still be converted while
-open. The removal is the source's own act
+through removal. It checkpoints without leaving WAL mode, so even after
+an interruption an idle kb session still blocks a retry until it closes.
+JSONL can still be converted while open. The removal is the source's own act
 (`RootStore.removeEffect`): under its write lock, and only while it holds what
 was copied. A write that landed since keeps the source and takes the copy
 back, and a write still waiting for the lock finds the store gone, so none

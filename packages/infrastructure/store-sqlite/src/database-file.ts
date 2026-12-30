@@ -5,7 +5,7 @@
  * says nothing, so this asks.
  */
 import { constants, type Database } from "bun:sqlite";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, statSync, writeFileSync } from "node:fs";
 import { durableCreateFile } from "@kb/file-write";
 import { goneStoreError } from "@kb/contracts";
 import type { DomainError } from "@kb/model";
@@ -61,6 +61,11 @@ export class DatabaseFile {
     this.#log ??= inodeAt(this.#logPath);
   }
 
+  /** A handle that no longer owns the path must leave any new log alone on close. */
+  keepLog(db: Database): void {
+    db.fileControl(constants.SQLITE_FCNTL_PERSIST_WAL, new Int32Array([1, 0]));
+  }
+
   /**
    * Whether the store is gone: its file missing, or the file or the log
    * `db` has open not the one at its path. Without its log a handle writes
@@ -78,21 +83,18 @@ export class DatabaseFile {
     const changed = hasMoved(db);
     if (!warned && !changed && (this.#log === null || itsLog)) return false;
 
-    // A stale connection must never unlink a log at its old path on close.
-    db.fileControl(constants.SQLITE_FCNTL_PERSIST_WAL, new Int32Array([1, 0]));
+    this.keepLog(db);
     const swapped = changed && itsLog;
     this.#refusal = warned || swapped ? this.#recovery() : goneStoreError(this.path);
-    // Publish the warning first. Only its creator needs to attempt a copy.
-    if (
-      swapped &&
-      !warned &&
-      durableCreateFile({ path: this.#warning, body: this.#refusal.message })
-    ) {
-      const path = `${this.path}.bak-${crypto.randomUUID()}`;
+    if (swapped && !warned) {
       try {
+        // The name alone blocks opens, even if killed before the first byte.
+        writeFileSync(this.#warning, this.#refusal.message, { flag: "wx", flush: true });
+        const path = `${this.path}.bak-${crypto.randomUUID()}`;
         if (durableCreateFile({ path, body: db.serialize() })) this.#refusal = this.#recovery(path);
-      } catch {
-        // An invalidated handle cannot read the old notes. Leave both files alone.
+      } catch (error) {
+        // Another holder warned first, or SQLite invalidated the old handle.
+        if (!existsSync(this.#warning)) throw error;
       }
     }
     return true;
