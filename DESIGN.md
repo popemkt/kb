@@ -703,15 +703,19 @@ type PropValue =
   child tag and fill from.
 - **On tagged.** A family's declaration can add values and child rows
   through `graph.onTagged`. Adds (including imports) and edits that change
-  tags run the composed rules once in declaration order. Each sees the
-  previous node and the preceding result. A family may also remove rows
+  tags run each enabled family's rule once in declaration order. The
+  initial edit decides whether the rules run. Each sees the original node
+  and the preceding result, even if a rule restored the old tags. A family may also remove rows
   when a tag goes. The new rows do not trigger the rules themselves.
   The page and server plan with the same rules. Locks and other checks
   see the whole change, which saves and undoes together. Pasting existing
   rows and importing a canvas name their source as `import`. Adding an
   outline by command or action is an ordinary add. The planners leave
   complete records alone on undo, restore, merge and raw `@kb/client`
-  commits.
+  commits. Undo or redo travels on the page's action envelope. Only
+  a person's own history may replay a change of tags. An unidentified
+  page can still undo ordinary edits. The update input cannot switch
+  off the rules.
   - **child tag** (`sys.f.tag.childTag`, on a tag; many, its values tags).
     A node added under a node of the tag also gets these tags, after the
     ones the add names, each once. It is part of `planNodeAdd`, so every
