@@ -9545,3 +9545,12 @@ reminders access for exact times. Without exact access kb uses inexact
 idle alarms. Revoking access clears exact alarms until the next refresh.
 Force-stop, Doze, vendor power limits and a phone kept offline can delay
 or prevent delivery. See [Android setup](apps/android/README.md#notifications).
+
+### Desktop delivery
+
+While running, desktop asks each open local store and each paired remote
+store for recent due items. It checks once a minute with a 30-minute
+lookback for short sleeps. The device keeps recent delivery receipts
+(store key, opaque id and instant) across restarts. A closed local store
+stays closed. Electrobun 1.18.1 can show a native alert with the store
+name but has no callback for a notification click.
