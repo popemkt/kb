@@ -218,7 +218,11 @@ export const copyStore = Effect.fn("kb.copyStore")(function* (
   from: StoreAt,
   to: StoreAt,
 ): Effect.fn.Return<StoreCopy, DomainError, Scope.Scope> {
-  const source = yield* acquireStore(from, true);
+  return yield* copyFrom(yield* acquireStore(from, true), to);
+}, Effect.scoped);
+
+/** Keep the source open across both the verified copy and any removal that follows. */
+const copyFrom = Effect.fn("kb.copyFrom")(function* (source: RootStore, to: StoreAt) {
   const target = yield* acquireStore(to);
   const before = yield* source.fingerprint;
   const held = [...StoreState.of(yield* source.loadEffect).values()];
@@ -241,18 +245,10 @@ export const copyStore = Effect.fn("kb.copyStore")(function* (
 }, Effect.scoped);
 
 /**
- * Move a root from the store it has to the one it asked for: copy it into
- * the other backend ({@link copyStore}), then remove the source.
- *
- * The removal is the point. Selection is by presence, so leaving the old files
- * behind would leave the root in exactly the state the selector refuses to
- * read — the migration is not finished until only one store is there. It is
- * the source's own act (`RootStore.removeEffect`), under its write lock and
- * only while it holds what was copied: a write that landed since keeps the
- * source and takes the copy back, and one still waiting for the lock finds
- * the store gone, so no write goes to neither store. The copy is taken back
- * only while the source is there: a removal that failed half way may have
- * left the copy as the only store.
+ * Copy a root into the requested backend, then remove the source under
+ * its lock while it still matches what was copied. On failure take back
+ * the copy only if the source is still there: it may be the last store.
+ * Presence chooses the backend, so a completed move must leave just one.
  */
 export const migrateStore = Effect.fn("kb.migrateStore")(function* (
   root: string,
@@ -268,8 +264,8 @@ export const migrateStore = Effect.fn("kb.migrateStore")(function* (
   if (from === to) {
     return yield* domainError("conflict", `${root} is already a ${to} store`, { root, to });
   }
-  const copied = yield* copyStore({ root, backend: from }, { root, backend: to });
   const source = yield* acquireStore({ root, backend: from }, true);
+  const copied = yield* copyFrom(source, { root, backend: to });
   yield* source.removeEffect(copied.fingerprint ?? undefined).pipe(
     Effect.catch((err) =>
       Effect.gen(function* () {
