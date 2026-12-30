@@ -1630,7 +1630,21 @@ differences and its colour. Read each choice independently, following the
 first tag and the tags it extends, then the next tag and its ancestors
 (`kindsOf`), then the outline family. A tag links only the rules it changes
 in the same layout field. **Same as every row** takes back the selected
-rule so its inherited choices apply again.
+rule so its inherited choices apply again. A dot marks each part with
+a local choice. A tag's template fields start with Fields and can move
+individually. Their show setting follows the same inheritance order and
+otherwise comes from each field's own `sys.f.show`.
+
+**A field's two drawings.** On the field's page, **Arrange field** edits the
+same show setting. Choosing **On the row** puts this field after the words,
+even on a row where someone added it by hand. **On its own line** places
+it below. The field stores that choice in `sys.f.outline.place`. A tag’s
+choice for this field wins. **Same as every row** clears the field’s choice
+so it follows Fields again. The field’s layout links to separate rules for its own
+line and for its value on a row. Both use the field's editor. The value
+stays in place, the icon and name can go before or after it, and Clear
+can be shown at the end. Each can be left out except the value. A hidden
+name is available by pointing at the value.
 
 **A row that can open rests closed.** A row can open when that would show
 something: the node it shows has children, a query, or a field to draw, set

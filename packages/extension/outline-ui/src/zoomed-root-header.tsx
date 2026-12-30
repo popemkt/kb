@@ -36,7 +36,7 @@ import {
 import { SELECTION_CONTEXT_ID } from "@kb/outline";
 import { LockSimpleIcon } from "@phosphor-icons/react";
 import { localIdOf, projectsRows, type FrameViewKey } from "@kb/views";
-import { useRowPlan } from "./row-plan";
+import { usePageFields } from "./row-plan";
 import { useDescriptionShown } from "./description-state";
 import { useViewToolbarShown } from "./view-toolbar-shown";
 import { NodeContent } from "./node-content";
@@ -371,7 +371,7 @@ export function ZoomedRootHeader({
   const owner = useOwner(node.id);
   const titleKey = pageTitleInstanceKey(node.id, useOutlineHost());
   const description = useDescriptionShown(node.id, titleKey);
-  const { draw, check } = useRowPlan(shown, schema);
+  const { draw, check, fields } = usePageFields(shown, schema);
   const reason = rowTextReadOnlyReason(node.id, node, schema, isVirtual);
   const toolbar = useViewToolbarShown(node.id);
   const row = {
@@ -382,6 +382,7 @@ export function ZoomedRootHeader({
     depth: -1,
     instanceKey: titleKey,
     ...description,
+    fields,
     title: { quiet: isList },
     check,
     locked: reason !== null,
@@ -397,7 +398,9 @@ export function ZoomedRootHeader({
       ),
     pills: shown.tags.length === 0 ? null : <TagChipGroup node={shown} />,
   };
-  const tag = typeRefsOf(shown).includes(SYSTEM_IDS.tag);
+  const configurable = typeRefsOf(shown).some(
+    (kind) => kind === SYSTEM_IDS.tag || kind === SYSTEM_IDS.field,
+  );
   const under = draw("under", row, pieces);
   const end = draw("end", row, pieces);
 
@@ -437,7 +440,7 @@ export function ZoomedRootHeader({
         {...menuAnchor(titleKey)}
       />
 
-      {(under !== null || owner !== null || tag) && (
+      {(under !== null || owner !== null || configurable) && (
         <OutlineLine
           depth={0}
           textClassName="flex flex-wrap items-center gap-x-3 gap-y-1 pb-1"
@@ -445,7 +448,7 @@ export function ZoomedRootHeader({
             <>
               {under}
               {owner}
-              {tag && <LayoutButton nodeId={shown.id} />}
+              {configurable && <LayoutButton nodeId={shown.id} />}
             </>
           }
         />

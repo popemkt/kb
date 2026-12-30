@@ -22,9 +22,8 @@ import {
   type PropValue,
   Reveal,
   resolveFieldTypeById,
-  resolveVisibleProps,
+  type resolveVisibleProps,
   rowTextOf,
-  useDebugFields,
   useFollow,
   useFieldEditor,
   useFieldWrite,
@@ -45,7 +44,8 @@ import { useSlotKind } from "./slot-kind";
 import { arriveAt, fieldSlot, pressBlank, slotAt } from "./value-slot-nav";
 import { HiddenFieldsChips } from "./hidden-fields-chips";
 import { useRowPart } from "./row-rest";
-import { useRowPlan } from "./row-plan";
+import { usePageFields } from "./row-plan";
+import { FieldForm, ClearValue, useFieldDrawing, type Form } from "./field-drawing";
 import { LayoutButton } from "./row-layout-button";
 import { layoutFields } from "./row-layout";
 import { fieldTargetsOf } from "./field-targets";
@@ -70,6 +70,7 @@ const OptionGallery = lazy(() =>
 const CloseOpenedField = createContext<((fieldId: string) => boolean) | null>(null);
 
 interface FieldsSectionProps {
+  form?: Form;
   mark?: Readonly<Record<string, string>>;
   nodeId: string;
   depth: number;
@@ -496,6 +497,7 @@ function ValueItem({
   children: React.ReactNode;
 }) {
   const inline = layout === "inline";
+  const clear = useContext(ClearValue);
   return (
     <div
       className={cn("group/value flex min-w-0 items-start", inline && "max-w-full")}
@@ -509,10 +511,11 @@ function ValueItem({
         onMouseDown={(e) => e.preventDefault()}
       >
         {onRemove !== null &&
+          clear !== "out" &&
           (inline ? (
-            <ChipRemoveButton onRemove={onRemove} />
+            <ChipRemoveButton onRemove={onRemove} when={clear} />
           ) : (
-            <Reveal by="value" touch="focus" className="h-6">
+            <Reveal by={clear === "always" ? null : "value"} touch="focus" className="h-6">
               <IconButton
                 label="Remove this value"
                 icon={XIcon}
@@ -537,9 +540,13 @@ function ValueItem({
  * rather than a button after the value. The badge is small, and the target
  * round it is 24px.
  */
-function ChipRemoveButton({ onRemove }: { onRemove: () => void }) {
+function ChipRemoveButton({ onRemove, when }: { onRemove: () => void; when: "point" | "always" }) {
   return (
-    <Reveal by="value" touch="focus" className="-mt-0.5 mr-1 self-start last:-mr-1">
+    <Reveal
+      by={when === "always" ? null : "value"}
+      touch="focus"
+      className="-mt-0.5 mr-1 self-start last:-mr-1"
+    >
       <button
         type="button"
         tabIndex={-1}
@@ -622,6 +629,8 @@ export function NodeField({
   instanceKey,
 }: NodeFieldProps) {
   const follow = useFollow();
+  const drawing = useFieldDrawing(fieldId, context.schema, label);
+  const onRow = drawing?.form === "row";
   const fieldType = resolveFieldTypeById(fieldId, context.schema);
   const { icon } = useSlotKind(fieldType, fieldId, context.schema);
   const fieldNode = context.schema.get(fieldId);
@@ -632,6 +641,7 @@ export function NodeField({
   const gallery =
     card !== null &&
     !valueOnly &&
+    !onRow &&
     declaresOptionSet(fieldNode) &&
     cardinalityOf(fieldNode?.props, (id) => context.schema.get(id)) === "one";
   const stack = (
@@ -649,7 +659,14 @@ export function NodeField({
   return (
     <FieldRow
       depth={depth}
-      valueOnly={valueOnly}
+      valueOnly={valueOnly || onRow}
+      arrange={drawing?.arrange}
+      valueTitle={drawing?.title}
+      className={
+        onRow
+          ? "max-w-full flex-none [--kb-field-label:auto] focus-within:min-w-[min(100%,8rem)]"
+          : ""
+      }
       icon={icon}
       ink={fieldInkOn(context.schema.get(nodeId), fieldId, context.schema)}
       fieldId={fieldId}
@@ -682,16 +699,26 @@ export function NodeField({
 }
 
 /** Inline field rows under a node (DESIGN-RESKIN §1.4), then its hidden fields' chips. */
-export function FieldsSection({ nodeId, depth, instanceKey, mark }: FieldsSectionProps) {
+export function FieldsSection(section: FieldsSectionProps) {
+  const { outline, schema } = useGraphRead();
+  const { fields } = usePageFields(outline.get(section.nodeId), schema);
+  const entries = fields.get(undefined);
+  return entries ? <FieldGroup {...section} entries={entries} /> : null;
+}
+
+export function FieldGroup({
+  nodeId,
+  depth,
+  instanceKey,
+  mark,
+  entries: props,
+  form = "line",
+}: FieldsSectionProps & { entries: ReturnType<typeof resolveVisibleProps> }) {
   const Field = useFieldEditor();
   // Field definitions come from the whole graph, never the scoped projection;
   // the section depends on the definitions and values it reads, not the graph.
   const context = useGraphRead();
   const node = context.outline.get(nodeId);
-  // Debug rows are this node's own business (⌘K → "Show debug fields"), and
-  // so are the fields its tag opening's view draws, while its properties show.
-  const showDebugFields = useDebugFields(nodeId);
-  const revealed = useRowPlan(node, context.schema).opening?.revealed;
   // The fields opened from a chip are this drawn row's passing state, written nowhere.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   /** Where the keyboard lands once the section redraws: an opened field's value, or a closed one's chip. */
@@ -714,12 +741,10 @@ export function FieldsSection({ nodeId, depth, instanceKey, mark }: FieldsSectio
       setLanding({ on: "chip", fieldId });
       return true;
     },
-    [opened],
+    [opened, setLanding, setOpened],
   );
 
   if (!node) return null;
-  const props = resolveVisibleProps(node, context.schema, { showDebugFields, revealed });
-  if (props.length === 0) return null;
   const rows = props.filter((p) => p.placement === "row" || opened.has(p.fieldId));
   const closed = (placement: "chip" | "tucked") =>
     props
@@ -735,27 +760,34 @@ export function FieldsSection({ nodeId, depth, instanceKey, mark }: FieldsSectio
   return (
     <div
       {...mark}
-      className="fields-section"
+      className={cn(
+        "fields-section",
+        form === "row" &&
+          "inline-flex max-w-full flex-none flex-wrap items-start gap-x-2 align-top",
+      )}
+      data-field-form={form}
       {...fieldsSectionProps(nodeId, instanceKey)}
       {...part}
       aria-label={part.role === undefined ? undefined : "Fields"}
       ref={section}
     >
-      <CloseOpenedField.Provider value={close}>
-        {rows.map((p) => (
-          <Field
-            key={p.fieldId}
-            nodeId={nodeId}
-            fieldId={p.fieldId}
-            label={p.fieldName}
-            values={p.values}
-            context={context}
-            depth={depth}
-            instanceKey={instanceKey}
-            debug={p.debug ?? false}
-          />
-        ))}
-      </CloseOpenedField.Provider>
+      <FieldForm.Provider value={form}>
+        <CloseOpenedField.Provider value={close}>
+          {rows.map((p) => (
+            <Field
+              key={p.fieldId}
+              nodeId={nodeId}
+              fieldId={p.fieldId}
+              label={p.fieldName}
+              values={p.values}
+              context={context}
+              depth={depth}
+              instanceKey={instanceKey}
+              debug={p.debug ?? false}
+            />
+          ))}
+        </CloseOpenedField.Provider>
+      </FieldForm.Provider>
       {chips.length + tucked.length > 0 && (
         <HiddenFieldsChips
           chips={chips}

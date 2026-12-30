@@ -1,4 +1,4 @@
-import { withoutCreationFields, type PropValue } from "@kb/model";
+import { SYSTEM_IDS, withoutCreationFields, type PropValue } from "@kb/model";
 import { OUTLINE_IDS } from "@kb/outline";
 import { browserHost, type PageWrites } from "@kb/ui-sdk";
 import {
@@ -37,7 +37,7 @@ async function writeRule(
 export function placePart(
   owner: string,
   part: Placement,
-  change: { place?: Destination; when?: When },
+  change: { place?: Destination; when?: When; show?: string },
 ) {
   return browserHost().writes.together(async (writes) => {
     const { place, when } = change;
@@ -45,6 +45,8 @@ export function placePart(
     if (!part.rule) changes.push([fields.part, { t: "str", v: part.id }]);
     if (place) changes.push([fields.place, option(fields.place, place)]);
     if (when) changes.push([fields.when, option(fields.when, when)]);
+    if (change.show !== undefined)
+      changes.push([SYSTEM_IDS.showField, { t: "ref", v: change.show }]);
     await writeRule(writes, owner, part.rule?.id, part.value.label, changes);
   });
 }
@@ -68,7 +70,7 @@ function disposable(owner: string, id: string, label: string) {
   if (rule.children.length > 0 || rule.text !== label) return false;
   const allowed = new Set<string>(
     rule.props[fields.part]
-      ? [fields.part, fields.place, fields.when]
+      ? [fields.part, fields.place, fields.when, SYSTEM_IDS.showField]
       : [fields.place, fields.limit],
   );
   if (

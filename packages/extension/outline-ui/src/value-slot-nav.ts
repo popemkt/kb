@@ -5,7 +5,7 @@
  * outline's arrows pass through them: ↓ from a row's last line lands on its
  * first value, ↓ from its last value lands on the next row, and ↑ comes back
  * the same way. The order is the order they are drawn in — a row's values
- * are the `[data-value-slot]` elements of its own fields section
+ * are the `[data-value-slot]` elements of its own fields sections
  * (`fieldsSectionProps`: an outline row's section, a table row's cells, a
  * card's fields) — so this reads it off the DOM rather than keeping a second
  * list of the same thing.
@@ -22,6 +22,7 @@ import {
   fieldsSectionForSelector,
   fieldsSectionOfSelector,
 } from "@kb/ui-sdk";
+import { destinations } from "./row-layout";
 
 /** What another slot, or a row, may ask of a value slot. */
 export interface SlotControl {
@@ -59,10 +60,29 @@ function slotsIn(within: Element): HTMLElement[] {
   });
 }
 
-/** The value slots of the fields section a slot sits in. */
+/** The right float precedes the words in the DOM. Read places in row
+ * order and preserve document order among fields sharing a place. */
+function placeOf(section: Element) {
+  const name = section.getAttribute("data-row-place");
+  return destinations.findIndex((place) => place === name);
+}
+
+function sectionsIn(root: ParentNode, selector: string) {
+  return [...root.querySelectorAll(selector)].toSorted((a, b) => placeOf(a) - placeOf(b));
+}
+
+function ownSlots(section: Element) {
+  return slotsIn(section).filter((slot) => slot.closest(FIELDS_SECTION_SELECTOR) === section);
+}
+
+function sectionsOf(section: Element) {
+  const selector = fieldsSectionOfSelector(section);
+  return selector === null ? [section] : sectionsIn(section.ownerDocument, selector);
+}
+
 function sectionSlots(slot: Element): HTMLElement[] {
   const section = slot.closest(FIELDS_SECTION_SELECTOR);
-  return section === null ? [] : slotsIn(section);
+  return section === null ? [] : sectionsOf(section).flatMap(ownSlots);
 }
 
 /** Where a slot sits among its field's values, or -1 when no field draws it. */
@@ -78,9 +98,11 @@ export function slotAt(stack: Element, index: number): HTMLElement | null {
 
 /** The first value slot of field `fieldId`'s row in the fields section `section`, or null. */
 export function fieldSlot(section: Element, fieldId: string): HTMLElement | null {
-  const row = section.querySelector(`[data-field="${CSS.escape(fieldId)}"]`);
-  const slot = row?.querySelector(SLOT);
-  return slot === null || slot === undefined ? null : (asInstance(slot, HTMLElement) ?? null);
+  return (
+    ownSlots(section).find(
+      (slot) => slot.closest("[data-field]")?.getAttribute("data-field") === fieldId,
+    ) ?? null
+  );
 }
 
 /** The slot `delta` places from `slot` in its section, or null past either end. */
@@ -95,10 +117,7 @@ export function neighbourSlot(slot: Element, delta: -1 | 1): HTMLElement | null 
  * descendant row's, whether it is an outline row, a table row or a card.
  */
 function instanceSlots(instanceKey: string, root: ParentNode = document): HTMLElement[] {
-  const section = root.querySelector(fieldsSectionOfSelector(instanceKey));
-  if (section === null) return [];
-  const first = section.querySelector(SLOT);
-  return first === null ? [] : sectionSlots(first);
+  return sectionsIn(root, fieldsSectionOfSelector(instanceKey)).flatMap(ownSlots);
 }
 
 /** Put the keyboard on a slot: at rest, or with its editor open at the end. */
@@ -157,13 +176,21 @@ export function landInFieldsOf(
   const around: Element[] = [];
   for (let at = row?.parentElement ?? null; at !== null; at = at.parentElement) around.push(at);
   const sectionOf = fieldsSectionForSelector(nodeId);
+  const instance = sectionOf + fieldsSectionOfSelector(instanceKey);
   return (fieldId, how = "rest") => {
     const slotNow = () => {
       const section =
+        document.querySelector(instance) ??
         around
           .find((el) => el.isConnected && el.querySelector(sectionOf) !== null)
-          ?.querySelector(sectionOf) ?? null;
-      return section === null ? null : fieldSlot(section, fieldId);
+          ?.querySelector(sectionOf) ??
+        null;
+      if (!section) return null;
+      for (const candidate of sectionsOf(section)) {
+        const slot = fieldSlot(candidate, fieldId);
+        if (slot) return slot;
+      }
+      return null;
     };
     whenDrawn(slotNow, around.find((el) => el.isConnected) ?? null, (slot) => arriveAt(slot, how));
   };

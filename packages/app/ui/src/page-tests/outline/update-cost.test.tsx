@@ -39,6 +39,7 @@ import {
   outlineInstanceKey,
   referenceCandidates,
   resolveRowChrome,
+  resolveVisibleProps,
   syncUiPlugins,
   tagOpeningOf,
   tagRowViewOf,
@@ -90,6 +91,11 @@ vi.mock("../../../../../kit/ui-sdk/src/lib/refs", async (importOriginal) => {
 vi.mock("@kb/model", async (importOriginal) => {
   const model = await importOriginal<typeof Model>();
   return { ...model, checkRuleOf: vi.fn(model.checkRuleOf) };
+});
+
+vi.mock("../../../../../kit/ui-sdk/src/lib/field-visibility", async (importOriginal) => {
+  const actual = await importOriginal<Pick<typeof UiSdk, "resolveVisibleProps">>();
+  return { ...actual, resolveVisibleProps: vi.fn(actual.resolveVisibleProps) };
 });
 
 // Count both kinds of tag lookup at their source, including calls from inside the kit.
@@ -357,6 +363,29 @@ describe("outline update cost", () => {
       await act(async () => syncPagePlugins([outlineUiPlugin, collectionsUiPlugin]));
     }
     expect(row.textContent).not.toContain("One aside");
+  });
+
+  it("resolves a row of thirty separate fields once", async () => {
+    const { place } = OUTLINE_IDS.layout;
+    const fields = Array.from({ length: 30 }, (_, i) =>
+      wire("f.cash-" + i, "Cash " + i, [], {
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],
+        [place]: [{ t: "ref", v: place + ".after" }],
+      }),
+    );
+    const props: Record<string, PropValue[]> = {};
+    for (const field of fields) props[field.id] = [{ t: "str", v: field.text }];
+    const row = wire("n.kid-3", "Fares", [], props);
+    vi.mocked(resolveVisibleProps).mockClear();
+    await act(async () => {
+      useGraphStore.getState().applyTx([...fields, row], [], { rev: 2 });
+    });
+    expect(
+      container.querySelectorAll('[data-node-row][data-node-id="n.kid-3"] [data-field-row]'),
+    ).toHaveLength(fields.length);
+    expect(
+      vi.mocked(resolveVisibleProps).mock.calls.filter(([node]) => node.id === row.id),
+    ).toHaveLength(1);
   });
 
   it("bounds the work of mounting and changing a 427-row outline", async () => {

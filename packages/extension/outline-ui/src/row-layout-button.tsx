@@ -1,3 +1,4 @@
+import { typeRefsOf, SYSTEM_IDS } from "@kb/model";
 import { useState } from "react";
 import { Button, lazy, LazyPart, useGraphRead, useFieldWrite } from "@kb/ui-sdk";
 import { layoutFields } from "./row-layout";
@@ -11,7 +12,9 @@ export function LayoutButton({ nodeId }: { nodeId: string }) {
   return (
     <>
       <Button disabled={readOnly} onClick={() => setOpen(true)}>
-        Arrange rows
+        {typeRefsOf(schema.get(nodeId)).includes(SYSTEM_IDS.field)
+          ? "Arrange field"
+          : "Arrange rows"}
       </Button>
       {open && (
         <LazyPart>

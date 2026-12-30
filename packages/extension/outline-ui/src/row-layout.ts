@@ -1,8 +1,15 @@
-import { extensionNodeId, firstBool, firstStr, refValuesOf, type PropValue } from "@kb/model";
+import {
+  extensionNodeId,
+  SYSTEM_IDS,
+  fieldShowOf,
+  firstBool,
+  firstStr,
+  refValuesOf,
+  type PropValue,
+} from "@kb/model";
 import { OUTLINE_IDS } from "@kb/outline";
 import type { Contribution } from "@kb/plugin";
-import type { OutlineNode } from "@kb/ui-sdk";
-import type { RowPart } from "./row-plan";
+import type { OutlineNode, SchemaIndex } from "@kb/ui-sdk";
 
 export const familyId = extensionNodeId("outline");
 export const layoutFields = OUTLINE_IDS.layout;
@@ -16,25 +23,73 @@ export const destinations = Object.keys(layoutFields.places).filter(isDestinatio
 export const times = Object.keys(layoutFields.times).filter((key): key is When =>
   Object.hasOwn(layoutFields.times, key),
 );
-type Lookup = (id: string) => OutlineNode | undefined;
+export type Lookup = (id: string) => OutlineNode | undefined;
+
+export interface Resolved<T> {
+  readonly dependencies: Map<string, OutlineNode | undefined>;
+  readonly value: T;
+}
+
+/** Re-read every dependency through each row's graph reader on a hit,
+ * so changing a shared rule reaches all rows that drew it. */
+export function planIn<T>(
+  cache: Map<string, Resolved<T>>,
+  key: string,
+  schema: SchemaIndex,
+  build: (lookup: Lookup) => T,
+): T {
+  const kept = cache.get(key);
+  if (kept && current(kept, schema)) return kept.value;
+  const dependencies = new Map<string, OutlineNode | undefined>();
+  const value = build((id) => {
+    const definition = schema.get(id);
+    dependencies.set(id, definition);
+    return definition;
+  });
+  cache.set(key, { dependencies, value });
+  return value;
+}
+
+function current(plan: Resolved<unknown>, schema: SchemaIndex) {
+  for (const [id, definition] of plan.dependencies) {
+    if (schema.get(id) !== definition) return false;
+  }
+  return true;
+}
+
+export interface LayoutPart {
+  readonly label: string;
+  readonly required?: boolean;
+  readonly when?: When;
+  readonly startsOut?: (family: OutlineNode | undefined) => boolean;
+  readonly fixed?: boolean;
+  readonly titlePlace?: Place;
+  /** A field inherits the Fields part until it has a choice of its own. */
+  readonly fieldId?: string;
+  readonly group?: string;
+  /** The first place is where the part starts. */
+  readonly places: readonly [Place, ...Place[]];
+}
 
 interface Rule {
+  readonly show?: string | undefined;
   readonly id: string;
   readonly place: Destination | undefined;
   readonly when: When | undefined;
 }
-export interface Placement extends Contribution<RowPart> {
+export interface Placement<P extends LayoutPart = LayoutPart> extends Contribution<P> {
   readonly place: Destination;
   readonly when: When;
   readonly rule: Rule | undefined;
   readonly title: Destination;
+  readonly show: string | undefined;
 }
 export interface Limit {
   readonly id?: string;
   readonly two: boolean;
 }
 
-export function fits(part: RowPart, place: Destination) {
+export function fits(part: LayoutPart, place: Destination) {
   return place === "out" ? part.required !== true : part.places.includes(place);
 }
 
@@ -42,9 +97,14 @@ export function option(field: string, value: string): PropValue {
   return { t: "ref", v: field + "." + value };
 }
 
-function selected<T extends string>(node: OutlineNode, field: string, options: T[]) {
+function selected<T extends string>(node: OutlineNode, field: string, options: readonly T[]) {
   const [chosen] = refValuesOf(node, field);
   return options.find((key) => chosen === option(field, key).v);
+}
+
+/** On the field itself, only its two forms are choices. */
+export function fieldPlace(field: OutlineNode | undefined) {
+  return field && selected(field, layoutFields.place, ["after", "below"] as const);
 }
 
 /** The reference list is the layout. Unknown contributions and broken links
@@ -59,7 +119,12 @@ function rulesOf(owner: OutlineNode | undefined, lookup: Lookup) {
     const part = firstStr(fields.part)(node.props);
     const place = selected(node, fields.place, destinations);
     if (part !== undefined && part !== "") {
-      parts.set(part, { id, place, when: selected(node, fields.when, times) });
+      parts.set(part, {
+        id,
+        place,
+        when: selected(node, fields.when, times),
+        show: refValuesOf(node, SYSTEM_IDS.showField)[0],
+      });
     } else if (place && place !== "out") {
       const two = firstBool(fields.limit)(node.props);
       if (two !== undefined) limits.set(place, { id, two });
@@ -68,14 +133,25 @@ function rulesOf(owner: OutlineNode | undefined, lookup: Lookup) {
   return { parts, limits };
 }
 
+function defaultPlace(
+  part: LayoutPart,
+  lookup: Lookup,
+  parent: Placement | undefined,
+  family: OutlineNode | undefined,
+) {
+  const field = part.fieldId === undefined ? undefined : fieldPlace(lookup(part.fieldId));
+  return field ?? parent?.place ?? (part.startsOut?.(family) === true ? "out" : part.places[0]);
+}
+
 /** Earlier tags win each choice separately, in kb's order for inherited
  * settings. The editor writes only to the first layer it is editing. */
-export function layoutOf(
-  entries: readonly Contribution<RowPart>[],
+export function layoutOf<P extends LayoutPart>(
+  entries: readonly Contribution<P>[],
   lookup: Lookup,
   tags: readonly string[] = [],
+  source = familyId,
 ) {
-  const family = lookup(familyId);
+  const family = lookup(source);
   const defaults = rulesOf(family, lookup);
   const layers = [...tags.map((tag) => rulesOf(lookup(tag), lookup)), defaults];
   const own = layers[0] ?? defaults;
@@ -86,24 +162,42 @@ export function layoutOf(
     const resolved = layers.find((layer) => layer.limits.has(place))?.limits.get(place);
     if (resolved || place === "end") limits.set(place, local ?? { two: resolved?.two ?? true });
   }
-  const placements = entries.map((entry): Placement => {
+  const groups = new Map<string, Placement<P>>();
+  const showByField = new Map<string, ReturnType<typeof fieldShowOf>>();
+  const separate = new Set<string>();
+  const placements = entries.map((entry): Placement<P> => {
     const { id, value } = entry;
     const rules = value.fixed === true ? [] : layers.map((layer) => layer.parts.get(id));
     const requested = rules.find(
       (rule) => rule?.place !== undefined && fits(value, rule.place),
     )?.place;
-    const when = rules.find((rule) => rule?.when !== undefined)?.when ?? value.when ?? "always";
-    const initial = value.startsOut?.(family) === true ? "out" : value.places[0];
-    const place = requested ?? initial;
+    const parent = value.group === undefined ? undefined : groups.get(value.group);
+    const when =
+      rules.find((rule) => rule?.when !== undefined)?.when ??
+      parent?.when ??
+      value.when ??
+      "always";
+    const show = rules.find((rule) => rule?.show !== undefined)?.show;
+    const place = requested ?? defaultPlace(value, lookup, parent, family);
+    if (value.fieldId !== undefined) {
+      if (show !== undefined)
+        showByField.set(
+          value.fieldId,
+          fieldShowOf({ [SYSTEM_IDS.showField]: [{ t: "ref", v: show }] }),
+        );
+      if (parent && (parent.place !== place || parent.when !== when)) separate.add(value.fieldId);
+    }
     const title = titlePlace(value, place, requested !== undefined);
-    return { ...entry, rule: rules[0], place, when, title };
+    const resolved = { ...entry, rule: rules[0], place, when, title, show };
+    groups.set(id, resolved);
+    return resolved;
   });
-  return { placements, limits, target: tags[0] ?? familyId };
+  return { placements, limits, separate, showByField, target: tags[0] ?? source };
 }
 
 /** A value left out of a list is still available on its page. A title has
  * neither gutter, so the provider's first fitting place takes their parts. */
-function titlePlace(value: RowPart, place: Destination, moved: boolean): Destination {
+function titlePlace(value: LayoutPart, place: Destination, moved: boolean): Destination {
   if (place === "gutter" || place === "rightGutter" || place === "out") {
     if (value.startsOut && !moved) return "out";
     return (
@@ -113,4 +207,4 @@ function titlePlace(value: RowPart, place: Destination, moved: boolean): Destina
   return !moved ? (value.titlePlace ?? place) : place;
 }
 
-export type RowLayout = ReturnType<typeof layoutOf>;
+export type RowLayout<P extends LayoutPart = LayoutPart> = ReturnType<typeof layoutOf<P>>;

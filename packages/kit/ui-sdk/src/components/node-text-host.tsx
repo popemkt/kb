@@ -648,7 +648,10 @@ export function NodeTextHost({
           later line runs full width. As a flex sibling it narrowed all of them.
         */}
         {end !== null && end !== undefined && (
-          <span className="kb-text-trailing flex items-center gap-1.5" data-node-trailing="true">
+          <span
+            className="kb-text-trailing flex flex-wrap items-center justify-end gap-x-1.5"
+            data-node-trailing="true"
+          >
             {end}
           </span>
         )}
@@ -690,7 +693,7 @@ export function NodeTextHost({
 
         {after !== null && (
           <span
-            className="ml-1 inline-flex max-w-full items-center align-top empty:hidden"
+            className="ml-1 inline-flex max-w-full flex-wrap items-start align-top empty:hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {after}

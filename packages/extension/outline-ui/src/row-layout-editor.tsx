@@ -1,4 +1,4 @@
-import { tagAncestors, tagChains, SYSTEM_IDS, firstStr } from "@kb/model";
+import { typeRefsOf, fieldShowOf, tagAncestors, tagChains, SYSTEM_IDS, firstStr } from "@kb/model";
 import { ColorSwatchEditor } from "./field-value";
 import { useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
@@ -21,14 +21,17 @@ import {
   type OutlineNode,
 } from "@kb/ui-sdk";
 import { NodeBlock } from "./node-block";
-import { RowPartPoint } from "./row-plan";
+import { fieldLayout, FieldForm, type Form } from "./field-drawing";
+import { NodeField } from "./fields-section";
+import { RowPartPoint, rowLayout } from "./row-plan";
 import {
   destinations,
   familyId,
+  fieldPlace,
+  option as refOption,
   fits,
   isDestination,
   layoutFields,
-  layoutOf,
   times,
   type Destination,
   type Placement,
@@ -54,12 +57,14 @@ function destinationAt(event: PointerEvent) {
 function Part({
   part,
   selected,
+  different,
   choose,
   point,
   move,
 }: {
   part: Placement;
   selected: boolean;
+  different: boolean;
   choose: () => void;
   point: (place: Destination | null) => void;
   move: Move;
@@ -76,6 +81,7 @@ function Part({
       type="button"
       data-row-part={part.id}
       aria-label={part.value.label}
+      title={different ? "Changed for this tag" : undefined}
       aria-pressed={selected}
       className={cn(
         "flex max-w-full touch-none select-none items-center gap-1 rounded-md border px-1.5 py-1 text-caption font-medium pointer-coarse:min-h-8",
@@ -120,17 +126,26 @@ function Part({
       ) : (
         <DotsSixVerticalIcon className="shrink-0 text-faint-foreground" size={13} />
       )}
-      {part.value.label}
+      <span className="min-w-0 truncate">{part.value.label}</span>
+      {different && (
+        <span
+          data-row-difference=""
+          className="size-1.5 shrink-0 rounded-full bg-primary"
+          aria-hidden
+        />
+      )}
     </button>
   );
 }
 
 function Sample({
+  field,
   layout,
   selection,
   choose,
   move,
 }: {
+  field: boolean;
   layout: RowLayout;
   selection: Selection;
   choose: (selection: Selection) => void;
@@ -152,7 +167,7 @@ function Sample({
           place === "out" && "bg-foreground/[0.03]",
         )}
       >
-        {place === "out" ? (
+        {place === "out" || field ? (
           <span className="px-1 text-caption text-muted-foreground">{label}</span>
         ) : (
           <button
@@ -173,6 +188,7 @@ function Sample({
             <Part
               key={part.id}
               part={part}
+              different={!field && layout.target !== familyId && part.rule !== undefined}
               selected={"part" in selection && selection.part === part.id}
               choose={() => choose({ part: part.id })}
               point={point}
@@ -188,6 +204,17 @@ function Sample({
       </div>
     );
   };
+  if (field)
+    return (
+      <div className="flex flex-col gap-2" role="group" aria-label="Sample field">
+        <div className="flex flex-wrap items-center gap-2">
+          {zone("before")}
+          <span className="flex-1 px-2 text-center text-ui font-medium">Value</span>
+          {zone("end")}
+        </div>
+        {zone("out")}
+      </div>
+    );
   return (
     <div className="flex flex-col gap-2" role="group" aria-label="Sample row">
       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:flex lg:flex-wrap lg:items-stretch">
@@ -228,11 +255,44 @@ function Inherit({ owner, id, label }: { owner: string; id?: string | undefined;
   );
 }
 
+function FieldShow({ id, part, owner }: { id: string; part?: Placement; owner: string }) {
+  const { schema } = useGraphRead();
+  const field = SYSTEM_IDS.showField;
+  const { readOnly } = useFieldWrite(id, field, schema);
+  const show = (v: string) => fieldShowOf({ [field]: [{ t: "ref", v }] });
+  const current = part?.show !== undefined ? show(part.show) : fieldShowOf(schema.get(id)?.props);
+  return (
+    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Show field">
+      <span className="mr-2 text-meta">Show</span>
+      {schema.get(field)?.children.map((option) => {
+        const active = show(option) === current;
+        return (
+          <Button
+            key={option}
+            disabled={!part && readOnly}
+            variant={active ? "secondary" : "ghost"}
+            aria-pressed={active}
+            onClick={() => {
+              if (active) return;
+              if (part) void placePart(owner, part, { show: option });
+              else void browserHost().writes.replaceField(id, field, [{ t: "ref", v: option }]);
+            }}
+          >
+            {schema.get(option)?.text}
+          </Button>
+        );
+      })}
+    </div>
+  );
+}
+
 function Options({
+  field,
   layout,
   selection,
   move,
 }: {
+  field: boolean;
   layout: RowLayout;
   selection: Selection;
   move: Move;
@@ -267,8 +327,10 @@ function Options({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-1">
-        <span className="mr-auto text-ui font-medium">{part.value.label}</span>
-        <Inherit owner={layout.target} id={part.rule?.id} label={part.value.label} />
+        <span className="mr-auto min-w-0 max-w-full truncate text-ui font-medium">
+          {part.value.label}
+        </span>
+        {!field && <Inherit owner={layout.target} id={part.rule?.id} label={part.value.label} />}
         {times.map((when) => (
           <Button
             key={when}
@@ -294,6 +356,9 @@ function Options({
             </Button>
           ))}
       </div>
+      {part.value.fieldId !== undefined && (
+        <FieldShow id={part.value.fieldId} owner={layout.target} part={part} />
+      )}
       {part.value.required === true && (
         <span className="text-caption text-muted-foreground">The padlock always has a place.</span>
       )}
@@ -326,13 +391,18 @@ function previewRows(
   return rows;
 }
 
-function Preview({ target }: { target: string }) {
+function Preview({ target, form }: { target: string; form: Form | null }) {
   const [phone, setPhone] = useState(() => window.innerWidth < 640);
-  const { outline, schema } = useGraphRead();
+  const context = useGraphRead();
+  const { outline, schema } = context;
   const chains = tagChains((id) => schema.get(id));
   const rows = previewRows(
     outline.values(),
-    target === familyId ? null : (node) => chains.isA(node, target),
+    form
+      ? (node) => (node.props[target]?.length ?? 0) > 0
+      : target === familyId
+        ? null
+        : (node) => chains.isA(node, target),
   );
   return (
     <>
@@ -364,14 +434,30 @@ function Preview({ target }: { target: string }) {
           )}
           inert
         >
-          {rows.map(({ id }) => (
-            <NodeBlock
-              key={id}
-              nodeId={id}
-              depth={0}
-              instanceKey={projectedRowKey("row-layout", id)}
-            />
-          ))}
+          {rows.map(({ id, props, text }) =>
+            form ? (
+              <FieldForm.Provider key={id} value={form}>
+                <div className={form === "row" ? "flex items-center gap-2" : ""}>
+                  <span className="kb-text">{text}</span>
+                  <NodeField
+                    nodeId={id}
+                    fieldId={target}
+                    label={schema.get(target)?.text ?? target}
+                    values={props[target] ?? []}
+                    context={context}
+                    depth={-1}
+                  />
+                </div>
+              </FieldForm.Provider>
+            ) : (
+              <NodeBlock
+                key={id}
+                nodeId={id}
+                depth={0}
+                instanceKey={projectedRowKey("row-layout", id)}
+              />
+            ),
+          )}
           {rows.length === 0 && (
             <span className="text-meta text-muted-foreground">Add a row to see it here.</span>
           )}
@@ -398,13 +484,76 @@ function TagColor({ tag }: { tag: OutlineNode }) {
   );
 }
 
+function FieldChoice({
+  nodeId,
+  form,
+  ownPlace,
+  onChange,
+}: {
+  nodeId: string;
+  form: Form;
+  ownPlace: ReturnType<typeof fieldPlace>;
+  onChange: () => void;
+}) {
+  const { schema } = useGraphRead();
+  const { readOnly } = useFieldWrite(nodeId, layoutFields.place, schema);
+  const setPlace = (place?: "after" | "below") =>
+    browserHost().writes.replaceField(
+      nodeId,
+      layoutFields.place,
+      place ? [refOption(layoutFields.place, place)] : [],
+    );
+  return (
+    <>
+      <FieldShow id={nodeId} owner={nodeId} />
+      <div className="flex flex-wrap gap-1">
+        {(["line", "row"] as const).map((mode) => (
+          <Button
+            key={mode}
+            disabled={readOnly}
+            variant={mode === form ? "secondary" : "ghost"}
+            aria-pressed={mode === form}
+            onClick={() => {
+              const place = mode === "line" ? "below" : "after";
+              if (ownPlace !== place) void setPlace(place);
+              onChange();
+            }}
+          >
+            {mode === "line" ? "On its own line" : "On the row"}
+          </Button>
+        ))}
+        {ownPlace !== undefined && (
+          <Button disabled={readOnly} variant="ghost" onClick={() => void setPlace()}>
+            Same as every row
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
 export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onClose: () => void }) {
   const { schema } = useGraphRead();
   const entries = useContributions(RowPartPoint);
   const lookup = (id: string) => schema.get(id);
-  const tag = nodeId === familyId ? undefined : lookup(nodeId);
-  const layout = layoutOf(entries, lookup, nodeId === familyId ? [] : tagAncestors(nodeId, lookup));
-  const [selected, select] = useState<Selection>({ place: "end" });
+  const owner = nodeId === familyId ? undefined : lookup(nodeId);
+  const field = typeRefsOf(owner).includes(SYSTEM_IDS.field);
+  const ownPlace = fieldPlace(owner);
+  const inherited =
+    field && ownPlace === undefined
+      ? rowLayout(entries, lookup, []).placements.find((p) => p.value.members)?.place
+      : undefined;
+  const form: Form = ["after", "right", "under"].includes(ownPlace ?? inherited ?? "below")
+    ? "row"
+    : "line";
+  const layout = field
+    ? fieldLayout(nodeId, form, lookup)
+    : rowLayout(entries, lookup, owner ? tagAncestors(nodeId, lookup) : []);
+  const [picked, select] = useState<Selection>(field ? { part: form + ".icon" } : { place: "end" });
+  const selected =
+    field && "part" in picked && !picked.part.startsWith(form + ".")
+      ? { part: form + ".icon" }
+      : picked;
   const [message, say] = useState("");
   const [moved, announce] = useState("");
   const settings = useRef<HTMLDivElement>(null);
@@ -435,7 +584,7 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
   };
   return createPortal(
     <Dialog
-      title={tag ? "Rows tagged " + tag.text : "Row layout"}
+      title={owner ? (field ? "Field layout · " : "Rows tagged ") + owner.text : "Row layout"}
       onClose={onClose}
       className="h-160 sm:max-w-5xl [&_h2]:truncate"
       actions={
@@ -456,11 +605,18 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
     >
       <div className="flex flex-col gap-3">
         <p className="text-meta text-muted-foreground">
-          Drag a part or press it to choose a place. Press a place’s name to limit how much it
-          shows.
+          Drag a part or press it to choose a place.{" "}
+          {field
+            ? "The value stays in the middle."
+            : "Press a place’s name to limit how much it shows."}
         </p>
-        {tag && <TagColor tag={tag} />}
+        {field ? (
+          <FieldChoice nodeId={nodeId} form={form} ownPlace={ownPlace} onChange={() => say("")} />
+        ) : (
+          owner && <TagColor tag={owner} />
+        )}
         <Sample
+          field={field}
           layout={layout}
           selection={selected}
           choose={(choice) => {
@@ -476,9 +632,9 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
             {message}
             <span className="sr-only">{moved}</span>
           </p>
-          <Options layout={layout} selection={selected} move={move} />
+          <Options field={field} layout={layout} selection={selected} move={move} />
         </div>
-        <Preview target={layout.target} />
+        <Preview target={layout.target} form={field ? form : null} />
       </div>
     </Dialog>,
     document.body,

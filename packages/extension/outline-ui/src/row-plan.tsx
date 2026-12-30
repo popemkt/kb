@@ -13,6 +13,8 @@ import {
   contributionMark,
   pointMark,
   pointReader,
+  resolveVisibleProps,
+  useDebugFields,
   subscribeUiKernel,
   tagOpeningOf,
   tagRowViewOf,
@@ -22,11 +24,44 @@ import {
   type resolveRowChrome,
 } from "@kb/ui-sdk";
 import type { ToolbarShown } from "./view-toolbar-shown";
-import { layoutOf, type RowLayout, type Place, type When } from "./row-layout";
+import {
+  fieldPlace,
+  layoutOf,
+  planIn,
+  type Resolved,
+  type RowLayout,
+  type Place,
+  type LayoutPart,
+  type Lookup,
+} from "./row-layout";
 import { RowPlace, type DrawnPart } from "./row-place";
 import { drawContribution } from "./row-drawing";
 import { rowCheckOf, type RowCheckState } from "./row-check-state";
 import { rowOpening } from "./row-opening";
+
+/** A field has one destination. Keep unsplit fields together in their
+ * original order and give each exception just its own values. */
+type Fields = ReturnType<typeof resolveVisibleProps>;
+const empty = new Map<string | undefined, Fields>();
+export function fieldGroups(fields: Fields, separate: ReadonlySet<string>) {
+  return fields.length === 0
+    ? empty
+    : Map.groupBy(fields, ({ fieldId }) => (separate.has(fieldId) ? fieldId : undefined));
+}
+
+/** Titles and freestanding sections have no bullet to resolve their fields. */
+export function usePageFields(node: OutlineNode | undefined, schema: SchemaIndex) {
+  const plan = useRowPlan(node, schema);
+  const showDebugFields = useDebugFields(node?.id ?? "");
+  const visible = node
+    ? resolveVisibleProps(node, schema, {
+        showDebugFields,
+        revealed: plan.opening?.revealed,
+        showByField: plan.showByField,
+      })
+    : [];
+  return { ...plan, fields: fieldGroups(visible, plan.separate) };
+}
 
 interface Row {
   readonly node: OutlineNode;
@@ -36,6 +71,7 @@ interface Row {
   readonly depth: number;
   readonly check: RowCheckState | null;
   readonly chrome: Pick<ReturnType<typeof resolveRowChrome>, "hasFields" | "showsViewControl">;
+  readonly fields: ReturnType<typeof fieldGroups>;
   readonly described: boolean;
   readonly editing: string | null;
   readonly title?: { quiet: boolean };
@@ -51,17 +87,14 @@ interface Pieces {
   readonly trash?: { restore: ReactNode; delete: ReactNode } | null;
 }
 
-export interface RowPart {
-  readonly label: string;
+export interface RowPart extends LayoutPart {
+  readonly members?: (
+    entry: Contribution<RowPart>,
+    fields: readonly string[],
+    lookup: Lookup,
+  ) => readonly Contribution<RowPart>[];
   readonly address?: string;
-  readonly required?: boolean;
-  readonly when?: When;
-  readonly startsOut?: (family: OutlineNode | undefined) => boolean;
-  readonly fixed?: boolean;
-  readonly titlePlace?: Place;
   readonly atRest?: (row: Row) => boolean;
-  /** The first place is where the part starts. */
-  readonly places: readonly [Place, ...Place[]];
   /** Return null when the part has nothing to show on this row. */
   readonly draw: (
     row: Row,
@@ -73,15 +106,30 @@ export interface RowPart {
 
 export const RowPartPoint = PointName<RowPart>()(OUTLINE_POINT_DEFINITIONS.rowPart.name);
 
-function arrange({ placements, limits }: RowLayout) {
-  const marked = placements.map((part) => ({
-    ...part,
-    mark: {
-      ...pointMark(RowPartPoint),
-      ...contributionMark([RowPartPoint, part.id]),
-      "data-row-place": part.place,
-    },
-  }));
+export function rowLayout(
+  parts: readonly Contribution<RowPart>[],
+  lookup: Lookup,
+  tags: readonly string[],
+  fields: readonly string[] = templateFieldsOf(tags, lookup),
+) {
+  const entries =
+    fields.length === 0
+      ? parts
+      : parts.flatMap((entry) => [entry, ...(entry.value.members?.(entry, fields, lookup) ?? [])]);
+  return layoutOf(entries, lookup, tags);
+}
+
+function arrange({ placements, limits, separate }: RowLayout<RowPart>) {
+  const marked = placements
+    .filter(({ value }) => value.fieldId === undefined || separate.has(value.fieldId))
+    .map((part) => ({
+      ...part,
+      mark: {
+        ...pointMark(RowPartPoint),
+        ...contributionMark([RowPartPoint, part.id]),
+        "data-row-place": part.place,
+      },
+    }));
   const places = Map.groupBy(marked, ({ place }) => place);
   const title = Map.groupBy(marked, (placement) => placement.title);
   return (place: Place, row: Row, pieces: Pieces = {}) => {
@@ -129,21 +177,35 @@ const readViews = pointReader(ViewPoint);
 function planFor(
   parts: readonly Contribution<RowPart>[],
   node: OutlineNode | undefined,
-  schema: SchemaIndex,
+  lookup: Lookup,
 ) {
-  const dependencies = new Map<string, OutlineNode | undefined>();
-  const lookup = (id: string) => {
-    const definition = schema.get(id);
-    dependencies.set(id, definition);
-    return definition;
-  };
   const catalog = browserHost().viewCatalog();
   const views = readViews();
   const opening = tagOpeningOf(node, catalog, views, lookup);
+  const tags = kindsOf(node, lookup);
+  const fields = templateFieldsOf(tags, lookup);
+  const members = new Set(fields);
+  function drawing(ids: readonly string[], read: Lookup) {
+    const layout = rowLayout(parts, read, tags, ids);
+    return { draw: arrange(layout), separate: layout.separate, showByField: layout.showByField };
+  }
+  const base = drawing(fields, lookup);
+  // A field added by hand has no template. Keep just the combinations
+  // with an explicit choice alongside the common plan for these tags.
+  const variants = new Map<string, Resolved<typeof base>>();
+  function drawingFor(row: OutlineNode | undefined, schema: SchemaIndex) {
+    if (!row) return base;
+    const extra = Object.keys(row.props).filter(
+      (id) => !members.has(id) && fieldPlace(schema.get(id)) !== undefined,
+    );
+    if (!extra.length) return base;
+    return planIn(variants, JSON.stringify(extra), schema, (read) =>
+      drawing([...fields, ...extra], read),
+    );
+  }
   return {
-    dependencies,
     check: node ? checkRuleOf(node, lookup) : null,
-    draw: arrange(layoutOf(parts, lookup, kindsOf(node, lookup))),
+    drawingFor,
     rowView: tagRowViewOf(node, catalog, views, lookup),
     opening,
     template: opening === null ? [] : templateFieldsOf([opening.tag], lookup),
@@ -153,16 +215,7 @@ function planFor(
 type Plan = ReturnType<typeof planFor>;
 
 // A point reader gives every row the same array until the kernel changes.
-const plans = new WeakMap<readonly Contribution<RowPart>[], Map<string, Plan>>();
-
-function current(plan: Plan, schema: SchemaIndex) {
-  // Read through this row's own graph reader even on a hit. Each row must
-  // hear a change to a tag it inherited or a setting the opening read.
-  for (const [id, definition] of plan.dependencies) {
-    if (schema.get(id) !== definition) return false;
-  }
-  return true;
-}
+const plans = new WeakMap<readonly Contribution<RowPart>[], Map<string, Resolved<Plan>>>();
 
 export function useRowPlan(node: OutlineNode | undefined, schema: SchemaIndex) {
   const parts = useSyncExternalStore(subscribeUiKernel, readParts, readParts);
@@ -174,13 +227,9 @@ export function useRowPlan(node: OutlineNode | undefined, schema: SchemaIndex) {
     }
     // The first tag that provides a view wins, so the order is significant.
     const key = JSON.stringify(typeRefsOf(node));
-    let plan = cache.get(key);
-    if (!plan || !current(plan, schema)) {
-      plan = planFor(parts, node, schema);
-      cache.set(key, plan);
-    }
+    const plan = planIn(cache, key, schema, (lookup) => planFor(parts, node, lookup));
     return {
-      draw: plan.draw,
+      ...plan.drawingFor(node, schema),
       check: node ? rowCheckOf(node, schema, plan.check) : null,
       rowView: plan.rowView,
       opening: rowOpening(node, plan.opening, plan.template),

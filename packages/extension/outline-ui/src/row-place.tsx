@@ -57,6 +57,7 @@ function OnPoint({
   return (
     <Reveal
       {...mark}
+      className="max-w-full"
       by={quiet ? (header ? "header" : "node") : null}
       touch={header ? "rest" : "focus"}
     >
@@ -147,7 +148,7 @@ export function RowPlace({
     <span
       className={cn(
         "inline-flex shrink-0 items-center gap-1 select-none",
-        end && "h-(--kb-text-line)",
+        end ? "h-(--kb-text-line)" : "max-w-full flex-wrap",
         beside && "absolute top-0 left-full ml-1",
       )}
       onClick={(event) => event.stopPropagation()}

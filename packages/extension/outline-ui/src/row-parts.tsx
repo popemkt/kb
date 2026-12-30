@@ -3,7 +3,7 @@ import { showsChildCounts } from "@kb/outline";
 import type { ContributionEntry } from "@kb/plugin";
 import { descriptionPart } from "./description-state";
 import { DescriptionLine } from "./description-line";
-import { FieldsSection } from "./fields-section";
+import { FieldGroup } from "./fields-section";
 import { RowCheck } from "./row-check";
 import type { RowPart } from "./row-plan";
 import { queryTextOf } from "@kb/model";
@@ -149,15 +149,42 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     value: {
       label: "Fields",
       places: ["below", "after", "right", "under"],
-      draw: ({ shown, depth, instanceKey, chrome }, _, place, mark) =>
-        !chrome.hasFields && place !== "below" ? null : (
-          <FieldsSection
-            mark={mark}
-            nodeId={shown.id}
-            depth={place === "below" ? depth : -1}
-            instanceKey={instanceKey}
-          />
-        ),
+      members: ({ id, owner }, fields, lookup) =>
+        fields.flatMap((fieldId) => {
+          const field = lookup(fieldId);
+          if (!field) return [];
+          return [
+            {
+              id: id + "." + fieldId,
+              owner,
+              aliases: [],
+              value: {
+                label: field.text,
+                fieldId,
+                group: id,
+                places: ["below", "before", "after", "right", "under"] as const,
+                draw: drawFields(fieldId),
+              },
+            },
+          ];
+        }),
+      draw: drawFields(),
     },
   },
 ];
+
+function drawFields(fieldId?: string): RowPart["draw"] {
+  return ({ shown, depth, instanceKey, fields }, _, place, mark) => {
+    const entries = fields.get(fieldId);
+    return !entries ? null : (
+      <FieldGroup
+        mark={mark}
+        nodeId={shown.id}
+        depth={place === "below" ? depth : -1}
+        instanceKey={instanceKey}
+        entries={entries}
+        form={place === "below" ? "line" : "row"}
+      />
+    );
+  };
+}

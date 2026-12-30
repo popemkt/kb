@@ -6,7 +6,7 @@ import type { RowPart } from "./row-plan";
 /** Decide whether there is anything to place before reserving a column.
  * Drawing or deciding visibility can fail here, and its children can fail later in React. */
 export function drawContribution(
-  { id, owner, value: part, when }: Placement,
+  { id, owner, value: part, when }: Placement<RowPart>,
   ...args: Parameters<RowPart["draw"]>
 ) {
   const [row, , , mark] = args;

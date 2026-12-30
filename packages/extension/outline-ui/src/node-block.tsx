@@ -35,7 +35,7 @@ import { NodeContent } from "./node-content";
 import { checkedTextClass } from "./row-check-state";
 import { RowPreview } from "./row-preview";
 import { useRowRest } from "./row-rest";
-import { RowPartPoint, useRowPlan } from "./row-plan";
+import { fieldGroups, RowPartPoint, useRowPlan } from "./row-plan";
 import { QueryResultsSection } from "./query-results";
 import { useNodeKeyDown } from "./use-node-keydown";
 import { openReferencesOf, opensInPlace } from "./open-references";
@@ -163,7 +163,7 @@ export const NodeBlock = memo(function NodeBlock({
   const frameView = useFrameView(shown);
   const frameViewKey = frameView?.key ?? null;
   const toolbar = useToolbarState(shownId, frameView);
-  const { opening, rowView, draw, check } = useRowPlan(shown, schema);
+  const { opening, rowView, draw, check, showByField, separate } = useRowPlan(shown, schema);
 
   const description = useDescriptionShown(shownId, instanceKey);
   if (!node || !shown) return null;
@@ -176,11 +176,13 @@ export const NodeBlock = memo(function NodeBlock({
     open,
     showDebugFields,
     revealed: opening?.revealed,
+    showByField,
     viewSaid: toolbar.shown || toolbar.filtered,
   });
 
   const row = {
     ...description,
+    fields: fieldGroups(chrome.fields, separate),
     node,
     shown,
     get locked() {
@@ -247,7 +249,7 @@ export const NodeBlock = memo(function NodeBlock({
               return (
                 <>
                   <NodeRow
-                    className="[&>span]:min-w-min [&_.kb-text-trailing]:min-h-(--kb-text-line)"
+                    className="[&>span:first-child]:min-w-max [&_.kb-text-trailing]:min-h-(--kb-text-line)"
                     depth={depth}
                     nodeId={nodeId}
                     instanceKey={instanceKey}

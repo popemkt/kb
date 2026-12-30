@@ -15,7 +15,7 @@ import { isContextualRef, isQueryNode } from "@kb/model";
 import { projectsRows, type FrameViewKey } from "@kb/views";
 import { shownNode, showsAncestor } from "./contextual-ref";
 import { isProjectedRow } from "./instance-key";
-import { resolveProps } from "./graph-view";
+import { resolveVisibleProps, type ResolvePropsOptions } from "./field-visibility";
 import type { OutlineNode } from "./types";
 import type { SchemaIndex } from "./schema";
 
@@ -37,6 +37,7 @@ export interface RowChrome extends RowRows {
    * gates keep reading `projectedRow`, not this.
    */
   bulletIsRef: boolean;
+  fields: ReturnType<typeof resolveVisibleProps>;
   hasFields: boolean;
   /** Children or query results — the rows a frame's chrome belongs to. */
   hasFrameRows: boolean;
@@ -63,7 +64,7 @@ export function isReferenceRow(node: OutlineNode, projectedRow: boolean): boolea
   return projectedRow || isContextualRef(node);
 }
 
-export interface RowChromeInput {
+export interface RowChromeInput extends ResolvePropsOptions {
   /** The row's node — for a contextual reference, the reference itself. */
   node: OutlineNode;
   /** Where field definitions are read from: the whole graph (`lib/schema.ts`). */
@@ -79,8 +80,6 @@ export interface RowChromeInput {
   /** Whether the row is open there (`isRowOpen`): open or closed is the row's own. */
   open: boolean;
   showDebugFields: boolean;
-  /** Hidden fields the row's display draws anyway (`ResolvePropsOptions.revealed`). */
-  revealed?: ReadonlySet<string> | undefined;
   /** Its view toolbar is shown, or its view leaves rows out: the control shows whatever the view. */
   viewSaid?: boolean;
 }
@@ -127,18 +126,24 @@ export function resolveRowChrome({
   open,
   showDebugFields,
   revealed,
+  showByField,
   viewSaid = false,
 }: RowChromeInput): RowChrome {
   const rows = resolveRowRows({ node, schema, view, instanceKey });
   const hasFrameRows = rows.showsChildren || rows.showsQueryResults;
-  const hasFields =
-    resolveProps(shownNode(node, schema), schema, { showDebugFields, revealed }).length > 0;
+  const fields = resolveVisibleProps(shownNode(node, schema), schema, {
+    showDebugFields,
+    revealed,
+    showByField,
+  });
+  const hasFields = fields.length > 0;
   const isExpandable = hasFrameRows || hasFields;
   const projected = projectsRows(view);
 
   return {
     ...rows,
     bulletIsRef: isReferenceRow(node, isProjectedRow(instanceKey)),
+    fields,
     hasFields,
     hasFrameRows,
     isExpandable,
