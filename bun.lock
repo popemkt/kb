@@ -1403,6 +1403,7 @@
         "@phosphor-icons/react": "catalog:",
         "effect": "catalog:",
         "react": "catalog:",
+        "zustand": "catalog:",
       },
       "devDependencies": {
         "@types/react": "catalog:",

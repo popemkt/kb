@@ -22,6 +22,7 @@ import { OpenAsQuery } from "./row-action-button";
 import { RowsInSteps } from "./rows-in-steps";
 import { SectionHeading } from "./section-heading";
 import { FailedQuery } from "./status-line";
+import { NodeSections } from "./node-sections";
 import { TagFieldsConfig } from "./tag-fields-config";
 
 /** Instances shown at first, and how many more each "Show more" shows. */
@@ -46,7 +47,12 @@ export function SchemaSection({
 
   return (
     <section className="mt-6 border-t border-foreground/[0.06] pt-4" data-instances-of={nodeId}>
-      {kind === "tag" && <TagFieldsConfig tagId={nodeId} />}
+      {kind === "tag" && (
+        <>
+          <TagFieldsConfig tagId={nodeId} />
+          <NodeSections nodeId={nodeId} />
+        </>
+      )}
       <SectionHeading
         count={failure === null ? hits.length : undefined}
         action={

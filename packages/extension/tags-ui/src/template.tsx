@@ -1,3 +1,4 @@
+import { create } from "zustand";
 import { ArrowClockwiseIcon, PlusIcon } from "@phosphor-icons/react";
 import { SYSTEM_IDS, isUnder, kindsOf } from "@kb/model";
 import { TAG_IDS, templatePageId, TemplateChanges } from "@kb/tags";
@@ -47,26 +48,50 @@ export function openTemplate(tag: string) {
 
 const count = (n: number, noun: string) => n + " " + noun + (n === 1 ? "" : "s");
 
+export const usePreview = create<{ question: string; apply: () => Promise<void> } | null>(
+  () => null,
+);
+
+export function question({
+  added,
+  changed,
+  removed,
+  affected,
+}: ReturnType<typeof TemplateChanges.parse>) {
+  const actions: string[] = [];
+  function include(verb: string, n: number) {
+    if (n) actions.push(verb + " " + (actions.length ? n : count(n, "row")));
+  }
+  include("add", added);
+  include("change", changed);
+  include("delete", removed);
+  const prep = actions.length > 1 || changed > 0 ? "in" : added ? "to" : "from";
+  const words = new Intl.ListFormat("en-GB").format(actions);
+  return (
+    words.charAt(0).toUpperCase() +
+    words.slice(1) +
+    " " +
+    prep +
+    " " +
+    count(affected, "node") +
+    "?"
+  );
+}
+
 export function update(scope: { tag: string } | { node: string }) {
   return act(async () => {
     const expected = TemplateChanges.parse(await call("preview", scope));
-    const { added, changed, removed, affected } = expected;
-    if (!affected) {
+    if (!expected.affected) {
       toast("Already up to date.", "info");
       return;
     }
-    const message =
-      "Add " +
-      count(added, "row") +
-      ", change " +
-      changed +
-      " and delete " +
-      removed +
-      " in " +
-      count(affected, "node") +
-      "?";
-    if (!window.confirm(message)) return;
-    await call("update", { ...scope, expected });
+    usePreview.setState({
+      question: question(expected),
+      apply: () =>
+        act(async () => {
+          await call("update", { ...scope, expected });
+        }),
+    });
   });
 }
 

@@ -1,5 +1,5 @@
-import { Button, type NodeSectionProps } from "@kb/ui-sdk";
-import { openTemplate, update } from "./template";
+import { Button, Dialog, type NodeSectionProps } from "@kb/ui-sdk";
+import { openTemplate, update, usePreview } from "./template";
 
 export function TemplateSection({ id }: NodeSectionProps) {
   return (
@@ -9,5 +9,34 @@ export function TemplateSection({ id }: NodeSectionProps) {
         Update
       </Button>
     </div>
+  );
+}
+
+const close = () => usePreview.setState(null);
+
+export function PreviewDialog() {
+  const preview = usePreview();
+  if (!preview) return null;
+  return (
+    <Dialog
+      title="Update from template"
+      onClose={close}
+      actions={
+        <>
+          <Button onClick={close}>Cancel</Button>
+          <Button
+            variant="primary"
+            onClick={() => {
+              close();
+              void preview.apply();
+            }}
+          >
+            Update
+          </Button>
+        </>
+      }
+    >
+      {preview.question}
+    </Dialog>
   );
 }
