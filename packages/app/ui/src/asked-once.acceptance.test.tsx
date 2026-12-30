@@ -130,6 +130,7 @@ describe("what a load asks for once (acceptance)", () => {
     g.PointerEvent = dom.MouseEvent;
     g.Node = dom.Node;
     g.CSS = { escape: (s: string) => s };
+    g.MutationObserver = dom.MutationObserver;
     g.IS_REACT_ACT_ENVIRONMENT = true;
     g.getComputedStyle = dom.getComputedStyle.bind(dom);
     g.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });

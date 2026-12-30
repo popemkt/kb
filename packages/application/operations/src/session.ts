@@ -317,7 +317,11 @@ const makeCommitValidator = Effect.fnUntraced(function* (
         : "restricted";
     const holds = holdsFor(acting);
     const judged = judgedWrite(applied, base);
-    const controlRefused = lockControlRefusal(judged, ctx.index, caller, holds, base);
+    const lockWrite = frame.kind === "live" ? frame.state.lockWrite : null;
+    const controlRefused = lockControlRefusal(judged, ctx.index, caller, holds, {
+      base,
+      lockWrite,
+    });
     if (controlRefused !== null) {
       return domainError("forbidden", controlRefused.message, {
         ...controlRefused.details,

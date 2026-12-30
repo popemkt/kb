@@ -10,7 +10,6 @@ import { Effect, Predicate } from "effect";
 import fc from "fast-check";
 import type { RunningCall } from "@kb/contracts";
 import {
-  LOCK_KEEPS_OPTION_IDS,
   SYSTEM_IDS,
   TRASH_FIELDS,
   extensionNodeId,
@@ -409,17 +408,10 @@ const HOLDER = "days";
 /** Nodes a rule keeps from being deleted, each under a row of the person's too. */
 function kept(run: string) {
   const id = (name: string): NodeId => `n-${name}-${run}`;
-  const lock: KbNode = {
-    ...plainNode(id("lock"), "a lock"),
-    props: {
-      [SYSTEM_IDS.typeField]: [ref(SYSTEM_IDS.lockTag)],
-      [SYSTEM_IDS.lockHolderField]: [ref(extensionNodeId(HOLDER))],
-      [SYSTEM_IDS.lockKeepsField]: [ref(LOCK_KEEPS_OPTION_IDS.node)],
-    },
-  };
+  const entry = JSON.stringify({ holder: extensionNodeId(HOLDER), parts: ["node"] });
   const locked = (name: string): KbNode => ({
     ...plainNode(id(name), name),
-    props: { [SYSTEM_IDS.locksField]: [ref(lock.id)] },
+    props: { [SYSTEM_IDS.lockField]: [{ t: "str", v: entry }] },
   });
   const over = (name: string, ...children: NodeId[]): KbNode => ({
     ...plainNode(id(name), name),
@@ -431,7 +423,6 @@ function kept(run: string) {
       plainNode(`sys.${run}.one`, "a system node"),
       plainNode(`sys.${run}.two`, "another"),
       over("over-system", `sys.${run}.two`),
-      lock,
       locked("locked"),
       locked("locked-too"),
       over("over-locked", id("locked-too")),
@@ -517,7 +508,7 @@ const aMoveIntoTrashIsARemoval = Effect.fn("trashContract.removal")(function* (w
     { takes: id("over-system"), by: person, refused: "system" },
     { takes: id("locked"), by: person, refused: "lock", forced: "lock" },
     { takes: id("over-locked"), by: person, refused: "lock", forced: "lock" },
-    { takes: id("lock"), by: rival, refused: "control", forced: "control" },
+    { takes: id("locked"), by: rival, refused: "lock", forced: "lock" },
     { takes: id("outside"), by: script, refused: "script", forced: "script" },
     { takes: id("inside"), by: script },
     { takes: id("outside"), by: person },

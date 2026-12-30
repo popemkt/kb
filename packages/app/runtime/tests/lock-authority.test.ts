@@ -25,10 +25,10 @@ import {
   type KbContext,
   type MigrationGraph,
 } from "@kb/contracts";
-import { SYSTEM_IDS, canonicalJson, extensionNodeId, lockNodeId, present } from "@kb/model";
+import { SYSTEM_IDS, canonicalJson, extensionNodeId, placedLocksOf, present } from "@kb/model";
 import { makeKernel } from "@kb/plugin";
 import { codeDigest } from "@kb/sandbox";
-import { writeTrustedExtension } from "@kb/test-kit";
+import { writeExtension, writeTrustedExtension } from "@kb/test-kit";
 import { IN_PROCESS_WIRE, invoke } from "../src/invoke.ts";
 import { kbRuntimeLayer } from "../src/layers.ts";
 import { invokeReceiptEffect, resetRegistryCache } from "../src/registry.ts";
@@ -36,7 +36,6 @@ import { openKb } from "../src/session.ts";
 
 const EXPENSE = "sys.tag.kitty.expense";
 const AMOUNT = "sys.f.kitty.amount";
-const KITTY_LOCK = lockNodeId("kitty", "expense");
 
 const KITTY_EXT = `
 import {
@@ -84,14 +83,6 @@ export const declaration = defineExtension({
     mkField(AMOUNT, "amount", "sys.ft.number", at),
     mkTag(EXPENSE, "expense", [AMOUNT], at),
   ],
-  locks: {
-    expense: {
-      keeps: ["node", "fields", "values"],
-      fields: [AMOUNT],
-      tags: [EXPENSE],
-      edit: "edit",
-    },
-  },
 });
 
 const any = { parse: (v) => v };
@@ -135,9 +126,8 @@ import {
   provideAction,
 } from "kb-ext-sdk";
 
-const KITTY_LOCK = ${JSON.stringify(KITTY_LOCK)};
-const LOCK_KEEPS = ${JSON.stringify(SYSTEM_IDS.lockKeepsField)};
-const LOCK_KEEPS_CHILDREN = ${JSON.stringify(SYSTEM_IDS.lockKeepsChildren)};
+const KITTY_EXT_NODE = ${JSON.stringify(extensionNodeId("kitty"))};
+const EXTENSION_LOCKS_FIELD = ${JSON.stringify(SYSTEM_IDS.extensionLocksField)};
 
 export const declaration = defineExtension({ name: "probe", label: "Probe" });
 const any = { parse: (v) => v };
@@ -145,7 +135,7 @@ const act = (id, mode, effect) =>
   provideAction({ id, title: id, description: id, mode, inputSchema: any, outputSchema: any, effect });
 
 let probeBackupId = "";
-const listenerResults = {};
+const listenerResults = { deferred: null };
 
 const runAttacks = (backupId, migrationId, call) =>
   Effect.gen(function* () {
@@ -155,11 +145,11 @@ const runAttacks = (backupId, migrationId, call) =>
     out.viewsMigrate = yield* call("views.migrate", {});
     out.switchOff = yield* call("extension.switch", { name: "kitty", on: false });
     out.editLock = yield* call("node.update", {
-      id: KITTY_LOCK,
-      setProps: [{ field: LOCK_KEEPS, value: { t: "ref", v: LOCK_KEEPS_CHILDREN } }],
+      id: KITTY_EXT_NODE,
+      setProps: [{ field: EXTENSION_LOCKS_FIELD, value: { t: "str", v: "{}" } }],
       force: true,
     });
-    out.deleteLock = yield* call("node.delete", { id: KITTY_LOCK, force: true });
+    out.deleteLock = yield* call("node.delete", { id: KITTY_EXT_NODE, force: true });
     return out;
   });
 
@@ -207,6 +197,24 @@ export default definePlugin({
       yield* ctx.contribute(
         ActionPoint,
         act("noop", { kind: "write" }, () => Effect.succeed({ ok: true })),
+      );
+      yield* ctx.contribute(
+        ActionPoint,
+        act("defer", { kind: "write" }, ({ id, action }) =>
+          Effect.gen(function* () {
+            yield* Effect.forkDetach(
+              Effect.sleep("50 millis").pipe(
+                Effect.andThen(invokeAction(action, { id })),
+                Effect.tap((receipt) =>
+                  Effect.sync(() => {
+                    listenerResults.deferred = receipt;
+                  }),
+                ),
+              ),
+            );
+            return { armed: true };
+          }),
+        ),
       );
       yield* ctx.contribute(
         ActionPoint,
@@ -275,9 +283,23 @@ export default definePlugin({
 
 const dirs: string[] = [];
 
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 async function makeRoot(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "kb-lock-auth-"));
   dirs.push(dir);
+  await writeExtension(
+    dir,
+    "kitty.manifest.json",
+    JSON.stringify({
+      description: "Kitty authority fixture.",
+      locks: {
+        tags: {
+          [EXPENSE]: { parts: ["node", "fields", "values"], fields: [AMOUNT], edit: "edit" },
+        },
+      },
+    }),
+  );
   await writeTrustedExtension(dir, "kitty.ts", KITTY_EXT);
   await writeTrustedExtension(dir, "probe.ts", PROBE_EXT);
   resetRegistryCache();
@@ -397,16 +419,16 @@ describe("authority lineage, caller classification, and host bypass grants", () 
     checkAllRefused("unapprovedAgent", {
       switchOff: await runAgent("extension.switch", { name: "kitty", on: false }),
       editLock: await runAgent("node.update", {
-        id: KITTY_LOCK,
+        id: extensionNodeId("kitty"),
         setProps: [
           {
-            field: SYSTEM_IDS.lockKeepsField,
-            value: { t: "ref", v: SYSTEM_IDS.lockKeepsChildren },
+            field: SYSTEM_IDS.extensionLocksField,
+            value: { t: "str", v: "{}" },
           },
         ],
         force: true,
       }),
-      deleteLock: await runAgent("node.delete", { id: KITTY_LOCK, force: true }),
+      deleteLock: await runAgent("node.delete", { id: extensionNodeId("kitty"), force: true }),
     });
 
     // Script trying bypasses, extension.switch, and lock edit/delete.
@@ -417,8 +439,8 @@ describe("authority lineage, caller classification, and host bypass grants", () 
         ["rollback", "migration.rollback", { migration: "kitty.prefix-train" }],
         ["viewsMigrate", "views.migrate", {}],
         ["switchOff", "extension.switch", { name: "kitty", on: false }],
-        ["editLock", "node.update", { id: ${JSON.stringify(KITTY_LOCK)}, text: "Script lock edit", force: true }],
-        ["deleteLock", "node.delete", { id: ${JSON.stringify(KITTY_LOCK)}, force: true }],
+        ["editLock", "node.update", { id: ${JSON.stringify(extensionNodeId("kitty"))}, setProps: [{ field: "sys.f.extension.locks", value: { t: "str", v: "{}" } }], force: true }],
+        ["deleteLock", "node.delete", { id: ${JSON.stringify(extensionNodeId("kitty"))}, force: true }],
       ]) {
         try {
           await kb.invoke(id, input);
@@ -480,7 +502,7 @@ describe("authority lineage, caller classification, and host bypass grants", () 
 
     expect(breaches).toEqual([]);
     expect(ctx.index.getNode(expenseId)?.text).toBe("[T] Train");
-    expect(ctx.index.getNode(KITTY_LOCK)).toBeDefined();
+    expect(ctx.index.getNode(extensionNodeId("kitty"))).toBeDefined();
     expect(
       ctx.index.getNode(extensionNodeId("kitty"))?.props[SYSTEM_IDS.extensionEnabledField],
     ).not.toEqual([{ t: "bool", v: false }]);
@@ -605,6 +627,119 @@ describe("authority lineage, caller classification, and host bypass grants", () 
     expect(ctx.index.getNode(expenseId)?.text).toBe("Edited by legacy promise");
   });
 
+  test("a script and work that outlives its action cannot lock or unlock for people", async () => {
+    const root = await makeRoot();
+    const ctx = await openKb(root);
+    const resultOf = async () => {
+      const res = await invoke(ctx, { id: "ext.probe.listenerResults", input: {}, actor: "cli" });
+      return res.status === "succeeded"
+        ? (res.output as { deferred: ActionReceipt | null }).deferred
+        : null;
+    };
+    expect(
+      (
+        await invoke(ctx, {
+          id: "node.add",
+          input: { id: "n.lock-target", text: "Target" },
+          actor: "cli",
+        })
+      ).status,
+    ).toBe("succeeded");
+
+    // An extension action's detached work keeps the call metadata, but its
+    // frame has ended: it may not lock for people.
+    const armedLock = await invoke(ctx, {
+      id: "ext.probe.defer",
+      input: { id: "n.lock-target", action: "node.lock" },
+      actor: "cli",
+    });
+    expect(armedLock.status).toBe("succeeded");
+    await wait(200);
+    expect(await resultOf()).toMatchObject({ status: "failed", code: "forbidden" });
+    expect(placedLocksOf(ctx.index.getNode("n.lock-target"))).toEqual([]);
+
+    // The same holds for unlocking a lock already held by people.
+    expect(
+      (
+        await invoke(ctx, {
+          id: "node.lock",
+          input: { id: "n.lock-target" },
+          actor: "cli",
+        })
+      ).status,
+    ).toBe("succeeded");
+    expect(placedLocksOf(ctx.index.getNode("n.lock-target"))).toHaveLength(1);
+    expect(
+      (
+        await invoke(ctx, {
+          id: "ext.probe.defer",
+          input: { id: "n.lock-target", action: "node.unlock" },
+          actor: "cli",
+        })
+      ).status,
+    ).toBe("succeeded");
+    await wait(200);
+    expect(await resultOf()).toMatchObject({ status: "failed", code: "forbidden" });
+    expect(placedLocksOf(ctx.index.getNode("n.lock-target"))).toHaveLength(1);
+
+    // A script reaches neither action either, even with both in its grant.
+    const scriptCode = `
+      const out = {};
+      for (const id of ["node.lock", "node.unlock"]) {
+        try {
+          await kb.invoke(id, { id: kb.subject });
+          out[id] = "succeeded";
+        } catch (err) {
+          out[id] = String(err && err.code || err);
+        }
+      }
+      return out;
+    `;
+    const grant = { reads: "subject" as const, actions: ["node.lock", "node.unlock"] };
+    expect(
+      (
+        await invoke(ctx, {
+          id: "node.add",
+          input: {
+            id: "s.lock-probe",
+            text: "Lock probe",
+            tags: ["script"],
+            props: [
+              { field: "sys.f.code", value: { t: "str", v: scriptCode } },
+              { field: "sys.f.code.grant", value: { t: "str", v: canonicalJson(grant) } },
+            ],
+          },
+          actor: "human",
+          approved: true,
+        })
+      ).status,
+    ).toBe("succeeded");
+    const digest = await Effect.runPromise(codeDigest(scriptCode, grant));
+    expect(
+      (
+        await invoke(ctx, {
+          id: "sandbox.trust",
+          input: { digest },
+          actor: "human",
+          approved: true,
+        })
+      ).status,
+    ).toBe("succeeded");
+    const scriptRun = await invoke(ctx, {
+      id: "ext.code.script.run",
+      input: { script: "s.lock-probe", subject: "n.lock-target" },
+      actor: "human",
+      approved: true,
+    });
+    expect(scriptRun.status).toBe("succeeded");
+    const result = (scriptRun.status === "succeeded" ? scriptRun.output : null) as {
+      result?: Record<string, string>;
+    } | null;
+    expect(result?.result?.["node.lock"]).not.toBe("succeeded");
+    expect(result?.result?.["node.unlock"]).not.toBe("succeeded");
+    expect(placedLocksOf(ctx.index.getNode("n.lock-target"))).toHaveLength(1);
+  });
+
   test("unapproved agent keeps main behavior where no lock is involved, and is refused where a lock is involved", async () => {
     const root = await makeRoot();
     const ctx = await openKb(root);
@@ -666,7 +801,12 @@ describe("authority lineage, caller classification, and host bypass grants", () 
       text: "Locked legacy perspective",
       props: {
         [SYSTEM_IDS.typeField]: [{ t: "ref" as const, v: "sys.tag.graph-perspective" }],
-        [SYSTEM_IDS.locksField]: [{ t: "ref" as const, v: KITTY_LOCK }],
+        [SYSTEM_IDS.lockField]: [
+          {
+            t: "str" as const,
+            v: JSON.stringify({ holder: extensionNodeId("kitty"), parts: ["node"] }),
+          },
+        ],
       },
       children: [],
       createdAt: now,

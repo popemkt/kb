@@ -3,18 +3,26 @@ import { expect } from "bun:test";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { ActionReceipt, ActionRequest } from "@kb/contracts";
-import { SYSTEM_IDS, TRASH_FIELDS, present, trashProvenanceOf, trashRootOf } from "@kb/model";
+import {
+  SYSTEM_IDS,
+  TRASH_FIELDS,
+  extensionNodeId,
+  present,
+  trashProvenanceOf,
+  trashRootOf,
+} from "@kb/model";
 import { reloadEffect, trashListDef } from "@kb/operations";
 import { kbRuntimeLayer, openKb, type StoreBackend } from "@kb/runtime";
 import type { WritePathRow } from "./lock-write-path-contract.ts";
 import {
+  PEOPLE,
   aspectFixture,
-  attachLockInStore,
-  BOARD_LOCK,
   exercisedActions,
   expectRefused,
   expectUnchanged,
+  lockEntry,
   openLockFixture,
+  placeLockInStore,
   runInProcess,
   runOnPage,
   snapshotOf,
@@ -87,7 +95,7 @@ export const TRASH_WRITE_PATHS: readonly WritePathRow[] = [
     run: (_surfaces, backend) =>
       Effect.gen(function* () {
         const { ctx, unlockedId } = yield* withTrash(backend);
-        const { pinnedRoot, refTargetField, locksField } = SYSTEM_IDS;
+        const { pinnedRoot, refTargetField } = SYSTEM_IDS;
         const pin = "n.pin";
         succeeded(
           yield* runInProcess(ctx, {
@@ -100,13 +108,86 @@ export const TRASH_WRITE_PATHS: readonly WritePathRow[] = [
             },
           }),
         );
-        yield* attachLockInStore(ctx, pinnedRoot, locksField, BOARD_LOCK);
+        yield* placeLockInStore(ctx, pinnedRoot, lockEntry(extensionNodeId("kitty"), ["children"]));
         succeeded(yield* runInProcess(ctx, { id: "node.delete", input: { id: unlockedId } }));
         expect(ctx.index.getNode(pinnedRoot)?.children).toContain(pin);
         const before = yield* snapshotOf(ctx);
         const receipt = yield* purge(ctx, [unlockedId]);
         yield* expectRefused(ctx, before, receipt, "kept", pinnedRoot);
         expect(receipt).toMatchObject({ details: { part: "children" } });
+      }),
+  },
+  {
+    id: "trash-person-placed-locks",
+    expect: { kind: "refused" },
+    run: (surfaces, backend) =>
+      Effect.gen(function* () {
+        const { root, ctx, personPlacedId, unlockedId } = yield* withTrash(backend);
+        // Delete, batch, and merge refuse a person-placed lock with Trash on.
+        const before = yield* snapshotOf(ctx);
+        for (const request of [
+          { id: "node.delete", input: { id: personPlacedId } },
+          {
+            id: "node.batch",
+            input: {
+              calls: [unlockedId, personPlacedId].map((id) => ({
+                action: "node.delete",
+                input: { id },
+              })),
+            },
+          },
+          { id: "node.merge", input: { id: personPlacedId, into: unlockedId } },
+        ] as const) {
+          const receipt = yield* runInProcess(ctx, request);
+          yield* expectRefused(ctx, before, receipt, "kept", personPlacedId);
+          expect(receipt).toMatchObject({ details: { part: "delete", holder: PEOPLE } });
+        }
+        // A node trashed first and then locked by hand stays protected against
+        // named-parent adds, purge, empty Trash, restore, and page undo.
+        succeeded(yield* runInProcess(ctx, { id: "node.delete", input: { id: unlockedId } }));
+        succeeded(
+          yield* runInProcess(ctx, {
+            id: "node.lock",
+            input: { id: unlockedId, parts: ["node", "children"] },
+          }),
+        );
+        const trashedBefore = yield* snapshotOf(ctx);
+        for (const [id, input] of [
+          ["node.add", { text: "Child", parent: unlockedId }],
+          ["node.addTree", { outline: "- Child", parent: unlockedId }],
+        ] as const) {
+          const added = yield* runInProcess(ctx, { id, input });
+          yield* expectRefused(ctx, trashedBefore, added, "kept", unlockedId);
+          expect(added).toMatchObject({ details: { part: "children", holder: PEOPLE } });
+        }
+        const purged = yield* purge(ctx, [unlockedId]);
+        yield* expectRefused(ctx, trashedBefore, purged, "kept", unlockedId);
+        expect(purged).toMatchObject({ details: { part: "delete", holder: PEOPLE } });
+        const restored = yield* runInProcess(ctx, {
+          id: "node.restore",
+          input: { id: unlockedId },
+        });
+        yield* expectRefused(ctx, trashedBefore, restored, "kept", unlockedId);
+        expect(restored).toMatchObject({ details: { part: "place", holder: PEOPLE } });
+        const undo = yield* runOnPage(ctx, {
+          id: "node.batch",
+          input: { calls: [{ action: "node.update", input: { id: unlockedId, parent: null } }] },
+        });
+        yield* expectRefused(ctx, trashedBefore, undo, "kept", unlockedId);
+        expect(undo).toMatchObject({ details: { part: "place", holder: PEOPLE } });
+        const disposable = "n.person-empty-disposable";
+        succeeded(
+          yield* runInProcess(ctx, { id: "node.add", input: { id: disposable, text: "Spare" } }),
+        );
+        succeeded(yield* runInProcess(ctx, { id: "node.delete", input: { id: disposable } }));
+        const lines = yield* Effect.promise(() => surfaces.emptyTrashCli(root));
+        expect(lines).toContain(
+          `Unlocked note stays: ${unlockedId}: deletion is locked by people. Run kb unlock ${unlockedId}.`,
+        );
+        expect(lines).toContain("deleted for good: 1 (1 node)");
+        yield* reloadEffect(ctx).pipe(Effect.provide(kbRuntimeLayer(ctx)), Effect.orDie);
+        expect(ctx.index.getNode(disposable)).toBeUndefined();
+        expect(ctx.index.getNode(SYSTEM_IDS.trash)?.children).toContain(unlockedId);
       }),
   },
   {
@@ -281,7 +362,7 @@ export const TRASH_WRITE_PATHS: readonly WritePathRow[] = [
         const kept = [ctx.index.getNode(expenseId), ctx.index.getNode(child)];
         const lines = yield* Effect.promise(() => surfaces.emptyTrashCli(root));
         expect(lines).toContain(
-          `${originalText} stays: ${expenseId}: kept by Kitty — change it in Kitty`,
+          `${originalText} stays: ${expenseId}: deletion is locked by Kitty. Use ext.kitty.edit.`,
         );
         expect(lines).toContain("deleted for good: 1 (1 node)");
         yield* reloadEffect(ctx).pipe(Effect.provide(kbRuntimeLayer(ctx)), Effect.orDie);

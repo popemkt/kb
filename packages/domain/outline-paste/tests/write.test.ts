@@ -343,12 +343,14 @@ describe("a tag and fields that are deleted", () => {
   });
 });
 
-test("a copy of a node in Trash does not say where the node was", () => {
+test("copies and exports omit lock records and Trash provenance", () => {
   const row: NodeLike = {
     id: "row",
     text: "Row",
     children: [],
     props: {
+      [SYSTEM_IDS.lockField]: [{ t: "str", v: '{"holder":"people","parts":["node"]}' }],
+      [SYSTEM_IDS.extensionLocksField]: [{ t: "str", v: '{"fields":{"a":{}}}' }],
       [SYSTEM_IDS.trashAtField]: [{ t: "str", v: "2026-12-27" }],
       [SYSTEM_IDS.trashFromField]: [{ t: "ref", v: "home" }],
       [SYSTEM_IDS.trashRankField]: [{ t: "str", v: "a0" }],
@@ -360,7 +362,7 @@ test("a copy of a node in Trash does not say where the node was", () => {
     const { text } = exportOutline(
       ["row"],
       { nodeOf: (at) => (at === "row" ? row : undefined), parentOf: () => null },
-      { ...EXPORT_DEFAULTS, format: id },
+      { ...EXPORT_DEFAULTS, format: id, refs: "id" },
     );
     const fields = id === "plain" ? [] : [["f.own", ["kept"]] satisfies [string, string[]]];
     expect([id, readBack(id, text)]).toEqual([id, bare(tree([{ text: "Row", fields }]))]);

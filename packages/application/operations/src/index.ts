@@ -70,6 +70,7 @@ export { storeBackupDef, storeBackupsDef, storeRestoreDef } from "./store-backup
 export { nodePurgeDef } from "./node-purge.ts";
 export { nodeRestoreDef, trashSettingsGuard } from "./trash.ts";
 export { trashListDef } from "./trash-list.ts";
+export { nodeLockDef, nodeUnlockDef, lockApprovalGuards } from "./lock-actions.ts";
 export { isomorphicActions } from "./isomorphic-actions.ts";
 
 export { sandboxTrustDef } from "./trust.ts";

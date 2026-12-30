@@ -333,6 +333,8 @@ describe("kb ext list", () => {
     const guards = output.points.find(({ point }) => point === "action/guard")?.listeners;
     // Core owns required approval, and who may change what Trash keeps; governance contributes no policy guard.
     expect(guards?.map(({ id }) => id)).toEqual([
+      "node.lock-approval",
+      "node.unlock-approval",
       "trash-settings",
       "ext.canvas.run-fields",
       "ext.code.script-run",
@@ -347,9 +349,11 @@ describe("kb ext list", () => {
     expect(human.out).toContain(
       "action/guard (registry): list, T3, registry/page; strictest verdict",
     );
-    expect(human.out).toContain("  1. trash-settings (core)");
-    expect(human.out).toContain("  2. ext.canvas.run-fields (canvas/canvas)");
-    expect(human.out).toContain("  3. ext.code.script-run (code)");
+    expect(human.out).toContain("  1. node.lock-approval (core) on node.lock");
+    expect(human.out).toContain("  2. node.unlock-approval (core) on node.unlock");
+    expect(human.out).toContain("  3. trash-settings (core)");
+    expect(human.out).toContain("  4. ext.canvas.run-fields (canvas/canvas)");
+    expect(human.out).toContain("  5. ext.code.script-run (code)");
   });
 });
 

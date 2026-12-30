@@ -12,7 +12,10 @@
 import type { WireNode } from "@kb/contracts";
 import {
   IndexedNodes,
+  LOCK_PEOPLE,
+  SYSTEM_IDS,
   TRASH_FIELDS,
+  placedLocksOf,
   trashRootOf,
   walkUp,
   type Made,
@@ -183,6 +186,69 @@ interface Edit {
   readonly gains: Record<string, unknown>;
   /** Its place, which may be under one; null for a node that stays where it is. */
   readonly placement: Placement | null;
+  /** Person-placed lock actions (`node.unlock` / `node.lock`) replaying `sys.f.lock`. */
+  readonly locks: readonly HistoryAction[];
+}
+
+/**
+ * Lock changes replay as lock actions, never as a raw `sys.f.lock` write:
+ * a person's entry is locked back with `node.lock` or released with
+ * `node.unlock`. A change to an extension-held entry is left to the generic
+ * path so the commit's lock refusal says why undo cannot replay it.
+ */
+function nonPeopleEntries(entries: ReturnType<typeof placedLocksOf>): string {
+  return JSON.stringify(entries.filter((entry) => entry.holder !== LOCK_PEOPLE));
+}
+
+/** What a lock diff replays as: lock actions, and the field the node.update must leave alone. */
+function lockRestore(
+  from: WireNode,
+  to: WireNode,
+): {
+  readonly left: string[];
+  readonly actions: HistoryAction[];
+} {
+  const fromEntries = placedLocksOf(from);
+  const toEntries = placedLocksOf(to);
+  if (nonPeopleEntries(fromEntries) !== nonPeopleEntries(toEntries)) {
+    return { left: [], actions: [] };
+  }
+  if (saysSame(from.props[SYSTEM_IDS.lockField], to.props[SYSTEM_IDS.lockField])) {
+    return { left: [], actions: [] };
+  }
+  const before = fromEntries.find((entry) => entry.holder === LOCK_PEOPLE);
+  const target = toEntries.find((entry) => entry.holder === LOCK_PEOPLE);
+  const actions: HistoryAction[] = [];
+  type Entry = (typeof fromEntries)[number];
+  // Named fields can be subtracted individually. Narrowing all values must
+  // release that part first and then restore the named scope.
+  const diff = (
+    id: "node.unlock" | "node.lock",
+    entry: Entry | undefined,
+    other: Entry | undefined,
+  ) => {
+    if (entry === undefined) return;
+    const parts = entry.parts.filter((part) => other?.parts.includes(part) !== true);
+    let fields = entry.fields;
+    if (entry.parts.includes("values") && other?.parts.includes("values") === true) {
+      fields = entry.fields.filter((field) => !other.fields.includes(field));
+      if (entry.fields.length === 0 && other.fields.length > 0) parts.push("values");
+      if (fields.length > 0 && (other.fields.length > 0 || id === "node.lock"))
+        parts.push("values");
+    }
+    if (parts.length > 0)
+      actions.push({
+        id,
+        input: {
+          id: to.id,
+          parts,
+          ...(fields.length > 0 && parts.includes("values") ? { fields: [...fields] } : {}),
+        },
+      });
+  };
+  diff("node.unlock", before, target);
+  diff("node.lock", target, before);
+  return { left: [SYSTEM_IDS.lockField], actions };
 }
 
 /**
@@ -259,10 +325,19 @@ export function restoreInvocations(
     actions.push(placedAmong({ id: "node.putBack", input: { nodes, ...place } }, among));
   }
   // One node.update for a node that had nothing to let go of first, which
-  // removes before it adds, like every other replacement.
-  for (const [id, { sheds, gains, placement }] of inPlacingOrder(edits, fromGraph, toGraph)) {
+  // removes before it adds, like every other replacement. Unlock before the
+  // update and lock after so a lock change combined with an edit replays cleanly.
+  for (const [id, { sheds, gains, placement, locks }] of inPlacingOrder(
+    edits,
+    fromGraph,
+    toGraph,
+  )) {
     const { place, among } = placement ?? UNMOVED;
+    for (const action of locks)
+      if (action.id === "node.unlock") actions.push(placedAmong(action, among));
     update(id, { ...(namesRemoved.has(id) ? {} : sheds), ...gains, ...place }, among);
+    for (const action of locks)
+      if (action.id === "node.lock") actions.push(placedAmong(action, among));
   }
   return actions;
 }
@@ -328,19 +403,21 @@ function editsBetween(
       if (current === undefined) return [];
       const moved = placeInFrom(target.id) !== placeInTo(target.id) && !passed(current, target);
       const placement = moved ? placementIn(target.id) : null;
-      const { unsetProps, setProps } = propEdits(
-        current,
-        target,
-        crossed(target.id) ? TRASH_FIELDS : [],
-      );
+      const lockReplay = lockRestore(current, target);
+      const { unsetProps, setProps } = propEdits(current, target, [
+        ...(crossed(target.id) ? TRASH_FIELDS : []),
+        ...lockReplay.left,
+      ]);
       // A text is given back over the text the write left, never over one written since.
       const text =
         current.text === target.text ? {} : { text: target.text, expectedText: current.text };
       const sheds = { ...text, ...(unsetProps === undefined ? {} : { unsetProps }) };
       const gains = setProps === undefined ? {} : { setProps };
-      return placement === null && Object.keys({ ...sheds, ...gains }).length === 0
+      return placement === null &&
+        lockReplay.actions.length === 0 &&
+        Object.keys({ ...sheds, ...gains }).length === 0
         ? []
-        : [[target.id, { sheds, gains, placement }]];
+        : [[target.id, { sheds, gains, placement, locks: lockReplay.actions }]];
     }),
   );
 }

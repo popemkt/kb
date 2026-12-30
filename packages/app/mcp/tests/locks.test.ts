@@ -12,7 +12,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { present } from "@kb/model";
 import { bunFileSystemLayer, resetRegistryCache } from "@kb/runtime";
-import { writeTrustedExtension } from "@kb/test-kit";
+import { writeExtension, writeTrustedExtension } from "@kb/test-kit";
 import { createMcpServer } from "../src/mcp.ts";
 
 const KITTY = `
@@ -39,7 +39,6 @@ export const declaration = defineExtension({
       updatedAt: at,
     },
   ],
-  locks: { expense: { keeps: ["node", "fields", "values"], tags: [EXPENSE] } },
 });
 const any = { parse: (v) => v };
 export default definePlugin({
@@ -79,6 +78,13 @@ describe("MCP lock enforcement", () => {
   beforeEach(async () => {
     resetRegistryCache();
     root = await mkdtemp(join(tmpdir(), "kb-mcp-locks-"));
+    await writeExtension(
+      root,
+      "kitty.manifest.json",
+      JSON.stringify({
+        locks: { tags: { "sys.tag.kitty.expense": { parts: ["node", "fields", "values"] } } },
+      }),
+    );
     await writeTrustedExtension(root, "kitty.ts", KITTY);
   });
 
@@ -104,7 +110,7 @@ describe("MCP lock enforcement", () => {
       expect(refusedUpdate.isError).toBe(true);
       expect(refusedUpdate.body).toMatchObject({
         code: "forbidden",
-        message: `${expenseId}: kept by Kitty — change it in Kitty`,
+        message: `${expenseId}: text is locked by Kitty. Only Kitty can change it.`,
       });
 
       const refusedBatch = await callJson(client, "node_batch", {

@@ -59,23 +59,25 @@ import {
   type StoreBackend,
 } from "@kb/runtime";
 import { pointHomeAt } from "./home-env.ts";
+import { LOCK_MODEL_WRITE_PATHS } from "./lock-model-paths.ts";
 import { CONTRACT_AT } from "./store-session.ts";
 import { TRASH_WRITE_PATHS } from "./lock-trash-paths.ts";
 import {
-  BOARD_LOCK,
-  CODE_LOCK,
-  EXPENSE_LOCK,
   EXPENSE_TAG,
+  LOCK_FIELD,
+  PEOPLE,
   TINY_TLDR,
-  attachLockInStore,
   cleanupFixtureDirs,
   commitFixtureNodes,
+  declareLockInStore,
   exercisedActions,
   expectRefused,
   expectUnchanged,
+  lockEntry,
   migrationHost,
   mkNode,
   openLockFixture,
+  placeLockInStore,
   runInProcess,
   runOnPage,
   scratchDir,
@@ -231,8 +233,14 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
     run: (_surfaces, backend) =>
       Effect.gen(function* () {
         const { ctx } = yield* openLockFixture(backend);
-        yield* attachLockInStore(ctx, SYSTEM_IDS.field, SYSTEM_IDS.locksTaggedField, EXPENSE_LOCK);
-        yield* attachLockInStore(ctx, SYSTEM_IDS.tag, SYSTEM_IDS.locksTaggedField, EXPENSE_LOCK);
+        // A declaration on the kitty extension owns nodes of its own tags; `sys.f.field`
+        // and `sys.f.tag` are tag ids here, so new field/tag definitions inherit the lock.
+        yield* declareLockInStore(ctx, extensionNodeId("kitty"), {
+          tags: {
+            [SYSTEM_IDS.field]: { parts: ["node"] },
+            [SYSTEM_IDS.tag]: { parts: ["node"] },
+          },
+        });
         const before = yield* snapshotOf(ctx);
         for (const req of [
           { id: "field.define", input: { name: "Blocked field" } },
@@ -273,8 +281,8 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
         const { code, deviceId } = PairCodeSchema.parse(
           issued.status === "succeeded" ? issued.output : null,
         );
-        yield* attachLockInStore(ctx, deviceId, SYSTEM_IDS.locksField, EXPENSE_LOCK);
-        yield* attachLockInStore(ctx, "sys.capture.devices", SYSTEM_IDS.locksField, BOARD_LOCK);
+        yield* placeLockInStore(ctx, deviceId, lockEntry(PEOPLE, ["node", "fields", "values"]));
+        yield* placeLockInStore(ctx, "sys.capture.devices", lockEntry(PEOPLE, ["children"]));
         const beforeDevice = yield* snapshotOf(ctx);
         for (const [req, id] of [
           [{ id: "capture.pair", input: { code, deviceName: "Phone" } }, deviceId],
@@ -292,14 +300,9 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
       Effect.gen(function* () {
         const { ctx } = yield* openLockFixture(backend);
         yield* commitFixtureNodes(ctx, [
-          mkNode(CODE_LOCK, "Code lock", {
-            [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
-            [SYSTEM_IDS.lockHolderField]: [{ t: "ref", v: extensionNodeId("code") }],
-            [SYSTEM_IDS.lockKeepsField]: [{ t: "ref", v: SYSTEM_IDS.lockKeepsNode }],
-          }),
           mkNode("n.script-subject", "Subject", {}, ["n.code-locked"]),
           mkNode("n.code-locked", "Code locked", {
-            [SYSTEM_IDS.locksField]: [{ t: "ref", v: CODE_LOCK }],
+            [LOCK_FIELD]: [{ t: "str", v: lockEntry(extensionNodeId("code"), ["node"]) }],
           }),
         ]);
         const scriptCode = `await kb.invoke("node.update", { id: "n.code-locked", text: "Script bypassed" });`;
@@ -741,6 +744,12 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
           mkNode("p.legacy", "Old view", {
             [SYSTEM_IDS.typeField]: [{ t: "ref", v: LEGACY_PERSPECTIVE_TAG }],
             [PERSPECTIVE_RENDERER_FIELD]: [{ t: "ref", v: legacyTree }],
+            [LOCK_FIELD]: [
+              {
+                t: "str",
+                v: lockEntry(extensionNodeId("kitty"), ["node", "fields", "values"]),
+              },
+            ],
           }),
         ]);
         const beforeExt = yield* snapshotOf(ctx);
@@ -825,7 +834,8 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
           }),
         );
         expect(result).toMatchObject({ ok: false, code: "forbidden" });
-        expect(result.message).toContain("kept by Kitty");
+        expect(result.message).toContain("text is locked by Kitty");
+        expect(result.message).toContain("ext.kitty.edit");
         yield* expectUnchanged(ctx, before);
       }),
   },
@@ -901,6 +911,7 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
       }),
   },
   ...TRASH_WRITE_PATHS,
+  ...LOCK_MODEL_WRITE_PATHS,
 ];
 
 /** Core write actions that mutate only off-graph host state (no graph nodes). */

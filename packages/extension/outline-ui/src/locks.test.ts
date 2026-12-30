@@ -8,13 +8,7 @@
  * - dragging a locked row's bullet (`carryRow`) starts no drag.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  LOCK_KEEPS_OPTION_IDS,
-  SYSTEM_IDS,
-  extensionNodeId,
-  lockNodeId,
-  type LockAspect,
-} from "@kb/model";
+import { SYSTEM_IDS, extensionNodeId } from "@kb/model";
 import {
   BrowserHostService,
   schemaOfGraph,
@@ -31,8 +25,6 @@ import { applySelectionAction } from "./selection-actions";
 
 const AT = "2026-12-15T00:00:00.000Z";
 const KITTY = extensionNodeId("kitty");
-const LOCK_WITH_EDIT = lockNodeId("kitty", "expense");
-const LOCK_NO_EDIT = lockNodeId("kitty", "plain");
 
 function mkNode(
   id: string,
@@ -54,13 +46,19 @@ function mkNode(
   };
 }
 
-function mkLock(id: string, keeps: readonly LockAspect[], edit?: string): OutlineNode {
-  return mkNode(id, id, {
-    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
-    [SYSTEM_IDS.lockHolderField]: [{ t: "ref", v: KITTY }],
-    [SYSTEM_IDS.lockKeepsField]: keeps.map((a) => ({ t: "ref", v: LOCK_KEEPS_OPTION_IDS[a] })),
-    ...(edit === undefined ? {} : { [SYSTEM_IDS.lockEditField]: [{ t: "str", v: edit }] }),
-  });
+function placedLock(edit?: string): OutlineNode["props"] {
+  return {
+    [SYSTEM_IDS.lockField]: [
+      {
+        t: "str",
+        v: JSON.stringify({
+          holder: KITTY,
+          parts: ["node"],
+          ...(edit === undefined ? {} : { edit }),
+        }),
+      },
+    ],
+  };
 }
 
 describe("outline-ui lock gestures", () => {
@@ -83,23 +81,9 @@ describe("outline-ui lock gestures", () => {
     const nodes = new Map<string, OutlineNode>(
       [
         mkNode(KITTY, "Kitty"),
-        mkLock(LOCK_WITH_EDIT, ["node"], "ext.kitty.edit"),
-        mkLock(LOCK_NO_EDIT, ["node"]),
         mkNode("n.parent", "Parent", {}, ["n.exp", "n.plain"]),
-        mkNode(
-          "n.exp",
-          "Coffee 5 EUR",
-          { [SYSTEM_IDS.locksField]: [{ t: "ref", v: LOCK_WITH_EDIT }] },
-          [],
-          "n.parent",
-        ),
-        mkNode(
-          "n.plain",
-          "Plain locked",
-          { [SYSTEM_IDS.locksField]: [{ t: "ref", v: LOCK_NO_EDIT }] },
-          [],
-          "n.parent",
-        ),
+        mkNode("n.exp", "Coffee 5 EUR", placedLock("ext.kitty.edit"), [], "n.parent"),
+        mkNode("n.plain", "Plain locked", placedLock(), [], "n.parent"),
       ].map((n) => [n.id, n]),
     );
     const schema = schemaOfGraph(nodes);

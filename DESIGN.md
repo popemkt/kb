@@ -878,65 +878,131 @@ type PropValue =
 - **Locks** (`lock.ts` in `@kb/model`). When a family owns data that no
   constraint can validate — values mirroring something outside kb (a
   calendar sync's event id), or records kept exclusively through the
-  family's actions (an expense ledger) — it protects them with a **lock**
-  stored as ordinary data on the graph:
-  - A lock is a node of `sys.tag.lock` (`sys.lock.<family>.<name>` when
-    declared in `ExtensionDeclaration.locks`, filed under
-    `sys.extension.<family>`), carrying four tucked fields:
-    `sys.f.lock.holder` (ref, one — today an extension's node, leaving room
-    for a person or role later), `sys.f.lock.keeps` (refs to
-    `sys.lock.keeps.{node,children,fields,values}`), `sys.f.lock.fields`
-    (refs scoping `values`; absent means every field), and
-    `sys.f.lock.edit` (text, one — a local action id stored as
-    `ext.<family>.<edit>`, invoked with `{ id }` on edit gestures).
-  - Aspects: `node` keeps text, tags (`sys.f.type`), existence and place
-    among siblings. A rank repair that keeps the same order is allowed. `children`
-    forbids any change to the node's children list (leaving it out allows
-    adding or editing children that no lock keeps under a locked node);
-    `fields` keeps the set of fields carried (`keys with values ∪
-templateFieldsOf(tags)`, so filling or clearing a templated slot is
-    allowed); `values` keeps the values of the covered fields. Every aspect
-    ignores `updatedAt`, `sys.f.type` (`node`'s), and the attachment fields.
-    A [removal](#removal) is refused when any unheld lock protects any
-    part of the node or of a descendant being removed with it. A field-level
-    `sys.f.locks.values` lock stops a removal only when the node holds a
-    value of that field. Taking a node out of Trash, including by undo,
-    changes its place. A protected descendant that comes out with it keeps
-    its parent, so its own place is unchanged.
-  - Attachments: `sys.f.locks` (on any node, for that node),
-    `sys.f.locks.tagged` (on a tag, for every node of that tag via
-    `tagChains(nodeOf).kindsOf` so extending tags inherit it), and
-    `sys.f.locks.values` (on a field, for that field's values on every
-    node), all tucked. In `foldSeed`, a family may attach declared locks
-    only to tags and fields it owns, and `fields` must name known seeded
-    field definitions. Attaching or detaching a lock in any attachment
-    field is itself holder-only, as is removing a tag (including an
-    intermediate subtag carrying an inherited lock) or field node carrying
-    an active `sys.f.locks.tagged` / `sys.f.locks.values` lock, dropping a
-    `sys.f.extends` edge to an ancestor tag carrying one, or removing a
-    field from a `fields`-locked tag's effective template (adding a field to
-    a tag's template stays allowed under the additive-schema rule).
-    `lockTxRefusal` evaluates every write against both the graph before the
-    transaction and the prospective graph after it, so a batch that changes
-    inheritance or a tag's template cannot quietly drop or evade protection.
-    At runtime, automated callers (extensions, reactions, scripts,
-    migrations) may attach `sys.f.locks.tagged` / `sys.f.locks.values` only
-    to nodes owned by the lock's holder (`:node/owner`), and may attach
-    per-node `sys.f.locks` only to non-`sys.*` nodes (or `sys.*` nodes the
-    holder owns) not already locked by another holder; a trusted extension's
-    per-node locks on person nodes are released by switching it off.
-  - **Seed evolution.** On open, `ensureSystemSeed` reconciles the four
-    declared policy props (`holder`, `keeps`, `fields`, `edit`) on
-    existing seeded `sys.lock.*` nodes against the installed family's
-    declaration (preserving person-edited labels and extra props) and
-    unions newly declared `tags`/`values` attachments onto seeded tags
-    and fields. Any manual `--force` edit to those four policy fields on
-    a seeded `sys.lock.*` node therefore reverts on the next open while
-    the family is installed; switching the holding extension off
-    (`extension.switch` / Settings) is the durable owner escape hatch.
-    Removing a lock or detaching an existing attachment from a seeded tag
-    or field is an explicit family migration (`MigrationPoint`) or
-    `SeedRetirement`.
+  family's actions (an expense ledger) — or a person wants to keep a node
+  still, it protects them with a **lock** stored as ordinary data on the
+  graph, read by one evaluator:
+  - **Placed locks** live in one hidden system field on the locked node,
+    `sys.f.lock` (text, many, `sys.show.never`), one canonical JSON entry
+    per holder: `{ holder, parts, fields?, edit? }`. `holder` is `"people"`
+    for a person's lock (held by people together, not one person) or an
+    extension node id `sys.extension.<name>`; `parts` is a non-empty subset
+    of `node`, `children`, `fields`, `values`; `fields` scopes `values` to
+    those field ids (absent means every field); `edit` is the holder's
+    local action id a surface invokes on an edit gesture (resolved to
+    `ext.<family>.<edit>`). A node may carry one entry per holder.
+  - **Declared locks** live in one hidden field on the extension's own node,
+    `sys.f.extension.locks` (text, one, `sys.show.never`), one JSON record
+    the host writes from the extension's manifest when a store opens:
+    `{ tags: { <tagId>: { parts, fields?, edit? } }, fields: { <fieldId>:
+{ edit? } } }`. A tag entry keeps the named parts of every node of
+    that tag (extending tags inherit it through `tagChains`), scoping
+    `values` by its `fields`; a field entry keeps that field's value on
+    every node. The manifest is `<name>.manifest.json` beside the entry,
+    read before the extension's code is trusted or runs; every id it names
+    must belong to the longest matching extension namespace (`<name>.…`, or
+    `sys.tag.<name>[.…]` / `sys.f.<name>[.…]`), and a bad manifest is
+    refused when read. An absent `locks` key is _not declared_: the store
+    keeps any record it already holds (so conversion or an uninstalled
+    family stays protected). A manifest can only add protection, even if
+    untrusted or its code cannot bundle. The host reports retained rules
+    when the manifest narrows or drops them. An extension with a declaration
+    stays directly under `sys.extensions`.
+  - **Parts.** `node` keeps text, tags (`sys.f.type`), place among
+    siblings (`keepsOrder`: moving the node itself or reordering protected
+    siblings; an unprotected sibling may move past it) and deletion
+    (putting a node in Trash counts as deleting it and everything under it,
+    [Removal](#removal); taking a protected node out of Trash, including by
+    undo, moves it, while a protected node that comes out inside something
+    else keeps its parent). `children` keeps the direct child list (adding,
+    removing, reordering). `fields` keeps the set of fields carried (`keys
+with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
+    slot is a value change, not a field change; adding a template slot stays
+    allowed as additive schema). `values` keeps the covered fields' values.
+    Every part ignores `updatedAt`, the lock fields, and `sys.f.type` (which
+    `node` owns). For the three Trash provenance fields (`TRASH_FIELDS`),
+    the caller's writes are judged while the commit's own additions and
+    clearing are not a change by the caller. **Removing a node — deleting
+    it or moving it into Trash — is refused when any unheld lock protects
+    any of its parts**, alone or in a cascade; a placed lock counts even over an empty field. A declared
+    values rule counts only where there is a covered value. Only the
+    holder may add or remove a tag when doing so starts or stops protecting
+    existing content, including on creation and through inheritance. The four parts are `LOCK_PARTS`.
+  - **One evaluator.** `locksOn(node, nodeOf)` answers, for a node and a
+    graph, every active `LockRule` applying to it: its placed entries, the
+    declared tag rules of its kinds, and declared field rules for fields it
+    carries. `nodeLockOf`, `fieldValueLockOf`, `lockGestureRefusal`, the
+    commit gate, the CLI summary and the page read that answer; no surface
+    keeps a second rule. A rule's holder is active unless it is an
+    extension node explicitly switched off; the record lives in the graph,
+    so the page's copy and the direct client read it without loading the
+    extension or asking `kb.manifest`. A rule refusal says it is a lock
+    (`rule: "kept"`), its part, holder, label `by`, field when one is
+    involved, and the holder's edit action; a person's lock refusal says to
+    unlock it, and lock-field tampering says to use `node.lock` /
+    `node.unlock` or the host.
+  - **The gate checks both graphs and both policies.** `lockTxRefusal`
+    evaluates the write's finalized delta (`judgedWrite`, including Trash
+    provenance and `rankTx` repairs) against the graph before and after,
+    and unions both policies when a write changes one. **Schema changes**
+    are checked on every node they affect, found through the graph's tags
+    and field templates, not only on written nodes: shrinking a tag's
+    template or dropping an `extends` edge that would take a field or a
+    lock from a protected node is refused (adding a template slot stays
+    allowed), and removing a tag/field carrier with an active declaration
+    is refused. Deleting a field or changing its type also changes the
+    protected slots and values using it. Moving a node into Trash is a removal for it and everything
+    under it; `sys.trash` itself can be neither deleted nor put in Trash.
+  - **Where only the host and lock actions write.** Only the host's
+    session-open reconcile (`seed.reconcile`) and `node.lock` /
+    `node.unlock` may change `sys.f.lock`; only the host may change
+    `sys.f.extension.locks`. Both grants live in the private execution
+    frame (`acting-family.ts` inside `@kb/operations`, never exported to
+    extensions or the SDK); any other write, `--force` included, is refused
+    at the gate. `lockControlRefusal` also keeps the extension-switch
+    controls: switching an extension off (`sys.f.extension.enabled =
+false` on its node) releases all its locks across every surface so the
+    owner can always reach their data by a deliberate, visible step (and
+    switching it back on re-engages them), so automation (extension,
+    migration, reaction, script) may not change the switch or delete an
+    extension node, and an unapproved agent may not switch off an extension
+    that holds locks (an unapproved agent may switch one that holds none).
+    An extension deletion carrying a declaration is refused unless the host
+    is writing it. (PR 3 changes switching-off to keep data protected by
+    default.)
+  - **Actions and CLI.** `node.lock` locks a node (whole = all four parts,
+    or named `parts`, with `fields` scoping `values`, and an extension's
+    optional local `edit`); `node.unlock` releases the caller holder's entry
+    whole, or named parts/field values. Locking again takes the union,
+    with all values covering any narrower scope. Unlocking a named scope
+    requires that scope to be held. A whole unlock may be retried. The caller never chooses the holder:
+    the host stamps an extension action's family as the holder
+    (`sys.extension.<name>`), while a person, CLI or approved agent locks
+    for `"people"`. An extension action may lock only a node that is not a
+    system node (`sys.*`) and that no other holder holds; a person may lock
+    any node of theirs (and add a lock beside another holder's). A person's
+    own lock stops that person until they unlock, `--force` never bypasses a
+    lock; only the holder may release its lock, except that any person may
+    release a person's lock, and the commit records who did it. An agent
+    needs a person's approval through the existing approval path for locking
+    and unlocking alike (`lockApprovalGuards`: ask for an unapproved agent,
+    deny scripts/reactions, allow extension work and a person's own
+    gesture/CLI); scripts and reactions never lock or unlock. `kb lock
+<id>` / `kb unlock <id>` take repeatable `--part` and `--field` options
+    (a field alone locks/releases the `values` part scoped to it); `kb get`
+    (and `node.get`'s output) shows each active lock's parts, fields and
+    holder label. Undo/redo of a person's lock/unlock replays
+    `node.lock`/`node.unlock` from the graph diff; a holder extension's
+    write is not replayed outside its authority.
+  - **Existing stores.** Opening a store converts #311's lock nodes
+    (`sys.tag.lock`, `sys.lock.*`), option nodes and attachment fields
+    (`sys.f.locks`, `sys.f.locks.tagged`, `sys.f.locks.values`) in the same
+    open transaction as seed reconciliation: a family's lock nodes become
+    its declaration on its own tags and fields on the extension node (even when the extension is
+    no longer installed), per-node refs become placed entries, and the old
+    nodes and fields are retired. Anything not expressible (a holder that is
+    not an extension, conflicting edit actions) is kept protected as placed
+    entries and warned about. A non-extension holder becomes `people`. Opening twice changes nothing and a cut-off
+    open is safe to repeat. An unreadable lock record stops reconciliation before it writes anything and identifies the affected node.
   - **Holder-only writes via host-stamped acting family.** `RunningCall`
     carries `family` (derived from the action's registered `source` via the
     single helper `familyOfSource`, shared by `invokeCall` and `kb.manifest`
@@ -944,17 +1010,17 @@ templateFieldsOf(tags)`, so filling or clearing a templated slot is
     (the enclosing `ActionFrame[]`, outermost first) for observation by
     guards (`GuardCall` and `CommitCall`), never for lock authority. Lock
     authority, positive caller provenance (`direct`, `host`, `extension`,
-    `automated`), and operation-specific host bypass grants live in one
-    private execution frame (`acting-family.ts` inside `@kb/operations`,
-    never exported to extensions or the SDK): each host-managed scope mints
-    an opaque frozen token stored in a module-private `WeakMap` and bound
-    to a private `Context.Reference`, and revokes it on exit. Structured
-    children (`forkChild`, `forkScoped`, concurrent `Effect.all`) inherit
-    the live frame automatically; legacy Promise handlers (`handler(ctx,
-input)`) bridge the same live token across `await` through an
-    `AsyncLocalStorage` carrier installed once by `@kb/runtime`
-    (`installAsyncFrameCarrier` and `reconcileSeedEffect` are host-only
-    hooks restricted to `@kb/runtime` by `RESTRICTED_SYMBOLS` in
+    `automated`), host bypass grants, and the lock-field write grants live
+    in one private execution frame (`acting-family.ts` inside
+    `@kb/operations`, never exported to extensions or the SDK): each
+    host-managed scope mints an opaque frozen token stored in a
+    module-private `WeakMap` and bound to a private `Context.Reference`, and
+    revokes it on exit. Structured children (`forkChild`, `forkScoped`,
+    concurrent `Effect.all`) inherit the live frame automatically; legacy
+    Promise handlers (`handler(ctx, input)`) bridge the same live token
+    across `await` through an `AsyncLocalStorage` carrier installed once by
+    `@kb/runtime` (`installAsyncFrameCarrier` and `reconcileSeedEffect` are
+    host-only hooks restricted to `@kb/runtime` by `RESTRICTED_SYMBOLS` in
     `harness/src/constraints.ts`). Detached fibers, unawaited promises, and
     captured `Context` values lose authority immediately when the action
     exits; an action that hands its live context to other code while running
@@ -974,9 +1040,9 @@ input)`) bridge the same live token across `await` through an
     something locks defend against. Every other caller (page replica, CLI,
     MCP, agent, HTTP, another extension, script, guard, interceptor,
     reaction, or a direct `node.batch` with a forged `via`) is refused with
-    a `WriteRefusal` (`rule: "kept"`): `"<id>: kept by <by> — change it in
-<by>"` for CLI/agents, `"Kept by <by> — change it in <by>."` for a
-    person.
+    a `WriteRefusal` (`rule: "kept"`). The CLI and agents get the part and
+    holder, with the fully qualified edit action when available, the command
+    `kb unlock <id>` for people's locks, or who can make the change.
   - **One commit gate, named exceptions, force, switched-off holder, lock
     controls, merge driver, undo, edit action, and rank.** `persistAttempt`
     runs `lockControlRefusal` and `keptTxRefusal` (which asks
@@ -985,57 +1051,46 @@ input)`) bridge the same live token across `await` through an
     `system`), against the finalized delta after seed choices, the commit's
     Trash provenance and store rank repairs, before guards and again inside
     `EffectStore.commitEffect` under each store's write exclusion, so
-    `--force` does **not** bypass a lock and refusals never suggest it.
-    Moving a node into Trash is therefore a removal for the node and
-    everything under it (`removedBy`), and `sys.trash` itself can be neither
-    deleted nor put in Trash, force or not. The only lock exceptions are one short, named, host-only
-    list, each authorized by an operation-specific grant in the private
-    execution frame and unreachable from an extension, script, reaction, or
-    listener: at the commit gate, `store.restore` (replacing an existing
-    store from a verified backup, used by `store.restore` and
-    `migration.rollback`), `seed.reconcile` (session-open seed
-    reconciliation and value-shape migrations in `reconcileSessionSchema`),
-    and `views.migrate` (one-time migration of legacy view shapes; for a
-    top-level unapproved agent outside any extension, script, or reaction,
-    `views.migrate` runs without the exception so the commit gate checks it
-    like any other write); outside
-    the commit gate, `kb merge-jsonl` (the offline three-way git merge
-    driver). `store.backup` (and `copyStore` / `migrateStore`) is an
-    ordinary operation that copies a store image into an empty target and
-    never replaces an existing store. In the browser replica,
-    `BrowserStore.apply` and `BrowserStore.replace` ingest authoritative
-    server frames whose commit already passed the server gate (local writes
-    through `BrowserStore.commitEffect` validate through the same commit
-    gate). Switching the holding extension off
-    (`sys.f.extension.enabled = false` on its node) releases all of its
-    locks across every surface so the owner can always reach their data by a
-    deliberate, visible step (and switching it back on re-engages them).
-    Because switching an extension off releases its locks,
-    `lockControlRefusal` refuses any write to `sys.f.extension.enabled`, any
-    extension deletion, or any write to another holder's `sys.tag.lock` node
-    when called from inside an extension, migration, script, or reaction
-    (even with `--force`), and refuses an unapproved agent switching an
-    extension that holds locks (while letting an unapproved agent switch
-    extensions that hold no locks), so no rival extension or unapproved agent
-    can switch a holder off, tamper with its lock, edit its data, and switch
-    it back on.
-    `kb merge-jsonl` (the git merge driver) is a file-level three-way merge
-    of two committed histories with no call provenance: one-sided edits to a
-    locked node (such as the holder's own action having run on another
-    device) merge cleanly without a lock check, while two-sided conflicting
-    edits exit 3 for a human decision. Undoing a holder's write replays
-    outside the holder's authority and is refused; reversals go through the
-    holder's actions. In the UI, locked rows render identically to other
-    rows (no owner chip), using the existing read-only path
-    (`rowTextReadOnlyReason` → hover padlock and select-not-focus;
+    `--force` does **not** bypass a lock and refusals never suggest it. The
+    only lock exceptions are one short, named, host-only list, each
+    authorized by an operation-specific grant in the private execution frame
+    and unreachable from an extension, script, reaction, or listener: at the
+    commit gate, `store.restore` (replacing an existing store from a
+    verified backup, used by `store.restore` and `migration.rollback`),
+    `seed.reconcile` (session-open conversion, seed reconciliation and
+    value-shape migrations in `reconcileSessionSchema`), and `views.migrate`
+    (one-time migration of legacy view shapes; for a top-level unapproved
+    agent outside any extension, script, or reaction, `views.migrate` runs
+    without the exception so the commit gate checks it like any other
+    write); outside the commit gate, `kb merge-jsonl` (the offline
+    three-way git merge driver). `store.backup` (and `copyStore` /
+    `migrateStore`) is an ordinary operation that copies a store image into
+    an empty target and never replaces an existing store. In the browser
+    replica, `BrowserStore.apply` and `BrowserStore.replace` ingest
+    authoritative server frames whose commit already passed the server gate
+    (local writes through `BrowserStore.commitEffect` validate through the
+    same commit gate). `kb merge-jsonl` (the git merge driver) is a
+    file-level three-way merge of two committed histories with no call
+    provenance: one-sided edits to a locked node (such as the holder's own
+    action having run on another device) merge cleanly without a lock check,
+    while conflicting changes to a holder's lock keep the union and
+    report a conflict. Locks merge per holder separately from content.
+    Only whole-store copies carry placed locks. Outline copies and exports
+    omit the lock records. Undoing a
+    holder's write replays outside the holder's authority and is refused;
+    reversals go through the holder's actions. In the UI, locked rows render
+    identically to other rows (no owner chip), using the existing read-only
+    path (`rowTextReadOnlyReason` → hover padlock and select-not-focus;
     `useFieldWrite` → read-only at rest with no Edit unlock), disabling
     delete, drag, untag, add-tag and add-field ahead of the write via
     `lockGestureRefusal`, and routing Enter or typing on a locked row to
-    `lock.edit` with `{ id }` (or showing the reason when absent). `rankTx`
+    `edit` with `{ id }` (or showing the reason when absent). `rankTx`
     repairs ranks on the finalized delta before the gate and again inside the
     store before the same validator; a repair that preserves the visible
     sibling order is allowed, while one that moves a protected node is
-    refused, and an unprotected sibling may still move past it.
+    refused, and an unprotected sibling may still move past it. A store with
+    no lock entries or declarations answers the gate's fast path in one look
+    (`StoreState.hasLocks`).
 - **System nodes**, seeded on init, are ordinary nodes with reserved ids:
   `sys.field` (the type of fields), `sys.tag` (the type of tags),
   `sys.f.type` (the "type/tag" field), `sys.f.fields` (tag→templated fields).
@@ -1734,13 +1789,13 @@ A node goes with everything under it. What should stay is moved out first. The
 answer is `{id, outcome}`, and the first line that fits decides it. A batch and a
 `node.merge` answer the same of each node they take away, as `removed`:
 
-| The node                                                | What is written                                      | `outcome` |
-| ------------------------------------------------------- | ---------------------------------------------------- | --------- |
-| is not there                                            | nothing, unless a list still names it (below)        | `absent`  |
-| keeps nothing, and Trash is on or it is there already   | it leaves the store                                  | `deleted` |
-| is in Trash already                                     | nothing                                              | `trashed` |
-| any other, where Trash is on                            | it goes to the top of Trash                          | `trashed` |
-| any other, where Trash is off                           | it leaves the store, and every list lets go of it    | `deleted` |
+| The node                                              | What is written                                   | `outcome` |
+| ----------------------------------------------------- | ------------------------------------------------- | --------- |
+| is not there                                          | nothing, unless a list still names it (below)     | `absent`  |
+| keeps nothing, and Trash is on or it is there already | it leaves the store                               | `deleted` |
+| is in Trash already                                   | nothing                                           | `trashed` |
+| any other, where Trash is on                          | it goes to the top of Trash                       | `trashed` |
+| any other, where Trash is off                         | it leaves the store, and every list lets go of it | `deleted` |
 
 A delete made twice is therefore no failure, and the second one writes nothing.
 The page's undo takes one back, out of Trash or
@@ -1965,8 +2020,9 @@ keeps something.
 - **A purge is one removal.** The same [locks](#data-model--everything-is-a-node)
   apply to the whole request, including every descendant and any pins
   removed with them. If a lock refuses any part, nothing goes. The Trash
-  page and `kb trash empty` name the roots that must stay and why, and
-  ask for approval to purge only the others.
+  page and `kb trash empty` name the roots whose own nodes must stay and why,
+  and ask for approval to purge only the others; a lock on Pinned itself
+  still refuses the purge at commit.
 - **What is in use stays**, forced or not: a field that holds a value on a node
   that does not go with it, or a tag that such a node has. The value would have
   no field, and nobody could see it. Any other reference to a deleted node
@@ -2105,8 +2161,8 @@ node is there by, the day that one went, and the parent it left.
   its reach ([Grants](#grants-and-the-script-actor)).
 - **`kb` says it in one line** under what `kb get`, `kb children` and `kb add`
   print, with the nodes by their names: `in Trash since 2026-12-27, from Plan for
-  spring`, and of a node inside a root, `under Old draft, which is in Trash since
-  2026-12-27, from Plan for spring`.
+spring`, and of a node inside a root, `under Old draft, which is in Trash since
+2026-12-27, from Plan for spring`.
 - **Rows carry which of the nodes they name are there**, as `trashed`, their ids,
   each once (`trashedAmong`): those of a `graph.query`, which leaves nothing out,
   and of a `graph.search` that asks for what is in Trash too (`trashed: true`).
@@ -2341,6 +2397,7 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
   that is the frame's by default, the group's default, and the outline's list.
   Only a location that asks for a view by name is told that it cannot be shown
   here ([Layout views](#layout-views)).
+
 - **A view may be the default of a seeded node**, its own family's or another's:
   its key says so (`defaultFor`: by the node's id, what a view node would hold
   to show it that way). It is what the node opens in while it names no view of
@@ -7596,6 +7653,7 @@ GAP [[01M413SP3QSSQJMKKDK3W3J6G8]].
   trusts GitHub over HTTPS, as its first download did, and the digest only
   shows that the file arrived whole. A store's own kb is not part of this: a
   host is updated where it is installed.
+
 - **Agent onboarding**: CLAUDE.md/AGENTS.md section — node model, field/tag
   conventions, 5 example invocations.
 
@@ -8274,7 +8332,7 @@ are `docs/brainstorms/2026-10-17-kb-locations/README.md`.
   no row. The next root that is opened or registered brings the list back, with
   the locations in it ([A place kb chooses is never in
   Trash](#a-place-kb-chooses-is-never-in-trash)), and `kb init`, `kb ui`, `kb
-  open` and `kb locations add` say so.
+open` and `kb locations add` say so.
 - **Status is derived, never stored.** A row is `served`, `closed`,
   `missing`, `not-a-store` or `broken`, with the URL when served, the
   backend when it is a store, and a reason otherwise. Each is read from the

@@ -17,9 +17,6 @@ import {
   type DeclaredOptions,
   type DeclaredOptionSet,
   type SeedOption,
-  LOCK_KEEPS_OPTION_IDS,
-  lockNodeId,
-  type LockDeclaration,
   SYSTEM_IDS,
   extensionNodeId,
   isSysPrefixed,
@@ -28,7 +25,6 @@ import {
   nowIso,
   roleNodeId,
   seededCommand,
-  typeRefsOf,
   type RoleDefinition,
   displaySettingFields,
   displaySettingRetirements,
@@ -112,13 +108,6 @@ export interface SeedSource {
    * sources claim is refused.
    */
   readonly tagRowViews?: Readonly<Record<NodeId, SeedView>>;
-  /**
-   * The locks this source declares (DESIGN.md → Data model → Locks): each
-   * named by a local id (`sys.lock.<name>.<lock>`), held by this source's
-   * extension node, filed under it, and attached to its own tags (`tags` →
-   * `sys.f.locks.tagged`) and fields (`values` → `sys.f.locks.values`).
-   */
-  readonly locks?: Readonly<Record<string, LockDeclaration>>;
   /**
    * The seeded ids it renamed or removed since a store could have been
    * seeded with them, each with what replaced it, if anything, and the
@@ -251,96 +240,6 @@ function viewClaimProps(
       ...props.get(on),
       [field]: [{ t: "ref", v: viewOptionId(claim.view.id) }],
     });
-  }
-  return props;
-}
-
-/** Derive the lock nodes `source` declares, each held by `source`'s extension node. */
-function lockNodesOf(source: SeedSource, at: string): KbNode[] {
-  return Object.entries(source.locks ?? {}).map(([name, decl]): KbNode => {
-    if (name.trim() === "") {
-      throw new Error(`${source.name} declares a lock with an empty name`);
-    }
-    if (decl.values !== undefined && decl.values.length > 0 && !decl.keeps.includes("values")) {
-      throw new Error(`${source.name} lock ${name} attaches to values without keeping "values"`);
-    }
-    if (decl.edit !== undefined && (decl.edit.trim() === "" || decl.edit.startsWith("ext."))) {
-      throw new Error(
-        `${source.name} lock ${name} edit must be a local action id of ${source.name}, got ${decl.edit}`,
-      );
-    }
-    const keeps = [...new Set(decl.keeps)];
-    const props: KbNode["props"] = {
-      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
-      [SYSTEM_IDS.lockHolderField]: [{ t: "ref", v: extensionNodeId(source.name) }],
-      ...(keeps.length === 0
-        ? {}
-        : {
-            [SYSTEM_IDS.lockKeepsField]: keeps.map((aspect) => ({
-              t: "ref",
-              v: LOCK_KEEPS_OPTION_IDS[aspect],
-            })),
-          }),
-      ...(decl.fields === undefined || decl.fields.length === 0
-        ? {}
-        : {
-            [SYSTEM_IDS.lockFieldsField]: decl.fields.map((field) => ({ t: "ref", v: field })),
-          }),
-      ...(decl.edit === undefined
-        ? {}
-        : { [SYSTEM_IDS.lockEditField]: [{ t: "str", v: `ext.${source.name}.${decl.edit}` }] }),
-    };
-    return {
-      id: lockNodeId(source.name, name),
-      text: `${source.label}: ${name}`,
-      props,
-      children: [],
-      createdAt: at,
-      updatedAt: at,
-    };
-  });
-}
-
-/**
- * Lock attachments each source declares on its own tags (`sys.f.locks.tagged`)
- * and fields (`sys.f.locks.values`), validated so a family may lock only nodes
- * it owns and `fields` scopes only to known field definitions.
- */
-function lockClaimProps(
-  sources: readonly SeedSource[],
-  owners: ReadonlyMap<NodeId, string>,
-  byId: ReadonlyMap<NodeId, KbNode>,
-): Map<NodeId, KbNode["props"]> {
-  const props = new Map<NodeId, KbNode["props"]>();
-  const attach = (target: NodeId, field: NodeId, lockId: NodeId) => {
-    const held = props.get(target) ?? {};
-    const list = held[field] ?? [];
-    if (!list.some((v) => v.t === "ref" && v.v === lockId)) {
-      props.set(target, { ...held, [field]: [...list, { t: "ref", v: lockId }] });
-    }
-  };
-  for (const source of sources) {
-    for (const [name, decl] of Object.entries(source.locks ?? {})) {
-      const id = lockNodeId(source.name, name);
-      for (const field of decl.fields ?? []) {
-        const node = byId.get(field);
-        if (node === undefined || !typeRefsOf(node).includes(SYSTEM_IDS.field)) {
-          throw new Error(`${source.name} lock ${name} scopes values to unknown field ${field}`);
-        }
-      }
-      for (const tag of decl.tags ?? []) {
-        if (owners.get(tag) !== source.name) {
-          throw new Error(`${source.name} locks tag ${tag}, which it does not seed`);
-        }
-        attach(tag, SYSTEM_IDS.locksTaggedField, id);
-      }
-      for (const field of decl.values ?? []) {
-        if (owners.get(field) !== source.name) {
-          throw new Error(`${source.name} locks values of ${field}, which it does not seed`);
-        }
-        attach(field, SYSTEM_IDS.locksValuesField, id);
-      }
-    }
   }
   return props;
 }
@@ -594,20 +493,10 @@ function retiredRows(
 export function foldSeed(sources: readonly SeedSource[], at: string = nowIso()): FoldedSeed {
   const kinds = declaredKinds(sources);
   const parts = sources.map((source) => {
-    const locks = lockNodesOf(source, at);
-    const ownId = extensionNodeId(source.name);
-    const files: SeedSource["files"] =
-      locks.length === 0
-        ? source.files
-        : {
-            ...source.files,
-            [ownId]: [...(source.files?.[ownId] ?? []), ...locks.map((node) => node.id)],
-          };
     return {
       name: source.name,
       seed: [
         ...(source.seed?.(at) ?? []),
-        ...locks,
         ...(source.views ?? []).flatMap(({ key }) =>
           key.command === undefined
             ? []
@@ -625,7 +514,7 @@ export function foldSeed(sources: readonly SeedSource[], at: string = nowIso()):
         ),
         ...tagOpened(source).flatMap((view) => displaySettingFields(view, source.name, at)),
       ],
-      files,
+      files: source.files,
       options: (source.views ?? []).map((view) => viewOptionNode(view.key, at)),
       declared: kinds.map(({ kind }) => declaredOf(source, kind, at)),
       knobs: knobsOf(source, at),
@@ -674,7 +563,6 @@ export function foldSeed(sources: readonly SeedSource[], at: string = nowIso()):
   // Read once every id is known to have one owner, so a doubled source is
   // refused for its ids first.
   const claimed = viewClaimProps(sources, byId);
-  const locked = lockClaimProps(sources, owners, byId);
   const retired = [
     ...retiredRows(sources, byId),
     ...sources.flatMap((source) => tagOpened(source).flatMap(displaySettingRetirements)),
@@ -682,12 +570,8 @@ export function foldSeed(sources: readonly SeedSource[], at: string = nowIso()):
   return {
     nodes: folded.map((node) => {
       const viewProps = claimed.get(node.id);
-      const lockProps = locked.get(node.id);
-      if (viewProps === undefined && lockProps === undefined) return node;
-      return {
-        ...node,
-        props: { ...node.props, ...viewProps, ...lockProps },
-      };
+      if (viewProps === undefined) return node;
+      return { ...node, props: { ...node.props, ...viewProps } };
     }),
     owners,
     retired,

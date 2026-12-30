@@ -28,9 +28,9 @@ import { Context, Effect } from "effect";
 import { z } from "zod";
 import {
   extensionNodeId,
+  lockDeclarationIssue,
   type DeclaredOptionSet,
   type KbNode,
-  type LockDeclaration,
   type NodeId,
   type SeedRetirement,
 } from "@kb/model";
@@ -55,6 +55,7 @@ import {
   migrationProcedureId,
   type ExtensionMigration,
 } from "./migration.ts";
+import { ExtensionManifestSchema } from "./extension-manifest.ts";
 import { ProcedurePoint } from "./procedure.ts";
 
 export interface ExtensionDeclaration {
@@ -150,13 +151,6 @@ export interface ExtensionDeclaration {
    */
   readonly tagRowViews?: Readonly<Record<NodeId, ViewKey<unknown>>>;
   /**
-   * The locks the family declares (DESIGN.md → Data model → Locks): each named
-   * by a local id (`sys.lock.<name>.<lock>`), held by this family's extension
-   * node, filed under it, and attached to its own tags (`tags` →
-   * `sys.f.locks.tagged`) and fields (`values` → `sys.f.locks.values`).
-   */
-  readonly locks?: Readonly<Record<string, LockDeclaration>>;
-  /**
    * The declared options the family contributes (DESIGN.md → Extension
    * families → Declared options), by kind: page-head backdrops
    * (`BACKDROP_OPTIONS`), design systems (`DESIGN_SYSTEM_OPTIONS`), or the
@@ -214,6 +208,14 @@ interface HostPart {
 /** A family's declaration, as written in its shared package. */
 export function defineExtension(declaration: ExtensionDeclaration): ExtensionDeclaration {
   const { name, keyboard, files } = declaration;
+  const locks = declaration.manifest?.locks;
+  if (locks !== undefined) {
+    const issue = lockDeclarationIssue(
+      name,
+      ExtensionManifestSchema.shape.locks.unwrap().parse(locks),
+    );
+    if (issue !== null) throw new Error(`extension ${name}: ${issue}`);
+  }
   if (keyboard === undefined) return declaration;
   let filed: ExtensionDeclaration["files"];
   return {

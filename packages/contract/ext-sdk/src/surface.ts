@@ -467,13 +467,6 @@ export interface ExtensionDeclaration {
    */
   readonly tagRowViews?: Readonly<Record<NodeId, ViewKey<unknown>>>;
   /**
-   * The locks this extension declares (DESIGN.md → Data model → Locks): each
-   * named by a local id (`sys.lock.<name>.<lock>`), held by this extension's
-   * node, filed under it, and attached to its own tags (`tags` →
-   * `sys.f.locks.tagged`) and fields (`values` → `sys.f.locks.values`).
-   */
-  readonly locks?: Readonly<Record<string, LockDeclaration>>;
-  /**
    * The declared options it contributes, by kind (a design system, a
    * backdrop): each named by the id its page contribution answers to.
    */
@@ -484,22 +477,6 @@ export interface ExtensionDeclaration {
    * which opening applies before it seeds.
    */
   readonly retires?: readonly SeedRetirement[];
-}
-
-/** Every aspect a lock may keep (`sys.f.lock.keeps`). */
-export type LockAspect = "node" | "children" | "fields" | "values";
-
-/** A lock declared by an extension (`ExtensionDeclaration.locks`). */
-export interface LockDeclaration {
-  readonly keeps: readonly LockAspect[];
-  /** Which fields' values `values` keeps; absent means every field. */
-  readonly fields?: readonly NodeId[];
-  /** This extension's own tags whose nodes this lock keeps (`sys.f.locks.tagged`). */
-  readonly tags?: readonly NodeId[];
-  /** This extension's own fields whose values this lock keeps on every node (`sys.f.locks.values`). */
-  readonly values?: readonly NodeId[];
-  /** Local action id in this extension (`ext.<name>.<edit>`) invoked with `{ id }` on edit gestures. */
-  readonly edit?: string;
 }
 
 /**

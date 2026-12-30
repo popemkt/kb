@@ -370,14 +370,18 @@ export const SYSTEM_IDS = {
    */
   trashEnabledField: "sys.f.trash.enabled",
   /**
-   * Locks (DESIGN.md → Data model → Locks, `lock.ts`). A lock is a node of
-   * `sys.tag.lock`: its holder (ref, one: an extension's node), what it
-   * keeps (refs, many, to `sys.f.lock.keeps`' four children), the fields
-   * whose values it keeps (refs; none: every field), and the holder's
-   * action a surface invokes when a person asks to change what it keeps
-   * (text, one: an action id). A write that changes what a lock keeps is
-   * the holder's alone: the commit admits it only inside one of the
-   * holder's own calls.
+   * Locks (DESIGN.md → Data model → Locks, `lock.ts`): one system field on
+   * a locked node holds its placed entries (text, many, JSON: holder, parts,
+   * optional field scope, optional edit action); one on an extension's node
+   * holds the declaration its manifest states (text, one, JSON: own tags and
+   * fields). Only the host and the lock actions write either one. Hidden in
+   * the outliner (`sys.show.never`).
+   */
+  lockField: "sys.f.lock",
+  extensionLocksField: "sys.f.extension.locks",
+  /**
+   * The retired #311 lock model's ids. Read only by conversion
+   * (`lock-legacy.ts`) and by the retirement table; no seed writes them.
    */
   lockTag: "sys.tag.lock",
   lockHolderField: "sys.f.lock.holder",

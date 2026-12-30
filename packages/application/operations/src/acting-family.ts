@@ -43,6 +43,8 @@ interface FrameState {
   readonly insideExtension: boolean;
   readonly provenance: CallerProvenance;
   readonly grant: LockBypassOp | null;
+  /** The lock fields this frame may write: none, placed entries, or all (`sys.f.extension.locks` too). */
+  readonly lockWrite: "placed" | "all" | null;
   alive: boolean;
 }
 
@@ -147,12 +149,20 @@ export const tryPromiseInCurrentAsyncFrame = <A, E>(
 
 /** Open a fresh host-stamped frame (defaulting to `grant: null`) and revoke it on exit. */
 function withFrame<A, E, R>(
-  spec: Omit<FrameState, "alive" | "grant"> & { readonly grant?: LockBypassOp | null },
+  spec: Omit<FrameState, "alive" | "grant" | "lockWrite"> & {
+    readonly grant?: LockBypassOp | null;
+    readonly lockWrite?: "placed" | "all" | null;
+  },
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> {
   return Effect.gen(function* () {
     const token = mintFrameToken();
-    const state: FrameState = { ...spec, grant: spec.grant ?? null, alive: true };
+    const state: FrameState = {
+      ...spec,
+      grant: spec.grant ?? null,
+      lockWrite: spec.lockWrite ?? null,
+      alive: true,
+    };
     LIVE_FRAMES.set(token, state);
     return yield* effect.pipe(
       Effect.provideService(CurrentFrame, token),
@@ -332,7 +342,35 @@ export function withSeedReconcileGrant<A, E, R>(
     const ambient = yield* inspectFrame;
     if (ambient.kind === "revoked") return yield* bypassRefusal("seed.reconcile");
     return yield* withFrame(
-      { holder: null, insideExtension: false, provenance: "host", grant: "seed.reconcile" },
+      {
+        holder: null,
+        insideExtension: false,
+        provenance: "host",
+        grant: "seed.reconcile",
+        lockWrite: "all",
+      },
+      effect,
+    );
+  });
+}
+
+/** Run `effect` with the private right to write placed lock entries (kb's lock actions only). */
+export function withPlacedLockWriteGrant<A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> {
+  return Effect.gen(function* () {
+    const ambient = yield* inspectFrame;
+    if (ambient.kind !== "live")
+      return yield* Effect.die("a lock write needs a live execution frame");
+    const { state } = ambient;
+    return yield* withFrame(
+      {
+        holder: state.holder,
+        insideExtension: state.insideExtension,
+        provenance: state.provenance,
+        grant: state.grant,
+        lockWrite: "placed",
+      },
       effect,
     );
   });

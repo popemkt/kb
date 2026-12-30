@@ -1,43 +1,129 @@
 /**
- * Deterministic session-open seed reconciliation (`seed.reconcile`): applies
- * system seed additions/retirements and value-shape migrations under a private
- * host-only bypass grant. Accepts only a `FoldedSeed` (never an arbitrary write plan).
+ * Deterministic session-open seed reconciliation (`seed.reconcile`): converts
+ * #311 lock records, applies system seed additions/retirements, writes each
+ * installed extension's manifest lock declaration to its node, and applies
+ * value-shape migrations — all in one commit under a private host-only bypass
+ * grant. Accepts only a `FoldedSeed` and the host's manifest declarations
+ * (never an arbitrary write plan).
  *
  * Kept in its own module so browser builds that import `session.ts` never pull
- * in `ensureSystemSeed`, `migrateFieldTypeValues`, or `migrateDateValues`.
+ * in `ensureSystemSeed`, `convertLegacyLocks`, `migrateFieldTypeValues`, or
+ * `migrateDateValues`.
  */
 import type { NodeIndex } from "@kb/query";
 import { ensureSystemSeed, type FoldedSeed } from "@kb/seed";
 import { Effect } from "effect";
 import {
+  SYSTEM_IDS,
+  convertLegacyLocks,
+  currentIso,
   diffTx,
+  canonicalJson,
+  encodeLockDeclaration,
+  declaredLocksOf,
+  unreadableLockOn,
+  domainError,
+  joinDeclarations,
+  extensionNameOf,
+  lockDeclarationIssue,
   migrateDateValues,
   migrateFieldTypeValues,
   type DomainError,
   type KbNode,
+  type LockDeclaration,
   type StoreTx,
 } from "@kb/model";
 import { CurrentCall, KbStore, TxOrigin, type KbContext } from "@kb/contracts";
 import { forHostBypass, withSeedReconcileGrant } from "./acting-family.ts";
 import { persistPlannedEffect } from "./session.ts";
 
-function seedReconcileTx(nodes: readonly KbNode[], seed: FoldedSeed): StoreTx | null {
-  const { nodes: seeded, seeded: didSeed, deletes } = ensureSystemSeed([...nodes], seed);
-  const typed = migrateFieldTypeValues(seeded);
-  const dated = migrateDateValues(typed.nodes);
-  if (!didSeed && deletes.length === 0 && !typed.changed && !dated.changed) return null;
-  return diffTx([...nodes], dated.nodes);
+/** One installed extension's declared lock record, from its manifest. */
+export interface ExtensionLockRecord {
+  readonly extensionId: string;
+  readonly declaration: LockDeclaration;
 }
+
+/** This is the additive open path. A release requires a deliberate action. */
+function withDeclaredLocks(node: KbNode, declaration: LockDeclaration, warnings: string[]): KbNode {
+  const field = SYSTEM_IDS.extensionLocksField;
+  const existing = declaredLocksOf(node);
+  const requested = joinDeclarations(null, declaration);
+  const merged = joinDeclarations(existing, requested, (msg) =>
+    warnings.push(`${node.id}: ${msg}`),
+  );
+  const text = encodeLockDeclaration(merged);
+  if (existing !== null && text !== encodeLockDeclaration(requested)) {
+    const kept = (["tags", "fields"] as const).flatMap((kind) =>
+      Object.keys(existing[kind] ?? {}).filter(
+        (id) => canonicalJson(merged[kind]?.[id]) !== canonicalJson(requested[kind]?.[id]),
+      ),
+    );
+    warnings.push(
+      `${node.id} retains stored protection beyond its manifest for ${kept.join(", ")}`,
+    );
+  }
+  if (text === "{}" || (existing !== null && encodeLockDeclaration(existing) === text)) return node;
+  return { ...node, props: { ...node.props, [field]: [{ t: "str", v: text }] } };
+}
+
+interface SeedPlan {
+  readonly tx: StoreTx | null;
+  readonly warnings: readonly string[];
+}
+
+const seedReconcilePlan = Effect.fnUntraced(function* (
+  nodes: readonly KbNode[],
+  seed: FoldedSeed,
+  manifests: readonly ExtensionLockRecord[],
+  at: string,
+): Effect.fn.Return<SeedPlan, DomainError> {
+  for (const node of nodes) {
+    if (unreadableLockOn(node))
+      return yield* domainError(
+        "invalid_input",
+        `${node.id} has a lock record this version of kb cannot read. Open the store with a compatible version.`,
+        { id: node.id },
+      );
+  }
+  const converted = convertLegacyLocks(nodes, at);
+  const { nodes: seeded } = ensureSystemSeed([...converted.nodes], seed);
+  const warnings = [...converted.warnings];
+  const names = seeded.flatMap(({ id }) => extensionNameOf(id) ?? []);
+
+  const installed = new Map(manifests.map((record) => [record.extensionId, record.declaration]));
+  const withDeclarations = seeded.map((node) => {
+    const family = extensionNameOf(node.id);
+    if (family === undefined) return node;
+    const declaration = installed.get(node.id) ?? {};
+    const issue = lockDeclarationIssue(family, declaration, names, seed.owners);
+    if (issue !== null) warnings.push(issue);
+    return withDeclaredLocks(node, issue === null ? declaration : {}, warnings);
+  });
+  const typed = migrateFieldTypeValues(withDeclarations);
+  const dated = migrateDateValues(typed.nodes);
+  const tx = diffTx([...nodes], dated.nodes);
+  return {
+    tx: tx.upserts.length === 0 && tx.deletes.length === 0 ? null : tx,
+    warnings,
+  };
+});
 
 export const reconcileSeedEffect = Effect.fn("kb.reconcileSeed")(function* (
   ctx: KbContext<NodeIndex>,
   seed: FoldedSeed,
+  manifests: readonly ExtensionLockRecord[] = [],
 ): Effect.fn.Return<StoreTx | null, DomainError> {
-  if (seedReconcileTx(ctx.nodes, seed) === null) return null;
+  const at = yield* currentIso;
+  const initial = yield* seedReconcilePlan(ctx.nodes, seed, manifests, at);
+  for (const warning of initial.warnings) yield* Effect.logWarning(`kb: ${warning}`);
+  if (initial.tx === null) return null;
   return yield* withSeedReconcileGrant(
     persistPlannedEffect(
       ctx,
-      (stored) => Effect.succeed(seedReconcileTx([...stored.values()], seed)),
+      (stored) =>
+        seedReconcilePlan([...stored.values()], seed, manifests, at).pipe(
+          Effect.map((plan) => plan.tx),
+        ),
       forHostBypass("seed.reconcile", { systemWrites: "system" }),
     ).pipe(
       Effect.provideService(KbStore, ctx.store),

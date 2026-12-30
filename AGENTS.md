@@ -147,12 +147,12 @@ on them as they work on their own.
   ids, the existence of its seeded nodes and what they ship), values that
   mirror something outside the person's hand which no constraint can check
   (such as a synced event's Google Calendar id), and records a family
-  explicitly locks through kb's lock primitive (`sys.tag.lock`, declared on
-  its own tags, fields, or individual nodes). A locked node or value
-  changes only inside its holder's own action calls, refuses everyone else
-  with a reason naming the holder, and releases when the owner switches the
-  holding extension off so the owner can always reach their data by a
-  deliberate, visible step. A value the family's constraints keep valid is
+  explicitly locks by hand (`kb lock` / `node.lock`) or through its
+  manifest's `locks` entry or its own action. A locked node or value changes
+  only through its holder's own actions (a person may release a person's
+  lock), refuses everyone else with a reason naming the holder, and releases
+  when the owner switches the holding extension off so the owner can always
+  reach their data by a deliberate, visible step. A value the family's constraints keep valid is
   managed, not locked (`sys.f.managedBy`): days' period key is kept to one
   real period by its guards, so a person may re-key a day after the page's
   one deliberate step.

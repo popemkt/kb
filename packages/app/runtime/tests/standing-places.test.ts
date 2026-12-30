@@ -244,8 +244,10 @@ function standingPlaces(backend: StoreBackend): void {
           await ask("node.delete", { id: goes, force: true });
           expect(inTrash(place)).toBe(true);
           if (goes === place)
-            await heldInTrash(ctx, goes, async () => {
-              await expect(file(world)).rejects.toThrow(`${goes}: kept by keeper`);
+            await heldInTrash(ctx, goes, async (by) => {
+              await expect(file(world)).rejects.toThrow(
+                `${goes}: the position among siblings is locked by ${by}.`,
+              );
             });
 
           const filed = await file(world);
