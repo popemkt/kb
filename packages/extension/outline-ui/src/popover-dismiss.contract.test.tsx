@@ -6,6 +6,7 @@ dismissContract({
     renderPopover(
       host,
       <RowPlace
+        place="end"
         limited
         parts={["One", "Two", "Three"].map((label) => ({
           id: label,

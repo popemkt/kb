@@ -24,6 +24,7 @@ import {
 import type { ToolbarShown } from "./view-toolbar-shown";
 import {
   fieldPlace,
+  isDestination,
   layoutOf,
   planIn,
   type Resolved,
@@ -33,7 +34,7 @@ import {
   type Lookup,
 } from "./row-layout";
 import { RowPlace, type DrawnPart } from "./row-place";
-import { RowDrawing } from "./row-drawing";
+import { RowDrawing, type OfferedPart } from "./row-drawing";
 import { rowCheckOf, type RowCheckState } from "./row-check-state";
 import { rowOpening } from "./row-opening";
 
@@ -44,7 +45,10 @@ interface Row {
   readonly instanceKey: string;
   readonly depth: number;
   readonly check: RowCheckState | null;
-  readonly chrome: Pick<ReturnType<typeof resolveRowChrome>, "hasFields" | "showsViewControl">;
+  readonly chrome: Pick<
+    ReturnType<typeof resolveRowChrome>,
+    "hasFields" | "showsViewControl" | "showsChildContainer"
+  >;
   readonly title?: { described: boolean; quiet: boolean };
   readonly view: FrameViewKey | null;
   readonly toolbar: ToolbarShown;
@@ -75,18 +79,41 @@ export interface RowPart extends LayoutPart {
   ) => ReactNode;
 }
 
-export const RowPartPoint = PointName<RowPart>()(OUTLINE_POINT_DEFINITIONS.rowPart.name);
+export const RowPartPoint = PointName<OfferedPart>()(OUTLINE_POINT_DEFINITIONS.rowPart.name);
+
+/** Only the outline supplies fixed pieces, required parts and field groups.
+ * Never let a bad place or a callback from a contribution into the plan. */
+function installedPart(part: OfferedPart | null | undefined): RowPart | undefined {
+  if (
+    !part ||
+    typeof part.label !== "string" ||
+    !Array.isArray(part.places) ||
+    !part.places.length ||
+    !part.places.every((name: string) => isDestination(name) && name !== "out")
+  )
+    return undefined;
+  return {
+    label: part.label,
+    places: part.places,
+    when: part.when === "point" ? "point" : "always",
+    draw: (row, _, place, mark) => <RowDrawing part={part} args={[row, {}, place, mark]} />,
+  };
+}
 
 export function rowLayout(
-  parts: readonly Contribution<RowPart>[],
+  parts: readonly Contribution<OfferedPart>[],
   lookup: Lookup,
   tags: readonly string[],
   fields: readonly string[] = templateFieldsOf(tags, lookup),
 ) {
-  const entries =
-    fields.length === 0
-      ? parts
-      : parts.flatMap((entry) => [entry, ...(entry.value.members?.(entry, fields, lookup) ?? [])]);
+  const entries = parts.flatMap((entry) => {
+    const { value } = entry;
+    const part =
+      entry.owner === outlineExtension.name && "draw" in value ? value : installedPart(value);
+    if (!part) return [];
+    const accepted = { ...entry, value: part };
+    return [accepted, ...(part.members?.(accepted, fields, lookup) ?? [])];
+  });
   return layoutOf(entries, lookup, tags);
 }
 
@@ -108,14 +135,9 @@ function arrange({ placements, limits, separate }: RowLayout<RowPart>) {
     if (!here) return null;
     const drawn: DrawnPart[] = [];
     const limited = limits.get(place)?.two === true;
-    for (const { id, owner, value, when, mark: at } of here) {
+    for (const { id, value, when, mark: at } of here) {
       const mark = row.title ? { ...at, "data-row-place": place } : at;
-      const content =
-        owner === outlineExtension.name ? (
-          value.draw(row, pieces, place, mark)
-        ) : (
-          <RowDrawing part={value} args={[row, pieces, place, mark]} />
-        );
+      const content = value.draw(row, pieces, place, mark);
       if (content === null || content === undefined) continue;
       drawn.push({
         id,
@@ -129,12 +151,7 @@ function arrange({ placements, limits, separate }: RowLayout<RowPart>) {
     if (drawn.length === 0) return null;
     if (limited || place === "end" || drawn.some((part) => part.quiet || part.required)) {
       return (
-        <RowPlace
-          end={place === "end"}
-          parts={drawn}
-          limited={limited}
-          header={row.title !== undefined}
-        />
+        <RowPlace place={place} parts={drawn} limited={limited} header={row.title !== undefined} />
       );
     }
     if (drawn.length === 1) return drawn[0]?.content;
@@ -146,7 +163,7 @@ const readParts = pointReader(RowPartPoint);
 const readViews = pointReader(ViewPoint);
 
 function planFor(
-  parts: readonly Contribution<RowPart>[],
+  parts: readonly Contribution<OfferedPart>[],
   node: OutlineNode | undefined,
   lookup: Lookup,
 ) {
@@ -186,7 +203,7 @@ function planFor(
 type Plan = ReturnType<typeof planFor>;
 
 // A point reader gives every row the same array until the kernel changes.
-const plans = new WeakMap<readonly Contribution<RowPart>[], Map<string, Resolved<Plan>>>();
+const plans = new WeakMap<readonly Contribution<OfferedPart>[], Map<string, Resolved<Plan>>>();
 
 export function useRowPlan(node: OutlineNode | undefined, schema: SchemaIndex) {
   const parts = useSyncExternalStore(subscribeUiKernel, readParts, readParts);

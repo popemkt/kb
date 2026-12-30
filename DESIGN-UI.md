@@ -1646,6 +1646,34 @@ stays in place, the icon and name can go before or after it, and Clear
 can be shown at the end. Each can be left out except the value. A hidden
 name is available by pointing at the value.
 
+On the row, an empty editor appears on hover or focus. If the value wraps
+onto another line it starts under the first word.
+
+**Drawing a row part.** A repository extension's page half can list
+`"outline.row-part"` in `uses` and contribute to it in its apply function.
+
+```tsx
+const parts = yield* ctx.point("outline.row-part");
+yield* ctx.contribute(parts, {
+  id: "note",
+  value: { label: "Note", places: ["after", "under"], text: "New" },
+});
+```
+
+The first place is the default. The others are the moves the editor offers.
+The choices are `gutter`, `before`, `after`, `right`, `end`, `rightGutter`,
+`under` and `below`. Use `when: "point"` for a control that waits for the person
+to point. A part provides `text`, an `icon` (the same names as commands) and
+`action` together, or a React `Component`. A text function, action or component
+receives `{ row, place, locked }`. The component first mounts on screen.
+On the line its box clips at one text line and a bounded width. Under and
+below, it can use the full width and grow as tall as needed. A failed
+drawing leaves the rest of the row in place.
+
+The point's `about.arrange` names the in-app address of its editor.
+The Atlas follows that address when someone presses **Arrange**. The
+outline opens the same editor from Settings even without the Atlas.
+
 **A row that can open rests closed.** A row can open when that would show
 something: the node it shows has children, a query, or a field to draw, set
 or not (`canOpen`, `graph-projection.ts`; a tag's fields are drawn on every node

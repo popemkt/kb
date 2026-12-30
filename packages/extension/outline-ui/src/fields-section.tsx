@@ -664,7 +664,12 @@ export function NodeField({
       valueOnly={valueOnly || onRow}
       arrange={drawing?.arrange}
       valueTitle={drawing?.title}
-      className={onRow ? "max-w-full [--kb-field-label:auto]" : ""}
+      className={cn(
+        onRow && "max-w-full [--kb-field-label:auto] [&_.kb-text-row]:pl-0",
+        onRow &&
+          values.length === 0 &&
+          "hidden group-hover/node:flex group-focus-within/node:flex group-hover/header:flex group-focus-within/header:flex",
+      )}
       icon={icon}
       ink={fieldInkOn(context.schema.get(nodeId), fieldId, context.schema)}
       fieldId={fieldId}

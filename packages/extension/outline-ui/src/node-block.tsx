@@ -189,6 +189,7 @@ export const NodeBlock = memo(function NodeBlock({
     toolbar,
     view: frameViewKey,
   };
+  const below = draw("below", row);
   const block = (
     <div
       className={cn("node-block relative", className)}
@@ -285,7 +286,7 @@ export const NodeBlock = memo(function NodeBlock({
 
       {opening !== null && <RowPreview nodeId={shownId} opening={opening} depth={depth} />}
 
-      {chrome.showsChildContainer && (
+      {chrome.showsChildContainer ? (
         <div className="children-container relative">
           <div
             className="absolute top-0 bottom-2 w-5 cursor-pointer group/line"
@@ -296,7 +297,7 @@ export const NodeBlock = memo(function NodeBlock({
             <div className="absolute left-[9px] top-0 bottom-0 w-px bg-foreground/[0.06] group-hover/line:bg-foreground/15 transition-colors duration-200" />
           </div>
 
-          {draw("below", row)}
+          {below}
 
           {chrome.showsQueryResults ? (
             <QueryResultsSection
@@ -312,6 +313,8 @@ export const NodeBlock = memo(function NodeBlock({
 
           <RowChildren nodeId={nodeId} instanceKey={instanceKey} depth={depth + 1} />
         </div>
+      ) : (
+        below
       )}
     </div>
   );

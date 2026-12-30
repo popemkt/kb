@@ -691,12 +691,15 @@ export function NodeTextHost({
         )}
 
         {after !== null && (
-          <span
-            className="ml-1 inline-flex max-w-full items-center align-top empty:hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {after}
-          </span>
+          <>
+            {" "}
+            <span
+              className="inline-flex max-w-full items-center align-top empty:hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {after}
+            </span>
+          </>
         )}
         {triggers.list}
       </div>

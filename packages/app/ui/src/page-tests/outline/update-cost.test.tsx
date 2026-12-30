@@ -329,6 +329,8 @@ describe("outline update cost", () => {
     });
     const row = present(container.querySelector('[data-node-row][data-node-id="n.kid-3"]'), "row");
     expect(row.closest(`[data-kb-point~="${RowPartPoint.name}"]`)).not.toBeNull();
+    // This DOM has no viewport. The browser suite covers visibility.
+    vi.stubGlobal("IntersectionObserver", undefined);
     try {
       await act(async () => syncPagePlugins([outlineUiPlugin, collectionsUiPlugin, probe]));
       expect(rowCount()).toBe(rows);
@@ -340,6 +342,7 @@ describe("outline update cost", () => {
       }
       expect(row.textContent).toContain("One aside");
     } finally {
+      vi.unstubAllGlobals();
       await act(async () => syncPagePlugins([outlineUiPlugin, collectionsUiPlugin]));
     }
     expect(row.textContent).not.toContain("One aside");

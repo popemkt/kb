@@ -384,7 +384,7 @@ export function ZoomedRootHeader({
     title: { described, quiet: isList },
     check,
     locked: reason !== null,
-    chrome: { hasFields: true, showsViewControl: true },
+    chrome: { hasFields: true, showsViewControl: true, showsChildContainer: true },
   };
   const pieces = {
     padlock:

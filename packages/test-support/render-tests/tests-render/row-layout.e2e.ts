@@ -1,5 +1,5 @@
 import { expect, test, uncaughtOn } from "./harness-test.ts";
-import type { Page } from "playwright/test";
+import type { APIRequestContext, Page } from "playwright/test";
 
 async function arrange(page: Page) {
   await page.goto("/settings/extensions");
@@ -249,11 +249,7 @@ test("a tag changes its own rows and can take back one difference", async ({
 
 const named = (field: string, v: string) => ({ field, value: { t: "ref", v } });
 
-test("a field keeps independent line and row drawings and a tag can move only that field", async ({
-  page,
-  request,
-}, info) => {
-  const errors = uncaughtOn(page);
+async function fieldRows(request: APIRequestContext) {
   const add = async (id: string, text: string, props: unknown[]) => {
     const data = { id: "node.add", input: { id, text, position: 0, props } };
     const receipt = await (await request.post("/api/action", { data })).json();
@@ -269,6 +265,15 @@ test("a field keeps independent line and row drawings and a tag can move only th
     named("sys.f.fields", "travel.Fare"),
     named("sys.f.fields", "travel.Time"),
   ]);
+  return add;
+}
+
+test("a field keeps independent line and row drawings and a tag can move only that field", async ({
+  page,
+  request,
+}, info) => {
+  const errors = uncaughtOn(page);
+  const add = await fieldRows(request);
   await add("cab", "Taxi", [{ field: "travel.Fare", value: { t: "str", v: "13 euros" } }]);
   await add("train", "Northbound train", [
     named("sys.f.type", "travel.t"),
@@ -368,4 +373,49 @@ test("a field keeps independent line and row drawings and a tag can move only th
   await expect(header).not.toContainText("18 euros");
   await expect(header).toContainText("10 am");
   expect(errors).toEqual([]);
+});
+
+test("empty fields appear on pointing and a wrapped value starts under the first word", async ({
+  page,
+  request,
+}) => {
+  const add = await fieldRows(request);
+  await add("tickets", "Collect the ferry tickets", [named("sys.f.type", "travel.t")]);
+  await add("hike", "Follow the headland trail", [
+    { field: "travel.Fare", value: { t: "str", v: "Binoculars for the headland" } },
+  ]);
+
+  await page.goto("/node/travel.Fare");
+  await page.getByRole("button", { name: "Arrange field", exact: true }).click();
+  const pick = (name: string) =>
+    page.getByRole("dialog").getByRole("button", { name, exact: true });
+  await pick("On the row").click();
+  await expect(pick("On the row")).toHaveAttribute("aria-pressed", "true");
+  await pick("Done").click();
+  await page.goto("/");
+  const tickets = page.locator('[data-node-row][data-node-id="tickets"]');
+  const blank = tickets.locator('[data-field="travel.Fare"]');
+  await expect(tickets).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(blank).toBeAttached();
+  await expect(blank).toBeHidden();
+  await tickets.hover();
+  await expect(blank).toBeVisible();
+  await blank.locator("[data-empty-placeholder]").click();
+  await expect(blank.locator("[contenteditable=true]")).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await page.mouse.move(0, 0);
+  await page.setViewportSize({ width: 390, height: 840 });
+  const hike = page.locator('[data-node-row][data-node-id="hike"]');
+  const firstLetter = (label: string) =>
+    hike.getByText(label, { exact: true }).evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect();
+    });
+  const words = await firstLetter("Follow the headland trail");
+  const value = await firstLetter("Binoculars for the headland");
+  expect(value.top).toBeGreaterThan(words.top + 10);
+  expect(Math.abs(value.left - words.left)).toBeLessThan(1);
 });

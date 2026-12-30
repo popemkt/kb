@@ -1,5 +1,6 @@
 import { DotsThreeIcon } from "@phosphor-icons/react";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import type { Place } from "./row-layout";
 import { createPortal } from "react-dom";
 import {
   cn,
@@ -118,24 +119,53 @@ function More({ parts }: { parts: readonly DrawnPart[] }) {
   );
 }
 
+function useShownParts(parts: readonly DrawnPart[], place: Place, header: boolean) {
+  // Below sits outside the line's hover group. Follow only the enclosing
+  // row here: a child row has its own group, even inside this block.
+  const [pointed, point] = useState(false);
+  const follow = useCallback((element: HTMLSpanElement | null) => {
+    const block = element?.closest("[data-node-block]");
+    if (!block) return undefined;
+    const track = () =>
+      point(
+        block.matches(":hover, :focus-within") &&
+          !block.querySelector("[data-node-block]:is(:hover, :focus-within)"),
+      );
+    const events = ["pointerover", "pointerleave", "focusin", "focusout"];
+    track();
+    for (const name of events) block.addEventListener(name, track);
+    return () => {
+      for (const name of events) block.removeEventListener(name, track);
+    };
+  }, []);
+  const below = place === "below" && !header;
+  if (!below || !parts.some((part) => part.quiet)) return { shown: parts };
+  const shown = pointed
+    ? parts.map((part) => ({ ...part, quiet: false }))
+    : parts.filter((part) => !part.quiet);
+  return { shown, follow };
+}
+
 /** The padlock keeps the first place. Two parts stay beside the words,
  * and the others keep their own controls inside the popover. */
 export function RowPlace({
   parts,
   limited,
-  end = false,
+  place,
   header = false,
 }: {
   parts: readonly DrawnPart[];
   limited: boolean;
-  end?: boolean;
+  place: Place;
   header?: boolean;
 }) {
+  const end = place === "end";
+  const { shown, follow } = useShownParts(parts, place, header);
   const ordered = limited
-    ? parts.toSorted(
+    ? shown.toSorted(
         (a, b) => Number(b.required) - Number(a.required) || Number(a.quiet) - Number(b.quiet),
       )
-    : parts;
+    : shown;
   // A quiet padlock has room in the margin. Keeping it out of the
   // float leaves the tags on the same edge, even while the lock shows.
   const beside =
@@ -146,10 +176,14 @@ export function RowPlace({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 select-none",
+        "shrink-0 gap-1 select-none",
+        place === "below" || place === "under"
+          ? "flex w-full flex-wrap items-start [&>span]:max-w-full"
+          : "inline-flex items-center",
         end && "h-(--kb-text-line)",
         beside && "absolute top-0 left-full ml-1",
       )}
+      ref={follow}
       onClick={(event) => event.stopPropagation()}
     >
       {visible.map(({ id, content, quiet, required, mark }) => (

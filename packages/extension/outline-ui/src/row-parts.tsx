@@ -172,7 +172,7 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
 
 function drawFields(fieldId?: string): RowPart["draw"] {
   return ({ shown, depth, instanceKey, chrome }, _, place, mark) =>
-    !chrome.hasFields && place !== "below" ? null : (
+    (place === "below" ? !chrome.showsChildContainer : !chrome.hasFields) ? null : (
       <FieldsSection
         mark={mark}
         nodeId={shown.id}

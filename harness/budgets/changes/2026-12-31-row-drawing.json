@@ -1,0 +1,8 @@
+{
+  "reason": "Installed row parts reuse the kit icon resolver and its name type. The page waits for a visible row to mount a drawing and the Atlas opens the editor at its declared address (2,037,198 eager bytes). The address also travels in the declaration and SDK types (2,676,151 CLI bytes).",
+  "raise": {
+    "surface": { "@kb/ui-sdk": 2 },
+    "cli-closure": { "bytes": 202 },
+    "page-eager": { "bytes": 2500 }
+  }
+}

@@ -17,6 +17,7 @@ export const OUTLINE_POINT_DEFINITIONS = {
           Object.values(OUTLINE_IDS.layout.places).join(", ") +
           ". The bullet and words stay put.",
         seen: { on: "/" },
+        arrange: "/settings/extensions?arrange=outline.row-part#extension-review-outline",
       },
       cardinality: "list",
       combine: "in contribution order within each place",

@@ -5,7 +5,9 @@ import { useEffect, useState } from "react";
  * once it has, it stays true. The element is state, so one that mounts after
  * its component (a preview opened later) is observed when it does.
  */
-export function useSeen(): readonly [(el: HTMLElement | null) => void, boolean] {
+export function useSeen(
+  rootMargin = "200px 0px",
+): readonly [(el: HTMLElement | null) => void, boolean] {
   const [el, setEl] = useState<HTMLElement | null>(null);
   // Where nothing can tell (no IntersectionObserver), everything counts as seen.
   const [seen, setSeen] = useState(() => typeof IntersectionObserver === "undefined");
@@ -15,10 +17,10 @@ export function useSeen(): readonly [(el: HTMLElement | null) => void, boolean] 
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) setSeen(true);
       },
-      { rootMargin: "200px 0px" },
+      { rootMargin },
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [el, seen]);
+  }, [el, seen, rootMargin]);
   return [setEl, seen];
 }

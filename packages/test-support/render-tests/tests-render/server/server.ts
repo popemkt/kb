@@ -6,7 +6,12 @@ import { markUiBuilt, startUi } from "@kb/server";
 import { FIXTURE_TIMESTAMP, renderFixtureNodes } from "../fixture.ts";
 import { bundledSeed } from "@kb/bundled";
 import { extensionNodeId, SYSTEM_IDS, type KbNode } from "@kb/model";
-import { writeTrustedExample } from "@kb/test-kit";
+import {
+  extensionModule,
+  writeExtension,
+  writeTrustedExtension,
+  writeTrustedExample,
+} from "@kb/test-kit";
 import { EXAMPLE_ARG, HOSTED_ARG } from "../harness-server.ts";
 
 /*
@@ -49,6 +54,11 @@ process.env.KB_DATA = join(scratchRoot, "data");
 // A spec that asks for it (`HarnessOptions.example`) sees the example
 // repository extension, trusted in this scratch home's trust store.
 if (process.argv.includes(EXAMPLE_ARG)) await writeTrustedExample(scratchRoot);
+const page = process.env["KB_RENDER_PAGE"];
+if (page !== undefined) {
+  await writeExtension(scratchRoot, "probe.page.tsx", page);
+  await writeTrustedExtension(scratchRoot, "probe.ts", extensionModule("probe"));
+}
 
 // Per-spec port: a spec that writes must not share a store with one that
 // counts (see harness-server.ts).

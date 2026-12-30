@@ -65,6 +65,8 @@ export interface HarnessOptions {
    * trust it, so a spec drives what a trusted repository extension adds.
    */
   readonly example?: boolean;
+  /** A repository page half for the scratch extension named probe. */
+  readonly pageExtension?: string;
   /**
    * Serve the scratch store with `kb ui` itself, the process a person runs,
    * rather than `startUi` alone, so the families only `kb ui` hosts (the
@@ -114,7 +116,12 @@ async function startHarness(options: HarnessOptions = {}): Promise<Harness> {
   const server = spawn("bun", ["tests-render/server/server.ts", ...args], {
     cwd: process.cwd(),
     stdio: ["ignore", "pipe", "inherit"],
-    env: { ...process.env, KB_UI_DIST: HARNESS_UI_DIST, NODE_ENV: "test" },
+    env: {
+      ...process.env,
+      KB_UI_DIST: HARNESS_UI_DIST,
+      NODE_ENV: "test",
+      KB_RENDER_PAGE: options.pageExtension,
+    },
   });
   const url = `http://127.0.0.1:${port}`;
   server.stdout.setEncoding("utf8");
