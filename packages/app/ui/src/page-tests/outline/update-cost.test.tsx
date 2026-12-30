@@ -19,17 +19,21 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { backdropClassAt } from "@kb/appearance-kit";
-import { isQueryNode, present } from "@kb/model";
+import { collectionsUiPlugin } from "@kb/collections-ui";
+import { isQueryNode, present, SYSTEM_IDS, type PropValue } from "@kb/model";
 import type { WireNode } from "@kb/contracts";
 import {
   outlineInstanceKey,
   referenceCandidates,
   resolveRowChrome,
   syncUiPlugins,
+  tagOpeningOf,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
+import type * as KbPlugin from "@kb/plugin";
 import type * as UiSdk from "@kb/ui-sdk";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
+import { framedAs } from "@/fixtures/view-fields";
 import { resetOutlineStore, rowKey } from "@/test-support/outline-store";
 import { useGraphStore } from "@/stores/graph.store";
 import { bundledSeed } from "@kb/bundled";
@@ -37,11 +41,42 @@ import { syncPagePlugins } from "@/test-support/page-plugins";
 import { FrameViewSlot, outlineNodes, useOutlineStore } from "@kb/outline-ui";
 import { outlineUiPlugin } from "@/test-support/outline-plugin";
 
+// Count live UI kernel subscriptions to verify per-row views/chips share one
+// view-boundary subscription rather than subscribing O(rows) times.
+const kernelSubs = vi.hoisted(() => ({ active: 0 }));
+vi.mock("@kb/plugin", async (importOriginal) => {
+  const actual = await importOriginal<typeof KbPlugin>();
+  return {
+    ...actual,
+    makeKernel: (...args: Parameters<typeof actual.makeKernel>) => {
+      const kernel = actual.makeKernel(...args);
+      return {
+        ...kernel,
+        subscribe: (listener: () => void) => {
+          kernelSubs.active += 1;
+          const unsub = kernel.subscribe(listener);
+          return () => {
+            kernelSubs.active -= 1;
+            unsub();
+          };
+        },
+      };
+    },
+  };
+});
+
 // The `[[` popup asks from inside the kit (`NodeTextHost`), so the mock names the
 // module that answers, not the barrel that re-exports it.
 vi.mock("../../../../../kit/ui-sdk/src/lib/refs", async (importOriginal) => {
   const actual = await importOriginal<Pick<typeof UiSdk, "referenceCandidates">>();
   return { ...actual, referenceCandidates: vi.fn(actual.referenceCandidates) };
+});
+
+// Both `useRowOpening` (@kb/outline-ui) and `BoundNodeTagChips` (@kb/ui-sdk) call
+// `tagOpeningOf`; mocking the defining module counts every resolution.
+vi.mock("../../../../../kit/ui-sdk/src/lib/tag-opening", async (importOriginal) => {
+  const actual = await importOriginal<Pick<typeof UiSdk, "tagOpeningOf">>();
+  return { ...actual, tagOpeningOf: vi.fn(actual.tagOpeningOf) };
 });
 
 // A row asks for its chrome through the kit's entry, so the mock names the entry.
@@ -53,8 +88,13 @@ vi.mock("@kb/ui-sdk", async (importOriginal) => {
 const ISO = "2026-08-08T05:00:00.000Z";
 const CHILDREN = 40;
 
-function wire(id: string, text: string, children: string[] = []): WireNode {
-  return { id, text, props: {}, children, createdAt: ISO, updatedAt: ISO };
+function wire(
+  id: string,
+  text: string,
+  children: string[] = [],
+  props: Record<string, PropValue[]> = {},
+): WireNode {
+  return { id, text, props, children, createdAt: ISO, updatedAt: ISO };
 }
 
 /**
@@ -93,7 +133,7 @@ describe("outline update cost", () => {
   let mentionSubscriptions: () => string[];
 
   beforeAll(() => {
-    syncPagePlugins([outlineUiPlugin]);
+    syncPagePlugins([outlineUiPlugin, collectionsUiPlugin]);
     dom = installDomGlobals();
     (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
   });
@@ -230,5 +270,152 @@ describe("outline update cost", () => {
       useOutlineStore.getState().activateNode("n.typing", 2, key);
     });
     expect(referenceCandidates).toHaveBeenCalled();
+  });
+
+  it("resolves tagOpeningOf once per row with zero extra subscriptions in a tagged outline", async () => {
+    const untaggedKids = Array.from({ length: CHILDREN }, (_, i) =>
+      wire(`n.ukid-${i}`, `Untagged ${i}`),
+    );
+    const untaggedParent = wire(
+      "n.untagged-parent",
+      "Untagged parent",
+      untaggedKids.map((k) => k.id),
+    );
+    const tag = wire("t.item", "item", [], {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+    });
+    const tagged = Array.from({ length: CHILDREN }, (_, i) =>
+      wire(`n.tkid-${i}`, `Tagged ${i}`, [], {
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }],
+      }),
+    );
+    const parent = wire(
+      "n.tagged-parent",
+      "Tagged parent",
+      tagged.map((k) => k.id),
+    );
+    const seed = bundledSeed(ISO).filter((node) => !isQueryNode(node));
+
+    await act(async () => {
+      root.unmount();
+    });
+    const subsAtRest = kernelSubs.active;
+    useGraphStore
+      .getState()
+      .hydrateFromWire([...seed, untaggedParent, ...untaggedKids], 1, "fixtures");
+    root = createRoot(container);
+    await act(async () => {
+      root.render(<FrameViewSlot frameId={untaggedParent.id} depth={0} />);
+    });
+    const untaggedSubs = kernelSubs.active - subsAtRest;
+
+    await act(async () => {
+      root.unmount();
+    });
+    useGraphStore.getState().hydrateFromWire([...seed, tag, parent, ...tagged], 1, "fixtures");
+    vi.mocked(tagOpeningOf).mockClear();
+    vi.mocked(resolveRowChrome).mockClear();
+    root = createRoot(container);
+    await act(async () => {
+      root.render(<FrameViewSlot frameId={parent.id} depth={0} />);
+    });
+
+    expect(container.querySelectorAll('[data-node-row="true"]')).toHaveLength(CHILDREN);
+    // Tagging every outline row adds zero UI-kernel subscriptions because NodeBlock
+    // passes its already-resolved `useRowOpening` down to `BoundNodeTagChips`.
+    expect(kernelSubs.active - subsAtRest).toBe(untaggedSubs);
+    // Each row resolves tagOpeningOf once in useRowOpening and shares it with its tag pills.
+    expect(vi.mocked(tagOpeningOf)).toHaveBeenCalledTimes(CHILDREN);
+
+    vi.mocked(tagOpeningOf).mockClear();
+    vi.mocked(resolveRowChrome).mockClear();
+    const updated = {
+      ...wire("n.tkid-3", "Tagged three", [], {
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }],
+      }),
+      updatedAt: "2026-08-09T00:00:00.000Z",
+    };
+    await act(async () => {
+      useGraphStore.getState().applyTx([updated], [], { rev: 2 });
+    });
+    expect(new Set(renderedRows())).toEqual(new Set(["n.tkid-3"]));
+    expect(vi.mocked(tagOpeningOf)).toHaveBeenCalledTimes(1);
+  });
+
+  it("resolves tagOpeningOf once per tagged row and bounds subscriptions in a tagged table", async () => {
+    const untagged = Array.from({ length: CHILDREN }, (_, i) => wire(`n.utbl-${i}`, `Row ${i}`));
+    const [untaggedFrame, untaggedViewNode] = framedAs(
+      wire(
+        "n.untagged-table",
+        "Untagged table",
+        untagged.map((k) => k.id),
+      ),
+      "table",
+      { [SYSTEM_IDS.viewPagesizeField]: [{ t: "num", v: CHILDREN }] },
+    );
+    const tag = wire("t.item", "item", [], {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+    });
+    const tagged = Array.from({ length: CHILDREN }, (_, i) =>
+      wire(`n.tbl-${i}`, `Row ${i}`, [], {
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }],
+      }),
+    );
+    const [tableFrame, tableViewNode] = framedAs(
+      wire(
+        "n.tagged-table",
+        "Tagged table",
+        tagged.map((k) => k.id),
+      ),
+      "table",
+      { [SYSTEM_IDS.viewPagesizeField]: [{ t: "num", v: CHILDREN }] },
+    );
+    const seed = bundledSeed(ISO).filter((node) => !isQueryNode(node));
+
+    await act(async () => {
+      root.unmount();
+    });
+    const subsAtRest = kernelSubs.active;
+    useGraphStore
+      .getState()
+      .hydrateFromWire([...seed, untaggedFrame, untaggedViewNode, ...untagged], 1, "fixtures");
+    root = createRoot(container);
+    await act(async () => {
+      root.render(<FrameViewSlot frameId={untaggedFrame.id} depth={0} />);
+    });
+    const untaggedSubs = kernelSubs.active - subsAtRest;
+
+    await act(async () => {
+      root.unmount();
+    });
+    useGraphStore
+      .getState()
+      .hydrateFromWire([...seed, tag, tableFrame, tableViewNode, ...tagged], 1, "fixtures");
+    vi.mocked(tagOpeningOf).mockClear();
+    vi.mocked(resolveRowChrome).mockClear();
+    root = createRoot(container);
+    await act(async () => {
+      root.render(<FrameViewSlot frameId={tableFrame.id} depth={0} />);
+    });
+
+    expect(container.querySelectorAll('[data-node-row="true"]')).toHaveLength(CHILDREN);
+    // Table rows do not pre-resolve a row opening, so each tagged row resolves
+    // `tagOpeningOf` once via `useContributions(ViewPoint)` (+1 listener per tagged row,
+    // 0 for untagged rows).
+    expect(kernelSubs.active - subsAtRest).toBe(untaggedSubs + CHILDREN);
+    expect(vi.mocked(tagOpeningOf)).toHaveBeenCalledTimes(CHILDREN);
+
+    const subsBeforeUpdate = kernelSubs.active;
+    const updated = {
+      ...wire("n.tbl-5", "Row five", [], {
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }],
+      }),
+      updatedAt: "2026-08-09T00:00:00.000Z",
+    };
+    await act(async () => {
+      useGraphStore.getState().applyTx([updated], [], { rev: 2 });
+    });
+    expect(container.textContent).toContain("Row five");
+    expect(kernelSubs.active).toBe(subsBeforeUpdate);
   });
 });

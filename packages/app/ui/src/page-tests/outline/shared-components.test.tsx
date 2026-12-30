@@ -67,7 +67,7 @@ describe("shared outline components (W8b)", () => {
     }
   });
 
-  it("TagChip exposes navigation and remove as keyboard-reachable buttons", () => {
+  it("TagChip exposes navigation and remove as sibling keyboard-reachable buttons", () => {
     const html = renderToStaticMarkup(
       createElement(TagChip, {
         tag: { id: "tag.todo", name: "todo", state: "live", color: "#112233" },
@@ -78,6 +78,8 @@ describe("shared outline components (W8b)", () => {
     expect(html).toContain('aria-label="Go to tag todo"');
     expect(html).toContain('aria-label="Remove tag todo"');
     expect(html.match(/<button/g) ?? []).toHaveLength(2);
+    // Go and Remove are sibling buttons, never nested.
+    expect(html).not.toMatch(/<button\b[^>]*>(?:(?!<\/button>).)*<button\b/s);
   });
 
   it("TagChip remove uses hash-overlay (opacity), never display toggle", () => {
@@ -200,6 +202,7 @@ describe("shared outline components (W8b)", () => {
     expect(readPrimitiveSource("node-link-row.tsx")).toMatch(/from "\.\/node-row"/);
     expect(readPrimitiveSource("node-link-row.tsx")).toMatch(/from "\.\/tag-chip"/);
     expect(importsFromKit(readOutlineSource("field-value.tsx"), "NodeRow")).toBe(true);
+    expect(importsFromKit(readOutlineSource("zoomed-root-header.tsx"), "TagChipGroup")).toBe(true);
     expect(importsFromKit(readOutlineSource("field-value.tsx"), "TagChip\\w*")).toBe(true);
     expect(importsFromKit(readOutlineSource("fields-section.tsx"), "FieldRow")).toBe(true);
     // W8b + import/no-cycle: query results render via the shared NodeBlock, so
@@ -214,7 +217,7 @@ describe("shared outline components (W8b)", () => {
   it("tag render path is TagChip only — no inline striped duplicate (i10 item 3)", () => {
     const content = readPrimitiveSource("node-text-host.tsx");
     expect(content).toMatch(/from "\.\/tag-chip"/);
-    expect(content).toMatch(/TagChipGroup/);
+    expect(content).toMatch(/BoundNodeTagChips/);
     // No second ad-hoc tag markup / hardcoded chip sizes in the content row.
     expect(content).not.toMatch(/text-\[1[01]px\].*tag|tag.*text-\[1[01]px\]/i);
     expect(content).not.toMatch(/striped/);

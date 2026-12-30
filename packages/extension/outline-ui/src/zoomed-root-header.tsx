@@ -24,9 +24,9 @@ import {
   rowTitle,
   rowTextReadOnlyReason,
   schemaOf,
+  shownNode,
   TagChipGroup,
   UNTAGGED_COLOR,
-  useOpenNode,
   usePageGraph,
   currentKeymap,
   keyChordEvent,
@@ -365,7 +365,8 @@ export function ZoomedRootHeader({
   /** The view the node shows its children in, as its host resolved it (`frameViewOf`). */
   readonly view: FrameViewKey | null;
 }) {
-  const zoomTo = useOpenNode();
+  const { schema } = useGraphRead();
+  const shown = shownNode(node, schema);
   const isList = !projectsRows(view);
   const owner = useOwner(node.id);
   const titleKey = pageTitleInstanceKey(node.id, useOutlineHost());
@@ -408,21 +409,13 @@ export function ZoomedRootHeader({
       )}
 
       {/* Its tags and its owner: no line when it has neither. */}
-      {(node.tags.length > 0 || owner !== null) && (
+      {(shown.tags.length > 0 || owner !== null) && (
         <OutlineLine
           depth={0}
           textClassName="flex flex-wrap items-center gap-x-3 gap-y-1 pb-1"
           text={
             <>
-              {node.tags.length > 0 && (
-                <TagChipGroup
-                  tags={node.tags}
-                  onTagClick={(tag, e) => {
-                    e.stopPropagation();
-                    zoomTo(tag.id);
-                  }}
-                />
-              )}
+              <TagChipGroup node={shown} />
               {owner}
             </>
           }
