@@ -253,7 +253,7 @@ const previewWrite = Effect.fnUntraced(function* (input: z.infer<typeof selectio
     plan,
     snapshot,
   });
-  return { plan: { ...plan, confirm }, write };
+  return { plan: { ...plan, confirm }, write, installation };
 });
 
 export const extensionRemovePreviewEffect = Effect.fn("extension.remove.preview")(function* (
@@ -338,7 +338,7 @@ export const extensionRemoveDeleteEffect = Effect.fn("extension.remove.delete")(
       );
     return reviewed;
   });
-  const { plan } = yield* check();
+  const { plan, installation } = yield* check();
   const { backup } = yield* storeBackupEffect();
   const restore = "kb store restore " + backup.id;
   const removes = new Set(plan.remove.map((r) => r.id));
@@ -360,11 +360,11 @@ export const extensionRemoveDeleteEffect = Effect.fn("extension.remove.delete")(
       ),
     ),
   );
-  const removed = yield* extensionRemoveEffect(input).pipe(
+  const removed = yield* extensionRemoveEffect({ ...input, installation }).pipe(
     Effect.mapError((error) =>
       domainError(
         error.code,
-        `Data removal finished but uninstall failed. Retry removing the selection or run ${restore}. ${error.message}`,
+        `Data removal finished but uninstall failed. Check the selection before retrying or run ${restore}. ${error.message}`,
         { backup, restore },
       ),
     ),

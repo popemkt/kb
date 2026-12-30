@@ -564,7 +564,7 @@ function removeCommand(ext: Command) {
               result,
               globals,
               outputLines(extensionRemoveDeleteDef, (out) => [
-                `Removed ${name}. ${out.plan.counts.remove} nodes removed, ${out.plan.counts.keep} kept.`,
+                `Uninstalled ${name}. Removed ${out.plan.counts.remove}, kept ${out.plan.counts.keep}.`,
                 `Backup ${out.backup.path}`,
                 `Restore the graph with ${out.restore}`,
                 ...lockStateLines(name, out.locks),

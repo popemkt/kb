@@ -205,20 +205,27 @@ export const extensionRemoveDef = {
   }),
 } satisfies ActionDefinition;
 export const extensionRemoveEffect = Effect.fn("extension.remove")(function* (
-  input: z.infer<typeof extensionRemoveDef.inputSchema>,
+  input: z.infer<typeof extensionRemoveDef.inputSchema> & { readonly installation?: string },
 ) {
   yield* requireLockCaller("remove");
   const storage = yield* ExtensionStorage;
   const ctx = yield* KbCtx;
   const { root } = ctx;
   const scope = input.scope ?? DEFAULT_EXTENSION_SCOPE;
-  yield* storage.mutate((tx) =>
-    tx.update(root, scope, (held) => ({
-      ...held,
-      extensions: Object.fromEntries(
-        Object.entries(held.extensions).filter(([name]) => name !== input.name),
-      ),
-    })),
+  yield* storage.mutate(
+    Effect.fnUntraced(function* (tx: ExtensionTransaction) {
+      if (
+        input.installation !== undefined &&
+        (yield* storage.fingerprint(root)) !== input.installation
+      )
+        return yield* domainError("conflict", "Installation changed. The new selection was kept.");
+      return yield* tx.update(root, scope, (held) => ({
+        ...held,
+        extensions: Object.fromEntries(
+          Object.entries(held.extensions).filter(([name]) => name !== input.name),
+        ),
+      }));
+    }),
   );
   return { name: input.name, scope, ...extensionLockState(ctx.index.stored, input.name) };
 });

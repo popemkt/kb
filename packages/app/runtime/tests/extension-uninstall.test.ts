@@ -251,6 +251,40 @@ for (const backend of STORE_BACKENDS)
         await remove(plan.confirm, ["one"]);
         expect(release()).toBeUndefined();
       });
+      test("a replacement install between deletion and uninstall is never removed", async () => {
+        const { ctx, add, preview, alive } = await fixture(backend, trash);
+        await add("note", "alpha");
+        const { confirm } = await preview();
+        const receipt = await Effect.runPromise(
+          Effect.gen(function* () {
+            const storage = yield* ExtensionStorage;
+            let replaced = false;
+            return yield* invokeReceiptEffect(ctx, {
+              id: "extension.remove.delete",
+              input: { name: "alpha", confirm },
+              actor: "human",
+              approved: true,
+            }).pipe(
+              Effect.provideService(ExtensionStorage, {
+                ...storage,
+                fingerprint: (root) =>
+                  replaced ? Effect.succeed("replacement") : storage.fingerprint(root),
+                mutate: (run) =>
+                  storage.mutate((tx) => {
+                    replaced = true;
+                    return run(tx);
+                  }),
+              }),
+            );
+          }).pipe(Effect.provide(kbRuntimeLayer(ctx))),
+        );
+        expect(alive("note")).toBe(false);
+        expect(receipt).toMatchObject({
+          status: "failed",
+          code: "conflict",
+          details: { restore: expect.stringContaining("kb store restore") },
+        });
+      });
       for (const stop of ["backup", "after backup", "after delete"] as const)
         test("retry after interruption at " + stop, async () => {
           const { ctx, add, preview, root, alive } = await fixture(backend, trash);
