@@ -85,7 +85,7 @@ export function storeRefusal(
         { rule: "missing", family },
       );
   }
-  if (rules === undefined || !rules.checks.some((rule) => rule.kind === "permission"))
+  if (rules === undefined || rules.checks.length === 0)
     return domainError("forbidden", "This build has no write checks. Nothing was saved.", {
       rule: "check-failed",
     });

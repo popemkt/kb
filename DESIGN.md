@@ -304,8 +304,8 @@ excluded keys of an Exclude over keyof do not count; value strings still do. Fam
 declaration reader as `extension-families`. The same lane also checks the
 `sys.*` ids that a family seeds or retires. It compares each file in the
 five core layers with its source at the fork using the same words on
-both sides. The harness reports net growth of production lines in those
-layers and the contributing files as a warning only.
+both sides. The harness warns about production line growth and names the
+contributing files separately for core and the page toolkit (`kit`).
 `surface` is a size, not debt, so it is not a ledger lane: a package's width
 fits the `surface` budget ([Budgets](#budgets)), whose default for a package
 without an entry is the budget's declared default.
@@ -358,7 +358,9 @@ metafile output fails the collector. This check does not change release layout.
 ### Budgets
 
 A budget is a reviewed ceiling on a size that may grow: a package's public
-surface (`surface`), the CLI's eager graph (`cli-closure`), what every visit
+surface (`surface`), the CLI's eager graph and the cost of saving and querying
+directly (`cli-closure`, whose `saveModules` counts all emitted inputs and
+`saveBytes` counts their kb workspace bytes), what every visit
 to the page downloads (`page-eager`: its eager bundle's `bytes` and
 `files`, and its query engine's `worker`). It is not debt, so it is not a ratchet lane, and the
 ledger holds no copy of what it measures; the measure is computed where it
