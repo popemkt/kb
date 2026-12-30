@@ -298,4 +298,21 @@ grep -qF "$url" "$out/link.json" || fail "the link's node has no $url"
 [ "$(nth 3 .text)" = "$text3" ] || fail "the text to the sleeping host arrived as: $(nth 3 .text)"
 [ "$(nth 4 .text)" = "$text2" ] || fail "the offline text arrived as: $(nth 4 .text)"
 
+# An exact alarm fires from the device cache with the host stopped.
+say "6. fetch a reminder and stop its host before it rings"
+a shell appops set "$package" SCHEDULE_EXACT_ALARM allow
+at=$(bun -e 'console.log(new Date(Date.now() + 45000).toISOString())')
+"$kb" --root "$store" add Dentist --prop "sys.f.remindAt=$at" >/dev/null
+a shell input keyevent KEYCODE_HOME
+link kb://stores
+armed() { a shell dumpsys alarm | grep -q "$package/.notifications.Alarm"; }
+await 25 armed || fail "the phone never armed its reminder"
+host_down
+a shell input keyevent KEYCODE_HOME
+rang() { a shell dumpsys notification --noredact | grep -q 'android.title=.*Dentist'; }
+await 70 rang || fail "the offline alarm never rang"
+a shell cmd statusbar expand-notifications
+sleep 2
+shot 11-offline-reminder
+
 say "ok: 4 shares delivered as shared, one receipt each; evidence in $out/shots"

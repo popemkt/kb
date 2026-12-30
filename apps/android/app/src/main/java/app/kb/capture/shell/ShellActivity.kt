@@ -20,6 +20,7 @@ import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import app.kb.capture.KbCapture
+import app.kb.capture.notifications.NoticeWorker
 import app.kb.capture.R
 import app.kb.capture.delivery.DeliveryWorker
 import app.kb.capture.update.UpdateWorker
@@ -133,7 +134,7 @@ class ShellActivity : BridgeActivity() {
         super.onNewIntent(intent)
         val link = if (intent.action == Intent.ACTION_VIEW) intent.dataString else null
         if (intent.action == Intent.ACTION_MAIN && storeView.visibility == View.VISIBLE) return
-        show(Routes.forLink(link, app.pairings.current, allowHttp))
+        show(Routes.forLink(link, app.pairings.current, allowHttp, app.pairings.all.value))
     }
 
     /** Delivery tells the person about a refused capture or a paused store ([DeliveryNotices]); Android 13+ asks first. */
@@ -149,6 +150,7 @@ class ShellActivity : BridgeActivity() {
     override fun onResume() {
         super.onResume()
         DeliveryWorker.schedule(this)
+        NoticeWorker.schedule(this)
     }
 
     /**

@@ -246,3 +246,14 @@ the tests run Robolectric offline on it (`robolectricRuntime` in
 The page's JS is not typechecked or linted: the `android` job builds the
 APK and runs these tests, and neither parses it
 (GAP [[01M7YBRZ6F5DVBKD0EXA16XG73]]).
+
+## Notifications
+
+Allow notifications and enable **Alarms & reminders** in Android's special
+app access settings for precise delivery. Otherwise Android can delay a
+reminder. On a POCO or Xiaomi, allow background autostart and choose
+**No restrictions** under battery use for kb. Reopen kb after force-stop
+or changing permissions. WorkManager can run much later than requested.
+
+Pair the UI address to open the right store on a tap. See
+[phone delivery](../../DESIGN.md#phone-delivery) for offline behaviour.
