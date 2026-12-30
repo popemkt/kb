@@ -233,10 +233,16 @@ export const NodeBlock = memo(function NodeBlock({
                 tags={shown.tags}
                 tagOpening={opening}
                 rowView={rowView?.key ?? null}
-                trailing={
-                  chrome.showsViewControl ? (
-                    <ViewControl frameId={shownId} view={frameViewKey} by="node" />
-                  ) : undefined
+                renderTrailing={
+                  chrome.showsViewControl
+                    ? ({ padlock, pills }) => (
+                        <>
+                          {padlock}
+                          {pills}
+                          <ViewControl frameId={shownId} view={frameViewKey} by="node" />
+                        </>
+                      )
+                    : undefined
                 }
                 textClassName={checkedTextClass(check)}
                 onActivate={handleActivate}
