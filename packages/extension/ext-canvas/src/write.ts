@@ -30,6 +30,7 @@ import {
   type KbNode,
   type NodeId,
   type StoredGraph,
+  type TagRules,
 } from "@kb/model";
 import {
   CANVAS_IDS,
@@ -121,12 +122,14 @@ export function withPropEdits(
   id: NodeId,
   edits: PropEdits,
   at: string,
-): KbNode {
+  rules: TagRules,
+): KbNode[] {
   assertUserWritable(id);
   const found = stored.get(id);
   if (found === undefined) throw new ResolveError("not_found", `node not found: ${id}`, { id });
-  const props = projectPropEdits(IndexedNodes.over(stored), found, edits);
-  return { ...cloneNode(found), props, updatedAt: at };
+  const nodes = IndexedNodes.over(stored);
+  const { node, written } = projectPropEdits(nodes, found, edits, at, rules);
+  return [node, ...nodes.upserts(written)];
 }
 
 /** The document a `#canvas` node holds; an empty canvas when it holds none it can read. */
@@ -202,10 +205,11 @@ export const planAddEffect = Effect.fn("ext.canvas.planAdd")(function* (
   stored: StoredGraph,
   input: NodeAddPlanInput,
   id: NodeId,
+  rules: TagRules,
 ): Effect.fn.Return<{ upserts: KbNode[]; deletes: NodeId[] }, DomainError> {
   const at = yield* currentIso;
   const graph = IndexedNodes.over(stored);
-  const { written } = yield* syncDomain(() => planNodeAdd(graph, input, id, at));
+  const { written } = yield* syncDomain(() => planNodeAdd(graph, input, id, at, rules));
   return { upserts: graph.upserts(written), deletes: [] };
 });
 
@@ -245,7 +249,7 @@ export interface CanvasWrite {
    * built from a clone (`cloneNode`) of the node the plan read and stamped
    * by the caller; written in the same transaction as the document.
    */
-  readonly also?: (at: string) => readonly KbNode[];
+  readonly also?: (at: string, rules: TagRules) => readonly KbNode[];
 }
 
 /**
@@ -257,6 +261,7 @@ export interface CanvasWrite {
  */
 export type CanvasPlan<W extends CanvasWrite, R> = (
   stored: StoredGraph,
+  rules: TagRules,
 ) => Effect.Effect<W, CanvasFail, R>;
 
 /** What a canvas write answers: the document as stored, the lints it made and cleared, and its plan. */
@@ -286,13 +291,13 @@ export const commitCanvasEffect = Effect.fn("ext.canvas.commit")(function* <
   const ctx = yield* KbCtx;
   // One stamp per transaction, from the Clock the store's replay overrides.
   const at = yield* currentIso;
-  const committed = yield* (yield* GraphWrites).commit((stored) =>
+  const committed = yield* (yield* GraphWrites).commit((stored, rules) =>
     Effect.gen(function* () {
       const host = yield* canvasStep(() => assertCanvasHost(ctx, canvasId));
-      const planned = yield* plan(stored);
+      const planned = yield* plan(stored, rules);
       const doc = stringifyCanvasDoc(planned.doc);
       const canvas = holding(host, doc, at);
-      const also = yield* canvasStep(() => planned.also?.(at) ?? []);
+      const also = yield* canvasStep(() => planned.also?.(at, rules) ?? []);
       // Each document is linted in the kb it stands in: the one before the write, and the one it leaves.
       const before = lintCanvas(
         canvasId,
@@ -335,6 +340,6 @@ export const createCanvasEffect = Effect.fn("ext.canvas.create")(function* (
     ],
     parent,
   };
-  yield* (yield* GraphWrites).commit((stored) => planAddEffect(stored, add, id));
+  yield* (yield* GraphWrites).commit((stored, rules) => planAddEffect(stored, add, id, rules));
   return id;
 });

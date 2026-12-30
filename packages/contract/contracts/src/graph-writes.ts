@@ -9,6 +9,8 @@ import type {
   KbNode,
   NodeId,
   NodeWrite,
+  TagRules,
+  OnTagged,
   StoredGraph,
   StoreTx,
 } from "@kb/model";
@@ -123,6 +125,7 @@ export interface HeldData {
 }
 type Obstacle = { code: string; reason: string };
 export interface GraphPart {
+  readonly onTagged?: OnTagged;
   /** Each setting follows this field in the template of the kind it configures. */
   readonly settingsAfter?: Readonly<Record<NodeId, NodeId>>;
   readonly check?: WriteCheck;
@@ -130,7 +133,7 @@ export interface GraphPart {
   readonly fields?: FieldMerge;
   readonly held?: HeldData;
 }
-export interface GraphRules {
+export interface GraphRules extends TagRules {
   readonly gesture: PermissionCheck["gesture"];
   readonly checks: readonly (WriteCheck & {
     readonly family: Pick<ExtensionDeclaration, "name" | "optional" | "required">;
@@ -157,6 +160,7 @@ export interface GraphWrite {
  */
 export type GraphPlan<W extends GraphWrite = StoreTx, E = DomainError, R = never> = (
   stored: StoredGraph,
+  rules: TagRules,
 ) => Effect.Effect<W | null, E, R>;
 
 /**

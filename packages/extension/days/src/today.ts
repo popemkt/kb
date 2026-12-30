@@ -50,8 +50,8 @@ const todayEffect = Effect.fn("ext.days.today")(function* (
   if (!isDayKey(day))
     return yield* domainError("invalid_input", `not a calendar date (YYYY-MM-DD): ${day}`);
   const write = yield* (yield* GraphWrites).commit(
-    Effect.fnUntraced(function* (stored) {
-      const { id, made, upserts } = yield* planToday(stored, day);
+    Effect.fnUntraced(function* (stored, rules) {
+      const { id, made, upserts } = yield* planToday(stored, day, rules);
       const place = yield* chosenPlace({ parent: id, upserts }, stored);
       const answer = { id, made: [...made], ...sayingRestored(place) };
       return { upserts: place.upserts, deletes: [], answer };

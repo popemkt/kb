@@ -10,10 +10,7 @@
  * A prop edit is `node.update`'s: the unsets first (a field's every value, or
  * the values equal to the one named), then the sets, where a single-valued
  * field's first set replaces what it held and a later one in the same edit
- * adds; a reference the field holds already is there once (`withValue`). A
- * tag the edit gains fills its fields from the node's ancestors
- * (`fillOnTagging`), and an add takes its parent's child tags (DESIGN.md →
- * Data model → tag behaviours).
+ * adds; a reference the field holds already is there once (`withValue`).
  */
 import { cardinalityOf } from "./field-type.ts";
 import { withValue } from "./field-value.ts";
@@ -23,7 +20,7 @@ import type { NodeGraph } from "./node-graph.ts";
 import { rankForInsert, type SiblingGroups } from "./order.ts";
 import { present } from "./present.ts";
 import { ResolveError, resolveFieldIn, resolveTagIn } from "./resolve.ts";
-import { childTagsOf, fillOnTagging, gainedTags } from "./tag-behaviour.ts";
+import { typeRefsOf } from "./node-like.ts";
 import { trashRootOf } from "./trash.ts";
 
 /** One value set on a field, the field by name or id. */
@@ -70,7 +67,7 @@ function applyProps(
  * The props `node` holds under `edits`, fields resolved in `nodes`, the
  * graph `node` sits in; `node` is left as it was.
  */
-export function projectPropEdits(
+export function editedProps(
   nodes: NodeGraph,
   node: { readonly id: NodeId; readonly props: Readonly<Record<NodeId, readonly PropValue[]>> },
   edits: PropEdits,
@@ -87,8 +84,61 @@ export function projectPropEdits(
   }
   // Remove old values before adding replacements in the same update.
   if (edits.setProps) applyProps(nodes, held, edits.setProps);
-  const out = Object.fromEntries(held);
-  return fillOnTagging(nodes, out, nodes.parentOf(node.id), gainedTags(node.props, out));
+  return Object.fromEntries(held);
+}
+
+/** A declaration may extend an add or a change of tags in the same plan.
+ * The next declaration sees the values and rows its predecessors supplied. */
+export type OnTagged = (input: {
+  nodes: NodeGraph;
+  node: KbNode;
+  parent: NodeId | undefined;
+  gained: readonly NodeId[];
+  source: "add" | "update" | "import";
+}) => { props: KbNode["props"]; rows?: readonly KbNode[] };
+
+export interface TagRules {
+  readonly onTagged: readonly OnTagged[];
+}
+
+function tagged(
+  nodes: NodeGraph,
+  node: KbNode,
+  parent: NodeId | undefined,
+  rules: TagRules,
+  { source, before }: { source: "add" | "import" | "update"; before?: KbNode },
+) {
+  const written: NodeId[] = [];
+  const held = new Set(typeRefsOf(before));
+  for (const extend of rules.onTagged) {
+    const gained = typeRefsOf(node).filter((id) => !held.has(id));
+    if (source === "update" && gained.length === 0) break;
+    const { props, rows } = extend({ nodes, parent, node, gained, source });
+    node.props = props;
+    if (rows === undefined || rows.length === 0) continue;
+    node.children = [...node.children, ...rows.map((row) => row.id)];
+    for (const row of rows) {
+      if (nodes.has(row.id) || row.id === node.id)
+        throw new ResolveError("ambiguous", `node id already exists: ${row.id}`, { id: row.id });
+      nodes.put(row);
+      written.push(row.id);
+    }
+  }
+  return { node, written };
+}
+
+export function projectPropEdits(
+  nodes: NodeGraph,
+  node: KbNode,
+  edits: PropEdits,
+  at: string,
+  rules: TagRules,
+) {
+  const props = editedProps(nodes, node, edits);
+  return tagged(nodes, { ...node, props, updatedAt: at }, nodes.parentOf(node.id), rules, {
+    source: "update",
+    before: node,
+  });
 }
 
 /**
@@ -156,6 +206,7 @@ export function planNodeMove(
  * top level without one.
  */
 export interface NodeAddPlanInput {
+  readonly source?: "import" | undefined;
   readonly text: string;
   readonly props?: readonly PropEntry[] | undefined;
   readonly tags?: readonly string[] | undefined;
@@ -175,6 +226,7 @@ export function planNodeAdd(
   input: NodeAddPlanInput,
   id: NodeId,
   at: string,
+  rules: TagRules,
 ): { node: KbNode; written: NodeId[] } {
   if (nodes.has(id)) {
     throw new ResolveError("ambiguous", `node id already exists: ${id}`, { id });
@@ -183,36 +235,29 @@ export function planNodeAdd(
   const held = new Map<NodeId, PropValue[]>();
   if (input.props) applyProps(nodes, held, input.props);
   const parentId = input.parent;
-  // A tag shapes what is added under its nodes and what its tags fill
-  // (DESIGN.md → Data model → tag behaviours), in this same write.
-  const parent = parentId === undefined ? undefined : nodes.get(parentId);
-  const tags = [
-    ...(input.tags ?? []).map((tagName) => resolveTagIn(nodes, tagName)),
-    ...childTagsOf(nodes, parent),
-  ];
-  const tagged = tags.reduce(
+  const tags = (input.tags ?? []).map((name) => resolveTagIn(nodes, name));
+  const types = tags.reduce(
     (refs, tag) => withValue(refs, { t: "ref", v: tag }),
     held.get(SYSTEM_IDS.typeField) ?? [],
   );
-  if (tagged.length > 0) held.set(SYSTEM_IDS.typeField, tagged);
-  const props = Object.fromEntries(held);
-  const filled = fillOnTagging(nodes, props, parentId, gainedTags({}, props));
+  if (types.length > 0) held.set(SYSTEM_IDS.typeField, types);
   const draft: KbNode = {
     id,
     text: input.text,
-    props: filled,
+    props: Object.fromEntries(held),
     children: [],
     createdAt: at,
     updatedAt: at,
   };
-  const node: KbNode = {
-    ...draft,
-    order: placedRank(nodes, parentId ?? null, draft, input.position),
-  };
-  const written = parentId === undefined ? [id] : [id, parentId];
   if (parentId !== undefined && !nodes.has(parentId)) {
     throw new ResolveError("not_found", `node not found: ${parentId}`, { id: parentId });
   }
+  draft.order = placedRank(nodes, parentId ?? null, draft, input.position);
+  const { node, written } = tagged(nodes, draft, parentId, rules, {
+    source: input.source ?? "add",
+  });
+  written.push(id);
+  if (parentId !== undefined) written.push(parentId);
   // Filed before it is put, so the node never passes through the roots.
   if (parentId !== undefined) nodes.insertChild(parentId, id, input.position, at);
   nodes.put(node);

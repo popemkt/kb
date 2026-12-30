@@ -17,6 +17,7 @@ import {
   IndexedNodes,
   SYSTEM_IDS,
   fieldTypeValue,
+  seededTag,
   type KbNode,
   type NodeGraph,
   type Slots,
@@ -60,7 +61,9 @@ function readsPerItem(items: number): number {
   graph.slots(null); // the one ordering, as the first placement would make it
   reads.n = 0;
   const outline = Array.from({ length: items }, (_, i) => `- top ${i}`).join("\n");
-  const plan = Effect.runSync(planNodeAddTreeEffect({ outline, parent: null }, graph));
+  const plan = Effect.runSync(
+    planNodeAddTreeEffect({ outline, parent: null }, graph, { onTagged: [] }),
+  );
   expect(plan.ids).toHaveLength(items);
   return reads.n / items;
 }
@@ -128,7 +131,9 @@ function underOneParent(items: number) {
   }));
   const { graph, work } = counting(IndexedNodes.of(store));
   const outline = Array.from({ length: items }, (_, i) => `- child ${i}`).join("\n");
-  const plan = Effect.runSync(planNodeAddTreeEffect({ outline, parent: "s0" }, graph));
+  const plan = Effect.runSync(
+    planNodeAddTreeEffect({ outline, parent: "s0" }, graph, { onTagged: [] }),
+  );
   expect(plan.ids).toHaveLength(items);
   expect(plan.upserts.find((n) => n.id === "s0")?.children).toEqual(plan.ids);
   return { readsPerItem: work.reads / items, puts: work.puts, files: work.files };
@@ -170,6 +175,7 @@ describe("an outline's date values", () => {
       planNodeAddTreeEffect(
         { outline: "- Ship it\n  - due:: tomorrow", parent: null },
         IndexedNodes.of([due]),
+        { onTagged: [] },
       ).pipe(
         Effect.provideService(Clock.Clock, clock),
         Effect.provide(DateTime.layerCurrentZoneNamed("Asia/Tokyo")),
@@ -179,3 +185,36 @@ describe("an outline's date values", () => {
     expect(item?.props["f.due"]).toEqual([{ t: "str", v: "2026-11-23" }]);
   });
 });
+
+test.each([false, true])(
+  "an outline's own children precede rows from its tags (import %p)",
+  async (copy) => {
+    const graph = IndexedNodes.of([seededTag("t.task", "task", [], "2026-12-31T00:00:00Z")]);
+    const plan = await Effect.runPromise(
+      planNodeAddTreeEffect(
+        {
+          outline: "- parent #task\n  - first\n  - second",
+          parent: null,
+          ...(copy ? { source: "import" as const } : {}),
+        },
+        graph,
+        {
+          onTagged: [
+            ({ node, source, gained }) => ({
+              props: node.props,
+              rows:
+                source === "add" && gained.includes("t.task")
+                  ? [{ ...node, id: "generated", text: "extra" }]
+                  : [],
+            }),
+          ],
+        },
+      ),
+    );
+    expect(plan.upserts.find((n) => n.text === "parent")?.children).toEqual([
+      ...plan.ids.slice(1),
+      ...(copy ? [] : ["generated"]),
+    ]);
+    expect(plan.upserts.some((n) => n.id === "generated")).toBe(!copy);
+  },
+);

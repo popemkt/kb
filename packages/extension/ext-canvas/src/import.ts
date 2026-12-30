@@ -27,6 +27,7 @@ import {
   type PropEntry,
   type PropValue,
   type StoredGraph,
+  type TagRules,
 } from "@kb/model";
 import {
   CANVAS_IDS,
@@ -177,13 +178,15 @@ const planImport = Effect.fn("ext.canvas.import.plan")(function* (
   stored: StoredGraph,
   board: TldrawBoard,
   place: ImportPlace,
+  rules: TagRules,
 ) {
   const { idOf, canvasId, at } = place;
   const graph = IndexedNodes.over(stored);
   const written = new Set<NodeId>();
   /** One node planned into the graph the import writes, as `node.add` plans one. */
   const add = (node: Parameters<typeof planNodeAdd>[1], id: NodeId) => {
-    for (const w of planNodeAdd(graph, node, id, at).written) written.add(w);
+    for (const w of planNodeAdd(graph, { ...node, source: "import" }, id, at, rules).written)
+      written.add(w);
   };
   const fields = new Map<string, ImportField>();
   yield* canvasStep(() => {
@@ -268,8 +271,13 @@ const canvasImportEffect = Effect.fn("ext.canvas.import")(function* (
   const board = tldrawBoard(records, { page: idOf, record: idOf });
   const at = yield* currentIso;
   const canvasId = idOf(present(keys.pages[0], "a board has a page"));
-  const committed = yield* (yield* GraphWrites).commit((stored) =>
-    planImport(stored, board, { idOf, canvasId, at, name: input.name, parent: input.parent }),
+  const committed = yield* (yield* GraphWrites).commit((stored, rules) =>
+    planImport(
+      stored,
+      board,
+      { idOf, canvasId, at, name: input.name, parent: input.parent },
+      rules,
+    ),
   );
   const { upserts, fields } = present(committed, "an import always writes its board");
   const world = canvasWorld([...ctx.nodes, ...upserts]);

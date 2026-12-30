@@ -37,6 +37,7 @@ import {
   type NodeGraph,
   type ParsedValue,
   type StoredGraph,
+  type TagRules,
   IndexedNodes,
   planNodeAdd,
   syncDomain,
@@ -95,6 +96,10 @@ export const nodeAddTreeDef = {
       .optional()
       .describe("one id per item in tree order, minted if omitted"),
     createFields: CreateFieldsSchema,
+    source: z
+      .literal("import")
+      .optional()
+      .describe("Use import when copying an existing tree, as in a paste."),
     unresolved: z
       .enum(["refuse", "text"])
       .optional()
@@ -150,8 +155,8 @@ function flatten(items: readonly OutlineItem[], position: number | undefined): F
   const walk = (list: readonly OutlineItem[], parentIndex: number | null): void => {
     for (const [index, item] of list.entries()) {
       const self = out.length;
-      const top = parentIndex === null && position !== undefined;
-      out.push({ item, parentIndex, position: top ? position + index : undefined });
+      const start = parentIndex === null ? position : 0;
+      out.push({ item, parentIndex, position: start === undefined ? undefined : start + index });
       walk(item.children, self);
     }
   };
@@ -465,6 +470,7 @@ const readLeavingText = Effect.fnUntraced(function* (
 export const planNodeAddTreeEffect = Effect.fn("node.addTree.plan")(function* (
   input: PlacedTreeInput,
   graph: NodeGraph,
+  rules: TagRules,
 ): Effect.fn.Return<
   z.infer<typeof nodeAddTreeDef.outputSchema> & { upserts: KbNode[] },
   DomainError
@@ -509,7 +515,7 @@ export const planNodeAddTreeEffect = Effect.fn("node.addTree.plan")(function* (
   }));
 
   const written = new Set<NodeId>(
-    yield* planMissingFields(graph, input.createFields, outlineFieldNames(parsed.items), at),
+    yield* planMissingFields(graph, input.createFields, outlineFieldNames(parsed.items), at, rules),
   );
   const resolve = refResolver(graph, planned);
 
@@ -519,6 +525,7 @@ export const planNodeAddTreeEffect = Effect.fn("node.addTree.plan")(function* (
       planNodeAdd(
         graph,
         {
+          source: input.source,
           text: linkText(item.text, resolve),
           props,
           tags: item.tags,
@@ -528,6 +535,7 @@ export const planNodeAddTreeEffect = Effect.fn("node.addTree.plan")(function* (
         },
         id,
         at,
+        rules,
       ),
     ).pipe(Effect.mapError(atLine(item.line)));
     for (const w of wrote) written.add(w);
@@ -560,9 +568,9 @@ export const nodeAddTreeEffect = Effect.fn("node.addTree")(function* (
   // The last plan made, so a refused commit can name the line it refused.
   let last: { readonly place: Place; readonly lines: Record<string, NodeId> } | null = null;
   const plan = Effect.fn("node.addTree.placed")(function* (stored: StoredGraph) {
-    const place = yield* placeOf(input.parent, stored);
+    const place = yield* placeOf(input.parent, stored, ctx.rules);
     const graph = IndexedNodes.over(stored, place.upserts);
-    const tree = yield* planNodeAddTreeEffect({ ...input, parent: place.parent }, graph);
+    const tree = yield* planNodeAddTreeEffect({ ...input, parent: place.parent }, graph, ctx.rules);
     last = { place, lines: tree.lines };
     return {
       ...tree,

@@ -414,8 +414,8 @@ export async function commitLocal(invocation: ActionRequest): Promise<{
   commits: LocalCommitChange[];
 }> {
   let placed: Placed = null;
-  const recording: CapturePlanner = (nodes) =>
-    pageCapturePlanner(nodes).pipe(
+  const recording: CapturePlanner = (nodes, rules) =>
+    pageCapturePlanner(nodes, rules).pipe(
       Effect.tap(({ parent }) => Effect.sync(() => (placed = { parent }))),
     );
   const { receipt, commits } = await runLocal(invocation, recording);

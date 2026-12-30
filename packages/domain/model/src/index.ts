@@ -70,6 +70,7 @@ export {
 export type { Cardinality, FieldType } from "./field-type.ts";
 export {
   conformsToType,
+  withValue,
   migrateDateValues,
   normalizeUrl,
   parseTypedValue,
@@ -243,7 +244,10 @@ export {
   planNodeAdd,
   planNodeMove,
   planNodePutBack,
+  editedProps,
   projectPropEdits,
+  type OnTagged,
+  type TagRules,
   type NodeAddPlanInput,
   type PropEdits,
   type PropEntry,

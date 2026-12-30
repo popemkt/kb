@@ -821,7 +821,7 @@ function assetAndQueryWrites({ applyPlan, writes }: WriteScope) {
       const from = placeNow();
       const added = await madeHere({
         id: "node.addTree",
-        input: { outline: tree, format, unresolved: "text", ...place },
+        input: { outline: tree, format, source: "import", unresolved: "text", ...place },
       });
       if (added === null) return null;
       const last = AddedTreeSchema.parse(added.receipt.output).ids.at(-1);

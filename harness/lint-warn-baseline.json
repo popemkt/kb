@@ -36,8 +36,6 @@
       "domain/model/src/actor.ts": 1,
       "domain/model/src/errors.ts": 7,
       "domain/model/src/field-type.ts": 3,
-      "domain/model/src/model.ts:sys.f.tag.childTag": 1,
-      "domain/model/src/model.ts:sys.f.fillFrom": 1,
       "domain/model/src/view-node.ts": 1,
       "domain/model/src/resolve.ts": 6,
       "domain/model/src/tag-kinds.ts": 4,

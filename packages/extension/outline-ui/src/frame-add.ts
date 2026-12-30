@@ -75,7 +75,13 @@ function missingOf(
   graph: StoredGraph,
 ): readonly NarrowingCondition[] {
   const nodes = IndexedNodes.over(graph);
-  const { node } = planNodeAdd(nodes, { ...row, tags, props }, TRIED, nowIso());
+  const { node } = planNodeAdd(
+    nodes,
+    { ...row, tags, props },
+    TRIED,
+    nowIso(),
+    browserHost().rules,
+  );
   const clock = Effect.runSync(clockSampler)();
   return unheld(conditions, node, conditionGraph(nodes, derivedWith({}), clock));
 }

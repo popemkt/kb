@@ -47,6 +47,7 @@ export function graphRulesOf(
   );
   return Object.freeze({
     checks,
+    onTagged: Object.freeze(parts.flatMap((part) => part.onTagged ?? [])),
     gesture,
     merges,
     ownFields: Object.freeze(merges.flatMap((part) => part.ownFields)),

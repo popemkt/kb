@@ -187,7 +187,7 @@ function registryWith(days: CapturePlanner | null): Kernel {
 }
 
 const answer = (kernel: Kernel) =>
-  Effect.runPromise(kernelCaptureTarget(kernel)(StoreState.of([])));
+  Effect.runPromise(kernelCaptureTarget(kernel)(StoreState.of([]), { onTagged: [] }));
 
 describe("the registry's ui.capture-target", () => {
   test("core's default answers the top level, with nothing to make", async () => {
