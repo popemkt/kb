@@ -10,23 +10,25 @@
  */
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
-  LOCK_KEEPS_OPTION_IDS,
+  LOCK_PEOPLE,
   SYSTEM_IDS,
   extensionNodeId,
-  lockNodeId,
   present,
   seededField,
-  type LockAspect,
+  type LockPart,
 } from "@kb/model";
 import { bundledSeed } from "@kb/bundled";
 import { CollectionTableView } from "@kb/collections";
+import { collectionsUiPlugin } from "@kb/collections-ui";
+import { calendarEntries, ROUTINE_FIELDS, ROUTINE_TAGS, setEntryState } from "@kb/routines";
 import type { WireNode } from "@kb/contracts";
 import { NodeTextHost, rowTextReadOnlyReason, schemaOf, type CommandContext } from "@kb/ui-sdk";
 import { outlineNodes, useOutlineStore } from "@kb/outline-ui";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import { mutations } from "@/actions/mutations";
+import { invokeLocal } from "@/session/runtime";
 import { commandTargetNodeId, listNodeCommands, viewTargetFrameId } from "@/lib/commands";
 import { useDebugFieldsStore } from "@/stores/debug-fields.store";
 import { useGraphStore } from "@/stores/graph.store";
@@ -35,6 +37,8 @@ import { usePrefsStore } from "@/stores/prefs.store";
 import { useUiStore } from "@/stores/ui.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { resetOutlineStore } from "@/test-support/outline-store";
+import { syncPagePlugins } from "@/test-support/page-plugins";
+import { trashNodes } from "@/test-support/trash-nodes";
 
 const AT = "2026-12-15T00:00:00.000Z";
 const KITTY = extensionNodeId("kitty");
@@ -42,7 +46,6 @@ const TAG_EXPENSE = "sys.tag.kitty.expense";
 const FIELD_AMOUNT = "sys.f.kitty.amount";
 const FIELD_NOTE = "sys.f.kitty.note";
 const FIELD_EXTRA = "f.user.extra";
-const LOCK_EXPENSE = lockNodeId("kitty", "expense");
 
 const wire = (
   id: string,
@@ -51,41 +54,55 @@ const wire = (
   children: string[] = [],
 ): WireNode => ({ id, text, props, children, createdAt: AT, updatedAt: AT });
 
-const lockWire = (
-  id: string,
-  keeps: readonly LockAspect[],
-  opts: { fields?: readonly string[]; edit?: string } = {},
-): WireNode =>
-  wire(id, id, {
-    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
-    [SYSTEM_IDS.lockHolderField]: [{ t: "ref", v: KITTY }],
-    [SYSTEM_IDS.lockKeepsField]: keeps.map((a) => ({ t: "ref", v: LOCK_KEEPS_OPTION_IDS[a] })),
-    ...(opts.fields
-      ? { [SYSTEM_IDS.lockFieldsField]: opts.fields.map((f) => ({ t: "ref", v: f })) }
-      : {}),
-    ...(opts.edit !== undefined
-      ? { [SYSTEM_IDS.lockEditField]: [{ t: "str", v: opts.edit }] }
-      : {}),
+const placedLock = (
+  parts: readonly LockPart[],
+  opts: { readonly holder?: string; readonly fields?: readonly string[] } = {},
+): WireNode["props"] => ({
+  [SYSTEM_IDS.lockField]: [
+    {
+      t: "str",
+      v: JSON.stringify({
+        holder: opts.holder ?? KITTY,
+        parts,
+        ...(opts.fields === undefined ? {} : { fields: opts.fields }),
+      }),
+    },
+  ],
+});
+
+const kittyWithLocks = (): WireNode =>
+  wire(KITTY, "Kitty", {
+    [SYSTEM_IDS.extensionLocksField]: [
+      {
+        t: "str",
+        v: JSON.stringify({
+          tags: {
+            [TAG_EXPENSE]: {
+              parts: ["node", "fields", "values"],
+              fields: [FIELD_AMOUNT],
+              edit: "edit",
+            },
+          },
+        }),
+      },
+    ],
   });
 
 function hydrateLocks(extra: WireNode[] = []): void {
-  const seeded = bundledSeed(AT).map((n) => ({ ...n }));
+  const seeded = bundledSeed(AT).map((node) =>
+    node.id === SYSTEM_IDS.extensionsRoot ? { ...node, children: [...node.children, KITTY] } : node,
+  );
   const nodes: WireNode[] = [
-    wire(KITTY, "Kitty"),
+    kittyWithLocks(),
     seededField(FIELD_AMOUNT, "amount", "number", AT, { one: true }),
     seededField(FIELD_NOTE, "note", "text", AT, { one: true }),
     seededField(FIELD_EXTRA, "extra", "text", AT),
-    lockWire(LOCK_EXPENSE, ["node", "fields", "values"], {
-      fields: [FIELD_AMOUNT],
-      edit: "ext.kitty.edit",
-    }),
     wire(TAG_EXPENSE, "expense", {
       [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
       [SYSTEM_IDS.fieldsField]: [
         { t: "ref", v: FIELD_AMOUNT },
         { t: "ref", v: FIELD_NOTE },
       ],
-      [SYSTEM_IDS.locksTaggedField]: [{ t: "ref", v: LOCK_EXPENSE }],
     }),
     wire(
       "n.exp",
@@ -99,9 +116,10 @@ function hydrateLocks(extra: WireNode[] = []): void {
     wire("n.exp-child", "My personal note"),
     ...extra,
   ];
-  const ids = new Set(nodes.map((n) => n.id));
+  const overridden = [...new Map(nodes.map((n) => [n.id, n] as const)).values()];
+  const ids = new Set(overridden.map((n) => n.id));
   const kept = seeded.filter((n) => !ids.has(n.id));
-  useGraphStore.getState().hydrateFromWire([...kept, ...nodes], 1, "fixtures");
+  useGraphStore.getState().hydrateFromWire([...kept, ...overridden], 1, "fixtures");
 }
 
 function commandContext(nodeId: string): CommandContext {
@@ -150,8 +168,7 @@ describe("locks on the browser page", () => {
 
   it("refuses a view a locked frame cannot name before minting its view node", async () => {
     hydrateLocks([
-      lockWire("lock.views", ["values"], { fields: [SYSTEM_IDS.viewsField] }),
-      wire("n.shown", "Shown", { [SYSTEM_IDS.locksField]: [{ t: "ref", v: "lock.views" }] }),
+      wire("n.shown", "Shown", placedLock(["values"], { fields: [SYSTEM_IDS.viewsField] })),
     ]);
     const count = useGraphStore.getState().wireNodes.length;
     await mutations.setFrameView("n.shown", CollectionTableView);
@@ -202,6 +219,288 @@ describe("locks on the browser page", () => {
     await mutations.deleteNode("n.exp-child");
     expect(outlineNodes().has("n.exp-child")).toBe(false);
     expect(toasts()).toEqual([]);
+  });
+
+  it("refuses a protected removal through delete, batch and merge with Trash on", async () => {
+    hydrateLocks([
+      ...trashNodes(true),
+      wire("n.parent", "Parent", {}, ["n.exp"]),
+      wire("n.other", "Other"),
+    ]);
+    const before = useGraphStore.getState().wireNodes;
+    for (const request of [
+      { id: "node.delete", input: { id: "n.exp" } },
+      { id: "node.delete", input: { id: "n.parent" } },
+      {
+        id: "node.batch",
+        input: {
+          calls: ["n.other", "n.parent"].map((id) => ({ action: "node.delete", input: { id } })),
+        },
+      },
+      { id: "node.merge", input: { id: "n.exp", into: "n.other" } },
+    ]) {
+      expect(await invokeLocal(request)).toMatchObject({
+        status: "failed",
+        code: "forbidden",
+        details: { rule: "kept", id: "n.exp", part: "delete" },
+      });
+      expect(useGraphStore.getState().wireNodes).toEqual(before);
+    }
+  });
+
+  it.each([
+    ["a restore from the Trash page", () => mutations.restoreNode("n.exp", null)],
+    ["a family filing into a list", () => mutations.readyPlace("n.exp-child")],
+    ["a pin", () => mutations.togglePins(["n.shown"])],
+    ["a frame's view", () => mutations.setFrameView("n.shown", CollectionTableView)],
+    [
+      "a proposed view",
+      () =>
+        mutations.proposeView({
+          view: CollectionTableView,
+          params: { filters: [], sort: [], display: [], colwidth: {}, pagesize: 50, calc: {} },
+        }),
+    ],
+  ] as const)("keeps a protected root in Trash on %s", async (_, write) => {
+    syncPagePlugins([collectionsUiPlugin]);
+    onTestFinished(() => syncPagePlugins([]));
+    hydrateLocks([
+      ...trashNodes(true),
+      wire("n.shown", "Shown"),
+      wire(SYSTEM_IDS.trash, "Trash", {}, ["n.exp"]),
+      wire("n.exp", "Coffee", { [SYSTEM_IDS.typeField]: [{ t: "ref", v: TAG_EXPENSE }] }, [
+        "n.exp-child",
+        SYSTEM_IDS.pinnedRoot,
+        SYSTEM_IDS.viewsList,
+      ]),
+    ]);
+    const before = useGraphStore.getState().wireNodes;
+    await write();
+    expect(toasts()).toContainEqual(expect.stringMatching(/Kitty/));
+    expect(useGraphStore.getState().wireNodes).toEqual(before);
+  });
+
+  it.each([
+    ["Kitty", KITTY],
+    ["people", LOCK_PEOPLE],
+  ] as const)(
+    "refuses the calendar's first call when it would reuse a %s-protected fact from Trash",
+    async (_, holder) => {
+      const day = "2026-11-02";
+      hydrateLocks([
+        ...trashNodes(true),
+        wire("n.event", "Training", {
+          [SYSTEM_IDS.typeField]: [{ t: "ref", v: ROUTINE_TAGS.routine }],
+          [ROUTINE_FIELDS.starts]: [{ t: "str", v: day }],
+          [ROUTINE_FIELDS.at]: [{ t: "str", v: "07:00" }],
+        }),
+        wire(SYSTEM_IDS.trash, "Trash", {}, ["n.fact"]),
+        wire("n.fact", "Training notes", {
+          [SYSTEM_IDS.typeField]: [{ t: "ref", v: ROUTINE_TAGS.occurrence }],
+          [ROUTINE_FIELDS.on]: [{ t: "str", v: day }],
+          [SYSTEM_IDS.trashAtField]: [{ t: "str", v: day }],
+          [SYSTEM_IDS.trashFromField]: [{ t: "ref", v: "n.event" }],
+          ...placedLock(["node"], { holder }),
+        }),
+      ]);
+      const before = useGraphStore.getState().wireNodes;
+      const graph = outlineNodes();
+      const entry = present(calendarEntries(graph, day, day).entries[0], "the event");
+      const [restore] = setEntryState(entry, graph, "done", () => "n.new");
+      expect(restore).toEqual({ id: "node.restore", input: { id: "n.fact", to: "n.event" } });
+      expect(await invokeLocal(present(restore, "the first calendar write"))).toMatchObject({
+        status: "failed",
+        code: "forbidden",
+        details: { rule: "kept", id: "n.fact", part: "place", holder },
+      });
+      expect(useGraphStore.getState().wireNodes).toEqual(before);
+    },
+  );
+
+  it("leaves the purge preview and the purge to the server even with a local copy of Trash", async () => {
+    hydrateLocks([...trashNodes(true), wire(SYSTEM_IDS.trash, "Trash", {}, ["n.exp"])]);
+    for (const id of ["trash.list", "node.purge"]) {
+      expect(await invokeLocal({ id, input: { ids: ["n.exp"] } })).toMatchObject({
+        status: "failed",
+        code: "unknown_action",
+      });
+    }
+    expect(outlineNodes().get(SYSTEM_IDS.trash)?.children).toEqual(["n.exp"]);
+  });
+
+  it("undo brings a child back under a protected note with the words written since", async () => {
+    hydrateLocks(trashNodes(true));
+    expect(await mutations.deleteNode("n.exp-child")).toBe(true);
+    expect(outlineNodes().get(SYSTEM_IDS.trash)?.children).toEqual(["n.exp-child"]);
+    expect(
+      await invokeLocal({ id: "node.update", input: { id: "n.exp-child", text: "Their note" } }),
+    ).toMatchObject({ status: "succeeded" });
+    expect(await mutations.undo()).toBe(true);
+    expect(outlineNodes().get("n.exp")?.children).toEqual(["n.exp-child"]);
+    expect(outlineNodes().get("n.exp-child")?.text).toBe("Their note");
+    expect(outlineNodes().get(SYSTEM_IDS.trash)?.children).toEqual([]);
+  });
+
+  it.each([
+    ["Kitty", KITTY, /Kitty/],
+    ["people", LOCK_PEOPLE, /people/i],
+  ] as const)(
+    "undo cannot take a root out once %s has protected it in Trash",
+    async (_, holder, toastPattern) => {
+      hydrateLocks(trashNodes(true));
+      expect(await mutations.deleteNode("n.exp-child")).toBe(true);
+      const { wireNodes, refreshFromWire } = useGraphStore.getState();
+      refreshFromWire(
+        wireNodes.map((node) =>
+          node.id === "n.exp-child"
+            ? {
+                ...node,
+                text: "Their note",
+                props: { ...node.props, ...placedLock(["node"], { holder }) },
+              }
+            : node,
+        ),
+        99,
+      );
+      expect(await mutations.undo()).toBe(false);
+      expect(outlineNodes().get(SYSTEM_IDS.trash)?.children).toEqual(["n.exp-child"]);
+      expect(outlineNodes().get("n.exp-child")?.text).toBe("Their note");
+      expect(toasts()).toContainEqual(expect.stringMatching(toastPattern));
+    },
+  );
+
+  it("enforces locks on Trash moves and restores through the browser store, without blocking neighbours", async () => {
+    // Moving a protected node into Trash is a removal for its node aspect.
+    const move = await invokeLocal({
+      id: "node.update",
+      input: { id: "n.exp", parent: SYSTEM_IDS.trash },
+    });
+    expect(move).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({ rule: "kept", id: "n.exp", part: "delete" }),
+    });
+    expect(outlineNodes().has("n.exp")).toBe(true);
+    expect(present(outlineNodes().get(SYSTEM_IDS.trash), "trash").children).not.toContain("n.exp");
+
+    // A parent with the protected node deep inside is refused as a whole.
+    hydrateLocks([wire("n.parent", "Parent", {}, ["n.exp"])]);
+    const deepMove = await invokeLocal({
+      id: "node.update",
+      input: { id: "n.parent", parent: SYSTEM_IDS.trash },
+    });
+    expect(deepMove).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({ rule: "kept", id: "n.exp", part: "delete" }),
+    });
+    expect(present(outlineNodes().get("n.parent"), "parent").children).toEqual(["n.exp"]);
+
+    // Taking a protected root out of Trash is a change of place, refused for a person.
+    hydrateLocks([wire(SYSTEM_IDS.trash, "Trash", {}, ["n.exp"])]);
+    const restore = await invokeLocal({
+      id: "node.restore",
+      input: { id: "n.exp", to: null },
+    });
+    expect(restore).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({ rule: "kept", id: "n.exp", part: "place" }),
+    });
+    expect(present(outlineNodes().get(SYSTEM_IDS.trash), "trash").children).toContain("n.exp");
+
+    // A protected node that comes out inside something else keeps its parent and is not stopped.
+    hydrateLocks([
+      wire(SYSTEM_IDS.trash, "Trash", {}, ["n.parent"]),
+      wire("n.parent", "Parent", {}, ["n.exp"]),
+    ]);
+    const restoreParent = await invokeLocal({
+      id: "node.restore",
+      input: { id: "n.parent", to: null },
+    });
+    expect(restoreParent).toMatchObject({ status: "succeeded" });
+    expect(present(outlineNodes().get(SYSTEM_IDS.trash), "trash").children).not.toContain(
+      "n.parent",
+    );
+    expect(present(outlineNodes().get("n.parent"), "parent").children).toContain("n.exp");
+
+    // An uninvolved protected sibling does not block trashing or restoring its neighbour.
+    hydrateLocks([
+      wire("n.parent", "Parent", {}, ["n.exp", "n.neighbour"]),
+      wire("n.neighbour", "Neighbour"),
+    ]);
+    const away = await invokeLocal({
+      id: "node.update",
+      input: { id: "n.neighbour", parent: SYSTEM_IDS.trash },
+    });
+    expect(away).toMatchObject({ status: "succeeded" });
+    expect(present(outlineNodes().get(SYSTEM_IDS.trash), "trash").children).toContain(
+      "n.neighbour",
+    );
+    expect(present(outlineNodes().get("n.parent"), "parent").children).toEqual(["n.exp"]);
+    const back = await invokeLocal({
+      id: "node.restore",
+      input: { id: "n.neighbour", to: "n.parent" },
+    });
+    expect(back).toMatchObject({ status: "succeeded" });
+    expect(present(outlineNodes().get("n.parent"), "parent").children).toEqual([
+      "n.exp",
+      "n.neighbour",
+    ]);
+
+    // A children-only lock also stops moving the node into Trash.
+    hydrateLocks([
+      wire(
+        "n.folder",
+        "Folder",
+        {
+          [SYSTEM_IDS.lockField]: [
+            { t: "str", v: JSON.stringify({ holder: KITTY, parts: ["children"] }) },
+          ],
+        },
+        ["n.folder.kid"],
+      ),
+      wire("n.folder.kid", "Kid"),
+    ]);
+    const childrenMove = await invokeLocal({
+      id: "node.update",
+      input: { id: "n.folder", parent: SYSTEM_IDS.trash },
+    });
+    expect(childrenMove).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({ rule: "kept", id: "n.folder", part: "children" }),
+    });
+
+    // Editing the Trash date of a values-locked node by hand is refused; the commit's
+    // own provenance is not the caller's edit.
+    hydrateLocks([
+      wire(SYSTEM_IDS.trash, "Trash", {}, ["n.prov"]),
+      wire("n.prov", "Provenance", {
+        [SYSTEM_IDS.lockField]: [
+          { t: "str", v: JSON.stringify({ holder: KITTY, parts: ["values"] }) },
+        ],
+        [SYSTEM_IDS.trashAtField]: [{ t: "str", v: "2026-01-01" }],
+        [SYSTEM_IDS.trashRankField]: [{ t: "str", v: "a" }],
+      }),
+    ]);
+    const dateEdit = await invokeLocal({
+      id: "node.update",
+      input: {
+        id: "n.prov",
+        setProps: [{ field: SYSTEM_IDS.trashAtField, value: { t: "str", v: "2001-02-03" } }],
+      },
+    });
+    expect(dateEdit).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({
+        rule: "kept",
+        id: "n.prov",
+        part: "value",
+        field: SYSTEM_IDS.trashAtField,
+      }),
+    });
   });
 
   it("drives the hover padlock, hides tag remove buttons, and degrades click activation to selection", async () => {

@@ -37,12 +37,10 @@ import {
   currentIso,
   diffTx,
   domainError,
-  extensionNodeId,
-  judgedWrite,
   migrationRecordId,
   migrationStateId,
+  withoutCreationFields,
   writeChange,
-  writeRefusalMessage,
   writesOf,
   type DomainError,
   type KbNode,
@@ -50,9 +48,9 @@ import {
   type NodeId,
 } from "@kb/model";
 import { trustDigest } from "@kb/sandbox";
+import { withDirectHostGrant, withMigrationFamily } from "./acting-family.ts";
 import { persistPlannedEffect, reloadEffect } from "./session.ts";
 import { currentBackup, storeRestoreEffect } from "./store-backup.ts";
-import { keptTxRefusal, lockControlTxRefusal, ownerOfFrom } from "./write-refusal.ts";
 
 /** What the digest of a plan covers; a change to it makes every preview stale. */
 const PLAN_FORMAT = "kb.migration/1";
@@ -189,18 +187,18 @@ function recordWrite(
   return [node, ...filed];
 }
 
-/** The graph a migration reads at `at`: `nodes` without the migrations' ledger. */
+/** The graph a migration reads at `at`: `nodes` without the migrations' ledger or creation fields. */
 // GAP [[01MAV475HEZWTYGT280S4WM9S5]]: each plan makes the whole graph and its map again.
 function graphOf(nodes: readonly KbNode[], at: string): MigrationGraph {
-  const kept = nodes.flatMap((node) =>
-    isLedger(node.id)
-      ? []
-      : [
-          node.children.some(isLedger)
-            ? { ...node, children: node.children.filter((child) => !isLedger(child)) }
-            : node,
-        ],
-  );
+  const kept = nodes.flatMap((node) => {
+    if (isLedger(node.id)) return [];
+    const stripped = withoutCreationFields(node);
+    return [
+      stripped.children.some(isLedger)
+        ? { ...stripped, children: stripped.children.filter((child) => !isLedger(child)) }
+        : stripped,
+    ];
+  });
   const byId = new Map(kept.map((node) => [node.id, node]));
   return { nodes: kept, nodeOf: (id) => byId.get(id), at };
 }
@@ -218,7 +216,7 @@ const planOf = Effect.fn("migration.planOf")(function* (
   migration: OwnedMigration,
   nodes: readonly KbNode[],
   at: string,
-): Effect.fn.Return<Plan, DomainError, KbCtx> {
+): Effect.fn.Return<Plan, DomainError> {
   const graph = graphOf(nodes, at);
   const planned = yield* Effect.try({
     try: () => migration.run(graph),
@@ -227,7 +225,7 @@ const planOf = Effect.fn("migration.planOf")(function* (
         migration: id,
       }),
   });
-  const upserts = yield* decodeNodes(planned.upserts).pipe(
+  const upserts = (yield* decodeNodes(planned.upserts).pipe(
     Effect.mapError((cause) =>
       domainError(
         "invalid_input",
@@ -237,7 +235,7 @@ const planOf = Effect.fn("migration.planOf")(function* (
         },
       ),
     ),
-  );
+  )).map(withoutCreationFields);
   const touched = [...upserts.map((node) => node.id), ...planned.deletes].filter(isLedger);
   if (touched.length > 0)
     return yield* domainError(
@@ -250,25 +248,6 @@ const planOf = Effect.fn("migration.planOf")(function* (
     return held === undefined || canonicalJson(held) !== canonicalJson(node);
   });
   const deletes = [...new Set(planned.deletes)].filter((del) => graph.nodeOf(del) !== undefined);
-  const holderId = extensionNodeId(migration.owner);
-  const holds = (h: NodeId) => h === holderId;
-  const { index } = yield* KbCtx;
-  const ownerOf = ownerOfFrom(index);
-  const write = judgedWrite({ upserts: changed, deletes }, index.stored);
-  const control = lockControlTxRefusal(write, graph.nodeOf, ownerOf, holds);
-  if (control !== null) {
-    return yield* domainError("forbidden", control.message, {
-      ...control.details,
-      migration: id,
-    });
-  }
-  const locked = keptTxRefusal(write, graph.nodeOf, holds);
-  if (locked !== null) {
-    return yield* domainError("forbidden", writeRefusalMessage(locked), {
-      ...locked,
-      migration: id,
-    });
-  }
   const digest = yield* trustDigest({
     format: PLAN_FORMAT,
     migration: id,
@@ -677,28 +656,35 @@ export const migrationApplyEffect = Effect.fn("migration.apply")(function* (
   const ctx = yield* KbCtx;
   const now = yield* currentIso;
   let applied: { record: MigrationRecord; plan: Plan } | undefined;
-  yield* persistPlannedEffect(
-    ctx,
-    (stored) =>
-      Effect.gen(function* () {
-        const nodes = [...stored.values()];
-        const previewed = yield* recordIn(nodes, id, ["previewed"], "be applied");
-        const plan = yield* planOf(id, migration, nodes, previewed.at);
-        if (plan.digest !== previewed.digest)
-          return yield* domainError(
-            "conflict",
-            `${id} plans differently than when it was previewed: back up and preview again`,
-            { migration: id, previewed: previewed.digest, now: plan.digest },
-          );
-        const record = { ...previewed, state: "applied" } as const;
-        applied = { record, plan };
-        return {
-          upserts: [...plan.upserts, ...recordWrite(nodes, id, migration.title, record, now)],
-          deletes: [...plan.deletes],
-        };
-      }),
-    // Kb's own write: the plan may write a family's system nodes, and writes the record.
-    { systemWrites: "system" },
+  yield* withMigrationFamily(
+    migration.owner,
+    persistPlannedEffect(
+      ctx,
+      (stored) =>
+        Effect.gen(function* () {
+          const nodes = [...stored.values()];
+          const previewed = yield* recordIn(nodes, id, ["previewed"], "be applied");
+          const plan = yield* planOf(id, migration, nodes, previewed.at);
+          if (plan.digest !== previewed.digest)
+            return yield* domainError(
+              "conflict",
+              `${id} plans differently than when it was previewed: back up and preview again`,
+              { migration: id, previewed: previewed.digest, now: plan.digest },
+            );
+          const record = { ...previewed, state: "applied" } as const;
+          applied = { record, plan };
+          const markedChanged = plan.upserts
+            .filter((node) => !stored.has(node.id))
+            .map((node) => node.id);
+          return {
+            upserts: [...plan.upserts, ...recordWrite(nodes, id, migration.title, record, now)],
+            deletes: [...plan.deletes],
+            ...(markedChanged.length === 0 ? {} : { markedChanged }),
+          };
+        }),
+      // Kb's own write: the plan may write a family's system nodes, and writes the record.
+      { systemWrites: "system" },
+    ),
   );
   if (applied === undefined) return yield* domainError("internal", `${id} applied no plan`);
   return {
@@ -845,31 +831,41 @@ export const migrationRollbackEffect = Effect.fn("migration.rollback")(function*
   DomainError,
   KbCtx | KbStore | KbRoots | FamilyKernels
 > {
-  const id = input.migration;
-  const migration = yield* migrationOf(id);
-  const ctx = yield* KbCtx;
-  yield* reloadEffect(ctx);
-  const held = yield* recordIn(ctx.nodes, id, ["applied", "verified", "failed"], "be rolled back");
-  const undone = yield* editsSince(id, migration, held, ctx.nodes);
-  // GAP [[01M74SGAXQNMA8CME3GEG09EVF]] the whole store goes back, edits made during the trial with it.
-  const restored = yield* storeRestoreEffect({ backup: held.backup });
-  const now = yield* currentIso;
-  const record = { ...held, state: "rolled-back" } as const;
-  yield* persistPlannedEffect(
-    ctx,
-    (stored) =>
-      Effect.succeed({
-        upserts: recordWrite([...stored.values()], id, migration.title, record, now),
-        deletes: [],
-      }),
-    { systemWrites: "system" },
+  return yield* withDirectHostGrant(
+    "store.restore",
+    Effect.gen(function* () {
+      const id = input.migration;
+      const migration = yield* migrationOf(id);
+      const ctx = yield* KbCtx;
+      yield* reloadEffect(ctx);
+      const held = yield* recordIn(
+        ctx.nodes,
+        id,
+        ["applied", "verified", "failed"],
+        "be rolled back",
+      );
+      const undone = yield* editsSince(id, migration, held, ctx.nodes);
+      // GAP [[01M74SGAXQNMA8CME3GEG09EVF]] the whole store goes back, edits made during the trial with it.
+      const restored = yield* storeRestoreEffect({ backup: held.backup });
+      const now = yield* currentIso;
+      const record = { ...held, state: "rolled-back" } as const;
+      yield* persistPlannedEffect(
+        ctx,
+        (stored) =>
+          Effect.succeed({
+            upserts: recordWrite([...stored.values()], id, migration.title, record, now),
+            deletes: [],
+          }),
+        { systemWrites: "system" },
+      );
+      return {
+        migration: id,
+        state: record.state,
+        digest: record.digest,
+        backup: record.backup,
+        replaced: restored.replaced.id,
+        undone,
+      };
+    }),
   );
-  return {
-    migration: id,
-    state: record.state,
-    digest: record.digest,
-    backup: record.backup,
-    replaced: restored.replaced.id,
-    undone,
-  };
 });

@@ -9,9 +9,24 @@
  * by id, and that is the unit a merge reasons about.
  */
 import { canonicalJson } from "./canonical.ts";
+import {
+  creationOf,
+  creationProps,
+  withoutCreationFields,
+  type CreationRecord,
+} from "./creation.ts";
+import {
+  declaredLocksOf,
+  placedByHolder,
+  joinDeclarations,
+  joinLocks,
+  encodeLockDeclaration,
+  encodePlacedLock,
+  unreadableLockOn,
+} from "./lock-record.ts";
 import { walkUp } from "./forest.ts";
 import { formatDay, type LocalDate } from "./local-date.ts";
-import type { KbNode, NodeId } from "./model.ts";
+import { SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
 import { compareRootOrder } from "./order.ts";
 import { rankTx } from "./rank-tx.ts";
 import { StoreState } from "./store-state.ts";
@@ -28,6 +43,7 @@ import { writtenIn } from "./written.ts";
 type MergeConflictReason =
   | "deleted-and-modified"
   | "modified-both-same-stamp"
+  | "modified-both-lock"
   | "modified-both-position";
 
 interface MergeConflict {
@@ -63,6 +79,7 @@ interface Merged {
   content: Content;
   updatedAt: string;
   position: Position;
+  creation: CreationRecord | null;
 }
 
 /** One side as the store would commit it: ranked, with each node's parent. */
@@ -102,10 +119,13 @@ class Side {
     if (node === undefined) return undefined;
     const { order, children: _children, updatedAt, props, ...rest } = node;
     const { was, held } = splitProvenance(props);
+    const creation = creationOf({ props: held });
+    const contentProps = withoutCreationFields({ props: held }).props;
     return {
-      content: { ...rest, props: held },
+      content: { ...rest, props: contentProps },
       updatedAt,
       position: { parent: this.parents.get(id) ?? null, order, was },
+      creation,
     };
   }
 }
@@ -154,6 +174,74 @@ function changedBy(base: unknown, ours: unknown, theirs: unknown): "ours" | "the
   return "both";
 }
 
+/** The more careful answer of the two sides' creation records (DESIGN.md → Merge). */
+function mergedCreation(
+  ours: CreationRecord | null,
+  theirs: CreationRecord | null,
+): CreationRecord | null {
+  if (ours !== null && theirs !== null)
+    return ours.by === theirs.by ? { by: ours.by, changed: ours.changed || theirs.changed } : null;
+  const one = ours ?? theirs;
+  return one === null ? null : { by: one.by, changed: true };
+}
+
+/** Content timestamps decide only ordinary props. Each lock is its own concern. */
+function withoutLocks(content: Content): Content {
+  if (!(SYSTEM_IDS.lockField in content.props || SYSTEM_IDS.extensionLocksField in content.props))
+    return content;
+  const props = { ...content.props };
+  delete props[SYSTEM_IDS.lockField];
+  delete props[SYSTEM_IDS.extensionLocksField];
+  return { ...content, props };
+}
+
+function mergeLocks(
+  id: NodeId,
+  base: Content | undefined,
+  ours: Content,
+  theirs: Content,
+  conflict: () => void,
+): Props {
+  for (const side of [base, ours, theirs]) {
+    if (unreadableLockOn(side)) {
+      throw new Error(`${id} has a lock record this version of kb cannot read`);
+    }
+  }
+  const choose = <T>(
+    prior: T | undefined,
+    a: T | undefined,
+    b: T | undefined,
+    join: (left: T, right: T) => T,
+  ): T | undefined => {
+    const side = changedBy(prior, a, b);
+    if (side === "ours") return a;
+    if (side === "theirs") return b;
+    conflict();
+    if (a === undefined) return b;
+    return b === undefined ? a : join(a, b);
+  };
+  const prior = placedByHolder(base),
+    left = placedByHolder(ours),
+    right = placedByHolder(theirs);
+  const props: Props = {};
+  for (const holder of [...new Set([...left.keys(), ...right.keys()])].toSorted()) {
+    const entry = choose(prior.get(holder), left.get(holder), right.get(holder), (a, b) => ({
+      holder,
+      ...joinLocks(a, b),
+    }));
+    if (entry !== undefined)
+      (props[SYSTEM_IDS.lockField] ??= []).push({ t: "str", v: encodePlacedLock(entry) });
+  }
+  const record = choose(
+    declaredLocksOf(base) ?? undefined,
+    declaredLocksOf(ours) ?? undefined,
+    declaredLocksOf(theirs) ?? undefined,
+    joinDeclarations,
+  );
+  if (record !== undefined)
+    props[SYSTEM_IDS.extensionLocksField] = [{ t: "str", v: encodeLockDeclaration(record) }];
+  return props;
+}
 /** Conflicts in the order found, each (id, reason) once. */
 class Conflicts {
   readonly list: MergeConflict[] = [];
@@ -221,12 +309,27 @@ class NodeMerge {
     ours: Merged,
     theirs: Merged,
   ): Merged {
-    let contentFrom = changedBy(before?.content, ours.content, theirs.content);
+    const left = withoutLocks(ours.content);
+    const right = withoutLocks(theirs.content);
+    const prior = before === undefined ? undefined : withoutLocks(before.content);
+    let contentFrom = changedBy(prior, left, right);
     if (contentFrom === "both") {
       if (ours.updatedAt === theirs.updatedAt) this.conflicts.add(id, "modified-both-same-stamp");
       contentFrom = theirs.updatedAt > ours.updatedAt ? "theirs" : "ours";
     }
-    const content = contentFrom === "theirs" ? theirs : ours;
+    const chosen = contentFrom === "theirs" ? right : left;
+    const content =
+      left === ours.content && right === theirs.content
+        ? chosen
+        : {
+            ...chosen,
+            props: {
+              ...chosen.props,
+              ...mergeLocks(id, before?.content, ours.content, theirs.content, () =>
+                this.conflicts.add(id, "modified-both-lock"),
+              ),
+            },
+          };
     const later = theirs.updatedAt > ours.updatedAt ? theirs : ours;
 
     let positionFrom = changedBy(before?.position, ours.position, theirs.position);
@@ -236,9 +339,12 @@ class NodeMerge {
       positionFrom = bothInTrash ? this.laterInTrash(id, ours, theirs) : "ours";
     }
     return {
-      content: content.content,
-      updatedAt: same(ours.content, theirs.content) ? later.updatedAt : content.updatedAt,
+      content,
+      updatedAt: same(left, right)
+        ? later.updatedAt
+        : (contentFrom === "theirs" ? theirs : ours).updatedAt,
       position: positionFrom === "theirs" ? theirs.position : ours.position,
+      creation: mergedCreation(ours.creation, theirs.creation),
     };
   }
 
@@ -400,9 +506,12 @@ class NodeMerge {
   /** Whether `here` made, wrote or placed the node in a way `there` does not hold. */
   private workedOn(id: NodeId, here: Side, there: Side): boolean {
     const [before, now, other] = [this.base, here, there].map((side) => side.read(id));
-    const own = (concern: "content" | "position"): boolean =>
+    const changedHere = (concern: "content" | "position"): boolean =>
       !same(before?.[concern], now?.[concern]) && !same(other?.[concern], now?.[concern]);
-    return own("content") || (own("position") && !this.conflicts.has(id, "modified-both-position"));
+    return (
+      changedHere("content") ||
+      (changedHere("position") && !this.conflicts.has(id, "modified-both-position"))
+    );
   }
 
   /**
@@ -453,9 +562,13 @@ class NodeMerge {
       groups.set(position.parent, group);
     }
     const nodes = new Map<NodeId, KbNode>();
-    for (const [id, { content, updatedAt, position }] of this.living) {
+    for (const [id, { content, updatedAt, position, creation }] of this.living) {
       const children = (groups.get(id) ?? []).toSorted(compareRootOrder).map((c) => c.id);
-      const props = { ...content.props, ...position.was };
+      const props = {
+        ...content.props,
+        ...position.was,
+        ...(creation === null ? {} : creationProps(creation)),
+      };
       const node: KbNode = { ...content, props, updatedAt, children };
       if (position.order !== undefined) node.order = position.order;
       nodes.set(id, node);

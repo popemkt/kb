@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { KbRoots, KbStore, onWire, type ActionInvocation, type KbContext } from "@kb/contracts";
 import { SYSTEM_IDS, extensionNodeId, type KbNode } from "@kb/model";
-import { storeRestoreEffect, persistEffect } from "@kb/operations";
+import { coreActions, invokeReceiptWith, persistEffect } from "@kb/operations";
 import { currentData } from "@kb/workspace-fs";
 import { CONTRACT_AT } from "@kb/test-kit";
 import { kbRuntimeLayer } from "../src/layers.ts";
@@ -134,11 +134,18 @@ function backupsContract(backend: StoreBackend): void {
             backup: (root: string, options: { readonly keep: number }) =>
               roots.backup(root, options).pipe(Effect.tap(() => write([note("n.late")]))),
           };
-          const result = yield* storeRestoreEffect({ backup: first.backup.id }).pipe(
-            Effect.provideService(KbRoots, wrapped),
-            Effect.result,
-          );
-          expect(result._tag).toBe("Failure");
+          const coreMap = new Map(coreActions.map((a) => [a.def.id, a]));
+          const receipt = yield* invokeReceiptWith(
+            coreMap,
+            ctx(),
+            onWire(IN_PROCESS_WIRE, {
+              id: "store.restore",
+              input: { backup: first.backup.id },
+              actor: "human",
+              approved: true,
+            }),
+          ).pipe(Effect.provideService(KbRoots, wrapped));
+          expect(receipt.status).toBe("failed");
           expect((yield* raw(scratch)).some((n) => n.id === "n.late")).toBe(true);
         }).pipe(Effect.provide(kbRuntimeLayer(ctx()))),
       ));

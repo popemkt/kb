@@ -14,9 +14,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { BUNDLED_FAMILIES, bundledSeed } from "@kb/bundled";
-import { CoreInvoke, ExtensionImpactSchema, switchWrites, type ActionReceipt } from "@kb/contracts";
+import { CoreInvoke, ExtensionImpactSchema, type ActionReceipt } from "@kb/contracts";
 import { SYSTEM_IDS, extensionNodeId, present, type KbNode } from "@kb/model";
-import { kbManifestDef, persistEffect } from "@kb/operations";
+import { kbManifestDef } from "@kb/operations";
 import { invoke } from "../src/invoke.ts";
 import { kbRuntimeLayer } from "../src/layers.ts";
 import { openKb } from "../src/session.ts";
@@ -42,7 +42,6 @@ function switchLab(ctx: Session, on: boolean): Promise<ActionReceipt> {
 
 const LAB_NODE = extensionNodeId("lab");
 const ENABLED = SYSTEM_IDS.extensionEnabledField;
-const ISO = "2026-10-04T00:00:00.000Z";
 
 describe("the registry follows family switches", () => {
   let root: string;
@@ -252,17 +251,19 @@ describe("the gates do not depend on a switch", () => {
     const required = BUNDLED_FAMILIES.filter((family) => family.required !== undefined);
     expect(required.map(({ name }) => name)).toEqual(["governance", "docs", "check"]);
     const ctx = await openKb(root);
-    const off: KbNode[] = [];
     for (const family of required) {
-      const written = new Map(off.map((node) => [node.id, node]));
-      off.push(...switchWrites(family, false, (id) => written.get(id), ISO));
+      // Written off by hand through the owner's CLI surface with `force`, past `extension.switch`.
+      const written = await invoke(ctx, {
+        id: "node.update",
+        input: {
+          id: extensionNodeId(family.name),
+          setProps: [{ field: ENABLED, value: { t: "bool", v: false } }],
+          force: true,
+        },
+        actor: "cli",
+      });
+      expect(written.status).toBe("succeeded");
     }
-    await Effect.runPromise(
-      // Written by hand with the owner's force, past the switch's own write.
-      persistEffect(ctx, { upserts: off, deletes: [] }, { systemWrites: "forced" }).pipe(
-        Effect.provide(kbRuntimeLayer(ctx)),
-      ),
-    );
     expect(ctx.index.getNode(extensionNodeId("docs"))?.props[ENABLED]).toEqual([
       { t: "bool", v: false },
     ]);

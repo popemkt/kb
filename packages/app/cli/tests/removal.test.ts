@@ -9,6 +9,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { KB_SOURCE_BIN } from "@kb/test-kit";
+import { atTerminal, linesOf, type Said } from "./terminal.ts";
 
 /** A node as the store below starts with it: `under` another or at the top level. */
 interface Start {
@@ -33,20 +34,6 @@ const added = (nodes: readonly Start[]): Call[] =>
     action: "node.add",
     input: { id, text, parent: under, props },
   }));
-
-/** What a command left on the screen, or on stdout where it had no screen. */
-interface Said {
-  readonly code: number;
-  readonly lines: readonly string[];
-}
-
-/** The lines of what was printed. A refusal's details, the JSON under its line, are the action's and not what is held here. */
-const linesOf = (text: string): string[] =>
-  text
-    .replaceAll("\r\n", "\n")
-    .replaceAll(/^\{\n[^]*?^\}\n/gm, "")
-    .trimEnd()
-    .split("\n");
 
 /** A scratch store that starts with `nodes`, its Trash `on` or as nobody said, and `kb` in it. */
 async function inStore(
@@ -77,35 +64,8 @@ async function inStore(
     const lines = linesOf(await new Response(child.stdout).text());
     return { code: await child.exited, lines };
   };
-  const asked = async (
-    answer: string,
-    args: readonly string[],
-    first?: () => Promise<unknown>,
-  ): Promise<Said> => {
-    let screen = "";
-    let answered = false;
-    const child = Bun.spawn(command(args), {
-      env,
-      terminal: {
-        cols: 400,
-        rows: 30,
-        data(terminal, bytes) {
-          screen += new TextDecoder().decode(bytes);
-          if (answered || !screen.includes("[y/N]")) return;
-          answered = true;
-          void Promise.resolve(first?.()).then(() => terminal.write(`${answer}\n`));
-        },
-      },
-    });
-    try {
-      const code = await child.exited;
-      expect(answered).toBe(true);
-      return { code, lines: linesOf(screen) };
-    } finally {
-      child.kill();
-      child.terminal?.close();
-    }
-  };
+  const asked = (answer: string, args: readonly string[], first?: () => Promise<unknown>) =>
+    atTerminal(root, env, answer, args, first);
   const write = async (...calls: Call[]): Promise<void> => {
     const batch = JSON.stringify({ id: "node.batch", input: { calls } });
     expect((await piped("action-invoke", batch)).code).toBe(0);

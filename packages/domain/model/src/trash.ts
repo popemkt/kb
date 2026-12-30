@@ -9,7 +9,7 @@
  */
 import { walkUp } from "./forest.ts";
 import { parseDay } from "./local-date.ts";
-import { extensionNodeId, SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
+import { extensionNodeId, SYSTEM_IDS, TRASH_FIELDS, type KbNode, type NodeId } from "./model.ts";
 import { firstBool } from "./node-config.ts";
 import { refValuesOf, strValueOf, type NodeLike } from "./node-like.ts";
 import type { RankSlot } from "./order.ts";
@@ -98,6 +98,18 @@ export interface TrashProvenance {
   readonly from: NodeId | null;
   /** The rank it held among its siblings there; null when it held none. */
   readonly rank: string | null;
+}
+
+/** A store's empty `sys.trash` node, stamped `at`. */
+export function emptyTrashNode(at: string): KbNode {
+  return {
+    id: SYSTEM_IDS.trash,
+    text: "Trash",
+    props: {},
+    children: [],
+    createdAt: at,
+    updatedAt: at,
+  };
 }
 
 /**
@@ -195,12 +207,7 @@ export const provenanceProps = ({ at, from, rank }: TrashProvenance): KbNode["pr
   ...(rank === null ? {} : { [SYSTEM_IDS.trashRankField]: [{ t: "str", v: rank }] }),
 });
 
-/** The fields that say where a root was: what core writes as a node goes into Trash and clears as it leaves. */
-export const TRASH_FIELDS: readonly NodeId[] = [
-  SYSTEM_IDS.trashAtField,
-  SYSTEM_IDS.trashFromField,
-  SYSTEM_IDS.trashRankField,
-];
+export { TRASH_FIELDS };
 
 /**
  * A node's values apart: what core says of where it `was`, which goes with its

@@ -195,9 +195,13 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // in (`restored`), which an earlier page ignores: no new protocol.
 // `capture.pairCode` and `capture.revoke` ask for a person's approval, where
 // they were the host CLI's alone. An earlier page calls neither: no new protocol.
+// `node.lock` and `node.unlock` are new actions a previous page never calls;
+// `node.get` adds an optional `locks` summary a previous page ignores. The
+// lock fields and guard listeners live in the graph and are never sent to a
+// previous page, so the wire stays protocol 17.
 const RECORDED = {
   protocol: 17,
-  fingerprint: "1c6c5563e33dcdab611058fa2f9e7b00c1f264fa0d10a54c8b98befb44544547",
+  fingerprint: "f4b3f98b04e594cb6375e8fec4c8eccef7f5de3440ced8a53d9ed93a0d6c9e95",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

@@ -363,6 +363,9 @@ export const SYSTEM_IDS = {
   trashAtField: "sys.f.trash.at",
   trashFromField: "sys.f.trash.from",
   trashRankField: "sys.f.trash.rank",
+  /** Creation record (DESIGN.md → write protection): weak ref to creator + changed checkbox. */
+  createdByField: "sys.f.createdBy",
+  changedByOthersField: "sys.f.changedByOthers",
   /**
    * Whether a delete goes to Trash in this store (checkbox, one): a setting
    * of core's node, read by `isTrashOn`, which says what a store that does
@@ -370,14 +373,18 @@ export const SYSTEM_IDS = {
    */
   trashEnabledField: "sys.f.trash.enabled",
   /**
-   * Locks (DESIGN.md → Data model → Locks, `lock.ts`). A lock is a node of
-   * `sys.tag.lock`: its holder (ref, one: an extension's node), what it
-   * keeps (refs, many, to `sys.f.lock.keeps`' four children), the fields
-   * whose values it keeps (refs; none: every field), and the holder's
-   * action a surface invokes when a person asks to change what it keeps
-   * (text, one: an action id). A write that changes what a lock keeps is
-   * the holder's alone: the commit admits it only inside one of the
-   * holder's own calls.
+   * Locks (DESIGN.md → Data model → Locks, `lock.ts`): one system field on
+   * a locked node holds its placed entries (text, many, JSON: holder, parts,
+   * optional field scope, optional edit action); one on an extension's node
+   * holds the declaration its manifest states (text, one, JSON: own tags and
+   * fields). Only the host and the lock actions write either one. Hidden in
+   * the outliner (`sys.show.never`).
+   */
+  lockField: "sys.f.lock",
+  extensionLocksField: "sys.f.extension.locks",
+  /**
+   * The retired #311 lock model's ids. Read only by conversion
+   * (`lock-legacy.ts`) and by the retirement table; no seed writes them.
    */
   lockTag: "sys.tag.lock",
   lockHolderField: "sys.f.lock.holder",
@@ -469,6 +476,22 @@ export const SYSTEM_IDS = {
    */
   extensionsWatchField: "sys.f.extensions.watch",
 } as const;
+
+/** The fields that say where a root was: what core writes as a node goes into Trash and clears as it leaves. */
+export const TRASH_FIELDS: readonly NodeId[] = [
+  SYSTEM_IDS.trashAtField,
+  SYSTEM_IDS.trashFromField,
+  SYSTEM_IDS.trashRankField,
+];
+
+/** The fields the commit writes for a node's creation record. */
+export const CREATION_FIELDS: readonly NodeId[] = [
+  SYSTEM_IDS.createdByField,
+  SYSTEM_IDS.changedByOthersField,
+];
+
+/** Every field written by kb's commit itself rather than a caller (Trash provenance and creation record). */
+export const COMMIT_FIELDS: readonly NodeId[] = [...TRASH_FIELDS, ...CREATION_FIELDS];
 
 /**
  * The names of the lists kb files a person's own nodes in. The seed writes

@@ -61,6 +61,27 @@ const undoing = (from: WireNode[], to: WireNode[]) =>
   requestsOf(restoreInvocations(from, to, "undo"));
 
 describe("restoreInvocations", () => {
+  it("undoes and redoes only the extra part of a person's lock", () => {
+    const locked = (parts: string[], fields?: string[]): WireNode => ({
+      ...wire("n"),
+      props: {
+        [SYSTEM_IDS.lockField]: [
+          { t: "str", v: JSON.stringify({ holder: "people", parts, fields }) },
+        ],
+      },
+    });
+    const before = [locked(["node"])];
+    const after = [locked(["node", "children"])];
+    expect(undoing(after, before)).toEqual([
+      { id: "node.unlock", input: { id: "n", parts: ["children"] } },
+    ]);
+    expect(undoing(before, after)).toEqual([
+      { id: "node.lock", input: { id: "n", parts: ["children"] } },
+    ]);
+    expect(undoing([locked(["values"], ["a", "b"])], [locked(["values"], ["a"])])).toEqual([
+      { id: "node.unlock", input: { id: "n", parts: ["values"], fields: ["b"] } },
+    ]);
+  });
   it("takes an added node back out", () => {
     const before = [wire("root", ["a"]), wire("a")];
     const after = [wire("root", ["a", "b"]), wire("a"), wire("b")];
@@ -291,6 +312,30 @@ describe("restoreInvocations", () => {
           setProps: [{ field: trashFromField, value: { ...ref, v: "p" } }],
         },
       },
+    ]);
+  });
+
+  it("leaves out commit-written creation fields so undo skips a needless write to a node or its parent", () => {
+    const { createdByField, changedByOthersField } = SYSTEM_IDS;
+    const before = [
+      {
+        ...wire("p", []),
+        props: { [createdByField]: [{ t: "ref" as const, v: "sys.extension.alpha" }] },
+      },
+      wire("child"),
+    ];
+    const after = [
+      {
+        ...wire("p", ["child"]),
+        props: {
+          [createdByField]: [{ t: "ref" as const, v: "sys.extension.alpha" }],
+          [changedByOthersField]: [{ t: "bool" as const, v: true }],
+        },
+      },
+      wire("child"),
+    ];
+    expect(undoing(after, before)).toEqual([
+      { id: "node.update", input: { id: "child", parent: null, position: 0 } },
     ]);
   });
 

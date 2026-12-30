@@ -52,6 +52,7 @@ import { SYSTEM_IDS, domainError, type DomainError, type KbNode } from "@kb/mode
 import { readUiPresence, writeUiPresence } from "@kb/workspace-fs";
 import { KB_SOURCE_BIN, CONTRACT_AT, pointHomeAt, trashSetting } from "@kb/test-kit";
 import { kbRuntimeLayer } from "../src/layers.ts";
+import { heldInTrash } from "./held-in-trash.ts";
 import { openKbEffect } from "../src/open.ts";
 import { bunFileSystemLayer } from "../src/platform.ts";
 import { childProcessEnv } from "../src/child-env.ts";
@@ -413,6 +414,16 @@ function locationsContract(homeBackend: StoreBackend): void {
             code: "not_found",
           });
 
+          const ctx = yield* openRoot(home);
+          yield* Effect.promise(() =>
+            heldInTrash(ctx, LOCATION_IDS.list, async () => {
+              expect(await run(invoke("location.open", { path: a.path }))).toMatchObject({
+                status: "failed",
+                code: "forbidden",
+                details: { rule: "kept", part: "place", id: LOCATION_IDS.list },
+              });
+            }),
+          ).pipe(Effect.ensuring(ctx.store.closeEffect));
           expect(yield* open({ path: a.path })).toEqual({ url, path: a.path, restored });
           expect(yield* order()).toEqual([a.id, b.id]);
 

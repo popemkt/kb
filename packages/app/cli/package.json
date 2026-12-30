@@ -33,6 +33,7 @@
   },
   "devDependencies": {
     "@kb/canvas": "workspace:*",
+    "@kb/client": "workspace:*",
     "@kb/code": "workspace:*",
     "@kb/extension-test-kit": "workspace:*",
     "@kb/file-write": "workspace:*",

@@ -11,7 +11,7 @@ import type { NodeGraph } from "./node-graph.ts";
 import { isEmptyRow, type Made } from "./node-like.ts";
 import { planNodeMove } from "./node-write.ts";
 import { pinsOf } from "./pins.ts";
-import { isTrashOn, splitProvenance, trashRootOf } from "./trash.ts";
+import { isTrashOn, trashRootOf } from "./trash.ts";
 
 /** What a removal writes, by id, and what became of the node: `absent` when there was none. */
 export interface Removal {
@@ -99,9 +99,9 @@ export function goingWith(
   return new Set([...under, ...barePins(nodes, under)]);
 }
 
-/** Whether nothing is written on `node` but which node it shows, as a reference row does, and where core says it was. */
+/** Whether nothing is written on `node` but which node it shows, as a reference row does, and what the commit wrote on it. */
 function holdsNothing(node: KbNode, made?: Made): boolean {
-  const { [SYSTEM_IDS.refTargetField]: _shown, ...props } = splitProvenance(node.props).held;
+  const { [SYSTEM_IDS.refTargetField]: _shown, ...props } = node.props;
   return isEmptyRow({ ...node, props, children: [] }, made);
 }
 

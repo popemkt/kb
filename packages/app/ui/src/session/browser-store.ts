@@ -13,6 +13,7 @@ import {
   txIntegrityError,
   type DomainError,
   type KbNode,
+  type StoredGraph,
   type StoreTx,
 } from "@kb/model";
 import { MemoryTxTail } from "@kb/tx-log";
@@ -58,8 +59,9 @@ export class BrowserStore implements EffectStore {
     tx: StoreTx,
     record: TxRecord,
     expected?: StoreFingerprint,
+    validate?: (applied: StoreTx, base: StoredGraph) => DomainError | null,
   ): Effect.Effect<StoreCommit, DomainError> {
-    return this.commitWith(tx, record, expected);
+    return this.commitWith(tx, record, expected, validate);
   }
 
   /**
@@ -75,7 +77,8 @@ export class BrowserStore implements EffectStore {
       changes: this.changes,
       closeEffect: this.closeEffect,
       txTail: this.txTail,
-      commitEffect: (tx, record, expected) => this.commitWith(tx, record, expected, onCommit),
+      commitEffect: (tx, record, expected, validate) =>
+        this.commitWith(tx, record, expected, validate, onCommit),
     };
   }
 
@@ -83,13 +86,19 @@ export class BrowserStore implements EffectStore {
     tx: StoreTx,
     record: TxRecord,
     expected: StoreFingerprint | undefined,
+    validate?: (applied: StoreTx, base: StoredGraph) => DomainError | null,
     onCommit?: (change: LocalCommitChange) => void,
   ): Effect.Effect<StoreCommit, DomainError> {
     return Effect.suspend(() => {
       const base = String(this.generation);
       const stale = staleCommitError(expected, base);
       if (stale !== null) return Effect.fail(stale);
-      return Effect.succeed(this.commitNow(tx, record, base, onCommit));
+      const applied = rankTx(this.state, tx);
+      if (validate !== undefined) {
+        const refused = validate(applied, this.state);
+        if (refused !== null) return Effect.fail(refused);
+      }
+      return Effect.succeed(this.commitNow(applied, record, base, onCommit));
     });
   }
 
@@ -102,12 +111,11 @@ export class BrowserStore implements EffectStore {
    * both.
    */
   private commitNow(
-    tx: StoreTx,
+    applied: StoreTx,
     record: TxRecord,
     base: string,
     onCommit: ((change: LocalCommitChange) => void) | undefined,
   ): StoreCommit {
-    const applied = rankTx(this.state, tx);
     const part = this.state.around(applied);
     const before = this.state.nodesOf(part);
     const writes = writesOf(applied, (id) => this.state.get(id));

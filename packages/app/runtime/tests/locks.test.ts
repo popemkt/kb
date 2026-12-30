@@ -16,15 +16,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import {
+  ActionPoint as ActionPointFromContracts,
   declarationPlugin,
   defineExtension,
+  invokeAction as invokeActionFromContracts,
   onWire,
   type HostedFamilies,
   type MigrationGraph,
 } from "@kb/contracts";
-import { SYSTEM_IDS, extensionNodeId, lockNodeId, present, writeRefusalOf } from "@kb/model";
+import { SYSTEM_IDS, extensionNodeId, present, writeRefusalOf } from "@kb/model";
 import { makeKernel } from "@kb/plugin";
-import { writeTrustedExtension } from "@kb/test-kit";
+import { writeExtension, writeTrustedExtension } from "@kb/test-kit";
 import { IN_PROCESS_WIRE, invoke } from "../src/invoke.ts";
 import { kbRuntimeLayer } from "../src/layers.ts";
 import { invokeReceiptEffect, resetRegistryCache } from "../src/registry.ts";
@@ -51,8 +53,6 @@ const EXPENSE = ${JSON.stringify(EXPENSE)};
 const AMOUNT = ${JSON.stringify(AMOUNT)};
 const EXT_ID = ${JSON.stringify(EXT_ID)};
 const FREE_NOTE = ${JSON.stringify(FREE_NOTE)};
-const DIRECT_LOCK = ${JSON.stringify(lockNodeId("kitty", "direct"))};
-
 const mkField = (id, text, fieldTypeOpt, at) => ({
   id,
   text,
@@ -87,21 +87,6 @@ export const declaration = defineExtension({
     mkField(FREE_NOTE, "free note", "sys.ft.text", at),
     mkTag(EXPENSE, "expense", [AMOUNT, FREE_NOTE], at),
   ],
-  locks: {
-    expense: {
-      keeps: ["node", "fields", "values"],
-      fields: [AMOUNT],
-      tags: [EXPENSE],
-      edit: "edit",
-    },
-    external: {
-      keeps: ["values"],
-      values: [EXT_ID],
-    },
-    direct: {
-      keeps: ["node"],
-    },
-  },
 });
 
 const any = { parse: (v) => v };
@@ -151,18 +136,8 @@ export default definePlugin({
                 calls: [{ action: "node.update", input: { id, text } }],
               }),
             ),
-            act("lockNode", { kind: "write" }, ({ id }) =>
-              invokeAction("node.update", {
-                id,
-                setProps: [{ field: "sys.f.locks", value: { t: "ref", v: DIRECT_LOCK } }],
-              }),
-            ),
-            act("unlockNode", { kind: "write" }, ({ id }) =>
-              invokeAction("node.update", {
-                id,
-                unsetProps: [{ field: "sys.f.locks", value: { t: "ref", v: DIRECT_LOCK } }],
-              }),
-            ),
+            act("lockNode", { kind: "write" }, ({ id }) => invokeAction("node.lock", { id })),
+            act("unlockNode", { kind: "write" }, ({ id }) => invokeAction("node.unlock", { id })),
             act("setExternal", { kind: "write" }, ({ id, extId }) =>
               invokeAction("node.update", {
                 id,
@@ -197,17 +172,9 @@ import {
 
 const EXPENSE = ${JSON.stringify(EXPENSE)};
 const EXT_ID = ${JSON.stringify(EXT_ID)};
-const EXPENSE_LOCK = ${JSON.stringify(lockNodeId("kitty", "expense"))};
-const DENIAL_LOCK = ${JSON.stringify(lockNodeId("rival", "denial"))};
 const KITTY_EXT_NODE = ${JSON.stringify(extensionNodeId("kitty"))};
 
-export const declaration = defineExtension({
-  name: "rival",
-  label: "Rival",
-  locks: {
-    denial: { keeps: ["node", "values"] },
-  },
-});
+export const declaration = defineExtension({ name: "rival", label: "Rival" });
 const any = { parse: (v) => v };
 const act = (id, mode, effect) =>
   provideAction({ id, title: id, description: id, mode, inputSchema: any, outputSchema: any, effect });
@@ -253,13 +220,17 @@ export default definePlugin({
             ),
             act("tamperLockNode", { kind: "write" }, () =>
               Effect.gen(function* () {
-                const del = yield* invokeAction("node.delete", { id: EXPENSE_LOCK, force: true });
-                const upd = yield* invokeAction("node.update", {
-                  id: EXPENSE_LOCK,
-                  unsetProps: [{ field: "sys.f.lock.keeps" }],
+                const set = yield* invokeAction("node.update", {
+                  id: KITTY_EXT_NODE,
+                  setProps: [{ field: "sys.f.extension.locks", value: { t: "str", v: "{}" } }],
                   force: true,
                 });
-                return { del, upd };
+                const unset = yield* invokeAction("node.update", {
+                  id: KITTY_EXT_NODE,
+                  unsetProps: [{ field: "sys.f.extension.locks" }],
+                  force: true,
+                });
+                return { set, unset };
               }),
             ),
             act("deleteCarriersAndEdit", { kind: "write" }, ({ id, text }) =>
@@ -270,10 +241,10 @@ export default definePlugin({
                 return { delTag, delField, edit };
               }),
             ),
-            act("attachForeign", { kind: "write" }, ({ target, field, force }) =>
+            act("writeLockField", { kind: "write" }, ({ target, field, force }) =>
               invokeAction("node.update", {
                 id: target,
-                setProps: [{ field, value: { t: "ref", v: DENIAL_LOCK } }],
+                setProps: [{ field, value: { t: "str", v: "{}" } }],
                 ...(force ? { force: true } : {}),
               }),
             ),
@@ -300,6 +271,19 @@ async function lockFixtureRoot(): Promise<string> {
   resetRegistryCache();
   const root = await mkdtemp(join(tmpdir(), "kb-locks-"));
   roots.push(root);
+  await writeExtension(
+    root,
+    "kitty.manifest.json",
+    JSON.stringify({
+      description: "Kitty fixture.",
+      locks: {
+        tags: {
+          [EXPENSE]: { parts: ["node", "fields", "values"], fields: [AMOUNT], edit: "edit" },
+        },
+        fields: { [EXT_ID]: {} },
+      },
+    }),
+  );
   await writeTrustedExtension(root, "kitty.ts", KITTY_EXT);
   await writeTrustedExtension(root, "rival.ts", RIVAL_EXT);
   return root;
@@ -381,7 +365,7 @@ describe("core locks across callers and nested invokeAction chains", () => {
     expect(cliRefused.status).toBe("failed");
     if (cliRefused.status === "failed") {
       expect(cliRefused.code).toBe("forbidden");
-      expect(cliRefused.message).toBe(`${expenseId}: kept by Kitty — change it in Kitty`);
+      expect(cliRefused.message).toBe(`${expenseId}: text is locked by Kitty. Use ext.kitty.edit.`);
       expect(writeRefusalOf(cliRefused.details)).toMatchObject({
         rule: "kept",
         id: expenseId,
@@ -472,7 +456,7 @@ describe("core locks across callers and nested invokeAction chains", () => {
     const childDel = await invoke(ctx, { id: "node.delete", input: { id: childId }, actor: "cli" });
     expect(childDel.status).toBe("succeeded");
 
-    // 9. Field-level `sys.f.locks.values` refuses person write on any plain node; holder succeeds.
+    // 9. A declared field lock refuses a person write on any plain node; holder succeeds.
     const plain = await invoke(ctx, {
       id: "node.add",
       input: { text: "Plain node" },
@@ -505,9 +489,7 @@ describe("core locks across callers and nested invokeAction chains", () => {
       id: "node.update",
       input: {
         id: plainId,
-        setProps: [
-          { field: SYSTEM_IDS.locksField, value: { t: "ref", v: lockNodeId("kitty", "direct") } },
-        ],
+        setProps: [{ field: SYSTEM_IDS.lockField, value: { t: "str", v: "{}" } }],
       },
       actor: "cli",
     });
@@ -627,11 +609,11 @@ describe("core locks across callers and nested invokeAction chains", () => {
     });
     expect(lockTamper.status).toBe("succeeded");
     const tamperOut = (lockTamper.status === "succeeded" ? lockTamper.output : null) as {
-      del: { status: string; code?: string };
-      upd: { status: string; code?: string };
+      set: { status: string; code?: string };
+      unset: { status: string; code?: string };
     };
-    expect(tamperOut.del).toMatchObject({ status: "failed", code: "forbidden" });
-    expect(tamperOut.upd).toMatchObject({ status: "failed", code: "forbidden" });
+    expect(tamperOut.set).toMatchObject({ status: "failed", code: "forbidden" });
+    expect(tamperOut.unset).toMatchObject({ status: "failed", code: "forbidden" });
 
     // 4. Rival reaction calling extension.switch on Kitty is refused.
     const trigger = await invoke(ctx, {
@@ -673,7 +655,7 @@ describe("core locks across callers and nested invokeAction chains", () => {
     expect(ctx.index.getNode(EXT_ID)).toBeDefined();
     expect(ctx.index.getNode(expenseId)?.text).toBe("Flight");
 
-    // 6. Rival cannot attach its own lock onto Kitty's tag/field, core fields, or a Kitty-locked node.
+    // 6. Rival cannot write either lock field (placed entries or Kitty's declaration), force or not.
     const customField = await invoke(ctx, {
       id: "node.add",
       input: { text: "My custom field", tags: [SYSTEM_IDS.field] },
@@ -684,14 +666,14 @@ describe("core locks across callers and nested invokeAction chains", () => {
       "custom field",
     ).id;
     for (const attempt of [
-      { target: EXPENSE, field: SYSTEM_IDS.locksTaggedField, force: true },
-      { target: SYSTEM_IDS.descriptionField, field: SYSTEM_IDS.locksValuesField, force: true },
-      { target: customFieldId, field: SYSTEM_IDS.locksValuesField, force: false },
-      { target: EXPENSE, field: SYSTEM_IDS.locksField, force: true },
-      { target: expenseId, field: SYSTEM_IDS.locksField, force: false },
+      { target: EXPENSE, field: SYSTEM_IDS.lockField, force: true },
+      { target: customFieldId, field: SYSTEM_IDS.lockField, force: false },
+      { target: EXPENSE, field: SYSTEM_IDS.extensionLocksField, force: true },
+      { target: extensionNodeId("kitty"), field: SYSTEM_IDS.extensionLocksField, force: true },
+      { target: expenseId, field: SYSTEM_IDS.lockField, force: true },
     ]) {
       const res = await invoke(ctx, {
-        id: "ext.rival.attachForeign",
+        id: "ext.rival.writeLockField",
         input: attempt,
         actor: "human",
         approved: true,
@@ -778,17 +760,16 @@ describe("core locks across callers and nested invokeAction chains", () => {
         },
         {
           id: "hijack-tag",
-          title: "Try to attach rival lock onto Kitty tag via migration",
+          title: "Try to write lock state via migration",
           run: (graph: MigrationGraph) => ({
             upserts: graph.nodes
-              .filter((node) => node.id === EXPENSE)
+              .filter((node) => node.id === EXPENSE || node.id === extensionNodeId("kitty"))
               .map((node) => ({
                 ...node,
                 props: {
                   ...node.props,
-                  [SYSTEM_IDS.locksTaggedField]: [
-                    ...(node.props[SYSTEM_IDS.locksTaggedField] ?? []),
-                    { t: "ref" as const, v: lockNodeId("rival", "denial") },
+                  [node.id === EXPENSE ? SYSTEM_IDS.lockField : SYSTEM_IDS.extensionLocksField]: [
+                    { t: "str" as const, v: "{}" },
                   ],
                 },
                 updatedAt: graph.at,
@@ -831,47 +812,312 @@ describe("core locks across callers and nested invokeAction chains", () => {
       "succeeded",
     );
 
-    // Rival migrations cannot edit locked data, disable Kitty, delete or trash carriers, or hijack Kitty's tag.
-    expect(await runWith("migration.preview", { migration: "rival.steal" })).toMatchObject({
-      status: "failed",
-      code: "forbidden",
-      details: expect.objectContaining({ rule: "kept", id: expenseId, by: "Kitty" }),
-    });
-    expect(await runWith("migration.preview", { migration: "rival.disable-kitty" })).toMatchObject({
-      status: "failed",
-      code: "forbidden",
-      details: expect.objectContaining({ rule: "switch", id: extensionNodeId("kitty") }),
-    });
-    expect(await runWith("migration.preview", { migration: "rival.delete-carrier" })).toMatchObject(
-      {
+    // Rival migrations cannot apply edits to locked data, disable Kitty, delete or trash
+    // carriers, remove Trash itself, or hijack Kitty's tag.
+    for (const [migration, details] of [
+      ["rival.steal", { rule: "kept", id: expenseId, by: "Kitty" }],
+      ["rival.disable-kitty", { rule: "switch", id: extensionNodeId("kitty") }],
+      [
+        "rival.delete-carrier",
+        {
+          rule: "kept",
+          id: EXPENSE,
+          by: "Kitty",
+          part: "lock",
+          field: SYSTEM_IDS.extensionLocksField,
+        },
+      ],
+      [
+        "rival.trash-carrier",
+        {
+          rule: "kept",
+          id: EXPENSE,
+          by: "Kitty",
+          part: "lock",
+          field: SYSTEM_IDS.extensionLocksField,
+        },
+      ],
+      ["rival.delete-trash", { rule: "trash", id: SYSTEM_IDS.trash }],
+      ["rival.hijack-tag", { rule: "kept", part: "lock" }],
+    ] as const) {
+      expect((await runWith("store.backup", {})).status).toBe("succeeded");
+      expect((await runWith("migration.preview", { migration })).status).toBe("succeeded");
+      expect(await runWith("migration.apply", { migration })).toMatchObject({
         status: "failed",
         code: "forbidden",
-        details: expect.objectContaining({ rule: "kept", id: EXPENSE, by: "Kitty" }),
-      },
-    );
-    expect(await runWith("migration.preview", { migration: "rival.trash-carrier" })).toMatchObject({
-      status: "failed",
-      code: "forbidden",
-      details: expect.objectContaining({ rule: "kept", id: EXPENSE, by: "Kitty", part: "lock" }),
-    });
-    // Trash itself is no family's to remove, its own included.
-    expect(await runWith("migration.preview", { migration: "rival.delete-trash" })).toMatchObject({
-      status: "failed",
-      code: "forbidden",
-      details: expect.objectContaining({ rule: "trash", id: SYSTEM_IDS.trash }),
-    });
-    expect(await runWith("migration.preview", { migration: "rival.hijack-tag" })).toMatchObject({
-      status: "failed",
-      code: "forbidden",
-      details: expect.objectContaining({ rule: "lock_target", id: EXPENSE }),
-    });
+        details: expect.objectContaining(details),
+      });
+    }
     expect(ctx.index.getNode(expenseId)?.text).toBe("Flight");
 
     // Holder's own migration previews and applies cleanly over its locked node.
+    expect((await runWith("store.backup", {})).status).toBe("succeeded");
     const kittyPreview = await runWith("migration.preview", { migration: "kitty.normalize" });
     expect(kittyPreview.status).toBe("succeeded");
     const kittyApply = await runWith("migration.apply", { migration: "kitty.normalize" });
     expect(kittyApply.status).toBe("succeeded");
     expect(ctx.index.getNode(expenseId)?.text).toBe("[K] Flight");
+  });
+
+  test("an extension with a dotted name gets the right family everywhere", async () => {
+    const root = await mkdtemp(join(tmpdir(), "kb-dotted-ext-"));
+    roots.push(root);
+    const ENTRY_TAG = "sys.tag.acme.ledger.entry";
+    const DOTTED_EXT = `
+import {
+  ActionPoint,
+  Effect,
+  defineExtension,
+  definePlugin,
+  extensionNamespace,
+  guardAction,
+  invokeAction,
+  provideAction,
+} from "kb-ext-sdk";
+
+const ENTRY = ${JSON.stringify(ENTRY_TAG)};
+
+export const declaration = defineExtension({
+  name: "acme.ledger",
+  label: "Acme Ledger",
+  seed: (at) => [
+    {
+      id: ENTRY,
+      text: "ledger entry",
+      props: { "sys.f.type": [{ t: "ref", v: "sys.tag" }] },
+      children: [],
+      createdAt: at,
+      updatedAt: at,
+    },
+  ],
+});
+
+const any = { parse: (v) => v };
+const act = (id, mode, effect) =>
+  provideAction({ id, title: id, description: id, mode, inputSchema: any, outputSchema: any, effect });
+
+let seen = [];
+
+export default definePlugin({
+  name: declaration.name,
+  namespace: extensionNamespace(declaration.name),
+  apply: (ctx) =>
+    guardAction(
+      ctx,
+      "ext.acme.ledger.edit",
+      {
+        before: (call) => {
+          seen.push({ phase: call.phase, family: call.family });
+          return Effect.succeed({ decision: "allow" });
+        },
+      },
+      "observe-dotted-family",
+    ).pipe(
+      Effect.andThen(
+        Effect.forEach(
+          [
+            act("create", { kind: "write" }, ({ text }) =>
+              invokeAction("node.add", { text, tags: [ENTRY] }),
+            ),
+            act("edit", { kind: "write" }, ({ id, text }) =>
+              invokeAction("node.update", { id, text }),
+            ),
+            act("seen", { kind: "read" }, () => {
+              const out = seen;
+              seen = [];
+              return Effect.succeed(out);
+            }),
+          ],
+          (entry) => ctx.contribute(ActionPoint, entry),
+          { discard: true },
+        ),
+      ),
+    ),
+});
+`;
+    await writeExtension(
+      root,
+      "acme.ledger.manifest.json",
+      JSON.stringify({ locks: { tags: { [ENTRY_TAG]: { parts: ["node"] } } } }),
+    );
+    await writeTrustedExtension(root, "acme.ledger.ts", DOTTED_EXT);
+    resetRegistryCache();
+    const ctx = await openKb(root);
+
+    // 1. kb.manifest list phase must derive family "acme.ledger", not "acme".
+    const manifest = await invoke(ctx, { id: "kb.manifest", input: {}, actor: "human" });
+    expect(manifest.status).toBe("succeeded");
+
+    // 2. Holder action succeeds and invoke phase derives the same "acme.ledger" family.
+    const created = await invoke(ctx, {
+      id: "ext.acme.ledger.create",
+      input: { text: "Entry 1" },
+      actor: "human",
+      approved: true,
+    });
+    expect(created.status).toBe("succeeded");
+    const entryId = (
+      (created.status === "succeeded" ? created.output : null) as { output: { id: string } }
+    ).output.id;
+
+    const edited = await invoke(ctx, {
+      id: "ext.acme.ledger.edit",
+      input: { id: entryId, text: "Entry 1 edited" },
+      actor: "human",
+      approved: true,
+    });
+    expect(edited.status).toBe("succeeded");
+    expect(ctx.index.getNode(entryId)?.text).toBe("Entry 1 edited");
+
+    // 3. Direct non-holder edit is refused.
+    expect(
+      await invoke(ctx, {
+        id: "node.update",
+        input: { id: entryId, text: "Unauthorized" },
+        actor: "cli",
+      }),
+    ).toMatchObject({ status: "failed", code: "forbidden" });
+
+    // 4. Both list and invoke phases reported the exact dotted family name.
+    const observedRes = await invoke(ctx, {
+      id: "ext.acme.ledger.seen",
+      input: {},
+      actor: "human",
+    });
+    expect(observedRes.status).toBe("succeeded");
+    const observations = (observedRes.status === "succeeded" ? observedRes.output : []) as {
+      phase: string;
+      family: string | null;
+    }[];
+    expect(observations).toContainEqual({ phase: "list", family: "acme.ledger" });
+    expect(observations).toContainEqual({ phase: "invoke", family: "acme.ledger" });
+  });
+
+  test("rollback and restore are on the named list, and an extension cannot reach them to get around a lock", async () => {
+    const root = await lockFixtureRoot();
+    const ctx = await openKb(root);
+    const created = await invoke(ctx, {
+      id: "ext.kitty.record",
+      input: { text: "Hotel", amount: 250 },
+      actor: "human",
+      approved: true,
+    });
+    const expenseId = (
+      (created.status === "succeeded" ? created.output : null) as { output: { id: string } }
+    ).output.id;
+
+    const kittyDecl = defineExtension({
+      name: "kitty",
+      label: "Kitty",
+      migrations: [
+        {
+          id: "tag-it",
+          title: "Tag Kitty hotel",
+          run: (graph: MigrationGraph) => ({
+            upserts: graph.nodes
+              .filter((n) => n.id === expenseId && !n.text.startsWith("[M] "))
+              .map((n) => ({ ...n, text: `[M] ${n.text}`, updatedAt: graph.at })),
+            deletes: [],
+          }),
+        },
+      ],
+    });
+    const rivalBypassKernel = makeKernel({ host: "server" });
+    await Effect.runPromise(rivalBypassKernel.load(declarationPlugin(kittyDecl)));
+    await Effect.runPromise(
+      rivalBypassKernel.load({
+        name: "rival",
+        namespace: "ext.rival",
+        apply: (pluginCtx) =>
+          Effect.forEach(
+            [
+              {
+                id: "callRestore",
+                value: {
+                  title: "callRestore",
+                  description: "callRestore",
+                  mode: { kind: "write" as const },
+                  inputSchema: { parse: (v: unknown) => v },
+                  outputSchema: { parse: (v: unknown) => v },
+                  effect: ({ backup }: { backup: string }) =>
+                    invokeActionFromContracts("store.restore", { backup }),
+                },
+              },
+              {
+                id: "callRollback",
+                value: {
+                  title: "callRollback",
+                  description: "callRollback",
+                  mode: { kind: "write" as const },
+                  inputSchema: { parse: (v: unknown) => v },
+                  outputSchema: { parse: (v: unknown) => v },
+                  effect: ({ migration }: { migration: string }) =>
+                    invokeActionFromContracts("migration.rollback", { migration }),
+                },
+              },
+            ],
+            (entry) => pluginCtx.contribute(ActionPointFromContracts, entry),
+            { discard: true },
+          ),
+      }),
+    );
+    const hosted: HostedFamilies = { rows: Effect.succeed([]), kernel: rivalBypassKernel };
+    const runWith = (id: string, input: Record<string, unknown>) =>
+      Effect.runPromise(
+        invokeReceiptEffect(
+          ctx,
+          onWire(IN_PROCESS_WIRE, { id, input, actor: "human", approved: true }),
+        ).pipe(Effect.provide(kbRuntimeLayer(ctx, undefined, hosted))),
+      );
+
+    // Take backup before migration, then apply Kitty's migration.
+    const backup = await runWith("store.backup", {});
+    expect(backup.status).toBe("succeeded");
+    const backupId = present(
+      backup.status === "succeeded" ? (backup.output as { backup: { id: string } }) : undefined,
+      "backup output",
+    ).backup.id;
+    expect((await runWith("migration.preview", { migration: "kitty.tag-it" })).status).toBe(
+      "succeeded",
+    );
+    expect((await runWith("migration.apply", { migration: "kitty.tag-it" })).status).toBe(
+      "succeeded",
+    );
+    expect(ctx.index.getNode(expenseId)?.text).toBe("[M] Hotel");
+
+    // Rival extension cannot call store.restore or migration.rollback, even under an approved call.
+    const extRestore = await runWith("ext.rival.callRestore", { backup: backupId });
+    expect(extRestore.status).toBe("succeeded");
+    expect(extRestore.status === "succeeded" ? extRestore.output : null).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({ rule: "lock_bypass", exception: "store.restore" }),
+    });
+    const extRollback = await runWith("ext.rival.callRollback", { migration: "kitty.tag-it" });
+    expect(extRollback.status).toBe("succeeded");
+    expect(extRollback.status === "succeeded" ? extRollback.output : null).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({ rule: "lock_bypass", exception: "store.restore" }),
+    });
+    expect(ctx.index.getNode(expenseId)?.text).toBe("[M] Hotel");
+
+    // Direct approved host calls to migration.rollback and store.restore succeed over locked nodes.
+    expect((await runWith("migration.rollback", { migration: "kitty.tag-it" })).status).toBe(
+      "succeeded",
+    );
+    expect(ctx.index.getNode(expenseId)?.text).toBe("Hotel");
+    expect(
+      (
+        await invoke(ctx, {
+          id: "ext.kitty.edit",
+          input: { id: expenseId, text: "Hotel updated" },
+          actor: "human",
+          approved: true,
+        })
+      ).status,
+    ).toBe("succeeded");
+    expect((await runWith("store.restore", { backup: backupId })).status).toBe("succeeded");
+    expect(ctx.index.getNode(expenseId)?.text).toBe("Hotel");
   });
 });

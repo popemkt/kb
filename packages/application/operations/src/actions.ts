@@ -25,6 +25,7 @@ import {
   ActorSchema,
   PersonRefSchema,
   SYSTEM_IDS,
+  creationOf,
   currentIso,
   domainError,
   fieldsInOrder,
@@ -50,6 +51,8 @@ import {
   projectPropEdits,
   nodeTitleOf,
   PropValueSchema,
+  lockHolderLabel,
+  locksOn,
   trashRootOf,
 } from "@kb/model";
 import { persistPlannedEffect, type PersistOptions } from "./session.ts";
@@ -384,12 +387,27 @@ function pullSubtree(ctx: KbContext<NodeIndex>, id: NodeId, depth: number): unkn
   if (!node) return null;
 
   const walk = (n: KbNode, d: number): Record<string, unknown> => {
+    const nodeOf = (nodeId: NodeId) => nodeById(ctx, nodeId);
+    const locks = locksOn(n, nodeOf);
     const base: Record<string, unknown> = {
       id: n.id,
       text: n.text,
       props: propsInOrder(ctx, n),
       createdAt: n.createdAt,
       updatedAt: n.updatedAt,
+      ...(locks.length === 0
+        ? {}
+        : {
+            locks: locks.map((rule) => ({
+              holder: rule.holder,
+              by: lockHolderLabel(rule.holder, nodeOf),
+              parts: rule.parts,
+              ...(rule.fields.length === 0 ? {} : { fields: rule.fields }),
+              ...(rule.edit === null ? {} : { edit: rule.edit }),
+              source: rule.source,
+              target: rule.target,
+            })),
+          }),
     };
     if (d <= 0) return base;
     base.children = n.children.map((cid) => {
@@ -712,11 +730,19 @@ const planNodeMerge = Effect.fn("node.merge.plan")(function* (
   const removal = yield* syncDomain(() => planRemoval(graph, input.id, keeps, at));
   // One that stays holds its children no more, also where it was in Trash already and does not move.
   const stays = removal.outcome === "deleted" ? [] : [input.id];
+  const targetCreation = creationOf(target);
+  const sourceCreation = creationOf(source);
+  const markedChanged =
+    targetCreation !== null &&
+    (sourceCreation === null || sourceCreation.by !== targetCreation.by || sourceCreation.changed)
+      ? [input.into]
+      : undefined;
   return {
     node: present(graph.get(input.into), "a merge keeps its target"),
     outcome: removal.outcome,
     upserts: graph.upserts([input.into, ...placed, ...stays, ...removal.written]),
     deletes: [...removal.deletes],
+    ...(markedChanged === undefined ? {} : { markedChanged }),
   };
 });
 

@@ -84,6 +84,7 @@ export {
   systemTxRefusal,
   systemWriteRefusal,
 } from "./system-write.ts";
+export { creationChangesOf, creationOf, withoutCreationFields } from "./creation.ts";
 export { settingsOf } from "./settings.ts";
 export type { Setting } from "./settings.ts";
 export { formatSecretRef, parseSecretRef, secretRefLabel } from "./secret-ref.ts";
@@ -92,19 +93,34 @@ export type { NodeOf } from "./system-write.ts";
 export { writeRefusalMessage, writeRefusalOf } from "./write-refusal.ts";
 export type { WriteRefusal } from "./write-refusal.ts";
 export {
-  LOCK_KEEPS,
-  LOCK_KEEPS_OPTION_IDS,
+  LOCK_PARTS,
+  LOCK_PEOPLE,
+  declaredLocksOf,
+  encodeLockDeclaration,
+  encodePlacedLock,
+  lockDeclarationIssue,
+  placedLocksOf,
+  unreadableLockOn,
+  joinDeclarations,
+  joinLocks,
+  type LockDeclaration,
+  type LockFieldDeclaration,
+  type LockPart,
+  type LockTagDeclaration,
+  type PlacedLockEntry,
+} from "./lock-record.ts";
+export {
   fieldValueLockOf,
   lockGestureRefusal,
   lockHolderLabel,
-  lockNodeId,
-  lockOf,
+  lockRefusalFor,
   lockTxRefusal,
   locksOn,
   nodeLockOf,
-  valueLocksOf,
+  type HoldsLock,
+  type LockRule,
 } from "./lock.ts";
-export type { HoldsLock, Lock, LockAspect, LockDeclaration } from "./lock.ts";
+export { convertLegacyLocks } from "./lock-legacy.ts";
 export {
   addDays,
   addMonths,
@@ -117,6 +133,7 @@ export {
 } from "./local-date.ts";
 export type { LocalDate } from "./local-date.ts";
 export {
+  COMMIT_FIELDS,
   LIST_NAMES,
   MIGRATION_STATES,
   SYSTEM_IDS,
@@ -191,6 +208,7 @@ export {
   isTrashOn,
   meantBy,
   movesTrash,
+  emptyTrashNode,
   splitProvenance,
   TRASH_FIELDS,
   trashProvenanceOf,
@@ -201,6 +219,7 @@ export {
   type InTrash,
 } from "./trash.ts";
 export {
+  withCommitNotes,
   judgedWrite,
   outOfTrash,
   planReturn,
