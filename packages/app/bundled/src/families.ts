@@ -1,4 +1,5 @@
 import type { ExtensionDeclaration } from "@kb/contracts";
+import { tagsExtension } from "@kb/tags";
 import { routinesExtension } from "@kb/routines";
 import { agentExtension } from "@kb/agent";
 import { atlasExtension } from "@kb/atlas";
@@ -57,6 +58,7 @@ export const FAMILIES: readonly ExtensionDeclaration[] = [
   agentExtension,
   routinesExtension,
   locksExtension,
+  tagsExtension,
 ];
 
 export const familyPageActions = [...lockPageActions];

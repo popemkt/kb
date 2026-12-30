@@ -54,6 +54,7 @@
         "@kb/query": "workspace:*",
         "@kb/routines": "workspace:*",
         "@kb/seed": "workspace:*",
+        "@kb/tags": "workspace:*",
         "@kb/themes": "workspace:*",
         "@kb/transistor": "workspace:*",
         "@kb/views": "workspace:*",
@@ -201,6 +202,7 @@
         "@kb/source-git": "workspace:*",
         "@kb/store-jsonl": "workspace:*",
         "@kb/store-sqlite": "workspace:*",
+        "@kb/tags": "workspace:*",
         "@kb/themes": "workspace:*",
         "@kb/transistor": "workspace:*",
         "@kb/tx-log": "workspace:*",
@@ -1371,6 +1373,18 @@
         "vitest": "catalog:",
       },
     },
+    "packages/extension/tags": {
+      "name": "@kb/tags",
+      "version": "0.0.0",
+      "dependencies": {
+        "@kb/contracts": "workspace:*",
+        "@kb/model": "workspace:*",
+      },
+      "devDependencies": {
+        "@kb/seed": "workspace:*",
+        "@types/bun": "catalog:",
+      },
+    },
     "packages/extension/themes": {
       "name": "@kb/themes",
       "version": "0.0.0",
@@ -2288,6 +2302,8 @@
     "@kb/store-jsonl": ["@kb/store-jsonl@workspace:packages/infrastructure/store-jsonl"],
 
     "@kb/store-sqlite": ["@kb/store-sqlite@workspace:packages/infrastructure/store-sqlite"],
+
+    "@kb/tags": ["@kb/tags@workspace:packages/extension/tags"],
 
     "@kb/test-kit": ["@kb/test-kit@workspace:packages/app/test-kit"],
 

@@ -47,6 +47,7 @@
     "@kb/source-git": "workspace:*",
     "@kb/store-jsonl": "workspace:*",
     "@kb/store-sqlite": "workspace:*",
+    "@kb/tags": "workspace:*",
     "@kb/themes": "workspace:*",
     "@kb/transistor": "workspace:*",
     "@kb/tx-log": "workspace:*",

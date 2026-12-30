@@ -123,6 +123,8 @@ export interface HeldData {
 }
 type Obstacle = { code: string; reason: string };
 export interface GraphPart {
+  /** Each setting follows this field in the template of the kind it configures. */
+  readonly settingsAfter?: Readonly<Record<NodeId, NodeId>>;
   readonly check?: WriteCheck;
   readonly onOpen?: OpenStep;
   readonly fields?: FieldMerge;

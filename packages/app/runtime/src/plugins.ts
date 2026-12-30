@@ -1,4 +1,5 @@
 import { locationEntries } from "@kb/locations";
+import { tagsPlugin } from "@kb/tags";
 import { daysRegistryPlugin } from "@kb/days";
 import type { KbNode } from "@kb/model";
 /**
@@ -64,6 +65,7 @@ export const plugins: readonly Plugin[] = [
   yorhaPlugin(),
   galleryServerPlugin(),
   daysRegistryPlugin(),
+  tagsPlugin,
 ];
 
 /** The locations family's graph projection, selected at the server composition root. */
