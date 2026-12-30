@@ -9550,8 +9550,12 @@ boot, update or an exact-alarm grant. Removing a store removes its cache.
 Taps route to the node in the original pairing. A capture-only listener
 cannot serve that page.
 
-Android needs notification permission and, since Android 12, Alarms &
-reminders access for exact times. Without exact access kb uses inexact
-idle alarms. Revoking access clears exact alarms until the next refresh.
+On Android 13 and later the app asks to show notifications. Its calendar
+reminders use [USE_EXACT_ALARM](https://developer.android.com/reference/android/Manifest.permission#USE_EXACT_ALARM),
+granted on install. The separate Play distribution restrictions would
+need review before publishing there. Android 12 and 12L use the special
+Alarms & reminders access (`SCHEDULE_EXACT_ALARM`). Older versions need
+neither. Without exact access kb uses inexact idle alarms. Revoking
+access clears exact alarms until the next refresh.
 Force-stop, Doze, vendor power limits and a phone kept offline can delay
 or prevent delivery. See [Android setup](apps/android/README.md#notifications).
