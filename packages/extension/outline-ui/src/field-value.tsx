@@ -45,10 +45,10 @@ import {
   useRowTab,
 } from "@kb/ui-sdk";
 import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import { parseDateInput, parseDay, type RefState } from "@kb/model";
+import type { RefState } from "@kb/model";
 import { WarningIcon } from "@phosphor-icons/react";
 import { FieldPicker } from "./field-picker";
-import { longDateLabel, relativeDateLabel } from "./date-display";
+import { dayFormat, type CalendarFormat } from "./date-display";
 import { formatNumber } from "./number-format";
 import { urlLabel } from "./url-label";
 import { DateEditor } from "./date-editor";
@@ -578,14 +578,9 @@ export function CheckboxSurface({ value, field }: ValueSurfaceProps) {
   );
 }
 
-/**
- * A date value: at rest its label near today (`Today`, `Fri`, `Oct 12`),
- * read from its local calendar day, with the full date as the title; while
- * the slot edits, the date editor — typed phrases or the calendar — seeded
- * with the stored date, or with input the slot kept, and keyed by the slot
- * as every value is (its arrows aside).
- */
+/** One editor and slot lifecycle for the kinds that use the calendar. */
 export function DateSurface({
+  format = dayFormat,
   value,
   spec,
   editing,
@@ -593,16 +588,14 @@ export function DateSurface({
   rejected,
   onEnd,
   handleRef,
-}: ValueSurfaceProps) {
-  const stored = spec.text(value);
-  // A stored date in an older form (an ISO timestamp) still reads as its day.
-  const canonical = stored === "" ? "" : (parseDateInput(stored) ?? stored);
-  const date = parseDay(canonical);
+}: ValueSurfaceProps & { format?: CalendarFormat }) {
+  const { edit, label, title } = format.display(spec.text(value));
 
   if (editing) {
     return (
       <DateEditor
-        initialText={seed ?? rejected?.text ?? canonical}
+        format={format}
+        initialText={seed ?? rejected?.text ?? edit}
         onCommit={(text) => onEnd(spec.parse(text), text)}
         onCancel={() => onEnd()}
         handleRef={handleRef}
@@ -610,7 +603,7 @@ export function DateSurface({
     );
   }
 
-  const shown = rejected?.text ?? (date === null ? stored : relativeDateLabel(date));
+  const shown = rejected?.text ?? label;
   return (
     <span className="flex min-w-0 items-start">
       <span
@@ -625,7 +618,7 @@ export function DateSurface({
         )}
         data-empty-placeholder={shown === "" ? "true" : undefined}
         data-rejected={rejected !== null ? "true" : undefined}
-        title={rejected?.reason ?? (date === null ? undefined : longDateLabel(date))}
+        title={rejected?.reason ?? title}
       >
         {shown}
       </span>

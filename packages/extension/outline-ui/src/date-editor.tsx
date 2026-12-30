@@ -1,6 +1,6 @@
 import { useImperativeHandle, useRef, useState } from "react";
 import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
-import { addMonths, formatDay, parseDateInput, parseDay, type LocalDate } from "@kb/model";
+import { addMonths, formatDay, type LocalDate } from "@kb/model";
 import {
   cn,
   IconButton,
@@ -10,6 +10,8 @@ import {
   type EditHandle,
 } from "@kb/ui-sdk";
 import {
+  type CalendarFormat,
+  dayFormat,
   firstDayOfWeek,
   longDateLabel,
   monthLabel,
@@ -22,6 +24,7 @@ import { useValueAnchor } from "./value-anchor";
 export interface DateEditorProps {
   /** What the input starts with: the stored date, or input the slot kept. */
   initialText: string;
+  format?: CalendarFormat;
   /** Leave with what is typed (or picked): the slot parses and commits it. */
   onCommit: (text: string) => void;
   /** Leave without changing anything. */
@@ -41,15 +44,15 @@ export interface DateEditorProps {
  * Escape leaves. The calendar stands below the value (`useValueAnchor`) and
  * flips above it when there is no room.
  */
-export function DateEditor({ initialText, onCommit, onCancel, handleRef }: DateEditorProps) {
+export function DateEditor(props: DateEditorProps) {
+  const { format = dayFormat, initialText, onCommit, onCancel, handleRef } = props;
   const today = todayLocal();
   const [text, setText] = useState(initialText);
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const place = useAnchoredPosition(useValueAnchor(inputRef), panelRef, true);
 
-  const typed = parseDateInput(text, today);
-  const preview = typed === null ? null : parseDay(typed);
+  const { date: preview } = format.read(text, today);
   /** The date keys move from: what is typed, else today. */
   const current = preview ?? today;
   /** The month the calendar shows: the typed date's, until the arrows page it. */
@@ -105,8 +108,7 @@ export function DateEditor({ initialText, onCommit, onCancel, handleRef }: DateE
         autoFocus
         onChange={(e) => {
           setText(e.target.value);
-          const named = parseDateInput(e.target.value, today);
-          const date = named === null ? null : parseDay(named);
+          const { date } = format.read(e.target.value, today);
           if (date !== null) setShownMonth(date);
         }}
         onBlur={finish}

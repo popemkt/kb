@@ -3,7 +3,7 @@
  * its calendar date — and always from its local calendar day, never from a
  * UTC instant (`new Date("2026-09-28")` is the 27th west of Greenwich).
  */
-import { addDays, dayNumber, type LocalDate } from "@kb/model";
+import { addDays, dayNumber, parseDateInput, parseDay, type LocalDate } from "@kb/model";
 
 function browserLocale(): string {
   return typeof navigator === "undefined" ? "en-US" : navigator.language || "en-US";
@@ -75,3 +75,24 @@ export function firstDayOfWeek(locale = browserLocale()): number {
     return 1;
   }
 }
+
+/** The calendar edits local days. Each kind owns how they read and display. */
+export interface CalendarFormat {
+  display: (stored: string) => { edit: string; label: string; title?: string };
+  read: (text: string, today: LocalDate) => { date: LocalDate | null };
+}
+
+export const dayFormat: CalendarFormat = {
+  display(stored) {
+    // A stored date in an older form (an ISO timestamp) still reads as its day.
+    const edit = stored === "" ? "" : (parseDateInput(stored) ?? stored);
+    const day = parseDay(edit);
+    return day === null
+      ? { edit, label: stored }
+      : { edit, label: relativeDateLabel(day), title: longDateLabel(day) };
+  },
+  read(text, today) {
+    const named = parseDateInput(text, today);
+    return { date: named === null ? null : parseDay(named) };
+  },
+};

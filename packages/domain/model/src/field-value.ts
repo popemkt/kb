@@ -51,6 +51,13 @@ export type ParsedValue = { ok: true; value: PropValue } | { ok: false; reason: 
 
 const LOCAL_TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
+function parseClockTime(raw: string): ParsedValue {
+  const time = raw.trim();
+  return time === "" || LOCAL_TIME.test(time)
+    ? ok({ t: "str", v: time })
+    : refuse("expected HH:MM (00:00–23:59)");
+}
+
 const CHECKBOX_VALUES: Readonly<Record<string, boolean>> = { true: true, false: false };
 
 const ok = (value: PropValue): ParsedValue => ({ ok: true, value });
@@ -118,12 +125,8 @@ export function parseTypedValue(
       const date = parseDateInput(raw, today);
       return date === null ? refuse(`not a date: ${raw}`) : ok({ t: "str", v: date });
     }
-    case "time": {
-      const time = raw.trim();
-      return time === "" || LOCAL_TIME.test(time)
-        ? ok({ t: "str", v: time })
-        : refuse("expected HH:MM (00:00–23:59)");
-    }
+    case "time":
+      return parseClockTime(raw);
     case "text":
       return ok({ t: "str", v: raw });
     case "secret": {
@@ -169,22 +172,18 @@ export function valueSource(value: PropValue): string {
  * may be unset.
  */
 function valueFormError(type: FieldType, value: PropValue): string | null {
-  if (type === "time" && value.t === "str" && value.v !== "" && !LOCAL_TIME.test(value.v)) {
+  if (value.t !== "str" || value.v === "") return null;
+  if (type === "time" && !LOCAL_TIME.test(value.v)) {
     return "is not a local time (HH:MM)";
   }
-  if (type === "date" && value.t === "str" && value.v !== "" && parseDay(value.v) === null) {
+  if (type === "date" && parseDay(value.v) === null) {
     const date = parseDateInput(value.v);
     return date === null ? "is not a date" : `is not in date form (${date})`;
   }
-  if (
-    type === "secret" &&
-    value.t === "str" &&
-    value.v !== "" &&
-    parseSecretRef(value.v) === null
-  ) {
+  if (type === "secret" && parseSecretRef(value.v) === null) {
     return NOT_A_SECRET_REF;
   }
-  if (type === "url" && value.t === "str" && normalizeUrl(value.v) !== value.v) {
+  if (type === "url" && normalizeUrl(value.v) !== value.v) {
     const href = normalizeUrl(value.v);
     return href === null ? "is not a link" : `is not in link form (${href})`;
   }
