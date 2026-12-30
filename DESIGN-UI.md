@@ -1610,15 +1610,20 @@ node. `Bullet` renders that record and decides nothing; the graph's bullet
 theme paints the same record (Graph → The themes), so the two cannot drift.
 
 **A collapsed parent's halo says it is closed; its count is a setting.**
-The halo stays on every collapsed bullet that opens. The number of
-children beside it is the outline family's `show child counts` setting
-(`sys.f.outline.child-counts`), a checkbox that configures the family's
-node. It is off by default, it shows in Settings with the family's other
-settings, and the CLI and MCP set it as any field is set. The record
-carries the count only when the caller asks for it (`countChildren`).
-The outline's row asks with the setting's value, and every other view
-that draws a bullet (a card, a table cell, a link row) never asks, because
-its rows do not open in place.
+The halo stays on every collapsed bullet that opens. In **Settings → Extensions →
+Outline → Arrange rows**, “Number of rows inside” starts in Left out. If the
+old `sys.f.outline.child-counts` setting was on, it starts in Left gutter.
+A placement in the layout takes precedence. Only the outline asks the
+bullet for a count (`countChildren`), since its rows open in place.
+
+**A row's layout.** The outline family node's `sys.f.outline.layout` references
+ordinary nodes. A part names its contribution id in `sys.f.outline.part` and
+may choose a place (`sys.f.outline.place`) and when to show
+(`sys.f.outline.when`). A place can instead set `sys.f.outline.limit` to show
+two parts and keep the rest in a menu. End starts limited. The padlock
+stays first in a limited place and cannot be left out. The bullet and the
+words are fixed. A missing part leaves no space and its rule survives.
+The editor writes the rule and its reference in one undoable change.
 
 **A row that can open rests closed.** A row can open when that would show
 something: the node it shows has children, a query, or a field to draw, set

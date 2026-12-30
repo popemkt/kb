@@ -1,0 +1,11 @@
+{
+  "reason": "The outline family seeds the fields and options for row layouts (2,675,780 CLI bytes). The page resolves those nodes once per tag set and draws the same places in rows and titles (2,029,858 bytes). The editor loads on demand.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 941
+    },
+    "page-eager": {
+      "bytes": 3531
+    }
+  }
+}

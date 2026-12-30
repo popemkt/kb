@@ -27,17 +27,19 @@ describe("show child counts", () => {
     expect(showsChildCounts({ props: { [field]: [{ t: "bool", v: false }] } })).toBe(false);
   });
 
-  test("is a checkbox the family seeds, holding one value, that configures its node", () => {
+  test("is retained as initial placement without a second control in Settings", () => {
     const seeded = outlineExtension.seed?.(AT) ?? [];
     const field = seeded.find((node) => node.id === OUTLINE_IDS.childCountsField);
     expect(field?.text).toBe("show child counts");
     expect(field?.props[SYSTEM_IDS.fieldTypeField]).toEqual([
       { t: "ref", v: SYSTEM_IDS.ftCheckbox },
     ]);
-    expect(field?.props[SYSTEM_IDS.configuresField]).toEqual([
-      { t: "ref", v: extensionNodeId("outline") },
-    ]);
-    expect(field?.props[SYSTEM_IDS.showField]).toBeUndefined();
+    expect(field?.props[SYSTEM_IDS.configuresField]).toBeUndefined();
+    expect(outlineExtension.retires).toContainEqual({
+      from: OUTLINE_IDS.childCountsField,
+      to: OUTLINE_IDS.childCountsField,
+      values: { [SYSTEM_IDS.configuresField]: [{ t: "ref", v: extensionNodeId("outline") }] },
+    });
   });
 });
 

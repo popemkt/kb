@@ -32,11 +32,11 @@ import {
   keyChordEvent,
 } from "@kb/ui-sdk";
 import { SELECTION_CONTEXT_ID } from "@kb/outline";
-import { projectsRows, type FrameViewKey } from "@kb/views";
-import { DescriptionLine } from "./description-line";
+import { LockSimpleIcon } from "@phosphor-icons/react";
+import { localIdOf, projectsRows, type FrameViewKey } from "@kb/views";
+import { useRowPlan } from "./row-plan";
 import { useDescriptionShown } from "./description-state";
-import { FieldsSection } from "./fields-section";
-import { ViewControl } from "./view-control";
+import { useViewToolbarShown } from "./view-toolbar-shown";
 import { NodeContent } from "./node-content";
 import { useOutlineStore } from "./outline.store";
 import { createFirstChild } from "./editing-writes";
@@ -54,17 +54,15 @@ import { useOutlineHost } from "./outline-host";
  */
 function EditableTitle({
   node,
+  readOnlyReason,
   onEnter,
 }: {
   node: OutlineNode;
+  readOnlyReason: string | null;
   /** What Enter does after it ends the edit: open a first row, on a page that takes rows. */
   onEnter?: (() => void) | undefined;
 }) {
   const schema = usePageGraph(schemaOf);
-  const { isVirtual } = useGraphRead();
-  // The same text channel as a row: what it shows and whether it can be
-  // written are the row rules (`lib/contextual-ref`), not a second copy.
-  const readOnlyReason = rowTextReadOnlyReason(node.id, node, schema, isVirtual);
   // At rest the title is the row's display text, rich: what a row draws at
   // rest, its references as pills (DESIGN.md → Display text).
   const title = rowTitle(node, schema);
@@ -365,12 +363,40 @@ export function ZoomedRootHeader({
   /** The view the node shows its children in, as its host resolved it (`frameViewOf`). */
   readonly view: FrameViewKey | null;
 }) {
-  const { schema } = useGraphRead();
+  const { schema, isVirtual } = useGraphRead();
   const shown = shownNode(node, schema);
   const isList = !projectsRows(view);
   const owner = useOwner(node.id);
   const titleKey = pageTitleInstanceKey(node.id, useOutlineHost());
-  const described = useDescriptionShown(node.id, titleKey);
+  const description = useDescriptionShown(node.id, titleKey);
+  const { draw, check } = useRowPlan(shown, schema);
+  const reason = rowTextReadOnlyReason(node.id, node, schema, isVirtual);
+  const toolbar = useViewToolbarShown(node.id);
+  const row = {
+    node,
+    shown,
+    view,
+    toolbar,
+    depth: -1,
+    instanceKey: titleKey,
+    ...description,
+    title: { quiet: isList },
+    check,
+    locked: reason !== null,
+    chrome: { hasFields: true, showsViewControl: true },
+  };
+  const pieces = {
+    count: shown.children.length,
+    padlock:
+      reason === null ? null : (
+        <span data-read-only title={reason} className="text-mark-foreground">
+          <LockSimpleIcon size={12} weight="bold" />
+        </span>
+      ),
+    pills: shown.tags.length === 0 ? null : <TagChipGroup node={shown} />,
+  };
+  const under = draw("under", row, pieces);
+  const end = draw("end", row, pieces);
 
   return (
     <div
@@ -384,47 +410,43 @@ export function ZoomedRootHeader({
         textClassName="flex items-start gap-2"
         text={
           <>
+            {draw("before", row, pieces)}
             <div className="min-w-0 flex-1">
               <EditableTitle
+                readOnlyReason={reason}
                 node={node}
                 onEnter={takesRows(node, view) ? () => void createFirstChild(node.id) : undefined}
               />
             </div>
-            {/* The page's view control ends the title's first line, centred on it. */}
-            <div className="flex h-9 shrink-0 items-center">
-              <ViewControl frameId={node.id} view={view} by={isList ? "header" : null} />
-            </div>
+            {draw("after", row, pieces)}
+            {draw("right", row, pieces)}
+            {end !== null && (
+              <div
+                className="flex h-9 shrink-0 items-center"
+                data-view-control={node.id}
+                data-active-mode={view === null ? undefined : localIdOf(view)}
+              >
+                {end}
+              </div>
+            )}
           </>
         }
         {...menuAnchor(titleKey)}
       />
 
-      {/* Its description, under the title: no line when it has none. */}
-      {described && (
-        <OutlineLine
-          depth={0}
-          className="pb-1"
-          text={<DescriptionLine rowId={node.id} nodeId={node.id} instanceKey={titleKey} />}
-        />
-      )}
-
-      {/* Its tags and its owner: no line when it has neither. */}
-      {(shown.tags.length > 0 || owner !== null) && (
+      {(under !== null || owner !== null) && (
         <OutlineLine
           depth={0}
           textClassName="flex flex-wrap items-center gap-x-3 gap-y-1 pb-1"
           text={
             <>
-              <TagChipGroup node={shown} />
+              {under}
               {owner}
             </>
           }
         />
       )}
-
-      {/* The page's fields are the title instance's, so the keyboard leaving
-          the title, or its description, finds them, and leaves them for it. */}
-      <FieldsSection nodeId={node.id} depth={-1} instanceKey={titleKey} />
+      {draw("below", row, pieces)}
     </div>
   );
 }

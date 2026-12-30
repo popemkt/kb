@@ -57,11 +57,13 @@ function leave(
 }
 
 export function DescriptionLine({
+  mark,
   rowId,
   nodeId,
   instanceKey,
 }: {
   /** The row the line is drawn in: where the keyboard goes back to. */
+  mark?: Readonly<Record<string, string>>;
   readonly rowId: string;
   /** The node whose description it is: the row's shown node. */
   readonly nodeId: string;
@@ -79,7 +81,7 @@ export function DescriptionLine({
   const drawn: PropValue | null = text === null ? null : { t: "str", v: text };
   const asked = useDescribing((s) => (s.at === instanceKey ? s.gesture : null));
   const { readOnly } = useFieldWrite(nodeId, FIELD, context.schema);
-  const shown = useDescriptionShown(nodeId, instanceKey);
+  const { described: shown } = useDescriptionShown(nodeId, instanceKey);
   const line = useRef<HTMLDivElement>(null);
   const host = useOutlineHost();
 
@@ -119,6 +121,7 @@ export function DescriptionLine({
       // The value's own inset hangs left of the text column, so its first
       // letter starts where the node's text does.
       className="kb-description -ml-1 min-w-0"
+      {...mark}
       data-description={instanceKey}
     >
       <ValueSlot

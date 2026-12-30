@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useLayoutEffect, useRef, useSta
 import { cardinalityOf, declaresOptionSet, type FieldType } from "@kb/model";
 import { PlusIcon, XIcon } from "@phosphor-icons/react";
 import {
+  Button,
   lazy,
   LazyPart,
   fieldsSectionProps,
@@ -46,6 +47,7 @@ import { arriveAt, fieldSlot, pressBlank, slotAt } from "./value-slot-nav";
 import { HiddenFieldsChips } from "./hidden-fields-chips";
 import { useRowPart } from "./row-rest";
 import { useRowPlan } from "./row-plan";
+import { layoutFields } from "./row-layout";
 import { fieldTargetsOf } from "./field-targets";
 import { pastedValues } from "./value-paste";
 
@@ -68,6 +70,7 @@ const OptionGallery = lazy(() =>
 const CloseOpenedField = createContext<((fieldId: string) => boolean) | null>(null);
 
 interface FieldsSectionProps {
+  mark?: Readonly<Record<string, string>>;
   nodeId: string;
   depth: number;
   /** The row instance these fields are drawn under (the keyboard's way back). */
@@ -580,6 +583,24 @@ function AddValueButton({ onAdd }: { onAdd: () => void }) {
   );
 }
 
+const LayoutEditor = lazy(() => import("./row-layout-editor"));
+
+function LayoutButton({ readOnly }: { readOnly: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button disabled={readOnly} onClick={() => setOpen(true)}>
+        Arrange rows
+      </Button>
+      {open && (
+        <LazyPart>
+          <LayoutEditor onClose={() => setOpen(false)} />
+        </LazyPart>
+      )}
+    </>
+  );
+}
+
 interface NodeFieldProps {
   nodeId: string;
   fieldId: string;
@@ -656,7 +677,9 @@ export function NodeField({
       mismatch={values.some((v) => isValueMismatch(fieldType, v))}
       onFollow={follow}
     >
-      {gallery ? (
+      {fieldId === layoutFields.rows ? (
+        <LayoutButton readOnly={readOnly} />
+      ) : gallery ? (
         <LazyPart fallback={stack}>
           <OptionGallery
             nodeId={nodeId}
@@ -677,7 +700,7 @@ export function NodeField({
 }
 
 /** Inline field rows under a node (DESIGN-RESKIN §1.4), then its hidden fields' chips. */
-export function FieldsSection({ nodeId, depth, instanceKey }: FieldsSectionProps) {
+export function FieldsSection({ nodeId, depth, instanceKey, mark }: FieldsSectionProps) {
   const Field = useFieldEditor();
   // Field definitions come from the whole graph, never the scoped projection;
   // the section depends on the definitions and values it reads, not the graph.
@@ -729,6 +752,7 @@ export function FieldsSection({ nodeId, depth, instanceKey }: FieldsSectionProps
 
   return (
     <div
+      {...mark}
       className="fields-section"
       {...fieldsSectionProps(nodeId, instanceKey)}
       {...part}

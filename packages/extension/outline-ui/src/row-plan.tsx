@@ -10,6 +10,8 @@ import { PointName, type Contribution } from "@kb/plugin";
 import type { FrameViewKey } from "@kb/views";
 import {
   browserHost,
+  contributionMark,
+  pointMark,
   pointReader,
   subscribeUiKernel,
   tagOpeningOf,
@@ -20,28 +22,30 @@ import {
   type resolveRowChrome,
 } from "@kb/ui-sdk";
 import type { ToolbarShown } from "./view-toolbar-shown";
+import { layoutOf, type RowLayout, type Place, type When } from "./row-layout";
 import { RowPlace, type DrawnPart } from "./row-place";
 import { drawContribution } from "./row-drawing";
 import { rowCheckOf, type RowCheckState } from "./row-check-state";
 import { rowOpening } from "./row-opening";
 
-/** The bullet and words stay fixed. The other parts can name any of these places. */
-type Place = "gutter" | "before" | "after" | "right" | "end" | "rightGutter" | "under" | "below";
-
 interface Row {
   readonly node: OutlineNode;
   readonly shown: OutlineNode;
+  readonly locked: boolean;
   readonly instanceKey: string;
   readonly depth: number;
   readonly check: RowCheckState | null;
-  readonly chrome: ReturnType<typeof resolveRowChrome>;
+  readonly chrome: Pick<ReturnType<typeof resolveRowChrome>, "hasFields" | "showsViewControl">;
+  readonly described: boolean;
+  readonly editing: string | null;
+  readonly title?: { quiet: boolean };
   readonly view: FrameViewKey | null;
   readonly toolbar: ToolbarShown;
 }
 
 /** Pieces the fixed bullet and text already know how to draw. */
 interface Pieces {
-  readonly count?: ReactNode;
+  readonly count?: number;
   readonly padlock?: ReactNode;
   readonly pills?: ReactNode;
   readonly trash?: { restore: ReactNode; delete: ReactNode } | null;
@@ -49,30 +53,80 @@ interface Pieces {
 
 export interface RowPart {
   readonly label: string;
+  readonly address?: string;
   readonly required?: boolean;
-  readonly when?: "point";
+  readonly when?: When;
+  readonly startsOut?: (family: OutlineNode | undefined) => boolean;
+  readonly fixed?: boolean;
+  readonly titlePlace?: Place;
   readonly atRest?: (row: Row) => boolean;
   /** The first place is where the part starts. */
   readonly places: readonly [Place, ...Place[]];
   /** Return null when the part has nothing to show on this row. */
-  readonly draw: (row: Row, pieces: Pieces) => ReactNode;
+  readonly draw: (
+    row: Row,
+    pieces: Pieces,
+    place: Place,
+    mark: Readonly<Record<string, string>>,
+  ) => ReactNode;
 }
 
 export const RowPartPoint = PointName<RowPart>()(OUTLINE_POINT_DEFINITIONS.rowPart.name);
 
-function arrange(parts: readonly Contribution<RowPart>[]) {
-  const places = Map.groupBy(parts, ({ value }) => value.places[0]);
+function arrange({ placements, limits }: RowLayout) {
+  const marked = placements.map((part) => ({
+    ...part,
+    mark: {
+      ...pointMark(RowPartPoint),
+      ...contributionMark([RowPartPoint, part.id]),
+      "data-row-place": part.place,
+    },
+  }));
+  const places = Map.groupBy(marked, ({ place }) => place);
+  // A page title has no gutters. A value omitted from the list is still
+  // available on its own page, in the place its provider chose.
+  const title = Map.groupBy(marked, ({ place, value, rule }) => {
+    if (place === "gutter" || place === "rightGutter" || place === "out") {
+      if (value.startsOut && rule === undefined) return "out";
+      return (
+        value.titlePlace ?? value.places.find((p) => p !== "gutter" && p !== "rightGutter") ?? "out"
+      );
+    }
+    return rule?.place === undefined ? (value.titlePlace ?? place) : place;
+  });
   return (place: Place, row: Row, pieces: Pieces = {}) => {
-    const here = places.get(place);
+    // An explicit edit opens the part in its primary place for this instance,
+    // even when the saved layout omits it or leaves it behind More.
+    const assigned = (row.title ? title : places).get(place);
+    const editing =
+      row.editing === null ? undefined : marked.find((part) => part.id === row.editing);
+    const here = editing
+      ? [
+          ...(editing.value.places[0] === place ? [editing] : []),
+          ...(assigned ?? []).filter((entry) => entry !== editing),
+        ]
+      : assigned;
     if (!here) return null;
     const drawn: DrawnPart[] = [];
+    const limited = limits.get(place)?.two === true;
     for (const entry of here) {
-      const part = drawContribution(entry, row, pieces);
+      const mark =
+        row.title || entry.id === row.editing
+          ? { ...entry.mark, "data-row-place": place }
+          : entry.mark;
+      const part = drawContribution(entry, row, pieces, place, mark);
       if (part) drawn.push(part);
     }
     if (drawn.length === 0) return null;
-    if (place === "end" || drawn.some((part) => part.quiet)) {
-      return <RowPlace parts={drawn} limited={place === "end"} />;
+    if (limited || place === "end" || drawn.some((part) => part.quiet || part.required)) {
+      return (
+        <RowPlace
+          end={place === "end"}
+          parts={drawn}
+          limited={limited}
+          header={row.title !== undefined}
+        />
+      );
     }
     if (drawn.length === 1) return drawn[0]?.content;
     return drawn.map(({ id, content }) => <Fragment key={id}>{content}</Fragment>);
@@ -99,7 +153,7 @@ function planFor(
   return {
     dependencies,
     check: node ? checkRuleOf(node, lookup) : null,
-    draw: arrange(parts),
+    draw: arrange(layoutOf(parts, lookup)),
     rowView: tagRowViewOf(node, catalog, views, lookup),
     opening,
     template: opening === null ? [] : templateFieldsOf([opening.tag], lookup),

@@ -25,7 +25,15 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { backdropClassAt } from "@kb/appearance-kit";
 import { collectionsUiPlugin } from "@kb/collections-ui";
-import { checkRuleOf, isQueryNode, present, SYSTEM_IDS, type PropValue } from "@kb/model";
+import { OUTLINE_IDS } from "@kb/outline";
+import {
+  checkRuleOf,
+  extensionNodeId,
+  isQueryNode,
+  present,
+  SYSTEM_IDS,
+  type PropValue,
+} from "@kb/model";
 import type { WireNode } from "@kb/contracts";
 import {
   outlineInstanceKey,
@@ -469,6 +477,42 @@ describe("outline update cost", () => {
     expect(tagRowViewOf).toHaveBeenCalledTimes(1);
     expect(checkRuleOf).toHaveBeenCalledTimes(1);
     expect(row.textContent).toContain("Renamed");
+
+    // A new layout and later edits of its rule each reach all rows once.
+    const family = present(
+      seed.find((node) => node.id === extensionNodeId("outline")),
+      "outline",
+    );
+    const layout = OUTLINE_IDS.layout;
+    const rule = wire("layout.tags", "Tags", [], {
+      [layout.part]: [{ t: "str", v: "outline.tags" }],
+      [layout.place]: [{ t: "ref", v: layout.place + ".under" }],
+    });
+    const configured = {
+      ...family,
+      props: { ...family.props, [layout.rows]: [{ t: "ref" as const, v: rule.id }] },
+    };
+    const moved = {
+      ...rule,
+      props: { ...rule.props, [layout.place]: [{ t: "ref" as const, v: layout.place + ".right" }] },
+    };
+    for (const [rev, changes, count] of [
+      [4, [configured, rule], 0],
+      [5, [moved], size],
+    ] as const) {
+      clearTagLookups();
+      vi.mocked(resolveRowChrome).mockClear();
+      await act(async () => useGraphStore.getState().applyTx([...changes], [], { rev }));
+      const draws = renderedRows();
+      expect(draws).toHaveLength(size);
+      expect(new Set(draws).size).toBe(size);
+      expect(tagOpeningOf).toHaveBeenCalledTimes(1);
+      expect(tagRowViewOf).toHaveBeenCalledTimes(1);
+      expect(checkRuleOf).toHaveBeenCalledTimes(1);
+      expect(container.querySelectorAll("[data-node-trailing] [data-tag-chip]")).toHaveLength(
+        count,
+      );
+    }
   });
 
   it("resolves tagOpeningOf once per tagged row and bounds subscriptions in a tagged table", async () => {

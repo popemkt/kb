@@ -13,6 +13,7 @@ import {
 
 export interface DrawnPart {
   readonly id: string;
+  readonly mark?: Readonly<Record<string, string>>;
   readonly label: string;
   readonly content: ReactNode;
   readonly quiet: boolean;
@@ -21,10 +22,22 @@ export interface DrawnPart {
 
 /** The placeholder reserves the button's first-line width. Only this place
  * wakes on first contact, and Reveal owns later changes in visibility. */
-function OnPoint({ children, quiet }: { children: ReactNode; quiet: boolean }) {
-  const [seen, setSeen] = useState(!quiet);
+function OnPoint({
+  children,
+  quiet,
+  mark,
+  eager = false,
+  header = false,
+}: {
+  children: ReactNode;
+  mark?: Readonly<Record<string, string>> | undefined;
+  quiet: boolean;
+  eager?: boolean;
+  header?: boolean;
+}) {
+  const [seen, setSeen] = useState(header || eager || !quiet);
   const wait = useCallback((element: HTMLSpanElement | null) => {
-    const line = element?.closest("[data-node-row]");
+    const line = element?.closest("[data-node-row], [data-row-line]");
     if (!line) return undefined;
     const arrive = () => setSeen(true);
     if (line.matches(":hover, :focus-within")) {
@@ -42,7 +55,11 @@ function OnPoint({ children, quiet }: { children: ReactNode; quiet: boolean }) {
       <span ref={wait} aria-hidden className="inline-block size-6 shrink-0 pointer-coarse:w-11" />
     );
   return (
-    <Reveal by={quiet ? "node" : null} touch="focus">
+    <Reveal
+      {...mark}
+      by={quiet ? (header ? "header" : "node") : null}
+      touch={header ? "rest" : "focus"}
+    >
       {children}
     </Reveal>
   );
@@ -87,8 +104,8 @@ function More({ parts }: { parts: readonly DrawnPart[] }) {
             }}
           >
             <RowTabProvider value>
-              {parts.map(({ id, label: name, content }) => (
-                <label className="flex cursor-pointer items-center gap-2 px-1" key={id}>
+              {parts.map(({ id, label: name, content, mark }) => (
+                <label {...mark} className="flex cursor-pointer items-center gap-2 px-1" key={id}>
                   {content}
                   <span>{name}</span>
                 </label>
@@ -103,27 +120,48 @@ function More({ parts }: { parts: readonly DrawnPart[] }) {
 
 /** The padlock keeps the first place. Two parts stay beside the words,
  * and the others keep their own controls inside the popover. */
-export function RowPlace({ parts, limited }: { parts: readonly DrawnPart[]; limited: boolean }) {
-  const ordered =
-    limited && parts.length > 2
-      ? parts.toSorted(
-          (a, b) => Number(b.required) - Number(a.required) || Number(a.quiet) - Number(b.quiet),
-        )
-      : parts;
+export function RowPlace({
+  parts,
+  limited,
+  end = false,
+  header = false,
+}: {
+  parts: readonly DrawnPart[];
+  limited: boolean;
+  end?: boolean;
+  header?: boolean;
+}) {
+  const ordered = limited
+    ? parts.toSorted(
+        (a, b) => Number(b.required) - Number(a.required) || Number(a.quiet) - Number(b.quiet),
+      )
+    : parts;
+  // A quiet padlock has room in the margin. Keeping it out of the
+  // float leaves the tags on the same edge, even while the lock shows.
+  const beside =
+    !header && end && parts.length === 1 && parts[0]?.required === true && parts[0].quiet;
   const visible = limited ? ordered.slice(0, 2) : ordered;
   const rest = ordered.slice(visible.length);
   const more = rest.length > 0 ? <More parts={rest} /> : null;
   return (
     <span
-      className="kb-view-control inline-flex shrink-0 items-center gap-1 select-none"
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 select-none",
+        end && "h-(--kb-text-line)",
+        beside && "absolute top-0 left-full ml-1",
+      )}
       onClick={(event) => event.stopPropagation()}
     >
-      {visible.map(({ id, content, quiet }) => (
-        <OnPoint key={id} quiet={quiet}>
+      {visible.map(({ id, content, quiet, required, mark }) => (
+        <OnPoint mark={mark} key={id} quiet={quiet} header={header} eager={required}>
           {content}
         </OnPoint>
       ))}
-      {more && <OnPoint quiet={rest.every((part) => part.quiet)}>{more}</OnPoint>}
+      {more && (
+        <OnPoint header={header} quiet={rest.every((part) => part.quiet)}>
+          {more}
+        </OnPoint>
+      )}
     </span>
   );
 }

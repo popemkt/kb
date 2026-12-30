@@ -108,8 +108,15 @@ export interface NodeTextHostProps extends NodeTextHostBinding {
    */
   state?: RefState;
   textClassName?: string;
-  /** Place the text's own pieces together with the surface's controls in its first-line float. */
-  renderTrailing?: ((pieces: { padlock: ReactNode; pills: ReactNode }) => ReactNode) | undefined;
+  /** The surface may arrange the words and their controls together. Only the
+   * text host knows which chips and lock belong to the text being edited. */
+  renderLine?:
+    | ((pieces: {
+        words: (trailing: ReactNode, after?: ReactNode) => ReactNode;
+        padlock: ReactNode;
+        pills: ReactNode;
+      }) => ReactNode)
+    | undefined;
   onBlur?: () => void;
   zoomTitleEditor?: boolean;
   onActivate: (cursorPos?: number) => void;
@@ -207,12 +214,18 @@ function useOpenPills(
   });
 }
 
-const textTrailing: NonNullable<NodeTextHostProps["renderTrailing"]> = ({ padlock, pills }) =>
-  padlock === null && pills === null ? null : (
-    <>
-      {padlock}
-      {pills}
-    </>
+const textLine: NonNullable<NodeTextHostProps["renderLine"]> = ({ words, padlock, pills }) =>
+  words(
+    padlock === null && pills === null ? null : (
+      <>
+        {padlock !== null && (
+          <Reveal by="node" touch="focus">
+            {padlock}
+          </Reveal>
+        )}
+        {pills}
+      </>
+    ),
   );
 
 export function NodeTextHost({
@@ -226,7 +239,7 @@ export function NodeTextHost({
   shown = content,
   state: worn = "live",
   textClassName,
-  renderTrailing = textTrailing,
+  renderLine = textLine,
   onBlur,
   zoomTitleEditor,
   onActivate,
@@ -594,15 +607,9 @@ export function NodeTextHost({
   const { attrs, said } = refStateLook(worn, shown);
   const padlock =
     readOnly && !isActive ? (
-      <Reveal
-        by="node"
-        touch="focus"
-        className="shrink-0 text-mark-foreground"
-        title={readOnlyReason}
-        data-read-only="true"
-      >
+      <span className="shrink-0 text-mark-foreground" title={readOnlyReason} data-read-only="true">
         <LockSimpleIcon size={12} weight="bold" />
-      </Reveal>
+      </span>
     ) : null;
   const pills =
     tags.length === 0 ? null : (
@@ -617,17 +624,19 @@ export function NodeTextHost({
         tagOpening={tagOpening}
       />
     );
-  const end = renderTrailing({ padlock, pills });
   const textClass = cn(
     KB_TEXT_CLASS,
     "kb-text-row kb-md-view min-h-6 min-w-0 outline-none text-foreground",
     textClassName,
   );
 
-  return (
+  const words = (end: ReactNode, after: ReactNode = null) => (
     <>
       <div
-        className="relative min-h-6 min-w-0 flex-1"
+        className={cn(
+          "relative min-h-6 min-w-0 flex-1",
+          after !== null && "leading-(--kb-text-line)",
+        )}
         onClick={handleClick}
         onDragOver={handleDragOver}
         onDrop={handleDrop}
@@ -666,15 +675,30 @@ export function NodeTextHost({
         ) : (
           (display ?? shownAsText)(
             // The same element and tree, owned by React while nothing edits it.
-            <div ref={editorRef} key="view" className={textClass} role="presentation" {...attrs}>
+            <div
+              ref={editorRef}
+              key="view"
+              className={cn(textClass, after !== null && "inline")}
+              role="presentation"
+              {...attrs}
+            >
               {shown ? <InlineMarkdown text={shown} refs={refs} /> : "\u200B"}
               {said !== "" && <span className="sr-only">{said}</span>}
             </div>,
           )
         )}
 
+        {after !== null && (
+          <span
+            className="ml-1 inline-flex max-w-full items-center align-top empty:hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {after}
+          </span>
+        )}
         {triggers.list}
       </div>
     </>
   );
+  return renderLine({ words, padlock, pills });
 }
