@@ -70,6 +70,33 @@ describe("row layout data", () => {
     ]);
     expect(plan([]).limits.get("end")?.two).toBe(true);
   });
+  it("takes a field’s place from the tag, the field, then the group", () => {
+    const group = { ...part, id: "outline.fields" };
+    const field = {
+      ...part,
+      id: "outline.fields.fare",
+      value: { ...part.value, group: group.id, fieldId: "fare" },
+    };
+    const items = [
+      node(familyId, { [f.rows]: references("move") }),
+      node("move", {
+        [f.part]: [{ t: "str", v: group.id }],
+        [f.place]: [option(f.place, "right")],
+      }),
+      node("fare", { [f.place]: [option(f.place, "after")] }),
+      node("train", { [f.rows]: references("omit") }),
+      node("omit", { [f.part]: [{ t: "str", v: field.id }], [f.place]: [option(f.place, "out")] }),
+    ];
+    const nodes = new Map(items.map((n) => [n.id, n]));
+    const draw = () => layoutOf([group, field], (id) => nodes.get(id), ["train"]);
+    expect(draw().placements[1]?.place).toBe("out");
+    nodes.delete("omit");
+    expect(draw().placements[1]?.place).toBe("after");
+    expect(draw().separate.has("fare")).toBe(true);
+    nodes.set("fare", node("fare", { [f.place]: [option(f.place, "words")] }));
+    expect(draw().placements[1]?.place).toBe("right");
+    expect(draw().separate.size).toBe(0);
+  });
   it("resolves place, timing and limit independently, first tag then its ancestors", () => {
     const forPart = { [f.part]: [{ t: "str" as const, v: part.id }] };
     const child = node("short", {

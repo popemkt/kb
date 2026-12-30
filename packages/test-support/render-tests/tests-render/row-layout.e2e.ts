@@ -269,6 +269,7 @@ test("a field keeps independent line and row drawings and a tag can move only th
     named("sys.f.fields", "travel.Fare"),
     named("sys.f.fields", "travel.Time"),
   ]);
+  await add("cab", "Taxi", [{ field: "travel.Fare", value: { t: "str", v: "13 euros" } }]);
   await add("train", "Northbound train", [
     named("sys.f.type", "travel.t"),
     { field: "travel.Fare", value: { t: "str", v: "18 euros" } },
@@ -278,7 +279,10 @@ test("a field keeps independent line and row drawings and a tag can move only th
   await page.getByRole("button", { name: "Arrange field", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
-  const preview = dialog.locator('[data-layout-preview] [data-field="travel.Fare"]').first();
+  const preview = dialog
+    .locator('[data-layout-preview] [data-field="travel.Fare"]')
+    .filter({ hasText: "18 euros" })
+    .first();
   const showChoices = dialog.getByRole("group", { name: "Show field" });
   await showChoices.getByRole("button", { name: "when filled" }).click();
   await expect(showChoices.getByRole("button", { name: "when filled" })).toHaveAttribute(
@@ -303,7 +307,19 @@ test("a field keeps independent line and row drawings and a tag can move only th
   await page.screenshot({ path: info.outputPath("field.png") });
   await pick("On its own line").click();
   await expect(preview.locator("[data-field-name]")).toHaveCount(0);
+  await pick("On the row").click();
+  await expect(pick("On the row")).toHaveAttribute("aria-pressed", "true");
+  await pick("Same as every row").click();
+  await expect(pick("On its own line")).toHaveAttribute("aria-pressed", "true");
+  await expect(pick("Same as every row")).toHaveCount(0);
+  await pick("Undo").click();
+  await expect(pick("On the row")).toHaveAttribute("aria-pressed", "true");
   await pick("Done").click();
+  await page.goto("/");
+  const inRow = (id: string) =>
+    page.locator('[data-node-row][data-node-id="' + id + '"] [data-field="travel.Fare"]');
+  await expect(inRow("train")).toContainText("18 euros");
+  await expect(inRow("cab")).toContainText("13 euros");
   await page.goto("/node/travel.t");
   await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
   await pick("Fare").click();
@@ -311,9 +327,25 @@ test("a field keeps independent line and row drawings and a tag can move only th
     "aria-pressed",
     "true",
   );
-  await pick("After").click();
+  await expect(pick("After")).toHaveAttribute("aria-pressed", "true");
+  await expect(pick("Fare").locator("[data-row-difference]")).toHaveCount(0);
+  await pick("Below").click();
+  await expect(pick("Fare").locator("[data-row-difference]")).toBeVisible();
+  await pick("Done").click();
+  await page.goto("/");
+  await expect(page.locator('[data-node-row][data-node-id="train"]')).toBeVisible();
+  await expect(inRow("train")).toHaveCount(0);
+  await expect(inRow("cab")).toContainText("13 euros");
+  await page.goto("/node/travel.t");
+  await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
+  await pick("Fare").click();
+  await pick("Same as every row").click();
+  await expect(pick("After")).toHaveAttribute("aria-pressed", "true");
+  await expect(pick("Fare").locator("[data-row-difference]")).toHaveCount(0);
+  await pick("On pointing").click();
   await expect(pick("Fare").locator("[data-row-difference]")).toBeVisible();
   await expect(pick("Time").locator("[data-row-difference]")).toHaveCount(0);
+  await pick("Always").click();
   await expect(dialog.locator('[data-layout-preview] [data-field-form="row"]')).toContainText(
     "18 euros",
   );
