@@ -69,6 +69,8 @@ export interface SeedView {
  * which of those views a node that names no view opens in.
  */
 export interface SeedSource {
+  readonly required?: string;
+  readonly graph?: { readonly check?: unknown };
   readonly name: string;
   /** What its own node (`extensionNodeId(name)`) is called. */
   readonly label: string;
@@ -346,7 +348,12 @@ function extensionNode(source: SeedSource, at: string): KbNode {
   return {
     id: extensionNodeId(source.name),
     text: source.label,
-    props: Object.assign({}, ...tagOpened(source).map(displaySettingValues)),
+    props: Object.assign(
+      source.required !== undefined && source.graph?.check !== undefined
+        ? { [SYSTEM_IDS.extensionRequiredField]: [{ t: "bool" as const, v: true }] }
+        : {},
+      ...tagOpened(source).map(displaySettingValues),
+    ),
     children: [],
     createdAt: at,
     updatedAt: at,

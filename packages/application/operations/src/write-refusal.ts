@@ -1,8 +1,9 @@
-import { lockGraph } from "./lock-graph.ts";
 import type { ExtensionDeclaration, GraphRules, CheckedWrite } from "@kb/contracts";
 import type { NodeIndex } from "@kb/query";
 import {
   SYSTEM_IDS,
+  firstBool,
+  type StoredGraph,
   fieldChanged,
   extensionNameOf,
   systemTxRefusal,
@@ -16,11 +17,9 @@ import {
   type WriteRefusal,
 } from "@kb/model";
 
-export const coreGraph = { name: "core", graph: lockGraph };
-
 const gesture: GraphRules["gesture"] = function (this: GraphRules, step, nodeOf) {
-  for (const check of this.checks) {
-    const refused = check.gesture(step, nodeOf);
+  for (const permission of this.checks) {
+    const refused = permission.gesture(step, nodeOf);
     if (refused) return refused;
   }
   return null;
@@ -30,29 +29,80 @@ const gesture: GraphRules["gesture"] = function (this: GraphRules, step, nodeOf)
 export function graphRulesOf(
   declarations: readonly Pick<ExtensionDeclaration, "name" | "graph">[],
 ): GraphRules {
-  const parts = declarations.flatMap(({ name, graph }) => (graph ? [{ name, ...graph }] : []));
+  const parts = declarations.flatMap((d) => (d.graph ? [{ ...d.graph, name: d.name }] : []));
   const merges = Object.freeze(parts.flatMap((part) => part.fields ?? []));
   const checks = Object.freeze(
-    parts.flatMap(({ name, check }) => (check ? [Object.freeze({ name, ...check })] : [])),
+    parts.flatMap((part) =>
+      part.check ? [Object.freeze({ ...part.check, name: part.name })] : [],
+    ),
   );
   return Object.freeze({
     checks,
     gesture,
     merges,
     ownFields: Object.freeze(merges.flatMap((part) => part.ownFields)),
-    held: Object.freeze(parts.flatMap((part) => part.held ?? [])),
-    onOpen: Object.freeze(parts.flatMap((part) => part.onOpen ?? [])),
+    held: Object.freeze(parts.flatMap(({ name, held }) => (held ? [{ ...held, name }] : []))),
+    onOpen: Object.freeze(
+      parts.flatMap(({ name, onOpen }) => (onOpen ? [{ ...onOpen, name }] : [])),
+    ),
   });
 }
 
-export function checkPermissions(
+function checkFailed(name: string) {
+  return domainError("forbidden", `kb could not check this change (${name}). Nothing was saved.`, {
+    rule: "check-failed",
+    family: name,
+  });
+}
+const required = SYSTEM_IDS.extensionRequiredField;
+const marked = firstBool(required);
+
+/** Opening and both passes of the gate see the same store requirements. */
+export function storeRefusal(
   rules: GraphRules | undefined,
-  write: CheckedWrite,
+  stored: StoredGraph,
 ): DomainError | null {
+  for (const node of stored.holding(required)) {
+    const family = extensionNameOf(node.id);
+    if (
+      family !== undefined &&
+      marked(node.props) === true &&
+      rules?.checks.some((part) => part.name === family) !== true
+    )
+      return domainError(
+        "forbidden",
+        `This store needs the ${family} family, which this kb does not have. You can read but not change it.`,
+        { rule: "missing", family },
+      );
+  }
   if (rules === undefined || rules.checks.length === 0)
     return domainError("forbidden", "This build has no write checks. Nothing was saved.", {
       rule: "check-failed",
     });
+  for (const { name, readOnly } of rules.onOpen) {
+    try {
+      const issue = readOnly(stored);
+      if (issue !== null) return domainError("forbidden", issue, { rule: "missing" });
+    } catch {
+      return checkFailed(name);
+    }
+  }
+  return null;
+}
+
+function requirementChanged({ change, before }: CheckedWrite) {
+  for (const id of change.removes) if (marked(before.get(id)?.props ?? {}) === true) return id;
+  return change.upserts.find((next) => fieldChanged(before.get(next.id), next, required))?.id;
+}
+
+export function checkPermissions(rules: GraphRules, write: CheckedWrite): DomainError | null {
+  const id = requirementChanged(write);
+  if (id !== undefined)
+    return domainError(
+      "forbidden",
+      "Only the store seed can change which families this store needs.",
+      { rule: "required", id },
+    );
   for (const { name, decide } of rules.checks) {
     try {
       const refusal = decide(write);
@@ -64,14 +114,7 @@ export function checkPermissions(
           ...(write.by.action === null ? {} : { action: write.by.action }),
         });
     } catch {
-      return domainError(
-        "forbidden",
-        `kb could not check this change (${name}). Nothing was saved.`,
-        {
-          rule: "check-failed",
-          family: name,
-        },
-      );
+      return checkFailed(name);
     }
   }
   return null;
@@ -142,14 +185,16 @@ export function personWriteRefusal(
   rules: GraphRules,
 ): WriteRefusal | DomainError | null {
   const asked = { upserts: [...change.upserts], deletes: [...change.removes] };
-  const problem = checkPermissions(rules, {
-    change,
-    asked,
-    before: index.stored,
-    after: nodesAfter((id) => index.getNode(id), asked).get,
-    by: { family: null, via: null, action: null, person: "direct", leaving: null },
-    catalog: undefined,
-  });
+  const problem =
+    storeRefusal(rules, index.stored) ??
+    checkPermissions(rules, {
+      change,
+      asked,
+      before: index.stored,
+      after: nodesAfter((id) => index.getNode(id), asked).get,
+      by: { family: null, via: null, action: null, person: "direct", leaving: null },
+      catalog: undefined,
+    });
   if (problem) return writeRefusalOf(problem.details) ?? problem;
   return trashRemovalRefusal(change) ?? nonLockPersonWriteRefusal(change, index);
 }

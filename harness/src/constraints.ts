@@ -688,8 +688,14 @@ export function isUiTestFile(file: string): boolean {
   return isPackageTestFile(`src/${file}`);
 }
 
-/** Core vocabulary fence: application is measured in the subsequent module steps. */
-export const CORE_NAME_LAYERS: readonly string[] = ["domain", "kit", "contract"];
+/** The layers that supply graph mechanisms to every feature. */
+export const CORE_NAME_LAYERS: readonly string[] = [
+  "domain",
+  "kit",
+  "contract",
+  "application",
+  "infrastructure",
+];
 
 /**
  * Every budget (DESIGN.md → Budgets) and its default: the ceiling of a key

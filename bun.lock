@@ -47,6 +47,7 @@
         "@kb/graph": "workspace:*",
         "@kb/lab": "workspace:*",
         "@kb/locations": "workspace:*",
+        "@kb/locks": "workspace:*",
         "@kb/model": "workspace:*",
         "@kb/ontologies": "workspace:*",
         "@kb/operations": "workspace:*",
@@ -191,6 +192,7 @@
         "@kb/lab": "workspace:*",
         "@kb/locations": "workspace:*",
         "@kb/locations-fs": "workspace:*",
+        "@kb/locks": "workspace:*",
         "@kb/model": "workspace:*",
         "@kb/ontologies": "workspace:*",
         "@kb/operations": "workspace:*",
@@ -318,6 +320,7 @@
         "@kb/lab-ui": "workspace:*",
         "@kb/locations": "workspace:*",
         "@kb/locations-ui": "workspace:*",
+        "@kb/locks": "workspace:*",
         "@kb/model": "workspace:*",
         "@kb/ontologies": "workspace:*",
         "@kb/ontologies-ui": "workspace:*",
@@ -1244,6 +1247,14 @@
         "react-dom": "catalog:",
         "vite-plus": "catalog:",
         "vitest": "catalog:",
+      },
+    },
+    "packages/extension/locks": {
+      "name": "@kb/locks",
+      "version": "0.0.0",
+      "dependencies": {
+        "@kb/contracts": "workspace:*",
+        "@kb/model": "workspace:*",
       },
     },
     "packages/extension/ontologies": {
@@ -2271,6 +2282,8 @@
     "@kb/locations-fs": ["@kb/locations-fs@workspace:packages/extension/locations-fs"],
 
     "@kb/locations-ui": ["@kb/locations-ui@workspace:packages/extension/locations-ui"],
+
+    "@kb/locks": ["@kb/locks@workspace:packages/extension/locks"],
 
     "@kb/mcp": ["@kb/mcp@workspace:packages/app/mcp"],
 

@@ -10,7 +10,12 @@ export {
   edgeKinds,
   includeSystem,
 } from "./action-keys.ts";
-export { installMarketplace, isKbOrigin, replacesWithoutApproval } from "./extension-review.ts";
+export {
+  manifestOf,
+  installMarketplace,
+  isKbOrigin,
+  replacesWithoutApproval,
+} from "./extension-review.ts";
 export type { ExtensionOrigin, ExtensionReach } from "./extension-review.ts";
 export {
   ExtensionManifestSchema,

@@ -24,6 +24,7 @@
  */
 import {
   declaredLocksOf,
+  lockReleaseOf,
   lockRecordsOf,
   placedLocksOf,
   LOCK_PARTS,
@@ -206,6 +207,15 @@ export function locksOn(
   chains: TagChains = tagChains(nodeOf),
 ): LockRule[] {
   return effectiveLocks(node, nodeOf, chains, lockPolicyOf(nodeOf));
+}
+
+export function extensionHoldsLock(extId: NodeId, base: StoredGraph): boolean {
+  const node = base.get(extId);
+  if (declaredLocksOf(node) !== null || lockReleaseOf(node) !== null) return true;
+  for (const candidate of base.holding(SYSTEM_IDS.lockField)) {
+    if (placedLocksOf(candidate).some((entry) => entry.holder === extId)) return true;
+  }
+  return false;
 }
 
 /** Human-readable label of a lock's holder, from the graph. */

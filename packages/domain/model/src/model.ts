@@ -306,6 +306,7 @@ export const SYSTEM_IDS = {
    * Absent is its declared default; `extension.switch` is its one writer.
    */
   extensionEnabledField: "sys.f.extension.enabled",
+  extensionRequiredField: "sys.f.extension.required",
   /**
    * On a field node: the extension whose setting it is (ref, one, to one of
    * `sys.extensions`' children). Its values on that extension's node are

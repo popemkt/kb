@@ -30,13 +30,14 @@ import { docsExtension } from "@kb/docs";
 import { galleryExtension } from "@kb/gallery";
 import { governanceExtension } from "@kb/governance";
 import { graphExtension } from "@kb/graph";
+import { locksExtension } from "@kb/locks";
 import { labExtension } from "@kb/lab";
 import { daysExtension } from "@kb/days";
 import { locationsExtension } from "@kb/locations";
 import { extensionNodeId, type KbNode, type NodeId } from "@kb/model";
 import { foldSeed, type FoldedSeed } from "@kb/seed";
 import { TextFormats } from "@kb/outline-paste";
-import { coreExtension } from "@kb/operations";
+import { graphRulesOf, coreExtension } from "@kb/operations";
 import { ontologiesExtension } from "@kb/ontologies";
 import { COPY_FORMAT_OPTIONS, outlineExtension } from "@kb/outline";
 import { themesExtension } from "@kb/themes";
@@ -72,6 +73,7 @@ const INCLUDED: readonly ExtensionDeclaration[] = [
   galleryExtension,
   daysExtension,
   atlasExtension,
+  locksExtension,
   agentExtension,
   routinesExtension,
 ];
@@ -106,7 +108,7 @@ export const HOSTED_FAMILIES: readonly ExtensionDeclaration[] = BUNDLED_DECLARAT
   (family) => family.host !== undefined,
 );
 
-export { BUNDLED_RULES } from "./graph.ts";
+export const BUNDLED_RULES = graphRulesOf(BUNDLED_DECLARATIONS);
 export { BUNDLED_CARRIERS } from "./carriers.ts";
 export { BUNDLED_MARKETPLACES } from "./marketplace/index.ts";
 

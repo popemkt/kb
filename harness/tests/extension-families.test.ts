@@ -1,7 +1,13 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { EXTENSION_ROOTS, familyEdgeViolation, isPackageTestFile } from "../src/constraints.ts";
+import { seedOwners } from "../src/module-measures.ts";
+import {
+  CORE_NAME_LAYERS,
+  EXTENSION_ROOTS,
+  familyEdgeViolation,
+  isPackageTestFile,
+} from "../src/constraints.ts";
 import {
   browserHalfProblems,
   declaredNames,
@@ -502,21 +508,6 @@ describe("red fixtures: browser halves", () => {
   });
 });
 
-/** Ask the composition root for the actual fold without importing product code into the harness. */
-function seedOwners(): ReadonlyMap<string, string> {
-  const result = Bun.spawnSync(
-    [
-      process.execPath,
-      "-e",
-      'import { bundledOwners } from "./src/index.ts"; console.log(JSON.stringify([...bundledOwners()]));',
-    ],
-    { cwd: join(PACKAGES_ROOT, "app/bundled") },
-  );
-  if (!result.success) throw new Error(result.stderr.toString());
-  const entries: [string, string][] = JSON.parse(result.stdout.toString());
-  return new Map(entries);
-}
-
 function foreignSeedIds(
   file: string,
   source: string,
@@ -539,21 +530,29 @@ function foreignSeedIds(
 }
 
 describe("foreign seeded ids", () => {
-  const owners = seedOwners();
+  const { owners } = seedOwners();
 
   test("production source leaves bundled family ids with their owner", () => {
     const packages = workspacePackages();
     const axes = packageAxes(packages);
     const failures: string[] = [];
+    // In core the family-names lane holds every sys id to its count at the fork.
+    const otherIds = new Map([...owners].filter(([id]) => !id.startsWith("sys.")));
     for (const pkg of packages) {
       const axis = axes.get(pkg.name);
       if (axis?.scope === "test-support") continue;
+      const checked = CORE_NAME_LAYERS.includes(pkg.layer) ? otherIds : owners;
       const root = join(PACKAGES_ROOT, pkg.dir);
       for (const path of sourceFilesUnder(root)) {
         const file = relative(root, path);
         if (!file.startsWith("src/") || isPackageTestFile(file)) continue;
         failures.push(
-          ...foreignSeedIds(`${pkg.dir}/${file}`, readFileSync(path, "utf8"), owners, axis?.family),
+          ...foreignSeedIds(
+            `${pkg.dir}/${file}`,
+            readFileSync(path, "utf8"),
+            checked,
+            axis?.family,
+          ),
         );
       }
     }

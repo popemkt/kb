@@ -213,7 +213,7 @@ describe("the registry follows family switches", () => {
   test("a required family cannot be switched, and an unknown one is not found", async () => {
     const ctx = await openKb(root);
     const before: KbNode[] = ctx.nodes;
-    for (const name of ["docs", "check"]) {
+    for (const name of ["docs", "check", "locks"]) {
       expect(
         await invoke(ctx, { id: "extension.switch", input: { name, on: false } }),
       ).toMatchObject({ status: "failed", code: "invalid_input" });
@@ -249,7 +249,7 @@ describe("the gates do not depend on a switch", () => {
     // required one is written off. The outline, the default editing mode, is
     // optional: a node it would open is read in core's view without it.
     const required = BUNDLED_FAMILIES.filter((family) => family.required !== undefined);
-    expect(required.map(({ name }) => name)).toEqual(["governance", "docs", "check"]);
+    expect(required.map(({ name }) => name)).toEqual(["governance", "docs", "check", "locks"]);
     const ctx = await openKb(root);
     for (const family of required) {
       // Written off by hand through the owner's CLI surface with `force`, past `extension.switch`.

@@ -1,10 +1,14 @@
+import type { StoredGraph } from "./store-state.ts";
+import { fieldChanged } from "./tx.ts";
 /** Convert #311 attachments before seed retirement, in the same open transaction. */
-import { SYSTEM_IDS, extensionNameOf, type KbNode, type NodeId } from "./model.ts";
+import { LOCK_FIELDS, SYSTEM_IDS, extensionNameOf, type KbNode, type NodeId } from "./model.ts";
 import { firstRef, firstStr } from "./node-config.ts";
 import { refValuesOf, typeRefsOf } from "./node-like.ts";
 import {
   joinLocks,
   joinDeclarations,
+  lockRecordsOf,
+  unreadableLockMessage,
   declaredLocksOf,
   LOCK_PARTS,
   encodeLockDeclaration,
@@ -174,4 +178,18 @@ export function convertLegacyLocks(
     }
   }
   return { nodes: [...converted.values()], warnings };
+}
+
+/** Do not retire an attachment whose converted record this build would narrow. */
+export function legacyLockCollision(stored: StoredGraph): string | null {
+  if (!ATTACHMENTS.some((field) => stored.holding(field).next().done !== true)) return null;
+  const newer = [...stored.values()].filter((node) => lockRecordsOf(node).newer);
+  if (!newer.length) return null;
+  const next = new Map(
+    convertLegacyLocks([...stored.values()], "").nodes.map((node) => [node.id, node]),
+  );
+  const clash = newer.find((node) =>
+    LOCK_FIELDS.some((field) => fieldChanged(node, next.get(node.id), field)),
+  );
+  return clash ? unreadableLockMessage(clash.id) : null;
 }
