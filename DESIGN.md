@@ -1924,6 +1924,7 @@ the five above.
    placed in a node the other put in Trash is in Trash with it. The node is
    reported `deleted-and-modified`; for one the other side does not have in
    Trash, the nearest above it that it does.
+   A `modified-both-position` report covers the move alone.
 5. **Gone by rule 2, but named by what the merge keeps**: it comes back by
    rule 3, and is reported, when a node names it in a way the side that deleted
    it does not hold. A reference that was there when it was deleted is not
