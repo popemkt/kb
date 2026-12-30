@@ -1,3 +1,4 @@
+import { listedOn, type DecidedEntry } from "@kb/contracts";
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { present } from "@kb/model";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -6,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { ACTION_META_KEY, createMcpServer } from "../src/mcp.ts";
+import { ACTION_META_KEY, createMcpServer, MCP_WIRE } from "../src/mcp.ts";
 import { Effect } from "effect";
 import { bunFileSystemLayer } from "@kb/runtime";
 
@@ -48,13 +49,13 @@ async function callJson(
 
 function expectActionToolsListed(
   names: ReadonlySet<string>,
-  actions: readonly { id: string; aliasOf?: string; decision: string }[],
+  actions: readonly DecidedEntry[],
 ): void {
   for (const entry of actions) {
     const tool = entry.id.replaceAll(".", "_");
     expect({ tool, listed: names.has(tool) }).toEqual({
       tool,
-      listed: entry.aliasOf === undefined && entry.decision === "allow",
+      listed: listedOn(MCP_WIRE, entry),
     });
   }
 }
@@ -121,10 +122,12 @@ describe("MCP surface", () => {
     const manifest = await callJson(client, "kb_manifest", {});
     const actions = (
       manifest.body as {
-        actions: { id: string; aliasOf?: string; decision: string }[];
+        actions: DecidedEntry[];
       }
     ).actions;
     expectActionToolsListed(names, actions);
+    expect(names.has("notifications_subscribe")).toBe(false);
+    expect(names.has("notifications_upcoming")).toBe(true);
     // Locking and unlocking require a person's approval, so an agent's MCP
     // listing leaves them out even though the manifest names them.
     expect(actions.find((entry) => entry.id === "node.lock")?.decision).toBe("ask");
