@@ -34,7 +34,6 @@ import {
   seededShowField,
   childrenTargetQuery,
   type FieldType,
-  ONTOLOGY_TARGET_QUERY,
   ADDITIVE_FIELDS,
   VIEW_NODE_TARGET_QUERY,
   VIEW_OPTION_TARGET_QUERY,
@@ -55,7 +54,7 @@ const ACYCLIC: KbNode["props"] = { [SYSTEM_IDS.acyclicField]: [{ t: "bool", v: t
  * Core's system nodes, the seed core's declaration contributes. Idempotent —
  * same ids every time. A store is never seeded with these alone: it is
  * seeded with the fold of every bundled declaration ({@link foldSeed}),
- * core's first, which also derives the view options these nodes refer to.
+ * which also derives the view options these nodes refer to.
  */
 export function systemSeedNodes(at: string = nowIso()): KbNode[] {
   const mk = (id: string, text: string, props: KbNode["props"] = {}): KbNode => ({
@@ -240,10 +239,6 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     cmd(SYSTEM_IDS.cmdGoBack, "Go back"),
     cmd(SYSTEM_IDS.cmdGoForward, "Go forward"),
     cmd(SYSTEM_IDS.cmdViewFilter, "Filter…"),
-    // r5 ontology commands
-    cmd(SYSTEM_IDS.cmdNewOntology, "New ontology"),
-    cmd(SYSTEM_IDS.cmdEnterOntology, "Enter ontology…"),
-    cmd(SYSTEM_IDS.cmdExitOntology, "Exit ontology"),
     // Panes and layouts
     cmd(SYSTEM_IDS.cmdSaveWorkspace, "Save workspace"),
     cmd(SYSTEM_IDS.cmdClosePane, "Close pane"),
@@ -387,26 +382,6 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
   // written by the layout view, never as a row.
   const layoutField = singleField(SYSTEM_IDS.layoutField, "layout", "text", OWNED);
 
-  // Ontologies (r5 core): #ontology tag templating the sys.f.onto.* algebra.
-  // No default ontology is seeded — an empty ontology list is a legitimate
-  // empty state (unlike a graph page with zero perspectives).
-  const ontoIncludeField = refField(
-    SYSTEM_IDS.ontoIncludeField,
-    "onto.include",
-    SYSTEM_IDS.tag,
-    OWNED,
-  );
-  const ontoMemberField = refField(SYSTEM_IDS.ontoMemberField, "onto.member", undefined, OWNED);
-  const ontoExcludeField = refField(SYSTEM_IDS.ontoExcludeField, "onto.exclude", undefined, OWNED);
-  // targetQuery (not targetTag) so the ref picker offers only #ontology nodes.
-  const ontoExtendsField = refQueryField(
-    SYSTEM_IDS.ontoExtendsField,
-    "onto.extends",
-    ONTOLOGY_TARGET_QUERY,
-    { ...OWNED, props: ACYCLIC },
-  );
-  const ontoQueryField = singleField(SYSTEM_IDS.ontoQueryField, "onto.query", "text", OWNED);
-  const ontoClosureField = singleField(SYSTEM_IDS.ontoClosureField, "onto.closure", "text", OWNED);
   /*
    * Contextual references: one ref-typed field and nothing else. Same anatomy
    * as a query node — the field is the kind — so a contextual reference is an
@@ -415,7 +390,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
    *
    * No target constraint on purpose: a reference may point at any node, and a
    * declared `targetTag` would narrow the picker to a rule the feature does
-   * not have. `sys.f.onto.member` is unconstrained for the same reason.
+   * not have.
    */
   const refTargetField = refField(SYSTEM_IDS.refTargetField, "ref.target", undefined, {
     one: true,
@@ -445,20 +420,6 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
    * for the Pinned list's reason: every new view writes a child into it.
    */
   const viewsList = mk(SYSTEM_IDS.viewsList, LIST_NAMES[SYSTEM_IDS.viewsList]);
-
-  const ontologyTag = seededTag(
-    SYSTEM_IDS.ontologyTag,
-    "ontology",
-    [
-      SYSTEM_IDS.ontoIncludeField,
-      SYSTEM_IDS.ontoMemberField,
-      SYSTEM_IDS.ontoExcludeField,
-      SYSTEM_IDS.ontoExtendsField,
-      SYSTEM_IDS.ontoQueryField,
-      SYSTEM_IDS.ontoClosureField,
-    ],
-    at,
-  );
 
   /*
    * Extensions (DESIGN.md → Extension families). Each one's node is derived
@@ -780,13 +741,6 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     lensQueryField,
     lensFocusField,
     layoutField,
-    ontoIncludeField,
-    ontoMemberField,
-    ontoExcludeField,
-    ontoExtendsField,
-    ontoQueryField,
-    ontoClosureField,
-    ontologyTag,
     refTargetField,
     pinnedRoot,
     viewsList,

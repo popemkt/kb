@@ -1279,7 +1279,7 @@ interface Picked {
 /** Where a page stands, which a subtree step's rows belong to. */
 function pageOf(host: string): readonly unknown[] {
   const graph = graphNow();
-  return [graph.rootNodeId, graph.ontologyId, outlineHostOf(host)];
+  return [graph.rootNodeId, graph.pageScope?.root ?? null, outlineHostOf(host)];
 }
 
 /**

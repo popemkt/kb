@@ -143,7 +143,7 @@ export function PaneFrame({ path, subject }: { readonly path: string; readonly s
   }, [path]);
   const routes = useContributions(RoutePoint);
   const route = matchRoute(routes, path);
-  const node = paneSubjectAt(routes, path, "") ?? "";
+  const node = paneSubjectAt(route, "") ?? "";
   const body = route === null ? NOT_FOUND : <RouteBody route={route} subject={subject} />;
   return (
     <div

@@ -26,7 +26,7 @@ import { trashedIn } from "./trash.ts";
 /**
  * The kinds of one graph, as one read of it asks them: each tag's chain is
  * walked once and kept, so a scan that asks of every node (a ref field's
- * targets, an ontology's tag members) pays for each tag's chain once rather
+ * targets, a scope's tag members) pays for each tag's chain once rather
  * than once per node. Hold it for one read and drop it: it does not see the
  * graph change.
  */

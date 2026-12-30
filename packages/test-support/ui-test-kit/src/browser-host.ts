@@ -1,3 +1,4 @@
+import { viewCatalogOf } from "@kb/views";
 /**
  * A `BrowserHost` for a UI half's tests (DESIGN-UI.md → Extension UI halves).
  * A half reaches the page only through its host, so its tests hold it to
@@ -74,14 +75,16 @@ const PREFS: Prefs = {
   settingsFolds: {},
 };
 /** The graph state this host stands at: home, unscoped, with no replica of its own. */
+const EMPTY_CATALOG = viewCatalogOf([]);
 const AT_HOME: PageGraphState = {
   wireNodes: NO_WIRE,
   index: null,
   queries: null,
   rootNodeId: WORKSPACE_ROOT_ID,
   homeRootId: WORKSPACE_ROOT_ID,
-  ontologyId: null,
-  ontologyMembers: null,
+  pageScope: null,
+  scopeWarnings: [],
+  scopeMembers: null,
 };
 const NO_IDS: ReadonlySet<string> = new Set();
 
@@ -147,15 +150,6 @@ const INERT_WRITES: PageWrites = {
   removeProp: done,
   addTag: done,
   removeTag: done,
-  ontologyAddInclude: done,
-  ontologyRemoveInclude: done,
-  ontologyAddMember: done,
-  ontologyRemoveMember: done,
-  ontologyExclude: done,
-  ontologyUnexclude: done,
-  ontologyRemoveExtends: done,
-  ontologySetQuery: done,
-  ontologySetClosure: done,
   makeDefaultView: done,
   setFrameView: done,
   replaceField: done,
@@ -175,7 +169,6 @@ const INERT_WRITES: PageWrites = {
   toggleChecks: refused,
   attachFileToNode: refused,
   addTree: () => Promise.reject(new Error("the test host adds no tree")),
-  ontologyAddExtends: refused,
   createEmptyNode: none,
   createEmptyNodeBefore: none,
   addMatchingNode: () => Promise.resolve(null),
@@ -184,7 +177,6 @@ const INERT_WRITES: PageWrites = {
   defineTag: none,
   uploadAsset: none,
   newQueryNode: none,
-  defineOntology: none,
 };
 
 /**
@@ -203,9 +195,7 @@ function documentWritten(
 /** A test host over an empty graph, with `overrides` in place of its members. */
 export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrowserHost {
   const listeners = new Set<() => void>();
-  const notify = () => {
-    for (const listener of listeners) listener();
-  };
+  const notify = () => listeners.forEach((listener) => listener());
   let nodes: NodeMap = new Map();
   // A schema is one object per graph: the node map the host holds is the whole graph.
   let schema: SchemaIndex | null = null;
@@ -272,6 +262,8 @@ export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrows
     zoomHome: () => {},
     graph: {
       state: () => AT_HOME,
+      setScope: () => {},
+      leaveScope: () => {},
       subscribe,
       reach: () => true,
       reached: () => AT_HOME,
@@ -284,7 +276,7 @@ export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrows
     nodeCommands: () => [],
     focusedPane: () => MAIN_PANE,
     navigatePane: () => {},
-    viewCatalog: () => ({ keyOf: () => null }),
+    viewCatalog: () => EMPTY_CATALOG,
     writes: {
       ...INERT_WRITES,
       writeDocument: (write) => {

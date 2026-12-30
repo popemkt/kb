@@ -1,5 +1,5 @@
 /**
- * Ontology resolver (r5 core) — pure, isomorphic, dependency-free.
+ * Ontology resolver — pure, isomorphic, dependency-free.
  *
  * An ontology is an ordinary node tagged `#ontology` carrying `sys.f.onto.*`
  * props. It is a new node KIND, not a new node type: nothing in the model
@@ -27,17 +27,24 @@
  *
  * This module has no Node/Bun API and no query-engine import: the EDN runner is
  * injected, which is what lets CLI, MCP, and the browser UI share ONE
- * implementation (`@kb/ontology`) instead of forking it.
+ * implementation (`@kb/ontologies`) instead of forking it.
  *
  * Out of core by design (r5 §2.9): `intersect` / `subtract` set algebra,
  * inference, auto-classification, validation enforcement, tag inheritance.
  */
-import { goneMention } from "./mention.ts";
-import { present } from "./present.ts";
-import { SYSTEM_IDS, type NodeId } from "./model.ts";
-import { refValuesOf, strValueOf, typeRefsOf, type NodeLike } from "./node-like.ts";
-import { tagChains } from "./tag-kinds.ts";
-import { trashedIn } from "./trash.ts";
+import {
+  goneMention,
+  present,
+  SYSTEM_IDS,
+  type NodeId,
+  refValuesOf,
+  strValueOf,
+  typeRefsOf,
+  type NodeLike,
+  tagChains,
+  trashedIn,
+} from "@kb/model";
+import { ONTOLOGY_IDS } from "./ids.ts";
 
 type MemberReasonKind = "member" | "tag" | "query" | "extends" | "closure";
 
@@ -61,40 +68,28 @@ export interface OntologyResolution {
   warnings: string[];
 }
 
-export interface ResolveOptions {
-  /**
-   * Parameter-free EDN → rows. Injected: backend passes `foundation/query`,
-   * the UI passes `ds/query`. Absent ⇒ `sys.f.onto.query` is skipped + warned.
-   */
-  runQuery?: (edn: string) => unknown[][];
-  /** Recursion guard for `extends`. Default 32. */
-  maxDepth?: number;
-  /** Warn (not fail) above this many members. Default 5000. */
-  warnAbove?: number;
-}
-
-export const DEFAULT_MAX_DEPTH = 32;
-const DEFAULT_WARN_ABOVE = 5000;
+const MAX_DEPTH = 32;
+const WARN_ABOVE = 5000;
 
 const ONTOLOGY_CLOSURE_MODES = ["none", "descendants"] as const;
 export type OntologyClosureMode = (typeof ONTOLOGY_CLOSURE_MODES)[number];
 
 /** Ref-picker constraint for `sys.f.onto.extends`: only `#ontology` nodes. */
-export const ONTOLOGY_TARGET_QUERY = `[:find ?id :where [?n :f/${SYSTEM_IDS.typeField} ?t] [?t :node/id "${SYSTEM_IDS.ontologyTag}"] [?n :node/id ?id]]`;
+export const ONTOLOGY_TARGET_QUERY = `[:find ?id :where [?n :f/${SYSTEM_IDS.typeField} ?t] [?t :node/id "${ONTOLOGY_IDS.ontologyTag}"] [?n :node/id ?id]]`;
 
 /** All ontology nodes: id + text. Plain datalog, no new mechanism. */
 export const LIST_ONTOLOGIES_QUERY = `[:find ?id ?text
                :where [?n :node/id ?id]
                       [?n :node/text ?text]
                       [?n :f/${SYSTEM_IDS.typeField} ?t]
-                      [?t :node/id "${SYSTEM_IDS.ontologyTag}"]]`;
+                      [?t :node/id "${ONTOLOGY_IDS.ontologyTag}"]]`;
 
 export function isOntologyNode(node: NodeLike): boolean {
-  return typeRefsOf(node).includes(SYSTEM_IDS.ontologyTag);
+  return typeRefsOf(node).includes(ONTOLOGY_IDS.ontologyTag);
 }
 
 export function ontologyClosureMode(node: NodeLike): OntologyClosureMode {
-  const raw = strValueOf(node, SYSTEM_IDS.ontoClosureField);
+  const raw = strValueOf(node, ONTOLOGY_IDS.ontoClosureField);
   return raw === "descendants" ? "descendants" : "none";
 }
 
@@ -109,7 +104,7 @@ interface ResolveState {
   warnings: string[];
   /** Deduped warning keys — a diamond must not warn twice. */
   warned: Set<string>;
-  maxDepth: number;
+  /** Parameter-free EDN. Without a runner the query is skipped with a warning. */
   runQuery: ((edn: string) => unknown[][]) | undefined;
   /** Per-call memo; a cycle's partial result is intentionally reused. */
   cache: Map<NodeId, PartialResolution>;
@@ -180,7 +175,7 @@ function inheritExtends(
   depth: number,
   result: PartialResolution,
 ): void {
-  for (const parentId of refValuesOf(onto, SYSTEM_IDS.ontoExtendsField)) {
+  for (const parentId of refValuesOf(onto, ONTOLOGY_IDS.ontoExtendsField)) {
     if (state.visiting.has(parentId)) {
       warn(
         state,
@@ -189,11 +184,11 @@ function inheritExtends(
       );
       continue;
     }
-    if (depth + 1 > state.maxDepth) {
+    if (depth + 1 > MAX_DEPTH) {
       warn(
         state,
         `depth:${ontologyId}`,
-        `extends depth cap (${state.maxDepth}) reached at [[${ontologyId}]]; deeper parents skipped`,
+        `extends depth cap (${MAX_DEPTH}) reached at [[${ontologyId}]]; deeper parents skipped`,
       );
       continue;
     }
@@ -220,7 +215,7 @@ function includeTagged(
   ontologyId: NodeId,
   result: PartialResolution,
 ): void {
-  for (const tagId of refValuesOf(onto, SYSTEM_IDS.ontoIncludeField)) {
+  for (const tagId of refValuesOf(onto, ONTOLOGY_IDS.ontoIncludeField)) {
     if (!state.byId.has(tagId)) {
       warn(
         state,
@@ -241,7 +236,7 @@ function pinMembers(
   ontologyId: NodeId,
   result: PartialResolution,
 ): void {
-  for (const id of refValuesOf(onto, SYSTEM_IDS.ontoMemberField)) {
+  for (const id of refValuesOf(onto, ONTOLOGY_IDS.ontoMemberField)) {
     if (!state.byId.has(id)) {
       warn(
         state,
@@ -260,7 +255,7 @@ function runOntoQuery(
   ontologyId: NodeId,
   result: PartialResolution,
 ): void {
-  const edn = strValueOf(onto, SYSTEM_IDS.ontoQueryField);
+  const edn = strValueOf(onto, ONTOLOGY_IDS.ontoQueryField);
   if (typeof edn !== "string" || edn === "") return;
   if (state.runQuery === undefined) {
     warn(
@@ -312,7 +307,7 @@ function applyExcludes(
   ontologyId: NodeId,
   result: PartialResolution,
 ): void {
-  const vetoed = refValuesOf(onto, SYSTEM_IDS.ontoExcludeField);
+  const vetoed = refValuesOf(onto, ONTOLOGY_IDS.ontoExcludeField);
   for (const id of vetoed) result.excluded.add(id);
   const inTrash = [...result.members].filter((id) => trashed.has(id));
   for (const id of [...vetoed, ontologyId, ...inTrash]) {
@@ -360,7 +355,7 @@ function resolveInto(state: ResolveState, ontologyId: NodeId, depth: number): Pa
 export function resolveOntology(
   nodes: readonly NodeLike[],
   ontologyId: NodeId,
-  opts: ResolveOptions = {},
+  runQuery?: ResolveState["runQuery"],
 ): OntologyResolution {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const state: ResolveState = {
@@ -369,8 +364,7 @@ export function resolveOntology(
     byTag: buildTagIndex(byId),
     warnings: [],
     warned: new Set<string>(),
-    maxDepth: opts.maxDepth ?? DEFAULT_MAX_DEPTH,
-    runQuery: opts.runQuery,
+    runQuery,
     cache: new Map<NodeId, PartialResolution>(),
     visiting: new Set<NodeId>(),
     ancestors: new Set<NodeId>(),
@@ -384,10 +378,9 @@ export function resolveOntology(
     resolved.reasons.delete(ancestorId);
   }
 
-  const warnAbove = opts.warnAbove ?? DEFAULT_WARN_ABOVE;
-  if (resolved.members.size > warnAbove) {
+  if (resolved.members.size > WARN_ABOVE) {
     state.warnings.push(
-      `ontology [[${ontologyId}]] resolved ${resolved.members.size} members (above ${warnAbove}); prefer tags/queries over explicit pins`,
+      `ontology [[${ontologyId}]] resolved ${resolved.members.size} members (above ${WARN_ABOVE}); prefer tags/queries over explicit pins`,
     );
   }
 

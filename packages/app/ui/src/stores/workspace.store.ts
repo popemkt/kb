@@ -32,7 +32,9 @@ import {
   getPath,
   MAIN_PANE,
   navigate,
-  outlineLocationOf,
+  currentContributions,
+  matchRoute,
+  RoutePoint,
   replacePath,
   subscribePath,
 } from "@kb/ui-sdk";
@@ -178,8 +180,9 @@ export function currentWorkspace(): WorkspaceStore {
  * drawn side by side and the page has one zoom, which moves on.
  */
 function keptLayout(layout: LayoutTree): LayoutTree {
+  const routes = currentContributions(RoutePoint);
   return layoutPanes(layout).reduce((kept, pane) => {
-    const zoom = outlineLocationOf(pane.path)?.zoom ?? null;
+    const zoom = matchRoute(routes, pane.path)?.outlineLocation?.zoom ?? null;
     return zoom === null ? kept : withPanePath(kept, pane.id, nodePath(zoom));
   }, layout);
 }

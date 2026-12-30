@@ -117,6 +117,9 @@ describe("MCP surface", () => {
     const listed = await client.listTools();
     const names = new Set(listed.tools.map((t) => t.name));
     expect(names.has("kb_manifest")).toBe(true);
+    expect(listed.tools.find((tool) => tool.name === "ontology_members")).toMatchObject({
+      _meta: { [ACTION_META_KEY]: { id: "ontology.members", mode: { kind: "read" } } },
+    });
     // A tool cannot carry a person's approval, and an alias is not listed beside its action.
     const manifest = await callJson(client, "kb_manifest", {});
     const actions = (

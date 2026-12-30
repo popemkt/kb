@@ -9,7 +9,6 @@ import { Result } from "effect";
 import { BUNDLED_DECLARATIONS } from "@kb/bundled";
 import {
   issueText,
-  OntologyScopeView,
   OutlineSnippetView,
   paramsFromProps,
   viewCatalogOf,
@@ -50,10 +49,6 @@ describe("viewNodeFor", () => {
   test("a setting a view node cannot hold is named by its path", () => {
     expect(problems(OutlineSnippetView, { root: "n.a", depth: 2, maxRows: 6 })).toEqual([
       "depth: a view node of outline.snippet cannot hold this setting; it reads back as: 1",
-    ]);
-    expect(problems(OntologyScopeView, { id: "n.onto", view: "outline" })).toEqual([
-      "id: a view node of ontology.scope cannot hold this setting; it reads back as: Missing key",
-      "view: a view node of ontology.scope cannot hold this setting; it reads back as: Missing key",
     ]);
   });
 

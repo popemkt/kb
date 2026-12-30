@@ -1,3 +1,10 @@
+import {
+  isOntologyNode,
+  ontologyClosureMode,
+  resolveOntology,
+  ontologyMembersEffect,
+  ONTOLOGY_IDS,
+} from "@kb/ontologies";
 /**
  * r5 ontology core — resolver algebra, seed, migration, and the
  * `ontology.members` receipt.
@@ -12,19 +19,14 @@ import { join } from "node:path";
 import {
   canonicalJson,
   closesCycle,
-  DEFAULT_MAX_DEPTH,
   fieldTypeOf,
-  isOntologyNode,
-  ontologyClosureMode,
   present,
-  resolveOntology,
   SYSTEM_IDS,
   type KbNode,
   type NodeLike,
   type PropValue,
 } from "@kb/model";
 import { ensureSystemSeed } from "@kb/seed";
-import { ontologyMembersEffect } from "@kb/operations";
 import { runWithKb } from "../src/layers.ts";
 import { openKb } from "../src/session.ts";
 import { invoke } from "../src/invoke.ts";
@@ -70,17 +72,17 @@ function ontology(
   } = {},
 ): KbNode {
   const props: Record<string, PropValue[]> = {
-    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.ontologyTag }],
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: ONTOLOGY_IDS.ontologyTag }],
   };
-  if (spec.include) props[SYSTEM_IDS.ontoIncludeField] = refValues(spec.include);
-  if (spec.member) props[SYSTEM_IDS.ontoMemberField] = refValues(spec.member);
-  if (spec.exclude) props[SYSTEM_IDS.ontoExcludeField] = refValues(spec.exclude);
-  if (spec.extends) props[SYSTEM_IDS.ontoExtendsField] = refValues(spec.extends);
+  if (spec.include) props[ONTOLOGY_IDS.ontoIncludeField] = refValues(spec.include);
+  if (spec.member) props[ONTOLOGY_IDS.ontoMemberField] = refValues(spec.member);
+  if (spec.exclude) props[ONTOLOGY_IDS.ontoExcludeField] = refValues(spec.exclude);
+  if (spec.extends) props[ONTOLOGY_IDS.ontoExtendsField] = refValues(spec.extends);
   if (spec.query !== undefined && spec.query !== "") {
-    props[SYSTEM_IDS.ontoQueryField] = [{ t: "str", v: spec.query }];
+    props[ONTOLOGY_IDS.ontoQueryField] = [{ t: "str", v: spec.query }];
   }
   if (spec.closure !== undefined && spec.closure !== "") {
-    props[SYSTEM_IDS.ontoClosureField] = [{ t: "str", v: spec.closure }];
+    props[ONTOLOGY_IDS.ontoClosureField] = [{ t: "str", v: spec.closure }];
   }
   return node(id, text, props);
 }
@@ -174,7 +176,7 @@ describe("resolveOntology — exclude is absolute", () => {
       ...baseGraph(),
       ontology("o", "O", { query: "[:find ?id :where [?n :node/id ?id]]", exclude: ["n.notes"] }),
     ];
-    const r = resolveOntology(nodes, "o", { runQuery: rows });
+    const r = resolveOntology(nodes, "o", rows);
     expect(r.members.has("n.notes")).toBe(false);
     expect(r.excluded.has("n.notes")).toBe(true);
   });
@@ -248,7 +250,7 @@ describe("resolveOntology — extends", () => {
       ontology("o.p", "Parent", { member: ["n.notes"] }),
       ontology("o.c", "Child", {
         extends: ["o.p"],
-        include: [SYSTEM_IDS.ontologyTag],
+        include: [ONTOLOGY_IDS.ontologyTag],
       }),
     ];
     const r = resolveOntology(nodes, "o.c");
@@ -300,10 +302,9 @@ describe("resolveOntology — extends", () => {
     }
     nodes.push(node("n.deep", "deep"));
     const r = resolveOntology(nodes, "o.0");
-    expect(r.warnings.some((w) => w.includes("extends depth cap"))).toBe(true);
+    expect(r.warnings.some((w) => w.includes("extends depth cap (32)"))).toBe(true);
     // The deepest ancestor beyond the cap contributes nothing.
     expect(r.members.has("n.deep")).toBe(false);
-    expect(DEFAULT_MAX_DEPTH).toBe(32);
   });
 
   test("a diamond resolves once and does not duplicate reasons", () => {
@@ -330,27 +331,21 @@ describe("resolveOntology — onto.query", () => {
 
   test("well-formed EDN contributes its ids", () => {
     const nodes = [...baseGraph(), ontology("o", "O", { query: EDN })];
-    const r = resolveOntology(nodes, "o", {
-      runQuery: () => [["n.notes"], ["n.oldvpn"]],
-    });
+    const r = resolveOntology(nodes, "o", () => [["n.notes"], ["n.oldvpn"]]);
     expect(sortedMembers(r.members)).toEqual(["n.notes", "n.oldvpn"]);
     expect(r.reasons.get("n.notes")).toEqual([{ kind: "query" }]);
   });
 
   test("rows naming unknown ids contribute nothing", () => {
     const nodes = [...baseGraph(), ontology("o", "O", { query: EDN })];
-    const r = resolveOntology(nodes, "o", {
-      runQuery: () => [["nope"], [42, "n.notes"]],
-    });
+    const r = resolveOntology(nodes, "o", () => [["nope"], [42, "n.notes"]]);
     expect(sortedMembers(r.members)).toEqual(["n.notes"]);
   });
 
   test("a throwing runner warns and contributes nothing — never throws", () => {
     const nodes = [...baseGraph(), ontology("o", "O", { query: "[:find" })];
-    const r = resolveOntology(nodes, "o", {
-      runQuery: () => {
-        throw new Error("EOF while reading");
-      },
+    const r = resolveOntology(nodes, "o", () => {
+      throw new Error("EOF while reading");
     });
     expect(r.members.size).toBe(0);
     expect(r.warnings).toEqual(["onto.query failed on [[o]]: EOF while reading"]);
@@ -421,9 +416,10 @@ describe("resolveOntology — Trash", () => {
       { member: ["gone", "live"] },
       { query: "[:find ?id :where [?n :node/id ?id]]" },
     ]) {
-      const { members, reasons } = resolveOntology([...nodes, ontology("o", "O", way)], "o", {
-        runQuery: () => [["gone"], ["live"]],
-      });
+      const { members, reasons } = resolveOntology([...nodes, ontology("o", "O", way)], "o", () => [
+        ["gone"],
+        ["live"],
+      ]);
       expect({ way, members: [...members] }).toEqual({ way, members: ["live"] });
       expect([...reasons.keys()]).toEqual(["live"]);
     }
@@ -494,13 +490,14 @@ describe("resolveOntology — determinism and caps", () => {
     expect(a.warnings).toEqual(b.warnings);
   });
 
-  test("warnAbove reports size without failing", () => {
-    const nodes: KbNode[] = [tagged("t.x", "x", SYSTEM_IDS.tag)];
-    for (let i = 0; i < 12; i++) nodes.push(tagged(`n.${i}`, `n${i}`, "t.x"));
-    nodes.push(ontology("o", "O", { include: ["t.x"] }));
-    const r = resolveOntology(nodes, "o", { warnAbove: 10 });
-    expect(r.members.size).toBe(12);
-    expect(r.warnings.some((w) => w.includes("above 10"))).toBe(true);
+  test("warns above 5000 members without dropping any", () => {
+    const nodes = [tagged("t.x", "x", SYSTEM_IDS.tag), ontology("o", "O", { include: ["t.x"] })];
+    for (let i = 0; i < 5000; i++) nodes.push(tagged(`n.${i}`, `n${i}`, "t.x"));
+    expect(resolveOntology(nodes, "o").warnings).toEqual([]);
+    nodes.push(tagged("last", "last", "t.x"));
+    const r = resolveOntology(nodes, "o");
+    expect(r.members.size).toBe(5001);
+    expect(r.warnings).toEqual([expect.stringContaining("5001 members (above 5000)")]);
   });
 
   test("a missing ontology id resolves empty with a warning", () => {
@@ -542,7 +539,7 @@ describe("ontology helpers", () => {
     ];
     const byId = new Map(nodes.map((n) => [n.id, n]));
     const cycles = (holder: string, candidate: string) =>
-      closesCycle((id) => byId.get(id), SYSTEM_IDS.ontoExtendsField, holder, candidate);
+      closesCycle((id) => byId.get(id), ONTOLOGY_IDS.ontoExtendsField, holder, candidate);
     expect(cycles("o.a", "o.a")).toBe(true);
     expect(cycles("o.c", "o.a")).toBe(true);
     expect(cycles("o.b", "o.a")).toBe(true);
@@ -565,12 +562,12 @@ describe("ontology seed", () => {
     const byId = new Map(bundledSeed().map((n) => [n.id, n]));
 
     for (const id of [
-      SYSTEM_IDS.ontoIncludeField,
-      SYSTEM_IDS.ontoMemberField,
-      SYSTEM_IDS.ontoExcludeField,
-      SYSTEM_IDS.ontoExtendsField,
-      SYSTEM_IDS.ontoQueryField,
-      SYSTEM_IDS.ontoClosureField,
+      ONTOLOGY_IDS.ontoIncludeField,
+      ONTOLOGY_IDS.ontoMemberField,
+      ONTOLOGY_IDS.ontoExcludeField,
+      ONTOLOGY_IDS.ontoExtendsField,
+      ONTOLOGY_IDS.ontoQueryField,
+      ONTOLOGY_IDS.ontoClosureField,
     ]) {
       const field = byId.get(id);
       expect(field).toBeDefined();
@@ -585,8 +582,8 @@ describe("ontology seed", () => {
     expect(
       fieldTypeOf(
         present(
-          byId.get(SYSTEM_IDS.ontoIncludeField),
-          "expected byId.get(SYSTEM_IDS.ontoIncludeField)",
+          byId.get(ONTOLOGY_IDS.ontoIncludeField),
+          "expected byId.get(ONTOLOGY_IDS.ontoIncludeField)",
         ).props,
         () => undefined,
       ),
@@ -594,47 +591,49 @@ describe("ontology seed", () => {
     expect(
       refs(
         present(
-          byId.get(SYSTEM_IDS.ontoIncludeField),
-          "expected byId.get(SYSTEM_IDS.ontoIncludeField)",
+          byId.get(ONTOLOGY_IDS.ontoIncludeField),
+          "expected byId.get(ONTOLOGY_IDS.ontoIncludeField)",
         ),
         SYSTEM_IDS.targetTagField,
       ),
     ).toEqual([SYSTEM_IDS.tag]);
     expect(
       fieldTypeOf(
-        present(byId.get(SYSTEM_IDS.ontoQueryField), "expected byId.get(SYSTEM_IDS.ontoQueryField)")
-          .props,
+        present(
+          byId.get(ONTOLOGY_IDS.ontoQueryField),
+          "expected byId.get(ONTOLOGY_IDS.ontoQueryField)",
+        ).props,
         () => undefined,
       ),
     ).toBe("text");
 
     // extends uses targetQuery (not targetTag) so the picker offers ontologies.
     const ext = present(
-      byId.get(SYSTEM_IDS.ontoExtendsField),
-      "expected byId.get(SYSTEM_IDS.ontoExtendsField)",
+      byId.get(ONTOLOGY_IDS.ontoExtendsField),
+      "expected byId.get(ONTOLOGY_IDS.ontoExtendsField)",
     );
     expect(refs(ext, SYSTEM_IDS.targetTagField)).toEqual([]);
-    expect(strs(ext, SYSTEM_IDS.targetQueryField)[0]).toContain(SYSTEM_IDS.ontologyTag);
+    expect(strs(ext, SYSTEM_IDS.targetQueryField)[0]).toContain(ONTOLOGY_IDS.ontologyTag);
 
     const tag = present(
-      byId.get(SYSTEM_IDS.ontologyTag),
-      "expected byId.get(SYSTEM_IDS.ontologyTag)",
+      byId.get(ONTOLOGY_IDS.ontologyTag),
+      "expected byId.get(ONTOLOGY_IDS.ontologyTag)",
     );
     expect(tag.text).toBe("ontology");
     expect(refs(tag, SYSTEM_IDS.typeField)).toEqual([SYSTEM_IDS.tag]);
     expect(refs(tag, SYSTEM_IDS.fieldsField)).toEqual([
-      SYSTEM_IDS.ontoIncludeField,
-      SYSTEM_IDS.ontoMemberField,
-      SYSTEM_IDS.ontoExcludeField,
-      SYSTEM_IDS.ontoExtendsField,
-      SYSTEM_IDS.ontoQueryField,
-      SYSTEM_IDS.ontoClosureField,
+      ONTOLOGY_IDS.ontoIncludeField,
+      ONTOLOGY_IDS.ontoMemberField,
+      ONTOLOGY_IDS.ontoExcludeField,
+      ONTOLOGY_IDS.ontoExtendsField,
+      ONTOLOGY_IDS.ontoQueryField,
+      ONTOLOGY_IDS.ontoClosureField,
     ]);
 
     for (const id of [
-      SYSTEM_IDS.cmdNewOntology,
-      SYSTEM_IDS.cmdEnterOntology,
-      SYSTEM_IDS.cmdExitOntology,
+      ONTOLOGY_IDS.cmdNewOntology,
+      ONTOLOGY_IDS.cmdEnterOntology,
+      ONTOLOGY_IDS.cmdExitOntology,
     ]) {
       const cmd = byId.get(id);
       expect(cmd).toBeDefined();
@@ -658,15 +657,15 @@ describe("ontology seed", () => {
     // A pre-ontology #ontology tag with an empty template gets backfilled
     // without losing its user-edited text.
     const stale = first.nodes.map((n) =>
-      n.id === SYSTEM_IDS.ontologyTag
+      n.id === ONTOLOGY_IDS.ontologyTag
         ? { ...n, text: "my-ontology", props: { ...n.props, [SYSTEM_IDS.fieldsField]: [] } }
         : n,
     );
     const healed = ensureSystemSeed(stale, bundledFold());
     expect(healed.seeded).toBe(true);
     const tag = present(
-      healed.nodes.find((n) => n.id === SYSTEM_IDS.ontologyTag),
-      "expected healed.nodes.find((n) => n.id === SYSTEM_IDS.ontologyTag)",
+      healed.nodes.find((n) => n.id === ONTOLOGY_IDS.ontologyTag),
+      "expected healed.nodes.find((n) => n.id === ONTOLOGY_IDS.ontologyTag)",
     );
     expect(tag.text).toBe("my-ontology");
     expect(refs(tag, SYSTEM_IDS.fieldsField)).toHaveLength(6);
@@ -722,7 +721,7 @@ describe("ontology migration", () => {
       expect(seedIds.has((JSON.parse(line) as { id: string }).id)).toBe(true);
     }
     // The ontology seed landed, and TODO content is preserved.
-    expect(ctx.nodes.some((n) => n.id === SYSTEM_IDS.ontologyTag)).toBe(true);
+    expect(ctx.nodes.some((n) => n.id === ONTOLOGY_IDS.ontologyTag)).toBe(true);
     expect(ctx.nodes.find((n) => n.id === "01LEGACYTODO000000000000001")?.text).toBe(
       "Fix drift audit",
     );
@@ -734,12 +733,12 @@ describe("ontology migration", () => {
       ontology("o", "O", { include: ["t.service"], exclude: ["n.oldvpn"] }),
     ]);
     const ontoFields = [
-      SYSTEM_IDS.ontoIncludeField,
-      SYSTEM_IDS.ontoMemberField,
-      SYSTEM_IDS.ontoExcludeField,
-      SYSTEM_IDS.ontoExtendsField,
-      SYSTEM_IDS.ontoQueryField,
-      SYSTEM_IDS.ontoClosureField,
+      ONTOLOGY_IDS.ontoIncludeField,
+      ONTOLOGY_IDS.ontoMemberField,
+      ONTOLOGY_IDS.ontoExcludeField,
+      ONTOLOGY_IDS.ontoExtendsField,
+      ONTOLOGY_IDS.ontoQueryField,
+      ONTOLOGY_IDS.ontoClosureField,
     ];
     for (const n of ctx.nodes) {
       if (n.id === "o") continue;

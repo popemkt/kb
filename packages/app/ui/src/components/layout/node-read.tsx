@@ -37,11 +37,11 @@ const INDENT: readonly string[] = ["ps-0", "ps-5", "ps-10"];
 export function NodeReadSurface({ params }: ViewProps<NodeReadParams>) {
   const zoom = useGraphStore((s) => s.rootNodeId);
   const wireNodes = useGraphStore((s) => s.wireNodes);
-  const ontologyId = useGraphStore((s) => s.ontologyId);
-  const ontologyMembers = useGraphStore((s) => s.ontologyMembers);
+  const pageScope = useGraphStore((s) => s.pageScope);
+  const scopeMembers = useGraphStore((s) => s.scopeMembers);
   const nodes = useMemo(
-    () => shownNodesOf({ wireNodes, ontologyId, ontologyMembers }),
-    [wireNodes, ontologyId, ontologyMembers],
+    () => shownNodesOf({ wireNodes, pageScope, scopeMembers }),
+    [wireNodes, pageScope, scopeMembers],
   );
   const pane = usePane();
   const follow = useFollow();

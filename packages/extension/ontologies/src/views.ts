@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { NoParams, viewKey } from "./view-key.ts";
+import { NoParams, viewKey } from "@kb/views";
 
 /** The ontology plugin's namespace and view keys: what a host imports, never the components. */
 export const ONTOLOGY_NAMESPACE = "ontology";

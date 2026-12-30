@@ -1,8 +1,8 @@
 /**
  * The graph as the page stands in it: the replica's state a projection
  * reasons about, how that state moves, and what the page shows of it — the
- * whole snapshot, or under an ontology scope its members hung off the
- * ontology. The shell's graph store holds the state; a projection is handed
+ * whole snapshot, or under a scope its members hung off the
+ * root. The shell's graph store holds the state; a projection is handed
  * it at every move (`PageProjection`), so what the page shows is decided here
  * once, for the shell and every projection alike.
  *
@@ -10,13 +10,11 @@
  * the index and the schema stay the whole graph (r5 §2.5).
  */
 import type { WireNode } from "@kb/contracts";
-import { nodeName, SYSTEM_IDS } from "@kb/model";
-import type { SidebarNavItem } from "../components/sidebar-row";
 import type { NodeIndex } from "../query";
 import type { QueryAnswers } from "./replica-queries";
 import { partOfGraph } from "./graph-projection";
 import type { HeldFromStart } from "./page-writes";
-import { rowsOfKind, schemaOf, type SchemaIndex } from "./schema";
+import { schemaOf } from "./schema";
 import { type NodeMap, WORKSPACE_ROOT_ID } from "./types";
 
 /**
@@ -28,9 +26,25 @@ import { type NodeMap, WORKSPACE_ROOT_ID } from "./types";
  * - `tx` — a delta was applied (`applyTx`).
  * - `sync` — the shared local action advanced the index (`syncFromIndex`).
  * - `resync` — a full server snapshot replaced the graph (`refreshFromWire`).
- * - `scope` — the ontology scope was entered or left (`setOntologyScope`).
+ * - `scope` — the scope was entered or left (`setScope`).
  */
 export type GraphChange = "load" | "tx" | "sync" | "resync" | "scope";
+
+/** A family supplies a scope when its page opens. Membership follows the live replica. */
+export interface PageScope {
+  readonly root: string;
+  /** The canonical page path under which zooms live, with each segment encoded separately. */
+  readonly path: string;
+  readonly leaveMessage: string;
+  readonly resolve: (
+    wire: WireNode[],
+    root: string,
+    queries: QueryAnswers | null,
+  ) => {
+    readonly members: Set<string>;
+    readonly warnings: string[];
+  };
+}
 
 /** The graph state a projection reads: the snapshot, its index, the zoom and the scope. */
 export interface PageGraphState {
@@ -41,12 +55,13 @@ export interface PageGraphState {
   readonly queries: QueryAnswers | null;
   /** The node the page is zoomed to: the root a pane at "/" shows. */
   readonly rootNodeId: string;
-  /** Where "home" zooms to: the workspace, or the ontology while scoped. */
+  /** Where "home" zooms to: the workspace, or the root while scoped. */
   readonly homeRootId: string;
-  /** The ontology the page is scoped to, if any. */
-  readonly ontologyId: string | null;
+  /** The active scope, if any. */
+  readonly pageScope: PageScope | null;
+  readonly scopeWarnings: string[];
   /** The scope's resolved members, while scoped. */
-  readonly ontologyMembers: Set<string> | null;
+  readonly scopeMembers: Set<string> | null;
 }
 
 /**
@@ -55,9 +70,11 @@ export interface PageGraphState {
  */
 export interface PageGraphPort {
   readonly state: () => PageGraphState;
+  readonly setScope: (scope: PageScope | null) => void;
+  readonly leaveScope: () => void;
   readonly subscribe: (listener: () => void) => () => void;
   /**
-   * Whether the page can show `id`, leaving the ontology scope when `id` is
+   * Whether the page can show `id`, leaving the scope when `id` is
    * outside it: a scope is never a dead end.
    */
   readonly reach: (id: string) => boolean;
@@ -75,14 +92,14 @@ export interface PageGraphPort {
 }
 
 /** What a scope is read from: the snapshot and the scope's resolution. */
-export type ScopeSource = Pick<PageGraphState, "wireNodes" | "ontologyId" | "ontologyMembers">;
+export type ScopeSource = Pick<PageGraphState, "wireNodes" | "pageScope" | "scopeMembers">;
 
 /**
- * Restrict a wire snapshot to an ontology's members.
+ * Restrict a wire snapshot to a scope's members.
  *
  * Each surviving member is cloned with `children` filtered to members only, so
  * a member's non-member children vanish rather than dangling in the outline
- * map. The ontology node itself is kept as the scope ROOT (it is never a
+ * map. The root node itself is kept as the scope ROOT (it is never a
  * member): members not nested under another member hang off it, in the order
  * of their ids, so the scoped outline has exactly one top and always offers a
  * way back out.
@@ -90,12 +107,12 @@ export type ScopeSource = Pick<PageGraphState, "wireNodes" | "ontologyId" | "ont
 export function scopedWireNodes(
   wireNodes: WireNode[],
   members: Set<string>,
-  ontologyId: string,
+  rootId: string,
 ): WireNode[] {
   const out: WireNode[] = [];
   const memberIds: string[] = [];
   for (const node of wireNodes) {
-    if (node.id === ontologyId) continue;
+    if (node.id === rootId) continue;
     if (!members.has(node.id)) continue;
     memberIds.push(node.id);
     out.push({
@@ -103,16 +120,16 @@ export function scopedWireNodes(
       children: node.children.filter((c) => members.has(c)),
     });
   }
-  const onto = wireNodes.find((n) => n.id === ontologyId);
-  if (onto) {
+  const root = wireNodes.find((n) => n.id === rootId);
+  if (root) {
     // Members not nested under another member hang off the scope root, so the
-    // outline forest has a single visible top: the ontology.
+    // outline forest has a single visible top: the root.
     const nested = new Set<string>();
     for (const n of out) {
       for (const c of n.children) nested.add(c);
     }
     out.unshift({
-      ...onto,
+      ...root,
       children: memberIds.filter((id) => !nested.has(id)).toSorted(),
     });
   }
@@ -127,18 +144,18 @@ let lastScoped: { source: ScopeSource; wire: WireNode[]; nodes: NodeMap } | null
 function scopedViewOf(
   state: ScopeSource,
   members: Set<string>,
-  ontologyId: string,
+  rootId: string,
 ): { readonly source: ScopeSource; readonly wire: WireNode[]; readonly nodes: NodeMap } {
   const last = lastScoped;
   if (
     last !== null &&
     last.source.wireNodes === state.wireNodes &&
-    last.source.ontologyId === state.ontologyId &&
-    last.source.ontologyMembers === state.ontologyMembers
+    last.source.pageScope === state.pageScope &&
+    last.source.scopeMembers === state.scopeMembers
   ) {
     return last;
   }
-  const wire = scopedWireNodes(state.wireNodes, members, ontologyId);
+  const wire = scopedWireNodes(state.wireNodes, members, rootId);
   const nodes = partOfGraph(wire, schemaOf(state), last ? [last.nodes] : []);
   lastScoped = { source: state, wire, nodes };
   return lastScoped;
@@ -146,12 +163,12 @@ function scopedViewOf(
 
 /**
  * What the page shows of the graph: the whole snapshot, or under a scope its
- * members hung off the ontology (`scopedWireNodes`). The one array a
+ * members hung off the root (`scopedWireNodes`). The one array a
  * projection projects, so what the scope shows is decided once.
  */
 export function scopedWireOf(state: ScopeSource): WireNode[] {
-  if (state.ontologyId === null || state.ontologyMembers === null) return state.wireNodes;
-  return scopedViewOf(state, state.ontologyMembers, state.ontologyId).wire;
+  if (state.pageScope === null || state.scopeMembers === null) return state.wireNodes;
+  return scopedViewOf(state, state.scopeMembers, state.pageScope.root).wire;
 }
 
 /**
@@ -161,25 +178,11 @@ export function scopedWireOf(state: ScopeSource): WireNode[] {
  * either way (`lib/schema.ts`), and the index stays the full graph.
  */
 export function shownNodesOf(state: ScopeSource): NodeMap {
-  if (state.ontologyId === null || state.ontologyMembers === null) return schemaOf(state);
-  return scopedViewOf(state, state.ontologyMembers, state.ontologyId).nodes;
+  if (state.pageScope === null || state.scopeMembers === null) return schemaOf(state);
+  return scopedViewOf(state, state.scopeMembers, state.pageScope.root).nodes;
 }
 
 /** Whether the page can show `id` under its scope: the workspace, or a row of `shownNodesOf`. */
 export function inScope(state: ScopeSource, id: string): boolean {
   return id === WORKSPACE_ROOT_ID || shownNodesOf(state).has(id);
-}
-
-/**
- * The ontologies the page can be scoped to, for a picker or a sidebar
- * section: the `#ontology` nodes, sorted by the label shown (an unnamed
- * ontology sorts as "Untitled ontology", not as its id).
- */
-export function listOntologyItems(schema: SchemaIndex): SidebarNavItem[] {
-  return rowsOfKind(schema, SYSTEM_IDS.ontologyTag)
-    .map((n) => ({
-      id: n.id,
-      label: nodeName(n.id, (id) => schema.get(id)) || "Untitled ontology",
-    }))
-    .toSorted((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
 }

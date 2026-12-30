@@ -1,5 +1,7 @@
+import { defineOntology } from "./writes";
+import { listOntologyItems, ontologyPath } from "./ontology-scope";
 import { useMemo, useState } from "react";
-import { browserHost, listOntologyItems, navigate, ontologyPath, useGraphRead } from "@kb/ui-sdk";
+import { browserHost, navigate, useGraphRead } from "@kb/ui-sdk";
 
 /**
  * All ontologies. No default ontology is seeded — an empty list is a legitimate
@@ -14,7 +16,7 @@ export function OntologyListPage() {
     if (busy) return;
     setBusy(true);
     try {
-      const id = await browserHost().writes.defineOntology();
+      const id = await defineOntology(browserHost().writes);
       if (id !== null) navigate(ontologyPath(id));
     } finally {
       setBusy(false);

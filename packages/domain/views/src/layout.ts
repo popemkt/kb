@@ -146,7 +146,7 @@ export const LayoutView = viewKey(`${LAYOUT_NAMESPACE}.grid`, "Layout", LayoutPa
 /**
  * The ids a kb location holds: each segment after the page's own,
  * `/node/<id>/<view>`'s two. A page's own word further in
- * (`/o/<id>/outline`) reads as one too. GAP [[01MAMNH80QD6CZHCWY84MM8N2B]]
+ * (`/scope/<id>/outline`) reads as one too. GAP [[01MAMNH80QD6CZHCWY84MM8N2B]]
  */
 function pathIds(path: string): NodeId[] {
   const [, , ...segments] = path.replace(/[?#].*$/u, "").split("/");

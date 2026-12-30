@@ -1,25 +1,8 @@
-/**
- * `ontology.members` — the one new registry action the ontology core needs.
- *
- * Everything mutating is already expressible as `node.add` / `node.update`;
- * the resolver is the only thing not expressible as a single datalog query, so
- * it gets a surface. This keeps the INSPIRATIONS.md rule intact: anything the
- * UI does is reachable through data. The UI's scope is exactly
- * `kb ontology members <id>`.
- *
- * Lives in its own module (not `operations/index.ts`) so the ontology wave adds
- * a file instead of editing a 700-line shared one.
- */
 import { Effect } from "effect";
 import { z } from "zod";
 import type { ActionDefinition } from "@kb/contracts";
-import {
-  domainError,
-  type DomainError,
-  isOntologyNode,
-  resolveOntology,
-  type MemberReason,
-} from "@kb/model";
+import { domainError, type DomainError } from "@kb/model";
+import { isOntologyNode, resolveOntology, type MemberReason } from "./ontology.ts";
 import { KbCtx } from "@kb/contracts";
 import { answered, QueryEngineService } from "@kb/query";
 
@@ -29,7 +12,7 @@ const MemberReasonSchema = z.object({
 });
 
 export const ontologyMembersDef = {
-  id: "ontology.members",
+  id: "members",
   title: "Resolve ontology members",
   description:
     "Resolve an #ontology node's membership (tags + pins + query + extends, minus excludes)",
@@ -72,7 +55,7 @@ export const ontologyMembersEffect = Effect.fn("ontology.members")(function* (
   // The resolver reads its queries synchronously; the engine answers them
   // where it runs (`answered`).
   const resolution = yield* answered(
-    (run) => resolveOntology(ctx.nodes, input.id, { runQuery: run }),
+    (run) => resolveOntology(ctx.nodes, input.id, run),
     (edn) => engine.runDatalog({ edn, shown: true }),
   );
   const members = [...resolution.members].toSorted();

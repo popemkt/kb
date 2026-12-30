@@ -203,8 +203,7 @@ function sameOrder(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /**
- * A fresh store lists its view types core's first, then each bundled
- * family's, in `BUNDLED_FAMILIES` order (DESIGN.md → Extension families →
+ * A fresh store lists its view types in `BUNDLED_DECLARATIONS` order (DESIGN.md → Extension families →
  * the seed is the bundled fold), and that order is the one the seed golden
  * froze. A family that joins the list at the wrong place reorders every new
  * store; this names the rule where the golden alone would only show a diff.
@@ -222,12 +221,12 @@ export function familyViewOrderOnOpening(makeStore: StoreFactory): Promise<void>
         expect(
           sameOrder(listed, declared)
             ? null
-            : `sys.views lists core's view types first, then each family's in BUNDLED_FAMILIES order; expected ${declared.join(", ")}, got ${listed.join(", ")}`,
+            : `sys.views lists views in BUNDLED_DECLARATIONS order; expected ${declared.join(", ")}, got ${listed.join(", ")}`,
         ).toBeNull();
         expect(
           sameOrder(listed, frozen)
             ? null
-            : `BUNDLED_FAMILIES order is frozen data: a family joins the list where its view types keep the seed golden's sys.views order; the golden has ${frozen.join(", ")}, this kb seeds ${listed.join(", ")}`,
+            : `BUNDLED_DECLARATIONS order is frozen data: a family joins the list where its view types keep the seed golden's sys.views order; the golden has ${frozen.join(", ")}, this kb seeds ${listed.join(", ")}`,
         ).toBeNull();
       }),
     ),

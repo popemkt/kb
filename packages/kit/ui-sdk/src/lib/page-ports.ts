@@ -40,7 +40,7 @@ import type { NodeMap } from "./types";
  * - `rows(graph)` — the rows it shows of `graph`: what the page shows
  *   (`shownNodesOf`), each open or closed as it holds them;
  * - `reveal(id)` — show `id` where the page is edited, moving the page if it
- *   must, and edit it: a follow's "reveal", a palette hit, an ontology
+ *   must, and edit it: a follow's "reveal", a palette hit, a scope
  *   member.
  */
 export interface PageProjection {

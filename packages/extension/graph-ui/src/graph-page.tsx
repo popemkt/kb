@@ -7,10 +7,9 @@ import {
   browserHost,
   cn,
   hasText,
-  listOntologyItems,
+  RoutePoint,
   navigate,
-  OntologyPicker,
-  ontologyPath,
+  useContributions,
   useAppearance,
   useAnswered,
   useGraphRead,
@@ -29,6 +28,7 @@ import {
   parsePerspective,
 } from "./graph-lens.ts";
 import {
+  GraphView as GraphPageView,
   buildTreeForest,
   resolvePerspective,
   DEFAULT_RENDERER,
@@ -58,10 +58,10 @@ const SYS_STORAGE_KEY = "kb-graph-include-sys";
 export interface GraphPageProps {
   perspectiveId: string | null;
   /**
-   * Ontology scope: render member nodes and their internal edges only. No new
-   * renderer — an ontology is just another way of producing the node set.
+   * Page scope: render member nodes and their internal edges only. No new
+   * renderer — a scope is just another way of producing the node set.
    */
-  ontologyId?: string | null;
+  scopeRootId?: string | null;
 }
 
 /** The sys switch, kept per device: whether system, command and schema nodes are drawn. */
@@ -89,7 +89,7 @@ function useIncludeSystemNodes(): readonly [boolean, () => void] {
  * The perspectives on offer and the one the path names (or the default), with
  * the path rewritten to name it once the list is as of now.
  */
-function useActivePerspective(perspectiveId: string | null, ontologyId: string | null) {
+function useActivePerspective(perspectiveId: string | null, scopeRootId: string | null) {
   const { schema } = useGraphRead();
   const listed = useAnswered((run) => listPerspectiveNodes(run, schema), [schema]);
   const perspectiveNodes = listed.value;
@@ -102,14 +102,14 @@ function useActivePerspective(perspectiveId: string | null, ontologyId: string |
 
   const listSettled = listed.settled;
   useEffect(() => {
-    // Under an ontology scope the URL is /o/<id>/graph; never rewrite it.
-    if (!active || ontologyId !== null) return;
+    // The scoped route owns its URL.
+    if (!active || scopeRootId !== null) return;
     // A perspective just saved is missing from a list answered before it:
     // the path is rewritten only once the list is as of now.
     if (perspectiveId !== active.id && listSettled) {
       navigate(graphPath(active.id));
     }
-  }, [active, perspectiveId, ontologyId, listSettled]);
+  }, [active, perspectiveId, scopeRootId, listSettled]);
 
   return { listSettled, perspectiveNodes, perspectives, active };
 }
@@ -118,25 +118,25 @@ interface LensScope {
   readonly wireNodes: readonly WireNode[];
   readonly active: LensPerspective | null;
   readonly includeSystemNodes: boolean;
-  readonly ontologyId: string | null;
+  readonly scopeRootId: string | null;
 }
 
 /**
  * The graph and the view it was extracted for, as one snapshot. `held` is
  * null until the first lens query is answered.
  */
-function useLensExtraction({ wireNodes, active, includeSystemNodes, ontologyId }: LensScope) {
-  const ontologyMembers = usePageGraph((s) => s.ontologyMembers);
+function useLensExtraction({ wireNodes, active, includeSystemNodes, scopeRootId }: LensScope) {
+  const scopeMembers = usePageGraph((s) => s.scopeMembers);
   const restrictTo = useMemo(
-    () => (ontologyId !== null ? (ontologyMembers ?? new Set<string>()) : undefined),
-    [ontologyId, ontologyMembers],
+    () => (scopeRootId !== null ? (scopeMembers ?? new Set<string>()) : undefined),
+    [scopeRootId, scopeMembers],
   );
 
   // What the graph is extracted from, settled for 300ms: an edit burst
   // re-extracts once, after it, rather than on every keystroke.
   const lensInput = useMemo(
-    () => ({ wireNodes, active, includeSystemNodes, restrictTo, ontologyId }),
-    [wireNodes, active, includeSystemNodes, restrictTo, ontologyId],
+    () => ({ wireNodes, active, includeSystemNodes, restrictTo, scopeRootId }),
+    [wireNodes, active, includeSystemNodes, restrictTo, scopeRootId],
   );
   // The first perspective to arrive is extracted at once: there is no burst
   // to wait out while nothing is drawn.
@@ -167,7 +167,7 @@ function useLensExtraction({ wireNodes, active, includeSystemNodes, ontologyId }
           id: from.active?.id ?? "",
           query: from.active?.query ?? "",
           includeSystemNodes: from.includeSystemNodes,
-          ontologyId: from.ontologyId,
+          scopeRootId: from.scopeRootId,
         },
       };
     },
@@ -339,19 +339,19 @@ function usePageFrame({
   );
 }
 
-export default function GraphPage({ perspectiveId, ontologyId = null }: GraphPageProps) {
+export default function GraphPage({ perspectiveId, scopeRootId = null }: GraphPageProps) {
   const wireNodes = useWireNodes();
   const { zoomTo } = browserHost();
   const [includeSystemNodes, toggleSys] = useIncludeSystemNodes();
   const { listSettled, perspectiveNodes, perspectives, active } = useActivePerspective(
     perspectiveId,
-    ontologyId,
+    scopeRootId,
   );
   const { held, lensGraph, view } = useLensExtraction({
     wireNodes,
     active,
     includeSystemNodes,
-    ontologyId,
+    scopeRootId,
   });
 
   // Zooming navigates: in the scope, to the scope's outline.
@@ -384,7 +384,7 @@ export default function GraphPage({ perspectiveId, ontologyId = null }: GraphPag
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       <GraphPageHeader
-        ontologyId={ontologyId}
+        scopeRootId={scopeRootId}
         perspectives={perspectives}
         active={active}
         renderer={renderer}
@@ -437,7 +437,7 @@ export default function GraphPage({ perspectiveId, ontologyId = null }: GraphPag
 }
 
 interface GraphPageHeaderProps {
-  readonly ontologyId: string | null;
+  readonly scopeRootId: string | null;
   readonly perspectives: LensPerspective[];
   readonly active: LensPerspective | null;
   readonly renderer: LensRenderer;
@@ -454,9 +454,9 @@ function keptOf({ focus, hops }: Pick<LensPerspective, "focus" | "hops">): strin
     : "The nodes nearest the focus";
 }
 
-/** The page's header: which perspective, which ontology, which renderer, and what is drawn. */
+/** The page's header: which perspective, which scope, which renderer, and what is drawn. */
 function GraphPageHeader({
-  ontologyId,
+  scopeRootId,
   perspectives,
   active,
   renderer,
@@ -465,15 +465,12 @@ function GraphPageHeader({
   onToggleSys,
   lensGraph,
 }: GraphPageHeaderProps) {
-  const { schema } = useGraphRead();
   const { zoomTo } = browserHost();
-  // An ontology decides WHICH nodes, a perspective decides how they look —
-  // orthogonal, so both pickers sit in the header together (r5 §1.4).
-  const ontologies = useMemo(() => listOntologyItems(schema), [schema]);
+  const routes = useContributions(RoutePoint);
   return (
     <header className="kb-chrome flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-foreground/[0.06] px-4 py-2">
-      {/* Under an ontology its own header names the scope and switches its views. */}
-      {ontologyId === null ? (
+      {/* The scope’s own header names the scope and switches its views. */}
+      {scopeRootId === null ? (
         <span className="kb-display text-ui font-medium text-muted-foreground">graph</span>
       ) : null}
       <PerspectivePicker
@@ -482,15 +479,10 @@ function GraphPageHeader({
         renderer={rendererKey}
         onSelect={(id) => navigate(graphPath(id))}
       />
-      {ontologies.length > 0 && ontologyId === null ? (
-        <OntologyPicker
-          ontologies={ontologies}
-          activeId={ontologyId}
-          placeholder="all nodes"
-          onSelect={(id) => navigate(ontologyPath(id, "graph"))}
-          onClear={() => navigate(graphPath(active?.id ?? null))}
-        />
-      ) : null}
+      {scopeRootId === null &&
+        routes.map(({ id, value: { scope } }) =>
+          scope ? <scope.Picker key={id} view={GraphPageView.id} /> : null,
+        )}
       {active ? (
         <RendererSwitch
           value={renderer}

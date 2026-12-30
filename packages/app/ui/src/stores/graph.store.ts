@@ -1,7 +1,7 @@
 /**
  * The browser's live graph: the replica every projection reads, the write
  * history over it, and where the page stands in it — the zoom root and the
- * ontology scope, and what the scope shows (`scopedWireOf`, `shownNodesOf`).
+ * page scope, and what the scope shows (`scopedWireOf`, `shownNodesOf`).
  * It names no projection. The projection the page stands in reads its rows
  * from this store, so they are never out of step with it; what the
  * projection holds of its own — which rows are open, and its focus — follows
@@ -10,16 +10,19 @@
 import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import {
+  currentContributions,
   getPath,
   inScope,
   isSpent,
   navigate,
   type OutlineLocation,
-  outlineLocationOf,
+  matchRoute,
+  RoutePoint,
   outlinePath,
   replacePath,
   shownNodesOf,
   subscribePath,
+  subscribeUiKernel,
   type GraphChange,
   EMPTY_PROJECTION,
   type PageEntry,
@@ -28,6 +31,7 @@ import {
   PageProjectionService,
   type RemoteIndex,
   type ScopeSource,
+  type PageScope,
   toast,
   UNDO_DEPTH,
   WORKSPACE_ROOT_ID,
@@ -41,7 +45,6 @@ import { followProvided, portSlot } from "@/stores/port-slot";
 import type { ActionRequest, WireNode } from "@kb/contracts";
 import { nodeTitleOf } from "@kb/model";
 import { uncounted, type HistoryAction, type HistoryDirection } from "@/lib/history-action";
-import { resolveScope } from "@/lib/ontology-scope";
 import { pageClock, replicaOver } from "@/session/engine";
 import { ingestBrowserTx, installBrowserNodes, replaceBrowserSession } from "@/session/runtime";
 import { useUiStore } from "@/stores/ui.store";
@@ -117,7 +120,7 @@ interface Typing {
  * The store: the page's graph state (`PageGraphState`) and the rest of what
  * it holds. The index is built once in `hydrateFromWire`, `applyTx` is
  * incremental, and a snapshot resync rebuilds it; it is the same instance
- * across an ontology scope, so writes, backlinks and #query nodes keep honest
+ * across a page scope, so writes, backlinks and #query nodes keep honest
  * reach while what the page shows is restricted to the scope's members
  * (`scopedWireOf`).
  */
@@ -127,8 +130,6 @@ interface GraphState extends PageGraphState {
   rev: number;
   /** Whose graph this is; null while the page has not loaded. */
   loadSource: GraphLoadSource | null;
-  /** Non-fatal resolution warnings (cycle, bad EDN, unknown ref, cap). */
-  ontologyWarnings: string[];
   /** rootNodeId to return to when the scope is left. */
   preScopeRootId: string | null;
   undoStack: UndoEntry[];
@@ -151,16 +152,16 @@ interface GraphState extends PageGraphState {
   syncFromIndex: () => void;
   /** Full-snapshot resync (rev gap) that preserves zoom and scope. */
   refreshFromWire: (nodes: WireNode[], rev: number, virtual?: readonly WireNode[]) => void;
-  /** Enter (id) / leave (null) an ontology scope. */
-  setOntologyScope: (id: string | null) => void;
+  /** Enter a page scope or leave it with null. */
+  setScope: (scope: PageScope | null) => void;
   /**
-   * Whether the page can show `id`, leaving the ontology scope when `id` is
+   * Whether the page can show `id`, leaving the page scope when `id` is
    * outside it: a scope is never a dead end.
    */
   reach: (id: string) => boolean;
   zoomTo: (id: string) => void;
   zoomHome: () => void;
-  /** Leave the ontology scope for where the page stood before it entered. */
+  /** Leave the page scope for where the page stood before it entered. */
   leaveScope: () => void;
   search: (query: string) => Array<{ id: string; text: string }>;
   /** Push an undo entry (trims redo tail). */
@@ -208,9 +209,9 @@ export const initialGraphState: GraphStateData = {
   loadSource: null,
   rootNodeId: WORKSPACE_ROOT_ID,
   homeRootId: WORKSPACE_ROOT_ID,
-  ontologyId: null,
-  ontologyMembers: null,
-  ontologyWarnings: [],
+  pageScope: null,
+  scopeMembers: null,
+  scopeWarnings: [],
   preScopeRootId: null,
   undoStack: [],
   redoStack: [],
@@ -271,18 +272,18 @@ export function useShownNode(id: string | null): OutlineNode | undefined {
 }
 
 /**
- * The resolution of scope `ontologyId` over `wire`, as the state holds it:
+ * The resolution of scope `pageScope` over `wire`, as the state holds it:
  * from the answers the page has, so a scope whose query is not answered yet
  * is resolved again when it is (`subscribeAnswers`, below).
  */
 function scopeFields(
   wire: WireNode[],
-  ontologyId: string | null,
+  pageScope: PageScope | null,
   queries: QueryAnswers | null,
-): Pick<GraphStateData, "ontologyMembers" | "ontologyWarnings"> {
-  if (ontologyId === null) return { ontologyMembers: null, ontologyWarnings: [] };
-  const resolution = resolveScope(wire, ontologyId, queries);
-  return { ontologyMembers: resolution.members, ontologyWarnings: resolution.warnings };
+): Pick<GraphStateData, "scopeMembers" | "scopeWarnings"> {
+  if (pageScope === null) return { scopeMembers: null, scopeWarnings: [] };
+  const resolution = pageScope.resolve(wire, pageScope.root, queries);
+  return { scopeMembers: resolution.members, scopeWarnings: resolution.warnings };
 }
 
 /** Deleted nodes must not remain the zoom root. */
@@ -346,9 +347,9 @@ function hydrateFromWire(
     loadSource: source,
     rootNodeId: WORKSPACE_ROOT_ID,
     homeRootId: WORKSPACE_ROOT_ID,
-    ontologyId: null,
-    ontologyMembers: null,
-    ontologyWarnings: [],
+    pageScope: null,
+    scopeMembers: null,
+    scopeWarnings: [],
     preScopeRootId: null,
     undoStack: [],
     redoStack: [],
@@ -377,8 +378,8 @@ function followIndex(change: "tx" | "sync" | "resync", rev?: number): void {
   const prev = now();
   if (prev.index === null) return;
   const wireNodes = [...prev.index.allNodes()];
-  const scope = scopeFields(wireNodes, prev.ontologyId, prev.queries);
-  const next = { wireNodes, ontologyId: prev.ontologyId, ...scope };
+  const scope = scopeFields(wireNodes, prev.pageScope, prev.queries);
+  const next = { wireNodes, pageScope: prev.pageScope, ...scope };
   moveTo(change, { ...next, rev: rev ?? prev.rev, rootNodeId: clampedRoot(next, prev) });
 }
 
@@ -390,38 +391,38 @@ function refreshFromWire(wireNodes: WireNode[], rev: number, virtual?: readonly 
 
 // Where the page stands: the scope and the zoom.
 
-function setOntologyScope(id: string | null): void {
-  if (now().ontologyId === id) return;
+function setScope(target: PageScope | null): void {
+  if (now().pageScope === target) return;
   pageProjection().leave();
-  moveTo("scope", scopeMove(now(), id));
+  moveTo("scope", scopeMove(now(), target));
 }
 
-/** Where scope `id` (or none) puts the page from `st`. */
-function scopeMove(st: GraphStateData, id: string | null): Partial<GraphStateData> {
-  const scope = scopeFields(st.wireNodes, id, st.queries);
-  if (id === null) {
+/** Where scope `target` (or none) puts the page from `st`. */
+function scopeMove(st: GraphStateData, target: PageScope | null): Partial<GraphStateData> {
+  const scope = scopeFields(st.wireNodes, target, st.queries);
+  if (target === null) {
     // Leaving: return to the root the user was on before entering.
     const restored =
       st.preScopeRootId !== null &&
-      inScope({ wireNodes: st.wireNodes, ontologyId: null, ...scope }, st.preScopeRootId)
+      inScope({ wireNodes: st.wireNodes, pageScope: null, ...scope }, st.preScopeRootId)
         ? st.preScopeRootId
         : WORKSPACE_ROOT_ID;
     return {
-      ontologyId: null,
+      pageScope: null,
       ...scope,
       preScopeRootId: null,
       rootNodeId: restored,
       homeRootId: WORKSPACE_ROOT_ID,
     };
   }
-  // Entering: the ontology becomes both the zoom root and home, so an
+  // Entering: the scope root becomes both the zoom root and home, so an
   // exit path always exists even if the previous root is not a member.
   return {
-    ontologyId: id,
+    pageScope: target,
     ...scope,
-    preScopeRootId: st.ontologyId === null ? st.rootNodeId : st.preScopeRootId,
-    rootNodeId: id,
-    homeRootId: id,
+    preScopeRootId: st.pageScope === null ? st.rootNodeId : st.preScopeRootId,
+    rootNodeId: target.root,
+    homeRootId: target.root,
   };
 }
 
@@ -432,7 +433,7 @@ function scopeMove(st: GraphStateData, id: string | null): Partial<GraphStateDat
  */
 function reachMove(st: GraphStateData, id: string): "shown" | Partial<GraphStateData> | null {
   if (inScope(st, id)) return "shown";
-  if (st.ontologyId === null || !st.wireNodes.some((n) => n.id === id)) return null;
+  if (st.pageScope === null || !st.wireNodes.some((n) => n.id === id)) return null;
   const move = scopeMove(st, null);
   return inScope({ ...st, ...move }, id) ? move : null;
 }
@@ -460,15 +461,16 @@ function reach(id: string): boolean {
   if (move === "shown") return true;
   leaveScopeBy(move);
   const { rootNodeId, homeRootId } = now();
-  navigate(outlinePath({ ontology: null, zoom: rootNodeId === homeRootId ? null : rootNodeId }));
+  navigate(outlinePath({ scope: null, zoom: rootNodeId === homeRootId ? null : rootNodeId }));
   return true;
 }
 
 /** Leave the scope by `move` (`reachMove`), saying so. */
 function leaveScopeBy(move: Partial<GraphStateData>): void {
   pageProjection().leave();
+  const scope = now().pageScope;
   moveTo("scope", move);
-  toast("Left the ontology to follow that node");
+  if (scope) toast(scope.leaveMessage);
 }
 
 /**
@@ -482,7 +484,7 @@ function standAt(rootNodeId: string): void {
 
 /**
  * Zooming is navigating: the zoom is pushed as the focused pane's location,
- * and the page stands where the location names (`followOutlineLocation`),
+ * and the page stands where the location names (`startOutlineLocation`),
  * so back undoes it and a reload lands there. Where there is no address bar
  * to follow, the page stands there itself.
  */
@@ -491,16 +493,19 @@ function zoomTo(id: string): void {
   const move = reachMove(st, id);
   if (move === null) return;
   const reached = move === "shown" ? st : { ...st, ...move };
-  const at = { ontology: reached.ontologyId, zoom: id === reached.homeRootId ? null : id };
+  const at = {
+    scope: reached.pageScope?.path ?? null,
+    zoom: id === reached.homeRootId ? null : id,
+  };
   navigate(outlinePath(at));
-  // The scope is left on the ontology surface's next render, and where no
+  // The scope is left on the scoped surface's next render, and where no
   // address bar is followed nothing stands the page: leave and stand here.
-  if (move !== "shown" && now().ontologyId !== null) leaveScopeBy(move);
+  if (move !== "shown" && now().pageScope !== null) leaveScopeBy(move);
   standAtLocation(at);
 }
 
 function zoomHome(): void {
-  const at = { ontology: now().ontologyId, zoom: null };
+  const at = { scope: now().pageScope?.path ?? null, zoom: null };
   navigate(outlinePath(at));
   standAtLocation(at);
 }
@@ -513,52 +518,51 @@ function standAtLocation(at: OutlineLocation): void {
 }
 
 /**
- * Leave the ontology scope for the outline at the zoom the page stood at
+ * Leave the page scope for the outline at the zoom the page stood at
  * before it entered: a navigation, so back returns into the scope.
  */
 function leaveScope(): void {
   const { preScopeRootId } = now();
   navigate(
     outlinePath({
-      ontology: null,
+      scope: null,
       zoom: preScopeRootId === null || preScopeRootId === WORKSPACE_ROOT_ID ? null : preScopeRootId,
     }),
   );
 }
 
-/** Whether the page is standing where the URL names, so its own store writes are not followed. */
-let following = false;
-
 /**
- * The page follows the outline location the URL names: on load, on back and
- * forward, and when a link or a command moves the focused pane there. A zoom
- * gesture has already stood the page where it pushed (`zoomTo`), so this is
- * a no-op for it. The scope is the ontology surface's to follow, so a
- * location in a scope the page has not entered yet waits for it; a location
- * whose node the page cannot show is replaced by the scope's home.
+ * Follow the focused route on load, navigation and changes to loaded routes.
+ * A scoped outline waits for its surface to enter that scope. Recheck the
+ * node on graph changes without matching the address on every edit.
  */
-function followOutlineLocation(): void {
-  if (following) return;
-  following = true;
-  try {
-    const at = outlineLocationOf(getPath());
-    const st = now();
-    if (at === null || st.loadSource === null || at.ontology !== st.ontologyId) return;
-    const shown = at.zoom === null || inScope(st, at.zoom) ? at : { ...at, zoom: null };
-    if (shown !== at) replacePath(outlinePath(shown));
-    standAtLocation(shown);
-  } finally {
-    following = false;
-  }
-}
-
-/** Keep the page at the outline location the URL names. Returns the unsubscribe. */
 export function startOutlineLocation(): () => void {
-  followOutlineLocation();
-  const unsubscribePath = subscribePath(followOutlineLocation);
-  const unsubscribeGraph = useGraphStore.subscribe(followOutlineLocation);
+  let at: OutlineLocation | null = null;
+  let following = false;
+  function follow(): void {
+    if (following || at === null) return;
+    const st = now();
+    if (st.loadSource === null || at.scope !== (st.pageScope?.path ?? null)) return;
+    following = true;
+    try {
+      const shown = at.zoom === null || inScope(st, at.zoom) ? at : { ...at, zoom: null };
+      if (shown !== at) replacePath(outlinePath(shown));
+      standAtLocation(shown);
+    } finally {
+      following = false;
+    }
+  }
+  function resolve(): void {
+    at = matchRoute(currentContributions(RoutePoint), getPath())?.outlineLocation ?? null;
+    follow();
+  }
+  const unsubscribePath = subscribePath(resolve);
+  const unsubscribeRoutes = subscribeUiKernel(resolve);
+  const unsubscribeGraph = useGraphStore.subscribe(follow);
+  resolve();
   return () => {
     unsubscribePath();
+    unsubscribeRoutes();
     unsubscribeGraph();
   };
 }
@@ -757,7 +761,7 @@ export const useGraphStore = create<GraphState>()(() => ({
   applyTx,
   syncFromIndex,
   refreshFromWire,
-  setOntologyScope,
+  setScope,
   reach,
   zoomTo,
   zoomHome,
@@ -784,10 +788,10 @@ followProvided(PageProjectionService, providePageProjection, withdrawPageProject
  */
 subscribeAnswers(() => {
   const st = now();
-  if (st.ontologyId === null) return;
-  const scope = scopeFields(st.wireNodes, st.ontologyId, st.queries);
-  if (sameMembers(scope.ontologyMembers, st.ontologyMembers)) return;
-  const next = { wireNodes: st.wireNodes, ontologyId: st.ontologyId, ...scope };
+  if (st.pageScope === null) return;
+  const scope = scopeFields(st.wireNodes, st.pageScope, st.queries);
+  if (sameMembers(scope.scopeMembers, st.scopeMembers)) return;
+  const next = { wireNodes: st.wireNodes, pageScope: st.pageScope, ...scope };
   moveTo("sync", { ...scope, rootNodeId: clampedRoot(next, st) });
 });
 

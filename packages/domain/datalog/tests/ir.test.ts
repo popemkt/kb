@@ -640,8 +640,8 @@ describe("a find variable gets a column unless it is a children clause's order",
   });
 });
 
-const RULES_SUBTAG = `[[(subtag ?child ?parent) [?child :f/sys.f.onto.extends ?parent]]
-                       [(subtag ?child ?parent) [?child :f/sys.f.onto.extends ?mid] (subtag ?mid ?parent)]
+const RULES_SUBTAG = `[[(subtag ?child ?parent) [?child :f/sys.f.extends ?parent]]
+                       [(subtag ?child ?parent) [?child :f/sys.f.extends ?mid] (subtag ?mid ?parent)]
                        [(has-tag ?n ?tag) [?n :f/sys.f.type ?tag]]
                        [(has-tag ?n ?tag) [?n :f/sys.f.type ?sub] (subtag ?sub ?tag)]]`;
 
@@ -650,7 +650,7 @@ describe("what a rule binds is answered as what it is", () => {
     node("tag-root", { text: "root-tag" }),
     node("tag-child", {
       text: "child-tag",
-      fields: { "sys.f.onto.extends": [to("tag-root")] },
+      fields: { "sys.f.extends": [to("tag-root")] },
     }),
     node("n-tagged", {
       text: "tagged",

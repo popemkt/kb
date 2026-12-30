@@ -4300,6 +4300,11 @@ includeSystem?}` is the projection itself as a host answers it
 
 ## Ontologies — a lens over the graph
 
+The bundled `ontologies` family is optional and on by default. It owns
+the tag, its six fields, three commands, and both view options. Switching
+it off removes its commands, tools, sidebar section and routes. Its nodes
+stay in the graph, and an `/o/…` link then opens the usual missing page.
+
 An **ontology** is an ordinary node tagged `#ontology` that names a subset of
 the graph. It is a new node _kind_, not a new node _type_: nothing in the data
 model changes, and membership bookkeeping lives on the ontology, never on the
@@ -4348,11 +4353,9 @@ them and an agent reads their ids —
 a broken definition must never make a page unopenable. Same posture as
 `buildTreeForest` in the graph lens.
 
-**One resolver, three surfaces.** `@kb/model`'s `ontology.ts` is pure and
-isomorphic — no Node/Bun API, no query-engine import; the EDN runner is
-_injected_. CLI and MCP pass `@kb/query`, the browser passes its own
-`ds/query`, both reaching the same module through the `@kb/ontology` alias, so
-there is no fork. Resolution is deterministic
+**One resolver, three surfaces.** `@kb/ontologies` exports `resolveOntology`.
+The CLI and MCP action supply the query engine's answers, and the page
+supplies answers from its replica. Resolution is deterministic
 (input node order, then prop order) and carries per-member provenance —
 `reasons: MemberReason[]` with `kind: "member" | "tag" | "query" | "extends" |
 "closure"` and an optional `via` — which is what the Members list renders.
@@ -5701,9 +5704,12 @@ kb` pins a newer index in a scope (store by default) the way `add` does,
   fails neither the move nor another subscriber.
 - Actions and templates are two points of that kernel, `ActionPoint` and
   `TemplatePoint` in `@kb/contracts`. Core's actions are a plugin in the root
-  namespace (bare ids like `node.add`); each extension is a plugin in
-  `ext.<name>` (`extensionNamespace`), so both kinds of id are namespaced
-  `ext.<name>.<id>` by the kernel, with optional bare-id `aliases`. A
+  namespace (bare ids like `node.add`). The kernel qualifies each action
+  and template with its plugin's namespace, normally `ext.<name>`
+  (`extensionNamespace`), with optional bare-id `aliases`. A bundled entry
+  that takes over a published action retains its public namespace. For
+  example, `ontologies` contributes `ontology.members` in `ontology` so
+  clients that list canonical names still see `ontology_members`. A
   family's plugin contributes each under its local id (`provideAction`,
   `provideTemplate`), so the bundled extensions and the repo's load the
   same way. `registryFor` loads
@@ -6147,13 +6153,12 @@ impact <name> [--on]` prints it, and MCP and the agent offer the same read.
   `bundledSeed(at)` folds alone (`@kb/bundled`, a `scope:shared` package
   so the page folds the same seed), then each repository extension's. The
   bundled fold is:
-  - core's nodes, then each `BUNDLED_FAMILIES` declaration's `seed`, in
-    bundled order, then each `HOSTED_FAMILIES` one's (a family whose
-    declaration has a host part, which a host composes beside the registry,
-    such as `kb ui`'s agent: its code is that host's, its seed is every
-    store's), with `sys.views` naming the default
+  - each declaration's `seed` in `BUNDLED_DECLARATIONS` order, including
+    core and hosted families. This order preserves the published order of
+    view options. A host composes a hosted family's code separately, while
+    every store receives its seed. `sys.views` names the default
     view type its one provider declares (`defaultView`), and each claimed
-    tag naming the view its one claimant declares in each role
+    tag names the view its one claimant declares in each role
     (`TAG_VIEW_CLAIMS`: `tagDefaultViews` for the view type it opens in,
     `tagRowViews` for the view its rows are drawn as, DESIGN-UI → Row views);
   - each declaration's own node, `sys.extension.<name>`, derived from it as
@@ -6298,7 +6303,7 @@ impact <name> [--on]` prints it, and MCP and the agent offer the same read.
   tool like any action. `extensionContract` holds every family to it: its
   data rows are what it owns, loaded or not, and while its host holds it
   its runtime rows are exactly what that kernel holds of it, each action in
-  its own `ext.<name>` namespace. A declared action list for a family that
+  its server entry’s namespace. A declared action list for a family that
   is off (owner question 3) and a write footprint are not built.
 
   The reverse data footprint, `referencedBy` on each `extension.list` row,

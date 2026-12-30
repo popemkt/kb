@@ -5,7 +5,7 @@ import {
   LIST_TAGS_QUERY,
   backlinksQuery,
 } from "@kb/query";
-import { mapBacklinks, mapFieldList, mapOntologyList, mapSearch, mapTagList } from "../src/map.ts";
+import { mapBacklinks, mapFieldList, mapSearch, mapTagList } from "../src/map.ts";
 
 const shown = (query: unknown) => ({ id: "graph.query", input: { query, shown: true } });
 
@@ -25,7 +25,6 @@ describe("foundation/query/queries", () => {
   test("surface mappers ask kb's own queries, as a person is shown them", () => {
     expect(mapFieldList()).toEqual(shown(LIST_FIELDS_QUERY));
     expect(mapTagList()).toEqual(shown(LIST_TAGS_QUERY));
-    expect(mapOntologyList()).toEqual(shown(expect.stringContaining("sys.tag.ontology")));
     expect(mapBacklinks("sys.tag")).toEqual(shown(backlinksQuery("sys.tag")));
     // Text search delegates to the graph.search action (native substring
     // filtering), not a CLI-side LIST_ALL_NODES_QUERY + filter.

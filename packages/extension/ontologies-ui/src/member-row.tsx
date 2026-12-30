@@ -1,9 +1,17 @@
+import { describeReason } from "@kb/ontologies";
 import { ArrowUUpLeftIcon, PushPinIcon, PushPinSlashIcon, XIcon } from "@phosphor-icons/react";
-import { describeReason, goneMention } from "@kb/model";
-import { useSchema, rowTitle, cn, IconButton, MdView, Reveal } from "@kb/ui-sdk";
-import type { MemberRowModel } from "@/lib/ontology-scope";
-import { useFollow } from "@/stores/follow";
-import { useRefLook } from "@/stores/ref-look";
+import { goneMention } from "@kb/model";
+import {
+  useSchema,
+  rowTitle,
+  cn,
+  IconButton,
+  MdView,
+  Reveal,
+  useRefLook,
+  useFollow,
+} from "@kb/ui-sdk";
+import type { MemberRowModel } from "./ontology-scope";
 
 export interface MemberRowProps {
   row: MemberRowModel;

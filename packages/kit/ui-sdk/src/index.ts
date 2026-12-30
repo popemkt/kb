@@ -169,6 +169,8 @@ export {
   slotRenders,
 } from "./lib/view-key";
 export { useSlotChain } from "./components/slot-chain";
+export { usePageCatalog } from "./lib/page-catalog";
+export { DefaultViewSlot } from "./components/default-view";
 export { ViewSlot } from "./components/view-slot";
 
 export { HoldStill } from "./components/hold-still";
@@ -212,7 +214,6 @@ export { useTextTriggers } from "./components/use-text-triggers";
 export { Reveal, RowActions } from "./components/reveal";
 export { PrefFieldRow } from "./components/pref-field-row";
 export { SETTING_VALUE_CLASS } from "./components/setting-value";
-export { OntologyPicker } from "./components/ontology-picker";
 export { type SidebarNavItem, SidebarRow, SidebarSection } from "./components/sidebar-row";
 export { OptionChip, TagChip, TagChipGroup } from "./components/tag-chip";
 export { ViewOptionsGlyph } from "./components/view-options-glyph";
@@ -395,7 +396,7 @@ export { type GraphRead, type GraphSource } from "./lib/graph-read";
 export {
   type GraphChange,
   inScope,
-  listOntologyItems,
+  type PageScope,
   type PageGraphState,
   type ScopeSource,
   scopedWireOf,
@@ -596,8 +597,6 @@ export {
   getPath,
   go,
   navigate,
-  ontologyPath,
-  outlineLocationOf,
   type OutlineLocation,
   outlinePath,
   replacePath,

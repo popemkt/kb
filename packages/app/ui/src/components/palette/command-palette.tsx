@@ -31,14 +31,13 @@ import {
   CommandPoint,
   browserHost,
 } from "@kb/ui-sdk";
-import { commandsFor, declinedCommands, listNodeCommands, runCommand } from "@/lib/commands";
+import { commandsFor, offeredCommands, listNodeCommands, runCommand } from "@/lib/commands";
 import {
   browsePalette,
   offersCommand,
   paletteIndexOf,
   searchPalette,
   withNodeCommands,
-  withoutCommands,
   withPlaces,
   withRecent,
 } from "@/lib/palette-index";
@@ -128,7 +127,7 @@ export function CommandPalette({ onClose }: CommandPaletteProps) {
    * node), what the node menu offers that node, which is found here too, and
    * the nodes last stood at, but the one the page is at.
    */
-  const { nodeCommands, declined, targetId, recent } = useMemo(() => {
+  const { nodeCommands, available, targetId, recent } = useMemo(() => {
     const ctx = commandContext(onClose);
     const nodeId = ctx.target.nodeId;
     const commands = commandsFor(ctx);
@@ -139,8 +138,7 @@ export function CommandPalette({ onClose }: CommandPaletteProps) {
       // What takes the words typed in the node menu searches here, which this does already.
       nodeCommands:
         menu === null ? [] : listNodeCommands(ctx, commands).filter((c) => !c.takesQuery),
-      // A global command whose `when` declines here is not offered.
-      declined: declinedCommands(ctx, commands),
+      available: offeredCommands(ctx, commands),
       recent: recentNodes().filter((id) => id !== ctx.outline.rootNodeId),
     };
   }, [onClose]);
@@ -149,9 +147,12 @@ export function CommandPalette({ onClose }: CommandPaletteProps) {
   const target = targetId === null ? undefined : shownNodes().get(targetId);
   const targetName = textOr(target && rowName(target, schema), UNTITLED);
   const index = useMemo(() => {
-    const offered = withRecent(withoutCommands(graphIndex, declined), recent);
+    const offered = withRecent(
+      { ...graphIndex, commands: graphIndex.commands.filter((c) => available.has(c.id)) },
+      recent,
+    );
     return withNodeCommands(offered, nodeCommands, targetName);
-  }, [graphIndex, declined, recent, nodeCommands, targetName]);
+  }, [graphIndex, available, recent, nodeCommands, targetName]);
   const rows = useMemo(() => {
     const menu = { id: NODE_MENU_ROW, label: `Commands for ${targetName}…` };
     const found =

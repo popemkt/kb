@@ -23,7 +23,7 @@ import type { NodeId, PropValue } from "./model.ts";
  *
  * A prop the store never carried is *unset*: the fallback applies silently. A
  * prop that is present and unreadable is *malformed*: the fallback applies and
- * the decode reports it, the way `resolveOntology` reports a definition it had
+ * the decode reports it, the way a resolver reports a definition it had
  * to ignore. Nothing throws — a bad prop must never make a view unopenable.
  *
  * Props are multi-valued, so a slot is one of two constructors:

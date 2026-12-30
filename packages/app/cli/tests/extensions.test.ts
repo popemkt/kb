@@ -282,6 +282,7 @@ describe("kb ext list", () => {
       "hello",
       "lab",
       "locations",
+      "ontologies",
       "outline",
       "themes",
       "transistor",

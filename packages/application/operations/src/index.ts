@@ -38,7 +38,6 @@ export {
   familyFootprint,
 } from "./extensions.ts";
 export { kbManifestDef } from "./manifest.ts";
-export { ontologyMembersEffect } from "./ontology.ts";
 export {
   listViewNamesEffect,
   mapRenderErr,

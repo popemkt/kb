@@ -177,16 +177,6 @@ export {
 export type { ConfigSlot, ConfigSlots, NodeProps, SlotWrite, Writable } from "./node-config.ts";
 export { KbNodeSchema, PropValueSchema, decodeStoredNode, decodeStoredTx } from "./node-schema.ts";
 export {
-  DEFAULT_MAX_DEPTH,
-  LIST_ONTOLOGIES_QUERY,
-  ONTOLOGY_TARGET_QUERY,
-  describeReason,
-  isOntologyNode,
-  ontologyClosureMode,
-  resolveOntology,
-} from "./ontology.ts";
-export type { MemberReason, OntologyResolution } from "./ontology.ts";
-export {
   chipTagsOf,
   isChipTag,
   definesKind,

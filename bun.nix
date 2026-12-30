@@ -691,6 +691,8 @@
   "@kb/locations-ui" = copyPathToStore ./packages/extension/locations-ui;
   "@kb/mcp" = copyPathToStore ./packages/app/mcp;
   "@kb/model" = copyPathToStore ./packages/domain/model;
+  "@kb/ontologies" = copyPathToStore ./packages/extension/ontologies;
+  "@kb/ontologies-ui" = copyPathToStore ./packages/extension/ontologies-ui;
   "@kb/operations" = copyPathToStore ./packages/application/operations;
   "@kb/outline" = copyPathToStore ./packages/extension/outline;
   "@kb/outline-paste" = copyPathToStore ./packages/domain/outline-paste;

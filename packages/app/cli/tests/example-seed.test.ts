@@ -1,3 +1,4 @@
+import { resolveOntology } from "@kb/ontologies";
 /**
  * Example content for a fresh store (`kb init`).
  *
@@ -7,14 +8,7 @@
  * `[[ref]]` edge, a runnable query, and ontology union/inheritance/veto.
  */
 import { describe, expect, test } from "bun:test";
-import {
-  declaresOptionSet,
-  fieldTypeOf,
-  type KbNode,
-  present,
-  resolveOntology,
-  SYSTEM_IDS,
-} from "@kb/model";
+import { declaresOptionSet, fieldTypeOf, type KbNode, present, SYSTEM_IDS } from "@kb/model";
 
 import { EXAMPLE_IDS, exampleSeedNodes, isPristine } from "../src/example.ts";
 

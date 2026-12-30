@@ -1,17 +1,10 @@
 import { useRef, useState } from "react";
 import { CaretDownIcon } from "@phosphor-icons/react";
-import { cn } from "../lib/cn";
-import type { SidebarNavItem } from "./sidebar-row";
-import { useDismiss } from "./use-dismiss";
+import { useDismiss, type SidebarNavItem } from "@kb/ui-sdk";
 
 interface OntologyPickerProps {
   ontologies: SidebarNavItem[];
-  activeId: string | null;
   onSelect: (id: string) => void;
-  /** Rendered as the last row when a scope is active. */
-  onClear?: () => void;
-  /** Label shown when nothing is selected. */
-  placeholder?: string;
 }
 
 /**
@@ -19,17 +12,10 @@ interface OntologyPickerProps {
  * economy: border/popover/shadow/11–13px type). An ontology decides WHICH
  * nodes; a perspective decides how they look, so both pickers coexist.
  */
-export function OntologyPicker({
-  ontologies,
-  activeId,
-  onSelect,
-  onClear,
-  placeholder = "ontology",
-}: OntologyPickerProps) {
+export function OntologyPicker({ ontologies, onSelect }: OntologyPickerProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const active = ontologies.find((o) => o.id === activeId) ?? null;
 
   useDismiss(open, { inside: [rootRef], trigger: triggerRef }, () => setOpen(false));
 
@@ -38,17 +24,16 @@ export function OntologyPicker({
       <button
         ref={triggerRef}
         type="button"
-        className="flex h-6 max-w-xs items-center gap-1 rounded-md px-1.5 text-ui text-muted-foreground transition-colors duration-100 enabled:hover:bg-foreground/5 enabled:hover:text-foreground disabled:kb-idle"
+        className="flex h-6 max-w-xs items-center gap-1 rounded-md px-1.5 text-ui text-muted-foreground transition-colors duration-100 hover:bg-foreground/5 hover:text-foreground"
         aria-label="Ontology"
         aria-haspopup="listbox"
         aria-expanded={open}
-        disabled={ontologies.length === 0}
         onClick={() => setOpen((v) => !v)}
       >
         <span aria-hidden className="shrink-0 text-mark-foreground">
           ⬡
         </span>
-        <span className="truncate">{active?.label ?? placeholder}</span>
+        <span className="truncate">all nodes</span>
         <CaretDownIcon size={12} className="shrink-0 text-mark-foreground" />
       </button>
       {open ? (
@@ -65,11 +50,8 @@ export function OntologyPicker({
               key={o.id}
               type="button"
               role="option"
-              aria-selected={o.id === activeId}
-              className={cn(
-                "flex w-full items-center rounded-md px-1.5 py-1 text-left text-ui text-muted-foreground transition-colors duration-75 hover:bg-foreground/5 hover:text-foreground",
-                o.id === activeId && "bg-foreground/[0.04] text-foreground",
-              )}
+              aria-selected={false}
+              className="flex w-full items-center rounded-md px-1.5 py-1 text-left text-ui text-muted-foreground transition-colors duration-75 hover:bg-foreground/5 hover:text-foreground"
               onClick={() => {
                 onSelect(o.id);
                 setOpen(false);
@@ -78,18 +60,6 @@ export function OntologyPicker({
               <span className="truncate">{o.label}</span>
             </button>
           ))}
-          {onClear && activeId !== null ? (
-            <button
-              type="button"
-              className="mt-1 flex w-full items-center rounded-md border-t border-foreground/[0.06] px-1.5 pt-1.5 text-left text-meta text-faint-foreground transition-colors duration-75 hover:text-muted-foreground"
-              onClick={() => {
-                onClear();
-                setOpen(false);
-              }}
-            >
-              Leave ontology
-            </button>
-          ) : null}
         </div>
       ) : null}
     </div>

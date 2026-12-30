@@ -31,7 +31,6 @@ import { nodePutBackDef, nodePutBackEffect } from "./node-put-back.ts";
 import { nodeRestoreDef, nodeRestoreEffect } from "./trash.ts";
 import { viewProposeDef, viewProposeEffect } from "./view-propose.ts";
 import { viewOpeningsDef, viewOpeningsEffect } from "./view-openings.ts";
-import { ontologyMembersDef, ontologyMembersEffect } from "./ontology.ts";
 
 /** The handlers whose complete environment exists in every runtime. */
 export const isomorphicActionsFor = (
@@ -58,7 +57,6 @@ export const isomorphicActionsFor = (
   coreNative(graphQueryDef, graphQueryEffect),
   coreNative(graphSearchDef, graphSearchEffect),
   coreNative(graphChangesDef, graphChangesEffect),
-  coreNative(ontologyMembersDef, ontologyMembersEffect),
   coreNative(viewProposeDef, viewProposeEffect),
   coreNative(viewOpeningsDef, viewOpeningsEffect),
 ];

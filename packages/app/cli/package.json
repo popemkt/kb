@@ -21,6 +21,7 @@
     "@kb/ext-sdk": "workspace:*",
     "@kb/mcp": "workspace:*",
     "@kb/model": "workspace:*",
+    "@kb/ontologies": "workspace:*",
     "@kb/operations": "workspace:*",
     "@kb/query": "workspace:*",
     "@kb/routines": "workspace:*",
