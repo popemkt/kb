@@ -149,6 +149,26 @@ describe("the outline location", () => {
     expect(graph().homeRootId).toBe("o.1");
   });
 
+  it("can still zoom to a node named outline outside a scope", () => {
+    hydrate([node("outline", "A node")]);
+    travel("/outline/outline");
+    expect(graph().rootNodeId).toBe("outline");
+  });
+
+  it("returns from a zoom when the scope root itself is named outline", () => {
+    hydrate(ontologyWire().map((row) => (row.id === "o.1" ? { ...row, id: "outline" } : row)));
+    const home = "/o/outline/outline";
+    travel(`${home}/n.b`);
+    graph().setScope(ontologyScope("outline"));
+    expect(graph().rootNodeId).toBe("n.b");
+    travel(home);
+    expect(graph().rootNodeId).toBe("outline");
+    travel(`${home}/n.b`);
+    expect(graph().rootNodeId).toBe("n.b");
+    travel("/o/%6Futline/outline");
+    expect(graph().rootNodeId).toBe("outline");
+  });
+
   it("a zoom out of the scope is one step, to the unscoped outline", () => {
     hydrate();
     travel("/o/o.1/outline");

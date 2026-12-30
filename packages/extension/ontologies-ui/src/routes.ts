@@ -17,6 +17,6 @@ export function matchOntologyScope(path: string): OntologyScopeParams | null {
   const id = decodeURIComponent(match[1]);
   const view = match[2];
   if (view === undefined) return { id, view: "page" };
-  if (view === "graph" || view === "outline") return { id, view };
-  return outlineLocationOf(path)?.scope === ontologyPath(id) ? { id, view: "outline" } : null;
+  if (view === "graph") return { id, view };
+  return outlineLocationOf(path, ontologyPath(id)) !== null ? { id, view: "outline" } : null;
 }

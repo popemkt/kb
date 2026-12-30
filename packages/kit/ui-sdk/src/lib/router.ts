@@ -123,26 +123,29 @@ export function outlinePath({ scope, zoom }: OutlineLocation): string {
   return `${base === "" ? "/outline" : base}/${encodeURIComponent(zoom)}`;
 }
 
-/** The outline location `path` names, or null when it names none (or does not decode). */
-export function outlineLocationOf(path: string): OutlineLocation | null {
-  if (path === "/") return { scope: null, zoom: null };
-  const match = /^((?:\/[^/]+)*?)\/outline(?:\/([^/]+))?\/?$/.exec(path);
-  if (match === null) return null;
-  const [, scope = "", zoom] = match;
-  // `/outline` alone names no place: the unscoped outline's home is `/`.
-  if (scope === "" && zoom === undefined) return null;
+/**
+ * Read the outline suffix within a known scope (null for the unscoped outline).
+ * A scope id can itself be the word that opens the outline. Only infer a
+ * prefix when the caller has no scope yet.
+ */
+export function outlineLocationOf(path: string, scope?: string | null): OutlineLocation | null {
+  const prefix = scope ?? "";
+  if (path === "/") return prefix === "" ? { scope: null, zoom: null } : null;
   try {
-    return {
-      // Normalize each segment separately so an escaped slash stays part of its id.
-      scope:
-        scope !== ""
-          ? scope
-              .split("/")
-              .map((part) => encodeURIComponent(decodeURIComponent(part)))
-              .join("/")
-          : null,
-      zoom: zoom === undefined ? null : decodeURIComponent(zoom),
-    };
+    // Normalize each segment separately so an escaped slash stays part of its id.
+    const canonical = path.replace(/[^/]+/gu, (part) =>
+      encodeURIComponent(decodeURIComponent(part)),
+    );
+    if (!canonical.startsWith(prefix)) return null;
+    const match = /^((?:\/[^/]+)*?)\/outline(?:\/([^/]+))?\/?$/.exec(
+      canonical.slice(prefix.length),
+    );
+    if (match === null) return null;
+    const [, inferred = "", zoom] = match;
+    if (scope !== undefined && inferred !== "") return null;
+    const base = scope ?? (inferred === "" ? null : inferred);
+    if (base === null && zoom === undefined) return null;
+    return { scope: base, zoom: zoom === undefined ? null : decodeURIComponent(zoom) };
   } catch {
     return null;
   }

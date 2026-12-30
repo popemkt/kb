@@ -543,9 +543,9 @@ function followOutlineLocation(): void {
   if (following) return;
   following = true;
   try {
-    const at = outlineLocationOf(getPath());
     const st = now();
-    if (at === null || st.loadSource === null || at.scope !== (st.pageScope?.path ?? null)) return;
+    const at = outlineLocationOf(getPath(), st.pageScope?.path ?? null);
+    if (at === null || st.loadSource === null) return;
     const shown = at.zoom === null || inScope(st, at.zoom) ? at : { ...at, zoom: null };
     if (shown !== at) replacePath(outlinePath(shown));
     standAtLocation(shown);

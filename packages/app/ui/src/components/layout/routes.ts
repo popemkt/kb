@@ -19,5 +19,5 @@ export function matchNode(path: string): NodeParams | null {
  * location is the scope provider's.
  */
 export function matchHome(path: string): NoParams | null {
-  return outlineLocationOf(path)?.scope === null ? {} : null;
+  return outlineLocationOf(path, null) !== null ? {} : null;
 }
