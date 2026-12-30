@@ -81,7 +81,7 @@ export function DescriptionLine({
   const drawn: PropValue | null = text === null ? null : { t: "str", v: text };
   const asked = useDescribing((s) => (s.at === instanceKey ? s.gesture : null));
   const { readOnly } = useFieldWrite(nodeId, FIELD, context.schema);
-  const shown = useDescriptionShown(nodeId, instanceKey);
+  const { described: shown } = useDescriptionShown(nodeId, instanceKey);
   const line = useRef<HTMLDivElement>(null);
   const host = useOutlineHost();
 

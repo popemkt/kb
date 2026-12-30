@@ -1,5 +1,7 @@
+import { Bullet } from "@kb/ui-sdk";
 import { showsChildCounts } from "@kb/outline";
 import type { ContributionEntry } from "@kb/plugin";
+import { descriptionPart } from "./description-state";
 import { DescriptionLine } from "./description-line";
 import { FieldsSection } from "./fields-section";
 import { RowCheck } from "./row-check";
@@ -13,12 +15,13 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: "count",
     value: {
       label: "Number of rows inside",
+      titlePlace: "right",
       startsOut: (family) => !showsChildCounts(family),
       places: ["gutter", "before", "after", "right", "end", "rightGutter"],
       draw: (_, { count }, _place, mark) =>
-        count === null || count === undefined ? null : (
+        count === undefined || count === 0 ? null : (
           <span {...mark} className="contents">
-            {count}
+            <Bullet.Count count={count} />
           </span>
         ),
     },
@@ -126,12 +129,12 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     },
   },
   {
-    id: "description",
+    id: descriptionPart,
     value: {
       label: "Description",
       places: ["under", "after"],
-      draw: ({ node, shown, instanceKey, title }, _pieces, _place, mark) =>
-        title?.described === false ? null : (
+      draw: ({ node, shown, instanceKey, described }, _pieces, _place, mark) =>
+        !described ? null : (
           <DescriptionLine
             mark={mark}
             rowId={node.id}

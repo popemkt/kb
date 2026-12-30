@@ -1,5 +1,5 @@
 import { expect, test, uncaughtOn } from "./harness-test.ts";
-import type { Page } from "playwright/test";
+import type { APIRequestContext, Page } from "playwright/test";
 
 async function arrange(page: Page) {
   await page.goto("/settings/extensions");
@@ -42,6 +42,7 @@ test("place and undo on the Outline card", async ({ page, request }, info) => {
   await page.keyboard.press("ArrowRight");
   await expect(target("under")).toContainText("Tags");
   await expect(tags).toBeFocused();
+  await expect(dialog.getByRole("status")).toContainText("Tags moved to Under");
   await dialog.getByRole("button", { name: "Undo" }).click();
   await expect(target("right")).toContainText("Tags");
   await tags.dragTo(target("under"));
@@ -147,6 +148,7 @@ test("a lock keeps the tag edge and one-line parts share the same baseline and h
   await page.screenshot({ path: info.outputPath("after-settings.png") });
   await pick("Done").click();
   await page.goto("/node/trip");
+  await expect(page.locator("[data-zoomed-root-header] [data-bullet-count]")).toHaveText("2");
   const fold = row("bag").getByRole("button", { name: "Collapse", exact: true });
   await expect(row("bag")).toBeVisible();
   if (await fold.count()) await fold.click();
@@ -179,12 +181,164 @@ test("a lock keeps the tag edge and one-line parts share the same baseline and h
   await expect(row("locked").locator('[data-row-place="before"] [data-read-only]')).toBeVisible();
 });
 
+async function perform(
+  request: APIRequestContext,
+  id: string,
+  input: Record<string, unknown>,
+  origin?: string,
+) {
+  const receipt = await (
+    await request.post("/api/action", {
+      data: { id, input },
+      ...(origin !== undefined ? { headers: { Origin: origin } } : {}),
+    })
+  ).json();
+  expect(receipt.status, receipt.message).toBe("succeeded");
+}
+
+const optionOf = (field: string, v: string) => ({ field, value: { t: "ref", v } });
+
+test.describe("a phone gutter", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  test("fits the lock, count and checkbox or their menu", async ({ page, request, harness }) => {
+    const add = (id: string, props: unknown[]) =>
+      perform(request, "node.add", { id, text: id, position: 0, props });
+    await add("g.done", [
+      optionOf("sys.f.type", "sys.field"),
+      optionOf("sys.f.fieldType", "sys.ft.checkbox"),
+    ]);
+    await add("g.task", [
+      optionOf("sys.f.type", "sys.tag"),
+      optionOf("sys.f.fields", "g.done"),
+      optionOf("sys.f.tag.check", "g.done"),
+    ]);
+    await add("g.parent", [optionOf("sys.f.type", "g.task")]);
+    await perform(request, "node.add", { text: "Child", parent: "g.parent" });
+    await perform(request, "node.lock", { id: "g.parent", parts: ["node"] }, harness.url);
+    const dialog = await arrange(page);
+    const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
+    for (const name of ["Number of rows inside", "Checkbox", "Padlock"]) {
+      await pick(name).click();
+      await pick("Left gutter").click();
+      await expect(dialog.locator('[data-row-destination="gutter"]')).toContainText(name);
+    }
+    for (const limit of ["Two, then …", "Show all"]) {
+      await pick("Left gutter options").click();
+      await pick(limit).click();
+      await expect(pick(limit)).toHaveAttribute("aria-pressed", "true");
+      await pick("Done").click();
+      await page.goto("/");
+      const row = page.locator('[data-node-row][data-node-id="g.parent"]').first();
+      await expect(row).toBeVisible();
+      const fold = row.getByRole("button", { name: "Collapse", exact: true });
+      if (await fold.count()) await fold.click();
+      await row.locator(".kb-text-row").tap();
+      const last = limit === "Show all" ? "[data-row-check]" : 'button[aria-label="1 more"]';
+      for (const sel of ["[data-read-only]", "[data-bullet-count]", last]) {
+        const item = row.locator(sel);
+        await expect(item).toBeInViewport({ ratio: 1 });
+        expect((await item.boundingBox())?.x).toBeGreaterThanOrEqual(0);
+      }
+      if (limit !== "Show all") await arrange(page);
+    }
+  });
+});
+
+for (const touch of [false, true])
+  test.describe("pointing with " + (touch ? "touch" : "a mouse"), () => {
+    test.use({ hasTouch: touch });
+    test("Below belongs to the row that shows it", async ({ page, request }) => {
+      await perform(request, "node.add", {
+        id: "pointer.f",
+        text: "Fare",
+        props: [optionOf("sys.f.type", "sys.field"), optionOf("sys.f.fieldType", "sys.ft.text")],
+      });
+      await perform(request, "node.add", {
+        id: "pointer.row",
+        text: "Train",
+        position: 0,
+        props: [{ field: "pointer.f", value: { t: "str", v: "18 euros" } }],
+      });
+      const dialog = await arrange(page);
+      const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
+      await pick("Fields").click();
+      await pick("On pointing").click();
+      await expect(pick("On pointing")).toHaveAttribute("aria-pressed", "true");
+      await pick("Done").click();
+      await page.goto("/");
+      const block = page.locator('[data-node-block][data-node-id="pointer.row"]').first();
+      const row = block.locator("[data-node-row]").first();
+      const expand = row.getByRole("button", { name: /^Expand/ });
+      await expect(row).toBeVisible();
+      if (await expand.count()) await expand.click();
+      const fare = block.locator('[data-field="pointer.f"]');
+      if (touch) await row.locator(".kb-text-row").tap();
+      else await row.hover();
+      await expect(fare).toContainText("18 euros");
+      const reveal = block.locator('[data-row-place="below"][data-reveal]').first();
+      await expect(reveal).toHaveCSS("opacity", "1");
+      if (!touch) {
+        await page.mouse.move(0, 0);
+        await expect(reveal).toHaveCSS("opacity", "0");
+        await page.reload();
+        await row.focus();
+        await expect(reveal).toHaveCSS("opacity", "1");
+      }
+    });
+  });
+
+test("Add description opens its editor even when left out", async ({ page, request }) => {
+  await perform(request, "tag.define", { id: "tag.trip", name: "Day" });
+  await perform(request, "node.add", {
+    id: "describe.me",
+    text: "Day trip",
+    tags: ["tag.trip"],
+    position: 0,
+  });
+  const dialog = await arrange(page);
+  const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
+  for (const name of ["Tags", "Last edited"]) {
+    await pick(name).click();
+    await pick("Under").click();
+    await expect(dialog.locator('[data-row-destination="under"]')).toContainText(name);
+  }
+  await pick("Under options").click();
+  await pick("Two, then …").click();
+  await expect(pick("Two, then …")).toHaveAttribute("aria-pressed", "true");
+  await pick("Done").click();
+  await page.goto("/");
+  const row = page.locator('[data-node-row][data-node-id="describe.me"]').first();
+  await row.hover();
+  await expect(row.locator("time")).toBeVisible();
+  await expect(row.getByRole("button", { name: /more$/ })).toHaveCount(0);
+  await arrange(page);
+  await pick("Description").click();
+  await pick("Left out").click();
+  await expect(dialog.locator('[data-row-destination="out"]')).toContainText("Description");
+  await pick("Done").click();
+  await page.goto("/");
+  await row.locator(".bullet-container").click({ button: "right" });
+  await page.getByText("Add description", { exact: true }).first().click();
+  const editor = row.locator("[data-description] [data-editable-text]");
+  await expect(editor).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(editor).toHaveCount(0);
+});
+
 test("the Atlas lists the places held by a part", async ({ page }) => {
   await page.goto("/atlas/at/outline.row-part");
   const card = page.locator('[data-atlas-point="outline.row-part"]');
   await expect(card).toContainText("Left gutter");
   await expect(card).toContainText("Padlock · End, Left gutter, Before, After, Right gutter");
 });
+
+async function layoutChildren(request: APIRequestContext) {
+  const data = { id: "node.get", input: { id: "sys.extension.outline", depth: 1 } };
+  const receipt = await (await request.post("/api/action", { data })).json();
+  expect(receipt.status, receipt.message).toBe("succeeded");
+  const children: { id: string; text: string }[] = receipt.output.node.children ?? [];
+  return children.map((child) => child.id);
+}
 
 test("a tag changes its own rows and can take back one difference", async ({
   page,
@@ -208,6 +362,7 @@ test("a tag changes its own rows and can take back one difference", async ({
     await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
     return page.getByRole("dialog", { name: "Rows tagged Walk" });
   };
+  const original = await layoutChildren(request);
   const dialog = await open();
   const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
   const target = (place: string) => dialog.locator('[data-row-destination="' + place + '"]');
@@ -238,11 +393,62 @@ test("a tag changes its own rows and can take back one difference", async ({
   await pick("Same as every row").click();
   await expect(target("right")).toContainText("Tags");
   await expect(pick("Same as every row")).toHaveCount(0);
+  await expect.poll(async () => (await layoutChildren(request)).length).toBe(original.length + 1);
   await pick("Undo").click();
+  await expect.poll(async () => (await layoutChildren(request)).length).toBe(original.length + 2);
   await expect(target("under")).toContainText("Tags");
   await pick("End options").click();
   await expect(pick("Show all")).toHaveAttribute("aria-pressed", "true");
   await pick("Same as every row").click();
   await expect(pick("Two, then …")).toHaveAttribute("aria-pressed", "true");
   await expect(swatch).toHaveAttribute("aria-pressed", "true");
+  await pick("Tags").click();
+  await pick("Same as every row").click();
+  await expect.poll(() => layoutChildren(request)).toEqual(original);
+});
+
+test("a child tag names its inherited reset, wraps a long heading and preserves shared or extended rules", async ({
+  page,
+  request,
+}) => {
+  const longName = "Walk".repeat(45);
+  await perform(request, "tag.define", { id: "base", name: "Trip" });
+  await perform(request, "node.add", {
+    id: "child.tag",
+    text: longName,
+    props: [optionOf("sys.f.type", "sys.tag"), optionOf("sys.f.extends", "base")],
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const open = async (id: string) => {
+    await page.goto("/node/" + id);
+    await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Tags", exact: true }).click();
+    return dialog;
+  };
+  const before = await layoutChildren(request);
+  const dialog = await open("child.tag");
+  await expect(dialog).toHaveAccessibleName("Rows tagged " + longName);
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
+  await pick("Under").click();
+  await expect(pick("Use inherited settings")).toBeVisible();
+  await expect.poll(() => layoutChildren(request)).toHaveLength(before.length + 1);
+  const id = (await layoutChildren(request)).find((key) => !before.includes(key));
+  if (id === undefined) throw new Error("missing layout rule");
+  await perform(request, "node.update", {
+    id: "base",
+    setProps: [optionOf("sys.f.outline.layout", id)],
+  });
+  await open("child.tag");
+  await pick("Use inherited settings").click();
+  await expect(pick("Use inherited settings")).toHaveCount(0);
+  await expect(pick("Under")).toHaveAttribute("aria-pressed", "true");
+  expect(await layoutChildren(request)).toContain(id);
+  await perform(request, "node.add", { text: "Keep this note", parent: id });
+  await open("base");
+  await pick("Same as every row").click();
+  await expect(pick("Same as every row")).toHaveCount(0);
+  expect(await layoutChildren(request)).toContain(id);
 });

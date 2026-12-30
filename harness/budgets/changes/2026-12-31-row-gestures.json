@@ -1,0 +1,8 @@
+{
+  "reason": "The outline keeps the left gutter on the line, opens omitted parts for explicit edits and includes Below in the row that reveals it (2,031,270 page bytes).",
+  "raise": {
+    "page-eager": {
+      "bytes": 303
+    }
+  }
+}
