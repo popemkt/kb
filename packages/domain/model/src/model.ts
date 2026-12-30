@@ -374,40 +374,6 @@ export const SYSTEM_IDS = {
    */
   trashEnabledField: "sys.f.trash.enabled",
   /**
-   * Locks (DESIGN.md → Data model → Locks, `lock.ts`): one system field on
-   * a locked node holds its placed entries (text, many, JSON: holder, parts,
-   * optional field scope, optional edit action); one on an extension's node
-   * holds the declaration its manifest states (text, one, JSON: own tags and
-   * fields). Only the host and the lock actions write either one. Hidden in
-   * the outliner (`sys.show.never`).
-   */
-  lockField: "sys.f.lock",
-  extensionLocksField: "sys.f.extension.locks",
-  extensionLockReleaseField: "sys.f.extension.lockRelease",
-  /**
-   * The retired #311 lock model's ids. Read only by conversion
-   * (`lock-legacy.ts`) and by the retirement table; no seed writes them.
-   */
-  lockTag: "sys.tag.lock",
-  lockHolderField: "sys.f.lock.holder",
-  lockKeepsField: "sys.f.lock.keeps",
-  lockKeepsNode: "sys.lock.keeps.node",
-  lockKeepsChildren: "sys.lock.keeps.children",
-  lockKeepsFields: "sys.lock.keeps.fields",
-  lockKeepsValues: "sys.lock.keeps.values",
-  lockFieldsField: "sys.f.lock.fields",
-  lockEditField: "sys.f.lock.edit",
-  /**
-   * Where a lock applies, by the node that names it: on any node, the locks
-   * that keep that node (`sys.f.locks`); on a tag, the locks that keep every
-   * node it tags (`sys.f.locks.tagged`); on a field, the locks that keep its
-   * values on every node (`sys.f.locks.values`). Naming a lock, or taking it
-   * back, is a write of what it keeps, so it is its holder's alone.
-   */
-  locksField: "sys.f.locks",
-  locksTaggedField: "sys.f.locks.tagged",
-  locksValuesField: "sys.f.locks.values",
-  /**
    * A page head's backdrop (`backdrop.ts`): which one, how strong and which
    * way it faces, each a ref to one of its field's children.
    * Settings of core's node, and on any node, of that node's page.
@@ -494,13 +460,6 @@ export const CREATION_FIELDS: readonly NodeId[] = [
 
 /** Every field written by kb's commit itself rather than a caller (Trash provenance and creation record). */
 export const COMMIT_FIELDS: readonly NodeId[] = [...TRASH_FIELDS, ...CREATION_FIELDS];
-
-/** Lock metadata travels only with whole stores. Each action writes its own field. */
-export const LOCK_FIELDS = [
-  SYSTEM_IDS.lockField,
-  SYSTEM_IDS.extensionLocksField,
-  SYSTEM_IDS.extensionLockReleaseField,
-] as const;
 
 /**
  * The names of the lists kb files a person's own nodes in. The seed writes
@@ -592,6 +551,26 @@ export function extensionNameOf(id: NodeId): string | undefined {
 /** Whether `id` is an extension's own node, as {@link extensionNodeId} names one. */
 export function isExtensionNodeId(id: NodeId): boolean {
   return extensionNameOf(id) !== undefined;
+}
+
+/** Whether `id` is in extension `family`'s own namespace. */
+export function schemaNamespaceIssue(
+  id: NodeId,
+  family: string,
+  kind: "tag" | "field",
+  families: readonly string[] = [],
+): string | null {
+  const matches = (name: string) => {
+    const prefix = kind === "tag" ? `sys.tag.${name}` : `sys.f.${name}`;
+    return (
+      id === prefix ||
+      id.startsWith(prefix + ".") ||
+      (!isSysPrefixed(id) && id.startsWith(name + "."))
+    );
+  };
+  return matches(family) && !families.some((name) => name.length > family.length && matches(name))
+    ? null
+    : `${id} is not in ${family}'s namespace`;
 }
 
 /**

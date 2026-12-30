@@ -9,7 +9,6 @@ import {
   systemTxRefusal,
   domainError,
   nodesAfter,
-  writeRefusalOf,
   type DomainError,
   type JudgedWrite,
   type KbNode,
@@ -120,6 +119,8 @@ export function checkPermissions(rules: GraphRules, write: CheckedWrite): Domain
   return null;
 }
 
+type CoreRefusal = Exclude<WriteRefusal, { rule: "kept" }>;
+
 type NodeReader = (id: NodeId) => KbNode | undefined;
 
 type ControlRefusal = {
@@ -160,7 +161,7 @@ export function switchRefusal(write: JudgedWrite, nodeOf: NodeReader): ControlRe
 function virtualWriteRefusal(
   { upserts, removes }: JudgedWrite,
   index: NodeIndex,
-): WriteRefusal | null {
+): CoreRefusal | null {
   const id = [...upserts.map((n) => n.id), ...removes].find((each) => index.isVirtual(each));
   return id === undefined ? null : { rule: "virtual", id };
 }
@@ -169,12 +170,12 @@ function virtualWriteRefusal(
 export function nonLockPersonWriteRefusal(
   write: JudgedWrite,
   index: NodeIndex,
-): WriteRefusal | null {
+): CoreRefusal | null {
   return virtualWriteRefusal(write, index) ?? systemTxRefusal(write, (id) => index.getNode(id));
 }
 
 /** Why a write may not remove `sys.trash`, the place a removed node goes, or null when it does not. */
-export function trashRemovalRefusal(write: JudgedWrite): WriteRefusal | null {
+export function trashRemovalRefusal(write: JudgedWrite): CoreRefusal | null {
   return write.removes.includes(SYSTEM_IDS.trash) ? { rule: "trash", id: SYSTEM_IDS.trash } : null;
 }
 
@@ -183,7 +184,7 @@ export function personWriteRefusal(
   change: JudgedWrite,
   index: NodeIndex,
   rules: GraphRules,
-): WriteRefusal | DomainError | null {
+): CoreRefusal | DomainError | null {
   const asked = { upserts: [...change.upserts], deletes: [...change.removes] };
   const problem =
     storeRefusal(rules, index.stored) ??
@@ -195,6 +196,6 @@ export function personWriteRefusal(
       by: { family: null, via: null, action: null, person: "direct", leaving: null },
       catalog: undefined,
     });
-  if (problem) return writeRefusalOf(problem.details) ?? problem;
+  if (problem) return problem;
   return trashRemovalRefusal(change) ?? nonLockPersonWriteRefusal(change, index);
 }

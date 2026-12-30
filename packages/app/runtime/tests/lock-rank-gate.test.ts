@@ -8,15 +8,8 @@
  *   sibling order (e.g., repairing a locked child's overlong/tied rank when
  *   an unlocked sibling is appended) is allowed.
  */
-import { afterEach, describe, expect, test } from "bun:test";
-import { Database } from "bun:sqlite";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { Effect } from "effect";
 import { KbStore, onWire } from "@kb/contracts";
 import {
-  SYSTEM_IDS,
   canonicalJson,
   canonicalJsonl,
   compareRootOrder,
@@ -24,6 +17,13 @@ import {
   present,
   type KbNode,
 } from "@kb/model";
+import { LOCK_IDS } from "@kb/locks";
+import { afterEach, describe, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Effect } from "effect";
 import { jsonlStorePath } from "@kb/store-jsonl";
 import { sqliteStorePath } from "@kb/store-sqlite";
 import { persistEffect } from "@kb/operations";
@@ -38,7 +38,7 @@ const KITTY = extensionNodeId("kitty");
 const lockProps = (
   parts: readonly ("node" | "children" | "fields" | "values")[],
 ): KbNode["props"] => ({
-  [SYSTEM_IDS.lockField]: [{ t: "str", v: JSON.stringify({ holder: KITTY, parts }) }],
+  [LOCK_IDS.lockField]: [{ t: "str", v: JSON.stringify({ holder: KITTY, parts }) }],
 });
 
 const dirs: string[] = [];

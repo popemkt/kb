@@ -9,8 +9,8 @@ import {
   lockReleaseOf,
   unreadableLockOn,
 } from "./lock-record.ts";
-import { LOCK_FIELDS, SYSTEM_IDS, type KbNode } from "./model.ts";
-import { changedBy, type FieldMerge } from "./merge.ts";
+import { LOCK_FIELDS, LOCK_IDS } from "./ids.ts";
+import { type KbNode, changedBy, type FieldMerge } from "@kb/model";
 type Content = Pick<KbNode, "props">;
 
 function extLock(side: Content | undefined) {
@@ -51,7 +51,7 @@ export const lockMerge: FieldMerge = {
         ...joinLocks(a, b),
       }));
       if (entry !== undefined)
-        (props[SYSTEM_IDS.lockField] ??= []).push({ t: "str", v: encodePlacedLock(entry) });
+        (props[LOCK_IDS.lockField] ??= []).push({ t: "str", v: encodePlacedLock(entry) });
     }
     // Declaration and release mark are one lock: a release wins only when the other side left the declaration alone.
     const ext = choose(extLock(base), extLock(ours), extLock(theirs), (a, b) => ({
@@ -70,13 +70,9 @@ export const lockMerge: FieldMerge = {
             },
     }));
     if (ext?.declared)
-      props[SYSTEM_IDS.extensionLocksField] = [
-        { t: "str", v: encodeLockDeclaration(ext.declared) },
-      ];
+      props[LOCK_IDS.extensionLocksField] = [{ t: "str", v: encodeLockDeclaration(ext.declared) }];
     if (ext?.release)
-      props[SYSTEM_IDS.extensionLockReleaseField] = [
-        { t: "str", v: encodeLockRelease(ext.release) },
-      ];
+      props[LOCK_IDS.extensionLockReleaseField] = [{ t: "str", v: encodeLockRelease(ext.release) }];
     return props;
   },
 };

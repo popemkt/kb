@@ -1,21 +1,20 @@
-import { lockMerge } from "../src/lock-merge.ts";
 /**
  * Locks merge per holder, independently of content and of one another:
  * independent holders on two sides both survive without a conflict, and two
  * incompatible changes to one holder's lock protect what either protects and
  * report the conflict.
  */
-import { describe, expect, test } from "bun:test";
+import { lockMerge } from "../src/lock-merge.ts";
 import {
-  SYSTEM_IDS,
-  encodePlacedLock,
   extensionNodeId,
-  placedLocksOf,
   type KbNode,
-  type LockDeclaration,
   type PropValue,
-} from "../src/index.ts";
-import { mergeNodeSets as mergeOnDay } from "../src/merge.ts";
+  mergeNodeSets as mergeOnDay,
+} from "@kb/model";
+import { encodePlacedLock, placedLocksOf } from "../src/lock-record.ts";
+import type { LockDeclaration } from "@kb/contracts";
+import { LOCK_IDS } from "../src/ids.ts";
+import { describe, expect, test } from "bun:test";
 
 const TODAY = { year: 2026, month: 12, day: 28 };
 const AT1 = "2026-01-01T00:00:00.000Z";
@@ -37,7 +36,7 @@ const node = (
 });
 
 const lockProps = (holder: string, parts: readonly string[], fields: readonly string[] = []) => ({
-  [SYSTEM_IDS.lockField]: [
+  [LOCK_IDS.lockField]: [
     {
       t: "str" as const,
       v: encodePlacedLock({
@@ -96,24 +95,24 @@ describe("mergeNodeSets merges locks per holder", () => {
     const tagB = "sys.tag.kitty.b";
     const tagC = "sys.tag.kitty.c";
     const base = node(KITTY, "Kitty", AT1, {
-      [SYSTEM_IDS.extensionLocksField]: declaration({
+      [LOCK_IDS.extensionLocksField]: declaration({
         tags: { [tagA]: { parts: ["node"] } },
       }),
     });
     const ours = node(KITTY, "Kitty", AT1, {
-      [SYSTEM_IDS.extensionLocksField]: declaration({
+      [LOCK_IDS.extensionLocksField]: declaration({
         tags: { [tagA]: { parts: ["node"] }, [tagB]: { parts: ["node"] } },
       }),
     });
     const theirs = node(KITTY, "Kitty", AT2, {
-      [SYSTEM_IDS.extensionLocksField]: declaration({
+      [LOCK_IDS.extensionLocksField]: declaration({
         tags: { [tagA]: { parts: ["node"] }, [tagC]: { parts: ["node"] } },
       }),
     });
 
     const merged = mergeOnDay([base], [ours], [theirs], TODAY, [lockMerge]);
     const mergedNode = merged.nodes.find((item) => item.id === KITTY);
-    const text = mergedNode?.props[SYSTEM_IDS.extensionLocksField]?.[0];
+    const text = mergedNode?.props[LOCK_IDS.extensionLocksField]?.[0];
     const parsed = text?.t === "str" ? JSON.parse(text.v) : null;
     expect(Object.keys(parsed.tags).toSorted()).toEqual([tagA, tagB, tagC].toSorted());
     expect(merged.conflicts).toHaveLength(1);
@@ -122,7 +121,7 @@ describe("mergeNodeSets merges locks per holder", () => {
 
   test("refuses to merge a node carrying an unreadable lock or duplicate holder entries", () => {
     const unknownLock = {
-      [SYSTEM_IDS.lockField]: [{ t: "str" as const, v: '{"holder":"people","parts":["future"]}' }],
+      [LOCK_IDS.lockField]: [{ t: "str" as const, v: '{"holder":"people","parts":["future"]}' }],
     };
     const base = node("n.future", "Note", AT1, unknownLock);
     const ours = node("n.future", "Note", AT1, unknownLock);
@@ -132,7 +131,7 @@ describe("mergeNodeSets merges locks per holder", () => {
     );
 
     const duplicateHolder = {
-      [SYSTEM_IDS.lockField]: [
+      [LOCK_IDS.lockField]: [
         {
           t: "str" as const,
           v: encodePlacedLock({ holder: "people", parts: ["node"], fields: [] }),

@@ -3,9 +3,10 @@
  * `restoreInvocations` answers the actions that take the graph from one
  * state back to another, for each kind of edit an undo reverses.
  */
-import { describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
 import { present, SYSTEM_IDS } from "@kb/model";
+import { LOCK_IDS } from "@kb/locks";
+import { describe, expect, it } from "vitest";
 import { restoreInvocations } from "@/actions/restore";
 import { requestsOf, uncounted } from "@/lib/history-action";
 
@@ -65,7 +66,7 @@ describe("restoreInvocations", () => {
     const locked = (parts: string[], fields?: string[]): WireNode => ({
       ...wire("n"),
       props: {
-        [SYSTEM_IDS.lockField]: [
+        [LOCK_IDS.lockField]: [
           { t: "str", v: JSON.stringify({ holder: "people", parts, fields }) },
         ],
       },

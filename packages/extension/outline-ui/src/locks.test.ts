@@ -7,8 +7,9 @@
  *   disabled ahead of the write (no mutation, no toast);
  * - dragging a locked row's bullet (`carryRow`) starts no drag.
  */
+import { lockRecords } from "@kb/bundled";
+import { extensionNodeId } from "@kb/model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SYSTEM_IDS, extensionNodeId } from "@kb/model";
 import {
   BrowserHostService,
   schemaOfGraph,
@@ -48,7 +49,7 @@ function mkNode(
 
 function placedLock(edit?: string): OutlineNode["props"] {
   return {
-    [SYSTEM_IDS.lockField]: [
+    [lockRecords.ids.lockField]: [
       {
         t: "str",
         v: JSON.stringify({

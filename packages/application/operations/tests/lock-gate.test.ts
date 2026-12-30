@@ -1,6 +1,4 @@
 /** The private frame is revocable, inherited by structured children and isolated across callers. */
-import { describe, expect, test } from "bun:test";
-import { Context, Deferred, Effect, Fiber } from "effect";
 import {
   CurrentActor,
   GraphWrites,
@@ -25,7 +23,9 @@ import {
   type KbNode,
   type StoreTx,
 } from "@kb/model";
-import { bundledFold, BUNDLED_DECLARATIONS, BUNDLED_RULES } from "@kb/bundled";
+import { describe, expect, test } from "bun:test";
+import { Context, Deferred, Effect, Fiber } from "effect";
+import { lockRecords, bundledFold, BUNDLED_DECLARATIONS, BUNDLED_RULES } from "@kb/bundled";
 import { GraphIndex } from "@kb/query";
 import {
   graphRulesOf,
@@ -110,7 +110,7 @@ function makeMemorySession(initial: readonly KbNode[], rules = BUNDLED_RULES): K
 }
 
 const locked = (holder: string): KbNode["props"] => ({
-  [SYSTEM_IDS.lockField]: [
+  [lockRecords.ids.lockField]: [
     {
       t: "str",
       v: JSON.stringify({ holder: extensionNodeId(holder), parts: ["node"] }),
@@ -981,7 +981,7 @@ describe("host-stamped acting-family authority", () => {
     );
     expect(switchCode).toMatch(/^forbidden:/);
     expect(deleteLockCode).toMatch(/^forbidden:/);
-    expect(ctx.index.getNode(KITTY_NODE)?.props[SYSTEM_IDS.lockField]).toBeDefined();
+    expect(ctx.index.getNode(KITTY_NODE)?.props[lockRecords.ids.lockField]).toBeDefined();
   });
 
   test("a made-up frame token is refused for locks, lock controls, and host bypasses", async () => {
@@ -1311,9 +1311,9 @@ describe("host-stamped acting-family authority", () => {
 
   test("uninstall can only clear the departing holder's release mark", async () => {
     const holder = extensionNodeId("kitty");
-    const release = SYSTEM_IDS.extensionLockReleaseField;
+    const release = lockRecords.ids.extensionLockReleaseField;
     for (const [id, field, clear] of [
-      [holder, SYSTEM_IDS.extensionLocksField, true],
+      [holder, lockRecords.ids.extensionLocksField, true],
       [extensionNodeId("rival"), release, true],
       [holder, release, false],
     ] as const) {

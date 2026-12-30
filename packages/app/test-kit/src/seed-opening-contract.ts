@@ -6,9 +6,6 @@
  * these with the rest; they are a file of their own only because the
  * contract's file is at its size cap.
  */
-import { expect } from "bun:test";
-import { Effect } from "effect";
-import { BUNDLED_DECLARATIONS } from "@kb/bundled";
 import {
   SYSTEM_IDS,
   VIEW_FAMILY_OPTIONS,
@@ -21,8 +18,11 @@ import {
   type KbNode,
   type NodeId,
 } from "@kb/model";
-import { persistEffect } from "@kb/operations";
 import { onWire } from "@kb/contracts";
+import { expect } from "bun:test";
+import { Effect } from "effect";
+import { lockRecords, BUNDLED_DECLARATIONS } from "@kb/bundled";
+import { persistEffect } from "@kb/operations";
 import { IN_PROCESS_WIRE, invokeReceiptEffect, kbRuntimeLayer } from "@kb/runtime";
 import { seedGoldenNodes } from "./seed-golden.ts";
 import {
@@ -151,7 +151,7 @@ export const providerRolesReachEarlierStoreOnce = (makeStore: StoreFactory): Pro
   });
 
 export const lockReleaseFieldReachesEarlierStoreOnce = (makeStore: StoreFactory): Promise<void> =>
-  additionsReachEarlierStoreOnce(makeStore, { nodes: [SYSTEM_IDS.extensionLockReleaseField] });
+  additionsReachEarlierStoreOnce(makeStore, { nodes: [lockRecords.ids.extensionLockReleaseField] });
 
 /** Trash, its fields and the mark they carry reach an older store the same way. */
 export const trashReachesEarlierStoreOnce = (makeStore: StoreFactory): Promise<void> =>

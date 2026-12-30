@@ -26,34 +26,44 @@ import {
   declaredLocksOf,
   lockRecordsOf,
   placedLocksOf,
-  LOCK_PARTS,
   LOCK_PEOPLE,
-  type LockDeclaration,
-  type LockTagDeclaration,
-  type LockPart,
   type PlacedLockEntry,
 } from "./lock-record.ts";
 import {
+  LOCK_PARTS,
+  type LockDeclaration,
+  type LockTagDeclaration,
+  type LockPart,
+  type Gesture,
+} from "@kb/contracts";
+import {
   CREATION_FIELDS,
-  LOCK_FIELDS,
   SYSTEM_IDS,
   extensionNameOf,
   isExtensionNodeId,
   type KbNode,
   type NodeId,
-} from "./model.ts";
-import { movedIn, sameIds } from "./kept-order.ts";
-import { firstBool } from "./node-config.ts";
-import { refValuesOf, typeRefsOf, type NodeLike } from "./node-like.ts";
-import { compareRootOrder, rankOf } from "./order.ts";
-import type { StoredGraph } from "./store-state.ts";
-import { tagChains, templateFieldsOf, type TagChains } from "./tag-kinds.ts";
-import { TRASH_FIELDS } from "./trash.ts";
-import type { JudgedWrite } from "./trash-write.ts";
-import { changedFields } from "./tx.ts";
-import { nodesAfter, TxOver } from "./tx-over.ts";
-import type { LockRefusal, LockRefusalPart } from "./write-refusal.ts";
-
+  movedIn,
+  sameIds,
+  firstBool,
+  refValuesOf,
+  typeRefsOf,
+  type NodeLike,
+  compareRootOrder,
+  rankOf,
+  type StoredGraph,
+  tagChains,
+  templateFieldsOf,
+  type TagChains,
+  TRASH_FIELDS,
+  type JudgedWrite,
+  changedFields,
+  nodesAfter,
+  TxOver,
+  type LockRefusal,
+  type LockRefusalPart,
+} from "@kb/model";
+import { LOCK_FIELDS, LOCK_IDS } from "./ids.ts";
 /** A resolved, active lock rule that applies to a node. */
 export interface LockRule {
   readonly holder: string;
@@ -131,7 +141,7 @@ function lockPolicyOf(
   // An older store or merge can leave a holder outside the extensions list.
   // A broken mark there still leaves the extent of its protection unknown.
   if (stored) {
-    for (const field of [SYSTEM_IDS.extensionLocksField, SYSTEM_IDS.extensionLockReleaseField])
+    for (const field of [LOCK_IDS.extensionLocksField, LOCK_IDS.extensionLockReleaseField])
       for (const node of stored.holding(field))
         if (isExtensionNodeId(node.id) && records(node).unreadable)
           policy.unreadableHolder ??= node.id;
@@ -166,7 +176,7 @@ function placedRule(entry: PlacedLockEntry): LockRule {
     fields: entry.fields,
     edit: resolvedEdit(entry.holder, entry.edit),
     source: "placed",
-    target: SYSTEM_IDS.lockField,
+    target: LOCK_IDS.lockField,
   };
 }
 
@@ -352,7 +362,7 @@ export function holderLockCoverage(
   for (const id of Object.keys(kept?.fields ?? {})) policy.field.delete(id);
   const covered = new Map<NodeId, KbNode>();
   if (!kept) {
-    for (const node of stored.holding(SYSTEM_IDS.lockField)) {
+    for (const node of stored.holding(LOCK_IDS.lockField)) {
       if (placedLocksOf(node).some((entry) => entry.holder === holder)) covered.set(node.id, node);
     }
   }
@@ -527,7 +537,7 @@ function memoizedNodeOf(nodeOf: FullNodeOf): FullNodeOf {
 // A newer writer may have placed a lock since open. No family can claim
 // the lock field itself. Keep every part, including place during rank repair.
 const unreadable: LockRule = placedRule({
-  holder: SYSTEM_IDS.lockField,
+  holder: LOCK_IDS.lockField,
   parts: LOCK_PARTS,
   fields: [],
 });
@@ -665,7 +675,7 @@ function orderMovedAgainstSiblings(
 }
 
 function carriesPlacedLock(node: Pick<KbNode, "props"> | undefined): boolean {
-  return (node?.props[SYSTEM_IDS.lockField]?.length ?? 0) > 0;
+  return (node?.props[LOCK_IDS.lockField]?.length ?? 0) > 0;
 }
 
 function policyHasNodeLock(policy: LockPolicy, holds: HoldsLock): boolean {
@@ -721,7 +731,7 @@ function placedNodeLocksOf(delta: GraphDelta, holds: HoldsLock): Map<NodeId, Loc
       placedNodePartLockOn(delta.afterNodeOf(id), delta.afterNodeOf, delta.afterPolicy, holds);
     if (rule !== null) locks.set(id, rule);
   };
-  for (const node of delta.stored.holding(SYSTEM_IDS.lockField)) inspect(node.id);
+  for (const node of delta.stored.holding(LOCK_IDS.lockField)) inspect(node.id);
   for (const node of delta.tx.upserts) if (carriesPlacedLock(node)) inspect(node.id);
   return locks;
 }
@@ -1023,7 +1033,7 @@ function removalRefusal(
       ...(delta.beforePolicy.field.get(id) ?? []),
     ].find((rule) => !holds(rule.holder));
     if (carrier !== undefined)
-      return refusalFor(delta, id, carrier, "lock", SYSTEM_IDS.extensionLocksField);
+      return refusalFor(delta, id, carrier, "lock", LOCK_IDS.extensionLocksField);
   }
   return null;
 }
@@ -1139,16 +1149,6 @@ export function lockTxRefusal(
 
   return schemaRefusal(delta, holds, removes);
 }
-
-/** A planned UI gesture checked against the commit's lock rule ({@link lockTxRefusal}). */
-export type Gesture =
-  | { readonly kind: "text"; readonly id: NodeId }
-  | { readonly kind: "value"; readonly id: NodeId; readonly field: NodeId }
-  | { readonly kind: "delete"; readonly id: NodeId; readonly parentId?: NodeId | null }
-  | { readonly kind: "move"; readonly id: NodeId; readonly parentId?: NodeId | null }
-  | { readonly kind: "untag"; readonly id: NodeId; readonly tagId?: NodeId }
-  | { readonly kind: "addTag"; readonly id: NodeId }
-  | { readonly kind: "addField"; readonly id: NodeId };
 
 const PERSON_HOLDS: HoldsLock = () => false;
 

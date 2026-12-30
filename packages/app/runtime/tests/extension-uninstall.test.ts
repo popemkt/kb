@@ -1,9 +1,3 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm, unlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { Effect } from "effect";
-import fc from "fast-check";
 import {
   ExtensionStorage,
   KbRoots,
@@ -11,19 +5,19 @@ import {
   type MigrationGraph,
   declarationPlugin,
   defineExtension,
+  type LockDeclaration,
 } from "@kb/contracts";
+import { domainError, SYSTEM_IDS, creationOf, extensionNodeId, canonicalJson } from "@kb/model";
+import { declaredLocksOf, LOCK_IDS } from "@kb/locks";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtemp, rm, unlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Effect } from "effect";
+import fc from "fast-check";
 import { makeKernel } from "@kb/plugin";
 import { kbRuntimeLayer } from "../src/layers.ts";
 import { z } from "zod";
-import {
-  domainError,
-  SYSTEM_IDS,
-  creationOf,
-  extensionNodeId,
-  canonicalJson,
-  declaredLocksOf,
-  type LockDeclaration,
-} from "@kb/model";
 import { writeExtension, writeTrustedExtension } from "@kb/test-kit";
 import { invoke } from "../src/invoke.ts";
 import { bunFileSystemLayer } from "../src/platform.ts";
@@ -566,7 +560,7 @@ for (const backend of STORE_BACKENDS)
         expect(plan.facts.retainedLocks).toBe(false);
         await remove(plan.confirm);
         expect(
-          ctx.index.getNode(extensionNodeId("alpha"))?.props[SYSTEM_IDS.extensionLockReleaseField],
+          ctx.index.getNode(extensionNodeId("alpha"))?.props[LOCK_IDS.extensionLockReleaseField],
         ).toBeDefined();
       });
       test("a full removal clears the release", async () => {
@@ -575,7 +569,7 @@ for (const backend of STORE_BACKENDS)
         await call("lock.release", { holder: "alpha" });
         await call("node.update", { id: "one", text: "edited" });
         const release = () =>
-          ctx.index.getNode(extensionNodeId("alpha"))?.props[SYSTEM_IDS.extensionLockReleaseField];
+          ctx.index.getNode(extensionNodeId("alpha"))?.props[LOCK_IDS.extensionLockReleaseField];
         expect(release()).toBeDefined();
         const plan = await preview(["one"]);
         expect(plan.remove.map((r) => r.id)).toContain("one");

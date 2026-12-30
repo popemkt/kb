@@ -10,30 +10,30 @@
  * not a system node and that no other holder holds. Only the holder may
  * release a lock; any person may release a person's lock.
  */
-import { Effect } from "effect";
-import { z } from "zod";
-import { GraphWrites, personOnly, type ActionDefinition } from "@kb/contracts";
+import { GraphWrites, personOnly, type ActionDefinition, LOCK_PARTS } from "@kb/contracts";
+import { LOCK_FIELDS, LOCK_IDS } from "./ids.ts";
 import {
-  LOCK_FIELDS,
-  LOCK_PARTS,
   LOCK_PEOPLE,
+  encodePlacedLock,
+  joinLocks,
+  placedLocksOf,
+  type PlacedLockEntry,
+} from "./lock-record.ts";
+import {
   SYSTEM_IDS,
   currentIso,
   domainError,
-  encodePlacedLock,
-  joinLocks,
   extensionNodeId,
   isSysPrefixed,
-  lockRefusalFor,
-  writeRefusalMessage,
-  locksOn,
-  placedLocksOf,
   typeRefsOf,
   type DomainError,
   type KbNode,
-  type PlacedLockEntry,
   type StoredGraph,
 } from "@kb/model";
+import { lockRefusalFor, locksOn } from "./lock.ts";
+import { lockMessage } from "./message.ts";
+import { Effect } from "effect";
+import { z } from "zod";
 
 const LockPartSchema = z.enum(LOCK_PARTS);
 
@@ -113,9 +113,9 @@ function narrowUnlock(
 
 function nodeWithEntries(node: KbNode, entries: PlacedLockEntry[], at: string): KbNode {
   const props = { ...node.props };
-  if (entries.length === 0) delete props[SYSTEM_IDS.lockField];
+  if (entries.length === 0) delete props[LOCK_IDS.lockField];
   else
-    props[SYSTEM_IDS.lockField] = entries
+    props[LOCK_IDS.lockField] = entries
       .toSorted((a, b) => (a.holder < b.holder ? -1 : 1))
       .map((entry) => ({ t: "str" as const, v: encodePlacedLock(entry) }));
   return { ...node, props, updatedAt: at };
@@ -180,7 +180,7 @@ const changeLock = Effect.fnUntraced(function* (action: LockAction, input: LockI
       const other = locksOn(node, nodeOf).find((rule) => rule.holder !== holder);
       if (other !== undefined) {
         const refusal = lockRefusalFor(id, other, "lock", nodeOf);
-        return yield* domainError("forbidden", writeRefusalMessage(refusal), refusal);
+        return yield* domainError("forbidden", lockMessage(refusal), refusal);
       }
     }
     const next =

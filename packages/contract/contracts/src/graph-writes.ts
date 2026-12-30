@@ -4,7 +4,6 @@ import type { CatalogRow } from "./declaration.ts";
 import type { ExtensionManifest } from "./extension-manifest.ts";
 import type {
   FieldMerge,
-  Gesture,
   DomainError,
   JudgedWrite,
   KbNode,
@@ -55,7 +54,16 @@ export interface WriteCheck {
   readonly decide: (write: CheckedWrite) => CheckRefusal | null;
 }
 
-export type { Gesture };
+/** A planned UI gesture checked against the commit’s permission checks. */
+export type Gesture =
+  | { readonly kind: "text"; readonly id: NodeId }
+  | { readonly kind: "value"; readonly id: NodeId; readonly field: NodeId }
+  | { readonly kind: "delete"; readonly id: NodeId; readonly parentId?: NodeId | null }
+  | { readonly kind: "move"; readonly id: NodeId; readonly parentId?: NodeId | null }
+  | { readonly kind: "untag"; readonly id: NodeId; readonly tagId?: NodeId }
+  | { readonly kind: "addTag"; readonly id: NodeId }
+  | { readonly kind: "addField"; readonly id: NodeId };
+
 export interface OpenStep {
   readonly readOnly: (stored: StoredGraph) => string | null;
   readonly beforeSeed: (nodes: readonly KbNode[], at: string) => OpenResult | DomainError;

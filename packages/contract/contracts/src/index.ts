@@ -13,6 +13,11 @@ export {
 export { installMarketplace, isKbOrigin, replacesWithoutApproval } from "./extension-review.ts";
 export type { ExtensionOrigin, ExtensionReach } from "./extension-review.ts";
 export {
+  LOCK_PARTS,
+  lockDeclarationIssue,
+  type LockPart,
+  type LockTagDeclaration,
+  type LockDeclaration,
   ExtensionManifestSchema,
   MANIFEST_SUFFIX,
   PAGE_CODE_TIERS,

@@ -536,6 +536,7 @@
         "effect": "catalog:",
       },
       "devDependencies": {
+        "@kb/bundled": "workspace:*",
         "@types/bun": "catalog:",
       },
     },
@@ -1249,6 +1250,9 @@
         "effect": "catalog:",
         "zod": "catalog:",
       },
+      "devDependencies": {
+        "@types/bun": "catalog:",
+      },
     },
     "packages/extension/outline": {
       "name": "@kb/outline",
@@ -1728,6 +1732,7 @@
         "tailwind-merge": "catalog:",
       },
       "devDependencies": {
+        "@kb/bundled": "workspace:*",
         "@kb/ui-test-kit": "workspace:*",
         "@types/bun": "catalog:",
         "@types/react": "catalog:",

@@ -1,7 +1,7 @@
 /** `kb lock` and `kb unlock`: a person locks or releases a node by hand. */
+import { type KbContext, LOCK_PARTS } from "@kb/contracts";
+import { resolveFieldIn } from "@kb/model";
 import type { Command } from "commander";
-import type { KbContext } from "@kb/contracts";
-import { LOCK_PARTS, resolveFieldIn } from "@kb/model";
 import { collect, kbAction, runPlanEffect, type GlobalOpts } from "../command.ts";
 import { UsageError } from "../map.ts";
 

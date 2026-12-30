@@ -157,7 +157,9 @@ function landsAhead(tx: StoreTx): boolean {
   const refused =
     index === null ? null : personWriteRefusal(judgedWrite(tx, index.stored), index, BUNDLED_RULES);
   if (refused !== null)
-    toast("message" in refused ? refused.message : personRefusal(refused, refusalNames(index)));
+    toast(
+      "message" in refused ? failureText(refused) : personRefusal(refused, refusalNames(index)),
+    );
   return refused === null;
 }
 

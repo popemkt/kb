@@ -1,49 +1,58 @@
-import type { StoredGraph } from "./store-state.ts";
-import { fieldChanged } from "./tx.ts";
 /** Convert #311 attachments before seed retirement, in the same open transaction. */
-import { LOCK_FIELDS, SYSTEM_IDS, extensionNameOf, type KbNode, type NodeId } from "./model.ts";
-import { firstRef, firstStr } from "./node-config.ts";
-import { refValuesOf, typeRefsOf } from "./node-like.ts";
+import {
+  type StoredGraph,
+  fieldChanged,
+  SYSTEM_IDS,
+  extensionNameOf,
+  type KbNode,
+  type NodeId,
+  firstRef,
+  firstStr,
+  refValuesOf,
+  typeRefsOf,
+  unreadableLockMessage,
+  tagChains,
+} from "@kb/model";
+import { LOCK_FIELDS, LOCK_IDS } from "./ids.ts";
 import {
   joinLocks,
   joinDeclarations,
   lockRecordsOf,
-  unreadableLockMessage,
   declaredLocksOf,
-  LOCK_PARTS,
   encodeLockDeclaration,
   encodePlacedLock,
   placedByHolder,
   LOCK_PEOPLE,
+  type PlacedLockEntry,
+} from "./lock-record.ts";
+import {
+  LOCK_PARTS,
   lockDeclarationIssue,
   type LockDeclaration,
   type LockPart,
-  type PlacedLockEntry,
-} from "./lock-record.ts";
-import { tagChains } from "./tag-kinds.ts";
-
+} from "@kb/contracts";
 const OPTION_TO_PART = new Map<NodeId, LockPart>([
-  [SYSTEM_IDS.lockKeepsNode, "node"],
-  [SYSTEM_IDS.lockKeepsChildren, "children"],
-  [SYSTEM_IDS.lockKeepsFields, "fields"],
-  [SYSTEM_IDS.lockKeepsValues, "values"],
+  [LOCK_IDS.lockKeepsNode, "node"],
+  [LOCK_IDS.lockKeepsChildren, "children"],
+  [LOCK_IDS.lockKeepsFields, "fields"],
+  [LOCK_IDS.lockKeepsValues, "values"],
 ]);
 
 function isLegacyLockNode(node: KbNode): boolean {
   return (
-    typeRefsOf(node).includes(SYSTEM_IDS.lockTag) ||
-    (node.id.startsWith("sys.lock.") && node.props[SYSTEM_IDS.lockHolderField] !== undefined)
+    typeRefsOf(node).includes(LOCK_IDS.lockTag) ||
+    (node.id.startsWith("sys.lock.") && node.props[LOCK_IDS.lockHolderField] !== undefined)
   );
 }
 
 function legacyLockOf(node: KbNode, warnings: string[]): PlacedLockEntry | null {
-  const holder = firstRef(SYSTEM_IDS.lockHolderField)(node.props);
+  const holder = firstRef(LOCK_IDS.lockHolderField)(node.props);
   if (holder === undefined) {
     warnings.push(`${node.id}: a lock with no holder carried no protection; removed`);
     return null;
   }
   const parts = new Set<LockPart>();
-  for (const option of refValuesOf(node, SYSTEM_IDS.lockKeepsField)) {
+  for (const option of refValuesOf(node, LOCK_IDS.lockKeepsField)) {
     const part = OPTION_TO_PART.get(option);
     if (part !== undefined) parts.add(part);
   }
@@ -54,7 +63,7 @@ function legacyLockOf(node: KbNode, warnings: string[]): PlacedLockEntry | null 
   const family = extensionNameOf(holder);
   if (family === undefined)
     warnings.push(`${node.id}: holder ${holder} is not an extension, people may release the lock`);
-  const action = firstStr(SYSTEM_IDS.lockEditField)(node.props);
+  const action = firstStr(LOCK_IDS.lockEditField)(node.props);
   const prefix = `ext.${family}.`;
   const edit =
     family === undefined
@@ -65,15 +74,15 @@ function legacyLockOf(node: KbNode, warnings: string[]): PlacedLockEntry | null 
   return {
     holder: family === undefined ? LOCK_PEOPLE : holder,
     parts: LOCK_PARTS.filter((part) => parts.has(part)),
-    fields: parts.has("values") ? refValuesOf(node, SYSTEM_IDS.lockFieldsField) : [],
+    fields: parts.has("values") ? refValuesOf(node, LOCK_IDS.lockFieldsField) : [],
     ...(edit === undefined ? {} : { edit }),
   };
 }
 
 const ATTACHMENTS = [
-  SYSTEM_IDS.locksField,
-  SYSTEM_IDS.locksTaggedField,
-  SYSTEM_IDS.locksValuesField,
+  LOCK_IDS.locksField,
+  LOCK_IDS.locksTaggedField,
+  LOCK_IDS.locksValuesField,
 ] as const;
 
 /** Keep a converted declaration reachable even when the family is no longer installed. */
@@ -97,7 +106,7 @@ function declare(
     ...ext,
     props: {
       ...ext.props,
-      [SYSTEM_IDS.extensionLocksField]: [{ t: "str", v: encodeLockDeclaration(merged) }],
+      [LOCK_IDS.extensionLocksField]: [{ t: "str", v: encodeLockDeclaration(merged) }],
     },
   });
   const root = nodes.get(SYSTEM_IDS.extensionsRoot);
@@ -130,7 +139,7 @@ export function convertLegacyLocks(
   }
   const names = [
     ...converted.keys(),
-    ...legacy.map((node) => firstRef(SYSTEM_IDS.lockHolderField)(node.props) ?? ""),
+    ...legacy.map((node) => firstRef(LOCK_IDS.lockHolderField)(node.props) ?? ""),
   ].flatMap((id) => extensionNameOf(id) ?? []);
   const chains = tagChains((id) => converted.get(id));
   const place = (node: KbNode, entry: PlacedLockEntry) => {
@@ -140,15 +149,15 @@ export function convertLegacyLocks(
       holder,
       ...joinLocks(entries.get(holder), entry, (msg) => warnings.push(`${node.id}: ${msg}`)),
     });
-    node.props[SYSTEM_IDS.lockField] = [...entries.values()]
+    node.props[LOCK_IDS.lockField] = [...entries.values()]
       .toSorted((a, b) => (a.holder < b.holder ? -1 : 1))
       .map((value) => ({ t: "str", v: encodePlacedLock(value) }));
   };
 
   const attach = (field: NodeId, target: KbNode, entry: PlacedLockEntry) => {
     const { id } = target;
-    if (field === SYSTEM_IDS.locksField) return place(target, entry);
-    const onField = field === SYSTEM_IDS.locksValuesField;
+    if (field === LOCK_IDS.locksField) return place(target, entry);
+    const onField = field === LOCK_IDS.locksValuesField;
     if (onField && !entry.parts.includes("values")) return;
     const { holder, parts, fields, edit } = entry;
     const action = edit === undefined ? {} : { edit };
