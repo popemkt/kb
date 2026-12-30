@@ -82,6 +82,22 @@ test.describe("the Outline card on a phone", () => {
   });
 });
 
+async function checkTitleCount(page: Page, expected: string) {
+  const head = page.locator("[data-zoomed-root-header]").first();
+  await expect(head.locator("[data-bullet-count]")).toHaveText(expected);
+  const offset = await head.evaluate((el) => {
+    const title = el.querySelector("[data-zoom-title], [data-zoom-title-readonly]");
+    const count = el.querySelector("[data-bullet-count]")?.getBoundingClientRect();
+    if (!title || !count) throw new Error("Missing title or count");
+    const text = document.createRange();
+    text.selectNodeContents(title);
+    const line = text.getClientRects()[0];
+    if (!line) throw new Error("Missing first line");
+    return Math.abs(count.top + count.height / 2 - line.top - line.height / 2);
+  });
+  expect(offset).toBeLessThanOrEqual(3);
+}
+
 test("a lock keeps the tag edge and one-line parts share the same baseline and height", async ({
   page,
   request,
@@ -148,7 +164,7 @@ test("a lock keeps the tag edge and one-line parts share the same baseline and h
   await page.screenshot({ path: info.outputPath("after-settings.png") });
   await pick("Done").click();
   await page.goto("/node/trip");
-  await expect(page.locator("[data-zoomed-root-header] [data-bullet-count]")).toHaveText("2");
+  await checkTitleCount(page, "2");
   const fold = row("bag").getByRole("button", { name: "Collapse", exact: true });
   await expect(row("bag")).toBeVisible();
   if (await fold.count()) await fold.click();
@@ -214,6 +230,10 @@ test.describe("a phone gutter", () => {
     ]);
     await add("g.parent", [optionOf("sys.f.type", "g.task")]);
     await perform(request, "node.add", { text: "Child", parent: "g.parent" });
+    await perform(request, "node.update", {
+      id: "g.parent",
+      text: "The ferry to the bay and the footpath along the shore",
+    });
     await perform(request, "node.lock", { id: "g.parent", parts: ["node"] }, harness.url);
     const dialog = await arrange(page);
     const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
@@ -241,6 +261,8 @@ test.describe("a phone gutter", () => {
       }
       if (limit !== "Show all") await arrange(page);
     }
+    await page.goto("/node/g.parent");
+    await checkTitleCount(page, "1");
   });
 });
 

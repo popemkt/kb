@@ -2017,13 +2017,13 @@ any, take that depth's columns.
 
 #### The page's title
 
-The page's head stacks three lines at depth 0, each with an empty glyph
-column, so each starts on the text column the page's rows start on:
+The starting layout stacks three lines at depth 0. Each has an empty glyph
+column so it starts where the words of a row start.
 
-1. **The title**, whose line it shares with one button only, its
-   [view control](#the-view-toolbar), at the line's end and level with the
-   title's first line. The title wraps before the control, so the two never
-   meet, and keeps its box while it is edited ([Long text](#long-text)).
+1. **The title** shares its line with the [view control](#the-view-toolbar)
+   at the end. Any parts placed beside the title line up with the middle of
+   its first line. The title wraps in the space between them and keeps its
+   box while it is edited ([Long text](#long-text)).
 2. **Its description**, a line drawn only when it has one or one is being
    added ([A node's description](#outline-editor-i1)).
 3. **Its tags and owner**, a line drawn only when it has either. The tags
