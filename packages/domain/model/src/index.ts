@@ -104,7 +104,7 @@ export {
   schemaNamespaceIssue,
   lockReleaseOf,
   placedLocksOf,
-  unreadableLockOn,
+  lockRecordsOf,
   unreadableLockMessage,
   joinDeclarations,
   joinLocks,
@@ -119,6 +119,7 @@ export {
   fieldValueLockOf,
   holderLockCoverage,
   lockGestureRefusal,
+  extensionHoldsLock,
   lockHolderLabel,
   lockRefusalFor,
   lockTxRefusal,
@@ -128,7 +129,7 @@ export {
   type HoldsLock,
   type LockRule,
 } from "./lock.ts";
-export { convertLegacyLocks } from "./lock-legacy.ts";
+export { convertLegacyLocks, legacyLockCollision } from "./lock-legacy.ts";
 export {
   addDays,
   addMonths,

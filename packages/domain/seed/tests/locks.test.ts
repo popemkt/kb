@@ -1,6 +1,7 @@
+import { BUNDLED_DECLARATIONS } from "@kb/bundled";
 import { describe, expect, test } from "bun:test";
 import { SYSTEM_IDS, fieldShowOf, seededField } from "@kb/model";
-import { ensureSystemSeed, foldSeed, systemSeedNodes, type SeedSource } from "../src/index.ts";
+import { ensureSystemSeed, foldSeed, type SeedSource } from "../src/index.ts";
 
 const AT = "2026-12-15T00:00:00.000Z";
 const LEGACY_IDS = [
@@ -17,16 +18,9 @@ const LEGACY_IDS = [
   SYSTEM_IDS.locksTaggedField,
   SYSTEM_IDS.locksValuesField,
 ];
-const CORE: SeedSource = {
-  name: "core",
-  label: "Core",
-  seed: systemSeedNodes,
-  retires: LEGACY_IDS.map((from) => ({ from })),
-};
-
 describe("lock seed and retirement", () => {
-  test("core seeds the two hidden lock fields and no #311 lock nodes", () => {
-    const fold = foldSeed([CORE], AT);
+  test("the lock family seeds the hidden lock fields and no #311 lock nodes", () => {
+    const fold = foldSeed(BUNDLED_DECLARATIONS, AT);
     const byId = new Map(fold.nodes.map((node) => [node.id, node] as const));
     for (const fieldId of [SYSTEM_IDS.lockField, SYSTEM_IDS.extensionLocksField]) {
       expect(byId.get(fieldId)).toBeDefined();
@@ -43,7 +37,7 @@ describe("lock seed and retirement", () => {
 
   test("ensureSystemSeed seeds the new fields and retires the old lock model from an existing store", () => {
     const oldStore = [
-      ...foldSeed([CORE], AT).nodes.filter(
+      ...foldSeed(BUNDLED_DECLARATIONS, AT).nodes.filter(
         (node) => node.id !== SYSTEM_IDS.lockField && node.id !== SYSTEM_IDS.extensionLocksField,
       ),
       {
@@ -73,7 +67,7 @@ describe("lock seed and retirement", () => {
         updatedAt: AT,
       },
     ];
-    const result = ensureSystemSeed(oldStore, foldSeed([CORE], AT));
+    const result = ensureSystemSeed(oldStore, foldSeed(BUNDLED_DECLARATIONS, AT));
     const byId = new Map(result.nodes.map((node) => [node.id, node] as const));
     expect(result.seeded).toBe(true);
     expect(byId.has(SYSTEM_IDS.lockTag)).toBe(false);
@@ -82,7 +76,7 @@ describe("lock seed and retirement", () => {
     expect(byId.has(SYSTEM_IDS.lockField)).toBe(true);
     expect(byId.has(SYSTEM_IDS.extensionLocksField)).toBe(true);
     // A second open writes nothing.
-    expect(ensureSystemSeed(result.nodes, foldSeed([CORE], AT)).seeded).toBe(false);
+    expect(ensureSystemSeed(result.nodes, foldSeed(BUNDLED_DECLARATIONS, AT)).seeded).toBe(false);
   });
 
   test("a family's seeded fields and tags still fold without deriving lock nodes", () => {
@@ -103,7 +97,7 @@ describe("lock seed and retirement", () => {
         },
       ],
     };
-    const fold = foldSeed([CORE, kitty], AT);
+    const fold = foldSeed([...BUNDLED_DECLARATIONS, kitty], AT);
     const byId = new Map(fold.nodes.map((node) => [node.id, node] as const));
     expect(byId.has("sys.f.kitty.amount")).toBe(true);
     expect(byId.has("sys.tag.kitty.expense")).toBe(true);

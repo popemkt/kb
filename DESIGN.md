@@ -298,9 +298,14 @@ namespace as one name); `family-names` counts AST string and identifier
 occurrences equal to a declared family id or beginning with its dotted
 prefix, under the core layers in `CORE_NAME_LAYERS`. Comments do not count.
 Property access names and property declarations/signatures do not count.
-Object-literal keys and shorthand remain counted, preserving family vocabulary. String types used as indexed-access keys, Pick/Omit keys or the
+Shorthand and computed names count. Plain object keys do not, so a
+table keyed by family names can go undetected. String types used as indexed-access keys, Pick/Omit keys or the
 excluded keys of an Exclude over keyof do not count; value strings still do. Family ids come from the same
-declaration reader as `extension-families`.
+declaration reader as `extension-families`. The same lane also checks the
+`sys.*` ids that a family seeds or retires. It compares each file in the
+five core layers with its source at the fork using the same words on
+both sides. The harness reports net growth of production lines in those
+layers and the contributing files as a warning only.
 `surface` is a size, not debt, so it is not a ledger lane: a package's width
 fits the `surface` budget ([Budgets](#budgets)), whose default for a package
 without an entry is the budget's declared default.
@@ -1158,7 +1163,11 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     nodes and fields are retired. Anything not expressible (a holder that is
     not an extension, conflicting edit actions) is kept protected as placed
     entries and warned about. A non-extension holder becomes `people`. Opening twice changes nothing and a cut-off
-    open is safe to repeat. An unreadable lock record stops reconciliation before it writes anything and identifies the affected node.
+    open is safe to repeat. A malformed lock record stops reconciliation before it writes anything
+    and identifies the affected node. With unknown keys, opening warns
+    and preserves the record. If conversion would overwrite it, the
+    store opens for reading only and keeps the old attachments for a
+    compatible version to convert.
     If one appears while a session is open, the gate protects the note and
     its place alongside any inherited rules. An unreadable extension record
     stops every gated write until the record is readable again, since its
@@ -1219,7 +1228,12 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     `graphRulesOf` composes those checks from the build's declarations,
     independent of deployment and kernel loading. The page, direct client,
     CLI and server use the same list. A repository module cannot add one.
-    Core declares the lock check, which asks `lockTxRefusal`.
+    The required `locks` family declares the lock check. Every required
+    family that checks permissions has a hidden checkbox
+    `sys.f.extension.required` on its extension node. Only host upkeep may
+    change the mark or remove that node. If a check is missing, opening
+    skips upkeep and the gate refuses writes with the name of the
+    missing family. A person can still read the store.
     A check sees the stored graph, the final change (`judgedWrite`, including
     seed choices, Trash provenance and rank repairs), the resulting nodes,
     the caller's request and the live

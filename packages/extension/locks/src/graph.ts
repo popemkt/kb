@@ -1,6 +1,5 @@
 import {
-  isKbOrigin,
-  type CatalogRow,
+  manifestOf,
   type WriteActor,
   type WriteCheck,
   type GraphPart,
@@ -11,6 +10,7 @@ import {
   LOCK_FIELDS,
   LOCK_PEOPLE,
   SYSTEM_IDS,
+  extensionHoldsLock,
   declaredLocksOf,
   extensionNameOf,
   lockHolderLabel,
@@ -25,7 +25,8 @@ import {
   writeRefusalMessage,
   convertLegacyLocks,
   encodeLockDeclaration,
-  unreadableLockOn,
+  lockRecordsOf,
+  legacyLockCollision,
   unreadableLockMessage,
   domainError,
   joinDeclarations,
@@ -68,15 +69,6 @@ const lockCheck: WriteCheck = {
         };
   },
 };
-
-export function extensionHoldsLock(extId: NodeId, base: StoredGraph): boolean {
-  const node = base.get(extId);
-  if (declaredLocksOf(node) !== null || lockReleaseOf(node) !== null) return true;
-  for (const candidate of base.holding(SYSTEM_IDS.lockField)) {
-    if (placedLocksOf(candidate).some((entry) => entry.holder === extId)) return true;
-  }
-  return false;
-}
 
 function lockFieldRefusal(
   id: NodeId,
@@ -160,6 +152,7 @@ function lockControlRefusal(
 function withDeclaredLocks(node: KbNode, declaration: LockDeclaration, warnings: string[]): KbNode {
   const field = SYSTEM_IDS.extensionLocksField;
   const existing = declaredLocksOf(node);
+  if (existing === null && (node.props[field]?.length ?? 0) > 0) return node;
   const requested = joinDeclarations(null, declaration);
   const merged = joinDeclarations(existing, requested, (msg) =>
     warnings.push(`${node.id}: ${msg}`),
@@ -170,11 +163,17 @@ function withDeclaredLocks(node: KbNode, declaration: LockDeclaration, warnings:
 }
 
 const onOpen: OpenStep = {
+  readOnly: legacyLockCollision,
   beforeSeed(nodes, at) {
-    for (const node of nodes)
-      if (unreadableLockOn(node))
+    const warnings: string[] = [];
+    for (const node of nodes) {
+      const records = lockRecordsOf(node);
+      if (records.newer) warnings.push(unreadableLockMessage(node.id));
+      else if (records.unreadable)
         return domainError("invalid_input", unreadableLockMessage(node.id), { id: node.id });
-    return convertLegacyLocks(nodes, at);
+    }
+    const converted = convertLegacyLocks(nodes, at);
+    return { nodes: converted.nodes, warnings: [...warnings, ...converted.warnings] };
   },
   afterSeed(seeded, manifests, owners) {
     const warnings: string[] = [];
@@ -192,14 +191,6 @@ const onOpen: OpenStep = {
   },
 };
 
-/** Missing code is never an empty manifest. A readable manifest without locks is. */
-export function manifestOf(row: CatalogRow | undefined): LockDeclaration | undefined {
-  if (!row || row.shadowed !== undefined) return undefined;
-  if (row.manifest || isKbOrigin(row.origin) || row.digest !== undefined)
-    return row.manifest?.locks ?? {};
-  return undefined;
-}
-
 function retainedLocks(holder: string, stored: StoredGraph, manifest?: LockDeclaration) {
   if (manifest === undefined || lockReleaseOf(stored.get(holder))) return undefined;
   const dropped = holderLockCoverage(holder, stored, manifest);
@@ -207,7 +198,6 @@ function retainedLocks(holder: string, stored: StoredGraph, manifest?: LockDecla
 }
 
 const held: HeldData = {
-  name: "locks",
   holderFields: [SYSTEM_IDS.extensionLocksField, SYSTEM_IDS.extensionLockReleaseField],
   on(node, nodeOf) {
     const locks = locksOn(node, nodeOf);

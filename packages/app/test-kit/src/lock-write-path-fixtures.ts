@@ -56,7 +56,7 @@ export const LOCK_FIELD = "sys.f.lock";
 const EXTENSION_LOCKS_FIELD = "sys.f.extension.locks";
 export const PEOPLE = "people";
 
-export type RefusalRule = "kept" | "switch" | "lock_bypass";
+export type RefusalRule = "kept" | "switch" | "lock_bypass" | "missing";
 
 const KITTY_EXT = `import { ActionPoint, Effect, defineExtension, definePlugin, extensionNamespace, invokeAction, provideAction } from "kb-ext-sdk";
 const EXPENSE = ${JSON.stringify(EXPENSE_TAG)}, BOARD = ${JSON.stringify(BOARD_TAG)}, AMOUNT = ${JSON.stringify(AMOUNT_FIELD)}, FREE = ${JSON.stringify(FREE_NOTE_FIELD)}, EXTRA = ${JSON.stringify(EXTRA_FIELD)}, EXT_ID = ${JSON.stringify(EXT_ID_FIELD)};

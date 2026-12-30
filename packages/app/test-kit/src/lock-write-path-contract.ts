@@ -833,6 +833,54 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
       }),
   },
   {
+    id: "missing-required-check",
+    expect: { kind: "refused" },
+    run: (surfaces, backend) =>
+      Effect.gen(function* () {
+        const { root, ctx, unlockedId } = yield* openLockFixture(backend);
+        yield* commitFixtureNodes(ctx, [
+          mkNode(extensionNodeId("absent"), "Absent", {
+            [SYSTEM_IDS.extensionRequiredField]: [{ t: "bool", v: true }],
+          }),
+        ]);
+        const before = yield* snapshotOf(ctx);
+        const input = { id: unlockedId, text: "Change", force: true };
+        const request = { id: "node.update", input };
+        for (const receipt of [
+          yield* runOnPage(ctx, request),
+          yield* runInProcess(ctx, request),
+          yield* Effect.promise(() => surfaces.invokeCli(root, request)),
+          yield* Effect.promise(() => surfaces.invokeHttp(root, request)),
+          yield* Effect.promise(() => surfaces.invokeMcp(root, "node_update", input)),
+        ]) {
+          yield* expectRefused(ctx, before, receipt, "missing");
+          expect(receipt).toMatchObject({
+            message: expect.stringContaining("needs the absent family"),
+          });
+        }
+        const result = yield* Effect.promise(() =>
+          surfaces.commitDirectClient(root, (nodes) => ({
+            upserts: [
+              {
+                ...present(
+                  nodes.find((n) => n.id === unlockedId),
+                  "unlocked note",
+                ),
+                text: input.text,
+              },
+            ],
+            deletes: [],
+          })),
+        );
+        expect(result).toMatchObject({
+          ok: false,
+          code: "forbidden",
+          message: expect.stringContaining("needs the absent family"),
+        });
+        yield* expectUnchanged(ctx, before);
+      }),
+  },
+  {
     id: "direct-client",
     expect: { kind: "refused" },
     run: (surfaces, backend) =>

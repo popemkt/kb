@@ -2,9 +2,45 @@ import { budgetExceeded, currentLedger } from "../src/budgets.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { CORE_NAME_LAYERS } from "../src/constraints.ts";
-import { collectModuleMeasures, exportedNames, familyNameHits } from "../src/module-measures.ts";
+import {
+  collectModuleMeasures,
+  exportedNames,
+  familyHits,
+  coreGrowth,
+  reportCoreGrowth,
+} from "../src/module-measures.ts";
 import { ratchetMismatches, ratchetRises } from "../src/ratchet.ts";
 import { BASELINE_PATH, baselineAtRatchetBase, type BaselineLanes } from "../src/snapshot.ts";
+
+function familyNameHits(file: string, source: string, words: readonly string[]) {
+  return familyHits(file, source, words, new Set())[file] ?? 0;
+}
+
+test("the growth warning counts production changes in all five layers", () => {
+  const files = CORE_NAME_LAYERS.map((layer) => `packages/${layer}/pkg/src/file.ts`);
+  const rows = [
+    ...files.map((file) => "3\t1\t" + file),
+    "1\t5\tpackages/domain/model/src/old.ts",
+    "12\t0\tpackages/domain/model/src/x.test.ts",
+    "0\t9\tpackages/extension/locks/src/index.ts",
+  ];
+  const result = coreGrowth(rows.join("\0"));
+  expect(result.net).toBe(6);
+  expect(result.files).toHaveLength(6);
+});
+
+test("a newly owned id can only keep the occurrences already in that file at the fork", () => {
+  const ids = new Set(["sys.f.old", "sys.f.new"]);
+  const scan = (source: string) => familyHits("x.ts", source, [], ids);
+  const base = scan('const x="sys.f.old"');
+  expect(base).toEqual({ "x.ts:sys.f.old": 1 });
+  expect(ratchetRises(base, scan('const x="sys.f.old"'), "family-names")).toEqual([]);
+  expect(ratchetRises(base, scan('const x="sys.f.new"'), "family-names")).toHaveLength(1);
+  expect(
+    ratchetRises(base, scan('const x=["sys.f.old","sys.f.old"]'), "family-names"),
+  ).toHaveLength(1);
+  expect(ratchetRises({}, base, "family-names")).toHaveLength(1);
+});
 
 test("surface names include aliases, types and namespaces without double counting", () => {
   expect(
@@ -25,7 +61,7 @@ test("family names are exact ids or dotted members, with comments and substrings
     ),
   ).toBe(2);
   expect(familyNameHits("x.ts", "const canvas = 1; const obj = {canvas};", ["canvas"])).toBe(2);
-  expect(CORE_NAME_LAYERS).toEqual(["domain", "kit", "contract"]);
+  expect(CORE_NAME_LAYERS).toEqual(["domain", "kit", "contract", "application", "infrastructure"]);
 });
 
 test("keyboard code properties are not family references", () => {
@@ -64,22 +100,9 @@ for (const [position, source] of Object.entries({
   });
 }
 
-test("a family's id as an object key counts, a map keyed by a family included", () => {
-  const families = ["code", "canvas"];
-  expect(familyNameHits("x.ts", "const icons = { code: icon };", families)).toBe(1);
-  expect(
-    familyNameHits("x.ts", "const icons: Record<string, Icon> = { code: a, canvas: b };", families),
-  ).toBe(2);
-});
-
-test("object keys and shorthand preserve family vocabulary", () => {
-  expect(
-    familyNameHits(
-      "x.ts",
-      'const schema = { canvas: schema }; const icons = { canvas: "icon" }; const event = {code};',
-      ["canvas", "code"],
-    ),
-  ).toBe(3);
+test("plain object keys are vocabulary, shorthand and computed keys are uses", () => {
+  expect(familyNameHits("x.ts", 'const x = { code: 1, "canvas": 2 };', ["code", "canvas"])).toBe(0);
+  expect(familyNameHits("x.ts", 'const x = { code, ["canvas"]:2 };', ["code", "canvas"])).toBe(2);
 });
 
 test("family strings in values and ordinary string types remain counted", () => {
@@ -93,20 +116,17 @@ test("family strings in values and ordinary string types remain counted", () => 
 });
 
 test("module ledger equals reality, surfaces fit budgets, and family debt cannot grow", () => {
-  const measured = collectModuleMeasures();
   const ledger = (JSON.parse(readFileSync(BASELINE_PATH, "utf8")) as BaselineLanes).lanes;
   const base = baselineAtRatchetBase();
   expect(base.ok, base.ok ? "" : base.reason).toBe(true);
   if (!base.ok) return;
+  reportCoreGrowth(base.rev);
+  const measured = collectModuleMeasures(base.rev);
   const problems = budgetExceeded(measured.surface, currentLedger(), "surface");
   problems.push(
     ...ratchetMismatches(ledger["family-names"], measured["family-names"], "family-names"),
   );
-  if (base.lanes["family-names"] !== undefined) {
-    problems.push(
-      ...ratchetRises(base.lanes["family-names"], measured["family-names"], "family-names"),
-    );
-  }
+  problems.push(...ratchetRises(measured.fork, measured["family-names"], "family-names"));
   expect(problems, problems.join("\n")).toEqual([]);
 });
 

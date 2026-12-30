@@ -1,5 +1,5 @@
 /** The runtime owns reconciling a session with its families' folded schema. */
-import { Effect, Semaphore } from "effect";
+import { Effect, Logger, Semaphore } from "effect";
 import { canonicalJson, currentIso, present, type DomainError } from "@kb/model";
 import { foldSeed, type FoldedSeed } from "@kb/seed";
 import {
@@ -61,7 +61,10 @@ export const reconcileSessionSchema = Effect.fn("kb.reconcileSessionSchema")(fun
         return families;
       yield* reloadEffect(ctx).pipe(Effect.provideService(KbStore, ctx.store));
       const fold = foldSeed(declarations, yield* currentIso);
-      yield* reconcileSeedEffect(ctx, fold, manifests);
+      // Keep open warnings out of JSON and protocol responses on stdout.
+      yield* reconcileSeedEffect(ctx, fold, manifests).pipe(
+        Effect.provideService(Logger.LogToStderr, true),
+      );
       ctx.index.setDerived(derivedOf(declarations, fold));
       held.current = { declarations, fold, manifestKey };
       return families;

@@ -51,7 +51,13 @@ const declaredOptionsOf = (declaration: ExtensionDeclaration) =>
 describe("bundled seed", () => {
   test("a required family says why in words, and never also says how it starts switched", () => {
     const required = BUNDLED_DECLARATIONS.filter((family) => family.required !== undefined);
-    expect(required.map(({ name }) => name)).toEqual(["core", "governance", "docs", "check"]);
+    expect(required.map(({ name }) => name)).toEqual([
+      "core",
+      "governance",
+      "docs",
+      "check",
+      "locks",
+    ]);
     for (const family of required) {
       expect({ name: family.name, optional: family.optional }).toEqual({
         name: family.name,

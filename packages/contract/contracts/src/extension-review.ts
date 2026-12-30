@@ -1,3 +1,5 @@
+import type { CatalogRow } from "./declaration.ts";
+import type { LockDeclaration } from "@kb/model";
 import { z } from "zod";
 import { marketplaceName } from "@kb/extension-source";
 import { ExtensionScopeSchema, ExtensionSelectionSchema } from "./extension-install.ts";
@@ -74,3 +76,11 @@ export const ExtensionReviewSchema = z.object({
   /** What it says about itself: a repository extension's manifest file, a bundled family's declaration. */
   manifest: ExtensionManifestSchema.optional(),
 });
+
+/** Missing code is never an empty manifest. A readable manifest without locks is. */
+export function manifestOf(row: CatalogRow | undefined): LockDeclaration | undefined {
+  if (!row || row.shadowed !== undefined) return undefined;
+  if (row.manifest || isKbOrigin(row.origin) || row.digest !== undefined)
+    return row.manifest?.locks ?? {};
+  return undefined;
+}

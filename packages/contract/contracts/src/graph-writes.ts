@@ -53,6 +53,7 @@ export interface WriteCheck {
 
 export type { Gesture };
 export interface OpenStep {
+  readonly readOnly: (stored: StoredGraph) => string | null;
   readonly beforeSeed: (nodes: readonly KbNode[], at: string) => OpenResult | DomainError;
   readonly afterSeed: (
     nodes: KbNode[],
@@ -67,7 +68,6 @@ interface OpenResult {
 
 export interface HeldData {
   readonly holderFields: readonly NodeId[];
-  readonly name: string;
   readonly on: (node: KbNode, nodeOf: (id: NodeId) => KbNode | undefined) => unknown;
   readonly of: (
     holder: NodeId,
@@ -100,8 +100,8 @@ export interface GraphRules {
   readonly checks: readonly (WriteCheck & { readonly name: string })[];
   readonly merges: readonly FieldMerge[];
   readonly ownFields: readonly NodeId[];
-  readonly held: readonly HeldData[];
-  readonly onOpen: readonly OpenStep[];
+  readonly held: readonly (HeldData & { readonly name: string })[];
+  readonly onOpen: readonly (OpenStep & { readonly name: string })[];
 }
 
 /** What a plan writes: the nodes to put and the ids to delete, and whatever else its planner answers. */

@@ -33,10 +33,11 @@ import {
   type KbNode,
   type StoreTx,
 } from "@kb/model";
+import { bundledFold, BUNDLED_DECLARATIONS, BUNDLED_RULES } from "@kb/bundled";
 import { GraphIndex } from "@kb/query";
 import {
-  coreGraph,
   graphRulesOf,
+  reconcileSeedEffect,
   interceptionOf,
   invokeReceiptWith,
   noteStoreSynced,
@@ -57,10 +58,7 @@ const RIVAL_NODE = "n.rival.1";
 const REVIEW_NODE = "n.review.1";
 const REVIEW_FAMILY_NODE = "n.review-family.1";
 
-function makeMemorySession(
-  initial: readonly KbNode[],
-  rules = graphRulesOf([coreGraph]),
-): KbContext {
+function makeMemorySession(initial: readonly KbNode[], rules = BUNDLED_RULES): KbContext {
   const nodes = new Map(initial.map((n) => [n.id, n]));
   let rev = 1;
   const txTail: KbContext["store"]["txTail"] = {
@@ -201,9 +199,70 @@ describe("permission checks", () => {
     createdAt: AT,
     updatedAt: AT,
   };
+  test("a marked store stays readable without its check and refuses every write", async () => {
+    const mark = extensionNodeId("locks");
+    const seed = bundledFold(AT);
+    const required = present(
+      seed.nodes.find((n) => n.id === mark),
+      "lock family",
+    );
+    expect(required.props["sys.f.extension.required"]).toEqual([{ t: "bool", v: true }]);
+    const checks = graphRulesOf([
+      { name: "other", graph: { check: { gesture: () => null, decide: () => null } } },
+    ]);
+    const ctx = makeMemorySession([note, required], checks);
+    expect(
+      await Effect.runPromise(
+        reconcileSeedEffect(ctx, seed).pipe(Effect.provideService(KbStore, ctx.store)),
+      ),
+    ).toBeNull();
+    for (const systemWrites of ["checked", "forced", "system"] as const) {
+      const error = await Effect.runPromise(
+        persistEffect(ctx, editTx(ctx, note.id, "After"), { systemWrites }).pipe(
+          Effect.provideService(KbStore, ctx.store),
+          Effect.flip,
+        ),
+      );
+      expect(error).toMatchObject({
+        code: "forbidden",
+        details: { rule: "missing", family: "locks" },
+        message: expect.stringContaining("This store needs the locks family"),
+      });
+    }
+    expect(await Effect.runPromise(ctx.store.loadEffect)).toEqual([note, required]);
+  });
+
+  test("force and system writes cannot remove a required check or demand a different one", async () => {
+    const required = present(
+      bundledFold(AT).nodes.find((n) => n.id === extensionNodeId("locks")),
+      "lock family",
+    );
+    const marker = present(
+      bundledFold(AT).nodes.find((n) => n.id === SYSTEM_IDS.extensionRequiredField),
+      "marker field",
+    );
+    const ctx = makeMemorySession([note, required, marker]);
+    for (const systemWrites of ["forced", "system"] as const) {
+      for (const tx of [
+        { upserts: [], deletes: [required.id] },
+        { upserts: [{ ...required, props: {} }], deletes: [] },
+        { upserts: [{ ...required, id: extensionNodeId("other") }], deletes: [] },
+      ]) {
+        const error = await Effect.runPromise(
+          persistEffect(ctx, tx, { systemWrites }).pipe(
+            Effect.provideService(KbStore, ctx.store),
+            Effect.flip,
+          ),
+        );
+        expect(error.code, error.message).toBe("forbidden");
+      }
+    }
+    expect(await Effect.runPromise(ctx.store.loadEffect)).toEqual([note, required, marker]);
+  });
+
   test("a page gesture consults the composed checks over the supplied lookup", () => {
     const rules = graphRulesOf([
-      coreGraph,
+      ...BUNDLED_DECLARATIONS,
       {
         name: "sample",
         graph: {
@@ -229,7 +288,10 @@ describe("permission checks", () => {
       const rules = graphRulesOf(
         failAt === 0
           ? []
-          : [coreGraph, { name: "sample", graph: { check: { decide, gesture: () => null } } }],
+          : [
+              ...BUNDLED_DECLARATIONS,
+              { name: "sample", graph: { check: { decide, gesture: () => null } } },
+            ],
       );
       const ctx = makeMemorySession([note], rules);
       const error = await Effect.runPromise(
@@ -248,6 +310,37 @@ describe("permission checks", () => {
     }
   });
 
+  test("a failed store check skips upkeep and explains why edits cannot be saved", async () => {
+    const step = present(BUNDLED_RULES.onOpen[0], "open step");
+    const rules = graphRulesOf([
+      ...BUNDLED_DECLARATIONS,
+      {
+        name: "sample",
+        graph: {
+          onOpen: {
+            ...step,
+            readOnly() {
+              throw new Error("cannot check");
+            },
+          },
+        },
+      },
+    ]);
+    const ctx = makeMemorySession([note], rules);
+    expect(await Effect.runPromise(reconcileSeedEffect(ctx, bundledFold(AT)))).toBeNull();
+    const error = await Effect.runPromise(
+      persistEffect(ctx, editTx(ctx, note.id, "After")).pipe(
+        Effect.provideService(KbStore, ctx.store),
+        Effect.flip,
+      ),
+    );
+    expect(error).toMatchObject({
+      code: "forbidden",
+      details: { rule: "check-failed", family: "sample" },
+    });
+    expect(await Effect.runPromise(ctx.store.loadEffect)).toEqual([note]);
+  });
+
   test("rollback still names its action when writing the record after restoring", async () => {
     const seen: WriteActor[] = [];
     const decide = (write: CheckedWrite) => {
@@ -258,7 +351,7 @@ describe("permission checks", () => {
       [note, ...lockFixtureNodes()],
       graphRulesOf([
         { name: "observer", graph: { check: { decide, gesture: () => null } } },
-        coreGraph,
+        ...BUNDLED_DECLARATIONS,
       ]),
     );
     const action = "migration.rollback";
@@ -300,7 +393,7 @@ describe("permission checks", () => {
     const ctx = makeMemorySession(
       [note],
       graphRulesOf([
-        coreGraph,
+        ...BUNDLED_DECLARATIONS,
         { name: "observer", graph: { check: { decide, gesture: () => null } } },
       ]),
     );
@@ -323,7 +416,7 @@ describe("permission checks", () => {
     const ctx = makeMemorySession(
       [note],
       graphRulesOf([
-        coreGraph,
+        ...BUNDLED_DECLARATIONS,
         { name: "sample", graph: { check: { decide, gesture: () => null } } },
       ]),
     );
@@ -422,7 +515,7 @@ describe("permission checks", () => {
     const ctx = makeMemorySession(
       [],
       graphRulesOf([
-        coreGraph,
+        ...BUNDLED_DECLARATIONS,
         { name: "sample", graph: { check: { decide, gesture: () => null } } },
       ]),
     );

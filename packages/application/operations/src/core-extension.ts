@@ -1,4 +1,3 @@
-import { coreGraph } from "./write-refusal.ts";
 import { CAPTURE_IDS, captureSeed } from "./capture-model.ts";
 import { keyboardSchemaNodes, SHORTCUT_IDS } from "@kb/keybindings";
 import { CORE_KEYBOARD } from "./keyboard.ts";
@@ -52,7 +51,7 @@ export const KB_DESIGN_SYSTEM: SeedOption = { id: "kb", label: "kb" };
 const AS_CHIP = { [SYSTEM_IDS.showField]: [{ t: "ref" as const, v: SYSTEM_IDS.showHidden }] };
 
 export const coreExtension = defineExtension({
-  ...coreGraph,
+  name: "core",
   label: "Core",
   manifest: {
     description: "The graph itself: nodes, fields, tags, search, views and these settings.",
@@ -99,20 +98,6 @@ export const coreExtension = defineExtension({
     { from: SYSTEM_IDS.cmdExtensions, to: SYSTEM_IDS.cmdExtensions, text: "Extensions" },
     // ⌘K's "Add tag" makes a new tag; the node menu's adds one to a node.
     { from: SYSTEM_IDS.cmdAddTag, to: SYSTEM_IDS.cmdAddTag, text: "Add tag" },
-    // #311's lock model: its tag, fields, options and attachment fields go
-    // away; conversion runs before these retirements on the same open.
-    { from: SYSTEM_IDS.lockTag },
-    { from: SYSTEM_IDS.lockHolderField },
-    { from: SYSTEM_IDS.lockKeepsField },
-    { from: SYSTEM_IDS.lockKeepsNode },
-    { from: SYSTEM_IDS.lockKeepsChildren },
-    { from: SYSTEM_IDS.lockKeepsFields },
-    { from: SYSTEM_IDS.lockKeepsValues },
-    { from: SYSTEM_IDS.lockFieldsField },
-    { from: SYSTEM_IDS.lockEditField },
-    { from: SYSTEM_IDS.locksField },
-    { from: SYSTEM_IDS.locksTaggedField },
-    { from: SYSTEM_IDS.locksValuesField },
     // Where a node in Trash was stood on its page, under the bar that says it.
     { from: SYSTEM_IDS.trashFromField, to: SYSTEM_IDS.trashFromField, values: AS_CHIP },
     { from: SYSTEM_IDS.trashRankField, to: SYSTEM_IDS.trashRankField, values: AS_CHIP },

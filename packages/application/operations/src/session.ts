@@ -52,6 +52,7 @@ import { guardCommit, refusalOf } from "./interception.ts";
 import { scriptWriteRefusal } from "@kb/sandbox";
 import {
   checkPermissions,
+  storeRefusal,
   switchRefusal,
   nonLockPersonWriteRefusal,
   trashRemovalRefusal,
@@ -316,6 +317,8 @@ const makeCommitValidator = Effect.fnUntraced(function* (
     const live = frame.kind === "live" ? frame.state : null;
     const by = writeActor(live);
     const action = by.action === null ? {} : { action: by.action };
+    const missing = storeRefusal(rules, base);
+    if (missing) return missing;
     const judged = judgedWrite(applied, base);
     const trash = trashRemovalRefusal(judged);
     if (trash !== null) {

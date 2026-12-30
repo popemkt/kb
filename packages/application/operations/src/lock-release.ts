@@ -2,6 +2,7 @@
 import { Context, Effect, Option } from "effect";
 import { z } from "zod";
 import {
+  manifestOf,
   CoreInvoke,
   ExtensionCatalog,
   KbCtx,
@@ -13,6 +14,7 @@ import {
 } from "@kb/contracts";
 import type { NodeIndex } from "@kb/query";
 import {
+  extensionHoldsLock,
   LOCK_PEOPLE,
   SYSTEM_IDS,
   currentIso,
@@ -30,7 +32,6 @@ import {
   type LockReleaseRecord,
   type StoredGraph,
 } from "@kb/model";
-import { extensionHoldsLock, manifestOf } from "./lock-graph.ts";
 import { withLockWriteGrant } from "./acting-family.ts";
 import { requireLockCaller } from "./lock-actions.ts";
 import { persistPlannedEffect, snapshotOf } from "./session.ts";

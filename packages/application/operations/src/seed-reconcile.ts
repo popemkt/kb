@@ -21,6 +21,7 @@ import {
   type GraphRules,
 } from "@kb/contracts";
 import { forHostBypass, withSeedReconcileGrant } from "./acting-family.ts";
+import { storeRefusal } from "./write-refusal.ts";
 import { persistPlannedEffect } from "./session.ts";
 
 interface SeedPlan {
@@ -63,6 +64,11 @@ export const reconcileSeedEffect = Effect.fn("kb.reconcileSeed")(function* (
   seed: FoldedSeed,
   manifests: ReadonlyMap<string, ExtensionManifest> = new Map(),
 ): Effect.fn.Return<StoreTx | null, DomainError> {
+  const missing = storeRefusal(ctx.rules, ctx.index.stored);
+  if (missing) {
+    yield* Effect.logWarning(missing.message);
+    return null;
+  }
   const at = yield* currentIso;
   const initial = yield* seedReconcilePlan(ctx.nodes, seed, manifests, at, ctx.rules);
   for (const warning of initial.warnings) yield* Effect.logWarning(`kb: ${warning}`);

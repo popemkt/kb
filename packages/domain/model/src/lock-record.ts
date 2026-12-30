@@ -75,7 +75,7 @@ export function lockDeclarationIssue(
 }
 
 const edit = z.string().min(1).optional();
-const scope = z.object({
+const scope = z.strictObject({
   parts: z
     .array(z.enum(LOCK_PARTS))
     .min(1)
@@ -84,80 +84,87 @@ const scope = z.object({
   edit,
 });
 const placed = scope.extend({ holder: z.string().min(1) });
-const declaration = z.object({
+const declaration = z.strictObject({
   tags: z.record(z.string(), scope).optional(),
-  fields: z.record(z.string(), z.object({ edit })).optional(),
+  fields: z.record(z.string(), z.strictObject({ edit })).optional(),
 });
-const releaseRecord = z.object({
+const releaseRecord = z.strictObject({
   at: z.iso.datetime(),
   count: z.number().int().nonnegative(),
 });
 
 export type LockReleaseRecord = z.infer<typeof releaseRecord>;
 
-function read<T>(schema: z.ZodType<T>, value: unknown): T | null {
+type RecordNode = Pick<NodeLike, "props"> | undefined;
+type UnknownKeys = { count: number };
+
+function read<T>(schema: z.ZodType<T>, text: string, newer?: UnknownKeys): T | null {
   try {
-    return schema.safeParse(typeof value === "string" ? JSON.parse(value) : value).data ?? null;
+    const result = schema.safeParse(JSON.parse(text));
+    if (result.success) return result.data;
+    if (newer && result.error.issues.every((issue) => issue.code === "unrecognized_keys"))
+      newer.count++;
   } catch {
     return null;
   }
-}
-
-function parsePlacedLock(value: unknown): PlacedLockEntry | null {
-  return read(placed, value);
-}
-
-function parseLockDeclaration(text: string | undefined): LockDeclaration | null {
-  const entry = read(declaration, text);
-  return entry && (Object.keys(entry.tags ?? {}).length || Object.keys(entry.fields ?? {}).length)
-    ? entry
-    : null;
+  return null;
 }
 
 /** Decode every placed entry a node holds in `sys.f.lock`. */
-export function placedLocksOf(node: Pick<NodeLike, "props"> | undefined): PlacedLockEntry[] {
+export function placedLocksOf(node: RecordNode, newer?: UnknownKeys): PlacedLockEntry[] {
   const entries: PlacedLockEntry[] = [];
   for (const value of node?.props[SYSTEM_IDS.lockField] ?? []) {
-    const entry = value.t === "str" ? parsePlacedLock(value.v) : null;
+    const entry = value.t === "str" ? read(placed, value.v, newer) : null;
     if (entry !== null) entries.push(entry);
   }
   return entries;
 }
 
-export function placedByHolder(node: Pick<NodeLike, "props"> | undefined) {
+export function placedByHolder(node: RecordNode) {
   return new Map(placedLocksOf(node).map((entry) => [entry.holder, entry]));
 }
 
 /** The declaration record of an extension node, or null. */
-export function declaredLocksOf(node: Pick<NodeLike, "props"> | undefined): LockDeclaration | null {
+export function declaredLocksOf(node: RecordNode, newer?: UnknownKeys): LockDeclaration | null {
   const raw = node?.props[SYSTEM_IDS.extensionLocksField]?.find((value) => value.t === "str");
-  return raw?.t === "str" ? parseLockDeclaration(raw.v) : null;
+  const entry = raw?.t === "str" ? read(declaration, raw.v, newer) : null;
+  return entry && (Object.keys(entry.tags ?? {}).length || Object.keys(entry.fields ?? {}).length)
+    ? entry
+    : null;
 }
 
-/** The release mark of an extension node, or null when its locks are active. */
-export function lockReleaseOf(node: Pick<NodeLike, "props"> | undefined): LockReleaseRecord | null {
+export function lockReleaseOf(node: RecordNode, newer?: UnknownKeys): LockReleaseRecord | null {
   const raw = node?.props[SYSTEM_IDS.extensionLockReleaseField]?.find((value) => value.t === "str");
-  return raw?.t === "str" ? read(releaseRecord, raw.v) : null;
+  return raw?.t === "str" ? read(releaseRecord, raw.v, newer) : null;
 }
 
 export function unreadableLockMessage(id: NodeId): string {
   return `${id} has a lock record this version of kb cannot read. Open the store with a compatible version.`;
 }
 
-type RecordNode = Pick<NodeLike, "props"> | undefined;
-
 /** A check uses the same decoded records to judge both readability and coverage. */
 export function lockRecordsOf(node: RecordNode) {
-  const entries = placedLocksOf(node);
-  const declared = declaredLocksOf(node);
-  const release = lockReleaseOf(node);
+  const newer = { count: 0 };
+  const entries = placedLocksOf(node, newer);
+  const declared = declaredLocksOf(node, newer);
+  const release = lockReleaseOf(node, newer);
   const count = (field: NodeId) => node?.props[field]?.length ?? 0;
-  const unreadable =
-    entries.length !== count(SYSTEM_IDS.lockField) ||
-    (entries.length > 1 && new Set(entries.map((entry) => entry.holder)).size !== entries.length) ||
-    count(SYSTEM_IDS.extensionLocksField) !== Number(declared !== null) ||
-    count(SYSTEM_IDS.extensionLockReleaseField) !== Number(release !== null);
-  return { entries, declared, release, unreadable };
+  const missing =
+    count(SYSTEM_IDS.lockField) -
+    entries.length +
+    count(SYSTEM_IDS.extensionLocksField) -
+    Number(declared !== null) +
+    count(SYSTEM_IDS.extensionLockReleaseField) -
+    Number(release !== null);
+  const duplicate =
+    entries.length > 1 && new Set(entries.map((entry) => entry.holder)).size !== entries.length;
+  return {
+    entries,
+    declared,
+    release,
+    unreadable: duplicate || missing > 0,
+    newer: !duplicate && missing > 0 && missing === newer.count,
+  };
 }
 
 export function unreadableLockOn(node: RecordNode): boolean {

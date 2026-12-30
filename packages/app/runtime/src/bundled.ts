@@ -28,6 +28,7 @@ import { galleryServerPlugin } from "@kb/gallery-net";
 import { governancePlugin } from "@kb/governance";
 import { graphServerPlugin } from "@kb/graph";
 import { atlasPlugin } from "@kb/atlas";
+import { locksPlugin } from "@kb/locks";
 import { labPlugin } from "@kb/lab";
 import { locationsPlugin } from "@kb/locations-fs";
 import { outlinePlugin } from "@kb/outline";
@@ -64,6 +65,7 @@ export function serverEntriesFor(
 
 export const BUNDLED_EXTENSIONS: readonly ExtensionEntry[] = serverEntriesFor(BUNDLED_FAMILIES, [
   governancePlugin,
+  locksPlugin,
   outlinePlugin(),
   collectionsPlugin(),
   graphServerPlugin(),

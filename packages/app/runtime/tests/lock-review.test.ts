@@ -610,3 +610,108 @@ test("node.lock refuses sys.f.type, sys.f.lock, and sys.f.extension.locks as fie
   }
   await Effect.runPromise(ctx.store.closeEffect);
 });
+
+for (const backend of STORE_BACKENDS) {
+  for (const [fieldId, record] of [
+    [SYSTEM_IDS.lockField, { holder: "people", parts: ["children"], future: true }],
+    [
+      SYSTEM_IDS.extensionLocksField,
+      { tags: { "sys.tag.kitty.entry": { parts: ["children"], future: true } } },
+    ],
+    [SYSTEM_IDS.extensionLocksField, { fields: { "sys.f.kitty.id": { future: true } } }],
+    [
+      SYSTEM_IDS.extensionLocksField,
+      { tags: { "sys.tag.kitty.entry": { parts: ["children"] } }, future: true },
+    ],
+    [SYSTEM_IDS.extensionLockReleaseField, { at: AT, count: 1, future: true }],
+  ] as const)
+    test(`${backend}: open preserves unknown keys in ${JSON.stringify(record)} and the gate refuses writes`, async () => {
+      const root = await scratch();
+      await Effect.runPromise(createStore(root, backend).pipe(Effect.provide(bunFileSystemLayer)));
+      const initial = await openKb(root);
+      const local = fieldId === SYSTEM_IDS.lockField;
+      const id = local ? "n.future" : KITTY;
+      const props = { [fieldId]: [{ t: "str" as const, v: JSON.stringify(record) }] };
+      await plant(initial, node(id, "Future", props), node("n.free", "Free"));
+      await Effect.runPromise(initial.store.closeEffect);
+      await writeExtension(root, "kitty.ts", "export default {};\n");
+      await writeExtension(
+        root,
+        "kitty.manifest.json",
+        JSON.stringify({ locks: { tags: { "sys.tag.kitty.new": { parts: ["node"] } } } }),
+      );
+      const ctx = await openKb(root);
+      expect(ctx.index.getNode(id)?.props[fieldId]).toEqual(props[fieldId]);
+      const edit = (target: string) =>
+        invoke(ctx, {
+          id: "node.update",
+          input: { id: target, text: "Changed", force: true },
+          actor: "cli",
+        });
+      expect(await edit("n.free")).toMatchObject(
+        local ? { status: "succeeded" } : { status: "failed", message: unreadableLockMessage(id) },
+      );
+      if (local)
+        expect(await edit(id)).toMatchObject({
+          status: "failed",
+          message: unreadableLockMessage(id),
+        });
+      await Effect.runPromise(ctx.store.closeEffect);
+    });
+
+  for (const attachment of [
+    SYSTEM_IDS.locksField,
+    SYSTEM_IDS.locksTaggedField,
+    SYSTEM_IDS.locksValuesField,
+  ]) {
+    test(`${backend}: a legacy ${attachment} collision leaves both records for a newer build`, async () => {
+      const root = await scratch();
+      await Effect.runPromise(createStore(root, backend).pipe(Effect.provide(bunFileSystemLayer)));
+      const first = await openKb(root);
+      const placed = attachment === SYSTEM_IDS.locksField;
+      const old = node("sys.lock.old", "Old", {
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
+        [SYSTEM_IDS.lockHolderField]: [{ t: "ref", v: KITTY }],
+        [SYSTEM_IDS.lockKeepsField]: [
+          { t: "ref", v: SYSTEM_IDS.lockKeepsNode },
+          { t: "ref", v: SYSTEM_IDS.lockKeepsValues },
+        ],
+      });
+      const target = placed
+        ? "n.future"
+        : attachment === SYSTEM_IDS.locksTaggedField
+          ? "sys.tag.kitty.entry"
+          : "sys.f.kitty.id";
+      const future = placed ? target : KITTY;
+      const record = placed
+        ? { holder: "people", parts: ["node"], future: 1 }
+        : { tags: { "sys.tag.kitty.other": { parts: ["node"] } }, future: 1 };
+      const held = node(future, "Future", {
+        [placed ? SYSTEM_IDS.lockField : SYSTEM_IDS.extensionLocksField]: [
+          { t: "str", v: JSON.stringify(record) },
+        ],
+      });
+      const source = placed ? held : node(target, "Target");
+      source.props[attachment] = [{ t: "ref", v: old.id }];
+      const second = node("n.second", "Second", {
+        [SYSTEM_IDS.locksField]: [{ t: "ref", v: old.id }],
+      });
+      await plant(first, old, held, ...(placed ? [] : [source]), second);
+      const before = await Effect.runPromise(first.store.loadEffect);
+      await Effect.runPromise(first.store.closeEffect);
+      const ctx = await openKb(root);
+      expect(ctx.index.getNode(target)?.props[attachment]).toEqual(source.props[attachment]);
+      for (const id of [second.id, old.id, target]) {
+        expect(
+          await invoke(ctx, {
+            id: "node.update",
+            input: { id, text: "Changed", force: true },
+            actor: "cli",
+          }),
+        ).toMatchObject({ status: "failed", message: unreadableLockMessage(future) });
+      }
+      expect(await Effect.runPromise(ctx.store.loadEffect)).toEqual(before);
+      await Effect.runPromise(ctx.store.closeEffect);
+    });
+  }
+}
