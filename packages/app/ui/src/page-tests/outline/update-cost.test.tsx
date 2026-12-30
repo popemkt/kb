@@ -309,7 +309,7 @@ describe("outline update cost", () => {
             id: "aside",
             value: {
               label: "Aside",
-              places: ["under"],
+              places: ["before"],
               draw: ({ node }) => {
                 if (node.id === "n.kid-1") throw new Error("broken draw");
                 if (node.id === "n.kid-2") return <Broken />;
@@ -324,6 +324,14 @@ describe("outline update cost", () => {
     try {
       await act(async () => syncPagePlugins([outlineUiPlugin, collectionsUiPlugin, probe]));
       expect(rowCount()).toBe(rows);
+      for (const id of ["n.kid-1", "n.kid-4"]) {
+        const untouched = present(
+          container.querySelector('[data-node-row][data-node-id="' + id + '"]'),
+          "untouched row",
+        );
+        expect(untouched.children).toHaveLength(2);
+      }
+      expect(row.children).toHaveLength(3);
       for (const id of ["n.kid-1", "n.kid-2"]) {
         expect(
           container.querySelector('[data-node-row][data-node-id="' + id + '"] .kb-text-row')

@@ -20,7 +20,7 @@ import {
   type resolveRowChrome,
 } from "@kb/ui-sdk";
 import { rowCheckOf, type RowCheckState } from "./row-check-state";
-import { RowDrawing } from "./row-drawing";
+import { drawContribution } from "./row-drawing";
 import { rowOpening } from "./row-opening";
 
 /** The bullet and words stay fixed. The other parts can name any of these places. */
@@ -68,11 +68,9 @@ function arrange(parts: readonly Contribution<RowPart>[]) {
     const result: ReactNode[] = [];
     for (const { id, owner, value } of here) {
       const drawn =
-        owner === outlineExtension.name ? (
-          value.draw(row, pieces)
-        ) : (
-          <RowDrawing part={value} args={[row, pieces]} />
-        );
+        owner === outlineExtension.name
+          ? value.draw(row, pieces)
+          : drawContribution(value, row, pieces);
       if (drawn === null || drawn === undefined) continue;
       if (here.length === 1) return drawn;
       result.push(<Fragment key={id}>{drawn}</Fragment>);
