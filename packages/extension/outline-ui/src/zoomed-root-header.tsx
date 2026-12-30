@@ -245,9 +245,8 @@ function RestingDocument({
  * The page heading wraps, every line of it, in view and in edit alike: it is
  * row text (`kb-text-row`, pre-wrap) at the title step. Truncation belongs to
  * the places that are short of room — breadcrumbs, the sidebar — which keep
- * the full text in a tooltip. It owns its line (DESIGN-UI.md → Outline
- * layout, the page's title): nothing sits beside it, so it wraps only where
- * the column ends. Its text starts on the text column, as a row's does.
+ * the full text in a tooltip. The parts beside the title align with the
+ * first line (DESIGN-UI.md → The page's title).
  */
 const TITLE_CLASS = cn(
   "kb-display kb-text-row min-h-9 min-w-0 py-1",
@@ -386,7 +385,7 @@ export function ZoomedRootHeader({
     title: { quiet: isList },
     check,
     locked: reason !== null,
-    chrome: { hasFields: true, showsViewControl: true },
+    chrome: { hasFields: true, showsViewControl: true, showsChildContainer: true },
   };
   const pieces = {
     count: shown.children.length,
@@ -402,7 +401,29 @@ export function ZoomedRootHeader({
     (kind) => kind === SYSTEM_IDS.tag || kind === SYSTEM_IDS.field,
   );
   const under = draw("under", row, pieces);
-  const end = draw("end", row, pieces);
+  // Keep parts level with the first title line even when the words wrap.
+  const onLine = (place: "before" | "after" | "right" | "end") => {
+    const content = draw(place, row, pieces);
+    if (content === null) return null;
+    const control =
+      place === "end"
+        ? {
+            "data-view-control": node.id,
+            "data-active-mode": view === null ? undefined : localIdOf(view),
+          }
+        : undefined;
+    return (
+      <div
+        {...control}
+        className={cn(
+          "flex min-h-9 items-center gap-2",
+          control ? "shrink-0" : "min-w-0 flex-wrap",
+        )}
+      >
+        {content}
+      </div>
+    );
+  };
 
   return (
     <div
@@ -416,7 +437,7 @@ export function ZoomedRootHeader({
         textClassName="flex items-start gap-2"
         text={
           <>
-            {draw("before", row, pieces)}
+            {onLine("before")}
             <div className="min-w-0 flex-1">
               <EditableTitle
                 readOnlyReason={reason}
@@ -424,17 +445,9 @@ export function ZoomedRootHeader({
                 onEnter={takesRows(node, view) ? () => void createFirstChild(node.id) : undefined}
               />
             </div>
-            {draw("after", row, pieces)}
-            {draw("right", row, pieces)}
-            {end !== null && (
-              <div
-                className="flex h-9 shrink-0 items-center"
-                data-view-control={node.id}
-                data-active-mode={view === null ? undefined : localIdOf(view)}
-              >
-                {end}
-              </div>
-            )}
+            {onLine("after")}
+            {onLine("right")}
+            {onLine("end")}
           </>
         }
         {...menuAnchor(titleKey)}

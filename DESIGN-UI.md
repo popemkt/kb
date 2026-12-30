@@ -1646,6 +1646,37 @@ stays in place, the icon and name can go before or after it, and Clear
 can be shown at the end. Each can be left out except the value. A hidden
 name is available by pointing at the value.
 
+On the row, an empty editor appears on hover or focus. If the value wraps
+onto another line it starts under the first word.
+
+**Drawing a row part.** A repository extension's page half can list
+`"outline.row-part"` in `uses` and contribute to it in its apply function.
+
+```tsx
+const parts = yield* ctx.point("outline.row-part");
+yield* ctx.contribute(parts, {
+  id: "note",
+  value: { label: "Note", places: ["after", "under"], text: "New" },
+});
+```
+
+The first place is the default. The others are the moves the editor offers.
+The choices are `gutter`, `before`, `after`, `right`, `end`, `rightGutter`,
+`under` and `below`. Use `when: "point"` for a control that waits for the person
+to point. A part provides `text`, an `icon` (the same names as commands) and
+`action` together, or a React `Component`. A text function, action or component
+receives `{ row, place, locked }`. Leaving a button out puts its action in
+the row menu with its starting place. Both offer it only on a writable row.
+The component first mounts on screen. Empty and failed drawings take no
+place in the count behind **…**.
+On the line its box clips at one text line and a bounded width. Under and
+below, it can use the full width and grow as tall as needed. A failed
+drawing leaves the rest of the row in place.
+
+The point's `about.arrange` names the in-app address of its editor.
+The Atlas follows that address when someone presses **Arrange**. The
+outline opens the same editor from Settings even without the Atlas.
+
 **A row that can open rests closed.** A row can open when that would show
 something: the node it shows has children, a query, or a field to draw, set
 or not (`canOpen`, `graph-projection.ts`; a tag's fields are drawn on every node
@@ -1989,13 +2020,13 @@ any, take that depth's columns.
 
 #### The page's title
 
-The page's head stacks three lines at depth 0, each with an empty glyph
-column, so each starts on the text column the page's rows start on:
+The starting layout stacks three lines at depth 0. Each has an empty glyph
+column so it starts where the words of a row start.
 
-1. **The title**, whose line it shares with one button only, its
-   [view control](#the-view-toolbar), at the line's end and level with the
-   title's first line. The title wraps before the control, so the two never
-   meet, and keeps its box while it is edited ([Long text](#long-text)).
+1. **The title** shares its line with the [view control](#the-view-toolbar)
+   at the end. Any parts placed beside the title line up with the middle of
+   its first line. The title wraps in the space between them and keeps its
+   box while it is edited ([Long text](#long-text)).
 2. **Its description**, a line drawn only when it has one or one is being
    added ([A node's description](#outline-editor-i1)).
 3. **Its tags and owner**, a line drawn only when it has either. The tags

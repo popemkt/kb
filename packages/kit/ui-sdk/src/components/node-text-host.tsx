@@ -624,14 +624,17 @@ export function NodeTextHost({
         tagOpening={tagOpening}
       />
     );
-  const textClass = cn(
-    KB_TEXT_CLASS,
-    "kb-text-row kb-md-view min-h-6 min-w-0 outline-none text-foreground",
-    textClassName,
-  );
+  const words = (end: ReactNode, after: ReactNode = null) => {
+    // Reading and editing need the same line box. Otherwise blur can
+    // move the field before a tap on its value reaches it.
+    const textClass = cn(
+      KB_TEXT_CLASS,
+      "kb-text-row kb-md-view min-h-6 min-w-0 outline-none text-foreground",
+      textClassName,
+      after !== null && "inline",
+    );
 
-  const words = (end: ReactNode, after: ReactNode = null) => (
-    <>
+    return (
       <div
         className={cn(
           "relative min-h-6 min-w-0 flex-1",
@@ -678,13 +681,7 @@ export function NodeTextHost({
         ) : (
           (display ?? shownAsText)(
             // The same element and tree, owned by React while nothing edits it.
-            <div
-              ref={editorRef}
-              key="view"
-              className={cn(textClass, after !== null && "inline")}
-              role="presentation"
-              {...attrs}
-            >
+            <div ref={editorRef} key="view" className={textClass} role="presentation" {...attrs}>
               {shown ? <InlineMarkdown text={shown} refs={refs} /> : "\u200B"}
               {said !== "" && <span className="sr-only">{said}</span>}
             </div>,
@@ -692,16 +689,19 @@ export function NodeTextHost({
         )}
 
         {after !== null && (
-          <span
-            className="ml-1 inline-flex max-w-full flex-wrap items-start align-top empty:hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {after}
-          </span>
+          <>
+            {" "}
+            <span
+              className="inline-flex max-w-full flex-wrap items-start align-top empty:hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {after}
+            </span>
+          </>
         )}
         {triggers.list}
       </div>
-    </>
-  );
+    );
+  };
   return renderLine({ words, padlock, pills });
 }

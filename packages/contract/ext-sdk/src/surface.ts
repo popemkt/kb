@@ -214,6 +214,8 @@ export interface PointAbout {
   readonly at?: string;
   /** Where on the page to see it, for a point that is not on every page. */
   readonly seen?: PointSeen;
+  /** In-app address where a person can arrange this point’s contributions. */
+  readonly arrange?: string;
 }
 
 /** How a person gets a point on their screen; one of the two at least. */

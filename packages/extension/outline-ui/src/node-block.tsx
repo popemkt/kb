@@ -284,7 +284,7 @@ export const NodeBlock = memo(function NodeBlock({
             }}
           />
         </div>
-        {chrome.showsChildContainer && draw("below", row)}
+        {draw("below", row)}
       </div>
 
       <OpenReferences

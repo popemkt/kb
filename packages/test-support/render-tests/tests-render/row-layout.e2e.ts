@@ -82,6 +82,22 @@ test.describe("the Outline card on a phone", () => {
   });
 });
 
+async function checkTitleCount(page: Page, expected: string) {
+  const head = page.locator("[data-zoomed-root-header]").first();
+  await expect(head.locator("[data-bullet-count]")).toHaveText(expected);
+  const offset = await head.evaluate((el) => {
+    const title = el.querySelector("[data-zoom-title], [data-zoom-title-readonly]");
+    const count = el.querySelector("[data-bullet-count]")?.getBoundingClientRect();
+    if (!title || !count) throw new Error("Missing title or count");
+    const text = document.createRange();
+    text.selectNodeContents(title);
+    const line = text.getClientRects()[0];
+    if (!line) throw new Error("Missing first line");
+    return Math.abs(count.top + count.height / 2 - line.top - line.height / 2);
+  });
+  expect(offset).toBeLessThanOrEqual(3);
+}
+
 test("a lock keeps the tag edge and one-line parts share the same baseline and height", async ({
   page,
   request,
@@ -148,7 +164,7 @@ test("a lock keeps the tag edge and one-line parts share the same baseline and h
   await page.screenshot({ path: info.outputPath("after-settings.png") });
   await pick("Done").click();
   await page.goto("/node/trip");
-  await expect(page.locator("[data-zoomed-root-header] [data-bullet-count]")).toHaveText("2");
+  await checkTitleCount(page, "2");
   const fold = row("bag").getByRole("button", { name: "Collapse", exact: true });
   await expect(row("bag")).toBeVisible();
   if (await fold.count()) await fold.click();
@@ -214,6 +230,10 @@ test.describe("a phone gutter", () => {
     ]);
     await add("g.parent", [optionOf("sys.f.type", "g.task")]);
     await perform(request, "node.add", { text: "Child", parent: "g.parent" });
+    await perform(request, "node.update", {
+      id: "g.parent",
+      text: "The ferry to the bay and the footpath along the shore",
+    });
     await perform(request, "node.lock", { id: "g.parent", parts: ["node"] }, harness.url);
     const dialog = await arrange(page);
     const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
@@ -241,6 +261,8 @@ test.describe("a phone gutter", () => {
       }
       if (limit !== "Show all") await arrange(page);
     }
+    await page.goto("/node/g.parent");
+    await checkTitleCount(page, "1");
   });
 });
 
@@ -453,13 +475,7 @@ test("a child tag names its inherited reset, wraps a long heading and preserves 
   expect(await layoutChildren(request)).toContain(id);
 });
 
-const named = (field: string, v: string) => ({ field, value: { t: "ref", v } });
-
-test("a field keeps independent line and row drawings and a tag can move only that field", async ({
-  page,
-  request,
-}, info) => {
-  const errors = uncaughtOn(page);
+async function fieldRows(request: APIRequestContext) {
   const add = async (id: string, text: string, props: unknown[]) => {
     const data = { id: "node.add", input: { id, text, position: 0, props } };
     const receipt = await (await request.post("/api/action", { data })).json();
@@ -467,17 +483,26 @@ test("a field keeps independent line and row drawings and a tag can move only th
   };
   for (const id of ["Fare", "Time"])
     await add("travel." + id, id, [
-      named("sys.f.type", "sys.field"),
-      named("sys.f.fieldType", "sys.ft.text"),
+      optionOf("sys.f.type", "sys.field"),
+      optionOf("sys.f.fieldType", "sys.ft.text"),
     ]);
   await add("travel.t", "Trip", [
-    named("sys.f.type", "sys.tag"),
-    named("sys.f.fields", "travel.Fare"),
-    named("sys.f.fields", "travel.Time"),
+    optionOf("sys.f.type", "sys.tag"),
+    optionOf("sys.f.fields", "travel.Fare"),
+    optionOf("sys.f.fields", "travel.Time"),
   ]);
+  return add;
+}
+
+test("a field keeps independent line and row drawings and a tag can move only that field", async ({
+  page,
+  request,
+}, info) => {
+  const errors = uncaughtOn(page);
+  const add = await fieldRows(request);
   await add("cab", "Taxi", [{ field: "travel.Fare", value: { t: "str", v: "13 euros" } }]);
   await add("train", "Northbound train", [
-    named("sys.f.type", "travel.t"),
+    optionOf("sys.f.type", "travel.t"),
     { field: "travel.Fare", value: { t: "str", v: "18 euros" } },
     { field: "travel.Time", value: { t: "str", v: "10 am" } },
   ]);
@@ -576,6 +601,70 @@ test("a field keeps independent line and row drawings and a tag can move only th
   expect(errors).toEqual([]);
 });
 
+test.describe("a field beside the words on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  test("one tap opens the empty value after a tap on the words", async ({ page, request }) => {
+    const add = await fieldRows(request);
+    await add("tickets", "Collect the ferry tickets", [optionOf("sys.f.type", "travel.t")]);
+    await page.goto("/node/travel.Fare");
+    await page.getByRole("button", { name: "Arrange field", exact: true }).tap();
+    const mode = page.getByRole("button", { name: "On the row", exact: true });
+    await mode.tap();
+    await expect(mode).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Done", exact: true }).tap();
+    await page.goto("/");
+    const row = page.locator('[data-node-row][data-node-id="tickets"]');
+    const field = row.locator('[data-field="travel.Fare"]');
+    await row.getByText("Collect the ferry tickets", { exact: true }).tap();
+    await field.locator("[data-empty-placeholder]").tap();
+    await expect(field.locator("[contenteditable=true]")).toBeVisible();
+  });
+});
+test("empty fields appear on pointing and a wrapped value starts under the first word", async ({
+  page,
+  request,
+}) => {
+  const add = await fieldRows(request);
+  await add("tickets", "Collect the ferry tickets", [optionOf("sys.f.type", "travel.t")]);
+  await add("hike", "Follow the headland trail", [
+    { field: "travel.Fare", value: { t: "str", v: "Binoculars for the headland" } },
+  ]);
+
+  await page.goto("/node/travel.Fare");
+  await page.getByRole("button", { name: "Arrange field", exact: true }).click();
+  const pick = (name: string) =>
+    page.getByRole("dialog").getByRole("button", { name, exact: true });
+  await pick("On the row").click();
+  await expect(pick("On the row")).toHaveAttribute("aria-pressed", "true");
+  await pick("Done").click();
+  await page.goto("/");
+  const tickets = page.locator('[data-node-row][data-node-id="tickets"]');
+  const blank = tickets.locator('[data-field="travel.Fare"]');
+  await expect(tickets).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(blank).toBeAttached();
+  await expect(blank).toBeHidden();
+  await tickets.hover();
+  await expect(blank).toBeVisible();
+  await blank.locator("[data-empty-placeholder]").click();
+  await expect(blank.locator("[contenteditable=true]")).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await page.mouse.move(0, 0);
+  await page.setViewportSize({ width: 390, height: 840 });
+  const hike = page.locator('[data-node-row][data-node-id="hike"]');
+  const firstLetter = (label: string) =>
+    hike.getByText(label, { exact: true }).evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect();
+    });
+  const words = await firstLetter("Follow the headland trail");
+  const value = await firstLetter("Binoculars for the headland");
+  expect(value.top).toBeGreaterThan(words.top + 10);
+  expect(Math.abs(value.left - words.left)).toBeLessThan(1);
+});
+
 async function textFields(request: APIRequestContext, labels: string[], places: string[]) {
   const ids = labels.map((_, i) => "price." + i);
   const props = [];
@@ -584,14 +673,14 @@ async function textFields(request: APIRequestContext, labels: string[], places: 
       id: field,
       text: labels[i],
       props: [
-        named("sys.f.type", "sys.field"),
-        named("sys.f.fieldType", "sys.ft.text"),
+        optionOf("sys.f.type", "sys.field"),
+        optionOf("sys.f.fieldType", "sys.ft.text"),
         ...(places[i] === "after"
-          ? [named("sys.f.outline.place", "sys.f.outline.place.after")]
+          ? [optionOf("sys.f.outline.place", "sys.f.outline.place.after")]
           : []),
       ],
     });
-    props.push(named("sys.f.fields", field));
+    props.push(optionOf("sys.f.fields", field));
     if (places[i] === "after") continue;
     const rule = "rule." + field;
     await perform(request, "node.add", {
@@ -599,15 +688,15 @@ async function textFields(request: APIRequestContext, labels: string[], places: 
       text: field,
       props: [
         { field: "sys.f.outline.part", value: { t: "str", v: "outline.fields." + field } },
-        named("sys.f.outline.place", "sys.f.outline.place." + places[i]),
+        optionOf("sys.f.outline.place", "sys.f.outline.place." + places[i]),
       ],
     });
-    props.push(named("sys.f.outline.layout", rule));
+    props.push(optionOf("sys.f.outline.layout", rule));
   }
   await perform(request, "node.add", {
     id: "price.tag",
     text: "Travel",
-    props: [named("sys.f.type", "sys.tag"), ...props],
+    props: [optionOf("sys.f.type", "sys.tag"), ...props],
   });
   return (id: string, text: string, values: string[], position: number) =>
     perform(request, "node.add", {

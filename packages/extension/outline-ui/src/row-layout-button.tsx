@@ -1,14 +1,33 @@
 import { typeRefsOf, SYSTEM_IDS } from "@kb/model";
-import { useState } from "react";
-import { Button, lazy, LazyPart, useGraphRead, useFieldWrite } from "@kb/ui-sdk";
-import { layoutFields } from "./row-layout";
+import { OUTLINE_POINT_DEFINITIONS } from "@kb/outline";
+import { useState, useSyncExternalStore } from "react";
+import {
+  Button,
+  lazy,
+  LazyPart,
+  subscribePath,
+  replacePath,
+  useGraphRead,
+  useFieldWrite,
+} from "@kb/ui-sdk";
+import { familyId, layoutFields } from "./row-layout";
 
 const LayoutEditor = lazy(() => import("./row-layout-editor"));
+
+const atEditor = () => {
+  const { pathname, search, hash } = window.location;
+  return pathname + search + hash === OUTLINE_POINT_DEFINITIONS.rowPart.spec.about.arrange;
+};
 
 export function LayoutButton({ nodeId }: { nodeId: string }) {
   const { schema } = useGraphRead();
   const { readOnly } = useFieldWrite(nodeId, layoutFields.rows, schema);
   const [open, setOpen] = useState(false);
+  const linked = useSyncExternalStore(subscribePath, atEditor, () => false) && nodeId === familyId;
+  function close() {
+    setOpen(false);
+    if (linked) replacePath(window.location.pathname + window.location.hash);
+  }
   return (
     <>
       <Button disabled={readOnly} onClick={() => setOpen(true)}>
@@ -16,9 +35,9 @@ export function LayoutButton({ nodeId }: { nodeId: string }) {
           ? "Arrange field"
           : "Arrange rows"}
       </Button>
-      {open && (
+      {!readOnly && (open || linked) && (
         <LazyPart>
-          <LayoutEditor nodeId={nodeId} onClose={() => setOpen(false)} />
+          <LayoutEditor nodeId={nodeId} onClose={close} />
         </LazyPart>
       )}
     </>

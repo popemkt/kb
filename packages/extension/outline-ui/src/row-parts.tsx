@@ -174,7 +174,8 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
 ];
 
 function drawFields(fieldId?: string): RowPart["draw"] {
-  return ({ shown, depth, instanceKey, fields }, _, place, mark) => {
+  return ({ shown, depth, instanceKey, fields, chrome }, _, place, mark) => {
+    if (place === "below" && !chrome.showsChildContainer) return null;
     const entries = fields.get(fieldId);
     return !entries ? null : (
       <FieldGroup

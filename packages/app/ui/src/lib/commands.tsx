@@ -78,6 +78,8 @@ import {
   CommandPoint,
   copyText,
   currentContributions,
+  currentService,
+  PageProjectionService,
   deleteNodes,
   deleteOf,
   frameViewOf,
@@ -956,7 +958,10 @@ export function commandsFor(ctx: CommandContext): readonly CommandRegistration[]
     ...openWithCommands(ctx),
     ...views.node,
     ...defaultViewCommands(ctx),
-    ...currentContributions(CommandPoint).map((registration) => ({
+    ...[
+      ...currentContributions(CommandPoint),
+      ...(currentService(PageProjectionService)?.nodeCommands?.(ctx) ?? []),
+    ].map((registration) => ({
       command: registration.value,
       source: { kind: "contribution" as const, ...codeRegistration(registration) },
     })),
