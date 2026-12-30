@@ -297,7 +297,7 @@ describe("outline update cost", () => {
     expect(referenceCandidates).toHaveBeenCalled();
   });
 
-  it("isolates a failing drawing and its descendants while parts come and go", async () => {
+  it("isolates a failing drawing, child or visibility check while parts come and go", async () => {
     const rows = rowCount();
     const probe = definePlugin({
       name: "row-probe",
@@ -310,9 +310,15 @@ describe("outline update cost", () => {
             value: {
               label: "Aside",
               places: ["before"],
+              when: "point",
+              atRest: ({ node }) => {
+                if (node.id === "n.kid-4") throw new Error("broken visibility");
+                return true;
+              },
               draw: ({ node }) => {
                 if (node.id === "n.kid-1") throw new Error("broken draw");
                 if (node.id === "n.kid-2") return <Broken />;
+                if (node.id === "n.kid-4") return "Hidden aside";
                 return node.id === "n.kid-3" ? "One aside" : null;
               },
             },
@@ -324,7 +330,7 @@ describe("outline update cost", () => {
     try {
       await act(async () => syncPagePlugins([outlineUiPlugin, collectionsUiPlugin, probe]));
       expect(rowCount()).toBe(rows);
-      for (const id of ["n.kid-1", "n.kid-4"]) {
+      for (const id of ["n.kid-1", "n.kid-4", "n.kid-5"]) {
         const untouched = present(
           container.querySelector('[data-node-row][data-node-id="' + id + '"]'),
           "untouched row",

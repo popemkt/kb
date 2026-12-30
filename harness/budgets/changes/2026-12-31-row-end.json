@@ -1,0 +1,8 @@
+{
+  "reason": "The outline limits the end of a row to two parts. The page includes the control that opens the rest and waits for a pointer or keyboard before drawing the buttons (2,025,988 bytes).",
+  "raise": {
+    "page-eager": {
+      "bytes": 3000
+    }
+  }
+}
