@@ -7,7 +7,7 @@ import {
   extensionNameOf,
   extensionNodeId,
   judgedWrite,
-  lockTxRefusal,
+  nodesAfter,
   provenancesOf,
   rankTx,
   SYSTEM_IDS,
@@ -34,8 +34,8 @@ import {
   staleCommitError,
   writeLockEnd,
   type ActionInvocation,
+  type CheckedWrite,
   type KbContext,
-  type RunningCall,
   type StoreCommit,
   type StoreFingerprint,
   type TxRecord,
@@ -45,6 +45,7 @@ import {
   expectedBypassOf,
   forHostBypass,
   inspectFrame,
+  writeActor,
   withoutAuthority,
 } from "./acting-family.ts";
 import { CurrentCommitFrame, isRepeat } from "./commit-frame.ts";
@@ -294,6 +295,38 @@ function graphRefusal(
     : domainError("invalid_input", `invalid graph transaction: ${broken}`);
 }
 
+function checkPermissions(
+  rules: KbContext["rules"] | undefined,
+  write: CheckedWrite,
+): DomainError | null {
+  if (rules === undefined || rules.length === 0)
+    return domainError("forbidden", "This build has no write checks. Nothing was saved.", {
+      rule: "check-failed",
+    });
+  for (const { name, decide } of rules) {
+    try {
+      const refusal = decide(write);
+      if (refusal !== null)
+        return domainError(refusal.code, refusal.message, {
+          ...refusal.details,
+          rule: refusal.rule,
+          id: refusal.id,
+          ...(write.by.action === null ? {} : { action: write.by.action }),
+        });
+    } catch {
+      return domainError(
+        "forbidden",
+        `kb could not check this change (${name}). Nothing was saved.`,
+        {
+          rule: "check-failed",
+          family: name,
+        },
+      );
+    }
+  }
+  return null;
+}
+
 /**
  * Build the synchronous single-gate lock validator over a finalized delta
  * (`applied` against `base`). Re-reads the live execution frame on every call
@@ -303,52 +336,52 @@ function graphRefusal(
  * caller's own Trash provenance edits apart from the commit's.
  */
 const makeCommitValidator = Effect.fnUntraced(function* (
-  call: RunningCall | null,
+  rules: KbContext["rules"],
   options: PersistOptions,
   authored: StoreTx,
 ): Effect.fn.Return<(applied: StoreTx, base: StoredGraph) => DomainError | null> {
   const readFrame = yield* captureLiveFrame;
   const catalog = Option.getOrUndefined(yield* Effect.serviceOption(ExtensionCatalog));
   const expectedGrant = expectedBypassOf(options);
-  const action = call === null ? {} : { action: call.invocation.id };
 
   return (applied: StoreTx, base: StoredGraph): DomainError | null => {
     const frame = readFrame();
-    const acting = frame.kind === "live" ? frame.state.holder : null;
+    const live = frame.kind === "live" ? frame.state : null;
+    const by = writeActor(live);
+    const action = by.action === null ? {} : { action: by.action };
     const judged = judgedWrite(applied, base);
     const trash = trashRemovalRefusal(judged);
     if (trash !== null) {
       return domainError("forbidden", writeRefusalMessage(trash), { ...trash, ...action });
     }
-    if (expectedGrant !== null && frame.kind === "live" && frame.state.grant === expectedGrant) {
+    if (expectedGrant !== null && live?.grant === expectedGrant) {
       return null;
     }
-    const lockWrite = frame.kind === "live" ? frame.state.lockWrite : null;
+    const lockWrite = live?.lockWrite ?? null;
     const uninstall = typeof lockWrite === "object" ? lockWrite : null;
     if (
       uninstall &&
-      (call?.invocation.id !== "extension.remove.delete" ||
+      (by.action !== "extension.remove.delete" ||
         judged.removes.length !== uninstall.removes.size ||
         judged.removes.some((id) => !uninstall.removes.has(id)))
     )
       return domainError("conflict", "The removal no longer matches the confirmed nodes.");
-    const holds = uninstall ? (holder: string) => holder === uninstall.holder : holdsFor(acting);
-    const canSwitch =
-      frame.kind === "live" &&
-      !frame.state.insideExtension &&
-      frame.state.provenance !== "automated";
-    const controlRefused = lockControlRefusal(judged, base, holds, lockWrite, canSwitch);
+    const canSwitch = live !== null && !live.insideExtension && live.provenance !== "automated";
+    const controlRefused = lockControlRefusal(judged, base, holdsFor(by), lockWrite, canSwitch);
     if (controlRefused !== null) {
       return domainError("forbidden", controlRefused.message, {
         ...controlRefused.details,
         ...action,
       });
     }
-    const kept = lockTxRefusal(judged, (id) => base.get(id), holds, base, { authored, catalog });
-    if (kept !== null) {
-      return domainError("forbidden", writeRefusalMessage(kept), { ...kept, ...action });
-    }
-    return null;
+    return checkPermissions(rules, {
+      before: base,
+      after: nodesAfter((id) => base.get(id), applied),
+      change: judged,
+      asked: authored,
+      by,
+      catalog,
+    });
   };
 });
 
@@ -415,7 +448,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
           creation: creationChangesOf(tx, stored, yield* creationContextOf(options)),
         });
   const finalized = rankTx(stored, write);
-  const validate = yield* makeCommitValidator(call, options, tx);
+  const validate = yield* makeCommitValidator(ctx.rules, options, tx);
   const gated = validate(finalized, stored);
   if (gated !== null) return yield* gated;
   if (systemWrites === "checked") {

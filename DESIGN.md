@@ -1201,13 +1201,21 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     `kb unlock <id>` for people's locks, or who can make the change.
   - **One commit gate, named exceptions, force, switched-off holder, lock
     controls, merge driver, undo, edit action, and rank.** `persistAttempt`
-    runs `lockControlRefusal` and `keptTxRefusal` (which asks
-    `lockTxRefusal` with `judgedWrite` and refuses removing `sys.trash`) on
-    every write whatever `systemWrites` says (`checked`, `forced`, or
-    `system`), against the finalized delta after seed choices, the commit's
-    Trash provenance and store rank repairs, before guards and again inside
-    `EffectStore.commitEffect` under each store's write exclusion, so
-    `--force` does **not** bypass a lock and refusals never suggest it. The
+    checks Trash, the confirmed uninstall set, extension switches and lock
+    field grants, then runs the permission checks in `KbContext.rules`.
+    `graphRulesOf` composes those checks from the build's declarations,
+    independent of deployment and kernel loading. The page, direct client,
+    CLI and server use the same list. A repository module cannot add one.
+    Core declares the lock check, which asks `lockTxRefusal`.
+    A check sees the stored graph, the final change (`judgedWrite`, including
+    seed choices, Trash provenance and rank repairs), the resulting nodes,
+    the caller's request and the live
+    frame's rights. It may refuse, never grant. A missing list or a throwing
+    check stops the write with `check-failed`. These checks run before
+    guards and again inside `EffectStore.commitEffect` under the store's
+    write exclusion with fresh rights, on every write whatever
+    `systemWrites` says (`checked`, `forced`, or `system`). `--force` never
+    bypasses a lock and a refusal never suggests it. The
     only lock exceptions are one short, named, host-only list, each
     authorized by an operation-specific grant in the private execution frame
     and unreachable from an extension, script, reaction, or listener: at the

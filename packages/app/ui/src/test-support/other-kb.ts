@@ -5,7 +5,7 @@
  * have, and the server's own answers and refusals.
  */
 import { Effect, Layer } from "effect";
-import { bundledDerived } from "@kb/bundled";
+import { BUNDLED_RULES, bundledDerived } from "@kb/bundled";
 import {
   type ActionRequest,
   CaptureTarget,
@@ -35,6 +35,9 @@ export function otherKb(nodes: readonly KbNode[], from = 1) {
     root: "other",
     store,
     index,
+    get rules() {
+      return BUNDLED_RULES;
+    },
     log: new StoreTxLog(store.txTail),
     get nodes(): KbNode[] {
       return index.storedNodes();

@@ -320,7 +320,7 @@ export {
   type DeclaredOptionSet,
   type SeedOption,
 } from "./declared-option.ts";
-export { applyTx, changedFields, diffTx, txIntegrityError, writesOf } from "./tx.ts";
+export { nodesAfter, applyTx, changedFields, diffTx, txIntegrityError, writesOf } from "./tx.ts";
 export { seenError, seenOf, TEXT_CHANGED, type Seen } from "./seen.ts";
 export type { KbTx, StoreTx, NodeWrite } from "./tx.ts";
 export { recordedTx } from "./tx.ts";

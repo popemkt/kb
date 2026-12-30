@@ -10,7 +10,7 @@
  *   module-private `LIVE_FRAMES` `WeakMap` and bound to Effect's
  *   `Context.Reference` (`CurrentFrame`). Structured children (`forkChild`,
  *   `forkScoped`, concurrent `Effect.all`) inherit the token automatically.
- * - Leaving a scope marks the frame dead and deletes it from `LIVE_FRAMES` in
+ * - Leaving a scope deletes its token from `LIVE_FRAMES` in
  *   `Effect.ensuring`, so detached fibers, unawaited promises, and captured
  *   `Context` values lose authority and grants immediately when the action exits.
  * - Every nested scope (another extension, read action, guard, interceptor,
@@ -22,7 +22,7 @@
  *   `@kb/runtime` (`AsyncLocalStorage`), keeping `@kb/operations` isomorphic.
  */
 import { Context, Effect } from "effect";
-import { invocationCaller, type ActionInvocation } from "@kb/contracts";
+import { invocationCaller, type ActionInvocation, type WriteActor } from "@kb/contracts";
 import { actorKind, domainError, type DomainError, type LOCK_FIELDS } from "@kb/model";
 
 const EXTENSION_SOURCE = "ext:";
@@ -33,7 +33,7 @@ export function familyOfSource(source: string): string | null {
 }
 
 /** Named host-only operations that may bypass per-node lock checks at the commit gate. */
-export type LockBypassOp = "store.restore" | "seed.reconcile" | "views.migrate";
+export type UpkeepOp = "store.restore" | "seed.reconcile" | "views.migrate";
 
 /** Positive caller classification; absent or revoked frames are never `"direct"` or `"host"`. */
 type CallerProvenance = "direct" | "host" | "unapproved" | "extension" | "automated";
@@ -44,12 +44,27 @@ export type LockWriteGrant =
   | { readonly holder: string; readonly removes: ReadonlySet<string> };
 
 interface FrameState {
+  readonly via: string | null;
+  readonly action: string | null;
   readonly holder: string | null;
   readonly insideExtension: boolean;
   readonly provenance: CallerProvenance;
-  readonly grant: LockBypassOp | null;
+  readonly grant: UpkeepOp | null;
   readonly lockWrite: LockWriteGrant | null;
-  alive: boolean;
+  /** Nested core work may use the caller's rights only while that call is live. */
+  readonly lender?: FrameToken;
+}
+
+export function writeActor(state: FrameState | null): WriteActor {
+  const grant = state?.lockWrite;
+  const person = state?.provenance;
+  return {
+    family: state?.holder ?? null,
+    via: state?.via ?? null,
+    action: state?.action ?? null,
+    person: person === "direct" || person === "unapproved" ? person : "none",
+    leaving: typeof grant === "object" ? (grant?.holder ?? null) : null,
+  };
 }
 
 interface FrameToken {
@@ -60,12 +75,12 @@ const LIVE_FRAMES = new WeakMap<object, FrameState>();
 const EXPECTED_BYPASS = Symbol("kb/internal/expectedHostBypass");
 
 /** Attach the package-private expected bypass op to a persist options object. */
-export function forHostBypass<const T extends object>(op: LockBypassOp, options: T): T {
+export function forHostBypass<const T extends object>(op: UpkeepOp, options: T): T {
   return Object.assign({}, options, { [EXPECTED_BYPASS]: op });
 }
 
 /** Read the expected bypass op tagged by {@link forHostBypass}, or null. */
-export function expectedBypassOf(options: object): LockBypassOp | null {
+export function expectedBypassOf(options: object): UpkeepOp | null {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- reading module-private symbol tag
   const raw = (options as Record<symbol, unknown>)[EXPECTED_BYPASS];
   return raw === "store.restore" || raw === "seed.reconcile" || raw === "views.migrate"
@@ -98,7 +113,8 @@ export function installAsyncFrameCarrier(carrier: AsyncFrameCarrier): void {
 function liveFrameOf(token: unknown): FrameState | null {
   if (typeof token !== "object" || token === null) return null;
   const state = LIVE_FRAMES.get(token);
-  return state !== undefined && state.alive ? state : null;
+  if (!state || (state.lender && !liveFrameOf(state.lender))) return null;
+  return state;
 }
 
 type FrameInspection =
@@ -153,26 +169,24 @@ export const tryPromiseInCurrentAsyncFrame = <A, E>(
 
 /** Open a fresh host-stamped frame (defaulting to `grant: null`) and revoke it on exit. */
 function withFrame<A, E, R>(
-  spec: Omit<FrameState, "alive" | "grant" | "lockWrite"> & {
-    readonly grant?: LockBypassOp | null;
-    readonly lockWrite?: LockWriteGrant | null;
-  },
+  spec: Pick<FrameState, "holder" | "insideExtension" | "provenance"> &
+    Partial<Pick<FrameState, "via" | "action" | "grant" | "lockWrite" | "lender">>,
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> {
   return Effect.gen(function* () {
     const token = mintFrameToken();
     const state: FrameState = {
+      via: null,
+      action: null,
       ...spec,
       grant: spec.grant ?? null,
       lockWrite: spec.lockWrite ?? null,
-      alive: true,
     };
     LIVE_FRAMES.set(token, state);
     return yield* effect.pipe(
       Effect.provideService(CurrentFrame, token),
       Effect.ensuring(
         Effect.sync(() => {
-          state.alive = false;
           LIVE_FRAMES.delete(token);
         }),
       ),
@@ -181,12 +195,17 @@ function withFrame<A, E, R>(
 }
 
 /** Run a family's migration with its owning family's lock authority (still subject to lock controls). */
-export function withMigrationFamily<A, E, R>(
+export const withMigrationFamily = Effect.fnUntraced(function* <A, E, R>(
   family: string,
   effect: Effect.Effect<A, E, R>,
-): Effect.Effect<A, E, R> {
-  return withFrame({ holder: family, insideExtension: false, provenance: "automated" }, effect);
-}
+) {
+  const ambient = yield* inspectFrame;
+  const action = ambient.kind === "live" ? ambient.state.action : null;
+  return yield* withFrame(
+    { holder: family, insideExtension: false, provenance: "automated", action },
+    effect,
+  );
+});
 
 /**
  * Run `effect` with no lock authority, no host bypass grant, and non-direct
@@ -228,9 +247,10 @@ export function stampHandler<A, E, R>(
 ): Effect.Effect<A, E, R> {
   return Effect.gen(function* () {
     const ambient = yield* inspectFrame;
+    const dispatch = { via: options.family, action: options.invocation.id };
     if (ambient.kind === "revoked") {
       return yield* withFrame(
-        { holder: null, insideExtension: true, provenance: "automated" },
+        { ...dispatch, holder: null, insideExtension: true, provenance: "automated" },
         effect,
       );
     }
@@ -238,44 +258,44 @@ export function stampHandler<A, E, R>(
     if (!options.write) {
       const insideExtension = options.family !== null || ambientExt;
       return yield* withFrame(
-        { holder: null, insideExtension, provenance: insideExtension ? "extension" : "automated" },
+        {
+          ...dispatch,
+          holder: null,
+          insideExtension,
+          provenance: insideExtension ? "extension" : "automated",
+        },
         effect,
       );
     }
     if (options.family !== null) {
       return yield* withFrame(
-        { holder: options.family, insideExtension: true, provenance: "extension" },
+        { ...dispatch, holder: options.family, insideExtension: true, provenance: "extension" },
         effect,
       );
     }
     if (options.enteringScript) {
       return yield* withFrame(
-        { holder: null, insideExtension: ambientExt, provenance: "automated" },
+        { ...dispatch, holder: null, insideExtension: ambientExt, provenance: "automated" },
         effect,
       );
     }
     if (ambient.kind === "live") {
-      // Nested core write: preserve the live enclosing authority/provenance
-      // without forwarding any enclosing host bypass grant.
-      return ambient.state.grant === null && ambient.state.lockWrite === null
-        ? yield* effect.pipe(Effect.provideService(CurrentFrame, ambient.token))
-        : yield* withFrame(
-            {
-              holder: ambient.state.holder,
-              insideExtension: ambient.state.insideExtension,
-              provenance: ambient.state.provenance,
-            },
-            effect,
-          );
+      // A nested core action keeps its caller's rights, never its grants or action id.
+      const { holder, insideExtension, provenance } = ambient.state;
+      return yield* withFrame(
+        { ...dispatch, holder, insideExtension, provenance, lender: ambient.token },
+        effect,
+      );
     }
-    const provenance: CallerProvenance = isDirectInvocation(options.invocation)
-      ? "direct"
-      : "unapproved";
-    return yield* withFrame({ holder: null, insideExtension: false, provenance }, effect);
+    const provenance = isDirectInvocation(options.invocation) ? "direct" : "unapproved";
+    return yield* withFrame(
+      { ...dispatch, holder: null, insideExtension: false, provenance },
+      effect,
+    );
   });
 }
 
-function bypassRefusal(op: LockBypassOp): DomainError {
+function bypassRefusal(op: UpkeepOp): DomainError {
   return domainError(
     "forbidden",
     `${op} is a host-only operation and requires a direct caller outside any extension, script, or reaction`,
@@ -370,10 +390,8 @@ export function withLockWriteGrant<A, E, R>(
     const { state } = ambient;
     return yield* withFrame(
       {
-        holder: state.holder,
-        insideExtension: state.insideExtension,
-        provenance: state.provenance,
-        grant: state.grant,
+        ...state,
+        lender: ambient.token,
         lockWrite,
       },
       effect,

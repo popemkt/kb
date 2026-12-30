@@ -1,3 +1,4 @@
+import { BUNDLED_RULES } from "@kb/bundled";
 import { Effect, Equal, Layer, Predicate } from "effect";
 import {
   type ActionRequest,
@@ -181,6 +182,9 @@ export function replaceBrowserSession(
     root: "browser",
     store,
     index,
+    get rules() {
+      return BUNDLED_RULES;
+    },
     log: new StoreTxLog(store.txTail),
     get nodes(): KbNode[] {
       return index.storedNodes();

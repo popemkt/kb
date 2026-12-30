@@ -1,0 +1,8 @@
+{
+  "reason": "The CLI and the page use the same permission checks from the bundled declarations. The contracts describe a check, its inputs and its refusal. The model supplies the final node reader and operations compose the checks. The CLI measures 2,676,660 bytes and the page 2,022,210.",
+  "raise": {
+    "surface": { "@kb/bundled": 1, "@kb/contracts": 5, "@kb/model": 1, "@kb/operations": 2 },
+    "cli-closure": { "bytes": 1582 },
+    "page-eager": { "bytes": 1173 }
+  }
+}

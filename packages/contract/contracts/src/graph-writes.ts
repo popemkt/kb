@@ -1,6 +1,44 @@
 import { Context, type Effect } from "effect";
 import { z } from "zod";
-import type { DomainError, KbNode, NodeId, StoredGraph, StoreTx } from "@kb/model";
+import type { CatalogRow } from "./declaration.ts";
+import type { DomainError, JudgedWrite, KbNode, NodeId, StoredGraph, StoreTx } from "@kb/model";
+
+/** The host reads these rights from the live action frame at each check. */
+export interface WriteActor {
+  readonly family: string | null;
+  readonly via: string | null;
+  readonly action: string | null;
+  readonly person: "direct" | "unapproved" | "none";
+  readonly leaving: NodeId | null;
+}
+
+export interface CheckedWrite {
+  readonly before: StoredGraph;
+  readonly after: (id: NodeId) => KbNode | undefined;
+  /** The final change, including rank repairs, and what the caller itself asked for. */
+  readonly change: JudgedWrite;
+  readonly asked: StoreTx;
+  readonly by: WriteActor;
+  /** For wording a refusal only. */
+  readonly catalog: readonly CatalogRow[] | undefined;
+}
+
+export interface CheckRefusal {
+  readonly code: "forbidden";
+  readonly rule: string;
+  readonly id: NodeId;
+  readonly message: string;
+  readonly details: Readonly<Record<string, unknown>>;
+}
+
+/** Pure and synchronous. A permission check can refuse a write, never grant one. */
+export interface WriteCheck {
+  readonly decide: (write: CheckedWrite) => CheckRefusal | null;
+}
+
+export interface GraphPart {
+  readonly check: WriteCheck;
+}
 
 /** What a plan writes: the nodes to put and the ids to delete, and whatever else its planner answers. */
 export interface GraphWrite {

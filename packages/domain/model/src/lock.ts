@@ -51,7 +51,7 @@ import { carriesLocks, type StoredGraph } from "./store-state.ts";
 import { tagChains, templateFieldsOf, type TagChains } from "./tag-kinds.ts";
 import { TRASH_FIELDS } from "./trash.ts";
 import type { JudgedWrite } from "./trash-write.ts";
-import { changedFields } from "./tx.ts";
+import { changedFields, nodesAfter } from "./tx.ts";
 import { TxOver } from "./tx-over.ts";
 import type { LockRefusal, LockRefusalPart } from "./write-refusal.ts";
 
@@ -1014,13 +1014,14 @@ export function lockTxRefusal(
   nodeOf: (id: NodeId) => KbNode | undefined,
   holds: HoldsLock,
   stored?: StoredGraph,
-  options?: {
+  options: {
+    readonly after?: FullNodeOf;
     readonly authored?: {
       readonly upserts: readonly KbNode[];
       readonly deletes: readonly NodeId[];
     };
     readonly catalog?: readonly HolderCatalogEntry[];
-  },
+  } = {},
 ): LockRefusal | null {
   const { upserts, removes } = write;
   const tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] } = {
@@ -1029,11 +1030,7 @@ export function lockTxRefusal(
   };
   if (stored !== undefined && !stored.hasLocks && !upserts.some(carriesLocks)) return null;
   const readBefore = memoizedNodeOf(nodeOf);
-  const deletedIds = new Set(tx.deletes);
-  const upsertsById = new Map(upserts.map((node) => [node.id, node] as const));
-  const afterNodeOf: FullNodeOf = (id) =>
-    deletedIds.has(id) ? undefined : (upsertsById.get(id) ?? readBefore(id));
-
+  const afterNodeOf = options.after ?? nodesAfter(readBefore, tx);
   const beforeChains = tagChains(readBefore);
   const afterChains = tagChains(afterNodeOf);
   const delta: GraphDelta = {
@@ -1049,10 +1046,10 @@ export function lockTxRefusal(
     stored,
     tx,
     authoredUpserts:
-      options?.authored === undefined
+      options.authored === undefined
         ? undefined
         : new Map(options.authored.upserts.map((node) => [node.id, node] as const)),
-    catalog: options?.catalog,
+    catalog: options.catalog,
   };
 
   const removal = removalRefusal(removes, delta, holds);

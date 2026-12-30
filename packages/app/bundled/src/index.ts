@@ -96,6 +96,7 @@ export const BUNDLED_DECLARATIONS: readonly ExtensionDeclaration[] = [
   ...HOSTED_FAMILIES,
 ];
 
+export { BUNDLED_RULES } from "./graph.ts";
 export { BUNDLED_CARRIERS } from "./carriers.ts";
 export { BUNDLED_MARKETPLACES } from "./marketplace/index.ts";
 
