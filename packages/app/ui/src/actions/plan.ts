@@ -2,7 +2,6 @@ import type { ActionRequest, WireNode } from "@kb/contracts";
 import {
   checkEdits,
   checkOf,
-  closesCycle,
   familyViewIdOf,
   fieldTypeValue,
   hostViewIds,
@@ -612,69 +611,10 @@ export function planTogglePins(
   };
 }
 
-export function planDefineOntology(name: string, id: string): PlannedMutation {
-  return {
-    actions: [
-      { id: "node.add", input: { id, text: name, parent: null, tags: [SYSTEM_IDS.ontologyTag] } },
-    ],
-    focusId: id,
-    focusCursor: name.length,
-  };
-}
-
 const refProp = (n: WireNode[], id: string, field: string, value: string) =>
   planSetProp(n, id, field, { t: "ref", v: value });
 const unrefProp = (n: WireNode[], id: string, field: string, value: string) =>
   planUnsetProp(n, id, field, { t: "ref", v: value });
-export const planOntologyAddInclude = (n: WireNode[], id: string, v: string) =>
-  refProp(n, id, SYSTEM_IDS.ontoIncludeField, v);
-export const planOntologyRemoveInclude = (n: WireNode[], id: string, v: string) =>
-  unrefProp(n, id, SYSTEM_IDS.ontoIncludeField, v);
-export const planOntologyAddMember = (n: WireNode[], id: string, v: string) =>
-  refProp(n, id, SYSTEM_IDS.ontoMemberField, v);
-export const planOntologyRemoveMember = (n: WireNode[], id: string, v: string) =>
-  unrefProp(n, id, SYSTEM_IDS.ontoMemberField, v);
-export const planOntologyUnexclude = (n: WireNode[], id: string, v: string) =>
-  unrefProp(n, id, SYSTEM_IDS.ontoExcludeField, v);
-export const planOntologyRemoveExtends = (n: WireNode[], id: string, v: string) =>
-  unrefProp(n, id, SYSTEM_IDS.ontoExtendsField, v);
-export function planOntologyExclude(nodes: WireNode[], id: string, value: string): PlannedMutation {
-  const actions = refProp(nodes, id, SYSTEM_IDS.ontoExcludeField, value).actions;
-  const pinned = (requireNode(nodes, id).props[SYSTEM_IDS.ontoMemberField] ?? []).some(
-    (p) => p.t === "ref" && p.v === value,
-  );
-  return pinned
-    ? { actions: [...actions, ...unrefProp(nodes, id, SYSTEM_IDS.ontoMemberField, value).actions] }
-    : { actions };
-}
-export function planOntologyAddExtends(
-  nodes: WireNode[],
-  id: string,
-  parent: string,
-): PlannedMutation | null {
-  const byId = wireById(nodes);
-  return closesCycle((ref) => byId.get(ref), SYSTEM_IDS.ontoExtendsField, id, parent)
-    ? null
-    : refProp(nodes, id, SYSTEM_IDS.ontoExtendsField, parent);
-}
-export function planOntologySetQuery(nodes: WireNode[], id: string, edn: string): PlannedMutation {
-  const value = edn.trim();
-  const old = requireNode(nodes, id).props[SYSTEM_IDS.ontoQueryField]?.[0];
-  return value
-    ? planSetProp(nodes, id, SYSTEM_IDS.ontoQueryField, { t: "str", v: value }, old)
-    : planUnsetProp(nodes, id, SYSTEM_IDS.ontoQueryField);
-}
-export function planOntologySetClosure(
-  nodes: WireNode[],
-  id: string,
-  mode: "none" | "descendants",
-): PlannedMutation {
-  const old = requireNode(nodes, id).props[SYSTEM_IDS.ontoClosureField]?.[0];
-  return mode === "none"
-    ? planUnsetProp(nodes, id, SYSTEM_IDS.ontoClosureField, old)
-    : planSetProp(nodes, id, SYSTEM_IDS.ontoClosureField, { t: "str", v: mode }, old);
-}
-
 /**
  * The sibling group `id` joins under `parent` (null: the roots), in visible
  * order and without `id` — what a `position` indexes. The rank that position

@@ -75,15 +75,6 @@ export {
   type SettingsPart,
 } from "./settings.ts";
 export {
-  ONTOLOGY_GRAPH_VIEW,
-  ONTOLOGY_NAMESPACE,
-  ONTOLOGY_VIEWS,
-  OntologyListView,
-  OntologyScopeParams,
-  OntologyScopeView,
-  type OntologyView,
-} from "./ontology.ts";
-export {
   DOCS_NAMESPACE,
   DocsMarkdownParams,
   DocsMarkdownView,

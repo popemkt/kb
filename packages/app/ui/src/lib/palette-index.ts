@@ -157,16 +157,11 @@ export function withNodeCommands(
       .filter((command) => command.removes === removes)
       .map(({ id, label }) => ({ id, label, note: target }));
   return {
-    ...withoutCommands(index, faced),
+    ...index,
+    commands: index.commands.filter((c) => !faced.has(c.id)),
     nodeCommands: offered(false),
     removals: offered(true),
   };
-}
-
-/** `index` without the commands `ids`: the ones ⌘K does not offer here (`declinedCommands`). */
-export function withoutCommands(index: PaletteIndex, ids: ReadonlySet<string>): PaletteIndex {
-  if (ids.size === 0) return index;
-  return { ...index, commands: index.commands.filter((entry) => !ids.has(entry.id)) };
 }
 
 /** Every command `index` offers, in the order a tie keeps. */

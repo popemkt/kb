@@ -1,14 +1,13 @@
-/**
- * Prop-driven render checks (react-dom/server). Store-coupled rendering lives
- * in ontology-page.component.test.tsx: store hooks resolve zustand's INITIAL
- * state inside React's server renderer, so anything reading the store needs a
- * real DOM (same split as query-results vs instance-identity).
- */
+import { MemberRow } from "./member-row";
+import { OntologyScopeBar } from "./ontology-scope-bar";
+import { syncUiPlugins } from "@kb/ui-sdk";
+import { testHostPlugin, testBrowserHost } from "@kb/ui-test-kit";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
-import { MemberRow } from "@/components/ontology/member-row";
-import { OntologyScopeBar } from "@/components/ontology/ontology-scope-bar";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+beforeAll(() => syncUiPlugins([testHostPlugin(testBrowserHost())]));
+afterAll(() => syncUiPlugins([]));
 
 describe("MemberRow", () => {
   it("joins multiple reasons and shows the pin state", () => {

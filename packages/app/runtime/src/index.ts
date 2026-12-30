@@ -35,6 +35,7 @@ export {
   migrateStore,
   selectStore,
   storeBackendAt,
+  storeSnapshot,
 } from "./store-selection.ts";
 export type { StoreBackend, StoreMigration } from "./store-selection.ts";
 export { openKb } from "./session.ts";

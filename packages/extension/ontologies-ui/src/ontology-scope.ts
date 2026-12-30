@@ -1,3 +1,12 @@
+import type { WireNode } from "@kb/contracts";
+import { nodeName } from "@kb/model";
+import {
+  type OntologyView,
+  resolveOntology,
+  type MemberReason,
+  type OntologyResolution,
+  ONTOLOGY_IDS,
+} from "@kb/ontologies";
 import {
   rowsOfKind,
   type QueryAnswers,
@@ -5,7 +14,7 @@ import {
   type PageScope,
   type SidebarNavItem,
 } from "@kb/ui-sdk";
-import type { OntologyView } from "@kb/views";
+
 /**
  * Ontology scope — "when you use an ontology, you only see nodes of such
  * ontology and how they're connected."
@@ -17,16 +26,6 @@ import type { OntologyView } from "@kb/views";
  * subscriptions keep global reach and honest results. Scoping the datalog
  * engine is deliberately out of core (r5 §2.9).
  */
-import type { WireNode } from "@kb/contracts";
-import {
-  nodeName,
-  SYSTEM_IDS,
-  resolveOntology,
-  type MemberReason,
-  type OntologyResolution,
-} from "@kb/model";
-
-export type { MemberReason, OntologyResolution };
 
 /**
  * Memoized per snapshot IDENTITY, not per `rev`.
@@ -75,8 +74,8 @@ export interface MemberRowModel {
   pinned: boolean;
 }
 
-/** Member rows for the ontology page, sorted by label then id. */
-/**
+/** Member rows for the ontology page, sorted by label then id.
+ *
  * Rows take a label resolver rather than a NodeMap.
  *
  * An excluded node is, by definition, absent from a scoped node map — so
@@ -128,7 +127,7 @@ export function ontologyPath(id: string, view: OntologyView = "page"): string {
  * ontology sorts as "Untitled ontology", not as its id).
  */
 export function listOntologyItems(schema: SchemaIndex): SidebarNavItem[] {
-  return rowsOfKind(schema, SYSTEM_IDS.ontologyTag)
+  return rowsOfKind(schema, ONTOLOGY_IDS.ontologyTag)
     .map((n) => ({
       id: n.id,
       label: nodeName(n.id, (id) => schema.get(id)) || "Untitled ontology",

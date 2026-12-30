@@ -3125,26 +3125,20 @@ palette has no "Add value to …" command. `sys.f.color` keeps its always-open
 swatch row. The PropValue union still carries the legacy `date` variant so old
 stores decode (opening rewrites it).
 
-### Ontology scope (i6)
+### Page scope
 
-The reading-mode consumption of the resolver documented in
-[DESIGN.md → Ontologies](./DESIGN.md#ontologies--a-lens-over-the-graph).
+A page can set a `PageScope` through `browserHost().graph.setScope`. Its
+root is the page's home. The page supplies its path, the message shown
+when a follow leaves the scope, and a resolver for members and warnings.
+The shell runs it again on a new snapshot or query answer. The outline
+projects `scopedWireOf` and the graph restricts its lens to those members.
+The index, schema, backlinks and query engine still see the full graph.
 
-**Scope lives in the URL**, so it is linkable, survives reload, and the back
-button exits it: `/o` (list), `/o/<id>` (members page), `/o/<id>/outline`
-(zoomed: `/o/<id>/outline/<zoom>`), `/o/<id>/graph` (`lib/router.ts`,
-`ontologyPath()`, `outlinePath()`). Leaving the scope (`leaveScope`) is a
-navigation to the outline where the page stood before it entered.
-
-**Scope is a projection, not a sandbox.** The graph store holds `ontologyId`,
-`ontologyMembers`, `ontologyWarnings`, `preScopeRootId` and `setOntologyScope`,
-and what a scope shows is decided in one place, `scopedWireOf`, which every
-wire→outline conversion projects. Crucially `queryDb` stays
-built over the **full** snapshot — backlinks, `#query` nodes and WS
-subscriptions keep honest reach while the outline, search, keyboard navigation
-and breadcrumbs see members only. Membership is memoized in a `WeakMap` keyed
-on the wire-snapshot array (inner key `rev` + ontology id), which is exact
-under optimistic local edits where `rev` does not move.
+The [ontologies family](./DESIGN.md#ontologies--a-lens-over-the-graph)
+owns `/o` (list), `/o/<id>` (members), `/o/<id>/outline[/<zoom>]` and
+`/o/<id>/graph`. The URL survives reload and browser history. Leaving a
+scope returns to the outline where the page stood before it entered.
+The route supplies the root tag and the picker other views can show.
 
 **Scope filters content, never meaning.** A member's field and tag
 definitions — field name, type, cardinality, show and pinned, option set, tag

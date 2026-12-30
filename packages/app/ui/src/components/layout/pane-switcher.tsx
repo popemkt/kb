@@ -16,10 +16,10 @@ import {
   useDismiss,
   rowName,
   schemaOf,
+  usePageCatalog,
 } from "@kb/ui-sdk";
 import { nodePath } from "@kb/views";
 import { pageOpeningsOf } from "@/lib/node-openings";
-import { usePageCatalog } from "@/lib/view-catalog";
 import { useGraphStore, useShownNodes } from "@/stores/graph.store";
 import { shownZoomAt } from "@/lib/pane-subject";
 

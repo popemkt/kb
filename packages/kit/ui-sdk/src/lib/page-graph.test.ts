@@ -14,7 +14,7 @@ function node(id: string, children: string[] = []): WireNode {
  *   n.a  ─ children: [n.b (member), n.x (NOT a member)]
  *   n.b
  *   n.x
- *   o.1, o.2  the ontologies a scope hangs its members off
+ *   o.1, o.2  the scope roots
  */
 function graph(): WireNode[] {
   return [node("n.a", ["n.b", "n.x"]), node("n.b"), node("n.x"), node("o.1"), node("o.2")];

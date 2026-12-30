@@ -1,8 +1,6 @@
 import { useRef, useState } from "react";
 import { CaretDownIcon } from "@phosphor-icons/react";
-import { cn } from "../lib/cn";
-import type { SidebarNavItem } from "./sidebar-row";
-import { useDismiss } from "./use-dismiss";
+import { cn, useDismiss, type SidebarNavItem } from "@kb/ui-sdk";
 
 interface OntologyPickerProps {
   ontologies: SidebarNavItem[];

@@ -28,9 +28,6 @@
  * list any more — so `pinned` was sidebar membership wearing a supertag
  * (DESIGN.md → Kinds, roles and options). The seeded list node costs one row.
  *
- * Not to be confused with an ontology's explicit pins
- * (`sys.f.onto.member` + the Unpin control on the ontology page): different
- * field, different mechanism, same English word. Nothing here touches those.
  */
 import type { SidebarNavItem } from "../components/sidebar-row";
 import { trashedOf } from "./schema";

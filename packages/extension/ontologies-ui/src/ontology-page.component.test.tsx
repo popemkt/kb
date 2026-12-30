@@ -1,15 +1,12 @@
-/**
- * Store-coupled ontology page render. Needs a real DOM: zustand hooks resolve
- * their INITIAL state inside React's server renderer, so anything reading the
- * store is covered here rather than through react-dom/server.
- */
+import { ONTOLOGY_IDS } from "@kb/ontologies";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Window } from "happy-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
 import { present, SYSTEM_IDS } from "@kb/model";
-import { useGraphStore } from "@/stores/graph.store";
+import { syncUiPlugins, wireToOutlineMap, derivedWith } from "@kb/ui-sdk";
+import { testHostPlugin, testBrowserHost, answersOver, GraphIndex } from "@kb/ui-test-kit";
 import { OntologyPage } from "./ontology-page";
 
 const ISO = "2026-08-23T00:00:00.000Z";
@@ -31,16 +28,23 @@ function wire(): WireNode[] {
     node("n.p", "cloudflare tunnel notes"),
     node("n.x", "old vpn doc"),
     node("o.parent", "Networking", {
-      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.ontologyTag }],
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: ONTOLOGY_IDS.ontologyTag }],
     }),
     node("o.1", "Infrastructure", {
-      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.ontologyTag }],
-      [SYSTEM_IDS.ontoIncludeField]: [{ t: "ref", v: TAG }],
-      [SYSTEM_IDS.ontoMemberField]: [{ t: "ref", v: "n.p" }],
-      [SYSTEM_IDS.ontoExcludeField]: [{ t: "ref", v: "n.x" }],
-      [SYSTEM_IDS.ontoExtendsField]: [{ t: "ref", v: "o.parent" }],
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: ONTOLOGY_IDS.ontologyTag }],
+      [ONTOLOGY_IDS.ontoIncludeField]: [{ t: "ref", v: TAG }],
+      [ONTOLOGY_IDS.ontoMemberField]: [{ t: "ref", v: "n.p" }],
+      [ONTOLOGY_IDS.ontoExcludeField]: [{ t: "ref", v: "n.x" }],
+      [ONTOLOGY_IDS.ontoExtendsField]: [{ t: "ref", v: "o.parent" }],
     }),
   ];
+}
+
+function load(nodes: WireNode[]) {
+  const queries = answersOver(new GraphIndex(nodes, { derived: derivedWith({}) }));
+  const host = testBrowserHost({ wireNodes: () => nodes, queries: () => queries });
+  host.setNodes(wireToOutlineMap(nodes).values());
+  syncUiPlugins([testHostPlugin(host)]);
 }
 
 describe("OntologyPage (component)", () => {
@@ -62,7 +66,7 @@ describe("OntologyPage (component)", () => {
   });
 
   beforeEach(() => {
-    useGraphStore.getState().hydrateFromWire(wire(), 3, "fixtures");
+    load(wire());
     container = dom.document.createElement("div") as unknown as HTMLDivElement;
     dom.document.body.appendChild(container as unknown as never);
     root = createRoot(container);
@@ -71,6 +75,7 @@ describe("OntologyPage (component)", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    syncUiPlugins([]);
   });
 
   async function render(id: string): Promise<string> {
@@ -126,17 +131,13 @@ describe("OntologyPage (component)", () => {
   });
 
   it("surfaces resolution warnings on the page", async () => {
-    useGraphStore.getState().hydrateFromWire(
-      [
-        ...wire(),
-        node("o.bad", "Broken", {
-          [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.ontologyTag }],
-          [SYSTEM_IDS.ontoQueryField]: [{ t: "str", v: "[:find ?id :where" }],
-        }),
-      ],
-      4,
-      "fixtures",
-    );
+    load([
+      ...wire(),
+      node("o.bad", "Broken", {
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: ONTOLOGY_IDS.ontologyTag }],
+        [ONTOLOGY_IDS.ontoQueryField]: [{ t: "str", v: "[:find ?id :where" }],
+      }),
+    ]);
     const html = await render("o.bad");
     expect(html).toContain('data-ontology-page-warnings="true"');
     expect(html).toContain("onto.query failed");

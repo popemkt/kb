@@ -9,8 +9,8 @@ import {
   SidebarRow,
   SidebarSection,
   WORKSPACE_ROOT_ID,
+  DefaultViewSlot,
 } from "@kb/ui-sdk";
-import { DefaultViewSlot } from "@/lib/default-view";
 import { useGraphStore } from "@/stores/graph.store";
 
 /**
@@ -24,7 +24,7 @@ export function HomeSurface() {
   return <DefaultViewSlot subject={WORKSPACE_ROOT_ID} lookup={lookup} warnAs="home" />;
 }
 
-/** The sidebar's way home: the page zoomed to the workspace, or to the ontology while scoped. */
+/** The sidebar's way home: the page zoomed to the workspace, or to the scope root while scoped. */
 export function HomeSection({ route }: { readonly route: MatchedRoute | null }) {
   const rootNodeId = useGraphStore((s) => s.rootNodeId);
   const homeRootId = useGraphStore((s) => s.homeRootId);

@@ -1,3 +1,4 @@
+import { ontologyUiPlugin } from "@kb/ontologies-ui";
 /**
  * The bullet's appearance, as a matrix.
  *
@@ -16,10 +17,13 @@
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { stubOutlineNode } from "@/catalog/fixtures";
-import { Bullet, commandKey, type OutlineNode } from "@kb/ui-sdk";
+import { syncUiPlugins, Bullet, commandKey, type OutlineNode } from "@kb/ui-sdk";
 import { SYSTEM_IDS } from "@kb/model";
+
+beforeAll(() => syncUiPlugins([ontologyUiPlugin]));
+afterAll(() => syncUiPlugins([]));
 
 function typed(id: string, typeId: string, extra: Partial<OutlineNode> = {}): OutlineNode {
   return stubOutlineNode({
@@ -93,7 +97,7 @@ describe("one shape per kind", () => {
       }),
     ],
     [
-      "ontology",
+      "scope",
       "⬡",
       stubOutlineNode({
         id: "n.o",

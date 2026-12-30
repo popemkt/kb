@@ -1,23 +1,22 @@
 /**
  * The shell's popovers, each run through the dismiss contract
  * (`dismissContract`, DESIGN-UI.md → Cross-surface polish → Popovers dismiss
- * one way): the add-a-ref picker, the pane switcher and an extension's
+ * one way): the pane switcher and an extension's
  * menu; and
  * those the shell hosts for its kits and families, which need its stores
- * to open: the ontology picker, a choice out of many and a button's menu
+ * to open: a choice out of many and a button's menu
  * of choices; the page head's folded crumbs; the global search; the
  * sidebar where it floats; and the list a text or an input being typed in
  * opens under itself.
  */
 import { FoldedCrumbs, NodeCommandPalette, useOutlineStore } from "@kb/outline-ui";
-import { ChoiceMenu, EnumSelect, OntologyPicker, PickerList } from "@kb/ui-sdk";
+import { ChoiceMenu, EnumSelect, PickerList } from "@kb/ui-sdk";
 import { dismissContract, renderPopover, UntilDismissed } from "@kb/ui-test-kit";
 import { fixtureGraph } from "@/api/fixture-graph";
 import { PaneSwitcher } from "@/components/layout/pane-switcher";
 import { CommandPalette } from "@/components/palette/command-palette";
 import { Sidebar } from "@/components/sidebar/sidebar";
 import { ExtensionActions } from "@/components/prefs/extension-card";
-import { RefAddPopover } from "@/components/ontology/ref-add-popover";
 import { useGraphStore } from "@/stores/graph.store";
 import { useUiStore } from "@/stores/ui.store";
 
@@ -26,18 +25,6 @@ const find = (selector: string) => () => document.querySelector(selector);
 const trigger = (selector: string) => () => document.querySelector<HTMLElement>(selector);
 
 dismissContract({
-  "packages/app/ui/src/components/ontology/ref-add-popover.tsx": (host) =>
-    renderPopover(
-      host,
-      <RefAddPopover
-        trigger="add"
-        title="Add a ref"
-        candidates={[{ id: "n1", label: "One" }]}
-        onPick={noop}
-      />,
-      find('div[role="dialog"][aria-label="Add a ref"]'),
-      trigger('button[aria-haspopup="listbox"]'),
-    ),
   "packages/kit/ui-sdk/src/components/enum-select.tsx": (host) =>
     renderPopover(
       host,
@@ -137,13 +124,6 @@ dismissContract({
       />,
       find('[role="menu"][aria-label="More for Hello"]'),
       trigger('button[aria-label="More for Hello"]'),
-    ),
-  "packages/kit/ui-sdk/src/components/ontology-picker.tsx": (host) =>
-    renderPopover(
-      host,
-      <OntologyPicker ontologies={[{ id: "o1", label: "Ont" }]} activeId={null} onSelect={noop} />,
-      find('[role="listbox"][aria-label="Ontologies"]'),
-      trigger('button[aria-label="Ontology"]'),
     ),
   "packages/extension/outline-ui/src/folded-crumbs.tsx": (host) =>
     renderPopover(

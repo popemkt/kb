@@ -1,4 +1,4 @@
-import { ontologyScope } from "@/lib/ontology-scope";
+import { ontologyScope } from "@kb/ontologies-ui";
 /**
  * What a move projects of the graph, a reader's read of the rows included.
  * Each snapshot is carried to the schema once, and what is projected is the

@@ -1,4 +1,4 @@
-import { ontologyScope } from "@/lib/ontology-scope";
+import { ontologyScope } from "@kb/ontologies-ui";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";

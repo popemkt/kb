@@ -1,25 +1,43 @@
 import { Effect } from "effect";
-import { coreExtension } from "@kb/operations";
-import { familyTags } from "@kb/contracts";
+import {
+  ontologiesExtension,
+  ONTOLOGY_IDS,
+  ONTOLOGY_NAMESPACE,
+  OntologyListView,
+  OntologyScopeView,
+} from "@kb/ontologies";
+import { ontologyCommands } from "./commands";
+import { familyTags, declarationPlugin } from "@kb/contracts";
 import { definePlugin } from "@kb/plugin";
-import { matchOntologyList, matchOntologyScope } from "@/components/ontology/routes";
+import { matchOntologyList, matchOntologyScope } from "./routes";
 import {
   OntologyChrome,
   OntologyListSurface,
   OntologySection,
   OntologyScopePicker,
   OntologySurface,
-} from "@/components/ontology/surfaces";
-import { ONTOLOGY_NAMESPACE, OntologyListView, OntologyScopeView } from "@kb/views";
-import { provideRoute, provideView, RoutePoint, SidebarSectionPoint, ViewPoint } from "@kb/ui-sdk";
+} from "./surfaces";
+import {
+  CommandPoint,
+  provideRoute,
+  provideView,
+  RoutePoint,
+  SidebarSectionPoint,
+  ViewPoint,
+} from "@kb/ui-sdk";
 
 /** Ontologies: the list, one ontology's scope in three views, their routes, and the section. */
 export const ontologyUiPlugin = definePlugin({
-  name: ONTOLOGY_NAMESPACE,
-  tags: familyTags(coreExtension, "ui"),
+  name: ontologiesExtension.name,
+  namespace: ONTOLOGY_NAMESPACE,
+  tags: familyTags(ontologiesExtension, "ui"),
   apply: (ctx) =>
     Effect.all(
       [
+        ctx.plugin(declarationPlugin(ontologiesExtension)),
+        ...ontologyCommands.map((command) =>
+          ctx.contribute(CommandPoint, { id: command.id, value: command }),
+        ),
         ctx.contribute(
           ViewPoint,
           provideView(OntologyListView, {
@@ -55,7 +73,7 @@ export const ontologyUiPlugin = definePlugin({
             pendingTitle: (params) =>
               params.view === "graph" ? "Opening graph…" : "Opening ontology…",
             Chrome: OntologyChrome,
-            ScopePicker: OntologyScopePicker,
+            scope: { tag: ONTOLOGY_IDS.ontologyTag, Picker: OntologyScopePicker },
           }),
         ),
         ctx.contribute(SidebarSectionPoint, {

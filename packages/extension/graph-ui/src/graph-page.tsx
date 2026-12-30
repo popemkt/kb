@@ -480,8 +480,8 @@ function GraphPageHeader({
         onSelect={(id) => navigate(graphPath(id))}
       />
       {scopeRootId === null &&
-        routes.map(({ id, value: { ScopePicker } }) =>
-          ScopePicker ? <ScopePicker key={id} view={GraphPageView.id} /> : null,
+        routes.map(({ id, value: { scope } }) =>
+          scope ? <scope.Picker key={id} view={GraphPageView.id} /> : null,
         )}
       {active ? (
         <RendererSwitch

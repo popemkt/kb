@@ -18,10 +18,15 @@ import type { ProvidedView } from "./view-point.ts";
  */
 export type RouteFrame = "scroll" | "fixed" | "full";
 
+/** The tag that marks a scope root and the control that opens the scope in a view. */
+interface RouteScope {
+  readonly tag: string;
+  readonly Picker: ComponentType<{ readonly view: string }>;
+}
+
 /** A path resolved to a view and its params; it owns no page component. */
 export interface Route<P> {
-  /** The control a view embeds to enter this route scoped to a root. */
-  readonly ScopePicker?: ComponentType<{ readonly view: string }>;
+  readonly scope?: RouteScope;
   readonly view: ViewKey<P>;
   /**
    * The params when this route owns the path, else `null`. A path no route
@@ -56,7 +61,7 @@ export interface ResolvedRoute extends MatchedRoute {
 
 /** A route as the point holds it: resolving a path keeps its params typed inside. */
 export interface ProvidedRoute {
-  readonly ScopePicker?: Route<unknown>["ScopePicker"];
+  readonly scope?: RouteScope;
   readonly view: ViewKey<unknown>;
   readonly resolve: (path: string) => ResolvedRoute | null;
   /** How the route frames its view's page for `params`, which must be that view's. */
@@ -90,7 +95,7 @@ export function provideRoute<P>(route: Route<P>): ContributionEntry<ProvidedRout
     id: localIdOf(route.view),
     value: {
       view: route.view,
-      ScopePicker: route.ScopePicker,
+      ...(route.scope && { scope: route.scope }),
       frameOf: (params) => route.frame(asParamsOf(route.view, params)),
       ...(route.entry === undefined ? {} : { entry: route.entry }),
       resolve: (path) => {

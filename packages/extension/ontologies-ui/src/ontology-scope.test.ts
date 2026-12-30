@@ -1,9 +1,10 @@
+import { resolveOntology, ONTOLOGY_IDS } from "@kb/ontologies";
 import { answersOver, GraphIndex } from "@kb/ui-test-kit";
 import { describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
-import { present, resolveOntology, SYSTEM_IDS } from "@kb/model";
+import { present, SYSTEM_IDS } from "@kb/model";
 import { derivedWith, type QueryAnswers, schemaOf, wireToOutlineMap } from "@kb/ui-sdk";
-import { excludedRows, memberRows, resolveScope, listOntologyItems } from "@/lib/ontology-scope";
+import { excludedRows, memberRows, resolveScope, listOntologyItems } from "./ontology-scope";
 
 /** The replica's answers over `wire`, with the ontology's queries already answered. */
 async function answeredOver(wire: WireNode[], ontologyId: string): Promise<QueryAnswers> {
@@ -36,7 +37,7 @@ function tagged(id: string, text: string, tagId: string, children: string[] = []
 
 function onto(id: string, text: string, props: WireNode["props"] = {}): WireNode {
   return node(id, text, {
-    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.ontologyTag }],
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: ONTOLOGY_IDS.ontologyTag }],
     ...props,
   });
 }
@@ -54,7 +55,7 @@ function graph(): WireNode[] {
     tagged("n.b", "beta", "t.svc"),
     node("n.x", "outsider"),
     onto("o.1", "Services", {
-      [SYSTEM_IDS.ontoIncludeField]: [{ t: "ref", v: "t.svc" }],
+      [ONTOLOGY_IDS.ontoIncludeField]: [{ t: "ref", v: "t.svc" }],
     }),
     onto("o.2", "Empty"),
   ];
@@ -78,8 +79,8 @@ describe("resolveScope", () => {
     const edited = [
       ...wire.filter((n) => n.id !== "o.1"),
       onto("o.1", "Services", {
-        [SYSTEM_IDS.ontoIncludeField]: [{ t: "ref", v: "t.svc" }],
-        [SYSTEM_IDS.ontoExcludeField]: [{ t: "ref", v: "n.b" }],
+        [ONTOLOGY_IDS.ontoIncludeField]: [{ t: "ref", v: "t.svc" }],
+        [ONTOLOGY_IDS.ontoExcludeField]: [{ t: "ref", v: "n.b" }],
       }),
     ];
     const b = resolveScope(edited, "o.1", await answeredOver(edited, "o.1"));
@@ -94,7 +95,7 @@ describe("resolveScope", () => {
     const wire = [
       ...graph(),
       onto("o.q", "Query-defined", {
-        [SYSTEM_IDS.ontoQueryField]: [
+        [ONTOLOGY_IDS.ontoQueryField]: [
           {
             t: "str",
             v: '[:find ?id :where [?n :node/text "outsider"] [?n :node/id ?id]]',
@@ -111,7 +112,7 @@ describe("resolveScope", () => {
     const wire = [
       ...graph(),
       onto("o.bad", "Broken", {
-        [SYSTEM_IDS.ontoQueryField]: [{ t: "str", v: "[:find ?id :where" }],
+        [ONTOLOGY_IDS.ontoQueryField]: [{ t: "str", v: "[:find ?id :where" }],
       }),
     ];
     const r = resolveScope(wire, "o.bad", await answeredOver(wire, "o.bad"));
@@ -134,8 +135,8 @@ describe("member rows", () => {
       tagged("n.b", "alpha", "t.svc"),
       node("n.p", "pinned one"),
       onto("o", "O", {
-        [SYSTEM_IDS.ontoIncludeField]: [{ t: "ref", v: "t.svc" }],
-        [SYSTEM_IDS.ontoMemberField]: [{ t: "ref", v: "n.p" }],
+        [ONTOLOGY_IDS.ontoIncludeField]: [{ t: "ref", v: "t.svc" }],
+        [ONTOLOGY_IDS.ontoMemberField]: [{ t: "ref", v: "n.p" }],
       }),
     ];
     const map = wireToOutlineMap(wire);
@@ -160,8 +161,8 @@ describe("member rows", () => {
       tagDef("t.svc", "service"),
       tagged("n.a", "alpha", "t.svc"),
       onto("o", "O", {
-        [SYSTEM_IDS.ontoIncludeField]: [{ t: "ref", v: "t.svc" }],
-        [SYSTEM_IDS.ontoExcludeField]: [{ t: "ref", v: "n.a" }],
+        [ONTOLOGY_IDS.ontoIncludeField]: [{ t: "ref", v: "t.svc" }],
+        [ONTOLOGY_IDS.ontoExcludeField]: [{ t: "ref", v: "n.a" }],
       }),
     ];
     const map = wireToOutlineMap(wire);
@@ -177,8 +178,8 @@ describe("member rows", () => {
       tagDef("t.svc", "service"),
       tagged("n.a", "alpha", "t.svc"),
       onto("o", "O", {
-        [SYSTEM_IDS.ontoIncludeField]: [{ t: "ref", v: "t.svc" }],
-        [SYSTEM_IDS.ontoExcludeField]: [{ t: "ref", v: "n.a" }],
+        [ONTOLOGY_IDS.ontoIncludeField]: [{ t: "ref", v: "t.svc" }],
+        [ONTOLOGY_IDS.ontoExcludeField]: [{ t: "ref", v: "n.a" }],
       }),
     ];
     const r = resolveScope(wire, "o", await answeredOver(wire, "o"));

@@ -1,4 +1,5 @@
-import { ontologyScope } from "@/lib/ontology-scope";
+import { ONTOLOGY_IDS } from "@kb/ontologies";
+import { ontologyScope } from "@kb/ontologies-ui";
 /**
  * A seeded node's page says who owns it: its owner's node (`:node/owner`,
  * read through `GraphRead.ownerOf`) as a chip under the title, by the
@@ -29,8 +30,8 @@ const FIELD_SCOPE = {
   id: "o.field",
   text: "Field",
   props: {
-    [SYSTEM_IDS.typeField]: [{ t: "ref" as const, v: SYSTEM_IDS.ontologyTag }],
-    [SYSTEM_IDS.ontoMemberField]: [{ t: "ref" as const, v: "sys.field" }],
+    [SYSTEM_IDS.typeField]: [{ t: "ref" as const, v: ONTOLOGY_IDS.ontologyTag }],
+    [ONTOLOGY_IDS.ontoMemberField]: [{ t: "ref" as const, v: "sys.field" }],
   },
   children: [],
   createdAt: AT,

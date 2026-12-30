@@ -1,9 +1,10 @@
+import { resolveOntology, ONTOLOGY_IDS } from "@kb/ontologies";
+import { excludeMember, extendOntology, setDefinition } from "./writes";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { XIcon } from "@phosphor-icons/react";
 import {
   closesCycle,
   refValuesOf,
-  resolveOntology,
   strValueOf,
   SYSTEM_IDS,
   nodeName,
@@ -27,14 +28,15 @@ import {
   tagPalette,
   useAnswered,
   useSchema,
+  useFollow,
+  nodeTarget,
+  useWireNodes,
   IconButton,
   Reveal,
 } from "@kb/ui-sdk";
-import { MemberRow } from "@/components/ontology/member-row";
-import { RefAddPopover } from "@/components/ontology/ref-add-popover";
-import { excludedRows, memberRows } from "@/lib/ontology-scope";
-import { useFollow } from "@/stores/follow";
-import { pageProjection, useGraphStore } from "@/stores/graph.store";
+import { MemberRow } from "./member-row";
+import { RefAddPopover } from "./ref-add-popover";
+import { excludedRows, memberRows } from "./ontology-scope";
 
 export interface OntologyPageProps {
   ontologyId: string;
@@ -48,7 +50,8 @@ export interface OntologyPageProps {
  * that makes it legible. Schema / Relations / View (r5 §1.5) are parked.
  */
 export function OntologyPage({ ontologyId }: OntologyPageProps) {
-  const wireNodes = useGraphStore((s) => s.wireNodes);
+  const wireNodes = useWireNodes();
+  const { writes } = browserHost();
 
   const byId = useMemo(() => new Map(wireNodes.map((n) => [n.id, n])), [wireNodes]);
   const onto = byId.get(ontologyId);
@@ -73,14 +76,14 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
   const members = useMemo(() => memberRows(resolution, labelFor), [resolution, labelFor]);
   const excluded = useMemo(() => excludedRows(resolution, labelFor), [resolution, labelFor]);
 
-  const includeTags = onto ? refValuesOf(onto, SYSTEM_IDS.ontoIncludeField) : [];
-  const extendsIds = onto ? refValuesOf(onto, SYSTEM_IDS.ontoExtendsField) : [];
+  const includeTags = onto ? refValuesOf(onto, ONTOLOGY_IDS.ontoIncludeField) : [];
+  const extendsIds = onto ? refValuesOf(onto, ONTOLOGY_IDS.ontoExtendsField) : [];
   const closure = onto
-    ? strValueOf(onto, SYSTEM_IDS.ontoClosureField) === "descendants"
+    ? strValueOf(onto, ONTOLOGY_IDS.ontoClosureField) === "descendants"
       ? "descendants"
       : "none"
     : "none";
-  const storedQuery = onto ? (strValueOf(onto, SYSTEM_IDS.ontoQueryField) ?? "") : "";
+  const storedQuery = onto ? (strValueOf(onto, ONTOLOGY_IDS.ontoQueryField) ?? "") : "";
 
   const tagCandidates = useMemo(() => {
     const taken = new Set(includeTags);
@@ -97,12 +100,12 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
 
   const ontologyCandidates = useMemo(() => {
     const taken = new Set(extendsIds);
-    return rowsOfKind(schema, SYSTEM_IDS.ontologyTag)
+    return rowsOfKind(schema, ONTOLOGY_IDS.ontologyTag)
       .filter((n) => n.id !== ontologyId)
       .map((n) => {
         const cycles = closesCycle(
           (id) => byId.get(id),
-          SYSTEM_IDS.ontoExtendsField,
+          ONTOLOGY_IDS.ontoExtendsField,
           ontologyId,
           n.id,
         );
@@ -139,7 +142,12 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
                 name={labelFor(tagId)}
                 state={stateOf(tagId)}
                 color={tagColorOf(tagId, tagPalette(wireNodes))}
-                onRemove={() => void browserHost().writes.ontologyRemoveInclude(ontologyId, tagId)}
+                onRemove={() =>
+                  void writes.removeProp(ontologyId, ONTOLOGY_IDS.ontoIncludeField, {
+                    t: "ref",
+                    v: tagId,
+                  })
+                }
                 removeLabel={`Remove include ${labelFor(tagId)}`}
               />
             ))
@@ -149,7 +157,9 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
             title="Include tag"
             candidates={tagCandidates}
             emptyHint="No tags defined yet"
-            onPick={(id) => void browserHost().writes.ontologyAddInclude(ontologyId, id)}
+            onPick={(id) =>
+              void writes.updateProp(ontologyId, ONTOLOGY_IDS.ontoIncludeField, { t: "ref", v: id })
+            }
           />
         </DefinitionRow>
 
@@ -164,7 +174,10 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
                 name={labelFor(parentId)}
                 state={stateOf(parentId)}
                 onRemove={() =>
-                  void browserHost().writes.ontologyRemoveExtends(ontologyId, parentId)
+                  void writes.removeProp(ontologyId, ONTOLOGY_IDS.ontoExtendsField, {
+                    t: "ref",
+                    v: parentId,
+                  })
                 }
                 removeLabel={`Remove extends ${labelFor(parentId)}`}
               />
@@ -175,7 +188,7 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
             title="Extend ontology"
             candidates={ontologyCandidates}
             emptyHint="No other ontologies yet"
-            onPick={(id) => void browserHost().writes.ontologyAddExtends(ontologyId, id)}
+            onPick={(id) => void extendOntology(ontologyId, id)}
           />
         </DefinitionRow>
 
@@ -187,7 +200,9 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
             label="Ontology query (EDN)"
             placeholder="[:find ?id :where …]  — parameter-free EDN"
             warning={queryWarning}
-            onCommit={(text) => void browserHost().writes.ontologySetQuery(ontologyId, text)}
+            onCommit={(text) =>
+              void setDefinition(ontologyId, ONTOLOGY_IDS.ontoQueryField, text.trim())
+            }
           />
         </DefinitionRow>
 
@@ -198,7 +213,9 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
               { key: "descendants", label: "descendants" },
             ]}
             value={closure}
-            onChange={(v) => void browserHost().writes.ontologySetClosure(ontologyId, v)}
+            onChange={(v) =>
+              void setDefinition(ontologyId, ONTOLOGY_IDS.ontoClosureField, v === "none" ? "" : v)
+            }
           />
         </DefinitionRow>
       </section>
@@ -231,11 +248,21 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
                 labelOf={labelFor}
                 onOpen={(id) => {
                   navigate("/");
-                  pageProjection().reveal(id);
+                  follow(nodeTarget(id), "reveal");
                 }}
-                onPin={(id) => void browserHost().writes.ontologyAddMember(ontologyId, id)}
-                onUnpin={(id) => void browserHost().writes.ontologyRemoveMember(ontologyId, id)}
-                onExclude={(id) => void browserHost().writes.ontologyExclude(ontologyId, id)}
+                onPin={(id) =>
+                  void writes.updateProp(ontologyId, ONTOLOGY_IDS.ontoMemberField, {
+                    t: "ref",
+                    v: id,
+                  })
+                }
+                onUnpin={(id) =>
+                  void writes.removeProp(ontologyId, ONTOLOGY_IDS.ontoMemberField, {
+                    t: "ref",
+                    v: id,
+                  })
+                }
+                onExclude={(id) => void excludeMember(ontologyId, id)}
               />
             ))}
           </div>
@@ -252,7 +279,12 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
                 row={row}
                 labelOf={labelFor}
                 excluded
-                onRestore={(id) => void browserHost().writes.ontologyUnexclude(ontologyId, id)}
+                onRestore={(id) =>
+                  void writes.removeProp(ontologyId, ONTOLOGY_IDS.ontoExcludeField, {
+                    t: "ref",
+                    v: id,
+                  })
+                }
               />
             ))}
           </div>

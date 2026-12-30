@@ -14,6 +14,7 @@
     "@kb/query": "workspace:*",
     "@kb/scene": "workspace:*",
     "@kb/ui-sdk": "workspace:*",
+    "@kb/views": "workspace:*",
     "@storybook/react": "catalog:",
     "happy-dom": "catalog:",
     "react": "catalog:",

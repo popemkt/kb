@@ -12,7 +12,13 @@
  * `useSyncExternalStore`.
  */
 import { Service } from "@kb/plugin";
-import type { ActionInvocation, ActionReceipt, DecidedEntry, WireNode } from "@kb/contracts";
+import type {
+  ViewDef,
+  ActionInvocation,
+  ActionReceipt,
+  DecidedEntry,
+  WireNode,
+} from "@kb/contracts";
 import type { CommandTarget, NodeCommandListing, PaletteSurface } from "./lib/command-point";
 import type { NodeTextPort } from "./components/node-text-port";
 import type { RefLook } from "./lib/md-edit";
@@ -27,7 +33,7 @@ import type { Appearance, Prefs } from "./lib/theme";
 import type { OutlineNode } from "./lib/types";
 import { nothingHovers } from "./lib/viewport";
 import type { HostedFrame, SandboxEvents, SandboxPorts, SandboxRun } from "./sandbox";
-import type { KeyCatalog } from "./lib/tag-opening";
+import type { ViewCatalogOf } from "@kb/views";
 
 /**
  * The page's host. It is a node text port too (`NodeTextPort`): the graph
@@ -59,7 +65,7 @@ export interface BrowserHost extends NodeTextPort {
   readonly refLook: () => RefLook;
   /** Zoom the outline to a node. */
   readonly zoomTo: (id: string) => void;
-  /** Zoom home: to the workspace, or to the ontology while scoped. */
+  /** Zoom home: to the workspace, or to the scope root while scoped. */
   readonly zoomHome: () => void;
   /** The page's graph: the state a projection reads, and the moves it makes in it. */
   readonly graph: PageGraphPort;
@@ -97,7 +103,7 @@ export interface BrowserHost extends NodeTextPort {
    * The page's view catalog now (DESIGN.md → the view catalog is a point):
    * where a view's key is found by its id, as the resolver finds it.
    */
-  readonly viewCatalog: () => KeyCatalog;
+  readonly viewCatalog: () => ViewCatalogOf<ViewDef<unknown>>;
   /** The page's one write path: every write a surface makes to the graph. */
   readonly writes: PageWrites;
   /**

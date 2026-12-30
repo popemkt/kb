@@ -1,4 +1,5 @@
-import { ontologyScope } from "@/lib/ontology-scope";
+import { ONTOLOGY_IDS } from "@kb/ontologies";
+import { ontologyScope } from "@kb/ontologies-ui";
 /**
  * Scope decides which content the outline shows; it never decides what the
  * schema means. Under an ontology scope the projection holds members only,
@@ -87,8 +88,8 @@ function wire(): WireNode[] {
     }),
     node("n.opt", "option member", { [SYSTEM_IDS.typeField]: [{ t: "ref", v: TAG }] }),
     node("o.1", "Services", {
-      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.ontologyTag }],
-      [SYSTEM_IDS.ontoIncludeField]: [{ t: "ref", v: TAG }],
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: ONTOLOGY_IDS.ontologyTag }],
+      [ONTOLOGY_IDS.ontoIncludeField]: [{ t: "ref", v: TAG }],
     }),
   ];
 }

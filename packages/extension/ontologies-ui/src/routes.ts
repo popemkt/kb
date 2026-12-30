@@ -1,4 +1,5 @@
-import type { OntologyScopeParams, NoParams } from "@kb/views";
+import type { OntologyScopeParams } from "@kb/ontologies";
+import type { NoParams } from "@kb/views";
 import { outlineLocationOf } from "@kb/ui-sdk";
 
 export function matchOntologyList(path: string): NoParams | null {

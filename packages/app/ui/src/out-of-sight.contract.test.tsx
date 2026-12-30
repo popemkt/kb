@@ -16,6 +16,8 @@ import { collectionsUiPlugin } from "@kb/collections-ui";
 import type { WireNode } from "@kb/contracts";
 import { graphUiPlugin } from "@kb/graph-ui";
 import { type PropValue, SYSTEM_IDS, viewOptionId } from "@kb/model";
+import { ONTOLOGY_IDS } from "@kb/ontologies";
+import { ontologyUiPlugin } from "@kb/ontologies-ui";
 import { syncUiPlugins } from "@kb/ui-sdk";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import { PaneFrame } from "@/components/layout/pane-frame";
@@ -52,7 +54,7 @@ const things = (key: string, name: string): readonly WireNode[] => [
     ...tagged("sys.tag.canvas"),
     "sys.f.canvas": [str('{"nodes":[],"edges":[]}')],
   }),
-  wire(`${key}.onto`, `${name} ontology`, tagged(SYSTEM_IDS.ontologyTag)),
+  wire(`${key}.onto`, `${name} ontology`, tagged(ONTOLOGY_IDS.ontologyTag)),
   wire(`${key}.graph`, `${name} graph`, {
     [SYSTEM_IDS.viewField]: [ref(viewOptionId("graph.force2d"))],
   }),
@@ -68,9 +70,9 @@ const NODES: readonly WireNode[] = [
   wire("target", "Target place"),
   wire("query", "All of it", { [SYSTEM_IDS.queryField]: [str(FRUIT)] }),
   wire("onto", "Everything", {
-    ...tagged(SYSTEM_IDS.ontologyTag),
-    [SYSTEM_IDS.ontoIncludeField]: [ref("t.fruit"), ref("t.old")],
-    [SYSTEM_IDS.ontoMemberField]: [ref("live.words"), ref("gone.words")],
+    ...tagged(ONTOLOGY_IDS.ontologyTag),
+    [ONTOLOGY_IDS.ontoIncludeField]: [ref("t.fruit"), ref("t.old")],
+    [ONTOLOGY_IDS.ontoMemberField]: [ref("live.words"), ref("gone.words")],
   }),
   ...things("live", "Live"),
   ...things("gone", "Binned"),
@@ -134,6 +136,7 @@ describe("what is in Trash", () => {
     syncPagePlugins([
       ...CORE_UI_PLUGINS,
       outlineUiPlugin,
+      ontologyUiPlugin,
       collectionsUiPlugin,
       canvasUiPlugin,
       graphUiPlugin,

@@ -1,0 +1,4 @@
+{
+  "reason": "CLI help checks whether the ontologies family is switched on. The runtime exposes its existing storeSnapshot so listing commands can read the switch without seeding the store or loading its plugins.",
+  "raise": { "surface": { "@kb/runtime": 1 } }
+}

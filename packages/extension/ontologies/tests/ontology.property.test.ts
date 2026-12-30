@@ -1,8 +1,7 @@
+import { ONTOLOGY_IDS } from "../src/index.ts";
 import { describe, expect, test } from "bun:test";
-import { present } from "../src/present.ts";
 import fc from "fast-check";
-import { SYSTEM_IDS, type NodeId, type PropValue } from "../src/model.ts";
-import type { NodeLike } from "../src/node-like.ts";
+import { present, SYSTEM_IDS, type NodeId, type PropValue, type NodeLike } from "@kb/model";
 import { resolveOntology, ontologyClosureMode, type OntologyResolution } from "../src/ontology.ts";
 
 function ref(id: NodeId): PropValue {
@@ -33,22 +32,22 @@ function ontologyNode(
   } = {},
 ): NodeLike {
   const props: Record<string, PropValue[]> = {
-    [SYSTEM_IDS.typeField]: [ref(SYSTEM_IDS.ontologyTag)],
+    [SYSTEM_IDS.typeField]: [ref(ONTOLOGY_IDS.ontologyTag)],
   };
   if (opts.include !== undefined && opts.include.length > 0) {
-    props[SYSTEM_IDS.ontoIncludeField] = opts.include.map(ref);
+    props[ONTOLOGY_IDS.ontoIncludeField] = opts.include.map(ref);
   }
   if (opts.member !== undefined && opts.member.length > 0) {
-    props[SYSTEM_IDS.ontoMemberField] = opts.member.map(ref);
+    props[ONTOLOGY_IDS.ontoMemberField] = opts.member.map(ref);
   }
   if (opts.exclude !== undefined && opts.exclude.length > 0) {
-    props[SYSTEM_IDS.ontoExcludeField] = opts.exclude.map(ref);
+    props[ONTOLOGY_IDS.ontoExcludeField] = opts.exclude.map(ref);
   }
   if (opts.extends !== undefined && opts.extends.length > 0) {
-    props[SYSTEM_IDS.ontoExtendsField] = opts.extends.map(ref);
+    props[ONTOLOGY_IDS.ontoExtendsField] = opts.extends.map(ref);
   }
   if (opts.closure) {
-    props[SYSTEM_IDS.ontoClosureField] = [{ t: "str", v: opts.closure }];
+    props[ONTOLOGY_IDS.ontoClosureField] = [{ t: "str", v: opts.closure }];
   }
   return { id, text: id, props, children: [] };
 }
@@ -290,9 +289,9 @@ describe("ontology resolver properties (fast-check)", () => {
             id: "o",
             text: "o",
             props: {
-              [SYSTEM_IDS.typeField]: [ref(SYSTEM_IDS.ontologyTag)],
+              [SYSTEM_IDS.typeField]: [ref(ONTOLOGY_IDS.ontologyTag)],
               // A real onto.member list with one non-ref value spliced in.
-              [SYSTEM_IDS.ontoMemberField]: [...memberIds.map(ref), noise],
+              [ONTOLOGY_IDS.ontoMemberField]: [...memberIds.map(ref), noise],
             },
             children: [],
           };
@@ -323,7 +322,7 @@ describe("ontology resolver properties (fast-check)", () => {
           const node: NodeLike = {
             id: "o",
             text: "o",
-            props: { [SYSTEM_IDS.ontoClosureField]: [raw] },
+            props: { [ONTOLOGY_IDS.ontoClosureField]: [raw] },
             children: [],
           };
           const expectDescendants = raw.t === "str" && raw.v.trim() === "descendants";

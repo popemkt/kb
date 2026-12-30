@@ -1,4 +1,5 @@
-import { ontologyScope } from "@/lib/ontology-scope";
+import { ONTOLOGY_IDS } from "@kb/ontologies";
+import { ontologyScope } from "@kb/ontologies-ui";
 /**
  * A projected view under an ontology scope reads its schema from the whole
  * graph. The field, its options and the tag are not members; the frame and its
@@ -62,8 +63,8 @@ function wire([view, settings]: FramedView): WireNode[] {
     node("row", "alpha", { ...tagged, "f.status": [{ t: "ref", v: "opt.done" }] }),
     node("outsider", "outsider"),
     node("o.1", "Services ontology", {
-      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.ontologyTag }],
-      [SYSTEM_IDS.ontoIncludeField]: [{ t: "ref", v: TAG }],
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: ONTOLOGY_IDS.ontologyTag }],
+      [ONTOLOGY_IDS.ontoIncludeField]: [{ t: "ref", v: TAG }],
     }),
   ];
 }

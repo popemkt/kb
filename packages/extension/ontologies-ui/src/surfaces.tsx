@@ -1,15 +1,17 @@
-import { listOntologyItems, ontologyPath, ontologyScope } from "@/lib/ontology-scope";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { HexagonIcon, PlusIcon } from "@phosphor-icons/react";
-import { OntologyScopeBar } from "@/components/ontology/ontology-scope-bar";
 import {
   ONTOLOGY_GRAPH_VIEW,
   OntologyListView,
   OntologyScopeView,
   type OntologyScopeParams,
-  viewNamed,
-} from "@kb/views";
-import { isOntologyNode, plainWords } from "@kb/model";
+  isOntologyNode,
+} from "@kb/ontologies";
+import { defineOntology } from "./writes";
+import { listOntologyItems, ontologyPath, ontologyScope } from "./ontology-scope";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { HexagonIcon, PlusIcon } from "@phosphor-icons/react";
+import { OntologyScopeBar } from "./ontology-scope-bar";
+import { viewNamed } from "@kb/views";
+import { plainWords } from "@kb/model";
 import {
   lazy,
   useGraphRead,
@@ -19,9 +21,8 @@ import {
   type MatchedRoute,
   navigate,
   NotFound,
-  OntologyPicker,
+  usePageGraph,
   paramsOf,
-  schemaOf,
   SidebarRow,
   SidebarSection,
   textOr,
@@ -29,31 +30,28 @@ import {
   type ViewProps,
   ViewSlot,
   ViewNotLoaded,
+  usePageCatalog,
+  DefaultViewSlot,
 } from "@kb/ui-sdk";
-import { DefaultViewSlot } from "@/lib/default-view";
-import { usePageCatalog } from "@/lib/view-catalog";
-import { useGraphStore } from "@/stores/graph.store";
+import { OntologyPicker } from "./ontology-picker";
 
-const OntologyPage = lazy(() =>
-  import("@/components/ontology/ontology-page").then((m) => ({ default: m.OntologyPage })),
-);
 const OntologyListPage = lazy(() =>
-  import("@/components/ontology/ontology-list-page").then((m) => ({
-    default: m.OntologyListPage,
-  })),
+  import("./ontology-list-page").then((m) => ({ default: m.OntologyListPage })),
 );
-
+const OntologyPage = lazy(() =>
+  import("./ontology-page").then((m) => ({ default: m.OntologyPage })),
+);
 /** The `#ontology` node the URL names, or undefined when the workspace holds none by that id. */
 function useOntologyNode(id: string) {
-  const wireNodes = useGraphStore((s) => s.wireNodes);
+  const wireNodes = usePageGraph((s) => s.wireNodes);
   return useMemo(() => wireNodes.find((n) => n.id === id && isOntologyNode(n)), [wireNodes, id]);
 }
 
 /** Scope chip fed from the store's resolved membership; none for an ontology that is not there. */
 export function OntologyChrome({ params }: { readonly params: OntologyScopeParams }) {
   const { id } = params;
-  const members = useGraphStore((s) => s.scopeMembers);
-  const warnings = useGraphStore((s) => s.scopeWarnings);
+  const members = usePageGraph((s) => s.scopeMembers);
+  const warnings = usePageGraph((s) => s.scopeWarnings);
   const { leaveScope } = browserHost().graph;
   const onto = useOntologyNode(id);
   const schema = useSchema();
@@ -104,7 +102,7 @@ export function OntologySurface({ params }: ViewProps<OntologyScopeParams>) {
  */
 function OntologyGraph({ ontologyId }: { readonly ontologyId: string }) {
   const catalog = usePageCatalog();
-  const wireNodes = useGraphStore((s) => s.wireNodes);
+  const wireNodes = usePageGraph((s) => s.wireNodes);
   const key = catalog.keyOf(ONTOLOGY_GRAPH_VIEW);
   const label = useMemo(
     () =>
@@ -124,7 +122,7 @@ function OntologyGraph({ ontologyId }: { readonly ontologyId: string }) {
  * other plugin's view.
  */
 function ScopeDefaultView({ ontologyId }: { readonly ontologyId: string }) {
-  const schema = useGraphStore(schemaOf);
+  const schema = useSchema();
   const lookup = useCallback((node: string) => schema.get(node), [schema]);
   return <DefaultViewSlot subject={ontologyId} lookup={lookup} warnAs="ontology" />;
 }
@@ -160,7 +158,7 @@ export function OntologySection({ route }: { readonly route: MatchedRoute | null
     if (creating) return;
     setCreating(true);
     try {
-      const id = await browserHost().writes.defineOntology();
+      const id = await defineOntology(browserHost().writes);
       if (id !== null) navigate(ontologyPath(id));
     } finally {
       setCreating(false);

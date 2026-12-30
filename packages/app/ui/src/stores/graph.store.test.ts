@@ -1,4 +1,5 @@
-import { ontologyScope } from "@/lib/ontology-scope";
+import { ONTOLOGY_IDS } from "@kb/ontologies";
+import { ontologyScope } from "@kb/ontologies-ui";
 /**
  * The graph store on its own: the replica, where the page stands in it (zoom
  * and scope), the write history, and what it asks of the projection the page
@@ -8,7 +9,7 @@ import { ontologyScope } from "@/lib/ontology-scope";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { create } from "zustand";
 import type { ActionRequest, WireNode } from "@kb/contracts";
-import { present, SYSTEM_IDS } from "@kb/model";
+import { present } from "@kb/model";
 import {
   EMPTY_PROJECTION,
   type GraphChange,
@@ -257,7 +258,7 @@ describe("ontology scope", () => {
       [
         {
           ...onto,
-          props: { ...onto.props, [SYSTEM_IDS.ontoExcludeField]: [{ t: "ref", v: "n.b" }] },
+          props: { ...onto.props, [ONTOLOGY_IDS.ontoExcludeField]: [{ t: "ref", v: "n.b" }] },
         },
       ],
       [],

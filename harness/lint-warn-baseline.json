@@ -27,7 +27,6 @@
       "domain/query/src/ir/kb-functions.ts": 3,
       "domain/views/src/docs.ts": 7,
       "domain/views/src/frame.ts": 3,
-      "domain/views/src/ontology.ts": 3,
       "domain/views/src/outline.ts": 2,
       "kit/appearance-kit/src/lib/frame-meter.test.ts": 19,
       "kit/appearance-kit/src/lib/frame-meter.ts": 9,
@@ -84,7 +83,7 @@
       "kit/ui-sdk/src/lib/stale-build.ts": 1
     },
     "blocking": {
-      "eslint/max-lines-per-function": 16,
+      "eslint/max-lines-per-function": 15,
       "react/exhaustive-effect-dependencies": 5,
       "react/globals": 1,
       "react/memo-dependencies": 2,
@@ -100,7 +99,6 @@
       "nsExports:packages/app/ui/src/stores/prefs.store.ts:PrefsStore.loadPrefs": 1,
       "nsExports:packages/app/ui/src/stores/prefs.store.ts:PrefsStore.PREFS_STORAGE_KEY": 1,
       "types:harness/src/workspace.ts:EffectPluginOverride": 1,
-      "types:packages/app/ui/src/lib/ontology-scope.ts:MemberReason": 1,
       "types:packages/contract/contracts/src/actions.ts:ActionHandlerError": 1
     }
   }

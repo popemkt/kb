@@ -48,6 +48,7 @@
         "@kb/lab": "workspace:*",
         "@kb/locations": "workspace:*",
         "@kb/model": "workspace:*",
+        "@kb/ontologies": "workspace:*",
         "@kb/operations": "workspace:*",
         "@kb/outline": "workspace:*",
         "@kb/query": "workspace:*",
@@ -80,6 +81,7 @@
         "@kb/ext-sdk": "workspace:*",
         "@kb/mcp": "workspace:*",
         "@kb/model": "workspace:*",
+        "@kb/ontologies": "workspace:*",
         "@kb/operations": "workspace:*",
         "@kb/query": "workspace:*",
         "@kb/routines": "workspace:*",
@@ -188,6 +190,7 @@
         "@kb/locations": "workspace:*",
         "@kb/locations-fs": "workspace:*",
         "@kb/model": "workspace:*",
+        "@kb/ontologies": "workspace:*",
         "@kb/operations": "workspace:*",
         "@kb/outline": "workspace:*",
         "@kb/plugin": "workspace:*",
@@ -238,6 +241,7 @@
       "devDependencies": {
         "@kb/bundled": "workspace:*",
         "@kb/governance": "workspace:*",
+        "@kb/ontologies": "workspace:*",
         "@kb/seed": "workspace:*",
         "@kb/store-jsonl": "workspace:*",
         "@kb/test-kit": "workspace:*",
@@ -268,6 +272,7 @@
       },
       "devDependencies": {
         "@kb/governance": "workspace:*",
+        "@kb/ontologies": "workspace:*",
         "@types/bun": "catalog:",
       },
     },
@@ -312,6 +317,8 @@
         "@kb/locations": "workspace:*",
         "@kb/locations-ui": "workspace:*",
         "@kb/model": "workspace:*",
+        "@kb/ontologies": "workspace:*",
+        "@kb/ontologies-ui": "workspace:*",
         "@kb/operations": "workspace:*",
         "@kb/outline": "workspace:*",
         "@kb/outline-ui": "workspace:*",
@@ -1235,6 +1242,46 @@
         "vitest": "catalog:",
       },
     },
+    "packages/extension/ontologies": {
+      "name": "@kb/ontologies",
+      "version": "0.0.0",
+      "dependencies": {
+        "@kb/contracts": "workspace:*",
+        "@kb/model": "workspace:*",
+        "@kb/plugin": "workspace:*",
+        "@kb/query": "workspace:*",
+        "@kb/views": "workspace:*",
+        "effect": "catalog:",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@types/bun": "catalog:",
+        "fast-check": "catalog:",
+      },
+    },
+    "packages/extension/ontologies-ui": {
+      "name": "@kb/ontologies-ui",
+      "version": "0.0.0",
+      "dependencies": {
+        "@kb/contracts": "workspace:*",
+        "@kb/model": "workspace:*",
+        "@kb/ontologies": "workspace:*",
+        "@kb/plugin": "workspace:*",
+        "@kb/ui-sdk": "workspace:*",
+        "@kb/views": "workspace:*",
+        "@phosphor-icons/react": "catalog:",
+        "effect": "catalog:",
+        "react": "catalog:",
+        "react-dom": "catalog:",
+      },
+      "devDependencies": {
+        "@kb/ui-test-kit": "workspace:*",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "happy-dom": "catalog:",
+        "vitest": "catalog:",
+      },
+    },
     "packages/extension/outline": {
       "name": "@kb/outline",
       "version": "0.0.0",
@@ -1753,6 +1800,7 @@
         "@kb/query": "workspace:*",
         "@kb/scene": "workspace:*",
         "@kb/ui-sdk": "workspace:*",
+        "@kb/views": "workspace:*",
         "@storybook/react": "catalog:",
         "happy-dom": "catalog:",
         "react": "catalog:",
@@ -2220,6 +2268,10 @@
     "@kb/mcp": ["@kb/mcp@workspace:packages/app/mcp"],
 
     "@kb/model": ["@kb/model@workspace:packages/domain/model"],
+
+    "@kb/ontologies": ["@kb/ontologies@workspace:packages/extension/ontologies"],
+
+    "@kb/ontologies-ui": ["@kb/ontologies-ui@workspace:packages/extension/ontologies-ui"],
 
     "@kb/operations": ["@kb/operations@workspace:packages/application/operations"],
 

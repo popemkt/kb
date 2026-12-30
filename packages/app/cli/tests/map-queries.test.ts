@@ -1,3 +1,4 @@
+import { mapOntologyList } from "../src/bundled.ts";
 import { describe, expect, test } from "bun:test";
 import {
   LIST_ALL_NODES_QUERY,
@@ -5,7 +6,7 @@ import {
   LIST_TAGS_QUERY,
   backlinksQuery,
 } from "@kb/query";
-import { mapBacklinks, mapFieldList, mapOntologyList, mapSearch, mapTagList } from "../src/map.ts";
+import { mapBacklinks, mapFieldList, mapSearch, mapTagList } from "../src/map.ts";
 
 const shown = (query: unknown) => ({ id: "graph.query", input: { query, shown: true } });
 

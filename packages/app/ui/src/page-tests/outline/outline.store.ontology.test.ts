@@ -1,4 +1,5 @@
-import { ontologyScope } from "@/lib/ontology-scope";
+import { ONTOLOGY_IDS } from "@kb/ontologies";
+import { ontologyScope } from "@kb/ontologies-ui";
 /**
  * The outline under an ontology scope: what it projects and shows. The scope
  * itself — membership, the zoom and home roots, search — is the graph
@@ -6,7 +7,7 @@ import { ontologyScope } from "@/lib/ontology-scope";
  */
 import { viewOptionNodes } from "@/fixtures/view-fields";
 import { beforeAll, afterAll, beforeEach, describe, expect, it } from "vitest";
-import { present, SYSTEM_IDS } from "@kb/model";
+import { present } from "@kb/model";
 import { syncUiPlugins } from "@kb/ui-sdk";
 import { useGraphStore } from "@/stores/graph.store";
 import { brokenOntology, ontologyWire } from "@/test-support/ontology-wire";
@@ -70,7 +71,7 @@ describe("outline store — ontology scope", () => {
           ...onto,
           props: {
             ...onto.props,
-            [SYSTEM_IDS.ontoExcludeField]: [{ t: "ref", v: "n.b" }],
+            [ONTOLOGY_IDS.ontoExcludeField]: [{ t: "ref", v: "n.b" }],
           },
         },
       ],

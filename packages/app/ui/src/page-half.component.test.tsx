@@ -23,7 +23,7 @@ import {
   ViewSlot,
   wireToOutlineMap,
 } from "@kb/ui-sdk";
-import { nodePath, NoParams, viewKey } from "@kb/views";
+import { nodePath, NoParams, viewKey, viewCatalogOf } from "@kb/views";
 import {
   answersOver,
   GraphIndex,
@@ -125,7 +125,7 @@ const navigated: { readonly pane: string; readonly path: string }[] = [];
 const queries = answersOver(new GraphIndex([...GRAPH], { derived: derivedWith({}) }));
 const host = testBrowserHost({
   queries: () => queries,
-  viewCatalog: () => ({ keyOf: (id) => (id === GROUP_VIEW.id ? GROUP_VIEW : null) }),
+  viewCatalog: () => viewCatalogOf([{ key: GROUP_VIEW }]),
   navigatePane: (pane, path) => {
     navigated.push({ pane, path });
   },

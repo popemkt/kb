@@ -27,7 +27,6 @@ import {
   placeBack,
   planConsumeDraft,
   planDefineField,
-  planDefineOntology,
   planDefineTag,
   planDelete,
   planEditFrameView,
@@ -42,16 +41,6 @@ import {
   planMoveNodes,
   planMoveToGroup,
   planNewQueryNode,
-  planOntologyAddExtends,
-  planOntologyAddInclude,
-  planOntologyAddMember,
-  planOntologyExclude,
-  planOntologyRemoveExtends,
-  planOntologyRemoveInclude,
-  planOntologyRemoveMember,
-  planOntologySetClosure,
-  planOntologySetQuery,
-  planOntologyUnexclude,
   planOutdent,
   planProposeView,
   planRemoveFieldTargetTag,
@@ -871,63 +860,6 @@ function assetAndQueryWrites({ applyPlan, writes }: WriteScope) {
   };
 }
 
-function ontologyWrites({ applyPlan }: WriteScope) {
-  return {
-    // ── ontology mutations (r5 core) ────────────────────────────────────────
-
-    async defineOntology(name = "New ontology"): Promise<string | null> {
-      const newId = ulid();
-      const ok = await applyPlan(planDefineOntology(name, newId));
-      return ok ? newId : null;
-    },
-
-    async ontologyAddInclude(ontoId: string, tagId: string): Promise<void> {
-      await applyPlan(planOntologyAddInclude(wire(), ontoId, tagId));
-    },
-
-    async ontologyRemoveInclude(ontoId: string, tagId: string): Promise<void> {
-      await applyPlan(planOntologyRemoveInclude(wire(), ontoId, tagId));
-    },
-
-    async ontologyAddMember(ontoId: string, nodeId: string): Promise<void> {
-      await applyPlan(planOntologyAddMember(wire(), ontoId, nodeId));
-    },
-
-    async ontologyRemoveMember(ontoId: string, nodeId: string): Promise<void> {
-      await applyPlan(planOntologyRemoveMember(wire(), ontoId, nodeId));
-    },
-
-    async ontologyExclude(ontoId: string, nodeId: string): Promise<void> {
-      await applyPlan(planOntologyExclude(wire(), ontoId, nodeId));
-    },
-
-    async ontologyUnexclude(ontoId: string, nodeId: string): Promise<void> {
-      await applyPlan(planOntologyUnexclude(wire(), ontoId, nodeId));
-    },
-
-    async ontologyAddExtends(ontoId: string, parentId: string): Promise<boolean> {
-      const plan = planOntologyAddExtends(wire(), ontoId, parentId);
-      if (!plan) {
-        toast("That would make an ontology extend itself");
-        return false;
-      }
-      return applyPlan(plan);
-    },
-
-    async ontologyRemoveExtends(ontoId: string, parentId: string): Promise<void> {
-      await applyPlan(planOntologyRemoveExtends(wire(), ontoId, parentId));
-    },
-
-    async ontologySetQuery(ontoId: string, edn: string): Promise<void> {
-      await applyPlan(planOntologySetQuery(wire(), ontoId, edn));
-    },
-
-    async ontologySetClosure(ontoId: string, mode: "none" | "descendants"): Promise<void> {
-      await applyPlan(planOntologySetClosure(wire(), ontoId, mode));
-    },
-  };
-}
-
 function viewWrites({ applyPlan, editFrameView, writes }: WriteScope) {
   return {
     async makeDefaultView(hostId: string, viewId: string): Promise<void> {
@@ -1015,7 +947,6 @@ function writesIn(gesture: Gesture | null): PageWrites {
     ...treeStructureWrites(scope),
     ...gestureAndPropWrites(scope),
     ...assetAndQueryWrites(scope),
-    ...ontologyWrites(scope),
     ...viewWrites(scope),
   };
   return bound;

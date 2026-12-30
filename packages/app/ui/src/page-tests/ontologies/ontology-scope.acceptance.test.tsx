@@ -1,3 +1,4 @@
+import { ONTOLOGY_IDS } from "@kb/ontologies";
 /**
  * End-to-end acceptance for the ontology core, driven through the real App:
  * enter an ontology, see ONLY member nodes and their internal structure, then
@@ -10,7 +11,7 @@ import { viewOptionNodes } from "@/fixtures/view-fields";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Window } from "happy-dom";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CANVAS_IDS } from "@kb/canvas";
 import type { GraphSnapshot, WireNode } from "@kb/contracts";
 import { present, SYSTEM_IDS } from "@kb/model";
@@ -69,10 +70,10 @@ function snapshot(): GraphSnapshot {
         [SYSTEM_IDS.typeField]: [{ t: "ref", v: CANVAS_IDS.canvasTag }],
       }),
       node(ONTO, "Infrastructure", {
-        [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.ontologyTag }],
-        [SYSTEM_IDS.ontoIncludeField]: [{ t: "ref", v: SVC }],
-        [SYSTEM_IDS.ontoMemberField]: [{ t: "ref", v: "n.notes" }],
-        [SYSTEM_IDS.ontoQueryField]: [
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: ONTOLOGY_IDS.ontologyTag }],
+        [ONTOLOGY_IDS.ontoIncludeField]: [{ t: "ref", v: SVC }],
+        [ONTOLOGY_IDS.ontoMemberField]: [{ t: "ref", v: "n.notes" }],
+        [ONTOLOGY_IDS.ontoQueryField]: [
           {
             t: "str",
             v: '[:find ?id :where [?n :node/text "old vpn doc"] [?n :node/id ?id]]',
@@ -297,21 +298,15 @@ describe("ontology scope (acceptance)", () => {
   });
 
   it("renders the ontology page and the ontology list route", async () => {
-    // Warm the lazy chunks, then let Suspense commit: the first act() pass
-    // renders the fallback, the second the resolved page.
-    await import("@/components/ontology/ontology-page");
-    await import("@/components/ontology/ontology-list-page");
     await goto("/o/o.infra");
-    await settle();
-    expect(container.textContent).toContain("include");
+    await vi.waitFor(() => expect(container.textContent).toContain("include"));
     expect(container.textContent).toContain("#service");
     expect(container.textContent).toContain("via #service");
     expect(container.textContent).toContain("pinned");
     expect(container.textContent).toContain("via query");
 
     await goto("/o");
-    await settle();
-    expect(useGraphStore.getState().pageScope).toBeNull();
+    await vi.waitFor(() => expect(useGraphStore.getState().pageScope).toBeNull());
     expect(container.textContent).toContain("Ontologies");
     expect(container.textContent).toContain("Infrastructure");
   });

@@ -1,4 +1,5 @@
-import { ontologyScope } from "@/lib/ontology-scope";
+import { ONTOLOGY_IDS } from "@kb/ontologies";
+import { ontologyScope, ontologyUiPlugin } from "@kb/ontologies-ui";
 /**
  * Characterization of palette-command routing (closed gap
  * [[01M1MGCRNVNBE5HW27Z83PK67B]]).
@@ -31,7 +32,7 @@ import { usePrefsStore } from "@/stores/prefs.store";
 import { useUiStore } from "@/stores/ui.store";
 import { installDomGlobals } from "@kb/ui-test-kit";
 import { resetOutlineStore, rowClosed } from "@/test-support/outline-store";
-import { declinedCommands, runCommand } from "@/lib/commands";
+import { offeredCommands, runCommand } from "@/lib/commands";
 import { DEFAULT_QUERY_EDN } from "@/lib/query-node";
 import { bundledSeed } from "@kb/bundled";
 import { syncPagePlugins } from "@/test-support/page-plugins";
@@ -46,17 +47,16 @@ import { designSystemsUiPlugin } from "@/design-systems";
 
 // The outline runs as the app boots it: its frame views provided, and the
 // store's row walk wired to them.
-beforeAll(() =>
-  syncPagePlugins([
-    designSystemsUiPlugin,
-    themesUiPlugin,
-    zzzUiPlugin,
-    transistorUiPlugin,
-    yorhaUiPlugin,
-    outlineUiPlugin,
-    collectionsUiPlugin,
-  ]),
-);
+const pagePlugins = [
+  designSystemsUiPlugin,
+  themesUiPlugin,
+  zzzUiPlugin,
+  transistorUiPlugin,
+  yorhaUiPlugin,
+  outlineUiPlugin,
+  collectionsUiPlugin,
+];
+beforeAll(() => syncPagePlugins([...pagePlugins, ontologyUiPlugin]));
 afterAll(() => syncUiPlugins([]));
 
 /**
@@ -191,34 +191,52 @@ describe("palette command routing (characterization)", () => {
     ]);
   });
 
+  it("leaves the stored commands out of the palette when their family is off", () => {
+    syncPagePlugins(pagePlugins);
+    try {
+      const ctx = context();
+      const available = offeredCommands(ctx);
+      for (const id of [
+        ONTOLOGY_IDS.cmdNewOntology,
+        ONTOLOGY_IDS.cmdEnterOntology,
+        ONTOLOGY_IDS.cmdExitOntology,
+      ]) {
+        expect(ctx.outline.wireNodes.some((n) => n.id === id)).toBe(true);
+        expect(available.has(id)).toBe(false);
+      }
+    } finally {
+      syncPagePlugins([...pagePlugins, ontologyUiPlugin]);
+    }
+  });
+
   it("new-ontology mints one and navigates to its page", async () => {
-    await run(SYSTEM_IDS.cmdNewOntology);
+    await run(ONTOLOGY_IDS.cmdNewOntology);
     expect(window.location.pathname.startsWith("/o/")).toBe(true);
   });
 
   it("enter-ontology with none toasts an invitation", async () => {
-    await run(SYSTEM_IDS.cmdEnterOntology);
+    await run(ONTOLOGY_IDS.cmdEnterOntology);
     expect(toasts()).toEqual(["No ontologies yet — try “New ontology”"]);
     expect(window.location.pathname).toBe("/");
   });
 
   it("enter-ontology navigates to the one that exists", async () => {
-    await run(SYSTEM_IDS.cmdNewOntology);
+    await run(ONTOLOGY_IDS.cmdNewOntology);
     const path = window.location.pathname;
     window.history.pushState({}, "", "/");
-    await run(SYSTEM_IDS.cmdEnterOntology);
+    await run(ONTOLOGY_IDS.cmdEnterOntology);
     expect(window.location.pathname).toBe(path);
   });
 
   it("exit-ontology outside an ontology toasts instead of navigating", async () => {
-    await run(SYSTEM_IDS.cmdExitOntology);
+    await run(ONTOLOGY_IDS.cmdExitOntology);
     expect(toasts()).toEqual(["Not inside an ontology"]);
   });
 
   it("exit-ontology inside one returns to the root path", async () => {
     useGraphStore.setState({ pageScope: ontologyScope("o.some") });
     window.history.pushState({}, "", "/o/o.some");
-    await run(SYSTEM_IDS.cmdExitOntology);
+    await run(ONTOLOGY_IDS.cmdExitOntology);
     expect(window.location.pathname).toBe("/");
   });
 
@@ -333,7 +351,7 @@ describe("palette command routing (characterization)", () => {
     );
 
     // ⌘K offers it here, where the row has a box.
-    expect(declinedCommands(context()).has(SYSTEM_IDS.cmdToggleCheck)).toBe(false);
+    expect(offeredCommands(context()).has(SYSTEM_IDS.cmdToggleCheck)).toBe(true);
 
     // The box is opt-in and off: a row without one takes no write and no toast,
     // and ⌘K does not offer the command.
@@ -342,7 +360,7 @@ describe("palette command routing (characterization)", () => {
     await run(SYSTEM_IDS.cmdToggleCheck);
     expect(toasts()).toEqual([]);
     expect(node("n.root-c")?.props).toEqual(before);
-    expect(declinedCommands(context()).has(SYSTEM_IDS.cmdToggleCheck)).toBe(true);
+    expect(offeredCommands(context()).has(SYSTEM_IDS.cmdToggleCheck)).toBe(false);
   });
 
   it("expand-all and collapse-all move every expandable row in scope", async () => {

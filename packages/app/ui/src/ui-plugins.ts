@@ -86,7 +86,8 @@ import { canvasUiPlugin } from "@kb/canvas-ui";
 import { chartUiPlugin } from "@kb/chart-ui";
 import { codeUiPlugin } from "@kb/code-ui";
 import { layoutUiPlugin } from "@/components/layout/plugin";
-import { ontologyUiPlugin } from "@/components/ontology/plugin";
+import { ontologyUiPlugin } from "@kb/ontologies-ui";
+import { ontologiesExtension } from "@kb/ontologies";
 import { procedureUiPlugin } from "@/components/procedure/plugin";
 import { settingsUiPlugin } from "@/components/prefs/settings-plugin";
 import { servedModules } from "@/served-modules";
@@ -110,7 +111,6 @@ export const CORE_UI_PLUGINS: readonly Plugin[] = [
   paletteStepsPlugin,
   browserHostUiPlugin,
   designSystemsUiPlugin,
-  ontologyUiPlugin,
   settingsUiPlugin,
   procedureUiPlugin,
   layoutUiPlugin,
@@ -189,6 +189,7 @@ const browserEntries: Readonly<Record<string, BrowserExtension | null>> = {
   [governanceExtension.name]: { load: () => Promise.resolve(governancePlugin) },
   [outlineExtension.name]: { load: () => Promise.resolve(outlineUiPlugin) },
   [collectionsExtension.name]: { load: () => Promise.resolve(collectionsUiPlugin) },
+  [ontologiesExtension.name]: { load: () => Promise.resolve(ontologyUiPlugin) },
   [graphExtension.name]: { load: () => Promise.resolve(graphUiPlugin) },
   [docsExtension.name]: null,
   [canvasExtension.name]: { load: () => Promise.resolve(canvasUiPlugin) },
