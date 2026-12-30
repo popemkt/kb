@@ -1,4 +1,11 @@
-import type { ExtensionDeclaration, GraphRules, CheckedWrite } from "@kb/contracts";
+import {
+  familyOn,
+  type ExtensionDeclaration,
+  type GraphRules,
+  type CheckedWrite,
+  type ValidationWrite,
+} from "@kb/contracts";
+import { sealed, sealedRead } from "./sealed.ts";
 import type { NodeIndex } from "@kb/query";
 import {
   SYSTEM_IDS,
@@ -18,6 +25,7 @@ import {
 
 const gesture: GraphRules["gesture"] = function (this: GraphRules, step, nodeOf) {
   for (const permission of this.checks) {
+    if (permission.kind !== "permission") continue;
     const refused = permission.gesture(step, nodeOf);
     if (refused) return refused;
   }
@@ -26,13 +34,15 @@ const gesture: GraphRules["gesture"] = function (this: GraphRules, step, nodeOf)
 
 /** Capture the build's graph parts once, independently of kernel loading. */
 export function graphRulesOf(
-  declarations: readonly Pick<ExtensionDeclaration, "name" | "graph">[],
+  declarations: readonly Pick<ExtensionDeclaration, "name" | "graph" | "optional" | "required">[],
 ): GraphRules {
-  const parts = declarations.flatMap((d) => (d.graph ? [{ ...d.graph, name: d.name }] : []));
+  const parts = declarations.flatMap((d) =>
+    d.graph ? [{ ...d.graph, name: d.name, family: d }] : [],
+  );
   const merges = Object.freeze(parts.flatMap((part) => part.fields ?? []));
   const checks = Object.freeze(
     parts.flatMap((part) =>
-      part.check ? [Object.freeze({ ...part.check, name: part.name })] : [],
+      part.check ? [Object.freeze({ ...part.check, family: part.family })] : [],
     ),
   );
   return Object.freeze({
@@ -66,7 +76,8 @@ export function storeRefusal(
     if (
       family !== undefined &&
       marked(node.props) === true &&
-      rules?.checks.some((part) => part.name === family) !== true
+      rules?.checks.some((part) => part.kind === "permission" && part.family.name === family) !==
+        true
     )
       return domainError(
         "forbidden",
@@ -74,7 +85,7 @@ export function storeRefusal(
         { rule: "missing", family },
       );
   }
-  if (rules === undefined || rules.checks.length === 0)
+  if (rules === undefined || !rules.checks.some((rule) => rule.kind === "permission"))
     return domainError("forbidden", "This build has no write checks. Nothing was saved.", {
       rule: "check-failed",
     });
@@ -94,6 +105,10 @@ function requirementChanged({ change, before }: CheckedWrite) {
   return change.upserts.find((next) => fieldChanged(before.get(next.id), next, required))?.id;
 }
 
+export function actionDetail(action: string | null) {
+  return action === null ? {} : { action };
+}
+
 export function checkPermissions(rules: GraphRules, write: CheckedWrite): DomainError | null {
   const id = requirementChanged(write);
   if (id !== undefined)
@@ -102,7 +117,9 @@ export function checkPermissions(rules: GraphRules, write: CheckedWrite): Domain
       "Only the store seed can change which families this store needs.",
       { rule: "required", id },
     );
-  for (const { name, decide } of rules.checks) {
+  for (const rule of rules.checks) {
+    if (rule.kind !== "permission") continue;
+    const { family, decide } = rule;
     try {
       const refusal = decide(write);
       if (refusal !== null)
@@ -110,10 +127,58 @@ export function checkPermissions(rules: GraphRules, write: CheckedWrite): Domain
           ...refusal.details,
           rule: refusal.rule,
           id: refusal.id,
-          ...(write.by.action === null ? {} : { action: write.by.action }),
+          ...actionDetail(write.by.action),
         });
     } catch {
-      return checkFailed(name);
+      return checkFailed(family.name);
+    }
+  }
+  return null;
+}
+
+/** Only the data read by a check is copied. No method on the live store escapes. */
+function validationInput({ before, after, change, by }: CheckedWrite): ValidationWrite {
+  const ids = new Set(change.upserts.map((n) => n.id));
+  for (const id of change.deletes ?? []) ids.add(id);
+  const writes = [...ids].map((id) => ({ before: before.get(id), after: after(id) }));
+  return Object.freeze({
+    writes: sealed(writes),
+    by: Object.freeze({ person: by.person }),
+    after: sealedRead(after),
+    before: Object.freeze({
+      get: sealedRead((id) => before.get(id)),
+      *holding(field: NodeId) {
+        for (const node of before.holding(field)) yield sealed(node);
+      },
+    }),
+  });
+}
+
+export function checkOn(rule: GraphRules["checks"][number], stored: StoredGraph) {
+  const get = (id: NodeId) => stored.get(id);
+  return rule.kind === "permission" || familyOn(rule.family, get, () => undefined);
+}
+
+/** Validate the final change once per attempt, outside the store's exclusion. */
+export function checkValidations(rules: GraphRules, write: CheckedWrite): DomainError | null {
+  let input: ValidationWrite | undefined;
+  for (const rule of rules.checks) {
+    if (rule.kind !== "validation") continue;
+    try {
+      if (!checkOn(rule, write.before)) continue;
+      const refusal = rule.decide((input ??= validationInput(write)));
+      if (refusal === null) continue;
+      if (
+        !["forbidden", "approval_required"].includes(refusal.code) ||
+        typeof refusal.message !== "string" ||
+        typeof refusal.rule !== "string"
+      )
+        return checkFailed(rule.family.name);
+      return domainError(refusal.code, refusal.message, {
+        decidedBy: { plugin: rule.owner ?? rule.family.name, rule: refusal.rule },
+      });
+    } catch {
+      return checkFailed(rule.family.name);
     }
   }
   return null;

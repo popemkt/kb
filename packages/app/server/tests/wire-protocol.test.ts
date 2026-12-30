@@ -206,9 +206,10 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // Both send `extension.remove` to keep data protected, so protocol 18 still fits.
 // Extension reports now describe family data as open properties. Both builds
 // send the same keys and values, including the retained lock counts.
+// extension.list adds checks. Older pages ignore them and newer ones read an absent list as empty.
 const RECORDED = {
   protocol: 18,
-  fingerprint: "77bdc109af04d7cc59d36e80ae264194bd33dfa307269f414b0f5409d51859fa",
+  fingerprint: "61c3ff40d22793325b32098015e31fa1696534244f983a37462e1c7d6c9c895e",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

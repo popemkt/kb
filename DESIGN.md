@@ -943,7 +943,7 @@ type PropValue =
 - **A family may say it manages a field** (`sys.f.managedBy`, a ref to its
   extension's node, on the field node): the field holds data the family
   keeps, such as a day's period. Managing is a declaration, not a lock. The
-  family keeps the data valid with constraints its commit guards enforce on
+  family keeps the data valid with constraints its checks enforce on
   every write, whoever makes it (data-plane freedom: constrain before you
   lock), and a person may still write the field, as a deliberate step: the
   page shows its values at rest under a note naming the family, with an
@@ -1234,7 +1234,7 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     change the mark or remove that node. If a check is missing, opening
     skips upkeep and the gate refuses writes with the name of the
     missing family. A person can still read the store.
-    A check sees the stored graph, the final change (`judgedWrite`, including
+    A permission check sees the stored graph, the final change (`judgedWrite`, including
     seed choices, Trash provenance and rank repairs), the resulting nodes,
     the caller's request and the live
     frame's rights. It may refuse, never grant. A missing list or a throwing
@@ -1242,8 +1242,25 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     guards and again inside `EffectStore.commitEffect` under the store's
     write exclusion with fresh rights, on every write whatever
     `systemWrites` says (`checked`, `forced`, or `system`). `--force` never
-    bypasses a lock and a refusal never suggests it. The
-    only lock exceptions are one short, named, host-only list, each
+    bypasses a lock and a refusal never suggests it.
+
+    Validation checks run once per attempt after the system and script
+    rules, before the store takes its write lock. They judge writes without
+    an action too. Each reads frozen copies of the final edits and can look
+    up nodes before and after the write. A refusal or a failed check stops
+    the write. Days checks periods, canvas checks run fields, and core
+    requires a direct person for changes to Trash settings. The switch as
+    stored before the write decides whether a family participates.
+    `kb ext list` lists each active check by family and kind.
+
+    Trusted extensions can declare only `graph.check` with kind
+    `validation`. Its synchronous `decide` returns null or a refusal.
+    These run in the CLI and server while trusted and enabled. The page
+    and direct client know the bundled rules only
+    (GAP [[01M549TK1WP4E6T4QHNDRSDYQA]]). The server judges page writes
+    again. Existing commit guards still run for calls.
+
+    The only lock exceptions are one short, named, host-only list, each
     authorized by an operation-specific grant in the private execution frame
     and unreachable from an extension, script, reaction, or listener: at the
     commit gate, `store.restore` (replacing an existing store from a
@@ -8659,14 +8676,13 @@ is optional and on by default. Its browser half is DESIGN-UI.md →
     merge into one node ([Merge](#merge) resolves by id). The id is where
     a period is made, not how it is found.
   - A commit that would leave two nodes holding one key is refused, from
-    every surface (`ext.days.unique-key`, a commit guard on every write).
+    every surface (`days.unique-key`).
     This is what stops a person hand-keying a duplicate.
-  - A key is a real period of its node (`ext.days.period-key`, a commit
-    guard on every write): only a node that is one `#day`, `#week` or
+  - A key is a real period of its node (`days.period-key`). Only a node that is one `#day`, `#week` or
     `#year` (or a tag extending one) holds a key, in that period's form, a
     date `2026-11-10`, an ISO week of its year `2026-W46` or a year `2026`.
     The key is judged as stored, never trimmed, so a blank or padded key
-    is a malformed one. The guard reads a write that changes a node's key
+    is a malformed one. The check reads a write that changes a node's key
     or tags; a write that changes what a tag extends (or deletes a tag that
     extended one) has every holder judged again over the graph after it,
     so a tag that stops extending `#day` cannot leave its nodes keyed. A
@@ -8708,7 +8724,7 @@ is optional and on by default. Its browser half is DESIGN-UI.md →
   the sections a `#day`'s page shows come with it through the chain
   ([Data model](#data-model--everything-is-a-node), "A tag extends tags"). A commit that
   points a setting at a tag that does not reach its base is refused with
-  why (`ext.days.period-tag`, a commit guard). A chosen tag that later
+  why (`days.period-tag`). A chosen tag that later
   stops extending the base, or is deleted, reads as the base, as a
   `journal` naming a deleted node reads as empty. Existing days keep their
   tags; years stay `#year`.

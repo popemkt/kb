@@ -1,0 +1,8 @@
+{
+  "reason": "ValidationCheck and ValidationWrite let bundled families validate direct writes too. The client and page run the same checks as the host. The CLI also reads trusted validators and reports active checks. The eager page measures 2,037,190 bytes and the CLI 2,685,240 bytes.",
+  "raise": {
+    "surface": { "@kb/contracts": 2 },
+    "cli-closure": { "bytes": 1345 },
+    "page-eager": { "bytes": 1112 }
+  }
+}

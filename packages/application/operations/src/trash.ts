@@ -1,6 +1,6 @@
 /**
  * What a person or an agent does about Trash (DESIGN.md → Removal):
- * `node.restore` takes a node out of it, and the guard below keeps what
+ * `node.restore` takes a node out of it, and the check below keeps what
  * protects a node a person's to change. What is in it, and deleting that for
  * good, are beside this (`trash-list.ts`, `node-purge.ts`). What being
  * there means, and where a node goes back to, is `@kb/model`'s (`trash.ts`);
@@ -10,7 +10,7 @@ import { Effect } from "effect";
 import { z } from "zod";
 import {
   type ActionDefinition,
-  type ActionGuard,
+  type ValidationCheck,
   type CaptureTarget,
   KbCtx,
   type KbStore,
@@ -209,14 +209,19 @@ const KEPT_BY: Readonly<Record<NodeId, string>> = {
  * Asks for a person where a write changes one of {@link KEPT_BY}, whoever
  * forces it: an agent that could would have a way to delete for good.
  */
-export const trashSettingsGuard: Omit<ActionGuard, "match"> = {
-  commit: ({ writes }) =>
-    Effect.sync(() => {
-      const [decides] = writes
-        .flatMap(({ before, after }) => changedFields(before, after))
-        .flatMap((field) => own(KEPT_BY, field) ?? []);
-      return decides === undefined
-        ? { decision: "allow" }
-        : { decision: "ask", rule: "trash-settings", message: `Only a person changes ${decides}` };
-    }),
+export const trashSettingsCheck: ValidationCheck = {
+  kind: "validation",
+  decide({ writes, by }) {
+    if (by.person === "direct") return null;
+    const [decides] = writes
+      .flatMap(({ before, after }) => changedFields(before, after))
+      .flatMap((field) => own(KEPT_BY, field) ?? []);
+    return decides === undefined
+      ? null
+      : {
+          code: "approval_required",
+          rule: "trash-settings",
+          message: `Only a person changes ${decides}`,
+        };
+  },
 };

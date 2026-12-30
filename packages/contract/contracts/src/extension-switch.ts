@@ -55,7 +55,7 @@ function switchSlots(byDefault: boolean): ConfigSlots<{ enabled: boolean }> {
  * why.
  */
 export function familyOn(
-  declaration: ExtensionDeclaration,
+  declaration: Pick<ExtensionDeclaration, "name" | "optional" | "required">,
   nodeOf: NodeLookup,
   report: (warning: string) => void,
 ): boolean {

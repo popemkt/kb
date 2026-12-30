@@ -8,6 +8,8 @@ import type {
   CallerKind,
   EXTENSION_SDK,
   ExtensionDeclaration,
+  ValidationCheck,
+  ValidationWrite,
   ChannelPeer,
   Person,
 } from "@kb/contracts";
@@ -95,7 +97,6 @@ const declarations: [Surface.ExtensionDeclaration] extends [ExtensionDeclaration
 const plugins: [Surface.Plugin] extends [Plugin] ? true : false = true;
 /** The standalone declaration exposes this subset of the runtime's extension contract. */
 type HostDeclarationKeys =
-  | "graph"
   | "manifest"
   | "required"
   | "keyboard"
@@ -106,7 +107,22 @@ type HostDeclarationKeys =
   | "refCarriers"
   | "migrations"
   | "host";
-type PublicDeclaration = Omit<ExtensionDeclaration, HostDeclarationKeys>;
+// A repository can only refuse. Its two users look up stored and resulting nodes by id.
+type PublicWrite = Pick<ValidationWrite, "writes" | "after"> & {
+  readonly before: Pick<ValidationWrite["before"], "get">;
+};
+type PublicRefusal = NonNullable<ReturnType<ValidationCheck["decide"]>> & {
+  readonly code: "forbidden";
+};
+type PublicCheck = Pick<ValidationCheck, "kind"> & {
+  readonly decide: (write: PublicWrite) => PublicRefusal | null;
+};
+type PublicDeclaration = Omit<
+  ExtensionDeclaration<{ readonly check: PublicCheck }>,
+  HostDeclarationKeys
+>;
+const validationData: Same<Surface.ValidationWrite, PublicWrite> = true;
+void validationData;
 type RuntimeViewKey = NonNullable<ExtensionDeclaration["defaultView"]>;
 type PublicViewKey = Omit<RuntimeViewKey, "page">;
 type ViewDeclarationKeys = "views" | "familyDefaultViews" | "tagDefaultViews" | "tagRowViews";
@@ -139,9 +155,18 @@ type Providers = "provideAction" | "provideTemplate";
  * interception helpers and `readSecret` take the surface's `PluginContext`,
  * a part of the kernel's, `viewDef`'s text reads the surface's `KbContext`, a
  * part of the host's, and `NoParams` is declared as the decoder it is, not as the
- * schema class that implements it.
+ * schema class that implements it. Declaration helpers accept the public
+ * graph part, whose shape is checked above.
  */
-type Projected = "guardAction" | "onAction" | "NoParams" | "readSecret" | "viewDef";
+type Projected =
+  | "defineExtension"
+  | "declarationPlugin"
+  | "familyTags"
+  | "guardAction"
+  | "onAction"
+  | "NoParams"
+  | "readSecret"
+  | "viewDef";
 /**
  * The library the module re-exports as it is (`effect`'s `Effect` and
  * `Schema`): its shape is the library's on both sides, not kb's to

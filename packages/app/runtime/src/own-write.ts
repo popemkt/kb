@@ -11,7 +11,7 @@
  * only on that state (`persistPlannedEffect`), so a write another process
  * made meanwhile is never lost.
  */
-import { BUNDLED_RULES } from "@kb/bundled";
+import { sessionRules } from "./session-schema.ts";
 import { Effect } from "effect";
 import {
   CurrentCall,
@@ -63,7 +63,7 @@ export const sessionOver = Effect.fn("kb.sessionOver")(function* (
     store,
     index,
     get rules() {
-      return BUNDLED_RULES;
+      return sessionRules(ctx);
     },
     log: new StoreTxLog(store.txTail),
     get nodes(): KbNode[] {

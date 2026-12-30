@@ -297,6 +297,8 @@ export type {
   WriteActor,
   WriteCheck,
   CheckedWrite,
+  ValidationWrite,
+  ValidationCheck,
   CheckRefusal,
   GraphPart,
   GraphRules,

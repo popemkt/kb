@@ -68,6 +68,7 @@ export function manifestOf(row: CatalogRow | undefined): LockDeclaration | undef
 }
 
 const lockCheck: WriteCheck = {
+  kind: "permission",
   gesture: lockGestureRefusal,
   decide({ before, after, change, asked, by, catalog }) {
     const holds = holdsFor(by);

@@ -319,6 +319,7 @@ describe("kb ext list", () => {
           provides: string[];
         }[];
         points: { point: string; listeners: { owner: string; id: string; match: string }[] }[];
+        checks: { family: string; kind: string }[];
         failures: { file: string; error: string }[];
       };
     };
@@ -334,7 +335,7 @@ describe("kb ext list", () => {
     expect(tagsOf("governance")).toEqual(["governance"]);
     expect(tagsOf("canvas")).toEqual(["canvas"]);
     const guards = output.points.find(({ point }) => point === "action/guard")?.listeners;
-    // Core owns required approval, and who may change what Trash keeps; governance contributes no policy guard.
+    // Checks come from the composed rules. The guards here decide about calls.
     expect(guards?.map(({ id }) => id)).toEqual([
       "node.lock-approval",
       "node.unlock-approval",
@@ -342,13 +343,17 @@ describe("kb ext list", () => {
       "lock.adopt-approval",
       "extension.remove-approval",
       "extension.remove.delete-approval",
-      "trash-settings",
-      "ext.canvas.run-fields",
       "ext.code.script-run",
-      "ext.days.unique-key",
-      "ext.days.period-tag",
-      "ext.days.period-key",
     ]);
+    expect(output.checks).toEqual(
+      expect.arrayContaining([
+        { family: "core", kind: "validation" },
+        { family: "locks", kind: "permission" },
+        { family: "days", kind: "validation" },
+        { family: "canvas", kind: "validation" },
+      ]),
+    );
+    expect(output.checks).toHaveLength(4);
 
     resetRegistryCache();
     const human = await runCli(["--root", root, "ext", "list"]);
@@ -360,9 +365,9 @@ describe("kb ext list", () => {
     expect(human.out).toContain("  2. node.unlock-approval (core) on node.unlock");
     expect(human.out).toContain("  3. lock.release-approval (core) on lock.release");
     expect(human.out).toContain("  4. lock.adopt-approval (core) on lock.adopt");
-    expect(human.out).toContain("  7. trash-settings (core)");
-    expect(human.out).toContain("  8. ext.canvas.run-fields (canvas/canvas)");
-    expect(human.out).toContain("  9. ext.code.script-run (code)");
+    expect(human.out).toContain("  7. ext.code.script-run (code)");
+    for (const { family, kind } of output.checks)
+      expect(human.out).toContain(`check (${family}): ${kind}`);
   });
 });
 

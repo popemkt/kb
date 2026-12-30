@@ -63,6 +63,31 @@ test("a repository module cannot install a permission check", () => {
   expect(Result.isFailure(decoded) ? decoded.failure : "taken").toContain("graph");
 });
 
+const decodeSample = (graph: unknown) =>
+  decodeExtensionModule({ declaration: { name: "sample", label: "Sample", graph } }, "sample");
+test("a repository validation is captured without any host rights", () => {
+  const check = { kind: "validation", decide: () => null };
+  const { decide } = check;
+  for (const graph of [
+    null,
+    {},
+    { check: { kind: "permission", decide } },
+    { check: { ...check, owner: "core" } },
+    { check: { ...check, decide: true } },
+    { check, fields: {} },
+    { check, ownFields: [] },
+    { check, onOpen: () => {} },
+    { check, merge: () => {} },
+    { check, held: {} },
+    { check, gesture: () => null },
+  ])
+    expect(Result.isFailure(decodeSample(graph))).toBe(true);
+  const decoded = decodeSample({ check });
+  if (Result.isFailure(decoded)) throw new Error(decoded.failure);
+  check.kind = "permission";
+  expect(decoded.success.declaration.graph?.check).toEqual({ kind: "validation", decide });
+});
+
 test("the extension SDK does not serve a point constructor", () => {
   expect(Object.hasOwn(EXTENSION_SDK, "Point")).toBe(false);
 });

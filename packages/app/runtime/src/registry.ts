@@ -54,7 +54,6 @@ import {
   reactionsFrom,
   invokeReceiptWith,
   invokeWith,
-  trashSettingsGuard,
   type RegisteredAction,
 } from "@kb/operations";
 
@@ -201,7 +200,6 @@ const corePlugin = bundledPlugin(
               guardAction(ctx, guard.match, { before: guard.before }, `${guard.match}-approval`),
             { discard: true },
           ),
-          guardAction(ctx, "every write", trashSettingsGuard, "trash-settings"),
           ctx.plugin(declarationPlugin(coreExtension)),
         ],
         { discard: true },
