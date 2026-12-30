@@ -3,7 +3,8 @@ import { DescriptionLine } from "./description-line";
 import { FieldsSection } from "./fields-section";
 import { RowCheck } from "./row-check";
 import type { RowPart } from "./row-plan";
-import { ViewControl } from "./view-control";
+import { queryTextOf } from "@kb/model";
+import { QueryButton, ViewButton } from "./view-control";
 
 /** The outline's own contributions, in reading order within each place. */
 export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
@@ -30,6 +31,7 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: "lock",
     value: {
       label: "Padlock",
+      required: true,
       places: ["end", "gutter", "before", "after", "rightGutter"],
       draw: (_, { padlock }) => padlock,
     },
@@ -43,20 +45,47 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     },
   },
   {
+    id: "query",
+    value: {
+      label: "Edit query",
+      places: ["end", "after"],
+      when: "point",
+      draw: ({ chrome, shown }) => {
+        if (!chrome.showsViewControl) return null;
+        const query = queryTextOf(shown);
+        return query === null ? null : <QueryButton frameId={shown.id} query={query} />;
+      },
+    },
+  },
+  {
     id: "view",
     value: {
       label: "View options",
       places: ["end", "after"],
-      draw: ({ chrome, shown, view }) =>
-        chrome.showsViewControl ? <ViewControl frameId={shown.id} view={view} by="node" /> : null,
+      when: "point",
+      atRest: ({ toolbar }) => toolbar.shown || toolbar.filtered,
+      draw: ({ chrome, shown, view, toolbar }) =>
+        chrome.showsViewControl ? (
+          <ViewButton frameId={shown.id} view={view} toolbar={toolbar} />
+        ) : null,
     },
   },
   {
-    id: "trash",
+    id: "restore",
     value: {
-      label: "Trash actions",
-      places: ["after", "end"],
-      draw: (_, { trash }) => trash,
+      label: "Restore",
+      when: "point",
+      places: ["end"],
+      draw: (_, { trash }) => trash?.restore,
+    },
+  },
+  {
+    id: "delete",
+    value: {
+      label: "Delete for good",
+      when: "point",
+      places: ["end"],
+      draw: (_, { trash }) => trash?.delete,
     },
   },
   {

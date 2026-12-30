@@ -39,7 +39,7 @@ import { QueryResultsSection } from "./query-results";
 import { useNodeKeyDown } from "./use-node-keydown";
 import { openReferencesOf, opensInPlace } from "./open-references";
 import { ViewToolbar } from "./view-toolbar";
-import { useViewSaid } from "./view-toolbar-shown";
+import { useToolbarState } from "./view-toolbar-shown";
 
 interface NodeBlockProps {
   nodeId: string;
@@ -164,7 +164,7 @@ export const NodeBlock = memo(function NodeBlock({
   // The view the shown node's children are shown in: the frame is the shown node.
   const frameView = useFrameView(shown);
   const frameViewKey = frameView?.key ?? null;
-  const viewSaid = useViewSaid(shownId, frameView);
+  const toolbar = useToolbarState(shownId, frameView);
   const { opening, rowView, draw } = useRowPlan(shown, schema);
 
   if (!node || !shown) return null;
@@ -178,10 +178,10 @@ export const NodeBlock = memo(function NodeBlock({
     open,
     showDebugFields,
     revealed: opening?.revealed,
-    viewSaid,
+    viewSaid: toolbar.shown || toolbar.filtered,
   });
 
-  const row = { node, shown, instanceKey, depth, check, chrome, view: frameViewKey };
+  const row = { node, shown, instanceKey, depth, check, chrome, toolbar, view: frameViewKey };
   const rightGutter = draw("rightGutter", row);
   const block = (
     <div
@@ -227,8 +227,16 @@ export const NodeBlock = memo(function NodeBlock({
                 tags={shown.tags}
                 tagOpening={opening}
                 rowView={rowView?.key ?? null}
-                renderTrailing={(pieces) => draw("trailing", row, pieces)}
-                renderAfter={(trash) => draw("after", row, { trash })}
+                renderEnd={(pieces) => {
+                  const right = draw("right", row, pieces);
+                  const end = draw("end", row, pieces);
+                  return right === null && end === null ? null : (
+                    <>
+                      {right}
+                      {end}
+                    </>
+                  );
+                }}
                 textClassName={checkedTextClass(check)}
                 onActivate={handleActivate}
                 onKeyDown={handleKeyDown}

@@ -19,6 +19,8 @@ import {
   type SchemaIndex,
   type resolveRowChrome,
 } from "@kb/ui-sdk";
+import type { ToolbarShown } from "./view-toolbar-shown";
+import { RowPlace, type DrawnPart } from "./row-place";
 import type { RowCheckState } from "./row-check-state";
 import { rowOpening } from "./row-opening";
 
@@ -33,6 +35,7 @@ interface Row {
   readonly check: RowCheckState | null;
   readonly chrome: ReturnType<typeof resolveRowChrome>;
   readonly view: FrameViewKey | null;
+  readonly toolbar: ToolbarShown;
 }
 
 /** Pieces the fixed bullet and text already know how to draw. */
@@ -40,11 +43,14 @@ interface Pieces {
   readonly count?: ReactNode;
   readonly padlock?: ReactNode;
   readonly pills?: ReactNode;
-  readonly trash?: ReactNode;
+  readonly trash?: { restore: ReactNode; delete: ReactNode } | null;
 }
 
 export interface RowPart {
   readonly label: string;
+  readonly required?: boolean;
+  readonly when?: "point";
+  readonly atRest?: (row: Row) => boolean;
   /** The first place is where the part starts. */
   readonly places: readonly [Place, ...Place[]];
   /** Return null when the part has nothing to show on this row. */
@@ -53,25 +59,29 @@ export interface RowPart {
 
 export const RowPartPoint = PointName<RowPart>()(OUTLINE_POINT_DEFINITIONS.rowPart.name);
 
-/** The right and end places share the first line's float in contribution order. */
-type Slot = Exclude<Place, "right" | "end"> | "trailing";
-
 function arrange(parts: readonly Contribution<RowPart>[]) {
-  const places = Map.groupBy(parts, ({ value }): Slot => {
-    const place = value.places[0];
-    return place === "right" || place === "end" ? "trailing" : place;
-  });
-  return (place: Slot, row: Row, pieces: Pieces = {}) => {
+  const places = Map.groupBy(parts, ({ value }) => value.places[0]);
+  return (place: Place, row: Row, pieces: Pieces = {}) => {
     const here = places.get(place);
     if (!here) return null;
-    const result: ReactNode[] = [];
+    const drawn: DrawnPart[] = [];
     for (const { id, value } of here) {
-      const drawn = value.draw(row, pieces);
-      if (drawn === null || drawn === undefined) continue;
-      if (here.length === 1) return drawn;
-      result.push(<Fragment key={id}>{drawn}</Fragment>);
+      const content = value.draw(row, pieces);
+      if (content === null || content === undefined) continue;
+      drawn.push({
+        id,
+        content,
+        label: value.label,
+        required: value.required === true,
+        quiet: value.when === "point" && value.atRest?.(row) !== true,
+      });
     }
-    return result.length === 0 ? null : result;
+    if (drawn.length === 0) return null;
+    if (place === "end" || drawn.some((part) => part.quiet)) {
+      return <RowPlace parts={drawn} limited={place === "end"} />;
+    }
+    if (drawn.length === 1) return drawn[0]?.content;
+    return drawn.map(({ id, content }) => <Fragment key={id}>{content}</Fragment>);
   };
 }
 

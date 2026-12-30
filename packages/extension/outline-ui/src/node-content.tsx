@@ -2,6 +2,9 @@ import { type ReactElement, type ReactNode, useCallback, useMemo } from "react";
 import type { ViewKey } from "@kb/views";
 import {
   browserHost,
+  deleteOf,
+  restoreOf,
+  RowActions,
   type Follow,
   lazy,
   LazyPart,
@@ -24,18 +27,28 @@ import { useOutlineStore } from "./outline.store";
 import { RowView } from "./row-view";
 
 /** What a row of Trash offers, which no other row draws. */
-const TrashRowActions = lazy(() =>
-  import("./trash-row-actions").then((m) => ({ default: m.TrashRowActions })),
+const TrashRowAction = lazy(() =>
+  import("./trash-row-actions").then((m) => ({ default: m.TrashRowAction })),
 );
 
 /** A row in Trash by itself offers the same actions in a list and a table. */
 function trashActions(nodeId: string, instanceKey: string | undefined, schema: SchemaIndex) {
   if (instanceKey === undefined || schema.trashRootOf(nodeId) !== nodeId) return null;
-  return (
-    <LazyPart>
-      <TrashRowActions nodeId={nodeId} instanceKey={instanceKey} />
-    </LazyPart>
-  );
+  const action = (name: "restore" | "delete", item: { label: string } | null) =>
+    item === null ? null : (
+      <LazyPart>
+        <TrashRowAction
+          nodeId={nodeId}
+          instanceKey={instanceKey}
+          action={name}
+          label={item.label}
+        />
+      </LazyPart>
+    );
+  return {
+    restore: action("restore", restoreOf([nodeId], schema)),
+    delete: action("delete", deleteOf([nodeId], schema)),
+  };
 }
 
 /** The text host's `display`: the row's text, placed by the row view `view`. */
@@ -78,16 +91,21 @@ export function NodeContent({
   | "readText"
   | "ingest"
   | "onRemoveTag"
+  | "renderTrailing"
 > & {
   /** The row's node, as the surface renders it (a projection may pass its own map). */
   node: OutlineNode;
   /** The view the shown node's row is drawn as, if its tag names one this page draws. */
   rowView?: ViewKey<unknown> | null;
   /** Place any Trash actions alongside this surface’s other controls. */
-  renderAfter?: (trash: ReactNode) => ReactNode;
+  renderEnd?: (pieces: {
+    padlock: ReactNode;
+    pills: ReactNode;
+    trash: ReturnType<typeof trashActions>;
+  }) => ReactNode;
 }) {
   const binding = useNodeTextBinding(props.instanceKey);
-  const { rowView, renderAfter, ...hostProps } = props;
+  const { rowView, renderEnd, ...hostProps } = props;
   const content = rowText(node, binding.schema);
   const textNodeId = shownNodeId(node);
   const ingest = useRowIngest(textNodeId, content);
@@ -116,9 +134,11 @@ export function NodeContent({
     },
     [inPlace, textNodeId, onFollow],
   );
+  const trash = trashActions(node.id, instanceKey, schema);
   const text = (
     <NodeTextHost
       {...hostProps}
+      renderTrailing={renderEnd && ((pieces) => renderEnd({ ...pieces, trash }))}
       {...binding}
       nodeId={node.id}
       content={content}
@@ -143,11 +163,15 @@ export function NodeContent({
       }}
     />
   );
-  const trash = trashActions(node.id, instanceKey, schema);
   return (
     <>
       {text}
-      {renderAfter === undefined ? trash : renderAfter(trash)}
+      {renderEnd === undefined && trash !== null && (
+        <RowActions touch="focus">
+          {trash.restore}
+          {trash.delete}
+        </RowActions>
+      )}
     </>
   );
 }

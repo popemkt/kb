@@ -2,7 +2,7 @@
  * The outline's own commands, contributed through `CommandPoint`: the
  * `sys.command` nodes "Expand all" and "Collapse all" open or close every
  * row under the zoom, which only the outline holds, and "Edit query" and
- * "Show view toolbar" open a node's query builder and its view toolbar from
+ * "View options" open a node's query builder and its view toolbar from
  * the node menu, the keyboard's way to what its view control opens; and for a node a tag opens in a view, "Show …" /
  * "Hide …" for each display option its opening offers (the preview, the
  * properties), the node's own toggle of it, leading the menu after "Open
@@ -173,7 +173,7 @@ export const OUTLINE_COMMANDS: readonly Command[] = [
     id: "outline.view-toolbar",
     menu: nodeMenu("view", 29),
     chrome: (ctx) => ({
-      label: toolbarOnPage(ctx) ? "Hide view toolbar" : "Show view toolbar",
+      label: toolbarOnPage(ctx) ? "Hide view toolbar" : "View options",
       icon: <SlidersHorizontalIcon size={14} />,
     }),
     when: (ctx) => hasRows(ctx) || toolbarOnPage(ctx),

@@ -159,6 +159,48 @@ describe("row chrome", () => {
     expect(toggles()).toBe(true);
   });
 
+  it.each(["focusin", "pointerdown"])(
+    "a locked query opens the extra controls on %s",
+    async (event) => {
+      const nodes = graph().map((node) =>
+        node.id === "n.query"
+          ? {
+              ...node,
+              props: {
+                ...node.props,
+                [SYSTEM_IDS.lockField]: [
+                  { t: "str" as const, v: JSON.stringify({ holder: "person", parts: ["node"] }) },
+                ],
+              },
+            }
+          : node,
+      );
+      useGraphStore.getState().hydrateFromWire(nodes, 2, "fixtures");
+      await expand("n.query");
+      await render("n.query");
+      expect(has("[data-read-only]")).toBe(true);
+      expect(has("[data-query-toggle]")).toBe(false);
+      act(() => {
+        container.querySelector("[data-node-row]")?.dispatchEvent(new window.Event(event));
+      });
+      expect(has("[data-query-toggle]")).toBe(true);
+      expect(has("[data-view-button]")).toBe(false);
+      const more = container.querySelector<HTMLButtonElement>('button[aria-label="1 more"]');
+      expect(more).toBeTruthy();
+      act(() => more?.click());
+      const button = document.querySelector<HTMLButtonElement>(
+        '[role="dialog"] [data-view-button]',
+      );
+      expect(button).toBeTruthy();
+      expect(document.activeElement).toBe(button);
+      act(() => button?.click());
+      expect(has('[data-view-toolbar="n.query"]')).toBe(true);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(has("[data-view-button]")).toBe(true);
+      act(() => useUiStore.setState({ viewToolbars: {} }));
+    },
+  );
+
   it("a query node rendered as a reference does not re-run its query", async () => {
     await expand("n.query");
     await render("n.query", { instanceKey: projectedRowKey("n.other", "n.query") });
@@ -171,6 +213,10 @@ describe("row chrome", () => {
     await expand("n.table");
     await render("n.table");
     expect(has('[data-table-view="true"]')).toBe(true);
+    expect(has("[data-view-button]")).toBe(false);
+    act(() => {
+      container.querySelector("[data-node-row]")?.dispatchEvent(new window.Event("pointerover"));
+    });
     expect(has("[data-view-button]")).toBe(true);
     // The nested list is gone, and so is the create-child strip: rows are the
     // projection's business now.
