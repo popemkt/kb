@@ -31,6 +31,7 @@ import {
   resolveRowChrome,
   syncUiPlugins,
   tagOpeningOf,
+  tagRowViewOf,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
 import type * as KbPlugin from "@kb/plugin";
@@ -75,11 +76,14 @@ vi.mock("../../../../../kit/ui-sdk/src/lib/refs", async (importOriginal) => {
   return { ...actual, referenceCandidates: vi.fn(actual.referenceCandidates) };
 });
 
-// Both `useRowOpening` (@kb/outline-ui) and `BoundNodeTagChips` (@kb/ui-sdk) call
-// `tagOpeningOf`; mocking the defining module counts every resolution.
+// Count both kinds of tag lookup at their source, including calls from inside the kit.
 vi.mock("../../../../../kit/ui-sdk/src/lib/tag-opening", async (importOriginal) => {
-  const actual = await importOriginal<Pick<typeof UiSdk, "tagOpeningOf">>();
-  return { ...actual, tagOpeningOf: vi.fn(actual.tagOpeningOf) };
+  const actual = await importOriginal<Pick<typeof UiSdk, "tagOpeningOf" | "tagRowViewOf">>();
+  return {
+    ...actual,
+    tagOpeningOf: vi.fn(actual.tagOpeningOf),
+    tagRowViewOf: vi.fn(actual.tagRowViewOf),
+  };
 });
 
 // A row asks for its chrome through the kit's entry, so the mock names the entry.
@@ -119,6 +123,11 @@ function graph(): WireNode[] {
     wire("n.other", "Other root [[n.other]]"),
     wire("n.typing", "[["),
   ];
+}
+
+function clearTagLookups() {
+  vi.mocked(tagOpeningOf).mockClear();
+  vi.mocked(tagRowViewOf).mockClear();
 }
 
 /** The nodes whose rows rendered since the last call, in render order. */
@@ -297,7 +306,7 @@ describe("outline update cost", () => {
       );
       useGraphStore.getState().hydrateFromWire([...seed, tag, frame, ...rows], 1, "fixtures");
       await useOutlineStore.getState().expandAllInScope();
-      vi.mocked(tagOpeningOf).mockClear();
+      clearTagLookups();
       vi.mocked(resolveRowChrome).mockClear();
       root = createRoot(container);
       const start = performance.now();
@@ -309,28 +318,26 @@ describe("outline update cost", () => {
       expect(renderedRows()).toHaveLength(size);
       // One resolution per row, plus the open branch’s FieldsSection.
       expect(tagOpeningOf).toHaveBeenCalledTimes(size + 1);
+      expect(tagRowViewOf).toHaveBeenCalledTimes(size);
       return { ms, subscriptions: kernelSubs.active - atRest };
     }
 
     const plain = await mount({});
-    const block = present(
-      container.querySelector('[data-node-block][data-node-id="n.3"]'),
-      "plain row",
-    );
-    // Count the block itself as well.
-    const elements = 1 + block.querySelectorAll("*").length;
+    // Include wrappers outside each marked block as well as the three elements
+    // the open branch adds for its children and guide.
+    const elements = container.querySelectorAll("*").length;
     const props: WireNode["props"] = { [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }] };
     const tagged = await mount(props);
     // Times are diagnostics under the suite’s generous 60 s timeout. Work counts
     // catch regressions even on a fast machine.
     console.info(
-      `427 outline rows: plain ${plain.ms} ms, tagged ${tagged.ms} ms, ${elements} elements per plain block, ${tagged.subscriptions} subscriptions`,
+      `427 outline rows: plain ${plain.ms} ms, tagged ${tagged.ms} ms, ${elements} elements on the plain page, ${tagged.subscriptions} subscriptions`,
     );
-    expect(elements).toBeLessThanOrEqual(11);
+    expect(elements).toBeLessThanOrEqual(11 * size + 3);
     expect(plain.subscriptions).toBeLessThanOrEqual(4 * size + 8);
     expect(tagged.subscriptions).toBe(plain.subscriptions);
 
-    vi.mocked(tagOpeningOf).mockClear();
+    clearTagLookups();
     const row = present(
       container.querySelector('[data-node-row][data-node-id="n.3"]'),
       "tagged row",
@@ -341,6 +348,7 @@ describe("outline update cost", () => {
     });
     expect(renderedRows()).toEqual([]);
     expect(tagOpeningOf).not.toHaveBeenCalled();
+    expect(tagRowViewOf).not.toHaveBeenCalled();
 
     const updated = {
       ...wire("n.3", "Tagged three", [], props),
@@ -351,6 +359,7 @@ describe("outline update cost", () => {
     });
     expect(renderedRows()).toEqual(["n.3"]);
     expect(tagOpeningOf).toHaveBeenCalledTimes(1);
+    expect(tagRowViewOf).toHaveBeenCalledTimes(1);
     for (const [id, expected] of [
       ["n.3", ["n.3"]],
       ["n.4", ["n.3", "n.4"]],
