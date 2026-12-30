@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { atTerminal } from "./terminal.ts";
@@ -159,6 +159,23 @@ describe("kb lock and kb unlock", () => {
     expect(JSON.parse(bad.stdout)).toMatchObject({ status: "failed", code: "invalid_input" });
   });
 
+  test("removing a linked extension names the folder to unlink and leaves its file alone", async () => {
+    await copyTask("plain");
+    const folder = join(root, "shared folder");
+    await mkdir(folder);
+    await writeFile(join(folder, "shared.ts"), "export default {};\n");
+    expect((await kb(["ext", "link", folder, "--scope", "local"])).exitCode).toBe(0);
+    const args = ["ext", "remove", "shared"];
+    const result = await atTerminal(root, process.env, "y", [...args, "--delete"]);
+    expect(result.code).toBe(0);
+    const text = result.lines.join(" ");
+    expect(text.match(/kb ext unlink "[^"]+shared folder" --scope local/g)).toHaveLength(2);
+    expect(text).not.toContain("delete it");
+    expect(text).not.toContain("Local file");
+    expect((await kb(["ext", "unlink", folder, "--scope", "local"])).exitCode).toBe(0);
+    expect(await readFile(join(folder, "shared.ts"), "utf8")).toBe("export default {};\n");
+  });
+
   test("release and adopt ask at the terminal after showing the preview", async () => {
     await copyTask("plain");
     const extDir = join(root, ".kb", "extensions");
@@ -201,7 +218,7 @@ describe("kb lock and kb unlock", () => {
     const refused = await ask("n", deletion);
     expect(refused.code).toBe(1);
     expect(refused.lines.join(" ")).toMatch(
-      /Delete for good.*Local file .*kitty\.ts.*excludes saved query files.*newer backups.*own screens.*Delete 0 nodes for good for kitty\? \[y\/N\]/,
+      /Delete for good.*Local file .*kitty\.ts.*excludes saved query files.*newer backups.*own screens.*Delete 1 node for good for kitty\? \[y\/N\]/,
     );
     expect(refused.lines.at(-1)).toContain("Nothing was deleted");
     const conflict = await ask("y", deletion, () => kb(["add", "new note"]));

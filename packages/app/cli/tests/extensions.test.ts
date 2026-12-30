@@ -553,6 +553,16 @@ test("marketplace add derives the explicit replace switch from its action schema
   });
 });
 
+test("remove says when the scope has no installation", async () => {
+  const root = await tempRoot();
+  await openKb(root);
+  for (const name of ["nosuch", "core", "constructor"]) {
+    const result = await runCli(["--root", root, "ext", "remove", name]);
+    expect(result.code).toBe(0);
+    expect(result.out).toContain(`Nothing to uninstall for ${name} in the store scope.`);
+  }
+});
+
 test("removalLines and removalQuestion render structured facts cleanly", () => {
   const base = {
     confirm: "sha256:abc",
@@ -592,7 +602,7 @@ test("removalLines and removalQuestion render structured facts cleanly", () => {
   expect(lines).toContain(
     "excludes saved query files, pages, page settings, extensions, attachments",
   );
-  expect(lines).toContain("kept for 3 newer backups unless pinned (backup pin)");
+  expect(lines).toContain("gone once 3 newer backups exist unless pinned (backup pin)");
   expect(lines).toContain("“Not changed by others” includes what you typed in kitty's own screens");
   expect(lines).not.toContain("Retained locks stay in effect");
   expect(lines).not.toContain("Local file");
@@ -606,7 +616,8 @@ test("removalLines and removalQuestion render structured facts cleanly", () => {
       ...base.facts,
       installed: false,
       retainedLocks: true,
-      localFile: "/repo/.kb/extensions/kitty.ts",
+      origin: { kind: "own" as const },
+      source: "/repo/.kb/extensions/kitty.ts",
     },
   };
   const localLines = removalLines(localPlan, "kitty").join("\n");

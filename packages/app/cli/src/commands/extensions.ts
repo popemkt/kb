@@ -9,6 +9,7 @@
  * against. `validate` is admission (`admitExtensions`): it fails while any
  * of the root's extensions would be skipped, so a gate can refuse one.
  */
+import { dirname } from "node:path";
 import { Option, type Command } from "commander";
 import { kernelHosts } from "@kb/plugin";
 import { Effect } from "effect";
@@ -494,10 +495,20 @@ function extensionVerb(
     }),
   );
 }
-export function removalLines(
-  plan: z.infer<typeof extensionRemovePreviewDef.outputSchema>,
-  name: string,
-) {
+type RemovalPlan = z.infer<typeof extensionRemovePreviewDef.outputSchema>;
+
+function sourceLines({ origin, source }: RemovalPlan["facts"]) {
+  if (source === undefined) return [];
+  if (origin?.kind === "link")
+    return [
+      `The folder stays linked. To unlink it, run kb ext unlink ${Bun.$.escape(dirname(source))} --scope ${origin.scope}`,
+    ];
+  return origin?.kind === "own"
+    ? [`Local file ${source} stays and will load again until you delete it.`]
+    : [];
+}
+
+export function removalLines(plan: RemovalPlan, name: string) {
   const permanent = new Set(plan.permanent);
   const { facts } = plan;
   return [
@@ -512,10 +523,8 @@ export function removalLines(
         `  ${r.id}  ${JSON.stringify(r.text)} — ${r.reason}${r.selectable ? " (select with --also " + r.id + ")" : ""}`,
     ),
     ...plan.lift.map((id) => `Keep ${id} at the top level with its children.`),
-    facts.localFile !== undefined
-      ? `Local file ${facts.localFile} stays and will load again until you delete it.`
-      : "",
-    `The backup covers the graph only (excludes ${facts.backupExcludes.join(", ")}). It is kept for ${facts.backupsKept} newer backups unless pinned (backup pin).`,
+    ...sourceLines(facts),
+    `The backup covers the graph only (excludes ${facts.backupExcludes.join(", ")}). It is gone once ${facts.backupsKept} newer backups exist unless pinned (backup pin).`,
     plan.remove.some((r) => r.code === "referenced")
       ? "Explicitly deleting a referenced note can break links."
       : "",
@@ -526,10 +535,7 @@ export function removalLines(
   ].filter(Boolean);
 }
 
-export const removalQuestion = (
-  { counts, trash, facts }: z.infer<typeof extensionRemovePreviewDef.outputSchema>,
-  name: string,
-) =>
+export const removalQuestion = ({ counts, trash, facts }: RemovalPlan, name: string) =>
   `${trash ? "Move" : "Delete"} ${counts.remove} node${counts.remove === 1 ? "" : "s"} ${trash ? "to Trash" : "for good"}${facts.installed ? " and uninstall" : " for"} ${name}?`;
 
 interface RemoveOptions {
@@ -566,8 +572,7 @@ function removeCommand(ext: Command) {
           if (opts.delete === true || opts.preview === true || opts.also) {
             const selection = { ...input, also: opts.also };
             const pre = yield* run(extensionRemovePreviewDef.id, selection);
-            const show = (p: z.infer<typeof extensionRemovePreviewDef.outputSchema>) =>
-              removalLines(p, name);
+            const show = (p: RemovalPlan) => removalLines(p, name);
             if (pre.status !== "succeeded" || opts.delete !== true)
               return report(pre, globals, outputLines(extensionRemovePreviewDef, show));
             const plan = extensionRemovePreviewDef.outputSchema.parse(pre.output);
@@ -588,11 +593,7 @@ function removeCommand(ext: Command) {
               globals,
               outputLines(extensionRemoveDeleteDef, (out) => [
                 `${out.uninstalled ? `Uninstalled ${name}` : `Removed data for ${name}`}. Removed ${out.plan.counts.remove}, kept ${out.plan.counts.keep}.`,
-                ...(out.plan.facts.localFile !== undefined
-                  ? [
-                      `Local file ${out.plan.facts.localFile} stays; delete it to finish removing ${name}.`,
-                    ]
-                  : []),
+                ...sourceLines(out.plan.facts),
                 `Backup ${out.backup.path}`,
                 `Restore the graph with ${out.restore}`,
                 ...lockStateLines(name, out.locks),
@@ -623,7 +624,11 @@ function removeCommand(ext: Command) {
           return report(
             yield* run(extensionRemoveDef.id, input),
             globals,
-            (output) => [JSON.stringify(output)],
+            outputLines(extensionRemoveDef, (out) => [
+              out.uninstalled
+                ? JSON.stringify(out)
+                : `Nothing to uninstall for ${name} in the ${out.scope} scope.`,
+            ]),
             outputLines(extensionRemoveDef, (out) => lockStateLines(name, out.locks)),
           );
         }),

@@ -420,6 +420,12 @@ test("links preserve scope policy, shared trust, edited untrusted bytes, and mis
     enabled: true,
     origin: { kind: "link", scope: "local" },
   });
+  expect(await call("extension.remove.preview", { name: "linked" })).toMatchObject({
+    facts: {
+      origin: { kind: "link", scope: "local" },
+      source: expect.stringContaining("linked.ts"),
+    },
+  });
   await writeFile(
     join(path, "linked.ts"),
     extensionModule("linked", { prelude: "export const changed=true;" }),

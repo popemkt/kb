@@ -1065,8 +1065,9 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
       Trash and other holders' locks stay. The holder stays while needed to
       protect retained data, including protected items in Trash. Every item
       carries a fixed reason `code` beside its `reason` text, and `facts`
-      reports backup exclusions, backup retention count, local-file path,
-      unseen-edit limits, link-break risk and whether locks remain.
+      reports backup exclusions, backup retention count, the catalog
+      origin and source when available, unseen-edit limits and whether
+      locks remain.
     - From every survivor, follow fields, options of kept fields, and
       `:node/mentions` (including text and mirrors), and keep its parent.
       Repeat from each newly kept node. Cycles with no outside user can go
@@ -1084,12 +1085,12 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
       Ordinary [removal](#removal) applies, including empty rows. The private
       grant covers this action's holder only and requires the exact finalized
       removal set. A complete removal clears the release mark so a fresh
-      install protects data again, and permanent deletion of locked tags or
-      fields prunes them from the holder's declaration so the store does not
-      claim to protect schema that is gone. Only then does the selection go;
-      when nothing was selected (e.g. a local `.kb/extensions/` file),
-      `uninstalled` is `false` and the CLI names the file that stays instead
-      of printing "Uninstalled". The result gives the backup path and
+      install protects data again. A surviving holder keeps its declaration.
+      The uninstall result names only protected tags and fields still stored.
+      Only then does the selection go. If the scope has no selection,
+      `uninstalled` is `false`. For a local file the CLI names the file
+      that stays. For a linked folder it gives the scoped `kb ext unlink`
+      command, which leaves the source intact. The result gives the backup path and
       `kb store restore <backup>` for the graph. If removing the selection
       fails, retry `kb ext remove <name>` with the same scope. A graph
       restore leaves installations alone.

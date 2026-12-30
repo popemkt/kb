@@ -201,6 +201,7 @@ interface World {
   readonly record: (id: string) => ReturnType<typeof creationOf>;
 }
 
+const moveCases = ["stayEdited", "stayClean", "stayOther"] as const;
 const ALPHA_MIGRATIONS = [
   ...["clean", "edited", "unknown"].map((id) => ({
     id,
@@ -215,7 +216,7 @@ const ALPHA_MIGRATIONS = [
       };
     },
   })),
-  ...["stayEdited", "stayClean"].map((id) => ({
+  ...moveCases.map((id) => ({
     id,
     title: "Move words between two surviving notes",
     run: (graph: MigrationGraph) => {
@@ -1059,15 +1060,14 @@ const applyAndVerify = (world: World, migration: string) =>
 
 const movedWords: Property = (world) =>
   Effect.gen(function* () {
-    // Moving words between two surviving notes marks dst when src was edited by a person,
-    // and keeps dst untouched when both are alpha's own untouched notes.
-    for (const kind of ["stayEdited", "stayClean"] as const) {
+    for (const kind of moveCases) {
       const src = "n.src-" + kind;
       const dst = "n.dst-" + kind;
+      const creator = kind === "stayOther" ? "beta" : "alpha";
       succeeded(
         yield* world.call({
-          id: "ext.alpha.make",
-          input: { id: src, text: "Alpha words" },
+          id: `ext.${creator}.make`,
+          input: { id: src, text: creator + " words" },
           approved: true,
         }),
       );
@@ -1090,7 +1090,7 @@ const movedWords: Property = (world) =>
         state: "verified",
         problems: [],
       });
-      expect(world.record(dst)).toEqual({ by: ALPHA, changed: kind === "stayEdited" });
+      expect(world.record(dst)).toEqual({ by: ALPHA, changed: kind !== "stayClean" });
     }
   });
 

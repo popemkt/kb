@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   ExtensionCatalog,
   ExtensionNameSchema,
+  ExtensionRowSchema,
   ExtensionScopeSchema,
   ExtensionStorage,
   DEFAULT_EXTENSION_SCOPE,
@@ -27,7 +28,6 @@ import {
   SYSTEM_IDS,
   changedFields,
   creationOf,
-  declaredLocksOf,
   domainError,
   extensionNameOf,
   extensionNodeId,
@@ -87,7 +87,8 @@ const facts = z.object({
   unseenEdits: z.array(z.string()),
   retainedLocks: z.boolean(),
   installed: z.boolean(),
-  localFile: z.string().optional(),
+  origin: ExtensionRowSchema.shape.origin.optional(),
+  source: ExtensionRowSchema.shape.source.optional(),
 });
 const preview = z.object({
   confirm: z.string(),
@@ -165,7 +166,8 @@ function removalPlan(
   if (defaults.has(holder)) shipped.add(holder);
   const coverage = holderLockCoverage(holder, stored);
   const related = new Set(coverage.nodes.map((n) => n.id));
-  const schema = new Set([...coverage.counts.tags, ...coverage.counts.fields]);
+  const targets = [...coverage.counts.tags, ...coverage.counts.fields];
+  const schema = new Set(targets);
   const families = (stored.get(SYSTEM_IDS.extensionsRoot)?.children ?? []).flatMap(
     (id) => extensionNameOf(id) ?? [],
   );
@@ -259,29 +261,15 @@ function removalPlan(
     remove,
     keep: sorted(kept.values()),
     lift,
-    counts: { remove: remove.length, keep: kept.size },
+    protectedIds: lockReleaseOf(nodeOf(holder)) ? [] : [...targets, ...related],
   };
 }
 
-const declaredTargets = (node: KbNode | undefined) => {
-  const d = declaredLocksOf(node);
-  return d ? [...Object.keys(d.tags ?? {}), ...Object.keys(d.fields ?? {})] : [];
-};
-
-function hasRetainedLocks(holder: string, stored: StoredGraph, gone: ReadonlySet<string>) {
-  const h = gone.has(holder) ? undefined : stored.get(holder);
-  if (h && !lockReleaseOf(h) && declaredTargets(h).some((id) => !gone.has(id))) return true;
-  return [...stored.holding(SYSTEM_IDS.lockField)].some(
-    (n) => !gone.has(n.id) && placedLocksOf(n).some((e) => e.holder === holder),
-  );
-}
-
 function buildPreviewPlan(
-  items: ReturnType<typeof removalPlan>,
+  { protectedIds, ...items }: ReturnType<typeof removalPlan>,
   deletes: readonly string[],
-  holder: string,
   stored: StoredGraph,
-  origin: { readonly installed: boolean; readonly localFile?: string },
+  installation: Pick<z.infer<typeof facts>, "installed" | "origin" | "source">,
 ) {
   const gone = new Set(deletes);
   const planned = new Set(items.remove.map((r) => r.id));
@@ -300,9 +288,8 @@ function buildPreviewPlan(
       backupExcludes: ["saved query files", "pages", "page settings", "extensions", "attachments"],
       backupsKept: backupsKept([...stored.values()]),
       unseenEdits: ["edits by hand in nodes.jsonl", "edits by older kb versions"],
-      retainedLocks: hasRetainedLocks(holder, stored, gone),
-      installed: origin.installed,
-      ...(origin.localFile === undefined ? {} : { localFile: origin.localFile }),
+      retainedLocks: protectedIds.some((id) => stored.has(id) && !gone.has(id)),
+      ...installation,
     },
   };
 }
@@ -341,9 +328,7 @@ const previewWrite = Effect.fnUntraced(function* (input: z.infer<typeof selectio
   const storage = yield* ExtensionStorage;
   const installed =
     row?.origin.kind === "install" ||
-    (yield* storage.read(ctx.root, scope)).lock.extensions[input.name] !== undefined;
-  const localFile =
-    row?.origin.kind === "own" || row?.origin.kind === "link" ? row.source : undefined;
+    Object.hasOwn((yield* storage.read(ctx.root, scope)).lock.extensions, input.name);
   const snapshot = snapshotOf(ctx);
   const index = yield* KbIndexService;
   const items = removalPlan(index, seedNodes, input);
@@ -351,16 +336,17 @@ const previewWrite = Effect.fnUntraced(function* (input: z.infer<typeof selectio
     !row &&
     !installed &&
     !index.stored.has(holder) &&
-    items.counts.remove + items.counts.keep === 0
+    items.remove.length + items.keep.length === 0
   )
     return yield* domainError("not_found", `No extension or data found for ${input.name}.`);
   const badAlso = badAlsoMessage(input.also, index.stored, items, input.name);
   if (badAlso !== undefined) return yield* domainError("invalid_input", badAlso);
   const at = yield* currentIso;
   const write = yield* syncDomain(() => removalWrite(index.stored, holder, items, index, at));
-  const plan = buildPreviewPlan(items, write.deletes, holder, index.stored, {
+  const plan = buildPreviewPlan(items, write.deletes, index.stored, {
     installed,
-    localFile,
+    origin: row?.origin,
+    source: row?.source,
   });
   const installation = yield* storage.fingerprint(ctx.root);
   const confirm = yield* trustDigest({
@@ -424,17 +410,11 @@ function removalWrite(
   }
   const gone = new Set(deletes);
   const node = graph.get(holder);
-  if (node && !gone.has(holder)) {
+  if (node && !gone.has(holder) && lockReleaseOf(node) && plan.keep.every((r) => r.id === holder)) {
     const props = { ...node.props };
-    if (lockReleaseOf(node) && plan.keep.every((r) => r.id === holder))
-      delete props[SYSTEM_IDS.extensionLockReleaseField];
-    const targets = declaredTargets(node);
-    if (targets.length && targets.every((id) => gone.has(id)))
-      delete props[SYSTEM_IDS.extensionLocksField];
-    if (Object.keys(props).length !== Object.keys(node.props).length) {
-      graph.put({ ...node, props, updatedAt: at });
-      written.push(holder);
-    }
+    delete props[SYSTEM_IDS.extensionLockReleaseField];
+    graph.put({ ...node, props, updatedAt: at });
+    written.push(holder);
   }
   return { upserts: graph.upserts(written.filter((id) => !gone.has(id))), deletes };
 }
@@ -482,5 +462,12 @@ export const extensionRemoveDeleteEffect = Effect.fn("extension.remove.delete")(
       ),
     ),
   );
-  return { ...removed, plan, backup, restore };
+  const kept = removed.locks?.protected;
+  const here = (id: string) => ctx.index.stored.has(id);
+  const locks = !kept
+    ? removed.locks
+    : plan.facts.retainedLocks
+      ? { protected: { ...kept, tags: kept.tags.filter(here), fields: kept.fields.filter(here) } }
+      : undefined;
+  return { ...removed, locks, plan, backup, restore };
 });

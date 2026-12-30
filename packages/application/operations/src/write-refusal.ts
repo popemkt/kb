@@ -138,21 +138,6 @@ function switchRefusal(write: JudgedWrite, nodeOf: NodeReader): ControlRefusal |
   return null;
 }
 
-function uninstallClears(
-  before: KbNode | undefined,
-  next: KbNode,
-  field: NodeId,
-  gone: ReadonlySet<NodeId>,
-) {
-  if (next.props[field]) return false;
-  if (field === SYSTEM_IDS.extensionLockReleaseField) return true;
-  const decl = field === SYSTEM_IDS.extensionLocksField ? declaredLocksOf(before) : null;
-  return (
-    decl !== null &&
-    [...Object.keys(decl.tags ?? {}), ...Object.keys(decl.fields ?? {})].every((id) => gone.has(id))
-  );
-}
-
 /** Only seed reconciliation may write all lock fields. An action has one field. */
 export function lockControlRefusal(
   write: JudgedWrite,
@@ -167,7 +152,6 @@ export function lockControlRefusal(
   if (lockWrite === "all") return null;
   const uninstall = typeof lockWrite === "object" ? lockWrite : null;
   const leaving = uninstall?.removes.has(uninstall.holder) === true ? uninstall.holder : undefined;
-  const gone = new Set(write.removes.filter((id) => !write.upserts.some((u) => u.id === id)));
 
   for (const id of write.removes) {
     if (id !== leaving && extensionNameOf(id) !== undefined && extensionHoldsLock(id, base)) {
@@ -175,13 +159,20 @@ export function lockControlRefusal(
     }
   }
 
+  function releases(next: KbNode, field: NodeId) {
+    return (
+      next.id === uninstall?.holder &&
+      field === SYSTEM_IDS.extensionLockReleaseField &&
+      !next.props[field]
+    );
+  }
   for (const next of write.upserts) {
     const before = nodeOf(next.id);
     const moved = displacedHolder(before, next, base);
     if (moved !== undefined && moved.id !== leaving)
       return lockFieldRefusal(moved.id, SYSTEM_IDS.extensionLocksField, base, holds, "place");
     for (const field of LOCK_FIELDS) {
-      if (next.id === uninstall?.holder && uninstallClears(before, next, field, gone)) continue;
+      if (releases(next, field)) continue;
       if (field !== lockWrite && lockFieldChanged(before, next, field))
         return lockFieldRefusal(next.id, field, base, holds);
     }

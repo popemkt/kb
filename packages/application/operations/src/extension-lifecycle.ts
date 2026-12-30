@@ -222,7 +222,7 @@ export const extensionRemoveEffect = Effect.fn("extension.remove")(function* (
       )
         return yield* domainError("conflict", "Installation changed. The new selection was kept.");
       return yield* tx.update(root, scope, (held) => {
-        if (!(input.name in held.extensions)) return held;
+        if (!Object.hasOwn(held.extensions, input.name)) return held;
         uninstalled = true;
         const { [input.name]: _drop, ...extensions } = held.extensions;
         return { ...held, extensions };
