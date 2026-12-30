@@ -406,6 +406,7 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
           expenseId,
         );
         exercisedActions.add("extension.switch");
+        // Rival extension cannot switch Kitty off, release its locks, or edit its data.
         yield* expectRefused(
           ctx,
           before,
@@ -419,6 +420,20 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
           "switch",
           extensionNodeId("kitty"),
         );
+        expect(
+          unwrapInner(
+            yield* runInProcess(ctx, {
+              id: "ext.rival.releaseBypass",
+              input: { holder: "kitty" },
+              approved: true,
+            }),
+          ),
+        ).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: { decidedBy: { rule: "lock-approval" } },
+        });
+        yield* expectUnchanged(ctx, before);
       }),
   },
   {

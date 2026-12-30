@@ -6,6 +6,7 @@
  */
 import {
   COMMIT_FIELDS,
+  LOCK_FIELDS,
   SYSTEM_IDS,
   chipTagsOf,
   fieldShowOf,
@@ -45,8 +46,7 @@ type Parts = Pick<OutlineItem, "text" | "document" | "tags" | "fields">;
 /** The fields a row is written without: kinds written as tags, lock records and commit-written notes. */
 const UNWRITTEN: ReadonlySet<NodeId> = new Set([
   SYSTEM_IDS.typeField,
-  SYSTEM_IDS.lockField,
-  SYSTEM_IDS.extensionLocksField,
+  ...LOCK_FIELDS,
   ...COMMIT_FIELDS,
 ]);
 

@@ -1,6 +1,6 @@
 import type { NodeIndex } from "@kb/query";
 import { seedRemovalNodes } from "@kb/seed";
-import { Clock, Effect, Random, Result } from "effect";
+import { Clock, Effect, Option, Random, Result } from "effect";
 import {
   currentIso,
   creationChangesOf,
@@ -27,6 +27,7 @@ import {
 import {
   CurrentCall,
   CurrentInterception,
+  ExtensionCatalog,
   KbStore,
   TxOrigin,
   WriteLockDeadline,
@@ -54,7 +55,6 @@ import {
   lockControlRefusal,
   nonLockPersonWriteRefusal,
   trashRemovalRefusal,
-  type LockControlCaller,
 } from "./write-refusal.ts";
 
 /**
@@ -72,6 +72,9 @@ import {
  * memory of the store, not part of the session's contract.
  */
 const seen = new WeakMap<KbContext<NodeIndex>, StoreFingerprint>();
+
+/** A preview identifies the snapshot it read, even across processes. */
+export const snapshotOf = (ctx: KbContext<NodeIndex>) => seen.get(ctx);
 
 /**
  * Record that this session's index holds the store's state as `synced`
@@ -300,12 +303,12 @@ function graphRefusal(
  * caller's own Trash provenance edits apart from the commit's.
  */
 const makeCommitValidator = Effect.fnUntraced(function* (
-  ctx: KbContext<NodeIndex>,
   call: RunningCall | null,
   options: PersistOptions,
   authored: StoreTx,
 ): Effect.fn.Return<(applied: StoreTx, base: StoredGraph) => DomainError | null> {
   const readFrame = yield* captureLiveFrame;
+  const catalog = Option.getOrUndefined(yield* Effect.serviceOption(ExtensionCatalog));
   const expectedGrant = expectedBypassOf(options);
   const action = call === null ? {} : { action: call.invocation.id };
 
@@ -320,27 +323,20 @@ const makeCommitValidator = Effect.fnUntraced(function* (
     if (expectedGrant !== null && frame.kind === "live" && frame.state.grant === expectedGrant) {
       return null;
     }
-    const caller: LockControlCaller =
-      frame.kind === "live" && !frame.state.insideExtension
-        ? frame.state.provenance === "direct" || frame.state.provenance === "host"
-          ? "direct_or_host"
-          : frame.state.provenance === "unapproved"
-            ? "unapproved"
-            : "restricted"
-        : "restricted";
     const holds = holdsFor(acting);
     const lockWrite = frame.kind === "live" ? frame.state.lockWrite : null;
-    const controlRefused = lockControlRefusal(judged, ctx.index, caller, holds, {
-      base,
-      lockWrite,
-    });
+    const canSwitch =
+      frame.kind === "live" &&
+      !frame.state.insideExtension &&
+      frame.state.provenance !== "automated";
+    const controlRefused = lockControlRefusal(judged, base, holds, lockWrite, canSwitch);
     if (controlRefused !== null) {
       return domainError("forbidden", controlRefused.message, {
         ...controlRefused.details,
         ...action,
       });
     }
-    const kept = lockTxRefusal(judged, (id) => base.get(id), holds, base, authored);
+    const kept = lockTxRefusal(judged, (id) => base.get(id), holds, base, { authored, catalog });
     if (kept !== null) {
       return domainError("forbidden", writeRefusalMessage(kept), { ...kept, ...action });
     }
@@ -411,7 +407,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
           creation: creationChangesOf(tx, stored, yield* creationContextOf(options)),
         });
   const finalized = rankTx(stored, write);
-  const validate = yield* makeCommitValidator(ctx, call, options, tx);
+  const validate = yield* makeCommitValidator(call, options, tx);
   const gated = validate(finalized, stored);
   if (gated !== null) return yield* gated;
   if (systemWrites === "checked") {

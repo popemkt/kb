@@ -24,6 +24,7 @@ import {
   ExtensionFailures,
   IgnoredRootFiles,
   ExtensionImpactSchema,
+  ExtensionLockStateSchema,
   ExtensionReportSchema,
   ExtensionSettingsSchema,
   FamilyKernels,
@@ -53,6 +54,7 @@ import {
 } from "@kb/model";
 import { type KbIndex, KbIndexService } from "@kb/query";
 import { seedReferences, switchImpact } from "./extension-impact.ts";
+import { extensionLockState } from "./lock-release.ts";
 import { persistPlannedEffect } from "./session.ts";
 
 const switchInput = z.object({ name: z.string().min(1), on: z.boolean() });
@@ -64,7 +66,11 @@ export const extensionSwitchDef = {
     "Turn an extension on or off for this kb: the server loads it, or leaves it out, from the next call on. Every extension can be switched except one kb.manifest lists with `required` (its reason)",
   mode: { kind: "write" } as const,
   inputSchema: switchInput,
-  outputSchema: z.object({ name: z.string(), on: z.boolean() }),
+  outputSchema: z.object({
+    name: z.string(),
+    on: z.boolean(),
+    locks: ExtensionLockStateSchema.optional(),
+  }),
 } satisfies ActionDefinition;
 
 const switchableExtension = Effect.fn("extension.switchable")(function* (
@@ -120,7 +126,7 @@ export const extensionSwitchEffect = Effect.fn("extension.switch")(function* (
       return { upserts, deletes: [] };
     }),
   );
-  return { name: input.name, on: input.on };
+  return { ...input, ...extensionLockState(ctx.index.stored, row.name, row) };
 });
 
 export const extensionImpactDef = {
@@ -140,7 +146,10 @@ export const extensionImpactEffect = Effect.fn("extension.impact")(function* (
   const blockedBy = yield* switchBlockers(row, input.on);
   const kernels = yield* FamilyKernels;
   const index = yield* KbIndexService;
-  const impact = switchImpact(row, input.on, kernels, seedReferences(index).get(row.name) ?? []);
+  const impact = {
+    ...switchImpact(row, input.on, kernels, seedReferences(index).get(row.name) ?? []),
+    ...extensionLockState(index.stored, row.name, row),
+  };
   return blockedBy.length === 0
     ? impact
     : { ...impact, blockedBy, resumes: [], restores: [], unresolved: [] };
@@ -238,17 +247,19 @@ export const extensionListEffect = Effect.fn("extension.list")(function* (): Eff
   const kernels = yield* FamilyKernels;
   const failures = (yield* CurrentReactions).failures();
   const references = seedReferences(yield* KbIndexService);
+  const ctx = yield* KbCtx;
   return {
     extensions: (yield* ExtensionCatalog).map((row) => ({
       ...row,
       ...organisationOf(row.name, kernels, failures),
       referencedBy: references.get(row.name) ?? [],
+      ...extensionLockState(ctx.index.stored, row.name, row),
     })),
     points: orderedPoints(kernels),
     roles: orderedRoles(kernels),
     failures: [
       ...(yield* ExtensionFailures),
-      ...(yield* (yield* IgnoredRootFiles).notices((yield* KbCtx).root)),
+      ...(yield* (yield* IgnoredRootFiles).notices(ctx.root)),
     ],
   };
 });

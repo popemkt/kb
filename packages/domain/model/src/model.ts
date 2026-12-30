@@ -382,6 +382,7 @@ export const SYSTEM_IDS = {
    */
   lockField: "sys.f.lock",
   extensionLocksField: "sys.f.extension.locks",
+  extensionLockReleaseField: "sys.f.extension.lockRelease",
   /**
    * The retired #311 lock model's ids. Read only by conversion
    * (`lock-legacy.ts`) and by the retirement table; no seed writes them.
@@ -492,6 +493,13 @@ export const CREATION_FIELDS: readonly NodeId[] = [
 
 /** Every field written by kb's commit itself rather than a caller (Trash provenance and creation record). */
 export const COMMIT_FIELDS: readonly NodeId[] = [...TRASH_FIELDS, ...CREATION_FIELDS];
+
+/** Lock metadata travels only with whole stores. Each action writes its own field. */
+export const LOCK_FIELDS = [
+  SYSTEM_IDS.lockField,
+  SYSTEM_IDS.extensionLocksField,
+  SYSTEM_IDS.extensionLockReleaseField,
+] as const;
 
 /**
  * The names of the lists kb files a person's own nodes in. The seed writes

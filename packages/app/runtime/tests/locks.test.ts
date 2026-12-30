@@ -7,8 +7,7 @@
  * - `GuardCall` and `CommitCall` see the sealed `within` stack and `family`;
  * - untagged children under a node-locked node (without `children`) are allowed;
  * - field-set (`fields`) and field-contents (`values`) locks enforce cleanly;
- * - switching the holding extension off releases its locks, and switching it
- *   back on re-engages them.
+ * - switching a holder off keeps its locks until release.
  */
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -179,7 +178,7 @@ const any = { parse: (v) => v };
 const act = (id, mode, effect) =>
   provideAction({ id, title: id, description: id, mode, inputSchema: any, outputSchema: any, effect });
 
-let reactionSwitchReceipts = [];
+let reactionReleaseReceipts = [];
 
 export default definePlugin({
   name: declaration.name,
@@ -192,10 +191,10 @@ export default definePlugin({
         Effect.gen(function* () {
           const trigger = change.writes.some((w) => w.after?.text === "trigger-rival-reaction");
           if (!trigger) return;
-          const res = yield* host.invoke("extension.switch", { name: "kitty", on: false });
-          reactionSwitchReceipts.push(res);
+          const res = yield* host.invoke("lock.release", { holder: "kitty" });
+          reactionReleaseReceipts.push(res);
         }),
-      "rival-switch-reaction",
+      "rival-release-reaction",
     ).pipe(
       Effect.andThen(
         Effect.forEach(
@@ -206,15 +205,21 @@ export default definePlugin({
             act("switchAndSteal", { kind: "write" }, ({ id, text }) =>
               Effect.gen(function* () {
                 const off = yield* invokeAction("extension.switch", { name: "kitty", on: false });
+                const release = yield* invokeAction("lock.release", { holder: "kitty" });
                 const edit = yield* invokeAction("node.update", { id, text });
                 const on = yield* invokeAction("extension.switch", { name: "kitty", on: true });
-                return { off, edit, on };
+                return { off, release, edit, on };
               }),
             ),
-            act("directSwitchOff", { kind: "write" }, ({ force }) =>
+            act("directRelease", { kind: "write" }, ({ force }) =>
               invokeAction("node.update", {
                 id: KITTY_EXT_NODE,
-                setProps: [{ field: "sys.f.extension.enabled", value: { t: "bool", v: false } }],
+                setProps: [
+                  {
+                    field: "sys.f.extension.lockRelease",
+                    value: { t: "str", v: JSON.stringify({ at: "2026-01-01T00:00:00.000Z", count: 0 }) },
+                  },
+                ],
                 ...(force ? { force: true } : {}),
               }),
             ),
@@ -249,8 +254,8 @@ export default definePlugin({
               }),
             ),
             act("reactionReceipts", { kind: "read" }, () => {
-              const out = reactionSwitchReceipts;
-              reactionSwitchReceipts = [];
+              const out = reactionReleaseReceipts;
+              reactionReleaseReceipts = [];
               return Effect.succeed(out);
             }),
           ],
@@ -523,25 +528,54 @@ describe("core locks across callers and nested invokeAction chains", () => {
       }),
     ).toMatchObject({ status: "succeeded" });
 
-    // 11. Switching Kitty off releases its locks; switching back on re-engages them.
+    // 11. Switching Kitty off keeps its locks; releasing frees them, and adopting re-engages them.
     const disable = await invoke(ctx, {
       id: "extension.switch",
       input: { name: "kitty", on: false },
       actor: "cli",
     });
     expect(disable.status).toBe("succeeded");
-    const editedWhileOff = await invoke(ctx, {
+    const blockedWhileOff = await invoke(ctx, {
+      id: "node.update",
+      input: { id: expenseId, text: "Blocked while off" },
+      actor: "cli",
+    });
+    expect(blockedWhileOff).toMatchObject({ status: "failed", code: "forbidden" });
+    const release = await invoke(ctx, {
+      id: "lock.release",
+      input: { holder: "kitty" },
+      actor: "human",
+      approved: true,
+    });
+    expect(release.status).toBe("succeeded");
+    const editedAfterRelease = await invoke(ctx, {
       id: "node.update",
       input: { id: expenseId, text: "Owner override" },
       actor: "cli",
     });
-    expect(editedWhileOff.status).toBe("succeeded");
+    expect(editedAfterRelease.status).toBe("succeeded");
     const enable = await invoke(ctx, {
       id: "extension.switch",
       input: { name: "kitty", on: true },
       actor: "cli",
     });
     expect(enable.status).toBe("succeeded");
+    // Still free until adopted.
+    expect(
+      await invoke(ctx, {
+        id: "node.update",
+        input: { id: expenseId, text: "Still free until adopt" },
+        actor: "cli",
+      }),
+    ).toMatchObject({ status: "succeeded" });
+    expect(
+      await invoke(ctx, {
+        id: "lock.adopt",
+        input: { holder: "kitty" },
+        actor: "human",
+        approved: true,
+      }),
+    ).toMatchObject({ status: "succeeded" });
     const refusedAgain = await invoke(ctx, {
       id: "node.update",
       input: { id: expenseId, text: "Blocked again" },
@@ -567,7 +601,7 @@ describe("core locks across callers and nested invokeAction chains", () => {
     };
     const expenseId = createdInner.output.id;
 
-    // 1. Rival attempting switch-off -> edit -> switch-on via extension.switch is refused.
+    // 1. Rival switching Kitty off/on, releasing, and editing are all refused.
     const attack = await invoke(ctx, {
       id: "ext.rival.switchAndSteal",
       input: { id: expenseId, text: "Stolen via switch" },
@@ -577,24 +611,26 @@ describe("core locks across callers and nested invokeAction chains", () => {
     expect(attack.status).toBe("succeeded");
     const attackOut = (attack.status === "succeeded" ? attack.output : null) as {
       off: { status: string; code?: string };
+      release: { status: string; code?: string };
       edit: { status: string; code?: string };
       on: { status: string; code?: string };
     };
     expect(attackOut.off).toMatchObject({ status: "failed", code: "forbidden" });
-    expect(attackOut.edit).toMatchObject({ status: "failed", code: "forbidden" });
     expect(attackOut.on).toMatchObject({ status: "failed", code: "forbidden" });
+    expect(attackOut.release).toMatchObject({ status: "failed", code: "forbidden" });
+    expect(attackOut.edit).toMatchObject({ status: "failed", code: "forbidden" });
     expect(ctx.index.getNode(expenseId)?.text).toBe("Flight");
 
-    // 2. Rival attempting direct node.update on sys.f.extension.enabled (with or without force) is refused.
+    // 2. Rival attempting direct node.update on sys.f.extension.lockRelease (with or without force) is refused.
     for (const force of [false, true]) {
-      const directOff = await invoke(ctx, {
-        id: "ext.rival.directSwitchOff",
+      const directRel = await invoke(ctx, {
+        id: "ext.rival.directRelease",
         input: { force },
         actor: "human",
         approved: true,
       });
-      expect(directOff.status).toBe("succeeded");
-      expect(directOff.status === "succeeded" ? directOff.output : null).toMatchObject({
+      expect(directRel.status).toBe("succeeded");
+      expect(directRel.status === "succeeded" ? directRel.output : null).toMatchObject({
         status: "failed",
         code: "forbidden",
       });
@@ -615,7 +651,7 @@ describe("core locks across callers and nested invokeAction chains", () => {
     expect(tamperOut.set).toMatchObject({ status: "failed", code: "forbidden" });
     expect(tamperOut.unset).toMatchObject({ status: "failed", code: "forbidden" });
 
-    // 4. Rival reaction calling extension.switch on Kitty is refused.
+    // 4. Rival reaction calling lock.release on Kitty is refused.
     const trigger = await invoke(ctx, {
       id: "node.add",
       input: { text: "trigger-rival-reaction" },
@@ -718,8 +754,8 @@ describe("core locks across callers and nested invokeAction chains", () => {
           }),
         },
         {
-          id: "disable-kitty",
-          title: "Try to disable Kitty via migration",
+          id: "release-kitty",
+          title: "Try to release Kitty via migration",
           run: (graph: MigrationGraph) => ({
             upserts: graph.nodes
               .filter((node) => node.id === extensionNodeId("kitty"))
@@ -727,7 +763,9 @@ describe("core locks across callers and nested invokeAction chains", () => {
                 ...node,
                 props: {
                   ...node.props,
-                  [SYSTEM_IDS.extensionEnabledField]: [{ t: "bool" as const, v: false }],
+                  [SYSTEM_IDS.extensionLockReleaseField]: [
+                    { t: "str" as const, v: JSON.stringify({ at: graph.at, count: 0 }) },
+                  ],
                 },
                 updatedAt: graph.at,
               })),
@@ -816,7 +854,15 @@ describe("core locks across callers and nested invokeAction chains", () => {
     // carriers, remove Trash itself, or hijack Kitty's tag.
     for (const [migration, details] of [
       ["rival.steal", { rule: "kept", id: expenseId, by: "Kitty" }],
-      ["rival.disable-kitty", { rule: "switch", id: extensionNodeId("kitty") }],
+      [
+        "rival.release-kitty",
+        {
+          rule: "kept",
+          id: extensionNodeId("kitty"),
+          part: "lock",
+          field: SYSTEM_IDS.extensionLockReleaseField,
+        },
+      ],
       [
         "rival.delete-carrier",
         {

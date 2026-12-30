@@ -21,6 +21,7 @@ import {
   type GuardVerdict,
 } from "@kb/contracts";
 import {
+  LOCK_FIELDS,
   LOCK_PARTS,
   LOCK_PEOPLE,
   SYSTEM_IDS,
@@ -41,7 +42,7 @@ import {
   type PlacedLockEntry,
   type StoredGraph,
 } from "@kb/model";
-import { inspectFrame, withPlacedLockWriteGrant } from "./acting-family.ts";
+import { inspectFrame, withLockWriteGrant } from "./acting-family.ts";
 import { persistPlannedEffect } from "./session.ts";
 
 const LockPartSchema = z.enum(LOCK_PARTS);
@@ -96,65 +97,79 @@ type LockInput = z.infer<typeof lockInputSchema>;
 type LockAction = "lock" | "unlock";
 type ApprovalGuard = ActionGuard & { readonly before: NonNullable<ActionGuard["before"]> };
 
-function approvalGuard(action: LockAction): ApprovalGuard {
+const lockCalls = {
+  lock: { match: nodeLockDef.id, subject: "locking a node", extensions: "holder" },
+  unlock: { match: nodeUnlockDef.id, subject: "unlocking a node", extensions: "holder" },
+  release: { match: "lock.release", subject: "releasing an extension's locks", extensions: "none" },
+  adopt: { match: "lock.adopt", subject: "adopting an extension's locks", extensions: "none" },
+} as const;
+
+function lockApprovalGuard({
+  match,
+  subject,
+  extensions,
+}: (typeof lockCalls)[keyof typeof lockCalls]): ApprovalGuard {
   return {
-    match: action === "lock" ? nodeLockDef.id : nodeUnlockDef.id,
+    match,
     before: (call: GuardCall): Effect.Effect<GuardVerdict> => {
+      const rule = "lock-approval";
+      const inExt = call.within.some((frame) => frame.family !== null);
+      if (inExt) {
+        return Effect.succeed(
+          extensions === "holder"
+            ? { decision: "allow" }
+            : {
+                decision: "deny",
+                rule,
+                message: `${subject} is not something an extension may do`,
+              },
+        );
+      }
       const actor = actorKind(call.invocation.actor);
       if (
-        call.within.some((frame) => frame.family !== null) ||
         actor === "human" ||
         actor === "cli" ||
         (actor === "agent" && call.invocation.approved === true)
       )
         return Effect.succeed({ decision: "allow" });
-      const verb = action === "lock" ? "locking" : "unlocking";
-      const rule = "lock-approval";
       return Effect.succeed(
         actor === "agent"
-          ? { decision: "ask", rule, message: `${verb} a node needs a person's approval` }
-          : {
-              decision: "deny",
-              rule,
-              message: `${verb} a node is not something a ${actor} may do`,
-            },
+          ? { decision: "ask", rule, message: `${subject} needs a person's approval` }
+          : { decision: "deny", rule, message: `${subject} is not something a ${actor} may do` },
       );
     },
   };
 }
 
-/** The core guards contributed for the two lock actions, in order. */
-export const lockApprovalGuards: readonly ApprovalGuard[] = [
-  approvalGuard("lock"),
-  approvalGuard("unlock"),
-];
+/** The core guards contributed for the lock actions, in order. */
+export const lockApprovalGuards: readonly ApprovalGuard[] =
+  Object.values(lockCalls).map(lockApprovalGuard);
 
 /** The holder this call writes for, or the approval refusal that stops it. */
-const callerOf = Effect.fnUntraced(function* (
-  action: LockAction,
+export const requireLockCaller = Effect.fnUntraced(function* (
+  action: keyof typeof lockCalls,
 ): Effect.fn.Return<string, DomainError> {
+  const { subject, extensions } = lockCalls[action];
+  const allowExtension = extensions === "holder";
   const frame = yield* inspectFrame;
-  const verb = action === "lock" ? "locking" : "unlocking";
   if (frame.kind !== "live") {
-    return yield* domainError("forbidden", `${verb} a node needs a live person or holder call`, {
-      rule: "lock-approval",
-    });
+    return yield* domainError(
+      "forbidden",
+      `${subject} needs a live person${allowExtension ? " or holder" : ""} call`,
+      { rule: "lock-approval" },
+    );
   }
   const { holder, insideExtension, provenance } = frame.state;
-  if (holder !== null) {
-    return extensionNodeId(holder);
-  }
-  if (!insideExtension && provenance === "direct") {
-    return LOCK_PEOPLE;
-  }
-  if (provenance === "unapproved") {
-    return yield* domainError("approval_required", `${verb} a node needs a person's approval`, {
+  if (allowExtension && holder !== null) return extensionNodeId(holder);
+  if (holder === null && !insideExtension && provenance === "direct") return LOCK_PEOPLE;
+  if (holder === null && !insideExtension && provenance === "unapproved") {
+    return yield* domainError("approval_required", `${subject} needs a person's approval`, {
       rule: "lock-approval",
     });
   }
   return yield* domainError(
     "forbidden",
-    `${verb} a node needs a person or the holder's own action`,
+    `${subject} needs a person${allowExtension ? " or the holder's own action" : " or an approved agent"}`,
     { rule: "lock-approval" },
   );
 });
@@ -190,7 +205,7 @@ function nodeWithEntries(node: KbNode, entries: PlacedLockEntry[], at: string): 
 
 const changeLock = Effect.fnUntraced(function* (action: LockAction, input: LockInput) {
   const ctx = yield* KbCtx;
-  const holder = yield* callerOf(action);
+  const holder = yield* requireLockCaller(action);
   const { id, edit } = input;
   const fields = [...new Set(input.fields ?? [])];
   const parts = input.parts ?? (fields.length > 0 ? (["values"] as const) : undefined);
@@ -231,7 +246,7 @@ const changeLock = Effect.fnUntraced(function* (action: LockAction, input: LockI
             `${field} cannot be locked as a field; lock the node part to protect tags`,
             { field },
           );
-        if (field === SYSTEM_IDS.lockField || field === SYSTEM_IDS.extensionLocksField)
+        if (LOCK_FIELDS.some((key) => field === key))
           return yield* domainError(
             "invalid_input",
             `${field} is a lock field and cannot be locked as a value field`,
@@ -262,7 +277,7 @@ const changeLock = Effect.fnUntraced(function* (action: LockAction, input: LockI
       answer: { holder, current, next },
     };
   });
-  const saved = yield* withPlacedLockWriteGrant(persistPlannedEffect(ctx, plan));
+  const saved = yield* withLockWriteGrant(SYSTEM_IDS.lockField, persistPlannedEffect(ctx, plan));
   if (saved === null) return yield* domainError("internal", `node.${action} wrote nothing`);
   return saved.answer;
 });

@@ -144,7 +144,7 @@ describe("the lock evaluator", () => {
     expect(lockHolderLabel("people", nodeOf)).toBe("people");
   });
 
-  test("a switched-off extension's locks are released, and reactivate when switched on", () => {
+  test("a switched-off extension keeps its locks until explicitly released", () => {
     const off = node(KITTY, "Kitty", {
       [SYSTEM_IDS.extensionLocksField]: declaration({
         tags: { [tag.id]: { parts: ["node"] } },
@@ -153,7 +153,7 @@ describe("the lock evaluator", () => {
     });
     const tagged = node("n.1", "Lunch", { [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }] });
     const nodes = [extensionsRoot(KITTY), off, tag, tagged] as const;
-    expect(locksOn(tagged, graph(...nodes))).toEqual([]);
+    expect(locksOn(tagged, graph(...nodes))).toHaveLength(1);
     const before = stateOf(...nodes);
     expect(
       lockTxRefusal(
@@ -161,6 +161,26 @@ describe("the lock evaluator", () => {
         graph(...nodes),
         PERSON,
         before,
+      ),
+    ).toMatchObject({ rule: "kept", id: "n.1", holder: KITTY, holderState: "off" });
+
+    const released = {
+      ...off,
+      props: {
+        ...off.props,
+        [SYSTEM_IDS.extensionLockReleaseField]: [
+          { t: "str" as const, v: JSON.stringify({ at: AT, count: 1 }) },
+        ],
+      },
+    };
+    const afterRelease = [extensionsRoot(KITTY), released, tag, tagged] as const;
+    expect(locksOn(tagged, graph(...afterRelease))).toEqual([]);
+    expect(
+      lockTxRefusal(
+        { upserts: [{ ...tagged, text: "Dinner" }], removes: [] },
+        graph(...afterRelease),
+        PERSON,
+        stateOf(...afterRelease),
       ),
     ).toBeNull();
   });
@@ -588,8 +608,7 @@ describe("removals of any protected part and Trash provenance", () => {
     };
     expect(
       lockTxRefusal({ upserts: [edited], removes: [] }, nodeOf, PERSON, undefined, {
-        upserts: [edited],
-        deletes: [],
+        authored: { upserts: [edited], deletes: [] },
       }),
     ).toMatchObject({
       rule: "kept",
@@ -599,8 +618,7 @@ describe("removals of any protected part and Trash provenance", () => {
     });
     expect(
       lockTxRefusal({ upserts: [edited], removes: [] }, nodeOf, AS_KITTY, undefined, {
-        upserts: [edited],
-        deletes: [],
+        authored: { upserts: [edited], deletes: [] },
       }),
     ).toBeNull();
 
@@ -611,8 +629,7 @@ describe("removals of any protected part and Trash provenance", () => {
     };
     expect(
       lockTxRefusal({ upserts: [added], removes: [] }, nodeOfPlain, PERSON, undefined, {
-        upserts: [plain],
-        deletes: [],
+        authored: { upserts: [plain], deletes: [] },
       }),
     ).toBeNull();
 
@@ -625,8 +642,7 @@ describe("removals of any protected part and Trash provenance", () => {
     };
     expect(
       lockTxRefusal({ upserts: [cleared], removes: [] }, graph(...nodes), PERSON, undefined, {
-        upserts: [trashed],
-        deletes: [],
+        authored: { upserts: [trashed], deletes: [] },
       }),
     ).toBeNull();
 

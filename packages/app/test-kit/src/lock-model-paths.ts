@@ -704,4 +704,85 @@ export const LOCK_MODEL_WRITE_PATHS: readonly WritePathRow[] = [
         yield* expectUnchanged(ctx, before);
       }),
   },
+  {
+    id: "extension-lock-release-and-adopt",
+    expect: { kind: "allowed", holder: "people" },
+    run: (_surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx, expenseId } = yield* openLockFixture(backend);
+        // Raw write to sys.f.extension.lockRelease is refused even with --force.
+        expect(
+          yield* runInProcess(ctx, {
+            id: "node.update",
+            input: {
+              id: extensionNodeId("kitty"),
+              force: true,
+              setProps: [
+                {
+                  field: SYSTEM_IDS.extensionLockReleaseField,
+                  value: {
+                    t: "str",
+                    v: JSON.stringify({ at: "2026-01-01T00:00:00.000Z", count: 1 }),
+                  },
+                },
+              ],
+            },
+          }),
+        ).toMatchObject({ status: "failed", code: "forbidden" });
+        // Unapproved agent needs approval; rival extension is refused.
+        expect(
+          yield* runInProcess(ctx, {
+            id: "lock.release",
+            actor: "agent",
+            approved: false,
+            input: { holder: "kitty" },
+          }),
+        ).toMatchObject({ status: "failed", code: "approval_required" });
+        expect(
+          unwrapInner(
+            yield* runInProcess(ctx, {
+              id: "ext.rival.releaseBypass",
+              input: { holder: "kitty" },
+              approved: true,
+            }),
+          ),
+        ).toMatchObject({ status: "failed", code: "forbidden" });
+        // Person releases Kitty, edits expense freely, then adopts back.
+        expect(
+          yield* runInProcess(ctx, {
+            id: "lock.release",
+            approved: true,
+            input: { holder: "kitty" },
+          }),
+        ).toMatchObject({ status: "succeeded", output: { released: true } });
+        expect(
+          yield* runInProcess(ctx, {
+            id: "node.update",
+            input: { id: expenseId, text: "Edited after release" },
+          }),
+        ).toMatchObject({ status: "succeeded" });
+        expect(
+          unwrapInner(
+            yield* runInProcess(ctx, {
+              id: "ext.rival.adoptBypass",
+              input: { holder: "kitty" },
+              approved: true,
+            }),
+          ),
+        ).toMatchObject({ status: "failed", code: "forbidden" });
+        expect(
+          yield* runInProcess(ctx, {
+            id: "lock.adopt",
+            approved: true,
+            input: { holder: "kitty" },
+          }),
+        ).toMatchObject({ status: "succeeded", output: { adopted: true } });
+        expect(
+          yield* runInProcess(ctx, {
+            id: "node.update",
+            input: { id: expenseId, text: "Blocked after adopt" },
+          }),
+        ).toMatchObject({ status: "failed", code: "forbidden" });
+      }),
+  },
 ];

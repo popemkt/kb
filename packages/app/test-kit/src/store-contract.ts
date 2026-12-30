@@ -61,6 +61,7 @@ import {
   tagDefaultViewReachesEarlierStoreOnce,
   familyViewOrderOnOpening,
   goldenSeedOpensUnwritten,
+  lockReleaseFieldReachesEarlierStoreOnce,
   openingNeverWrites,
   personEditsToSeededNodesSurviveOpening,
   providerRolesReachEarlierStoreOnce,
@@ -258,6 +259,10 @@ const PROPERTIES: ReadonlyArray<readonly [string, (makeStore: StoreFactory) => P
   [
     "a store seeded before provider roles gains them in one write, then opens unwritten",
     providerRolesReachEarlierStoreOnce,
+  ],
+  [
+    "an older store gains the lock release field in one write, then opens unwritten",
+    lockReleaseFieldReachesEarlierStoreOnce,
   ],
   [
     "a store seeded before Trash gains it in one write, then opens unwritten",

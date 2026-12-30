@@ -1,0 +1,8 @@
+{
+  "reason": "Release and adoption expose four actions and previews through @kb/operations, four shared count and state exports through @kb/contracts, and the metadata fields, release codec, record and coverage through @kb/model. The CLI with confirmation and lifecycle reporting measures 2,652,807 bytes. The query worker reads the shared lock field list in StoreState and measures 214,426 bytes.",
+  "raise": {
+    "surface": { "@kb/model": 5, "@kb/contracts": 4, "@kb/operations": 4 },
+    "cli-closure": { "bytes": 1449 },
+    "page-eager": { "worker": 82 }
+  }
+}

@@ -117,8 +117,17 @@ export {
   organisationOf,
 } from "./extension-report.ts";
 export type { ExtensionReport, ExtensionReportRow } from "./extension-report.ts";
-export { ExtensionImpactSchema } from "./extension-impact.ts";
-export type { ExtensionImpact, SeedReference } from "./extension-impact.ts";
+export {
+  ExtensionImpactSchema,
+  ExtensionLockStateSchema,
+  LockCountsSchema,
+} from "./extension-impact.ts";
+export type {
+  ExtensionImpact,
+  ExtensionLockState,
+  LockCounts,
+  SeedReference,
+} from "./extension-impact.ts";
 export { ExtensionSettingsSchema } from "./extension-settings.ts";
 export type { ExtensionSettings } from "./extension-settings.ts";
 export type { NodeLookup } from "./extension-switch.ts";

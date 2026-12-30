@@ -335,6 +335,8 @@ describe("kb ext list", () => {
     expect(guards?.map(({ id }) => id)).toEqual([
       "node.lock-approval",
       "node.unlock-approval",
+      "lock.release-approval",
+      "lock.adopt-approval",
       "trash-settings",
       "ext.canvas.run-fields",
       "ext.code.script-run",
@@ -351,9 +353,11 @@ describe("kb ext list", () => {
     );
     expect(human.out).toContain("  1. node.lock-approval (core) on node.lock");
     expect(human.out).toContain("  2. node.unlock-approval (core) on node.unlock");
-    expect(human.out).toContain("  3. trash-settings (core)");
-    expect(human.out).toContain("  4. ext.canvas.run-fields (canvas/canvas)");
-    expect(human.out).toContain("  5. ext.code.script-run (code)");
+    expect(human.out).toContain("  3. lock.release-approval (core) on lock.release");
+    expect(human.out).toContain("  4. lock.adopt-approval (core) on lock.adopt");
+    expect(human.out).toContain("  5. trash-settings (core)");
+    expect(human.out).toContain("  6. ext.canvas.run-fields (canvas/canvas)");
+    expect(human.out).toContain("  7. ext.code.script-run (code)");
   });
 });
 

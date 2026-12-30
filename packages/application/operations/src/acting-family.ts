@@ -23,7 +23,7 @@
  */
 import { Context, Effect } from "effect";
 import { invocationCaller, type ActionInvocation } from "@kb/contracts";
-import { actorKind, domainError, type DomainError } from "@kb/model";
+import { actorKind, domainError, type DomainError, type LOCK_FIELDS } from "@kb/model";
 
 const EXTENSION_SOURCE = "ext:";
 
@@ -38,13 +38,14 @@ export type LockBypassOp = "store.restore" | "seed.reconcile" | "views.migrate";
 /** Positive caller classification; absent or revoked frames are never `"direct"` or `"host"`. */
 type CallerProvenance = "direct" | "host" | "unapproved" | "extension" | "automated";
 
+export type LockWriteGrant = (typeof LOCK_FIELDS)[number] | "all";
+
 interface FrameState {
   readonly holder: string | null;
   readonly insideExtension: boolean;
   readonly provenance: CallerProvenance;
   readonly grant: LockBypassOp | null;
-  /** The lock fields this frame may write: none, placed entries, or all (`sys.f.extension.locks` too). */
-  readonly lockWrite: "placed" | "all" | null;
+  readonly lockWrite: LockWriteGrant | null;
   alive: boolean;
 }
 
@@ -151,7 +152,7 @@ export const tryPromiseInCurrentAsyncFrame = <A, E>(
 function withFrame<A, E, R>(
   spec: Omit<FrameState, "alive" | "grant" | "lockWrite"> & {
     readonly grant?: LockBypassOp | null;
-    readonly lockWrite?: "placed" | "all" | null;
+    readonly lockWrite?: LockWriteGrant | null;
   },
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> {
@@ -354,8 +355,9 @@ export function withSeedReconcileGrant<A, E, R>(
   });
 }
 
-/** Run `effect` with the private right to write placed lock entries (kb's lock actions only). */
-export function withPlacedLockWriteGrant<A, E, R>(
+/** Run `effect` with a private lock-field write grant (kb's lock actions only). */
+export function withLockWriteGrant<A, E, R>(
+  lockWrite: (typeof LOCK_FIELDS)[number],
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> {
   return Effect.gen(function* () {
@@ -369,7 +371,7 @@ export function withPlacedLockWriteGrant<A, E, R>(
         insideExtension: state.insideExtension,
         provenance: state.provenance,
         grant: state.grant,
-        lockWrite: "placed",
+        lockWrite,
       },
       effect,
     );

@@ -465,4 +465,52 @@ describe("nodes.jsonl merge driver", () => {
     const contents = await readStore();
     expect(contents).toContain('\\"future\\"');
   });
+
+  test("a release racing a newly added declaration stays protected and reports a conflict", async () => {
+    const root: KbNode = {
+      ...node(SYSTEM_IDS.extensionsRoot, "Extensions"),
+      children: ["sys.extension.kitty"],
+    };
+    const plainExt = node("sys.extension.kitty", "Kitty");
+    const declared: KbNode = {
+      ...plainExt,
+      props: {
+        [SYSTEM_IDS.extensionLocksField]: [
+          {
+            t: "str",
+            v: JSON.stringify({ tags: { "sys.tag.kitty.expense": { parts: ["node"] } } }),
+          },
+        ],
+      },
+      updatedAt: "2026-02-01T00:00:00.000Z",
+    };
+    const released: KbNode = {
+      ...declared,
+      props: {
+        ...declared.props,
+        [SYSTEM_IDS.extensionLockReleaseField]: [
+          { t: "str", v: JSON.stringify({ at: "2026-02-02T00:00:00.000Z", count: 1 }) },
+        ],
+      },
+      updatedAt: "2026-02-02T00:00:00.000Z",
+    };
+    await writeStore([root, plainExt]);
+    await git("add", "-A");
+    await git("commit", "-qm", "base");
+
+    await branchWith("theirs-release", [root, released]);
+    await writeStore([root, declared]);
+    await git("commit", "-qam", "ours-declare");
+
+    const merge = await git("merge", "--no-edit", "theirs-release");
+    expect(merge.code).toBe(1);
+    expect(merge.stderr).toContain("sys.extension.kitty: modified-both-lock");
+    const merged = (await readStore())
+      .trimEnd()
+      .split("\n")
+      .map((line) => JSON.parse(line) as KbNode);
+    const ext = merged.find((n) => n.id === "sys.extension.kitty");
+    expect(ext?.props[SYSTEM_IDS.extensionLocksField]).toBeDefined();
+    expect(ext?.props[SYSTEM_IDS.extensionLockReleaseField]).toBeUndefined();
+  });
 });

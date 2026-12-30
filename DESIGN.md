@@ -896,13 +896,15 @@ type PropValue =
   `nodes.jsonl` or by an older kb (merging such an edit gives a node with
   the person's new text and `changed: false`).
 
-  Both fields live in `COMMIT_FIELDS` (`TRASH_FIELDS` plus the creation
-  fields) in `@kb/model`, the one list read everywhere commit-written fields
-  are left out (undo in `restore.ts`, exports in `outline-paste`,
-  `isEmptyRow`, and the lock check's `IGNORED_LOCK_FIELDS`). `sys.f.createdBy`
-  is weak and excluded from `:node/mentions` (`REF_PROPS`) and default graph
-  `ref-prop` edges (`drawsEdgeKind`), so it never fills an extension's
-  backlinks or shows up on a page, in an export, in a graph or in a search.
+  In `@kb/model`, `COMMIT_FIELDS` combines `TRASH_FIELDS` and
+  `CREATION_FIELDS` for undo, outline exports and `isEmptyRow`. The lock
+  check ignores creation fields and the commit's own Trash changes. It
+  still judges Trash fields a caller edits. The lock actions write their
+  own `LOCK_FIELDS`, including the release mark. Outline exports omit both
+  groups. `sys.f.createdBy` is weak and excluded from `:node/mentions`
+  (`REF_PROPS`) and default graph `ref-prop` edges (`drawsEdgeKind`), so it
+  never fills an extension's backlinks or shows up on a page, in an export,
+  in a graph or in a search.
   The fields travel with the node through merge, store copy and backup, and
   only the commit writes them beside Trash provenance in `withCommitNotes`
   (`persistEffect`): any value a caller sends along is ignored, not refused,
@@ -1003,13 +1005,18 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     carries. `nodeLockOf`, `fieldValueLockOf`, `lockGestureRefusal`, the
     commit gate, the CLI summary and the page read that answer; no surface
     keeps a second rule. A rule's holder is active unless it is an
-    extension node explicitly switched off; the record lives in the graph,
-    so the page's copy and the direct client read it without loading the
-    extension or asking `kb.manifest`. A rule refusal says it is a lock
-    (`rule: "kept"`), its part, holder, label `by`, field when one is
-    involved, and the holder's edit action; a person's lock refusal says to
-    unlock it, and lock-field tampering says to use `node.lock` /
-    `node.unlock` or the host.
+    extension node carrying a **release mark** (`sys.f.extension.lockRelease`);
+    turning an extension off or uninstalling it leaves its data protected.
+    The record lives in the graph, so the page's copy and the direct client
+    read it without loading the extension or asking `kb.manifest`. A rule
+    refusal says it is a lock (`rule: "kept"`), its part, holder, label
+    `by`, field when one is involved, and the holder's edit action; when
+    the holder is off, not installed, or installed but not running
+    (`holderState: "off" | "gone" | "not_running"`), the refusal says so
+    and names the way out (turn it on, reinstall, check `kb ext list`, or
+    release its data). A person's lock refusal says to unlock it, and
+    lock-field tampering says to use `node.lock` / `node.unlock`,
+    `lock.release` / `lock.adopt`, or the host.
   - **The gate checks both graphs and both policies.** `lockTxRefusal`
     evaluates the write's finalized delta (`judgedWrite`, including Trash
     provenance and `rankTx` repairs) against the graph before and after,
@@ -1024,21 +1031,54 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     under it; `sys.trash` itself can be neither deleted nor put in Trash.
   - **Where only the host and lock actions write.** Only the host's
     session-open reconcile (`seed.reconcile`) and `node.lock` /
-    `node.unlock` may change `sys.f.lock`; only the host may change
-    `sys.f.extension.locks`. Both grants live in the private execution
-    frame (`acting-family.ts` inside `@kb/operations`, never exported to
-    extensions or the SDK); any other write, `--force` included, is refused
-    at the gate. `lockControlRefusal` also keeps the extension-switch
-    controls: switching an extension off (`sys.f.extension.enabled =
-false` on its node) releases all its locks across every surface so the
-    owner can always reach their data by a deliberate, visible step (and
-    switching it back on re-engages them), so automation (extension,
-    migration, reaction, script) may not change the switch or delete an
-    extension node, and an unapproved agent may not switch off an extension
-    that holds locks (an unapproved agent may switch one that holds none).
-    An extension deletion carrying a declaration is refused unless the host
-    is writing it. (PR 3 changes switching-off to keep data protected by
-    default.)
+    `node.unlock` may change `sys.f.lock`; only `seed.reconcile` and
+    `lock.release` (`scope: "dropped"`) may change `sys.f.extension.locks`;
+    only `lock.release` and `lock.adopt` may change
+    `sys.f.extension.lockRelease`. These grants live in the private
+    execution frame (`acting-family.ts` inside `@kb/operations`, never
+    exported to extensions or the SDK); any other write, `--force`
+    included, is refused at the gate. Because turning an extension off no
+    longer releases its locks, `extension.switch` carries no special lock
+    block — a person or an agent may switch any extension on or off, while
+    an extension, script, reaction or migration may not, as on main —
+    and `extension.switch` (off) / `extension.impact` / `extension.remove`
+    report that protected data stays protected, with counts and the release
+    command. Deleting an extension's node (or removing it from
+    `sys.extensions`) while any lock declaration, release mark, or placed
+    lock names it is refused unless the host is writing it; if a merge or
+    older store still leaves a placed lock whose holder node is gone,
+    `lock.release` handles it from the stored holder id alone.
+  - **Release and adopt.** `lock.release` and `lock.adopt` require approval.
+    A person or an agent with a person's approval may run them. An extension,
+    script or reaction cannot. The CLI shows the corresponding `.preview`
+    before asking at the terminal, as for `kb trash empty`. A changed store
+    invalidates the CLI preview. There is no force or noninteractive approval.
+    - `kb ext release <holder>` shows how many notes are covered, the tags,
+      fields and placed locks, and warns that the extension may no longer
+      understand its data. It writes one mark on `sys.extension.<name>`,
+      creating that node under `sys.extensions` for an orphaned placed lock.
+      The hidden text field `sys.f.extension.lockRelease` holds JSON
+      `{ at, count }` with the release time and covered note count. The
+      notes and other holders' locks stay untouched. Reinstalling, updating
+      (even adding locks) and switching on all respect the mark.
+    - `--dropped` instead trims the stored declaration to the current
+      manifest, keeping placed locks. The difference appears on update,
+      impact, switch and list, without a warning on every open.
+    - `kb ext adopt <holder>` removes the mark. Its preview lists covered
+      notes added or updated since release, including moves into Trash,
+      and estimates how many are gone from the original count less the
+      surviving older notes. These timestamps and counts travel with a
+      merge or restore, independently of the transaction log. If the
+      manifest names a local `locks.adopt` action, the preview calls it
+      in read scope and reports its per-note problems. The person decides.
+    - In three-way merge a holder's declaration and release mark merge as
+      one lock: a release on one copy wins only when the other copy left
+      that holder's declaration alone; otherwise both copies' protection
+      holds and the merge reports `modified-both-lock`. Two conflicting
+      releases keep the earlier time and greater count. A lock the other
+      copy newly placed on a single note is not seen by this because the
+      merge looks at one node at a time; it is then released with the rest
+      until the person adopts the data.
   - **Actions and CLI.** `node.lock` locks a node (whole = all four parts,
     or named `parts`, with `fields` scoping `values`, and an extension's
     optional local `edit`); `node.unlock` releases the caller holder's entry
@@ -1061,7 +1101,7 @@ false` on its node) releases all its locks across every surface so the
     (a field alone locks/releases the `values` part scoped to it); `kb get`
     (and `node.get`'s output) shows each active lock's parts, fields and
     holder label. Undo/redo of a person's lock/unlock replays
-    `node.lock`/`node.unlock` from the graph diff; a holder extension's
+    `node.lock`/`node.unlock` from the graph diff. A holder extension's
     write is not replayed outside its authority.
   - **Existing stores.** Opening a store converts #311's lock nodes
     (`sys.tag.lock`, `sys.lock.*`), option nodes and attachment fields

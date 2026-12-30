@@ -572,4 +572,37 @@ describe("locks on the browser page", () => {
     expect(childIds.has("add-field")).toBe(true);
     expect(childIds.has("add-tag")).toBe(true);
   });
+
+  it("follows off, release and adoption from the store while retaining people's locks", async () => {
+    for (const released of [false, true, false]) {
+      hydrateLocks([
+        wire(KITTY, "Kitty", {
+          ...kittyWithLocks().props,
+          [SYSTEM_IDS.extensionEnabledField]: [{ t: "bool", v: false }],
+          ...(released
+            ? {
+                [SYSTEM_IDS.extensionLockReleaseField]: [
+                  { t: "str" as const, v: JSON.stringify({ at: AT, count: 1 }) },
+                ],
+              }
+            : {}),
+        }),
+        wire("n.mine", "Mine", placedLock(["node"], { holder: LOCK_PEOPLE })),
+      ]);
+      expect(
+        await invokeLocal({ id: "node.update", input: { id: "n.exp", text: "Edit" } }),
+      ).toMatchObject(
+        released
+          ? { status: "succeeded" }
+          : {
+              status: "failed",
+              code: "forbidden",
+              details: expect.objectContaining({ holder: KITTY, holderState: "off" }),
+            },
+      );
+      expect(
+        await invokeLocal({ id: "node.update", input: { id: "n.mine", text: "Edit" } }),
+      ).toMatchObject({ status: "failed", code: "forbidden" });
+    }
+  });
 });

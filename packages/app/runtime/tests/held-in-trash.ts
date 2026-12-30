@@ -29,7 +29,7 @@ export async function heldInTrash(
     await Effect.runPromise(reloadEffect(ctx).pipe(Effect.provide(kbRuntimeLayer(ctx))));
   };
   for (const [holder, by] of [
-    [extensionNodeId("keeper"), "keeper"],
+    [extensionNodeId("keeper"), "keeper (not installed)"],
     [LOCK_PEOPLE, LOCK_PEOPLE],
   ] as const) {
     const entry = encodePlacedLock({ holder, parts: ["node"], fields: [] });

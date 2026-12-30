@@ -38,7 +38,7 @@
  */
 import { Schema } from "effect";
 import { LOCK_PEOPLE } from "./lock-record.ts";
-import { SYSTEM_IDS } from "./model.ts";
+import { SYSTEM_IDS, extensionNameOf } from "./model.ts";
 
 const LOCK_REFUSAL_PARTS = [
   "text",
@@ -61,6 +61,7 @@ const LockRefusalSchema = Schema.Struct({
   part: Schema.Literals(LOCK_REFUSAL_PARTS),
   field: Schema.optionalKey(Schema.String),
   edit: Schema.optionalKey(Schema.String),
+  holderState: Schema.optionalKey(Schema.Literals(["off", "gone", "not_running"])),
 });
 export type LockRefusal = typeof LockRefusalSchema.Type;
 
@@ -89,33 +90,51 @@ const isWriteRefusal = Schema.is(WriteRefusalSchema);
 /** A refusal of a system node's write: what is its owner's, and how its owner overrides. */
 const refused = (sentence: string) => `${sentence} (use force to override)`;
 
+function lockMessage(refusal: LockRefusal): string {
+  const { id } = refusal;
+  if (refusal.field === SYSTEM_IDS.extensionLocksField) {
+    if (refusal.part === "delete" || refusal.part === "place")
+      return `${id}: this extension node stays under ${SYSTEM_IDS.extensionsRoot} while locks or a release mark name it.`;
+    return `${id}: only the host may write this extension's lock declaration. Change its manifest.`;
+  }
+  if (refusal.part === "lock" && refusal.field === SYSTEM_IDS.extensionLockReleaseField)
+    return `${id}: use lock.release or lock.adopt to change an extension's lock release state.`;
+  if (refusal.part === "lock" && refusal.field === SYSTEM_IDS.lockField)
+    return `${id}: use node.lock or node.unlock to change the lock record.`;
+  const part = {
+    text: "text",
+    tags: "the tag list",
+    place: "the position among siblings",
+    delete: "deletion",
+    children: "the child list",
+    fields: "the set of fields",
+    value: `the value of ${refusal.field ?? "this field"}`,
+    lock: "the lock record",
+  }[refusal.part];
+  if (refusal.holderState !== undefined) {
+    const name = extensionNameOf(refusal.holder) ?? refusal.holder;
+    const detail = {
+      off: `(currently off). Turn it on or release its data (kb ext release ${name}).`,
+      gone: `(not installed). Reinstall and turn it on or release its data (kb ext release ${name}).`,
+      not_running: `(installed but not running, see kb ext list). Release its data (kb ext release ${name}).`,
+    }[refusal.holderState];
+    return `${id}: ${part} is locked by ${refusal.by} ${detail}`;
+  }
+  const step =
+    refusal.holder === LOCK_PEOPLE
+      ? `Run kb unlock ${id}.`
+      : refusal.edit === undefined
+        ? `Only ${refusal.by} can change it.`
+        : `Use ${refusal.edit}.`;
+  return `${id}: ${part} is locked by ${refusal.by}. ${step}`;
+}
+
 /** `refusal` as a sentence for an agent or a command line: what is kept, and the override. */
 export function writeRefusalMessage(refusal: WriteRefusal): string {
   const { id } = refusal;
   switch (refusal.rule) {
-    case "kept": {
-      if (refusal.part === "lock" && refusal.field === SYSTEM_IDS.extensionLocksField)
-        return `${id}: only the host may write or move this extension's lock declaration. Change its manifest.`;
-      if (refusal.part === "lock" && refusal.field === SYSTEM_IDS.lockField)
-        return `${id}: use node.lock or node.unlock to change the lock record.`;
-      const part = {
-        text: "text",
-        tags: "the tag list",
-        place: "the position among siblings",
-        delete: "deletion",
-        children: "the child list",
-        fields: "the set of fields",
-        value: `the value of ${refusal.field ?? "this field"}`,
-        lock: "the lock record",
-      }[refusal.part];
-      const step =
-        refusal.holder === LOCK_PEOPLE
-          ? `Run kb unlock ${id}.`
-          : refusal.edit === undefined
-            ? `Only ${refusal.by} can change it.`
-            : `Use ${refusal.edit}.`;
-      return `${id}: ${part} is locked by ${refusal.by}. ${step}`;
-    }
+    case "kept":
+      return lockMessage(refusal);
     case "virtual":
       return `${id} is read from its source file, not the store; change it there`;
     case "trash":

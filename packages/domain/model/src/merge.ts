@@ -21,12 +21,14 @@ import {
   joinDeclarations,
   joinLocks,
   encodeLockDeclaration,
+  encodeLockRelease,
   encodePlacedLock,
+  lockReleaseOf,
   unreadableLockOn,
 } from "./lock-record.ts";
 import { walkUp } from "./forest.ts";
 import { formatDay, type LocalDate } from "./local-date.ts";
-import { SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
+import { LOCK_FIELDS, SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
 import { compareRootOrder } from "./order.ts";
 import { rankTx } from "./rank-tx.ts";
 import { StoreState } from "./store-state.ts";
@@ -187,12 +189,17 @@ function mergedCreation(
 
 /** Content timestamps decide only ordinary props. Each lock is its own concern. */
 function withoutLocks(content: Content): Content {
-  if (!(SYSTEM_IDS.lockField in content.props || SYSTEM_IDS.extensionLocksField in content.props))
-    return content;
+  if (!LOCK_FIELDS.some((field) => field in content.props)) return content;
   const props = { ...content.props };
-  delete props[SYSTEM_IDS.lockField];
-  delete props[SYSTEM_IDS.extensionLocksField];
+  for (const field of LOCK_FIELDS) delete props[field];
   return { ...content, props };
+}
+
+function extLock(side: Content | undefined) {
+  return {
+    declared: declaredLocksOf(side),
+    release: lockReleaseOf(side),
+  };
 }
 
 function mergeLocks(
@@ -232,14 +239,26 @@ function mergeLocks(
     if (entry !== undefined)
       (props[SYSTEM_IDS.lockField] ??= []).push({ t: "str", v: encodePlacedLock(entry) });
   }
-  const record = choose(
-    declaredLocksOf(base) ?? undefined,
-    declaredLocksOf(ours) ?? undefined,
-    declaredLocksOf(theirs) ?? undefined,
-    joinDeclarations,
-  );
-  if (record !== undefined)
-    props[SYSTEM_IDS.extensionLocksField] = [{ t: "str", v: encodeLockDeclaration(record) }];
+  // Declaration and release mark are one lock: a release wins only when the other side left the declaration alone.
+  const ext = choose(extLock(base), extLock(ours), extLock(theirs), (a, b) => ({
+    declared:
+      a.declared === null
+        ? b.declared
+        : b.declared === null
+          ? a.declared
+          : joinDeclarations(a.declared, b.declared),
+    release:
+      a.release === null || b.release === null
+        ? null
+        : {
+            at: a.release.at < b.release.at ? a.release.at : b.release.at,
+            count: Math.max(a.release.count, b.release.count),
+          },
+  }));
+  if (ext?.declared)
+    props[SYSTEM_IDS.extensionLocksField] = [{ t: "str", v: encodeLockDeclaration(ext.declared) }];
+  if (ext?.release)
+    props[SYSTEM_IDS.extensionLockReleaseField] = [{ t: "str", v: encodeLockRelease(ext.release) }];
   return props;
 }
 /** Conflicts in the order found, each (id, reason) once. */

@@ -532,6 +532,12 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
    */
   const lockField = typedField(SYSTEM_IDS.lockField, "lock", "text", OWNED);
   const extensionLocksField = singleField(SYSTEM_IDS.extensionLocksField, "locks", "text", OWNED);
+  const extensionLockReleaseField = singleField(
+    SYSTEM_IDS.extensionLockReleaseField,
+    "lock release",
+    "text",
+    OWNED,
+  );
   const roleTag = seededTag(SYSTEM_IDS.roleTag, "role", [SYSTEM_IDS.providerField], at);
   const providerField = refQueryField(
     SYSTEM_IDS.providerField,
@@ -795,6 +801,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     trash,
     lockField,
     extensionLocksField,
+    extensionLockReleaseField,
     backdropField,
     backdropHeadField,
     ...headOptions,
