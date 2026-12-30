@@ -321,7 +321,7 @@ export function withDirectHostGrant<A, E, R>(
       return yield* bypassRefusal(op);
     }
     return yield* withFrame(
-      { holder: null, insideExtension: false, provenance: "direct", grant: op },
+      { ...frame.state, lockWrite: null, grant: op, lender: frame.token },
       effect,
     );
   });
@@ -343,7 +343,7 @@ export function withViewsMigrateGrant<A, E, R>(
     }
     if (frame.state.provenance === "direct") {
       return yield* withFrame(
-        { holder: null, insideExtension: false, provenance: "direct", grant: "views.migrate" },
+        { ...frame.state, lockWrite: null, grant: "views.migrate", lender: frame.token },
         run(true),
       );
     }

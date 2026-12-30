@@ -59,6 +59,22 @@ const graph = (...nodes: KbNode[]) => {
 };
 const stateOf = (...nodes: KbNode[]): StoreState => StoreState.of(nodes);
 
+test("a detached extension with an unreadable release cannot be skipped", () => {
+  const holder = node(KITTY, "Kitty", {
+    [SYSTEM_IDS.extensionLockReleaseField]: [{ t: "str", v: "{}" }],
+  });
+  const note = node("free");
+  const nodes = [holder, note];
+  expect(
+    lockTxRefusal(
+      { upserts: [{ ...note, text: "Edited" }], removes: [] },
+      graph(...nodes),
+      AS_KITTY,
+      stateOf(...nodes),
+    ),
+  ).toMatchObject({ id: KITTY, holderState: "unreadable" });
+});
+
 test("a parent-only edit keeps an unreadable lock in place among other locked children", () => {
   const parent = node("p", "Parent", {}, ["future", "free", "held"]);
   const nodes = [

@@ -1159,6 +1159,10 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     not an extension, conflicting edit actions) is kept protected as placed
     entries and warned about. A non-extension holder becomes `people`. Opening twice changes nothing and a cut-off
     open is safe to repeat. An unreadable lock record stops reconciliation before it writes anything and identifies the affected node.
+    If one appears while a session is open, the gate protects the note and
+    its place alongside any inherited rules. An unreadable extension record
+    stops every gated write until the record is readable again, since its
+    coverage is unknown.
   - **Holder-only writes via host-stamped acting family.** `RunningCall`
     carries `family` (derived from the action's registered `source` via the
     single helper `familyOfSource`, shared by `invokeCall` and `kb.manifest`
@@ -1203,6 +1207,10 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     controls, merge driver, undo, edit action, and rank.** `persistAttempt`
     checks Trash, the confirmed uninstall set, extension switches and lock
     field grants, then runs the permission checks in `KbContext.rules`.
+    Each check reads the final nodes through the transaction overlay the
+    store validates (deletes first, upserts last). An upkeep grant preserves
+    the running action's name for any ordinary write in that scope, including
+    the migration record after a rollback.
     `graphRulesOf` composes those checks from the build's declarations,
     independent of deployment and kernel loading. The page, direct client,
     CLI and server use the same list. A repository module cannot add one.

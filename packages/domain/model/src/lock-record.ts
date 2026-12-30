@@ -144,21 +144,24 @@ export function unreadableLockMessage(id: NodeId): string {
   return `${id} has a lock record this version of kb cannot read. Open the store with a compatible version.`;
 }
 
-/** Whether `node` holds a lock value this version cannot read, or two placed entries for one holder. */
-export function unreadableLockOn(node: Pick<NodeLike, "props"> | undefined): boolean {
-  const placedCount = node?.props[SYSTEM_IDS.lockField]?.length ?? 0;
-  if (placedCount > 0) {
-    const entries = placedLocksOf(node);
-    if (
-      entries.length !== placedCount ||
-      new Set(entries.map((entry) => entry.holder)).size !== placedCount
-    )
-      return true;
-  }
-  const declared = node?.props[SYSTEM_IDS.extensionLocksField]?.length ?? 0;
-  if (declared > 0 && (declared !== 1 || declaredLocksOf(node) === null)) return true;
-  const released = node?.props[SYSTEM_IDS.extensionLockReleaseField]?.length ?? 0;
-  return released > 0 && (released !== 1 || lockReleaseOf(node) === null);
+type RecordNode = Pick<NodeLike, "props"> | undefined;
+
+/** A check uses the same decoded records to judge both readability and coverage. */
+export function lockRecordsOf(node: RecordNode) {
+  const entries = placedLocksOf(node);
+  const declared = declaredLocksOf(node);
+  const release = lockReleaseOf(node);
+  const count = (field: NodeId) => node?.props[field]?.length ?? 0;
+  const unreadable =
+    entries.length !== count(SYSTEM_IDS.lockField) ||
+    (entries.length > 1 && new Set(entries.map((entry) => entry.holder)).size !== entries.length) ||
+    count(SYSTEM_IDS.extensionLocksField) !== Number(declared !== null) ||
+    count(SYSTEM_IDS.extensionLockReleaseField) !== Number(release !== null);
+  return { entries, declared, release, unreadable };
+}
+
+export function unreadableLockOn(node: RecordNode): boolean {
+  return lockRecordsOf(node).unreadable;
 }
 
 function write(entry: LockTagDeclaration) {

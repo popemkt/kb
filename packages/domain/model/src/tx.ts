@@ -20,16 +20,6 @@ export interface StoreTx {
   deletes: NodeId[];
 }
 
-/** Read the final nodes without copying the rest of the graph. */
-export function nodesAfter(
-  before: (id: NodeId) => KbNode | undefined,
-  tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] },
-) {
-  const deleted = new Set(tx.deletes);
-  const written = new Map(tx.upserts.map((node) => [node.id, node]));
-  return (id: NodeId) => (deleted.has(id) ? undefined : (written.get(id) ?? before(id)));
-}
-
 /** One node a call writes: as it was (absent when new) and as it will be (absent when deleted). */
 export interface NodeWrite {
   readonly before: KbNode | undefined;

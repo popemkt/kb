@@ -227,6 +227,66 @@ describe("permission checks", () => {
     }
   });
 
+  test("rollback still names its action when writing the record after restoring", async () => {
+    const seen: WriteActor[] = [];
+    const decide = (write: CheckedWrite) => {
+      seen.push(write.by);
+      return null;
+    };
+    const ctx = makeMemorySession(
+      [note, ...lockFixtureNodes()],
+      graphRulesOf([{ name: "observer", graph: { check: { decide } } }, coreGraph]),
+    );
+    const action = "migration.rollback";
+    for (const id of [note.id, KITTY_NODE]) {
+      const actions = new Map([
+        [
+          action,
+          writeAction(action, "core", () =>
+            withDirectHostGrant(
+              "store.restore",
+              persistEffect(ctx, editTx(ctx, id, "record"), { systemWrites: "system" }),
+            ),
+          ),
+        ],
+      ]);
+      const result = await Effect.runPromise(
+        invokeReceiptWith(actions, ctx, callOf(action)).pipe(
+          Effect.provideService(KbStore, ctx.store),
+        ),
+      );
+      if (id === note.id) expect(result.status).toBe("succeeded");
+      else
+        expect(result).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: { action, rule: "kept" },
+        });
+      const by: WriteActor = { action, via: null, family: null, leaving: null, person: "direct" };
+      expect(seen.splice(0)).toEqual(id === note.id ? [by, by] : [by]);
+    }
+  });
+
+  test("a check sees the replacement when an id is deleted and upserted together", async () => {
+    const after: (KbNode | undefined)[] = [];
+    const decide = (write: CheckedWrite) => {
+      after.push(write.after(note.id));
+      return null;
+    };
+    const ctx = makeMemorySession(
+      [note],
+      graphRulesOf([coreGraph, { name: "observer", graph: { check: { decide } } }]),
+    );
+    await Effect.runPromise(
+      persistEffect(ctx, { deletes: [note.id], upserts: [{ ...note, text: "Replaced" }] }).pipe(
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    const [stored] = await Effect.runPromise(ctx.store.loadEffect);
+    expect(stored?.text).toBe("Replaced");
+    expect(after).toEqual([stored, stored]);
+  });
+
   test("each dispatch stamps its own action and the caller’s rights on both passes", async () => {
     const seen: WriteActor[] = [];
     const decide = (write: CheckedWrite) => {

@@ -376,7 +376,7 @@ const makeCommitValidator = Effect.fnUntraced(function* (
     }
     return checkPermissions(rules, {
       before: base,
-      after: nodesAfter((id) => base.get(id), applied),
+      after: nodesAfter((id) => base.get(id), applied).get,
       change: judged,
       asked: authored,
       by,

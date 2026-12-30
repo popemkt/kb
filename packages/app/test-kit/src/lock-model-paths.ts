@@ -36,6 +36,46 @@ const innerSucceeded = (outer: ActionReceipt): ActionReceipt => {
 
 export const LOCK_MODEL_WRITE_PATHS: readonly WritePathRow[] = [
   {
+    id: "replace-tag-extending-locked",
+    expect: { kind: "refused" },
+    run: (surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx, root } = yield* openLockFixture(backend);
+        const tag = mkNode("n.derived", "Derived", {
+          [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+        });
+        yield* commitFixtureNodes(ctx, [
+          tag,
+          mkNode("n.instance", "Instance", { [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }] }),
+        ]);
+        const before = yield* snapshotOf(ctx);
+        for (const deletes of [[], [tag.id]]) {
+          const result = yield* Effect.promise(() =>
+            surfaces.commitDirectClient(root, (nodes) => {
+              const current = present(
+                nodes.find((node) => node.id === tag.id),
+                "tag",
+              );
+              return {
+                deletes,
+                upserts: [
+                  {
+                    ...current,
+                    props: {
+                      ...current.props,
+                      [SYSTEM_IDS.extendsField]: [{ t: "ref", v: EXPENSE_TAG }],
+                    },
+                  },
+                ],
+              };
+            }),
+          );
+          expect(result).toMatchObject({ ok: false, code: "forbidden" });
+          yield* expectUnchanged(ctx, before);
+        }
+      }),
+  },
+  {
     id: "recreate-tag-extending-locked",
     expect: { kind: "refused" },
     run: (_surfaces, backend) =>
