@@ -24,6 +24,21 @@ import {
 } from "@kb/model";
 import { planNodeAddTreeEffect } from "../src/node-add-tree.ts";
 
+test("the plan defines each field once, in order of appearance", () => {
+  const outline = "- a\n  - status:: x\n  - b\n    - owner:: y\n    - status:: z";
+  const plan = Effect.runSync(
+    planNodeAddTreeEffect(
+      { outline, parent: null, createFields: true },
+      IndexedNodes.of([]),
+      BUNDLED_TEXT_FORMATS,
+    ),
+  );
+  expect(plan.upserts.filter((n) => !plan.ids.includes(n.id)).map((n) => n.text)).toEqual([
+    "status",
+    "owner",
+  ]);
+});
+
 const ROOTS = 5000;
 
 /**

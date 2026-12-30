@@ -5,7 +5,7 @@ import { Effect } from "effect";
 import type { KbContext } from "@kb/contracts";
 import type { ActionHandlerEnv } from "@kb/runtime";
 import { currentLocalDate } from "@kb/model";
-import { nodeAddDef, nodeAddTreeDef, nodeGetDef } from "@kb/operations";
+import { nodeAddDef, nodeAddTreeResult, nodeGetDef } from "@kb/operations";
 import { toInt } from "../arguments.ts";
 import {
   collect,
@@ -118,7 +118,7 @@ function addEffect(
       ctx,
       plan,
       globals,
-      outputLines(nodeAddTreeDef(BUNDLED_TEXT_FORMATS), (out) => [
+      outputLines(nodeAddTreeResult, (out) => [
         formatOutput(plan.id, out),
         ...out.ids.slice(0, 1).flatMap((first) => inTrashLines(ctx, first, out.inTrash)),
       ]),

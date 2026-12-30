@@ -42,20 +42,35 @@ import {
   syncDomain,
   type PropEntry,
 } from "@kb/model";
-import {
-  outlineFieldNames,
-  type TextFormats,
-  type TextFormat,
-  type OutlineItem,
-} from "@kb/outline-paste";
+import type { OutlineItem, TextFormat, TextFormats } from "@kb/outline-paste";
 import { forcedBy, nodeAddDef, planMissingFields } from "./actions.ts";
 import { InTrashSchema, sayingInTrash } from "./in-trash.ts";
 import { placeOf } from "./place.ts";
 import { persistPlannedEffect } from "./session.ts";
 
+/** The result is the same for every reader. */
+export const nodeAddTreeResult = {
+  id: "node.addTree",
+  outputSchema: z.object({
+    /** Every created node, in tree order (an item, then its children). */
+    ids: z.array(z.string()),
+    /** Each item's 1-based source line → the id it was created with. */
+    lines: z.record(z.string(), z.string()),
+    /** What `unresolved: "text"` left as text, by line; absent when nothing was. */
+    text: z
+      .array(
+        z.object({ kind: z.enum(["tag", "field", "ref"]), line: z.number(), text: z.string() }),
+      )
+      .optional(),
+    restored: RestoredSchema,
+    /** Of the first item: the others of the top level are where it is. */
+    inTrash: InTrashSchema,
+  }),
+};
+
 export const nodeAddTreeDef = (formats: TextFormats) =>
   ({
-    id: "node.addTree",
+    ...nodeAddTreeResult,
     title: "Add outline",
     description:
       `Create a whole outline in one transaction from text in an outline format: ${formats.choices("read", "described")}. The grammar: ` +
@@ -99,21 +114,6 @@ export const nodeAddTreeDef = (formats: TextFormats) =>
         ),
       /** Bypass sys.* write-guard (browse yes / break no), as node.add's. */
       force: z.boolean().optional(),
-    }),
-    outputSchema: z.object({
-      /** Every created node, in tree order (an item, then its children). */
-      ids: z.array(z.string()),
-      /** Each item's 1-based source line → the id it was created with. */
-      lines: z.record(z.string(), z.string()),
-      /** What `unresolved: "text"` left as text, by line; absent when nothing was. */
-      text: z
-        .array(
-          z.object({ kind: z.enum(["tag", "field", "ref"]), line: z.number(), text: z.string() }),
-        )
-        .optional(),
-      restored: RestoredSchema,
-      /** Of the first item: the others of the top level are where it is. */
-      inTrash: InTrashSchema,
     }),
   }) satisfies ActionDefinition;
 type AddTreeDef = ReturnType<typeof nodeAddTreeDef>;
@@ -503,9 +503,8 @@ export const planNodeAddTreeEffect = Effect.fn("node.addTree.plan")(function* (
     position,
   }));
 
-  const written = new Set<NodeId>(
-    yield* planMissingFields(graph, input.createFields, outlineFieldNames(parsed.items), at),
-  );
+  const fields = flat.flatMap(({ item }) => item.fields.map(({ name }) => name));
+  const written = new Set<NodeId>(yield* planMissingFields(graph, input.createFields, fields, at));
   const resolve = refResolver(graph, planned);
 
   for (const { item, id, parent, position } of planned) {

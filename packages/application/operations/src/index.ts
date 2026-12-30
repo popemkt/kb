@@ -27,7 +27,7 @@ export {
 } from "./actions.ts";
 
 export { KB_DESIGN_SYSTEM, coreExtension } from "./core-extension.ts";
-export { nodeAddTreeDef, nodeAddTreeEffect } from "./node-add-tree.ts";
+export { nodeAddTreeResult, nodeAddTreeEffect } from "./node-add-tree.ts";
 export { ASSET_BYTES_INPUT_MAX, ASSET_MAX_BYTES, assetUploadEffect } from "./assets.ts";
 export { GENERATED_HEADER } from "./docs/docs.ts";
 export { DocsError } from "./docs/views.ts";

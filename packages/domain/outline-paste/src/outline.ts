@@ -57,19 +57,6 @@ export type OutlineParse =
     }
   | { ok: false; line: number; reason: string };
 
-/** The field names an outline writes, in order of first appearance. */
-export function outlineFieldNames(items: readonly OutlineItem[]): string[] {
-  const names = new Set<string>();
-  const walk = (list: readonly OutlineItem[]): void => {
-    for (const item of list) {
-      for (const field of item.fields) names.add(field.name);
-      walk(item.children);
-    }
-  };
-  walk(items);
-  return [...names];
-}
-
 /** What every writer is told. */
 export interface WriteOptions {
   /** How a reference is written: its words, a `[[words]]` link, or its token as stored. */
