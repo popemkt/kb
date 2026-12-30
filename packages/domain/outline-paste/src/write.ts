@@ -4,18 +4,8 @@
  * every format shares; how a reference is written is Display text's
  * (`RefForm`, `markupWords`), never a writer's own.
  */
-import { markupWords, plainWords, type NodeId, type NodeLike, type RefForm } from "@kb/model";
-import type { OutlineItem } from "./outline.ts";
-
-/** What every writer is told. */
-export interface WriteOptions {
-  /** How a reference is written: its words, a `[[words]]` link, or its token as stored. */
-  readonly refs: RefForm;
-  /** Two spaces a level, or a tab. */
-  readonly indent: "spaces" | "tabs";
-  /** The graph a reference's words are read from. */
-  readonly nodeOf: (id: NodeId) => Pick<NodeLike, "text" | "props"> | undefined;
-}
+import { markupWords, plainWords } from "@kb/model";
+import type { OutlineItem, WriteOptions } from "./outline.ts";
 
 /** One level of indent, as the options say. */
 export function indentUnit(options: Pick<WriteOptions, "indent">): string {

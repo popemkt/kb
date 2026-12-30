@@ -4,7 +4,7 @@
  * tags, field types, refs — is `node.addTree`'s and is tested there.
  */
 import { describe, expect, test } from "bun:test";
-import { outlineFieldNames, parseOutline, type OutlineItem } from "../src/outline.ts";
+import { outlineFieldNames, parseOutline, type OutlineItem } from "../src/index.ts";
 
 /** The tree as plain data: what a fixture says it should read as. */
 interface Shape {

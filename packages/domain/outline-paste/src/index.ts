@@ -7,11 +7,12 @@
  * outline it ships against the same reader; the page copies and pastes
  * through the same codecs.
  */
-export { outlineFieldNames, parseOutline } from "./outline.ts";
+export { outlineFieldNames } from "./outline.ts";
 export type { OutlineItem, OutlineParse } from "./outline.ts";
 export { OUTLINE_FORMAT_IDS, OUTLINE_FORMATS, outlineFormat } from "./formats.ts";
 export type { OutlineFormat, OutlineFormatId } from "./formats.ts";
-export type { WriteOptions } from "./write.ts";
-export { inlineHtml } from "./html.ts";
+export type { WriteOptions } from "./outline.ts";
+export { parseOutline } from "./grammar.ts";
+export { inlineHtml } from "./inline.ts";
 export { outlineOfNodes, type OutlineGraph } from "./project.ts";
 export { EXPORT_DEFAULTS, exportOutline, type ExportOptions, type Exported } from "./export.ts";

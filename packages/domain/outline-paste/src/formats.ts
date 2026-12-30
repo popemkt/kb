@@ -7,16 +7,9 @@
  */
 import { writeHtml } from "./html.ts";
 import { readJson, writeJson } from "./json.ts";
-import {
-  LOOSE,
-  PLAIN,
-  STRICT,
-  parseOutline,
-  type NamesSomething,
-  type OutlineItem,
-  type OutlineParse,
-} from "./outline.ts";
-import { writeGrammar, writePlain, type WriteOptions } from "./write.ts";
+import { LOOSE, PLAIN, STRICT, parseOutline } from "./grammar.ts";
+import type { NamesSomething, OutlineItem, OutlineParse, WriteOptions } from "./outline.ts";
+import { writeGrammar, writePlain } from "./write.ts";
 
 /** Every format's id, in the order a person is offered them. */
 export const OUTLINE_FORMAT_IDS = ["md", "plain", "html", "tana", "logseq", "json"] as const;
