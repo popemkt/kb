@@ -97,6 +97,32 @@ export interface Drag {
   point: Point;
 }
 
+/** The preview can unmount the part. A touch keeps its original target,
+ * but pointer events can follow the editor until lift. A swipe before
+ * the hold completes still scrolls the page. */
+function hold(
+  e: PointerEvent,
+  part: HTMLElement,
+  bar: HTMLElement,
+  start: (event: PointerEvent) => void,
+) {
+  let held = false;
+  function preventScroll(event: TouchEvent) {
+    if (held) event.preventDefault();
+  }
+  part.addEventListener("touchmove", preventScroll, { capture: true, passive: false });
+  const timer = window.setTimeout(() => {
+    held = true;
+    if (e.target instanceof window.Element && e.target.hasPointerCapture(e.pointerId))
+      bar.setPointerCapture(e.pointerId);
+    start(e);
+  }, 220);
+  return () => {
+    clearTimeout(timer);
+    part.removeEventListener("touchmove", preventScroll, true);
+  };
+}
+
 export function useDrag(
   layout: RowLayout,
   move: (part: Placement, to: Destination, before?: string | null) => void,
@@ -120,7 +146,7 @@ export function useDrag(
       parts().placements.find((p) => p.id === el?.getAttribute("data-row-part"));
     let pressed: { start: PointerEvent; part: Placement } | null = null;
     let live: Drag | null = null;
-    let timer: number | undefined;
+    let releaseHold: (() => void) | undefined;
     let carried = false;
     function hover(e: PointerEvent) {
       if (!pressed) return;
@@ -149,10 +175,11 @@ export function useDrag(
       const part = partAt(el);
       if (!el || !part || root?.contains(el) !== true) return;
       pressed = { part, start: e };
-      if (e.pointerType === "touch") timer = window.setTimeout(() => hover(e), 220);
+      if (e.pointerType === "touch" && bar) releaseHold = hold(e, el, bar, hover);
     }
     function cancel() {
-      clearTimeout(timer);
+      releaseHold?.();
+      releaseHold = undefined;
       pressed = null;
       if (!live) return;
       live = null;
@@ -192,9 +219,6 @@ export function useDrag(
         e.preventDefault();
       } else pressKey(e, page, partAt(within(e.target, item)), pick, apply);
     }
-    function stopScroll(e: TouchEvent) {
-      if (live) e.preventDefault();
-    }
     const signal = new AbortController();
     const opts = { signal: signal.signal, capture: true };
     window.addEventListener("pointerdown", down, opts);
@@ -202,7 +226,6 @@ export function useDrag(
     window.addEventListener("pointerup", release, opts);
     window.addEventListener("pointercancel", cancel, opts);
     window.addEventListener("keydown", key, opts);
-    window.addEventListener("touchmove", stopScroll, { ...opts, passive: false });
     window.addEventListener("click", click, opts);
     freezePage(page, opts);
     useLayoutSession.setState({ preview });

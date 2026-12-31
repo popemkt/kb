@@ -1,3 +1,4 @@
+import { Fingers } from "./fingers.ts";
 import { expect, test } from "./harness-test.ts";
 
 for (const phone of [false, true]) {
@@ -212,4 +213,48 @@ test("a pointer over 400 rows redraws only the visible placements it changes", a
   await page.keyboard.press("Escape");
   await page.mouse.up();
   await expect(first).toHaveAttribute("data-row-place", "right");
+});
+
+test.describe("picking up a real row part", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  test("lifting a finger saves even when the preview has replaced the original element", async ({
+    page,
+    request,
+  }) => {
+    for (const [id, input] of [
+      ["tag.define", { id: "walk.t", name: "Walk" }],
+      ["node.add", { id: "coast", text: "Along the coast", tags: ["walk.t"], position: 0 }],
+    ] as const) {
+      const receipt = await (await request.post("/api/action", { data: { id, input } })).json();
+      expect(receipt.status).toBe("succeeded");
+    }
+    await page.goto("/");
+    await expect(page.locator('[data-node-id="coast"] [data-tag-chip]').first()).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("combobox", { name: "Search and open" }).fill("row layout");
+    await page.getByRole("option", { name: /Arrange rows/ }).click();
+    const tags = page.locator(
+      '[data-node-row][data-node-id="coast"] [data-row-part="outline.tags"]',
+    );
+    await expect(tags).toHaveAttribute("data-row-place", "right");
+    const mode = page.locator("[data-arrange]");
+    const undo = mode.getByRole("button", { name: "Undo", exact: true });
+    const finger = await Fingers.on(page);
+    const start = await tags.boundingBox();
+    if (!start) throw new Error("Missing tags");
+    await finger.touch({ x: start.x + 8, y: start.y + 8 });
+    await expect(mode.locator("[data-drag-label]")).toHaveText("Tags");
+    const after = await mode.locator('[data-drop="after"]').first().boundingBox();
+    if (!after) throw new Error("Missing marker");
+    await finger.touch({ x: after.x + 1, y: after.y + 10 });
+    await expect(tags).toHaveAttribute("data-row-place", "after");
+    await expect(undo).toBeDisabled();
+    await finger.lift();
+    await expect(mode.locator("[data-drag-label]")).toHaveCount(0);
+    await expect(undo).toBeEnabled();
+    await expect(tags).toHaveAttribute("data-row-place", "after");
+    await undo.tap();
+    await expect(tags).toHaveAttribute("data-row-place", "right");
+    await expect(undo).toBeDisabled();
+  });
 });
