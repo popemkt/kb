@@ -68,7 +68,6 @@ import {
 } from "./extensions.ts";
 import { kbManifestDef, kbManifestEffect } from "./manifest.ts";
 import { nodePurgeDef, nodePurgeEffect } from "./node-purge.ts";
-import { viewsMigrateDef, viewsMigrateEffect } from "./views-migrate.ts";
 import {
   renderViewActionEffect,
   renderViewDef,
@@ -159,7 +158,6 @@ const portActions: readonly RegisteredAction[] = [
   coreNative(extensionListDef, extensionListEffect),
   coreNative(extensionDiffDef, extensionDiffEffect),
   coreNative(extensionSettingsDef, extensionSettingsEffect),
-  coreNative(viewsMigrateDef, viewsMigrateEffect),
   coreNative(trashListDef, trashListEffect),
   coreNative(nodePurgeDef, nodePurgeEffect),
   coreNative(storeBackupDef, storeBackupEffect),

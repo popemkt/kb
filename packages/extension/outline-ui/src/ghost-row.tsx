@@ -7,6 +7,7 @@
  */
 import type { ComponentProps } from "react";
 import { AddRow } from "@kb/ui-sdk";
+import { useLayoutSession } from "./row-layout-session";
 import { useRowPart } from "./row-rest";
 
 /** `atRest`: the first row's place, on an empty page or in an empty query; any other shows when it is pointed at. */
@@ -15,5 +16,7 @@ export function GhostRow({
   atRest = false,
   ...rest
 }: ComponentProps<typeof AddRow> & { readonly depth: number }) {
-  return <AddRow {...useRowPart(depth)} {...rest} depth={depth} atRest={atRest} />;
+  const row = useRowPart(depth);
+  if (useLayoutSession((session) => session !== null)) return null;
+  return <AddRow {...row} {...rest} depth={depth} atRest={atRest} />;
 }

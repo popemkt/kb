@@ -497,7 +497,6 @@ export interface ExtensionDeclaration {
  */
 export interface SeedRetirement {
   readonly from: NodeId;
-  readonly after?: string;
   readonly to?: NodeId;
   readonly text?: string;
   /** What the seed wrote on `from` under each field before: a node that still holds it takes what it writes now. */

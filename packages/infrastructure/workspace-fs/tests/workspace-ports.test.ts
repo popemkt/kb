@@ -1,17 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, readdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Layer, Result } from "effect";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
-import { SavedQueries, Assets, LegacyDocsViews, isValidWorkspaceName } from "@kb/contracts";
-import {
-  assetsLayer,
-  legacyDocsViewsLayer,
-  readLegacyDocsViews,
-  savedQueriesLayer,
-} from "../src/index.ts";
-import { resolveSavedQueryFile, resolveViewFile } from "../src/paths.ts";
+import { SavedQueries, Assets, isValidWorkspaceName } from "@kb/contracts";
+import { assetsLayer, savedQueriesLayer } from "../src/index.ts";
+import { resolveSavedQueryFile } from "../src/paths.ts";
 
 /**
  * The adapter half of the two workspace ports: a name is an id, a bad name
@@ -50,9 +45,6 @@ describe("workspace name resolution", () => {
       expect(resolveSavedQueryFile("/tmp/kb-root", name)).toBe(
         join("/tmp/kb-root", ".kb", "queries", `${name}.edn`),
       );
-      expect(resolveViewFile("/tmp/kb-root", name)).toBe(
-        join("/tmp/kb-root", ".kb", "views", `${name}.json`),
-      );
     }
   });
 
@@ -60,7 +52,6 @@ describe("workspace name resolution", () => {
     for (const name of BAD_NAMES) {
       expect(isValidWorkspaceName(name)).toBe(false);
       expect(resolveSavedQueryFile("/tmp/kb-root", name)).toBeNull();
-      expect(resolveViewFile("/tmp/kb-root", name)).toBeNull();
     }
   });
 });
@@ -115,70 +106,6 @@ describe("SavedQueries port", () => {
       root,
     );
     expect(listed.map((q) => q.name)).toEqual(["good"]);
-  });
-});
-
-/** The legacy docs view specs under `root`, as opening reads them. */
-function read(root: string) {
-  return Effect.runPromise(readLegacyDocsViews(root).pipe(Effect.provide(BunFileSystem.layer)));
-}
-
-describe("legacy docs view specs", () => {
-  test("the specs a root keeps are read sorted, a saved query kept, and each one left out named", async () => {
-    const root = await mkdtemp(join(tmpdir(), "kb-views-"));
-    await mkdir(join(root, ".kb", "views"), { recursive: true });
-    const spec = {
-      output: "docs/x.md",
-      query: "[:find ?id :where [?n :node/id ?id]]",
-      template: "t",
-    };
-    await writeFile(join(root, ".kb", "views", "zed.json"), JSON.stringify(spec));
-    await writeFile(join(root, ".kb", "views", "abc.json"), JSON.stringify(spec));
-    await writeFile(
-      join(root, ".kb", "views", "saved.json"),
-      '{"output":"o","savedQuery":"q","template":"t"}',
-    );
-    await writeFile(join(root, ".kb", "views", "broken.json"), "{");
-    await writeFile(
-      join(root, ".kb", "views", "both.json"),
-      '{"output":"o","query":"q","savedQuery":"q","template":"t"}',
-    );
-
-    expect(await read(root)).toEqual({
-      views: [
-        { name: "abc", spec },
-        { name: "saved", spec: { output: "o", savedQuery: "q", template: "t" } },
-        { name: "zed", spec },
-      ],
-      skipped: [
-        ".kb/views/both.json was not imported: it names both a query and a saved query, or neither",
-        ".kb/views/broken.json was not imported: it is not a spec kb can read",
-      ],
-    });
-    expect(await read(await mkdtemp(join(tmpdir(), "kb-no-views-")))).toEqual({
-      views: [],
-      skipped: [],
-    });
-  });
-
-  test("retire removes the imported files, and the directory once it is empty", async () => {
-    const root = await mkdtemp(join(tmpdir(), "kb-views-"));
-    await mkdir(join(root, ".kb", "views"), { recursive: true });
-    await writeFile(join(root, ".kb", "views", "a.json"), "{}");
-    await writeFile(join(root, ".kb", "views", "b.json"), "{}");
-    const retire = (names: string[]) =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          const legacy = yield* LegacyDocsViews;
-          yield* legacy.retire(names);
-        }).pipe(
-          Effect.provide(legacyDocsViewsLayer(root).pipe(Layer.provide(BunFileSystem.layer))),
-        ),
-      );
-    await retire(["a"]);
-    expect(await readdir(join(root, ".kb", "views"))).toEqual(["b.json"]);
-    await retire(["b"]);
-    expect(await readdir(join(root, ".kb"))).toEqual([]);
   });
 });
 

@@ -1499,9 +1499,7 @@ gives a trailing `\n` and the placeholder a browser leaves in a row it
 emptied (Backspace on the last character, or select all and delete), which
 typing then goes in front of. Read as `\n`, that placeholder would store a
 newline nobody typed, and Enter at the end would carry it into every row it
-opens. Text stored that way before this rule is trimmed by core's migration
-`core.trim-trailing-breaks`
-([DESIGN.md → Plugin data migrations](DESIGN.md#plugin-data-migrations)).
+opens. Existing text keeps its trailing line breaks.
 While editing, the DOM is the text: it is rebuilt from `content` on mount and
 when `content` moved on its own (a merge), never from a `content` still behind
 the editor's own writes. Text undo inside the row is the host's
@@ -1632,7 +1630,9 @@ Settings and Atlas return to the last outline or Home. The bar switches
 between the page and a view with labelled slots above the same rows.
 A slot owns its options. An empty page starts with the slots open.
 While arranging, notes stay read-only. Each change takes effect at once.
-Undo stops at the start of this session. Done leaves the layout in place.
+The bar, keyboard and command palette all step the open layout's history.
+Done keeps the layout and resumes the note history at the point it left.
+On a tag page each entry point arranges the rows tagged with that tag.
 
 **Rows of one tag.** On a tag's page, **Arrange rows** edits its own
 differences and its colour. Read each choice independently, following the

@@ -1,9 +1,11 @@
+import { tabStopsIn } from "@kb/ui-sdk";
 import { type ReactNode, useRef, useEffectEvent, useLayoutEffect, useState } from "react";
 import {
   destinations,
   fits,
   isDestination,
   rankAt,
+  onOwnLine,
   type Destination,
   type Place,
   type Placement,
@@ -69,32 +71,88 @@ function targets(row: HTMLElement, part: Placement): Target[] {
   return result;
 }
 
-function aim(e: Point, part: Placement) {
-  const at = document.elementFromPoint(e.clientX, e.clientY);
-  const zone = within(at, "[data-row-destination]");
-  const dest = zone?.dataset.rowDestination;
-  const line =
-    within(at, "[data-field-row]") && "piece" in part.value
-      ? within(at, "[data-field-row]")
-      : within(at, "[data-row-line]");
-  let marks: Target[] = [];
-  if (zone && dest !== undefined && isDestination(dest)) {
-    const b = zone.getBoundingClientRect();
-    marks = gaps(zone, dest, part.id, b.left + 8, b.bottom - 16);
-  } else if (line) marks = targets(line, part);
+/** The rows are the targets as they stood at pickup. Read them together,
+ * then keep each line's space until a drop or cancellation. */
+function pickup(page: HTMLElement, part: Placement) {
+  const lines = [...page.querySelectorAll<HTMLElement>("[data-row-line]")]
+    .map((el) => ({
+      el,
+      height: el.style.height,
+      box: el.getBoundingClientRect(),
+    }))
+    .filter(({ box }) => box.bottom >= 0 && box.top <= window.innerHeight);
+  const rows = lines.flatMap(({ el }) => {
+    const boxes =
+      "piece" in part.value ? [...el.querySelectorAll<HTMLElement>("[data-field-row]")] : [el];
+    const id = el.closest<HTMLElement>("[data-node-block]")?.dataset.nodeId;
+    return boxes.map((box) => ({
+      id,
+      box: box.getBoundingClientRect(),
+      marks: targets(box, part),
+    }));
+  });
+  for (const { el, box } of lines) el.style.height = box.height + "px";
+  return {
+    ids: new Set(rows.map((r) => r.id)),
+    release() {
+      for (const { el, height } of lines) el.style.height = height;
+    },
+    at(e: Point) {
+      const zone = within(
+        document.elementFromPoint(e.clientX, e.clientY),
+        "[data-row-destination]",
+      );
+      const dest = zone?.dataset.rowDestination;
+      if (zone && dest !== undefined && isDestination(dest)) {
+        const b = zone.getBoundingClientRect();
+        return aim(e, part, gaps(zone, dest, part.id, b.left + 8, b.bottom - 16));
+      }
+      const row = rows.find(
+        ({ box }) =>
+          e.clientY >= box.top &&
+          e.clientY < box.bottom &&
+          e.clientX >= box.left - 40 &&
+          e.clientX <= box.right + 40,
+      );
+      return aim(e, part, row?.marks ?? [], row?.id);
+    },
+  };
+}
+
+function aim(e: Point, part: Placement, marks: Target[], row?: string) {
   const distance = ({ x, y, across }: Target) =>
     across === true
       ? Math.abs(e.clientY - y) * 60 + 5
       : Math.abs(e.clientX - x) + Math.abs(e.clientY - y) * 35;
   const hit = marks.toSorted((a, b) => distance(a) - distance(b))[0];
-  return { marks: hit && !fits(part.value, hit.place) ? [] : marks, hit };
+  return { marks: hit && !fits(part.value, hit.place) ? [] : marks, hit, row };
 }
 
 export interface Drag {
+  row: string | undefined;
   part: Placement;
   marks: Target[];
   hit: Target | undefined;
   point: Point;
+}
+
+function newTarget(previous: Drag | null, hit: Target | undefined, row: string | undefined) {
+  return (
+    !previous ||
+    hit?.place !== previous.hit?.place ||
+    hit?.before !== previous.hit?.before ||
+    (hit !== undefined && onOwnLine(hit.place) && row !== previous.row)
+  );
+}
+
+function changeFor(layout: RowLayout, part: Placement, hit?: Target) {
+  if (!hit || !fits(part.value, hit.place)) return undefined;
+  return {
+    target: layout.target,
+    id: part.id,
+    place: hit.place,
+    rank: rankAt(layout.placements, part.id, hit.place, hit.before),
+  };
 }
 
 /** The preview can unmount the part. A touch keeps its original target,
@@ -137,10 +195,12 @@ export function useDrag(
   const pick = useEffectEvent(choose);
   useLayoutEffect(() => {
     const bar = document.querySelector<HTMLElement>("[data-arrange]");
-    const page = bar?.nextElementSibling;
-    if (!bar || !(page instanceof window.HTMLElement)) return undefined;
+    const sibling = bar?.nextElementSibling;
+    if (!bar || !(sibling instanceof window.HTMLElement)) return undefined;
+    const page = sibling;
     const parts = () => currentLayout.current;
-    const preview = previewIn(page, parts);
+    const preview = previewIn(parts);
+    let picked: ReturnType<typeof pickup> | undefined;
     const root = page.parentElement;
     const partAt = (el: Element | null) =>
       parts().placements.find((p) => p.id === el?.getAttribute("data-row-part"));
@@ -152,24 +212,16 @@ export function useDrag(
       if (!pressed) return;
       const { part } = pressed;
       carried = true;
-      const { marks, hit } = aim(e, part);
-      if (!live || hit?.place !== live.hit?.place || hit?.before !== live.hit?.before) {
-        preview.show(
-          hit && fits(part.value, hit.place)
-            ? {
-                target: parts().target,
-                id: part.id,
-                place: hit.place,
-                rank: rankAt(parts().placements, part.id, hit.place, hit.before),
-              }
-            : undefined,
-        );
-      }
-      live = { marks, part, point: e, hit };
+      picked ??= pickup(page, part);
+      const { marks, hit, row } = picked.at(e);
+      const own = hit !== undefined && onOwnLine(hit.place);
+      if (newTarget(live, hit, row))
+        preview.show(changeFor(parts(), part, hit), picked.ids, own ? { hit, row } : undefined);
+      live = { marks, part, point: e, hit, row };
       show(live);
     }
     function down(e: PointerEvent) {
-      if (!e.isPrimary || e.button !== 0) return;
+      if (pressed || !e.isPrimary || e.button !== 0) return;
       carried = false;
       const el = within(e.target, item);
       const part = partAt(el);
@@ -183,11 +235,13 @@ export function useDrag(
       pressed = null;
       if (!live) return;
       live = null;
+      picked?.release();
+      picked = undefined;
       preview.show();
       show(null);
     }
     function track(e: PointerEvent) {
-      if (!pressed) return;
+      if (!pressed || pressed.start.pointerId !== e.pointerId) return;
       const { start } = pressed;
       if (!live) {
         if (Math.hypot(start.clientX - e.clientX, start.clientY - e.clientY) < 5) return;
@@ -198,16 +252,18 @@ export function useDrag(
       }
       hover(e);
     }
-    function release() {
+    function release(e: PointerEvent) {
+      if (e.pointerId !== pressed?.start.pointerId) return;
       const done = live;
       cancel();
-      if (done?.hit) apply(done.part, done.hit.place, done.hit.before ?? null);
+      if (e.type === "pointerup" && done?.hit)
+        apply(done.part, done.hit.place, done.hit.before ?? null);
     }
     function click(e: MouseEvent) {
       const el = within(e.target, item);
       const part = partAt(el);
       if (!el || root?.contains(el) !== true || !part) return;
-      if (!carried && page?.contains(el) !== true) return;
+      if (!carried && !page.contains(el)) return;
       e.preventDefault();
       e.stopPropagation();
       if (!carried || e.detail === 0) pick(part.id, el);
@@ -217,17 +273,17 @@ export function useDrag(
       if (e.key === "Escape" && pressed) {
         cancel();
         e.preventDefault();
-      } else pressKey(e, page, partAt(within(e.target, item)), pick, apply);
+      } else pressKey(e, root, partAt(within(e.target, item)), pick, apply);
     }
     const signal = new AbortController();
     const opts = { signal: signal.signal, capture: true };
     window.addEventListener("pointerdown", down, opts);
     window.addEventListener("pointermove", track, opts);
     window.addEventListener("pointerup", release, opts);
-    window.addEventListener("pointercancel", cancel, opts);
+    window.addEventListener("pointercancel", release, opts);
     window.addEventListener("keydown", key, opts);
     window.addEventListener("click", click, opts);
-    freezePage(page, opts);
+    freezePage(page, bar, opts);
     useLayoutSession.setState({ preview });
     return () => {
       signal.abort();
@@ -237,23 +293,13 @@ export function useDrag(
   return drag;
 }
 
-/** A drag changes no graph state. Only the rows in view need to draw its
- * tentative placement. A row coming into view gets the latest position. */
-function previewIn(page: HTMLElement, parts: () => RowLayout) {
+/** Only visible rows preview an inline edit. A separate line is a
+ * translucent overlay at one target, never part of the page flow. */
+function previewIn(parts: () => RowLayout) {
   let move: PlacementChange | undefined;
+  let ids: ReadonlySet<string | undefined> | undefined;
+  let overlay: { hit: Target; row: string | undefined } | undefined;
   const listeners = new Set<() => void>();
-  const visible = new Set<Element>();
-  const ids = new Set<string>();
-  const refresh = () => listeners.forEach((f) => f());
-  const observer = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (entry.isIntersecting) visible.add(entry.target);
-      else visible.delete(entry.target);
-    }
-    ids.clear();
-    for (const el of visible) ids.add(el.getAttribute("data-node-id") ?? "");
-    refresh();
-  });
   return {
     target: parts().target,
     handle(id: string, place: Place, content: ReactNode) {
@@ -262,7 +308,19 @@ function previewIn(page: HTMLElement, parts: () => RowLayout) {
       return (
         <span
           role="button"
-          tabIndex={0}
+          tabIndex={-1}
+          style={
+            overlay && move?.id === id && place === move.place
+              ? {
+                  position: "fixed",
+                  top: overlay.hit.y,
+                  left: overlay.hit.x,
+                  opacity: 0.65,
+                  zIndex: 10,
+                  pointerEvents: "none",
+                }
+              : undefined
+          }
           aria-label={part.value.label}
           data-row-part={id}
           data-row-place={place}
@@ -278,17 +336,13 @@ function previewIn(page: HTMLElement, parts: () => RowLayout) {
       listeners.add(f);
       return () => listeners.delete(f);
     },
-    read: (id: string) => (ids.has(id) ? move : undefined),
-    show(next?: PlacementChange) {
-      if (next && !move) {
-        for (const row of page.querySelectorAll("[data-node-block]")) observer.observe(row);
-      } else if (!next) {
-        observer.disconnect();
-        ids.clear();
-        visible.clear();
-      }
+    read: (id: string) =>
+      (overlay ? id === overlay.row : ids?.has(id) === true) ? move : undefined,
+    show(next?: PlacementChange, visible?: typeof ids, marker?: typeof overlay) {
       move = next;
-      refresh();
+      ids = visible;
+      overlay = marker;
+      for (const notify of listeners) notify();
     },
   };
 }
@@ -319,10 +373,41 @@ function pressKey(
   if (next) apply(part, next);
 }
 
-function freezePage(page: HTMLElement, opts: AddEventListenerOptions) {
+function freezePage(page: HTMLElement, bar: HTMLElement, opts: AddEventListenerOptions) {
+  // As in RowTree, the last part visited represents the whole page. Keep
+  // note controls out of the editor's sequence, including in a second pane.
+  let last: HTMLElement | null = null;
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key !== "Tab") return;
+      const active = document.activeElement;
+      if (!bar.contains(active) && !page.contains(active)) return;
+      const stop = last?.isConnected === true ? last : page.querySelector<HTMLElement>(item);
+      const places = [...tabStopsIn(bar), stop];
+      const at = places.findIndex((el) => el === active);
+      const direction = e.shiftKey ? -1 : 1;
+      for (let i = 1; i <= places.length; i++) {
+        const next = places.at((at + i * direction) % places.length);
+        if (!next || next === active) continue;
+        next.focus();
+        // The phone sheet's closed controls cannot take focus.
+        if (document.activeElement === next) {
+          e.preventDefault();
+          return;
+        }
+      }
+    },
+    opts,
+  );
   function freeze(e: Event) {
-    if (!within(e.target, item) && e.type === "focusin") within(e.target, "*")?.blur();
-    if (e.type !== "pointerdown") e.preventDefault();
+    if (e.type === "focusin") last = within(e.target, item) ?? last;
+    if (
+      e instanceof KeyboardEvent &&
+      (e.key === "Tab" || e.ctrlKey || e.metaKey || e.key === "Escape")
+    )
+      return;
+    if (e.type !== "pointerdown" && e.type !== "focusin") e.preventDefault();
     e.stopPropagation();
   }
   for (const name of [

@@ -178,6 +178,20 @@ function previewChange(
   });
 }
 
+/** Give each registered part one interval. Expanding Fields uses space
+ * inside its interval and never shifts the plugin that follows it. */
+function registrationOrder() {
+  let registered: string | undefined;
+  let last: string | undefined;
+  return (group: string | undefined) => {
+    if (group === undefined) {
+      registered = rankBetween(registered);
+      last = registered;
+    } else last = rankBetween(last, rankBetween(registered));
+    return last;
+  };
+}
+
 /** Earlier tags win each choice separately, in kb's order for inherited
  * settings. The editor writes only to the first layer it is editing. */
 export function layoutOf<P extends LayoutPart>(
@@ -202,16 +216,15 @@ export function layoutOf<P extends LayoutPart>(
   const groups = new Map<string, Placement<P>>();
   const showByField = new Map<string, ReturnType<typeof fieldShowOf>>();
   const separate = new Set<string>();
-  let fallback: string | undefined;
+  const fallback = registrationOrder();
   const placements = entries.map((entry): Placement<P> => {
     const { id, value } = entry;
     const rules = value.fixed === true ? [] : layers.map((layer) => layer.parts.get(id));
     const position = rules.find((rule) => rule?.place !== undefined && fits(value, rule.place));
     const requested = position?.place;
     const rank = position?.rank;
-    // An unranked contribution keeps its place in registration order.
-    fallback = rankBetween(fallback);
     const parent = value.group === undefined ? undefined : groups.get(value.group);
+    const order = fallback(value.group);
     const when =
       rules.find((rule) => rule?.when !== undefined)?.when ??
       parent?.when ??
@@ -239,7 +252,7 @@ export function layoutOf<P extends LayoutPart>(
       rule: rules[0],
       place,
       rank,
-      order: rank ?? fallback,
+      order: rank ?? order,
       when,
       title,
       show,

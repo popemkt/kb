@@ -43,6 +43,28 @@ function plan(rules: OutlineNode[], active = [lock, part]) {
 }
 
 describe("row layout data", () => {
+  it("expanded fields cannot change the rank of a registered neighbour", () => {
+    const [a, b, c] = ["a", "b", "c"].map((id) => ({ ...part, id }));
+    if (!a || !b || !c) throw Error("Missing contribution");
+    const member = { ...part, id: "fare", value: { ...part.value, group: lock.id } };
+    const slot = plan([], [lock, member, a, b, c]);
+    const rank = rankAt(slot.placements, a.id, "after", c.id);
+    const moved = node("rule", {
+      [f.part]: [{ t: "str", v: a.id }],
+      [f.place]: [option(f.place, "after")],
+      [f.rank]: [{ t: "str", v: rank }],
+    });
+    for (const entries of [
+      [lock, member, a, b, c],
+      [lock, a, b, c],
+    ]) {
+      expect(
+        plan([moved], entries)
+          .placements.filter((p) => p.id.length === 1)
+          .map((p) => p.id),
+      ).toEqual(["b", "a", "c"]);
+    }
+  });
   it.each(["out", "words", "bullet", "right", "unknown"])(
     "a rule cannot put the lock in %s",
     (place) => {

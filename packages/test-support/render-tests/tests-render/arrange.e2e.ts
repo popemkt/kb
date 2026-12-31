@@ -1,3 +1,4 @@
+import type { Page, APIRequestContext } from "playwright/test";
 import { Fingers } from "./fingers.ts";
 import { expect, test } from "./harness-test.ts";
 
@@ -174,39 +175,68 @@ test("a pointer over 400 rows redraws only the visible placements it changes", a
   const result = await first.evaluate(async (el) => {
     const row = el.closest("[data-row-line]");
     const box = row?.querySelector(".kb-text-row")?.getBoundingClientRect();
-    if (!box) throw new Error("No row");
+    const words = row?.querySelector(".kb-text-row");
+    if (!box || !words) throw new Error("No row");
+    let measured = 0;
+    const read = words.getBoundingClientRect.bind(words);
+    words.getBoundingClientRect = () => {
+      measured++;
+      return read();
+    };
+    let repeated = 0;
+    let writes = 0;
+    const visited = new Set<string>();
     const frames: number[] = [];
     const touched = new Set<Element>();
     const observer = new MutationObserver((changes) => {
       for (const change of changes) {
         const block =
           change.target instanceof Element ? change.target.closest("[data-node-block]") : null;
-        if (block) touched.add(block);
+        if (block) {
+          touched.add(block);
+          writes++;
+        }
       }
     });
     observer.observe(document.body, { childList: true, subtree: true });
     let last = await new Promise<number>((done) => requestAnimationFrame(done));
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 32; i++) {
+      const before = measured;
+      writes = 0;
       window.dispatchEvent(
         new PointerEvent("pointermove", {
           pointerType: "mouse",
           isPrimary: true,
-          clientX: box.left + box.width / 2 + (i % 4),
+          pointerId: 1,
+          clientX: box.left + (i % 4 < 2 ? 0 : box.width / 2) + (i % 2),
           clientY: box.top + 10,
         }),
       );
       const end = await new Promise<number>((done) => requestAnimationFrame(done));
+      if (i % 2 === 1) {
+        repeated += measured - before + writes;
+        visited.add(
+          row?.querySelector('[data-row-part="outline.tags"]')?.getAttribute("data-row-place") ??
+            "",
+        );
+      }
       frames.push(end - last);
       last = end;
     }
     observer.disconnect();
     return {
       changed: touched.size,
-      median: frames.toSorted((a, b) => a - b)[12],
+      repeated,
+      visited: [...visited],
+      median: frames.toSorted((a, b) => a - b)[16],
       worst: Math.max(...frames),
     };
   });
   console.info("400 row drag", result);
+  expect(result.visited).toEqual(["before", "after"]);
+  expect(result.repeated).toBe(0);
+  // One browser alone on an idle machine. Shared runners check work counts.
+  if (process.env.KB_ARRANGE_PERF === "1") expect(result.worst).toBeLessThan(50);
   expect(result.changed).toBeGreaterThan(1);
   expect(result.changed).toBeLessThan(65);
   await expect(first).toHaveAttribute("data-row-place", "after");
@@ -249,6 +279,17 @@ test.describe("picking up a real row part", () => {
     await finger.touch({ x: after.x + 1, y: after.y + 10 });
     await expect(tags).toHaveAttribute("data-row-place", "after");
     await expect(undo).toBeDisabled();
+    const held = { x: after.x + 1, y: after.y + 10 };
+    await finger.touch(held, { x: 12, y: 500 });
+    await page.evaluate(() =>
+      window.dispatchEvent(
+        new PointerEvent("pointerup", { pointerType: "touch", pointerId: 700, isPrimary: false }),
+      ),
+    );
+    await finger.touch(held);
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    await expect(undo).toBeDisabled();
+    await expect(mode.locator("[data-drag-label]")).toBeVisible();
     await finger.lift();
     await expect(mode.locator("[data-drag-label]")).toHaveCount(0);
     await expect(undo).toBeEnabled();
@@ -258,3 +299,94 @@ test.describe("picking up a real row part", () => {
     await expect(undo).toBeDisabled();
   });
 });
+
+test("one Tab stop among the rows and back from options @webkit", async ({ page, request }) => {
+  await makeTrips(page, request);
+  const row = page.locator('[data-node-id="trip0"] [data-row-part="outline.tags"]').first();
+  await row.focus();
+  await page.keyboard.press("Enter");
+  const options = page.locator("[data-layout-options]");
+  await expect(options).toBeVisible();
+  await expect(options.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(row).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.locator("[data-arrange] :focus")).toHaveCount(1);
+  await page.keyboard.press("Tab");
+  await expect(row).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.locator("[data-outline-page] :focus")).toHaveCount(0);
+});
+
+async function makeTrips(page: Page, request: APIRequestContext) {
+  for (const [id, input] of [
+    ["tag.define", { id: "trip.tag", name: "Walk" }],
+    ["node.add", { id: "trips", text: "Weekend" }],
+    ...Array.from({ length: 9 }, (_, i) => [
+      "node.add",
+      { id: "trip" + i, text: "Walk " + i, parent: "trips", tags: ["trip.tag"] },
+    ]),
+  ]) {
+    const result = await (await request.post("/api/action", { data: { id, input } })).json();
+    expect(result.status, result.message).toBe("succeeded");
+  }
+  await page.goto("/node/trips");
+  await expect(page.locator("[data-tag-chip]").first()).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("combobox", { name: "Search and open" }).fill("row layout");
+  await page.getByRole("option", { name: /Arrange rows/ }).click();
+  await expect(page.locator("[data-outline-page] [data-row-part='outline.tags']")).toHaveCount(9);
+}
+
+for (const touch of [false, true]) {
+  test.describe(touch ? "on glass" : "with a mouse", () => {
+    test.use({
+      viewport: touch ? { width: 390, height: 844 } : { width: 1360, height: 900 },
+      hasTouch: touch,
+    });
+    test(
+      "the page holds still over Under and previews it only at the pointer" +
+        (touch ? "" : " @webkit"),
+      async ({ page, request }) => {
+        await makeTrips(page, request);
+        const rows = page.locator("[data-outline-page] [data-row-line]");
+        const positions = () =>
+          rows.evaluateAll((items) => items.map((r) => r.getBoundingClientRect().top));
+        const tags = rows.locator('[data-row-part="outline.tags"]');
+        const original = await positions();
+        const source = await tags.last().boundingBox();
+        const target = await rows.first().locator(".kb-text-row").boundingBox();
+        if (!source || !target) throw Error("Missing row");
+        const finger = touch ? await Fingers.on(page) : undefined;
+        if (finger) await finger.touch({ x: source.x + 4, y: source.y + 5 });
+        else {
+          await tags.last().hover();
+          await page.mouse.down();
+        }
+        const go = async (x: number, y: number) => {
+          if (finger) await finger.touch({ x, y });
+          else await page.mouse.move(x, y);
+          await page.evaluate(() => new Promise(requestAnimationFrame));
+          expect(await positions()).toEqual(original);
+        };
+        if (finger) await expect(page.locator("[data-drag-label]")).toBeVisible();
+        for (const top of original.toReversed().slice(1)) {
+          await go(target.x + 7, top + target.height - 1);
+          await expect(
+            rows.locator('[data-row-place="under"][data-row-part="outline.tags"]'),
+          ).toHaveCount(1);
+        }
+        await go(target.x + target.width / 2, target.y + 11);
+        await expect(
+          rows.locator('[data-row-place="after"][data-row-part="outline.tags"]'),
+        ).toHaveCount(9);
+        if (finger) await finger.lift();
+        else await page.mouse.up();
+        await expect(
+          page.locator("[data-arrange]").getByRole("button", { name: "Undo" }),
+        ).toBeEnabled();
+        await expect(tags.first()).toHaveAttribute("data-row-place", "after");
+      },
+    );
+  });
+}

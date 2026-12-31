@@ -44,7 +44,6 @@ import {
   extensionStorageLayer,
   legacyTrustLayer,
   ignoredRootFilesLayer,
-  legacyDocsViewsLayer,
   savedQueriesLayer,
 } from "@kb/workspace-fs";
 import { graphWritesLayer } from "@kb/operations";
@@ -128,7 +127,6 @@ const sessionLayer = (ctx: KbContext) =>
     codeTrustLayer().pipe(Layer.provide(bunFileSystemLayer)),
     legacyTrustLayer().pipe(Layer.provide(bunFileSystemLayer)),
     ignoredRootFilesLayer.pipe(Layer.provide(bunFileSystemLayer)),
-    legacyDocsViewsLayer(ctx.root).pipe(Layer.provide(bunFileSystemLayer)),
     kbRootsLayer(registeredLocationPaths).pipe(Layer.provide(bunFileSystemLayer)),
     Layer.succeed(
       UntrustedEngine,
@@ -171,7 +169,7 @@ const registryServices = Effect.fnUntraced(function* (
   const registry = yield* sessionRegistry(ctx, hosted?.kernel);
   const kernels = familyKernels(registry, hosted);
   return Context.empty().pipe(
-    Context.add(SessionSeed, sessionSeed(ctx)),
+    Context.add(SessionSeed, sessionSeed(ctx).nodes),
     Context.add(TemplateRegistry, registry.templates),
     Context.add(ViewCatalog, familyViews(kernels)),
     Context.add(NotificationPush.current, NotificationPush.forStore(registry.kernel, ctx.root)),

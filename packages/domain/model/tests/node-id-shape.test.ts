@@ -4,13 +4,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
-import {
-  frameViewNodeId,
-  freshId,
-  isNodeIdShaped,
-  isPlainlyNodeId,
-  SYSTEM_IDS,
-} from "../src/index.ts";
+import { freshId, isNodeIdShaped, isPlainlyNodeId, SYSTEM_IDS } from "../src/index.ts";
 
 describe("a node id's shape", () => {
   test("is every id kb mints, and every reserved one", () => {
@@ -18,7 +12,6 @@ describe("a node id's shape", () => {
     for (const id of Object.values(SYSTEM_IDS)) expect(isNodeIdShaped(id)).toBe(true);
     const binding = "sys.shortcut.binding.canvas:canvas.rest:sys.cmd.keyboard.canvas.rest%3Aselect";
     expect(isNodeIdShaped(binding)).toBe(true);
-    expect(isNodeIdShaped(frameViewNodeId(Effect.runSync(freshId)))).toBe(true);
   });
 
   test("is not text, even text that holds an id", () => {

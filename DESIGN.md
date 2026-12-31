@@ -898,7 +898,7 @@ type PropValue =
   told to use the override (DESIGN-UI.md → the commit decides). A
   commit that is not a person's write says which it is (`systemWrites`):
   `forced`, the owner's `--force`, or `system`, kb's own code writing the
-  schema it owns (`views.migrate`, the locations family minting its nodes
+  schema it owns (the locations family minting its nodes
   in the home store, a test fixture). The same commit refuses a person's
   write to a virtual node (`NodeIndex.isVirtual`: a saved query, read
   from its `.kb/queries/*.edn`), whatever its id, because it is
@@ -1309,13 +1309,10 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     authorized by an operation-specific grant in the private execution frame
     and unreachable from an extension, script, reaction, or listener: at the
     commit gate, `store.restore` (replacing an existing store from a
-    verified backup, used by `store.restore` and `migration.rollback`),
+    verified backup, used by `store.restore` and `migration.rollback`) and
     `seed.reconcile` (session-open conversion, seed reconciliation and
-    value-shape migrations in `reconcileSessionSchema`), and `views.migrate`
-    (one-time migration of legacy view shapes; for a top-level unapproved
-    agent outside any extension, script, or reaction, `views.migrate` runs
-    without the exception so the commit gate checks it like any other
-    write); outside the commit gate, `kb merge-jsonl` (the offline
+    value-shape migrations in `reconcileSessionSchema`). Outside the commit
+    gate, the exception is `kb merge-jsonl` (the offline
     three-way git merge driver). `store.backup` (and `copyStore` /
     `migrateStore`) is an ordinary operation that copies a store image into
     an empty target and never replaces an existing store. In the browser
@@ -1819,8 +1816,9 @@ its optional position together on its rule. `sys.f.outline.rank` uses
 [sibling ranks](#sibling-ranks). Moving a part writes only its own rule,
 including when a tag places it among inherited neighbours. The first
 rule to choose the place supplies its rank. Without one, contributions
-retain their registration order. Equal ranks break ties by contribution
-id. Where a slot limits what it shows, the padlock goes first.
+retain their registration order. A group's members share the interval
+before the next contribution, so expanding different fields on each
+row never shifts the other parts. Equal ranks break ties by contribution id. Where a slot limits what it shows, the padlock goes first.
 
 ### Sibling ranks
 
@@ -1885,9 +1883,7 @@ current)` is the one derivation; it keeps a moved node's rank when it still
   then commits exactly the nodes it changed. A node without a rank is ordered
   in memory by `compareRootOrder` and ranked by the next commit that writes its
   group, so reopening a store leaves its bytes, fingerprint and tail alone.
-  A store written before view nodes is not one of those: opening only warns
-  that it holds the old shapes, and `views.migrate` rewrites them
-  ([View nodes](#view-nodes)).
+  Opening only warns about [old views](#view-nodes).
 
 ### The plan graph
 
@@ -2922,37 +2918,15 @@ sys.f.display.canvas.page.preview.always` previews every canvas, both
   evaluator (`conditionsMatcher`), held to the query placement's answer by
   a shared contract property, until a narrowing runs in datalog with its
   frame's query (GAP [[01M5E7RM5EQ2TSJZSMM330T5DH]]).
-- **A store written before view nodes is migrated on purpose**, by the
-  write action `views.migrate` (`migrateToViewNodes`), never by opening:
-  opening only warns that a root still holds the old
-  shapes (`legacyViewShapes`) or `.kb/views` files, and names the action. A
-  `#graph-perspective` node becomes a view node: the renderer it named (an
-  option ref or its name as text; none, or one kb does not know, was drawn
-  in 2D and still is) becomes its `sys.f.view` — the tag marks the old
-  shape, so that renderer wins over a view the seed's fill-absent pass put
-  beside it — the tag goes and its other tags stay, and every other lens
-  prop stays as a param. A node with the old `sys.f.view.*` frame props (and
-  no `sys.f.view` of its own) gets a view node, `view.<frame id>`: the view
-  its `sys.f.view.mode` named (the list for none, or one kb does not know),
-  carrying its other settings as stored and dated as the frame was last
-  written, filed at the end of the Views list (at the forest root when a
-  store has none), and named first in the frame's `sys.f.views`. When
-  `view.<frame id>` is taken, the frame's view node is the first free
-  `view.<frame id>.<n>` and the action warns, so no frame is left in the
-  old shape. The tag, `sys.f.view.mode`, the unread placement field and its
-  options, and `lens.renderer`'s old option children are retired, and a
-  `lens.renderer` ref to one of them elsewhere names that renderer's view.
-  The root's `.kb/views/*.json` specs are imported as docs views
-  ([Materialization](#materialization)) and their files removed once the
-  nodes are committed; a spec it cannot read, whose `docs.<name>` a node
-  already holds, or whose name another docs view goes by, is named in a
-  warning and its file stays. The migration is a pure function of the node
-  set and what the action passes in (the specs and the one stamp an
-  imported docs view is dated at) — no fresh ids — so two stores migrated
-  apart write the same nodes and merge cleanly, and a second run changes
-  nothing. It runs over the store port, so the store
-  contract holds it for every backend. A view node its host stops naming is
-  not deleted with it (GAP [[01M3YM5Y5XYDZ1C7G0PCQ1RMK8]]).
+- **Old views stay intact.** A store with graph perspectives, old renderer
+  options, list settings on the list itself or the old placement fields
+  opens for editing. The definitions, values and links stay in place.
+  The same goes for `.kb/views/*.json` files. Opening warns once per open
+  and names the last build that can convert them. To convert them, use
+  kb `0.3.1-nightly.20261231035820` and run
+  `kb action-invoke '{"id":"views.migrate","input":{}}'`.
+- A view node its host stops naming is not deleted with it
+  (GAP [[01M3YM5Y5XYDZ1C7G0PCQ1RMK8]]).
 - **Transient views stay out of the graph.** A hover card or a selection
   preview passes its params from code, which the compiler checks; only a
   view someone chose is stored.
@@ -5427,22 +5401,9 @@ migration is for what a person wrote.
   _rolled back_, so every surface can say why it is offered again; its
   state is null only when it was never run.
 
-**Core's own migration** is `core.trim-trailing-breaks`, "Trim stray
-trailing line breaks". Until kb read a `<br>` that ends node text as
-nothing ([DESIGN-UI → Outline editor](DESIGN-UI.md#outline-editor-i1), "Node text is one surface"),
-and until a paste dropped the break a copied line carries
-([DESIGN-UI → Paste and drop](DESIGN-UI.md#paste-and-drop)), the editor
-stored line breaks nobody typed at the end of a node's text, and each
-drew an empty last line. The migration takes every line break off the end
-of every node's text. Inner line breaks stay, and a text that is only line
-breaks becomes empty. Its check names any node whose text still ends in
-one. It rewrites what a person's node holds, which a migration otherwise
-leaves alone ([Data-plane freedom](CLAUDE.md#data-plane-freedom)), because
-the editor wrote those breaks, not the person. Before anything is
-applied, its preview shows each node it changes and the break that
-comes off it (`⏎`), as `kb migrate core.trim-trailing-breaks --plan`
-does. A store with no such text plans
-nothing, so the migration is not pending there.
+Only migrations that a loaded family still declares are offered. An old
+record, even one left unfinished, stays in the graph with its backup pin
+and never blocks opening or editing.
 
 **Routines' migration** is `routines.repeat-type`, "Read an event's repeat
 in words". The family declares a type for a series' rule,
@@ -6364,12 +6325,10 @@ impact <name> [--on]` prints it, and MCP and the agent offer the same read.
   `@kb/model`): the id a store may still hold, the seeded id that replaced
   it, if any, and, where the seed changed the label or a value too, the text
   or the values it wrote before.
-  `ensureSystemSeed` applies the fold's immediate rows before it seeds
-  (`retireSeeded`). A row can name the built-in migration that must
-  first read the old values (`after: "views.migrate"`). That migration
-  consumes the rows after translating those values and commits the
-  translation with the retirements in one transaction. Applying a row
-  means:
+  `ensureSystemSeed` applies the fold's rows before it seeds
+  (`retireSeeded`). A declaration cannot defer a retirement. Applying
+  a row means:
+
   - a retired node is deleted. Where its replacement is not in the store
     yet it is renamed in place, so an edit made on the old id survives
     (its text included); where it
@@ -6414,12 +6373,7 @@ impact <name> [--on]` prints it, and MCP and the agent offer the same read.
   a reserved `sys.` id: a store's other ids are its owner's, so the fold
   refuses a row that could delete a node a person made under the same id.
   Two retired fields one replacement took over pool their values under it.
-  `views.migrate` still deletes seeded ids of its own (`#graph-perspective`,
-  `lens.view-mode`, the old renderer options, the withdrawn placement
-  field): it reads their values into the view nodes that replace them
-  first, so retiring them on open would drop those values before it ran.
-  That second list is a gap until the table can wait on a migration.
-  `domain/model/tests/seed-retirement.test.ts` holds the table, an older
+  `domain/seed/tests/seed-retirement.test.ts` holds the table, an older
   build's open and a merge with an unmigrated clone to it.
 
 - **A family's footprint is read, never stored.** What a family adds is
@@ -6661,8 +6615,7 @@ Today's drift from this contract is marked where it sits:
   GAP [[01M41H30Y60D3G9WJJX6NFQD2T]];
 - the outline's canvas bullet, which the kit names by the canvas tag's
   frozen id: GAP [[01M436DVSEHKNYWSF2MR07HPMR]];
-- the offline demo's graph seed references: GAP [[01M7WXS470A29JEH2DHDGEWJD6]];
-- the core migration's graph renderer field: GAP [[01M7WXS471S9B2FYXWQZV52PKD]].
+- the offline demo's graph seed references: GAP [[01M7WXS470A29JEH2DHDGEWJD6]].
 
 ### Canvas documents
 
@@ -6816,7 +6769,7 @@ the canvas view, or a field write on the view node.
 
 Documents written before the camera moved carry it under their own `camera`
 key, which the document keeps as a field it does not read.
-`ext.canvas.camera.migrate`, run on purpose as `views.migrate` is, moves each
+`ext.canvas.camera.migrate` moves each
 onto the canvas's view node (proposing one where the canvas names none) and
 takes the key out of the document in the same write, one planned write per
 canvas; a view node that already holds a camera keeps its own, and running
@@ -7226,7 +7179,6 @@ answers `{canvasId, items, edges, reported}`.
 | `render.view`                                                                | read  | render a docs view (a `docs.markdown` view node, by name) to html or md                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `render.views`                                                               | read  | list the docs view names available to `render.view`                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `view.openings`                                                              | read  | every way a node opens, in order (its default, its view nodes, view types with its tags' defaults first), the default marked, each with its `ui.navigate` path                                                                                                                                                                                                                                                                                                                              |
-| `views.migrate`                                                              | write | rewrite a store written before view nodes to them and import `.kb/views` ([View nodes](#view-nodes))                                                                                                                                                                                                                                                                                                                                                                                        |
 | `kb.manifest`                                                                | read  | list every registered action as its manifest entry (MCP's `kb_manifest`), the view catalog and the extensions ([Extension families](#extension-families)). Each action says its input and output as JSON Schema, two thirds of the listing, unless the caller asks for none (`schemas: false`), as the page does                                                                                                                                                                            |
 | `extension.switch`                                                           | write | turn an extension that is not required on or off for this kb: the registry loads it, or leaves it out, from the next call ([Extension families](#extension-families))                                                                                                                                                                                                                                                                                                                       |
 | `ext.docs.materialize` (alias `docs.materialize`)                            | write | render the docs views → write md (bundled extension)                                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -7639,12 +7591,8 @@ rows. A canvas exports its own document (`ext.canvas.export`).
   before the check, or a missing param — never stops the others: it is a
   warning in `docs.check` and `docs.materialize`, left out of
   `render.views` and MCP's resource list, and a failure naming what is
-  wrong only when it is asked for by name. The `.kb/views/*.json` specs
-  were a second store of the same concept — a chosen projection: which
-  rows, through which template, to where — so they are retired rather than
-  kept beside the nodes, and nothing reads them but `views.migrate`, which turns a root's
-  leftover specs into docs view nodes (`docs.<name>`, filed in the Views
-  list; GAP [[01M3YM5YCHGX6S04KN4G75B9RF]]). Templates are named TS functions
+  wrong only when it is asked for by name. For `.kb/views/*.json` files,
+  see [View nodes](#view-nodes). Templates are named TS functions
   (rows → md), no template-lang dep. They are contributed by extensions
   (core registers none) and referenced by their namespaced id
   `ext.<file>.<template>` or by an alias the extension declares.

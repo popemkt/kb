@@ -15,7 +15,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import type { WireNode } from "@kb/contracts";
-import { LEGACY_PERSPECTIVE_TAG, migrateToViewNodes, present, SYSTEM_IDS } from "@kb/model";
+import { SYSTEM_IDS } from "@kb/model";
 import { getViewConfig, type PropValue } from "@kb/ui-sdk";
 import { lensConfig, parsePerspective } from "@kb/graph-ui";
 import type { ViewConfig } from "@kb/views";
@@ -33,23 +33,6 @@ function perspectiveNode(props: Record<string, PropValue[]>, text = "All connect
     createdAt: ISO,
     updatedAt: ISO,
   };
-}
-
-/** A perspective as a store written before view nodes held it, migrated on open. */
-function migratedPerspective(props: Record<string, PropValue[]>): WireNode {
-  const legacy: WireNode = {
-    ...perspectiveNode({}),
-    props: { [SYSTEM_IDS.typeField]: [{ t: "ref", v: LEGACY_PERSPECTIVE_TAG }], ...props },
-  };
-  return present(
-    migrateToViewNodes([legacy], {
-      docs: [],
-      at: "",
-      retirements: [],
-      seeded: () => undefined,
-    }).nodes[0],
-    "the migrated perspective",
-  );
 }
 
 /** Everything the decoder falls back to when a perspective carries no lens props. */
@@ -81,15 +64,13 @@ const ALL_DEFAULTS: LensPerspective = {
 };
 
 describe("parsePerspective — stored nodes", () => {
-  it("decodes the repo store's `lens.all-mentions` (node-valued renderer + edge-kinds)", () => {
-    // Verbatim from `.kb/nodes.jsonl` at this wave's base commit.
+  it("decodes the repo store's `lens.all-mentions` (node-valued edge-kinds)", () => {
     const parsed = parsePerspective(
-      migratedPerspective({
+      perspectiveNode({
         "sys.f.lens.cluster-by": [{ t: "str", v: "parent" }],
         "sys.f.lens.edge-kinds": [{ t: "ref", v: "01M1TAM8J2JP70H63HH9P7E15J" }],
         "sys.f.lens.layout": [{ t: "str", v: "hierarchical" }],
         "sys.f.lens.max-nodes": [{ t: "num", v: 1000 }],
-        "sys.f.lens.renderer": [{ t: "ref", v: "sys.graph.renderer.force2d" }],
       }),
     );
     expect(parsed).toEqual({
@@ -103,15 +84,13 @@ describe("parsePerspective — stored nodes", () => {
   });
 
   it("decodes the kb store's `lens.all-mentions` (pre-node string values)", () => {
-    // Verbatim from `.kb/nodes.jsonl` at this wave's base commit.
     const parsed = parsePerspective(
-      migratedPerspective({
+      perspectiveNode({
         "sys.f.lens.cluster-by": [{ t: "str", v: "parent" }],
         "sys.f.lens.edge-kinds": [
           { t: "str", v: "mention" },
           { t: "str", v: "child" },
         ],
-        "sys.f.lens.renderer": [{ t: "str", v: "force2d" }],
       }),
     );
     // It stores its own kinds, so it keeps them: typed relations are the default's, not its.

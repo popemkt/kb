@@ -1,4 +1,4 @@
 {
   "reason": "The outline seed adds the rank field and its id so a single moved part keeps its order inside a slot on every device. The drag interaction stays in the lazy page editor.",
-  "raise": { "cli-closure": { "bytes": 108 } }
+  "raise": { "cli-closure": { "bytes": 90 } }
 }

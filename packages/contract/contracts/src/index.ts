@@ -343,13 +343,12 @@ export {
   CodeTrust,
   LegacyTrust,
   IgnoredRootFiles,
-  LegacyDocsViews,
   SavedQueries,
   isValidWorkspaceName,
 } from "./workspace.ts";
 export { KbRoots } from "./roots.ts";
 export type { BackupTaken, KbRootsPort, RootProbe, StoreBackup } from "./roots.ts";
-export type { TrustProvenance, LegacyDocsViewFiles } from "./workspace.ts";
+export type { TrustProvenance } from "./workspace.ts";
 
 export {
   CachedSourceSchema,
