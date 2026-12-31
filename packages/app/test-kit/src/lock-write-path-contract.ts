@@ -7,7 +7,7 @@
  *   `lock_bypass`), and that the persisted store did not change;
  * - `allowed`: the holder's own action, nested core call, or migration lands;
  * - `exception`: one of the short, named, host-only exceptions (`store.restore`,
- *   `seed.reconcile`, `views.migrate`, `merge-jsonl`) or `store.backup` /
+ *   `seed.reconcile`, `merge-jsonl`) or `store.backup` /
  *   `copyStore` (copying into an empty target).
  *
  * Completeness is split cleanly across two mechanisms:
@@ -37,8 +37,6 @@ import {
   type ActionRequest,
 } from "@kb/contracts";
 import {
-  LEGACY_PERSPECTIVE_TAG,
-  PERSPECTIVE_RENDERER_FIELD,
   SYSTEM_IDS,
   canonicalJson,
   canonicalJsonl,
@@ -738,56 +736,6 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
         expect(reopened.store.txTail.entries().length).toBe(tailBefore + 1);
         expect(reopened.index.getNode(seeded.id)?.props[key]).toEqual(seeded.props[key]);
         expect(reopened.index.getNode(expenseId)?.text).toBe(originalText);
-      }),
-  },
-  {
-    id: "views-migrate",
-    expect: { kind: "exception", exception: "views.migrate" },
-    run: (_surfaces, backend) =>
-      Effect.gen(function* () {
-        const { ctx, expenseId, originalText } = yield* openLockFixture(backend);
-        const lensRenderer = present(
-          ctx.index.getNode(PERSPECTIVE_RENDERER_FIELD),
-          "seeded lens.renderer",
-        );
-        const legacyTree = "sys.graph.renderer.tree";
-        yield* commitFixtureNodes(ctx, [
-          mkNode(LEGACY_PERSPECTIVE_TAG, "graph-perspective", {
-            [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
-          }),
-          mkNode(legacyTree, "Tree"),
-          { ...lensRenderer, children: [legacyTree] },
-          mkNode("p.legacy", "Old view", {
-            [SYSTEM_IDS.typeField]: [{ t: "ref", v: LEGACY_PERSPECTIVE_TAG }],
-            [PERSPECTIVE_RENDERER_FIELD]: [{ t: "ref", v: legacyTree }],
-            [LOCK_FIELD]: [
-              {
-                t: "str",
-                v: lockEntry(extensionNodeId("kitty"), ["node", "fields", "values"]),
-              },
-            ],
-          }),
-        ]);
-        const beforeExt = yield* snapshotOf(ctx);
-        yield* expectRefused(
-          ctx,
-          beforeExt,
-          unwrapInner(
-            yield* runInProcess(ctx, {
-              id: "ext.rival.viewsMigrateBypass",
-              input: {},
-              approved: true,
-            }),
-          ),
-          "lock_bypass",
-        );
-        expect(
-          yield* runInProcess(ctx, { id: "views.migrate", input: {}, approved: true }),
-        ).toMatchObject({
-          status: "succeeded",
-          output: expect.objectContaining({ changed: true }),
-        });
-        expect(ctx.index.getNode(expenseId)?.text).toBe(originalText);
       }),
   },
   {

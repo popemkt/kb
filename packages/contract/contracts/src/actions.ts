@@ -32,7 +32,6 @@ import type {
   CodeTrust,
   LegacyTrust,
   IgnoredRootFiles,
-  LegacyDocsViews,
   SavedQueries,
 } from "./workspace.ts";
 import type { KbRoots } from "./roots.ts";
@@ -221,7 +220,6 @@ export type ActionHandlerEnv =
   | ExtensionFailures
   | FamilyKernels
   | SavedQueries
-  | LegacyDocsViews
   | Assets
   | SourceReader
   | ExtensionStorage

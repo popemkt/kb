@@ -4,7 +4,7 @@
  * roles and options → View nodes).
  */
 import { Effect } from "effect";
-import { docsViewNodeId, docsViewProps, type DocsViewSpec } from "@kb/model";
+import { docsViewProps, type DocsViewSpec } from "@kb/model";
 import { invokeReceiptEffect, IN_PROCESS_WIRE, kbRuntimeLayer } from "@kb/runtime";
 import { onWire } from "@kb/contracts";
 import { openSession } from "./store-session.ts";
@@ -22,7 +22,7 @@ export const addDocsView = Effect.fn("testKit.addDocsView")(function* (
     ctx,
     onWire(IN_PROCESS_WIRE, {
       id: "node.add",
-      input: { id: docsViewNodeId(name), text: name, parent: null, props },
+      input: { id: `docs.${name}`, text: name, parent: null, props },
     }),
   ).pipe(Effect.provide(kbRuntimeLayer(ctx)));
   if (receipt.status !== "succeeded")

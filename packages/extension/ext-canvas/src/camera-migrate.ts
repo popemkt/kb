@@ -1,7 +1,7 @@
 /**
  * `ext.canvas.camera.migrate` (DESIGN.md → Canvas documents → Camera): the
  * move of a canvas's camera off its document and onto the canvas view node
- * it is looked at through, run on purpose, as `views.migrate` is. A canvas
+ * it is looked at through, run on purpose. A canvas
  * whose document still carries its own `camera` key gets that camera as a
  * setting of its view node (`canvasViewIdOf`), or of a new one proposed for
  * it as `view.propose` would (`planViewProposal`) when it names none, and

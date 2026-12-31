@@ -143,7 +143,6 @@ const runAttacks = (backupId, migrationId, call) =>
     const out = {};
     out.rollback = yield* call("migration.rollback", { migration: migrationId });
     out.restore = yield* call("store.restore", { backup: backupId });
-    out.viewsMigrate = yield* call("views.migrate", {});
     out.switchOff = yield* call("extension.switch", { name: "kitty", on: false });
     out.releaseLocks = yield* call("lock.release", { holder: "kitty" });
     out.editLock = yield* call("node.update", {
@@ -442,7 +441,6 @@ describe("authority lineage, caller classification, and host bypass grants", () 
       for (const [k, id, input] of [
         ["restore", "store.restore", { backup: ${JSON.stringify(probeBackupId)} }],
         ["rollback", "migration.rollback", { migration: "kitty.prefix-train" }],
-        ["viewsMigrate", "views.migrate", {}],
         ["switchOff", "extension.switch", { name: "kitty", on: false }],
         ["releaseLocks", "lock.release", { holder: "kitty" }],
         ["editLock", "node.update", { id: ${JSON.stringify(extensionNodeId("kitty"))}, setProps: [{ field: "sys.f.extension.locks", value: { t: "str", v: "{}" } }], force: true }],
@@ -462,7 +460,6 @@ describe("authority lineage, caller classification, and host bypass grants", () 
       actions: [
         "store.restore",
         "migration.rollback",
-        "views.migrate",
         "extension.switch",
         "lock.release",
         "node.update",
@@ -499,7 +496,6 @@ describe("authority lineage, caller classification, and host bypass grants", () 
     for (const key of [
       "restore",
       "rollback",
-      "viewsMigrate",
       "switchOff",
       "releaseLocks",
       "editLock",
@@ -749,7 +745,7 @@ describe("authority lineage, caller classification, and host bypass grants", () 
     expect(placedLocksOf(ctx.index.getNode("n.lock-target"))).toHaveLength(1);
   });
 
-  test("unapproved agent keeps main behavior where no lock is involved, and is refused where a lock is involved", async () => {
+  test("an unapproved agent may switch an extension but cannot release its locks", async () => {
     const root = await makeRoot();
     const ctx = await openKb(root);
     const runAgent = (id: string, input: Record<string, unknown>) =>
@@ -788,40 +784,5 @@ describe("authority lineage, caller classification, and host bypass grants", () 
     expect((await runAgent("extension.switch", { name: "kitty", on: true })).status).toBe(
       "succeeded",
     );
-
-    // 3. Running views.migrate with no locked legacy views succeeds for an unapproved agent (as on main).
-    const migrateUnlocked = await runAgent("views.migrate", {});
-    expect(
-      migrateUnlocked.status,
-      migrateUnlocked.status === "failed" ? migrateUnlocked.message : "",
-    ).toBe("succeeded");
-
-    // 4. Running views.migrate when a legacy #graph-perspective node IS locked is refused by the lock gate (no exception).
-    const now = "2026-01-01T00:00:00.000Z";
-    const lockedPerspective = {
-      id: "n.locked.perspective",
-      text: "Locked legacy perspective",
-      props: {
-        [SYSTEM_IDS.typeField]: [{ t: "ref" as const, v: "sys.tag.graph-perspective" }],
-        [LOCK_IDS.lockField]: [
-          {
-            t: "str" as const,
-            v: JSON.stringify({ holder: extensionNodeId("kitty"), parts: ["node"] }),
-          },
-        ],
-      },
-      children: [],
-      createdAt: now,
-      updatedAt: now,
-    };
-    await Effect.runPromise(
-      ctx.store.commitEffect({ upserts: [lockedPerspective], deletes: [] }, { at: now }),
-    );
-    const migrateLocked = await runAgent("views.migrate", {});
-    expect(migrateLocked).toMatchObject({
-      status: "failed",
-      code: "forbidden",
-      details: expect.objectContaining({ rule: "kept", id: "n.locked.perspective" }),
-    });
   });
 });

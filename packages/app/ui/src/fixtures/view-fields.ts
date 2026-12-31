@@ -1,5 +1,5 @@
 import type { WireNode } from "@kb/contracts";
-import { frameViewNodeId, viewOptionId, SYSTEM_IDS } from "@kb/model";
+import { viewOptionId, SYSTEM_IDS } from "@kb/model";
 import { bundledSeed } from "@kb/bundled";
 
 const at = "2026-09-06T00:00:00.000Z";
@@ -91,7 +91,7 @@ export function framedAs<N extends WireNode>(
   view: FrameViewName,
   settings: WireNode["props"] = {},
 ): [N, WireNode] {
-  const id = frameViewNodeId(frame.id);
+  const id = `view.${frame.id}`;
   return [
     { ...frame, props: { ...frame.props, [SYSTEM_IDS.viewsField]: [{ t: "ref", v: id }] } },
     {
