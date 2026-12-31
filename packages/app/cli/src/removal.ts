@@ -121,6 +121,7 @@ export const removeNode = Effect.fn("cli.rm")(function* (
     );
   }
   const became = {
+    kept: `kept ${id} because it is no longer empty`,
     absent: `nothing to delete: there is no node ${id}`,
     trashed: wasInTrash
       ? `already in Trash: ${excerptOf(text)} · kb restore ${id} or kb rm --purge ${id}`

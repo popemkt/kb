@@ -1416,9 +1416,13 @@ derived the same way: a row someone added under a new row goes with it and
 comes back with it. Steps asked for faster than they are written are taken one
 after another.
 A step is written through the same local invocation and push lane as any
-write; the server keeps **no** undo journal. A step whose rows are gone (an
-empty row that went when it was left) has nothing left to write, so a press
-goes on past it to the one before.
+write. The server keeps **no** undo journal. Leaving an empty row completes
+the last edit. Undo puts the row back first, so each older edit finds the
+outline it was made in. A child moved back under that row is visible.
+Redo removes the row again only if it is [still empty at commit](DESIGN.md#removal).
+Restoring the caret does not count as leaving a row. If the person leaves a restored blank,
+it goes again with the preceding edit and starts a new history from there.
+Making a blank and leaving it straight away has no effect to undo.
 What the commit derived for itself is no part of a step: undoing the delete
 of a node kb ships brings it back and leaves its seed choice (DESIGN.md →
 Extension families). Undoing a move into Trash is a move back to the place the
@@ -1533,10 +1537,8 @@ where the gesture was made, still editing; on from there it goes back as far
 as the row the person clicked into, and ⌘⇧Z goes forward the same way. Each
 history entry says where the person was when it was made (`from`) and which
 row it put the caret in (`to`), and a row's history begins before the entry
-that put the caret there (`beginTextHistory`). A step that has nothing left to
-write (an empty row Enter made, gone when Enter was pressed in it again) is
-passed over here as it is by the page: the caret goes back to where it came to
-that row from. A gesture made on a selected row (`o`) goes back to that row
+that put the caret there (`beginTextHistory`). A step with nothing left to
+write is passed over here as it is by the page. A gesture made on a selected row (`o`) goes back to that row
 selected. Clicking into a row starts afresh: nothing done before the click is
 taken back from it, not even the gesture that
 last put the caret there.

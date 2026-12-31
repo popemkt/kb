@@ -25,7 +25,6 @@ import {
   type KbNode,
   type NodeId,
   present,
-  type Removal,
   type StoredGraph,
   type TagRules,
   type StoreTx,
@@ -144,7 +143,8 @@ export const nodeBatchDef = {
 type NodeBatchInput = z.infer<typeof nodeBatchDef.inputSchema>;
 type BatchAnswer = z.infer<typeof nodeBatchDef.outputSchema>;
 /** One call planned: its node, what it writes, and what became of the node when it takes it away. */
-interface PlannedCall extends Partial<Pick<Removal, "outcome">> {
+interface PlannedCall {
+  readonly outcome?: z.infer<typeof RemovedSchema>["outcome"];
   readonly id: NodeId;
   readonly write: PlannedWrite;
 }
@@ -201,7 +201,7 @@ const planCall = Effect.fn("node.batch.call")(function* (
     return { id: call.input.id, write };
   }
   if (call.action === "node.delete") {
-    const { outcome, ...write } = yield* planNodeDelete(stored, call.input.id, reads, at);
+    const { outcome, ...write } = yield* planNodeDelete(stored, call.input, reads, at);
     return { id: call.input.id, write, outcome };
   }
   if (call.action === "node.restore") {

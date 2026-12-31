@@ -229,7 +229,7 @@ export class JsonlStore implements RootStore {
       .pipe(Effect.provide(BunFileSystem.layer));
   }
 
-  fillEffect(image: StoreImage): Effect.Effect<void, DomainError> {
+  fillEffect(image: StoreImage): Effect.Effect<StoreFingerprint, DomainError> {
     const { path, backupPath, txTail } = this;
     const file = this.#file;
     return txTail
@@ -241,9 +241,11 @@ export class JsonlStore implements RootStore {
           // The nodes last: until their file is there, the root holds no store.
           return yield* Effect.try({
             try: () => {
-              txTail.replace(image.txs, image.txsCurrent ? contentMark(body) : "");
+              const mark = contentMark(body);
+              txTail.replace(image.txs, image.txsCurrent ? mark : "");
               durableReplaceFile({ path, backupPath, body });
               file.found();
+              return mark;
             },
             catch: ensureDomainError,
           });

@@ -216,6 +216,12 @@ export function planProposeView(proposal: ViewProposal, id: string): PlannedMuta
     },
   });
 }
+/** Automatic cleanup, on leaving a row or replaying the edit that left it. */
+export const pruneRow = (id: string, made: Made): ActionRequest => ({
+  id: "node.delete",
+  input: { id, made, when: "empty" },
+});
+
 /** Delete `id`. A row that holds only what the page `made` it with goes for good (DESIGN.md → Removal). */
 export const planDelete = (id: string, made?: Made): PlannedMutation =>
   plan({ id: "node.delete", input: { id, ...(made === undefined ? {} : { made }) } });

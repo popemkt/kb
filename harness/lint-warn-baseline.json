@@ -55,7 +55,7 @@
       "infrastructure/source-git/src/references.ts": 2,
       "infrastructure/store-jsonl/src/tx-tail.ts": 1,
       "infrastructure/store-jsonl/src/content-mark.ts": 1,
-      "infrastructure/store-sqlite/src/connection.ts": 4,
+      "infrastructure/store-sqlite/src/connection.ts": 2,
       "infrastructure/workspace-fs/src/ui-presence.ts": 1,
       "infrastructure/workspace-fs/src/extensions.ts": 3,
       "infrastructure/workspace-fs/src/file-state.ts": 1,

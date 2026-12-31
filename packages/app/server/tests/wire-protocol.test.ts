@@ -207,12 +207,15 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // Extension reports now describe family data as open properties. Both builds
 // send the same keys and values, including the retained lock counts.
 // extension.list adds checks. Older pages ignore them and newer ones read an absent list as empty.
-// Protocol 19 carried a template preview build whose updates took a source.
+// Protocol 19: an earlier server ignores the empty-row condition on
+// node.delete and can delete a row a newer page expects it to keep.
+// Its inverse node.putBack can now require the row to be absent.
+// A template preview also used 19 for updates with a source.
 // Protocol 20: history travels on the page envelope. An older server would
 // reapply tag defaults when replaying the saved properties.
 const RECORDED = {
   protocol: 20,
-  fingerprint: "10f81e3c20648f2ff8c16349d5044098861f2c2f787d6c1eca2d301558efe795",
+  fingerprint: "2b8d5dc2661a8d77313d0a3afffcb79c5a7c071a36465daf2aa7022503cfc03c",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

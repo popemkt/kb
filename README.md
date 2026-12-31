@@ -78,6 +78,15 @@ git config merge.kb-jsonl.driver "kb merge-jsonl %O %A %B %P"
 echo '.kb/nodes.jsonl merge=kb-jsonl' >> .gitattributes
 ```
 
+### Backing up a store
+
+Use `kb store backup` to save the graph and `kb store backups` to find a
+copy. To copy files yourself, close every kb session first. If
+`.kb/kb.sqlite-wal` exists, copy it with `.kb/kb.sqlite` or leave both
+alone. The log may contain the latest saves. Restore the pair together
+in a clean folder. SQLite cannot tell when another program has put a
+different database beside an old log while kb was away.
+
 ## Develop
 
 ```bash
