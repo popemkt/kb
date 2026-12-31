@@ -1,0 +1,4 @@
+{
+  "reason": "An outline row can draw a template field separately. The shared field editor reads the icon, name, value and clear choices from a plan for each field and form (2,034,318 eager bytes).",
+  "raise": { "page-eager": { "bytes": 3024 } }
+}

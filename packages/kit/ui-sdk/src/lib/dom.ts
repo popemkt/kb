@@ -82,8 +82,12 @@ export const FIELDS_SECTION_SELECTOR = `[${FIELDS_FOR_ATTR}]`;
 export function fieldsSectionForSelector(nodeId: string): string {
   return `[${FIELDS_FOR_ATTR}="${CSS.escape(nodeId)}"]`;
 }
-/** The fields section row instance `instanceKey` draws. */
-export function fieldsSectionOfSelector(instanceKey: string): string {
+/** Every section of the given row instance, by key or by a section in it. */
+export function fieldsSectionOfSelector(instanceKey: string): string;
+export function fieldsSectionOfSelector(section: Element): string | null;
+export function fieldsSectionOfSelector(source: string | Element): string | null {
+  const instanceKey = typeof source === "string" ? source : source.getAttribute(FIELDS_OF_ATTR);
+  if (instanceKey === null) return null;
   return `[${FIELDS_OF_ATTR}="${CSS.escape(instanceKey)}"]`;
 }
 

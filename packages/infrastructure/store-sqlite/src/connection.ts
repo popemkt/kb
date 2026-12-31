@@ -14,8 +14,9 @@ import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { Effect, Option, Predicate } from "effect";
+import { durableCreateFile } from "@kb/file-write";
 import { takeWriteLock, waitForLock } from "@kb/contracts";
-import { domainError, isDomainError, type DomainError } from "@kb/model";
+import { domainError, ensureDomainError, isDomainError, type DomainError } from "@kb/model";
 import { DatabaseFile } from "./database-file.ts";
 
 /** Bumped when the table shape changes; stored in `meta` so a file can say. */
@@ -84,10 +85,11 @@ export interface SqliteConnection {
   read: <A>(run: (db: Database | null) => A) => Effect.Effect<A, DomainError>;
   /**
    * Wait for the write lock, then run and finish a transaction in one
-   * synchronous turn. It succeeds only while the files it wrote are the ones
-   * at the path, so no write to a store that went is acknowledged.
+   * synchronous turn. Check for a move before writing and after commit
+   * (DESIGN.md → A database file that moved is a store that is gone).
    */
   write: <A>(run: (db: Database) => A) => Effect.Effect<A, DomainError>;
+  readonly reserveRemoval: Effect.Effect<void, DomainError>;
   /** Remove `files`, the store's own, under the write lock, unless `refuse` throws. */
   remove: (
     files: readonly string[],
@@ -205,11 +207,12 @@ function beginWrite(db: Database): void {
  * one synchronous turn once the lock is had.
  */
 function inWriteLock<A>(
-  path: string,
+  file: DatabaseFile,
   open: () => Database,
   run: (db: Database) => A,
   finished: () => void,
 ): Effect.Effect<A, DomainError> {
+  const { path } = file;
   return takeWriteLock(
     () =>
       Effect.try({
@@ -223,6 +226,7 @@ function inWriteLock<A>(
             throw error;
           }
           try {
+            file.used();
             // Upgrade under the lock this write already acquired.
             if (!hasCurrentSchema(db)) migrate(db);
             const value = run(db);
@@ -250,19 +254,27 @@ function inWriteLock<A>(
 /** The connection to the store at `path`; `here` when one was found there already (`DatabaseFile`). */
 export function sqliteConnection(path: string, here?: boolean): SqliteConnection {
   const file = new DatabaseFile(path, here);
-  let handle: { db: Database; mode: "read" | "write" } | null = null;
+  type Mode = "read" | "write" | "exclusive";
+  let handle: { db: Database; mode: Mode } | null = null;
 
-  const connect = (db: Database, mode: "read" | "write"): Database => {
+  const connect = (db: Database, mode: Mode): Database => {
     try {
       db.run("PRAGMA busy_timeout = 0");
       if (mode === "write") db.run("PRAGMA synchronous = NORMAL");
+      // Before any access to the WAL. In exclusive mode SQLite keeps the
+      // file lock past rollback, through the copy and until this handle closes.
+      if (mode === "exclusive") {
+        db.run("PRAGMA locking_mode=EXCLUSIVE");
+        db.run("BEGIN EXCLUSIVE");
+        db.run("ROLLBACK");
+      }
     } catch (error) {
       db.close(false);
       throw error;
     }
     handle?.db.close(false);
     handle = { db, mode };
-    file.opened(mode);
+    file.opened();
     return db;
   };
 
@@ -273,7 +285,7 @@ export function sqliteConnection(path: string, here?: boolean): SqliteConnection
 
   const writer = (): Database => {
     stillHere();
-    if (handle?.mode === "write") return handle.db;
+    if (handle !== null && handle.mode !== "read") return handle.db;
     mkdirSync(dirname(path), { recursive: true });
     const flags = file.found ? { readwrite: true } : { create: true };
     return connect(new Database(path, flags), "write");
@@ -283,34 +295,68 @@ export function sqliteConnection(path: string, here?: boolean): SqliteConnection
     if (gone() || (handle === null && !existsSync(path))) return null;
     const db = handle?.db ?? connect(new Database(path, { readonly: true }), "read");
     // An empty file can be visible before another process creates its tables.
-    const ready = hasTable(db, "nodes");
+    let ready: boolean;
+    try {
+      ready = hasTable(db, "nodes");
+    } catch (err) {
+      // Apple SQLite needs a log even for a complete, standalone WAL database.
+      if (
+        process.platform !== "darwin" ||
+        !Predicate.hasProperty(err, "code") ||
+        err.code !== "SQLITE_CANTOPEN"
+      )
+        throw err;
+      stillHere();
+      durableCreateFile({ path: `${path}-wal`, body: "" });
+      ready = hasTable(db, "nodes");
+    }
     file.used();
     return ready ? db : null;
   };
 
-  const close = (): void => {
+  const drop = (): void => {
     handle?.db.close(false);
     handle = null;
   };
+
+  const busy = () =>
+    domainError("conflict", `store busy: close the other kb using ${path} and try again`, { path });
+  const exclusive = (run: (db: Database) => void) =>
+    Effect.try({
+      try: () => {
+        stillHere();
+        if (handle?.mode !== "exclusive") drop();
+        const db = handle?.db ?? connect(new Database(path, { readwrite: true }), "exclusive");
+        file.used();
+        run(db);
+      },
+      catch: (err) => (sqliteLockCode(err) === null ? ensureDomainError(err) : busy()),
+    });
 
   return {
     peek,
     refusal: () => (gone() ? file.refusal() : null),
     read: (run) => inTurn(path, () => run(peek())),
-    write: (run) =>
-      inWriteLock(path, writer, run, () => {
-        stillHere();
-        file.used();
-      }),
-    remove: (files, refuse) => {
-      const take = (db: Database): void => {
-        // The lock may have been waited for on a file another process removed.
+    write: (run) => inWriteLock(file, writer, run, stillHere),
+    reserveRemoval: exclusive(stillHere),
+    remove: (files, refuse) =>
+      exclusive((db) => {
         stillHere();
         refuse(db);
+        // Keep WAL mode. If interrupted here, the next idle reader must still hold a lock.
+        const check = db.query<{ busy: number }, []>("PRAGMA wal_checkpoint(TRUNCATE)").get();
+        if (check?.busy !== 0) throw busy();
+        file.keepLog(db);
+        stillHere();
         for (const owned of files) rmSync(owned, { force: true });
-      };
-      return inWriteLock(path, writer, take, close);
+        drop();
+      }),
+    close: () => {
+      try {
+        if (handle !== null) gone();
+      } finally {
+        drop();
+      }
     },
-    close,
   };
 }

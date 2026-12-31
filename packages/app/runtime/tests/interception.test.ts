@@ -9,6 +9,7 @@
  * there denies every call, and calls nested in calls are guarded again,
  * to a depth limit.
  */
+import { BUNDLED_TEXT_FORMATS } from "@kb/bundled";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -32,7 +33,7 @@ import {
 import { SYSTEM_IDS } from "@kb/model";
 import {
   MAX_CALL_DEPTH,
-  coreActions,
+  coreActionsFor,
   interceptionFrom,
   interceptionOf,
   invokeReceiptWith,
@@ -180,7 +181,9 @@ describe("the two kinds", () => {
   });
 
   test("a commit guard cannot change what the commit writes, or the graph it reads", async () => {
-    const core = new Map(coreActions.map((action) => [action.def.id, action]));
+    const core = new Map(
+      coreActionsFor(BUNDLED_TEXT_FORMATS).map((action) => [action.def.id, action]),
+    );
     const rewriter = guard("rewriter", {
       commit: ({ writes }) =>
         Effect.sync(() => {

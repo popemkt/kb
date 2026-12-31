@@ -169,6 +169,8 @@ export {
   slotRenders,
 } from "./lib/view-key";
 export { useSlotChain } from "./components/slot-chain";
+export { usePageCatalog } from "./lib/page-catalog";
+export { DefaultViewSlot } from "./components/default-view";
 export { ViewSlot } from "./components/view-slot";
 
 export { HoldStill } from "./components/hold-still";
@@ -184,6 +186,7 @@ export { ManagedNote } from "./components/managed-field";
 export { useFieldWrite } from "./lib/field-write";
 export { Button } from "./components/button";
 export { Dialog } from "./components/dialog";
+export { iconOf, type IconName } from "./lib/form-icons";
 export { IconButton } from "./components/icon-button";
 export { KnobControl } from "./components/deferred-parts";
 export { MENU_ROW, MENU_SURFACE, useMenuKeys } from "./components/menu";
@@ -212,7 +215,6 @@ export { useTextTriggers } from "./components/use-text-triggers";
 export { Reveal, RowActions } from "./components/reveal";
 export { PrefFieldRow } from "./components/pref-field-row";
 export { SETTING_VALUE_CLASS } from "./components/setting-value";
-export { OntologyPicker } from "./components/ontology-picker";
 export { type SidebarNavItem, SidebarRow, SidebarSection } from "./components/sidebar-row";
 export { OptionChip, TagChip, TagChipGroup } from "./components/tag-chip";
 export { ViewOptionsGlyph } from "./components/view-options-glyph";
@@ -395,7 +397,7 @@ export { type GraphRead, type GraphSource } from "./lib/graph-read";
 export {
   type GraphChange,
   inScope,
-  listOntologyItems,
+  type PageScope,
   type PageGraphState,
   type ScopeSource,
   scopedWireOf,
@@ -596,8 +598,6 @@ export {
   getPath,
   go,
   navigate,
-  ontologyPath,
-  outlineLocationOf,
   type OutlineLocation,
   outlinePath,
   replacePath,

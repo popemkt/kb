@@ -502,6 +502,16 @@ describe("cli e2e (tmpdir)", () => {
     });
   });
 
+  test("ontology list queries only live ontology nodes", async () => {
+    expect((await kb(["init"])).code).toBe(0);
+    expect((await kb(["mv", "ex.onto.work", "sys.trash"])).code).toBe(0);
+    expect(JSON.parse((await kb(["ontology", "list"])).stdout)).toEqual({
+      status: "succeeded",
+      id: "graph.query",
+      output: { rows: [["ex.onto.active", "Active work"]] },
+    });
+  });
+
   test("query says beside its rows, and not among them, which are in Trash", async () => {
     await withADraft();
     const answered = { code: 0, stdout: "n.costs\n", stderr: "" };

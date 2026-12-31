@@ -9,6 +9,7 @@
  * optional and on by default).
  */
 export { outlineUiPlugin } from "./plugin";
+export { RowPartPoint } from "./row-plan";
 
 // The outline's parts the page's own tests drive (the outline page tests in
 // `@kb/ui`, which run in the shell): its store and projection, its editor

@@ -23,7 +23,7 @@ import { isSysPrefixed, WORKSPACE_ROOT_ID } from "./types";
  * (`sys.f.targetTag` / `sys.f.targetQuery`, resolved by lib/field-type), and
  * when a field declares its targets those targets *are* the candidate set —
  * the "hide infrastructure nodes" heuristic below is not entitled to overrule
- * data. That heuristic exists only to keep the seeded ontology out of
+ * data. That heuristic exists only to keep the seeded schema out of
  * open-ended search, so it applies only when nothing is declared.
  *
  * Getting this precedence backwards is what made `sys.f.fieldType` unfillable:
@@ -48,7 +48,7 @@ export interface RefSearch {
  * its targets has an option set, and an option set is schema: its members are
  * offered whatever the outline shows. A field that declares nothing is an open
  * search for a node to point at — navigation, like `[[` — so it searches the
- * outline as shown, and under an ontology scope offers members only
+ * outline as shown, and under a scope offers members only
  * (DESIGN-UI.md → Scope is a projection).
  */
 export function refSearchOf(context: FieldContext, fieldId: string): RefSearch {

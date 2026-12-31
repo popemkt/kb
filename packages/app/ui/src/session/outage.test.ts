@@ -297,6 +297,32 @@ describe("a tab that comes back to what another writer made meanwhile", () => {
     expect(server.text("n.empty")).toBe("theirs");
   });
 
+  it.each(["leave", "redo"])(
+    "a stale %s keeps the other writer’s words and the rest of the step",
+    async (what) => {
+      browserHost().graph.drop("n.empty", []);
+      await settle();
+      if (what === "redo") {
+        await back();
+        expect(server.text("n.empty")).toBeUndefined();
+        expect(await mutations.undo()).toBe(true);
+        await back();
+        expect(server.text("n.empty")).toBe("");
+        away = true;
+        expect(await mutations.redo()).toBe(true);
+      }
+      expect(page()?.getNode("n.empty")).toBeUndefined();
+      await server.write("node.update", { id: "n.empty", text: "PEER" });
+      await back();
+      expect([server.text("n.empty"), server.text("n.under")]).toEqual(["PEER", "under it"]);
+      expect(page()?.getNode("n.empty")?.text).toBe("PEER");
+      expect(await mutations.undo()).toBe(true);
+      await back();
+      expect([server.text("n.empty"), server.text("n.under")]).toEqual(["PEER", undefined]);
+      expect(said()).toEqual([]);
+    },
+  );
+
   it("takes the empty row it cleaned up when nobody wrote in it", async () => {
     browserHost().graph.drop("n.empty", []);
     await server.write("node.update", { id: OTHER, text: "renamed" });

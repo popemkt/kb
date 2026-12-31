@@ -8,7 +8,7 @@
  * same way, so a stale choice falls through the same way for each.
  */
 import type { Knob } from "./knob.ts";
-import { firstRef } from "./node-config.ts";
+import { firstRef, type NodeProps } from "./node-config.ts";
 import type { KbNode, NodeId } from "./model.ts";
 import type { SeedRetirement } from "./seed-retirement.ts";
 
@@ -104,8 +104,6 @@ export function declaredIdOf(
     : undefined;
 }
 
-type Props = KbNode["props"];
-
 /**
  * The declared thing `sources` choose by `kind`'s field, nearest first: the
  * first source holding a ref to the option of one that is contributed now
@@ -115,7 +113,7 @@ type Props = KbNode["props"];
  */
 export function declaredChoice(
   kind: DeclaredOptions,
-  sources: readonly (Props | undefined)[],
+  sources: readonly (NodeProps | undefined)[],
   contributed: readonly string[],
 ): string | null {
   for (const props of sources) {

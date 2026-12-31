@@ -6,7 +6,7 @@ import {
   PlusIcon,
 } from "@phosphor-icons/react";
 import { kernelHosts } from "@kb/plugin";
-import { Button, copyText, IconButton, isCompositionKey } from "@kb/ui-sdk";
+import { Button, copyText, IconButton, isCompositionKey, navigate } from "@kb/ui-sdk";
 import { useEffect, useState } from "react";
 import type { Place } from "./marks";
 import { agentBrief, fillsByPlugin, reachCode, reachOf, type AtlasPoint, type Fill } from "./model";
@@ -261,10 +261,16 @@ export function PointCard({
   const code = reachCode(point, reach);
   const taken = useTaken(reach);
   const added = [...fillsByPlugin(point, by)];
+  const { arrange } = point.about;
   return (
     <div className="flex flex-col gap-3.5 px-3 pb-4 pt-1">
       <p className="text-meta text-muted-foreground">{point.about.summary}</p>
       {onScreen ? null : <Seen point={point} onShow={onShow} />}
+      {typeof arrange === "string" && /^\/(?![\\/])/u.test(arrange) && (
+        <Button className="self-start" onClick={() => navigate(arrange)}>
+          Arrange
+        </Button>
+      )}
       {added.length === 0 ? null : (
         <ul className="flex flex-col gap-1.5">
           {added.map(([plugin, fills]) => (

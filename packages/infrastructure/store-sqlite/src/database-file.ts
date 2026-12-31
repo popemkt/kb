@@ -5,15 +5,21 @@
  * says nothing, so this asks.
  */
 import { constants, type Database } from "bun:sqlite";
-import { existsSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, statSync, writeFileSync } from "node:fs";
+import { durableCreateFile } from "@kb/file-write";
 import { goneStoreError } from "@kb/contracts";
 import type { DomainError } from "@kb/model";
+import { sqliteWarningPath } from "./paths.ts";
 
 const moved = new Int32Array(2);
 
 /** Whether the file `db` has open is not the one at its path any more: SQLite's own question, one stat. */
 function hasMoved(db: Database): boolean {
-  db.fileControl(constants.SQLITE_FCNTL_HAS_MOVED, moved);
+  const status = db.fileControl(constants.SQLITE_FCNTL_HAS_MOVED, moved);
+  // Apple SQLite invalidates the handle on move (SQLITE_IOERR_VNODE),
+  // leaving the output untouched.
+  if (status === 6922) return true;
+  if (status !== 0) throw new Error(`SQLite could not check the open file (${status})`);
   return moved[0] !== 0;
 }
 
@@ -25,10 +31,9 @@ function inodeAt(path: string): number | null {
 export class DatabaseFile {
   readonly path: string;
   readonly #logPath: string;
-  readonly #backupPath: string;
+  readonly #warning: string;
   #found: boolean;
-  #kept = false;
-  #mode: "read" | "write" = "read";
+  #refusal: DomainError | null = null;
   /** The write-ahead log the open handle writes to, by its inode; null until it has one. */
   #log: number | null = null;
 
@@ -36,7 +41,7 @@ export class DatabaseFile {
   constructor(path: string, here = existsSync(path)) {
     this.path = path;
     this.#logPath = `${path}-wal`;
-    this.#backupPath = `${path}.bak`;
+    this.#warning = sqliteWarningPath(path);
     this.#found = here;
   }
 
@@ -46,15 +51,19 @@ export class DatabaseFile {
   }
 
   /** A handle was opened on the file, one that may write to it or only reads. */
-  opened(mode: "read" | "write"): void {
+  opened(): void {
     this.#found = true;
-    this.#mode = mode;
     this.#log = null;
   }
 
   /** The open handle has read the store, or written it, so its log is there. */
   used(): void {
     this.#log ??= inodeAt(this.#logPath);
+  }
+
+  /** A handle that no longer owns the path must leave any new log alone on close. */
+  keepLog(db: Database): void {
+    db.fileControl(constants.SQLITE_FCNTL_PERSIST_WAL, new Int32Array([1, 0]));
   }
 
   /**
@@ -64,30 +73,42 @@ export class DatabaseFile {
    * every handle on it, and its first file put back is not that store.
    */
   gone(db: Database | null): boolean {
-    if (db === null) return this.#found && !existsSync(this.path);
-    const logged = this.#log !== null;
-    const itsLog = logged && inodeAt(this.#logPath) === this.#log;
-    if (!hasMoved(db)) return logged && !itsLog;
-    if (itsLog && existsSync(this.path)) this.#partFromReplacement(db);
+    if (this.#refusal !== null) return true;
+    const warned = existsSync(this.#warning);
+    if (db === null) {
+      if (warned) this.#refusal = this.#recovery();
+      return warned || (this.#found && !existsSync(this.path));
+    }
+    const itsLog = this.#log !== null && inodeAt(this.#logPath) === this.#log;
+    const changed = hasMoved(db);
+    if (!warned && !changed && (this.#log === null || itsLog)) return false;
+
+    this.keepLog(db);
+    const swapped = changed && itsLog;
+    this.#refusal = warned || swapped ? this.#recovery() : goneStoreError(this.path);
+    if (swapped && !warned) {
+      try {
+        // The name alone blocks opens, even if killed before the first byte.
+        writeFileSync(this.#warning, this.#refusal.message, { flag: "wx", flush: true });
+        const path = `${this.path}.bak-${crypto.randomUUID()}`;
+        if (durableCreateFile({ path, body: db.serialize() })) this.#refusal = this.#recovery(path);
+      } catch (error) {
+        // Another holder warned first, or SQLite invalidated the old handle.
+        if (!existsSync(this.#warning)) throw error;
+      }
+    }
     return true;
   }
 
   refusal(): DomainError {
-    return goneStoreError(this.path, this.#kept ? this.#backupPath : undefined);
+    return this.#refusal ?? goneStoreError(this.path);
   }
 
-  /**
-   * Another file was put where the store was (a checkout, a `mv`), and the
-   * store's write-ahead log is still beside it. SQLite would read that log
-   * into the new file and mix the two, so it is taken away. It may hold the
-   * last writes, so the store is kept whole first, as the JSONL store keeps
-   * the file a commit replaces, and a handle that may write puts them in the
-   * store's own file too, wherever that was moved.
-   */
-  #partFromReplacement(db: Database): void {
-    writeFileSync(this.#backupPath, db.serialize());
-    this.#kept = true;
-    if (this.#mode === "write") db.run("PRAGMA wal_checkpoint(TRUNCATE)");
-    for (const file of [this.#logPath, `${this.path}-shm`]) rmSync(file, { force: true });
+  #recovery(copy?: string): DomainError {
+    const kept = copy === undefined ? "" : ` (complete copy in ${copy})`;
+    return goneStoreError(
+      this.path,
+      `its file moved and its old log remains at ${this.#logPath}${kept}. Close kb, move the log and ${this.path}-shm aside to keep the new file or put the old file back, then remove ${this.#warning} and reopen kb.`,
+    );
   }
 }

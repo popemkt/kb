@@ -222,9 +222,9 @@ export interface ExtractLensOptions {
   /** When true, keep the scaffolding (`@kb/graph`'s `visibleNodes`). Default false. */
   includeSystemNodes?: boolean;
   /**
-   * Ontology scope: intersect the lens node set with these ids, so the graph
+   * Page scope: intersect the lens node set with these ids, so the graph
    * shows member nodes and their internal connections only. No new renderer —
-   * an ontology is just another way of producing the node set (r5 §1.6).
+   * a scope is just another way of producing the node set (r5 §1.6).
    */
   restrictTo?: Set<string>;
 }

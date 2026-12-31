@@ -335,11 +335,8 @@ describe("graph.changes", () => {
 
   test("answers the values each write gave the fields named, as that write gave them", async () => {
     const ctx = await openKb(await makeRoot());
-    await invoke(ctx, { id: "field.define", input: { name: "where", type: "text" } });
-    const where = present(
-      (await changesOf(ctx, { since: 0, fields: [] })).changes.at(-1)?.wrote[0],
-      "expected the field node",
-    ).id;
+    const where = "f.where";
+    await invoke(ctx, { id: "field.define", input: { id: where, name: "where", type: "text" } });
     const start = (await changesOf(ctx, { since: 0 })).head;
     await invoke(ctx, { id: "node.add", input: { text: "cal", id: "n.cal" } });
     for (const value of ["first", "second"])

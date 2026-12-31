@@ -1,0 +1,8 @@
+{
+  "reason": "The page lets the outline place the count, tags and lock on either side of the words while keeping the shared text and bullet controls (2,026,327 bytes).",
+  "raise": {
+    "page-eager": {
+      "bytes": 339
+    }
+  }
+}

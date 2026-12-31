@@ -10,8 +10,12 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Effect } from "effect";
 import type { ActionInvocation, ActionReceipt, KbContext } from "@kb/contracts";
-import { SYSTEM_IDS, fieldTypeValue, type PropValue } from "@kb/model";
+import { SYSTEM_IDS, fieldTypeValue, present, type PropValue } from "@kb/model";
+import { scriptWriteRefusal } from "@kb/sandbox";
+import { bunFileSystemLayer } from "../src/platform.ts";
+import { STORE_BACKENDS, createStore } from "../src/store-selection.ts";
 import { invoke } from "../src/invoke.ts";
 import { resetRegistryCache } from "../src/registry.ts";
 import { openKb } from "../src/session.ts";
@@ -102,6 +106,55 @@ describe("a script's reach", () => {
     await rm(root, { recursive: true, force: true });
     resetRegistryCache();
   });
+
+  test("a replacement subject still holds its children", async () => {
+    const ctx = await board(root);
+    const subject = present(ctx.index.getNode(CANVAS), "the board");
+    const kept = present(ctx.index.getNode(KEPT), "a child of the board");
+    const write = { deletes: [CANVAS], upserts: [subject, { ...kept, text: "Changed" }] };
+    expect(scriptWriteRefusal(asScript("node.update", { id: KEPT }), write, ctx)).toBeNull();
+  });
+
+  test.each([...STORE_BACKENDS])(
+    "a merge cannot leave its pin outside the subject (%s)",
+    async (backend) => {
+      await Effect.runPromise(createStore(root, backend).pipe(Effect.provide(bunFileSystemLayer)));
+      const ctx = await openKb(root);
+      const subject = SYSTEM_IDS.pinnedRoot;
+      const id = "n.empty";
+      const into = "n.pin";
+      for (const input of [
+        { id, parent: subject, text: "" },
+        {
+          id: into,
+          parent: subject,
+          text: "",
+          props: [{ field: SYSTEM_IDS.refTargetField, value: { t: "ref", v: id } }],
+        },
+      ]) {
+        expect(await invoke(ctx, { id: "node.add", input })).toMatchObject({ status: "succeeded" });
+      }
+      const head = ctx.log.head;
+      const ids = [subject, id, into];
+      const before = ids.map((row) => ctx.index.getNode(row));
+      // Merging into an empty pin writes the target, while removing its
+      // source deletes both rows and takes both out of Pinned.
+      const merge = await invoke(ctx, {
+        id: "node.merge",
+        input: { id, into },
+        actor: "script",
+        script: { subject, grant: { reads: "subject", actions: ["node.merge"] } },
+      });
+      expect(merge).toMatchObject({
+        status: "failed",
+        code: "forbidden",
+        details: { subject, outside: [into] },
+      });
+      expect(ctx.log.head).toBe(head);
+      const reopened = await openKb(root);
+      expect(ids.map((row) => reopened.index.getNode(row))).toEqual(before);
+    },
+  );
 
   const ESCAPES: readonly (readonly [string, string, Record<string, unknown>])[] = [
     [

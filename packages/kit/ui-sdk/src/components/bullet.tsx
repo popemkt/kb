@@ -172,6 +172,21 @@ export function BulletMark({ node }: { readonly node: OutlineNode }) {
   );
 }
 
+/** The same count can sit beside a bullet or in a place of its own. */
+function BulletCount({ count, className }: { count: number; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "pointer-events-none pr-0.5 text-micro font-medium tabular-nums text-muted-foreground",
+        className,
+      )}
+      data-bullet-count
+    >
+      {count}
+    </span>
+  );
+}
+
 export function Bullet({ node, onClick, onMouseDown, onMenu, onCarry, ...options }: BulletProps) {
   const appearance = outlineBulletAppearance(node, options);
   const Shape = BULLET_SHAPES[appearance.shape];
@@ -220,12 +235,12 @@ export function Bullet({ node, onClick, onMouseDown, onMenu, onCarry, ...options
   return (
     <span className="relative inline-flex shrink-0">
       {bullet}
-      <span
-        className="pointer-events-none absolute right-full top-1/2 -translate-y-1/2 pr-0.5 text-micro font-medium tabular-nums text-muted-foreground"
-        data-bullet-count
-      >
-        {appearance.childCount}
-      </span>
+      <BulletCount
+        count={appearance.childCount}
+        className="absolute right-full top-1/2 -translate-y-1/2"
+      />
     </span>
   );
 }
+
+Bullet.Count = BulletCount;

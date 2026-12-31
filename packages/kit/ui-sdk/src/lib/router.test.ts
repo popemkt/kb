@@ -118,16 +118,28 @@ describe("in-app history", () => {
 
 describe("the outline location", () => {
   const places: readonly [OutlineLocation, string][] = [
-    [{ ontology: null, zoom: null }, "/"],
-    [{ ontology: null, zoom: "n.a" }, "/outline/n.a"],
-    [{ ontology: "o.1", zoom: null }, "/o/o.1/outline"],
-    [{ ontology: "o.1", zoom: "n.a" }, "/o/o.1/outline/n.a"],
-    [{ ontology: null, zoom: "a b/c" }, "/outline/a%20b%2Fc"],
+    [{ scope: null, zoom: null }, "/"],
+    [{ scope: null, zoom: "n.a" }, "/outline/n.a"],
+    [{ scope: "/inbox", zoom: null }, "/inbox/outline"],
+    [{ scope: "/inbox", zoom: "a" }, "/inbox/outline/a"],
+    [{ scope: "/cases/q1", zoom: "b" }, "/cases/q1/outline/b"],
+    [{ scope: "/cases/q1/jan", zoom: "c" }, "/cases/q1/jan/outline/c"],
+    [{ scope: "/cases/q1/jan", zoom: null }, "/cases/q1/jan/outline"],
+    [{ scope: "/example/o.1", zoom: null }, "/example/o.1/outline"],
+    [{ scope: "/example/o.1", zoom: "n.a" }, "/example/o.1/outline/n.a"],
+    [{ scope: null, zoom: "a b/c" }, "/outline/a%20b%2Fc"],
   ];
 
   it.each(places)("%o is %s, and reads back", (at, path) => {
     expect(outlinePath(at)).toBe(path);
-    expect(outlineLocationOf(path)).toEqual(at);
+    expect(outlineLocationOf(path, at.scope)).toEqual(at);
+  });
+
+  it("normalizes each scope segment without splitting an encoded slash", () => {
+    expect(outlineLocationOf("/example/a%2Eb%2fc/outline/a%2Eb", "/example/a.b%2Fc")).toEqual({
+      scope: "/example/a.b%2Fc",
+      zoom: "a.b",
+    });
   });
 
   it("names no place for any other path, or one that does not decode", () => {
@@ -135,11 +147,13 @@ describe("the outline location", () => {
       "/outline",
       "/graph",
       "/node/n.a",
-      "/o/o.1",
-      "/o/o.1/graph",
+      "/example/o.1",
+      "/example/o.1/graph",
       "/outline/%E0%A4%A",
+      "/example/%E0%A4%A/outline/id",
     ]) {
-      expect(outlineLocationOf(path)).toBeNull();
+      expect(outlineLocationOf(path, null)).toBeNull();
+      expect(outlineLocationOf(path, "/example/o.1")).toBeNull();
     }
   });
 });

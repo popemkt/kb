@@ -1,3 +1,11 @@
+import { GraphView } from "@kb/graph";
+import {
+  ONTOLOGY_GRAPH_VIEW,
+  ONTOLOGY_IDS,
+  ontologiesExtension,
+  type OntologyView,
+} from "@kb/ontologies";
+import { ontologyPath } from "@kb/ontologies-ui";
 /**
  * Which view owns which path, as the UI plugins a page loads by default
  * resolve it — the route table that used to be a closed union in
@@ -40,13 +48,13 @@ import { LAB_SCENE_IDS, labExtension } from "@kb/lab";
 import { LAB_STUDIES, LabStudyPoint } from "@kb/lab-ui";
 import {
   findView,
+  CommandPoint,
   matchRoute,
   pageFootprint,
-  ontologyPath,
   RoutePoint,
   SidebarSectionPoint,
 } from "@kb/ui-sdk";
-import { NoParams, viewKey, type OntologyView } from "@kb/views";
+import { NoParams, viewKey } from "@kb/views";
 import { BROWSER_EXTENSIONS, CORE_UI_PLUGINS, familiesToLoad, importPageHalf } from "@/ui-plugins";
 
 /** The browser entries of the families on in a store with no switch written, as the resolver loads them. */
@@ -312,6 +320,10 @@ describe("built-in routes", () => {
     expect(route("/outline/n.a")).toEqual({ surface: "layout.home", params: {} });
   });
 
+  it("embeds the graph family’s page by its published key", () => {
+    expect(ONTOLOGY_GRAPH_VIEW).toBe(GraphView.id);
+  });
+
   it("match the ontology list, page, outline and graph views", () => {
     expect(route("/o")?.surface).toBe("ontology.list");
     expect(route("/o/")?.surface).toBe("ontology.list");
@@ -322,6 +334,10 @@ describe("built-in routes", () => {
     expect(route("/o/abc/")?.params).toEqual({ id: "abc", view: "page" });
     expect(route("/o/abc/outline")?.params).toEqual({ id: "abc", view: "outline" });
     expect(route("/o/abc/graph")?.params).toEqual({ id: "abc", view: "graph" });
+    expect(route("/o/abc/outline/n.a")?.params).toEqual({ id: "abc", view: "outline" });
+    expect(route("/outline/outline")?.surface).toBe("layout.home");
+    expect(route("/o/outline")?.params).toEqual({ id: "outline", view: "page" });
+    expect(route("/o/outline/outline")?.params).toEqual({ id: "outline", view: "outline" });
     expect(route("/o/a%2Fb")?.params).toEqual({ id: "a/b", view: "page" });
   });
 
@@ -329,6 +345,9 @@ describe("built-in routes", () => {
     expect(route("/")?.surface).toBe("layout.home");
     expect(route("/o/abc/schema")).toBeNull();
     expect(route("/o/abc/graph/extra")).toBeNull();
+    expect(route("/o/abc/graph/outline")).toBeNull();
+    expect(route("/o/abc//")).toBeNull();
+    expect(route("/o/abc/outline/n.a/extra")).toBeNull();
     expect(route("/other")).toBeNull();
   });
 
@@ -391,6 +410,7 @@ describe("the families the page loads", () => {
 
   it("are each family the server reports loaded that the resolver has, in its order", () => {
     expect(familiesToLoad([...reported(() => true), AGENT])).toEqual([
+      "ontologies",
       "governance",
       "outline",
       "collections",
@@ -415,6 +435,7 @@ describe("the families the page loads", () => {
   it("leave out a family the server reports not loaded: the lab while it is off", () => {
     expect(labExtension.optional).toEqual({ byDefault: "off" });
     expect(familiesToLoad(reported((name) => name !== "lab"))).toEqual([
+      "ontologies",
       "governance",
       "outline",
       "collections",
@@ -447,6 +468,7 @@ describe("the families the page loads", () => {
       extensionRow({ name: "remote", label: "R" }, { source: "x", origin: { kind: "own" } }, true),
     ];
     expect(familiesToLoad(rows)).toEqual([
+      "ontologies",
       "governance",
       "outline",
       "collections",
@@ -506,6 +528,7 @@ describe("an optional family switched off on the server", () => {
 
   it("is any family that can be switched and has a browser half", () => {
     expect(SWITCHABLE.map(({ name }) => name)).toEqual([
+      "ontologies",
       "outline",
       "collections",
       "graph",
@@ -539,6 +562,21 @@ describe("an optional family switched off on the server", () => {
         );
         const failures = await Effect.runPromise(kernel.sync([...CORE_UI_PLUGINS, ...entries]));
         expect(failures).toEqual([]);
+        if (family === ontologiesExtension) {
+          for (const path of ["/o", "/o/a", "/o/a/outline", "/o/a/outline/b", "/o/a/graph"]) {
+            expect(matchRoute(kernel.contributions(RoutePoint), path) !== null, path).toBe(on);
+          }
+          expect(
+            kernel.contributions(SidebarSectionPoint).some((row) => row.id === "ontology.section"),
+          ).toBe(on);
+          const ids = new Set(kernel.contributions(CommandPoint).map((row) => row.value.id));
+          for (const id of [
+            ONTOLOGY_IDS.cmdNewOntology,
+            ONTOLOGY_IDS.cmdEnterOntology,
+            ONTOLOGY_IDS.cmdExitOntology,
+          ])
+            expect(ids.has(id), id).toBe(on);
+        }
         expect({ on, holds: pageFootprint(family.name, kernel).length > 0 }).toEqual({
           on,
           holds: on,

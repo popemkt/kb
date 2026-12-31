@@ -1344,8 +1344,8 @@ is its one-flavour case).
   (`Dialog`, [Cross-surface polish](#cross-surface-polish-i5)) over the
   rows the command is about, or the page's node when it is opened on the
   title:
-  - the format: Markdown, Plain text, Rich text, Tana Paste, Logseq and
-    JSON, as a segmented list read from `OUTLINE_FORMATS`; under each, one
+  - the formats [the build declares](DESIGN.md#outline-formats--one-tree-one-codec-each)
+    as a segmented list; under each, one
     line says where it goes, and Rich text says kb cannot read it back;
   - the options: include children; include fields and tags; references as
     words, `[[links]]` or ids; indent with spaces or tabs. An option the
@@ -1362,7 +1362,7 @@ is its one-flavour case).
   configure `sys.extension.outline` (`sys.f.outline.copy.*`: the format and
   the references as option sets whose options are the field's children,
   the indent likewise, and children and fields and tags as checkboxes;
-  the format's options are derived from `OUTLINE_FORMATS`, so no list is
+  the format's options come from the same declarations, so no list is
   kept twice). The dialog opens on them and, when Copy is pressed, writes
   what changed as one write, which undo can take back as any setting's.
   Settings shows them with the family's other settings, and the CLI and MCP
@@ -1416,9 +1416,13 @@ derived the same way: a row someone added under a new row goes with it and
 comes back with it. Steps asked for faster than they are written are taken one
 after another.
 A step is written through the same local invocation and push lane as any
-write; the server keeps **no** undo journal. A step whose rows are gone (an
-empty row that went when it was left) has nothing left to write, so a press
-goes on past it to the one before.
+write. The server keeps **no** undo journal. Leaving an empty row completes
+the last edit. Undo puts the row back first, so each older edit finds the
+outline it was made in. A child moved back under that row is visible.
+Redo removes the row again only if it is [still empty at commit](DESIGN.md#removal).
+Restoring the caret does not count as leaving a row. If the person leaves a restored blank,
+it goes again with the preceding edit and starts a new history from there.
+Making a blank and leaving it straight away has no effect to undo.
 What the commit derived for itself is no part of a step: undoing the delete
 of a node kb ships brings it back and leaves its seed choice (DESIGN.md →
 Extension families). Undoing a move into Trash is a move back to the place the
@@ -1533,10 +1537,8 @@ where the gesture was made, still editing; on from there it goes back as far
 as the row the person clicked into, and ⌘⇧Z goes forward the same way. Each
 history entry says where the person was when it was made (`from`) and which
 row it put the caret in (`to`), and a row's history begins before the entry
-that put the caret there (`beginTextHistory`). A step that has nothing left to
-write (an empty row Enter made, gone when Enter was pressed in it again) is
-passed over here as it is by the page: the caret goes back to where it came to
-that row from. A gesture made on a selected row (`o`) goes back to that row
+that put the caret there (`beginTextHistory`). A step with nothing left to
+write is passed over here as it is by the page. A gesture made on a selected row (`o`) goes back to that row
 selected. Clicking into a row starts afresh: nothing done before the click is
 taken back from it, not even the gesture that
 last put the caret there.
@@ -1610,15 +1612,75 @@ node. `Bullet` renders that record and decides nothing; the graph's bullet
 theme paints the same record (Graph → The themes), so the two cannot drift.
 
 **A collapsed parent's halo says it is closed; its count is a setting.**
-The halo stays on every collapsed bullet that opens. The number of
-children beside it is the outline family's `show child counts` setting
-(`sys.f.outline.child-counts`), a checkbox that configures the family's
-node. It is off by default, it shows in Settings with the family's other
-settings, and the CLI and MCP set it as any field is set. The record
-carries the count only when the caller asks for it (`countChildren`).
-The outline's row asks with the setting's value, and every other view
-that draws a bullet (a card, a table cell, a link row) never asks, because
-its rows do not open in place.
+The halo stays on every collapsed bullet that opens. In **Settings → Extensions →
+Outline → Arrange rows**, “Number of rows inside” starts in Left out. If the
+old `sys.f.outline.child-counts` setting was on, it starts in Left gutter.
+A placement in the layout takes precedence. Only the outline asks the
+bullet for a count (`countChildren`), since its rows open in place.
+
+**A row's layout.** The outline family node's `sys.f.outline.layout` references
+ordinary nodes. A part names its contribution id in `sys.f.outline.part` and
+may choose a place (`sys.f.outline.place`) and when to show
+(`sys.f.outline.when`). A place can instead set `sys.f.outline.limit` to show
+two parts and keep the rest in a menu. End starts limited. The padlock
+stays first in a limited place and cannot be left out. The bullet and the
+words are fixed. A missing part leaves no space and its rule survives.
+The editor writes the rule and its reference in one undoable change.
+
+**Rows of one tag.** On a tag's page, **Arrange rows** edits its own
+differences and its colour. Read each choice independently, following the
+first tag and the tags it extends, then the next tag and its ancestors
+(`kindsOf`), then the outline family. A tag links only the rules it changes
+in the same layout field. **Same as every row** takes back the selected
+rule so its inherited choices apply again. A dot marks each part with
+a local choice. A tag's template fields start with Fields and can move
+individually. Their show setting follows the same inheritance order and
+otherwise comes from each field's own `sys.f.show`.
+
+**A field's two drawings.** On the field's page, **Arrange field** edits the
+same show setting. Choosing **On the row** puts this field after the words,
+even on a row where someone added it by hand. **On its own line** places
+it below. The field stores that choice in `sys.f.outline.place`. A tag’s
+choice for this field wins. **Same as every row** clears the field’s choice
+so it follows Fields again. The field’s layout links to separate rules for its own
+line and for its value on a row. Both use the field's editor. The value
+stays in place, the icon and name can go before or after it, and Clear
+can be shown at the end. Each can be left out except the value. A hidden
+name is available by pointing at the value.
+
+On the row, an empty editor appears on hover or focus. If the value wraps
+onto another line it starts under the first word.
+
+**Drawing a row part.** A repository extension's page half can list
+`"outline.row-part"` in `uses` and contribute to it in its apply function.
+
+```tsx
+const parts = yield* ctx.point("outline.row-part");
+yield* ctx.contribute(parts, {
+  id: "note",
+  value: { label: "Note", places: ["after", "under"], text: "New" },
+});
+```
+
+The first place is the default. The others are the moves the editor offers.
+The choices are `gutter`, `before`, `after`, `right`, `end`, `rightGutter`,
+`under` and `below`. Use `when: "point"` for a control that waits for the person
+to point. In `under` and `below` a part always shows so the next row stays
+still. Moving it back onto the row restores its `when` setting.
+A part provides `text`, an `icon` (the same names as commands) and
+`action` together, or a React `Component`. A text function, action or component
+receives `{ row, place, locked }`. Leaving a button out puts its action in
+the row menu with its starting place. Both offer it only on a writable row.
+The component first mounts on screen. The count behind **…** skips
+`null`, empty `span` and `div` elements, elements with the `hidden` attribute
+and failed drawings or buttons. It does not check CSS.
+On the line its box clips at one text line and a bounded width. Under and
+below, it can use the full width and grow as tall as needed. A failed
+drawing leaves the rest of the row in place.
+
+The point's `about.arrange` names the in-app address of its editor.
+The Atlas follows that address when someone presses **Arrange**. The
+outline opens the same editor from Settings even without the Atlas.
 
 **A row that can open rests closed.** A row can open when that would show
 something: the node it shows has children, a query, or a field to draw, set
@@ -1963,13 +2025,13 @@ any, take that depth's columns.
 
 #### The page's title
 
-The page's head stacks three lines at depth 0, each with an empty glyph
-column, so each starts on the text column the page's rows start on:
+The starting layout stacks three lines at depth 0. Each has an empty glyph
+column so it starts where the words of a row start.
 
-1. **The title**, whose line it shares with one button only, its
-   [view control](#the-view-toolbar), at the line's end and level with the
-   title's first line. The title wraps before the control, so the two never
-   meet, and keeps its box while it is edited ([Long text](#long-text)).
+1. **The title** shares its line with the [view control](#the-view-toolbar)
+   at the end. Any parts placed beside the title line up with the middle of
+   its first line. The title wraps in the space between them and keeps its
+   box while it is edited ([Long text](#long-text)).
 2. **Its description**, a line drawn only when it has one or one is being
    added ([A node's description](#outline-editor-i1)).
 3. **Its tags and owner**, a line drawn only when it has either. The tags
@@ -2085,10 +2147,11 @@ hover anywhere else.
 - **Hidden, it takes no press.** Its opacity and its pointer events change
   together, by one utility each way (`kb-hidden`, `kb-shown`), so a press on
   what looks like blank space is never an action's.
-- **Its box's hover or focus shows it**, and so does something it opened
-  being open (a control of it is `aria-expanded`). It is a Tab stop, so Tab
-  onto it shows it. A row's box is its own line: a row under it does not
-  show its actions.
+- **Its box's hover or focus shows it.** Tab onto the action also shows
+  it. It stays visible while pressed and while a control inside is expanded
+  or being edited. An empty field on the row and each quiet part around it
+  stay visible as the editor takes focus. A row's box is its own line.
+  A row under it does not show its actions.
 - **Where nothing hovers (`hover: none`), each says how it shows**
   (`touch`). `rest` is always: a page's view control, Link, Open as query, an
   ontology's actions, a tab's close, a table's Calculate. `focus` is while its box holds focus,
@@ -3125,26 +3188,20 @@ palette has no "Add value to …" command. `sys.f.color` keeps its always-open
 swatch row. The PropValue union still carries the legacy `date` variant so old
 stores decode (opening rewrites it).
 
-### Ontology scope (i6)
+### Page scope
 
-The reading-mode consumption of the resolver documented in
-[DESIGN.md → Ontologies](./DESIGN.md#ontologies--a-lens-over-the-graph).
+A page can set a `PageScope` through `browserHost().graph.setScope`. Its
+root is the page's home. The page supplies its path, the message shown
+when a follow leaves the scope, and a resolver for members and warnings.
+The shell runs it again on a new snapshot or query answer. The outline
+projects `scopedWireOf` and the graph restricts its lens to those members.
+The index, schema, backlinks and query engine still see the full graph.
 
-**Scope lives in the URL**, so it is linkable, survives reload, and the back
-button exits it: `/o` (list), `/o/<id>` (members page), `/o/<id>/outline`
-(zoomed: `/o/<id>/outline/<zoom>`), `/o/<id>/graph` (`lib/router.ts`,
-`ontologyPath()`, `outlinePath()`). Leaving the scope (`leaveScope`) is a
-navigation to the outline where the page stood before it entered.
-
-**Scope is a projection, not a sandbox.** The graph store holds `ontologyId`,
-`ontologyMembers`, `ontologyWarnings`, `preScopeRootId` and `setOntologyScope`,
-and what a scope shows is decided in one place, `scopedWireOf`, which every
-wire→outline conversion projects. Crucially `queryDb` stays
-built over the **full** snapshot — backlinks, `#query` nodes and WS
-subscriptions keep honest reach while the outline, search, keyboard navigation
-and breadcrumbs see members only. Membership is memoized in a `WeakMap` keyed
-on the wire-snapshot array (inner key `rev` + ontology id), which is exact
-under optimistic local edits where `rev` does not move.
+The [ontologies family](./DESIGN.md#ontologies--a-lens-over-the-graph)
+owns `/o` (list), `/o/<id>` (members), `/o/<id>/outline[/<zoom>]` and
+`/o/<id>/graph`. The URL survives reload and browser history. Leaving a
+scope returns to the outline where the page stood before it entered.
+The route supplies the root tag and the picker other views can show.
 
 **Scope filters content, never meaning.** A member's field and tag
 definitions — field name, type, cardinality, show and pinned, option set, tag
@@ -4956,7 +5013,10 @@ handler takes it as text.
     any pasted text, so a reference copied out of a row is a reference
     again. It is not normalised, since it is kb's own source already. A
     canvas card binds it beside `PASTE_TEXT`.
-  - the paste of a list (`PASTE_LIST`, `outline-paste`): Tana Paste
+  - a reader can claim pasted text by giving a `pastePattern` on its
+    format. The build compiles each pattern once and rejects an invalid
+    pattern by format id. It takes a match only if its reader accepts the nesting with
+    unresolved marks left as text. The outline claims lists this way, Tana Paste
     (`%%tana%%`), or two or more lines that are each a `-`, `*` or `+`
     item, nesting by indent, read by the Markdown codec, which reads all of
     that as it stands.

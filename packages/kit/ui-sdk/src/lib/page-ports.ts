@@ -7,7 +7,8 @@
  * hosts, anchors the node palette and lands the caret through the editor. A
  * service has one provider, so a second plugin offering either is refused.
  */
-import { Service } from "@kb/plugin";
+import { Service, type Contribution } from "@kb/plugin";
+import type { CommandContext, NodeCommand } from "./command-point";
 import type { CaretIntent } from "../components/node-text-host";
 import type { NodeTextPort } from "../components/node-text-port";
 import type { GraphChange, PageGraphState, ScopeSource } from "./page-graph";
@@ -40,10 +41,12 @@ import type { NodeMap } from "./types";
  * - `rows(graph)` — the rows it shows of `graph`: what the page shows
  *   (`shownNodesOf`), each open or closed as it holds them;
  * - `reveal(id)` — show `id` where the page is edited, moving the page if it
- *   must, and edit it: a follow's "reveal", a palette hit, an ontology
+ *   must, and edit it: a follow's "reveal", a palette hit, a scope
  *   member.
  */
 export interface PageProjection {
+  /** Commands the projection derives from contributions for the current target. */
+  readonly nodeCommands?: (context: CommandContext) => readonly Contribution<NodeCommand>[];
   readonly follow: (change: GraphChange, prev: PageGraphState, next: PageGraphState) => void;
   readonly leave: () => void;
   readonly subscribe: (listener: () => void) => () => void;
@@ -100,8 +103,14 @@ interface PageEditorState extends EditorTextVerbs {
    */
   readonly selectedNodeIds: readonly string[];
   readonly pendingCaret: CaretIntent | null;
-  /** Start editing a node's text in one instance, with the caret at `cursorPos`. */
-  readonly activateNode: (nodeId: string, cursorPos?: number, instanceKey?: string) => void;
+  /** A restored caret or selection returns with the edit, without leaving a row again. */
+  readonly activateNode: (
+    nodeId: string,
+    cursorPos?: number,
+    instanceKey?: string,
+    insert?: string,
+    source?: "restore",
+  ) => void;
   readonly expandAncestors: (...ids: readonly string[]) => void;
   /**
    * The person made row `id`, or made one beside it: a view that shows its
@@ -168,6 +177,6 @@ export function editorTextPort(
     consumeCaret: (instanceKey) => now().consumeCaret(instanceKey),
     registerTextHost: (instanceKey) => now().registerTextHost(instanceKey),
     unregisterTextHost: (instanceKey) => now().unregisterTextHost(instanceKey),
-    selectNode: (nodeId, instanceKey) => now().selectNode(nodeId, instanceKey),
+    selectNode: (...args) => now().selectNode(...args),
   };
 }

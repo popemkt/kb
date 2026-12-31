@@ -120,7 +120,6 @@ describe("cardinality: one", () => {
       SYSTEM_IDS.fieldsField,
       SYSTEM_IDS.viewDisplayField,
       SYSTEM_IDS.viewSortField,
-      SYSTEM_IDS.ontoIncludeField,
     ]) {
       expect(cardinalityOf(byId.get(id)?.props, () => undefined)).toBe("many");
     }

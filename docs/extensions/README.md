@@ -327,6 +327,10 @@ function Ledger() {
 }
 ```
 
+To leave an [outline row part](../../DESIGN-UI.md#outline-editor-i1) out
+of the **…** count, return `null`, an empty `span` or `div`, or an element
+with the `hidden` attribute. CSS alone can leave the part in the count.
+
 ## Seeding tags, fields and settings
 
 A repository extension seeds its own nodes the way a bundled family does:

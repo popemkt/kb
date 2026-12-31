@@ -17,15 +17,15 @@ export const GRAPH_NAMESPACE = "graph";
 export const GraphParams = Schema.Struct({
   /** A graph perspective node's id; absent means the default perspective. */
   perspective: Schema.optionalKey(Schema.String),
-  /** Scopes the graph to one ontology's members, when an ontology embeds it. */
-  ontology: Schema.optionalKey(Schema.String),
+  /** Scopes the graph to the given root’s members. */
+  scope: Schema.optionalKey(Schema.String),
 }).annotate({
   description:
     "The graph page, drawing one graph view node (perspective) at /graph[/<perspective>]. Its params come from the route: a view node holds none.",
 });
 export type GraphParams = typeof GraphParams.Type;
 
-/** The graph: its page at `/graph[/<perspective>]`, and what an ontology's graph view embeds. */
+/** The graph: its page at `/graph[/<perspective>]`, and what a scoped graph view embeds. */
 export const GraphView = viewKey(`${GRAPH_NAMESPACE}.page`, "Graph", GraphParams);
 
 /**

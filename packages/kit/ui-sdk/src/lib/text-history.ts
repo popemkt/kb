@@ -140,25 +140,10 @@ export function beginTextHistory(
   return emptyTextHistory(handedOn ? since.base : (page.undo.at(-2) ?? null));
 }
 
-/**
- * Where the caret goes once the page's next step of `stack` is taken back or
- * made again (undefined: it stays). A step made in a row that is gone since
- * goes back to where the caret came to that row from: the gesture that made
- * the row is under it, spent.
- */
-export function caretAfter(
-  direction: "undo" | "redo",
-  stack: readonly PageEntry[],
-): CaretSpot | undefined {
-  const at = stack.findLastIndex((entry) => !isSpent(entry));
-  const entry = stack[at];
-  if (direction === "redo") return entry?.to ?? entry?.from;
-  let spot = entry?.from;
-  for (const under of stack.slice(0, Math.max(at, 0)).toReversed()) {
-    if (spot === undefined || !isSpent(under)) break;
-    if (under.to?.nodeId === spot.nodeId) spot = under.from;
-  }
-  return spot;
+/** Where the next step returns the caret, including a row restored by that step. */
+export function caretAfter(direction: "undo" | "redo", page: PageHistory): CaretSpot | undefined {
+  const entry = nextOf(page[direction]);
+  return direction === "redo" ? (entry?.to ?? entry?.from) : entry?.from;
 }
 
 /** Where the change of a text from `before` to `after` ended: past what it put in, or where it took text out. */

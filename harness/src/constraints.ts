@@ -199,7 +199,10 @@ export interface ExtensionRoot {
  */
 export const EXTENSION_ROOTS: Readonly<Record<string, readonly ExtensionRoot[]>> = {
   "@kb/runtime": [{ file: "src/bundled.ts", hosts: ["server"] }],
-  "@kb/cli": [{ file: "src/host-plugins.ts", hosts: ["server"] }],
+  "@kb/cli": [
+    { file: "src/host-plugins.ts", hosts: ["server"] },
+    { file: "src/bundled.ts", hosts: [] },
+  ],
   "@kb/ui": [{ file: "src/ui-plugins.ts", hosts: ["browser"] }],
   "@kb/bundled": [
     { file: "src/index.ts", hosts: [] },
@@ -447,11 +450,10 @@ export const SANCTIONED_TSCONFIG_DELTAS: Record<string, Record<string, string>> 
 export const UI_SRC = "packages/app/ui/src";
 
 /** A surface folder under `components/`: one page family and its chrome. */
-type UiSurface = "layout" | "ontology" | "palette" | "prefs" | "procedure" | "sidebar" | "trash";
+type UiSurface = "layout" | "palette" | "prefs" | "procedure" | "sidebar" | "trash";
 
 export const UI_SURFACES: readonly UiSurface[] = [
   "layout",
-  "ontology",
   "palette",
   "prefs",
   "procedure",
@@ -551,7 +553,6 @@ export const UI_ALLOWS: Record<Exclude<UiZone, UiTestZone>, readonly UiZone[]> =
     "shell",
     "primitives",
     "components/layout",
-    "components/ontology",
     "components/palette",
     "components/prefs",
     "components/procedure",
@@ -575,14 +576,12 @@ export const UI_ALLOWS: Record<Exclude<UiZone, UiTestZone>, readonly UiZone[]> =
     "fixtures",
     "lib",
     "primitives",
-    "components/ontology",
     "components/palette",
     "components/prefs",
     "components/procedure",
     "components/sidebar",
   ],
   "components/procedure": ["components/procedure", "stores"],
-  "components/ontology": ["components/ontology", "primitives", "stores", "actions", "lib"],
   // Panes and layouts: a pane draws whatever page its path resolves to, by
   // route and view key, so it imports no other surface.
   "components/layout": ["components/layout", "primitives", "stores", "actions", "lib"],

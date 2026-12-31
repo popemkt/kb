@@ -108,8 +108,15 @@ export interface NodeTextHostProps extends NodeTextHostBinding {
    */
   state?: RefState;
   textClassName?: string;
-  /** The surface's own control at the end of the first line, after the tags. */
-  trailing?: ReactNode;
+  /** The surface may arrange the words and their controls together. Only the
+   * text host knows which chips and lock belong to the text being edited. */
+  renderLine?:
+    | ((pieces: {
+        words: (trailing: ReactNode, after?: ReactNode) => ReactNode;
+        padlock: ReactNode;
+        pills: ReactNode;
+      }) => ReactNode)
+    | undefined;
   onBlur?: () => void;
   zoomTitleEditor?: boolean;
   onActivate: (cursorPos?: number) => void;
@@ -207,6 +214,20 @@ function useOpenPills(
   });
 }
 
+const textLine: NonNullable<NodeTextHostProps["renderLine"]> = ({ words, padlock, pills }) =>
+  words(
+    padlock === null && pills === null ? null : (
+      <>
+        {padlock !== null && (
+          <Reveal by="node" touch="focus">
+            {padlock}
+          </Reveal>
+        )}
+        {pills}
+      </>
+    ),
+  );
+
 export function NodeTextHost({
   nodeId,
   instanceKey,
@@ -218,7 +239,7 @@ export function NodeTextHost({
   shown = content,
   state: worn = "live",
   textClassName,
-  trailing,
+  renderLine = textLine,
   onBlur,
   zoomTitleEditor,
   onActivate,
@@ -375,8 +396,8 @@ export function NodeTextHost({
         const host = browserHost();
         const stepped = await (direction === "undo" ? host.writes.undo() : host.writes.redo());
         if (!stepped) return false;
-        if (spot.at === undefined) host.selectNode(spot.nodeId, spot.instanceKey);
-        else host.activateNode(spot.nodeId, spot.at, spot.instanceKey);
+        if (spot.at === undefined) host.selectNode(spot.nodeId, spot.instanceKey, "restore");
+        else host.activateNode(spot.nodeId, spot.at, spot.instanceKey, "restore");
         return true;
       },
     }),
@@ -584,17 +605,41 @@ export function NodeTextHost({
   );
 
   const { attrs, said } = refStateLook(worn, shown);
-  const showPadlock = readOnly && !isActive;
-  const textClass = cn(
-    KB_TEXT_CLASS,
-    "kb-text-row kb-md-view min-h-6 min-w-0 outline-none text-foreground",
-    textClassName,
-  );
+  const padlock =
+    readOnly && !isActive ? (
+      <span className="shrink-0 text-mark-foreground" title={readOnlyReason} data-read-only="true">
+        <LockSimpleIcon size={12} weight="bold" />
+      </span>
+    ) : null;
+  const pills =
+    tags.length === 0 ? null : (
+      <BoundNodeTagChips
+        nodeId={targetId}
+        node={targetNode}
+        tags={tags}
+        schema={schema}
+        isVirtual={isVirtual}
+        onFollow={onFollow}
+        onRemoveTag={onRemoveTag}
+        tagOpening={tagOpening}
+      />
+    );
+  const words = (end: ReactNode, after: ReactNode = null) => {
+    // Reading and editing need the same line box. Otherwise blur can
+    // move the field before a tap on its value reaches it.
+    const textClass = cn(
+      KB_TEXT_CLASS,
+      "kb-text-row kb-md-view min-h-6 min-w-0 outline-none text-foreground",
+      textClassName,
+      after !== null && "inline",
+    );
 
-  return (
-    <>
+    return (
       <div
-        className="relative min-h-6 min-w-0 flex-1"
+        className={cn(
+          "relative min-h-6 min-w-0 flex-1",
+          after !== null && "leading-(--kb-text-line)",
+        )}
         onClick={handleClick}
         onDragOver={handleDragOver}
         onDrop={handleDrop}
@@ -605,30 +650,12 @@ export function NodeTextHost({
           gives Tana's behaviour: the pill shortens the first line and every
           later line runs full width. As a flex sibling it narrowed all of them.
         */}
-        {(showPadlock || tags.length > 0 || trailing !== undefined) && (
-          <span className="kb-text-trailing flex items-center gap-1.5" data-node-trailing="true">
-            {showPadlock && (
-              <Reveal
-                by="node"
-                touch="focus"
-                className="shrink-0 text-mark-foreground"
-                title={readOnlyReason}
-                data-read-only="true"
-              >
-                <LockSimpleIcon size={12} weight="bold" />
-              </Reveal>
-            )}
-            <BoundNodeTagChips
-              nodeId={targetId}
-              node={targetNode}
-              tags={tags}
-              schema={schema}
-              isVirtual={isVirtual}
-              onFollow={onFollow}
-              onRemoveTag={onRemoveTag}
-              tagOpening={tagOpening}
-            />
-            {trailing}
+        {end !== null && end !== undefined && (
+          <span
+            className="kb-text-trailing flex flex-wrap items-center justify-end gap-x-1.5"
+            data-node-trailing="true"
+          >
+            {end}
           </span>
         )}
 
@@ -661,8 +688,20 @@ export function NodeTextHost({
           )
         )}
 
+        {after !== null && (
+          <>
+            {" "}
+            <span
+              className="inline-flex max-w-full flex-wrap items-start align-top empty:hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {after}
+            </span>
+          </>
+        )}
         {triggers.list}
       </div>
-    </>
-  );
+    );
+  };
+  return renderLine({ words, padlock, pills });
 }

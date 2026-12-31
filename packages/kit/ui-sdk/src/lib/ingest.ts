@@ -18,7 +18,6 @@
  */
 import type { ContributionEntry } from "@kb/plugin";
 import { excerptOf, isEmptyRow } from "@kb/model";
-import type { OutlineFormatId } from "@kb/outline-paste";
 import { browserHost } from "../host";
 import { isImageFile } from "./image-files";
 import type { AddedTree, HeldFromStart, TakenRow } from "./page-writes";
@@ -58,7 +57,7 @@ export interface IngestSite {
  * its caret the way typing is.
  */
 type IngestOutcome =
-  | { readonly tree: string; readonly format: OutlineFormatId }
+  | { readonly tree: string; readonly format: string }
   | { readonly attach: File }
   | { readonly text: string };
 
@@ -302,7 +301,7 @@ async function whileThere<A>(work: (there: () => boolean) => Promise<A>): Promis
  */
 async function addTreeAt(
   tree: string,
-  format: OutlineFormatId,
+  format: string,
   site: IngestSite,
   made: MadeRows,
   there: () => boolean,
@@ -405,7 +404,7 @@ export function provideIngest(id: string, form: IngestForm): ContributionEntry<I
       ingest: ({ text }) => {
         // The transform runs here, in the page, at T3: GAP [[01M73WFP42V98AA4VRG8JBQQ2N]].
         const tree = form.transform(text);
-        return tree === null ? null : { tree, format: "tana" };
+        return tree === null ? null : { tree, format: browserHost().textFormats.defaultReader.id };
       },
     },
   };

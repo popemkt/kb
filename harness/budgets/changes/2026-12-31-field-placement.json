@@ -1,0 +1,4 @@
+{
+  "reason": "Each field can choose its place on every row, including where someone added it by hand (2,034,698 eager bytes).",
+  "raise": { "page-eager": { "bytes": 380 } }
+}

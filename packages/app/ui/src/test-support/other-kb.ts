@@ -5,7 +5,7 @@
  * have, and the server's own answers and refusals.
  */
 import { Effect, Layer } from "effect";
-import { bundledDerived } from "@kb/bundled";
+import { BUNDLED_TEXT_FORMATS, bundledDerived } from "@kb/bundled";
 import {
   type ActionRequest,
   CaptureTarget,
@@ -18,7 +18,7 @@ import {
   ViewCatalog,
 } from "@kb/contracts";
 import type { KbNode, StoreTx } from "@kb/model";
-import { invokeReceiptWith, isomorphicActions, noteStoreSynced } from "@kb/operations";
+import { invokeReceiptWith, isomorphicActionsFor, noteStoreSynced } from "@kb/operations";
 import { GraphIndex, type NodeIndex, QueryEngineService, QueryError } from "@kb/query"; // GAP [[01M1RXNP3EMV1ES85BVE9CXMYE]]
 import { StoreTxLog } from "@kb/tx-log";
 import type { ActionResponse } from "@/api/action";
@@ -26,7 +26,9 @@ import { livePageCatalog } from "@/lib/view-catalog";
 import { BrowserStore } from "@/session/browser-store";
 import { browserReplica } from "@/session/runtime";
 
-const actions = new Map(isomorphicActions.map((action) => [action.def.id, action]));
+const actions = new Map(
+  isomorphicActionsFor(BUNDLED_TEXT_FORMATS).map((action) => [action.def.id, action]),
+);
 
 export function otherKb(nodes: readonly KbNode[], from = 1) {
   const store = new BrowserStore(nodes);

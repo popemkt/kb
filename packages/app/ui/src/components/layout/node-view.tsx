@@ -16,9 +16,9 @@ import {
   WorkspaceState,
   type ResolvedRoute,
   type ViewProps,
+  usePageCatalog,
 } from "@kb/ui-sdk";
 import { PageFrame } from "./pane-frame";
-import { usePageCatalog } from "@/lib/view-catalog";
 import { useGraphStore } from "@/stores/graph.store";
 
 /**

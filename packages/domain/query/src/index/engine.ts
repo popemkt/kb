@@ -85,7 +85,7 @@ type Answer = { readonly rows: unknown[][] } | { readonly threw: unknown };
 /**
  * What `read` answers when `ask` answers its queries.
  *
- * A pure reader (`resolveOntology`, `allowedRefIdsOf`, …) takes a
+ * A pure reader (`allowedRefIdsOf`, …) takes a
  * synchronous runner and may decide its next query from the last one's
  * rows. This runs it against any engine: each round it reads with the
  * answers so far (an unanswered query reads as no rows), asks for the queries

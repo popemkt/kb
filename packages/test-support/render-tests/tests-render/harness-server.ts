@@ -59,12 +59,16 @@ export const EXAMPLE_ARG = "--example";
 export const HOSTED_ARG = "--hosted";
 
 export interface HarnessOptions {
+  /** The fixture starts as JSONL. A spec can ask for the same store in SQLite. */
+  readonly store?: "jsonl" | "sqlite";
   /**
    * Install the test kit's example repository extension (`@kb/test-kit`'s
    * `EXAMPLE_EXTENSION`) in the scratch root, trusted as its owner would
    * trust it, so a spec drives what a trusted repository extension adds.
    */
   readonly example?: boolean;
+  /** A repository page half for the scratch extension named probe. */
+  readonly pageExtension?: string;
   /**
    * Serve the scratch store with `kb ui` itself, the process a person runs,
    * rather than `startUi` alone, so the families only `kb ui` hosts (the
@@ -114,7 +118,13 @@ async function startHarness(options: HarnessOptions = {}): Promise<Harness> {
   const server = spawn("bun", ["tests-render/server/server.ts", ...args], {
     cwd: process.cwd(),
     stdio: ["ignore", "pipe", "inherit"],
-    env: { ...process.env, KB_UI_DIST: HARNESS_UI_DIST, NODE_ENV: "test" },
+    env: {
+      ...process.env,
+      KB_UI_DIST: HARNESS_UI_DIST,
+      NODE_ENV: "test",
+      KB_RENDER_PAGE: options.pageExtension,
+      KB_RENDER_STORE: options.store,
+    },
   });
   const url = `http://127.0.0.1:${port}`;
   server.stdout.setEncoding("utf8");

@@ -90,7 +90,7 @@ const GraphPage = lazy(() => {
 
 export function GraphSurface({ params }: ViewProps<GraphParams>) {
   const perspectiveId = params.perspective ?? null;
-  const ontologyId = params.ontology ?? null;
+  const scopeRootId = params.scope ?? null;
   const { schema } = useGraphRead();
   // The graphs are a query, so a perspective is missing only once that query
   // has answered as of now without it, never while the answer is on its way.
@@ -111,9 +111,9 @@ export function GraphSurface({ params }: ViewProps<GraphParams>) {
   return (
     <ViewErrorBoundary
       title="Graph crashed"
-      resetKey={ontologyId === null ? (perspectiveId ?? "graph") : `o:${ontologyId}`}
+      resetKey={scopeRootId === null ? (perspectiveId ?? "graph") : `o:${scopeRootId}`}
     >
-      <GraphPage perspectiveId={perspectiveId} ontologyId={ontologyId} />
+      <GraphPage perspectiveId={perspectiveId} scopeRootId={scopeRootId} />
     </ViewErrorBoundary>
   );
 }

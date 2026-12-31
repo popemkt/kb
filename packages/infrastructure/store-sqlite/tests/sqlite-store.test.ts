@@ -6,7 +6,15 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { Cause, Clock, Effect, Exit, Fiber } from "effect";
-import { copyFileSync, existsSync, renameSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  truncateSync,
+} from "node:fs";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -111,32 +119,193 @@ describe("SqliteStore", () => {
       ),
     ));
 
-  test("a file put in the store's place is read as it is, and what the store held is kept beside it", () =>
+  test.each(["reader", "writer", "close", "kill", "late"])(
+    "a replacement with a paused %s keeps both stores and refuses a mixed open",
+    (scenario) =>
+      Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const [store, taking] = [yield* scratchStore, yield* scratchStore];
+            const { path } = store;
+            const root = dirname(dirname(path));
+            const open = Effect.acquireRelease(
+              Effect.sync(() => new SqliteStore(root)),
+              (held) => held.closeEffect,
+            );
+            const put = (held: SqliteStore, id: string) =>
+              held.commitEffect({ upserts: [node(id, id)], deletes: [] }, { at: AT });
+            yield* put(store, "n-base");
+            withRawConnection(path, (db) => db.run("PRAGMA wal_checkpoint(TRUNCATE)"));
+            // Pause another process with an open handle. A close, even without a
+            // further read or write, must notice the swap. Kill during the copy
+            // in one run so only the warning can protect a later open.
+            const child = yield* startWriter(
+              `import {Database} from "bun:sqlite";
+               const { SqliteStore } = await import(process.argv[1]);
+               const { Effect } = await import(process.argv[2]);
+               const store = new SqliteStore(process.argv[3]);
+               const scenario = process.argv[4];
+               const run = Effect.runPromise;
+               if (scenario === "reader") await run(store.loadEffect);
+               else await run(store.commitEffect({upserts:[],deletes:[]},{at:"${AT}"}));
+               console.log("ready");
+               await Bun.stdin.text();
+               if (scenario === "kill") Database.prototype.serialize = () => {
+                 console.log("copying");
+                 Bun.sleepSync(15000);
+                 throw new Error("not killed");
+               };
+               if (scenario !== "close" && scenario !== "late") {
+                 const refused = await run(Effect.flip(scenario === "writer" ?
+                   store.commitEffect({upserts:[],deletes:[]},{at:"${AT}"}) : store.loadEffect));
+                 console.log(refused.message);
+               }
+               await run(store.closeEffect);`,
+              [
+                import.meta.resolve("../src/sqlite-store.ts"),
+                import.meta.resolve("effect"),
+                root,
+                scenario,
+              ],
+              "ready",
+            );
+            yield* put(store, "n-log");
+            yield* put(taking, "n-new");
+            yield* taking.closeEffect;
+            const log = path + "-wal";
+            const warning = path + ".moved";
+            const before = readFileSync(log);
+            renameSync(path, path + ".aside");
+            copyFileSync(taking.path, path);
+            const resume = Effect.promise(() => Promise.resolve(child.stdin.end()));
+            const finished = Effect.promise(() => child.exited);
+            if (scenario === "late") {
+              // A second old holder resumes after recovery and a new save.
+              expect((yield* Effect.flip(put(store, "n-late"))).message).toContain(warning);
+            } else {
+              yield* resume;
+              if (scenario === "kill") {
+                const line = yield* Effect.promise(() => child.stdout.getReader().read()).pipe(
+                  Effect.timeout("5 seconds"),
+                );
+                expect(new TextDecoder().decode(line.value).trim()).toBe("copying");
+                child.kill("SIGKILL");
+                yield* finished;
+              } else {
+                expect(yield* finished).toBe(0);
+                if (scenario !== "close") {
+                  const message = new TextDecoder().decode(
+                    (yield* Effect.promise(() => child.stdout.getReader().read())).value,
+                  );
+                  expect(message).toContain(log);
+                  expect(message).toContain("put the old file back");
+                  expect(message).toContain(warning);
+                  if (process.platform === "linux") expect(message).toContain(path + ".bak-");
+                }
+              }
+            }
+            expect(existsSync(warning)).toBe(true);
+            // Even a kill between creating and filling the warning must block opens.
+            if (scenario === "kill") truncateSync(warning);
+            yield* store.closeEffect;
+            const blocked = yield* open;
+            expect((yield* Effect.flip(blocked.loadEffect)).message).toContain(warning);
+            expect((yield* Effect.flip(put(blocked, "n-not-saved"))).message).toContain(log);
+            expect(readFileSync(path)).toEqual(readFileSync(taking.path));
+            expect(readFileSync(log)).toEqual(before);
+            const copies = () =>
+              readdirSync(dirname(path)).filter((name) => name.startsWith("kb.sqlite.bak-"));
+            if (scenario !== "kill" && process.platform === "linux")
+              expect(copies()).toHaveLength(1);
+            for (const copy of copies()) {
+              withRawConnection(join(dirname(path), copy), (db) => {
+                expect(db.query("SELECT id FROM nodes ORDER BY id").all()).toEqual([
+                  { id: "n-base" },
+                  { id: "n-log" },
+                ]);
+                expect(db.query("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
+              });
+            }
+            // Follow the directions for keeping the new file.
+            const separate = () => {
+              for (const suffix of ["-wal", "-shm"])
+                renameSync(path + suffix, path + ".aside" + suffix);
+              rmSync(warning);
+            };
+            separate();
+            const fresh = yield* open;
+            expect((yield* fresh.loadEffect).map((n) => n.id)).toEqual(["n-new"]);
+            yield* put(fresh, "n-important");
+            if (scenario === "late") {
+              const saved = readFileSync(log);
+              yield* resume;
+              expect(yield* finished).toBe(0);
+              expect(readFileSync(log)).toEqual(saved);
+            }
+            expect((yield* (yield* open).loadEffect).map((n) => n.id)).toEqual([
+              "n-important",
+              "n-new",
+            ]);
+            if (scenario === "writer") {
+              const first = copies().map(
+                (name) => [name, readFileSync(join(dirname(path), name))] as const,
+              );
+              copyFileSync(taking.path, path + ".next");
+              renameSync(path + ".next", path);
+              expect((yield* Effect.flip(fresh.loadEffect)).message).toContain(warning);
+              if (process.platform === "linux") expect(copies()).toHaveLength(2);
+              for (const [name, bytes] of first)
+                expect(readFileSync(join(dirname(path), name))).toEqual(bytes);
+            }
+          }),
+        ),
+      ),
+    15000,
+  );
+
+  test("a removal killed before unlink leaves the next idle session protected", () =>
     Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const [store, taking] = [yield* scratchStore, yield* scratchStore];
-          // Committed and not yet in the database file: the write-ahead log has it.
-          yield* store.commitEffect({ upserts: [node("n-old", "old")], deletes: [] }, { at: AT });
-          yield* taking.commitEffect({ upserts: [node("n-new", "new")], deletes: [] }, { at: AT });
-          withRawConnection(taking.path, (db) => db.run("PRAGMA wal_checkpoint(TRUNCATE)"));
-          copyFileSync(taking.path, `${store.path}.new`);
-          renameSync(`${store.path}.new`, store.path);
-
-          const refusal = yield* Effect.flip(
-            store.commitEffect({ upserts: [node("n-late", "late")], deletes: [] }, { at: AT }),
-          );
-          expect(refusal.message).toContain(`is kept in ${store.path}.bak`);
-
+          const store = yield* scratchStore;
           const root = dirname(dirname(store.path));
-          const there = yield* Effect.acquireRelease(
-            Effect.sync(() => new SqliteStore(root)),
-            (opened) => opened.closeEffect,
+          const base = node("n-a", "saved");
+          yield* store.commitEffect({ upserts: [base], deletes: [] }, { at: AT });
+          const saved = yield* store.loadEffect;
+          yield* store.closeEffect;
+          const child = yield* startWriter(
+            `const { sqliteConnection } = await import(process.argv[1]);
+             const { Effect } = await import(process.argv[2]);
+             const source = sqliteConnection(process.argv[3], true);
+             await Effect.runPromise(source.reserveRemoval);
+             const files = Object.defineProperty([], 0, { get() {
+               console.log("unlink");
+               Bun.sleepSync(15000);
+               throw new Error("not killed");
+             }});
+             await Effect.runPromise(source.remove(files, () => {}));`,
+            [
+              import.meta.resolve("../src/connection.ts"),
+              import.meta.resolve("effect"),
+              store.path,
+            ],
+            "unlink",
           );
-          expect((yield* there.loadEffect).map((n) => n.id)).toEqual(["n-new"]);
-          withRawConnection(`${store.path}.bak`, (db) => {
-            expect(db.query("SELECT id FROM nodes").all()).toEqual([{ id: "n-old" }]);
+          child.kill("SIGKILL");
+          yield* Effect.promise(() => child.exited);
+          expect(yield* store.loadEffect).toEqual(saved);
+          const retry = yield* Effect.acquireRelease(
+            Effect.sync(() => new SqliteStore(root)),
+            (held) => held.closeEffect,
+          );
+          expect(failureOf(yield* Effect.exit(retry.removeEffect()))).toMatchObject({
+            code: "conflict",
+            message: expect.stringContaining("close the other kb"),
           });
+          expect(yield* store.loadEffect).toEqual(saved);
+          yield* store.closeEffect;
+          yield* retry.removeEffect();
+          expect(readdirSync(dirname(store.path))).toEqual([]);
         }),
       ),
     ));
