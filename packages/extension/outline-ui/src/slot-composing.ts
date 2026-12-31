@@ -1,4 +1,4 @@
-import { createContext, type InputEvent, type RefObject, useMemo, useRef } from "react";
+import { createContext, type InputEvent, type RefObject, useRef } from "react";
 import { composingAfter } from "@kb/ui-sdk";
 
 /**
@@ -11,19 +11,16 @@ export const SlotComposing = createContext<RefObject<boolean>>({ current: false 
 /** A slot's {@link SlotComposing}, and how it follows it: each event before the editor hears it. */
 export function useSlotComposing() {
   const composing = useRef(false);
-  const heard = useMemo(
-    () => ({
-      onCompositionStartCapture: () => {
-        composing.current = true;
-      },
-      onCompositionEndCapture: () => {
-        composing.current = false;
-      },
-      onInputCapture: (e: InputEvent) => {
-        composing.current = composingAfter(e.nativeEvent, composing.current);
-      },
-    }),
-    [],
-  );
+  const heard = {
+    onCompositionStartCapture: () => {
+      composing.current = true;
+    },
+    onCompositionEndCapture: () => {
+      composing.current = false;
+    },
+    onInputCapture: (e: InputEvent) => {
+      composing.current = composingAfter(e.nativeEvent, composing.current);
+    },
+  };
   return { composing, heard };
 }

@@ -183,7 +183,7 @@ export const OUTLINE_COMMANDS: readonly Command[] = [
     when: nothingHovers,
     run: async (ctx) => {
       ctx.palette.close();
-      (await import("./text-keys-session")).arrangeKeys();
+      (await import("./text-keys-dock")).arrangeKeys();
     },
   },
   {

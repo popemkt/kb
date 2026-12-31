@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from "react";
-import { getCaretSerializedOffset, insertAtSelection, serializeEditable } from "./md-edit";
+import { insertAtSelection } from "./md-edit";
 
 type Direction = "undo" | "redo";
 
@@ -23,8 +23,8 @@ export interface EditedText {
   readonly text: string;
   /** Whether `opener`, typed here, would open one of the text's triggers. */
   readonly opens: (opener: string) => boolean;
-  /** Type `opener` at the caret, past a word with a space before it. */
-  readonly type: (opener: string) => void;
+  /** Type `words` at the caret. */
+  readonly type: (words: string) => void;
   /** Take the trigger being picked from, and its query, out of the text; null while none is open. */
   readonly drop: (() => void) | null;
   /** Take back or make again the last step, as ⌘Z does in the text. */
@@ -136,12 +136,8 @@ export function useShareText({
     const host = editorRef.current;
     if (!editing || host === null) return undefined;
     const element = () => (host.ownerDocument.activeElement === host ? host : null);
-    const type = (opener: string) => {
-      const el = editorRef.current;
-      if (el === null) return;
-      const before = serializeEditable(el).slice(0, getCaretSerializedOffset(el));
-      const apart = before === "" || /\s$/u.test(before) ? "" : " ";
-      if (insertAtSelection(el, apart + opener)) typed.current();
+    const type = (words: string) => {
+      if (insertAtSelection(host, words)) typed.current();
     };
     const settle = () => {
       const el = element();

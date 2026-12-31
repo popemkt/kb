@@ -76,7 +76,11 @@ const opening = (label: string, Glyph: Icon, opener: string): Omit<TextKey, "id"
   label,
   icon: <Glyph />,
   can: ({ text }) => text.opens(opener),
-  press: ({ text }) => text.type(opener),
+  press: ({ text }) => {
+    const before = text.text.slice(0, getCaretSerializedOffset(text.element()));
+    // Past a word, a space keeps it from being the word's own.
+    text.type(before === "" || /\s$/u.test(before) ? opener : ` ${opener}`);
+  },
 });
 
 const stepping = (label: string, Glyph: Icon, direction: "undo" | "redo"): Omit<TextKey, "id"> => ({
