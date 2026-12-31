@@ -694,8 +694,11 @@ export function spike(along: F, across: F, reach: F, waist: F, aa: F): F {
 const footprint = (q: V2): F => fwidth(q.x).max(1e-5);
 
 /** The soft light along a spike, `reach` long, in a star's own units. */
-const spikeBloom = (along: F, across: F, reach: F): F =>
-  exp(across.div(0.045).pow(2).negate()).mul(float(1).sub(abs(along).div(reach)).max(0).pow(1.5));
+const spikeBloom = (along: F, across: F, reach: F): F => {
+  // Signed offsets must square symmetrically even on mobile shader compilers.
+  const offset = across.div(0.045);
+  return exp(offset.mul(offset).negate()).mul(float(1).sub(abs(along).div(reach)).max(0).pow(1.5));
+};
 
 /**
  * A star's light in layers, as the concept pictures draw it (`q` in units
@@ -729,11 +732,12 @@ function starLight(q: V2, own: V4, reach: F, px: F) {
   const R = mix(float(0.12), float(0.085), hub).max(px.mul(1.5));
   const glow = mix(float(0.6), float(0.9), hub);
   return {
-    core: smoothstep(R, R.mul(0.45), r),
+    core: smoothstep(R.mul(0.45), R, r).oneMinus(),
     spikes: long.add(cross).add(diagonal.mul(0.8)).add(needle),
     white: smoothstep(0.03, 0.25, r),
     bloom,
-    halo: smoothstep(glow.mul(0.3), float(0), r)
+    halo: smoothstep(float(0), glow.mul(0.3), r)
+      .oneMinus()
       .mul(0.55)
       .add(float(1).sub(r.div(glow)).max(0).pow(2).mul(0.16)),
   };
@@ -758,25 +762,21 @@ export function starMaterial(
   const now = instancedDynamicBufferAttribute<"vec4">(life, "vec4");
   material.colorNode = Fn(() => {
     const { q, px } = starPixel(own);
-    const night = vec3(0, 0, 0).toVar();
-    const cover = float(0).toVar();
-    If(lights(q), () => {
-      const light = starLight(q, own, now.y, px);
-      const tone = toneOf(own.x, NIGHT_TONES);
-      const haloTone = mix(tone, vec3(...NIGHT_TONES.ice), own.w);
-      night.assign(
-        mix(vec3(1, 0.98, 0.95), tone, light.white)
-          .mul(light.spikes.mul(1.3))
-          .add(tone.mul(light.bloom))
-          .add(haloTone.mul(light.halo))
-          .add(vec3(1, 0.99, 0.97).mul(light.core.mul(2.6)))
-          .mul(now.x)
-          // A star fades out at its quad's edge, so no square ever shows.
-          .mul(smoothstep(float(STAR_REACH), float(STAR_REACH * 0.8), max(abs(q.x), abs(q.y)))),
+    // The continuous profile already goes to zero away from the star.
+    const light = starLight(q, own, now.y, px);
+    const tone = toneOf(own.x, NIGHT_TONES);
+    const haloTone = mix(tone, vec3(...NIGHT_TONES.ice), own.w);
+    const night = mix(vec3(1, 0.98, 0.95), tone, light.white)
+      .mul(light.spikes.mul(1.3))
+      .add(tone.mul(light.bloom))
+      .add(haloTone.mul(light.halo))
+      .add(vec3(1, 0.99, 0.97).mul(light.core.mul(2.6)))
+      .mul(now.x)
+      // A star fades out at its quad's edge, so no square ever shows.
+      .mul(
+        smoothstep(float(STAR_REACH * 0.8), float(STAR_REACH), max(abs(q.x), abs(q.y))).oneMinus(),
       );
-      // On paper a star is printed: its spikes and its core in solid ink, no glow.
-      cover.assign(starCover(light, now));
-    });
+    const cover = starCover(light, now);
     const day = grounds.paint(toneOf(own.x, DAY_TONES));
     return vec4(mix(day, night, u.dark), mix(cover, float(1), u.dark));
   })();
@@ -798,13 +798,6 @@ function starPixel(own: TslNode<"vec4">) {
   const q = vec2(q0.x.mul(c).add(q0.y.mul(s)), q0.y.mul(c).sub(q0.x.mul(s))).toVar();
   return { q, px: footprint(q).toVar() };
 }
-
-/**
- * Whether a star has light at `q`: near its spikes' axes (their bloom
- * reaches a few hundredths across) or within its halo; the rest of its
- * quad is dark, and left unshaded.
- */
-const lights = (q: V2) => min(abs(q.x), abs(q.y)).lessThan(0.15).or(length(q).lessThan(1));
 
 /**
  * How solidly a star covers its pixel: its spikes and its core, not its
@@ -838,11 +831,7 @@ export function starMark(
   const now = instancedDynamicBufferAttribute<"vec4">(life, "vec4");
   material.opacityNode = Fn(() => {
     const { q, px } = starPixel(own);
-    const cover = float(0).toVar();
-    If(lights(q), () => {
-      cover.assign(starCover(starLight(q, own, now.y, px), now));
-    });
-    return cover;
+    return starCover(starLight(q, own, now.y, px), now);
   })();
   return material;
 }
