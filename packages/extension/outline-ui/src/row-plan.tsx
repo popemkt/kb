@@ -10,6 +10,7 @@ import { PointName, type Contribution } from "@kb/plugin";
 import type { FrameViewKey } from "@kb/views";
 import {
   browserHost,
+  uiKernelReader,
   nodeAction,
   nodeMenu,
   toast,
@@ -133,7 +134,7 @@ export function rowLayout(
     const { value } = entry;
     const part =
       "draw" in value
-        ? entry.owner === outlineExtension.name || browserHost().replacementApproved(entry.owner)
+        ? uiKernelReader.provenance(entry.owner)?.source === "bundled"
           ? value
           : undefined
         : installedPart(value);

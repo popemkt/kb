@@ -26,22 +26,25 @@ const close = () => usePreview.setState(null);
 export function PreviewDialog() {
   const preview = usePreview();
   if (!preview) return null;
+  const { apply } = preview;
   return (
     <Dialog
       title="Update from template"
       onClose={close}
       actions={
         <>
-          <Button onClick={close}>Cancel</Button>
-          <Button
-            variant="primary"
-            onClick={() => {
-              close();
-              void preview.apply();
-            }}
-          >
-            Update
-          </Button>
+          <Button onClick={close}>{apply ? "Cancel" : "Close"}</Button>
+          {apply && (
+            <Button
+              variant="primary"
+              onClick={() => {
+                close();
+                void apply();
+              }}
+            >
+              Update
+            </Button>
+          )}
         </>
       }
     >

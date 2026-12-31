@@ -90,6 +90,7 @@ export function editedProps(
 /** A declaration may extend an add or a change of tags in the same plan.
  * The next declaration sees the values and rows its predecessors supplied. */
 export type OnTagged = (input: {
+  ownFields: readonly NodeId[];
   nodes: NodeGraph;
   node: KbNode;
   parent: NodeId | undefined;
@@ -99,6 +100,7 @@ export type OnTagged = (input: {
 }) => { node: KbNode; written?: readonly NodeId[]; deletes?: readonly NodeId[] };
 
 export interface TagRules {
+  readonly ownFields: readonly NodeId[];
   readonly onTagged: readonly OnTagged[];
 }
 
@@ -119,7 +121,15 @@ function tagged(
   }
   for (const extend of rules.onTagged) {
     const gained = typeRefsOf(node).filter((id) => !held.has(id));
-    const change = extend({ nodes, parent, node, gained, before, source });
+    const change = extend({
+      nodes,
+      parent,
+      node,
+      gained,
+      before,
+      source,
+      ownFields: rules.ownFields,
+    });
     node = change.node;
     if (change.written) written.push(...change.written);
     if (change.deletes) deletes.push(...change.deletes);

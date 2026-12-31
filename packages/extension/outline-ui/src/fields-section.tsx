@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
 import { cardinalityOf, declaresOptionSet, type FieldType } from "@kb/model";
 import { PlusIcon, XIcon } from "@phosphor-icons/react";
 import {
@@ -60,13 +60,9 @@ const OptionGallery = lazy(() =>
   import("./option-gallery").then((m) => ({ default: m.OptionGallery })),
 );
 
-/**
- * Close a field opened from its node's hidden fields back into them
- * (DESIGN-UI.md → Field values → hidden fields chips): the way back from
- * such a field while it is empty. True when `fieldId` was one, and closed.
- * Absent, no field under it was opened from a chip.
- */
-const CloseOpenedField = createContext<((fieldId: string) => boolean) | null>(null);
+/** Only a field opened from a chip has a way back to it. It stays in
+ * view from the moment its chip goes away, before its value takes focus. */
+const CloseOpenedField = createContext<((fieldId: string) => void) | null>(null);
 
 interface FieldsSectionProps {
   form?: Form;
@@ -172,6 +168,8 @@ export function FieldValueStack({
       data-layout={spec.layout}
       onPaste={paste}
       onClick={(e) => {
+        // The value owns this click, even inside the editable row text.
+        e.stopPropagation();
         if (!readOnly) pressBlank(e.currentTarget, e.target);
       }}
     >
@@ -445,7 +443,7 @@ function useFieldHandle({
     // Back from an empty field opened from its chip closes it into the chips;
     // from any other field, back is to the row.
     leave: (way) => {
-      if (way === "back" && values.length === 0 && closeOpened?.(fieldId) === true) return;
+      if (way === "back" && values.length === 0 && closeOpened) return closeOpened(fieldId);
       leaveFields(nodeId, instanceKey, host, way);
     },
     claimKeyboard: () =>
@@ -631,6 +629,7 @@ export function NodeField({
   const follow = useFollow();
   const drawing = useFieldDrawing(fieldId, context.schema, label);
   const onRow = drawing?.form === "row";
+  const opened = useContext(CloseOpenedField);
   const fieldType = resolveFieldTypeById(fieldId, context.schema);
   const { icon } = useSlotKind(fieldType, fieldId, context.schema);
   const fieldNode = context.schema.get(fieldId);
@@ -664,7 +663,7 @@ export function NodeField({
       valueTitle={drawing?.title}
       className={cn(
         onRow && "kb-inline-field",
-        onRow && values.length === 0 && "hidden kb-empty-field",
+        !opened && onRow && values.length === 0 && "hidden kb-empty-field",
       )}
       icon={icon}
       ink={fieldInkOn(context.schema.get(nodeId), fieldId, context.schema)}
@@ -720,7 +719,7 @@ export function FieldGroup({
   const context = useGraphRead();
   const node = context.outline.get(nodeId);
   // The fields opened from a chip are this drawn row's passing state, written nowhere.
-  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  const [opened, setOpened] = useState<readonly string[]>([]);
   /** Where the keyboard lands once the section redraws: an opened field's value, or a closed one's chip. */
   const [landing, setLanding] = useState<{ on: "field" | "chip"; fieldId: string } | null>(null);
   const section = useRef<HTMLDivElement>(null);
@@ -734,26 +733,27 @@ export function FieldGroup({
     setLanding(null);
   }, [landing]);
 
-  const close = useCallback(
-    (fieldId: string) => {
-      if (!opened.has(fieldId)) return false;
-      setOpened((ids) => new Set([...ids].filter((id) => id !== fieldId)));
-      setLanding({ on: "chip", fieldId });
-      return true;
-    },
-    [opened, setLanding, setOpened],
-  );
+  const close = (fieldId: string) => {
+    setOpened((ids) => ids.filter((id) => id !== fieldId));
+    setLanding({ on: "chip", fieldId });
+  };
 
   if (!node) return null;
-  const rows = props.filter((p) => p.placement === "row" || opened.has(p.fieldId));
-  const closed = (placement: "chip" | "tucked") =>
-    props
-      .filter((p) => p.placement === placement && !opened.has(p.fieldId))
-      .map((p) => ({ ...p, ink: fieldInkOn(node, p.fieldId, context.schema) }));
-  const chips = closed("chip");
-  const tucked = closed("tucked");
+  const rows = [];
+  const chips = [];
+  const tucked = [];
+  for (const p of props) {
+    const back = opened.includes(p.fieldId) ? close : null;
+    if (back || p.placement === "row") {
+      rows.push({ p, back });
+    } else {
+      const chip = { ...p, ink: fieldInkOn(node, p.fieldId, context.schema) };
+      if (p.placement === "chip") chips.push(chip);
+      else tucked.push(chip);
+    }
+  }
   const open = (fieldId: string) => {
-    setOpened((ids) => new Set([...ids, fieldId]));
+    setOpened((ids) => [...ids, fieldId]);
     setLanding({ on: "field", fieldId });
   };
 
@@ -772,10 +772,9 @@ export function FieldGroup({
       ref={section}
     >
       <FieldForm.Provider value={form}>
-        <CloseOpenedField.Provider value={close}>
-          {rows.map((p) => (
+        {rows.map(({ p, back }) => (
+          <CloseOpenedField.Provider key={p.fieldId} value={back}>
             <Field
-              key={p.fieldId}
               nodeId={nodeId}
               fieldId={p.fieldId}
               label={p.fieldName}
@@ -785,8 +784,8 @@ export function FieldGroup({
               instanceKey={instanceKey}
               debug={p.debug ?? false}
             />
-          ))}
-        </CloseOpenedField.Provider>
+          </CloseOpenedField.Provider>
+        ))}
       </FieldForm.Provider>
       {chips.length + tucked.length > 0 && (
         <HiddenFieldsChips

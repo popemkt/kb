@@ -12,7 +12,7 @@ import {
 } from "@kb/model";
 import { TAG_IDS } from "../src/ids.ts";
 import { onTagged } from "../src/behaviour.ts";
-const rules = { onTagged: [onTagged] };
+const rules = { ownFields: [], onTagged: [onTagged] };
 
 const AT = "2026-11-14T00:00:00.000Z";
 const ref = (v: string): PropValue => ({ t: "ref", v });

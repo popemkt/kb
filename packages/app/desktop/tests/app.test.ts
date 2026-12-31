@@ -94,6 +94,7 @@ function fakeShell() {
     },
     onReopen() {},
     onQuitRequested() {},
+    notify() {},
     alert: (message) => void alerts.push(message),
     exit() {
       exited = true;

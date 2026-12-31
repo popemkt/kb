@@ -32,7 +32,7 @@ test("the plan defines each field once, in order of appearance", () => {
       { outline, parent: null, createFields: true },
       IndexedNodes.of([]),
       BUNDLED_TEXT_FORMATS,
-      { onTagged: [] },
+      { ownFields: [], onTagged: [] },
     ),
   );
   expect(plan.upserts.filter((n) => !plan.ids.includes(n.id)).map((n) => n.text)).toEqual([
@@ -79,7 +79,10 @@ function readsPerItem(items: number): number {
   reads.n = 0;
   const outline = Array.from({ length: items }, (_, i) => `- top ${i}`).join("\n");
   const plan = Effect.runSync(
-    planNodeAddTreeEffect({ outline, parent: null }, graph, BUNDLED_TEXT_FORMATS, { onTagged: [] }),
+    planNodeAddTreeEffect({ outline, parent: null }, graph, BUNDLED_TEXT_FORMATS, {
+      ownFields: [],
+      onTagged: [],
+    }),
   );
   expect(plan.ids).toHaveLength(items);
   return reads.n / items;
@@ -149,7 +152,10 @@ function underOneParent(items: number) {
   const { graph, work } = counting(IndexedNodes.of(store));
   const outline = Array.from({ length: items }, (_, i) => `- child ${i}`).join("\n");
   const plan = Effect.runSync(
-    planNodeAddTreeEffect({ outline, parent: "s0" }, graph, BUNDLED_TEXT_FORMATS, { onTagged: [] }),
+    planNodeAddTreeEffect({ outline, parent: "s0" }, graph, BUNDLED_TEXT_FORMATS, {
+      ownFields: [],
+      onTagged: [],
+    }),
   );
   expect(plan.ids).toHaveLength(items);
   expect(plan.upserts.find((n) => n.id === "s0")?.children).toEqual(plan.ids);
@@ -193,7 +199,7 @@ describe("an outline's date values", () => {
         { outline: "- Ship it\n  - due:: tomorrow", parent: null },
         IndexedNodes.of([due]),
         BUNDLED_TEXT_FORMATS,
-        { onTagged: [] },
+        { ownFields: [], onTagged: [] },
       ).pipe(
         Effect.provideService(Clock.Clock, clock),
         Effect.provide(DateTime.layerCurrentZoneNamed("Asia/Tokyo")),
@@ -218,6 +224,7 @@ test.each([false, true])(
         graph,
         BUNDLED_TEXT_FORMATS,
         {
+          ownFields: [],
           onTagged: [
             ({ nodes, node, source, gained }) => {
               if (source !== "add" || !gained.includes("t.task")) return { node };

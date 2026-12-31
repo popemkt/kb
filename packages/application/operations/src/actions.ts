@@ -633,7 +633,7 @@ function updateRules(rules: TagRules, call: RunningCall | null): TagRules {
   )
     return rules;
   const { actor, caller } = call.invocation;
-  return { onTagged: actor === "human" && caller === "person" ? [] : [refuseTagReplay] };
+  return { ...rules, onTagged: actor === "human" && caller === "person" ? [] : [refuseTagReplay] };
 }
 
 function refuseTagReplay(): never {

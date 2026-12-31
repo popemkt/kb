@@ -1,10 +1,18 @@
 import { useEffect, useState } from "react";
 import { availableIn, decidedActions, ExtensionRowSchema, PAGE_WIRE } from "@kb/contracts";
 import { extensionNameOf } from "@kb/model";
-import { LOCK_PEOPLE, type LockRule } from "@kb/locks";
-import { browserHost, Button, Dialog, runKeyCall, schemaOf, usePageGraph } from "@kb/ui-sdk";
+import { LOCK_PEOPLE, lockRefusalFor, pageLocks, type LockRule } from "@kb/locks";
+import {
+  browserHost,
+  Button,
+  Dialog,
+  runKeyCall,
+  schemaOf,
+  usePageGraph,
+  type SchemaIndex,
+} from "@kb/ui-sdk";
 import { z } from "zod";
-import { heading, kept, type Target } from "./read";
+import { heading, type Target } from "./read";
 
 const idOnly = z.object({
   properties: z.object({ id: z.object({ type: z.literal("string") }) }),
@@ -43,17 +51,25 @@ function coverage(rule: LockRule, label: (id: string) => string) {
   return rule.parts.map((part) => parts[part]).join(" · ");
 }
 
+function explanation({ id, field }: Target, rule: LockRule, get: SchemaIndex["get"]) {
+  return field === undefined
+    ? lockRefusalFor(id, rule, "text", get)
+    : lockRefusalFor(id, rule, "value", get, { field });
+}
+
 export default function Details({ target, close }: { target: Target; close: () => void }) {
   const schema = usePageGraph(schemaOf);
-  const state = kept(target);
-  const rule = state?.rules[0];
+  const { id, field } = target;
+  const rules = pageLocks(schema.get, id, field);
+  const rule = rules[0];
+  const reason = rule && explanation(target, rule, schema.get);
   const [answer, setAnswer] = useState<{
     rule: LockRule;
     action: "settings" | "edit" | undefined;
   }>();
   const offer = answer?.rule === rule ? answer?.action : undefined;
   const hand = rule?.holder === LOCK_PEOPLE;
-  const unavailable = state?.reason.holderState;
+  const unavailable = reason?.holderState;
   useEffect(() => {
     if (!rule) return close();
     if (hand || unavailable) return undefined;
@@ -67,10 +83,8 @@ export default function Details({ target, close }: { target: Target; close: () =
       active = false;
     };
   }, [rule, hand, unavailable, close]);
-  if (!state || !rule) return null;
-  const { reason, rules } = state;
-  const label = (id: string) => schema.get(id)?.text.trim() ?? id;
-  const { id } = target;
+  if (!reason) return null;
+  const label = (key: string) => schema.get(key)?.text.trim() ?? key;
   const host = browserHost();
   const action = (run: () => void) => () => {
     close();

@@ -3,6 +3,7 @@
  * own data, so it exists exactly while the family is composed.
  */
 import type { DeclaredOptions, DisplayOption, NodeId, RefForm } from "@kb/model";
+import { ROW_PLACES } from "@kb/views";
 import type { ExportOptions } from "@kb/outline-paste";
 
 export const OUTLINE_IDS = {
@@ -13,17 +14,7 @@ export const OUTLINE_IDS = {
     place: "sys.f.outline.place",
     when: "sys.f.outline.when",
     limit: "sys.f.outline.limit",
-    places: {
-      gutter: "Left gutter",
-      before: "Before",
-      after: "After",
-      right: "Right",
-      end: "End",
-      rightGutter: "Right gutter",
-      under: "Under",
-      below: "Below",
-      out: "Left out",
-    },
+    places: ROW_PLACES,
     times: { always: "Always", point: "On pointing" },
   },
   /**

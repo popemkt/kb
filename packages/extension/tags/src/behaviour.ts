@@ -84,7 +84,7 @@ function fillOnTagging(
   return filled.length === 0 ? props : { ...props, ...Object.fromEntries(filled) };
 }
 
-export const onTagged: OnTagged = ({ nodes, node, parent, gained, source, before }) => {
+export const onTagged: OnTagged = ({ nodes, node, parent, gained, source, before, ownFields }) => {
   const inherited =
     source === "update" || parent === undefined ? [] : childTagsOf(nodes, nodes.get(parent));
   let props = node.props;
@@ -100,5 +100,5 @@ export const onTagged: OnTagged = ({ nodes, node, parent, gained, source, before
   const filled = { ...node, props };
   return source === "import"
     ? { node: filled }
-    : templatePlan(nodes, filled, parent, { before }, node.updatedAt);
+    : templatePlan(nodes, filled, parent, { before, ownFields }, node.updatedAt);
 };

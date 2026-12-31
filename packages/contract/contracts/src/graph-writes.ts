@@ -77,8 +77,9 @@ interface PermissionCheck {
 }
 export type WriteCheck = PermissionCheck | ValidationCheck;
 
-/** A planned UI gesture checked against the commit’s permission checks. */
+/** Preview a planned edit or a gesture against the commit’s permission checks. */
 export type Gesture =
+  | { readonly kind: "change"; readonly id: NodeId; readonly change: JudgedWrite }
   | { readonly kind: "text"; readonly id: NodeId }
   | { readonly kind: "value"; readonly id: NodeId; readonly field: NodeId }
   | { readonly kind: "delete"; readonly id: NodeId; readonly parentId?: NodeId | null }
@@ -142,7 +143,6 @@ export interface GraphRules extends TagRules {
     readonly family: Pick<ExtensionDeclaration, "name" | "optional" | "required">;
   })[];
   readonly merges: readonly FieldMerge[];
-  readonly ownFields: readonly NodeId[];
   readonly held: readonly (HeldData & { readonly name: string })[];
   readonly onOpen: readonly (OpenStep & { readonly name: string })[];
 }

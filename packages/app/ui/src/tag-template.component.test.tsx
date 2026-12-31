@@ -81,11 +81,11 @@ describe("templates on the page", () => {
     container.remove();
     vi.restoreAllMocks();
   });
-  function actions() {
+  function actions(output: unknown = counts) {
     return vi.spyOn(browserHost(), "invoke").mockImplementation(async (id) => ({
       id,
       status: "succeeded",
-      output: id === "ext.tags.preview" ? counts : { page },
+      output: id === "ext.tags.preview" ? output : { page },
     }));
   }
   async function show(id: string) {
@@ -135,6 +135,32 @@ describe("templates on the page", () => {
     await act(async () => update.click());
     await act(async () => dialogButton("Update").click());
     expect(write).toHaveBeenLastCalledWith("ext.tags.update", { tag, expected: counts });
+  });
+
+  it("names the blocked notes instead of offering a whole-tag update", async () => {
+    actions({
+      ...counts,
+      blocked: [
+        { id: "a", text: "Standup" },
+        { id: "b", text: "Retro" },
+      ],
+    });
+    await show(tag);
+    await until(() => container.querySelector('[data-node-section="tags.template"]') !== null);
+    const update = present(
+      container.querySelectorAll<HTMLButtonElement>(
+        '[data-node-section="tags.template"] button',
+      )[1],
+      "update",
+    );
+    await act(async () => update.click());
+    const dialog = present(container.querySelector('[role="dialog"]'), "preview");
+    expect(dialog.textContent).toContain("Standup");
+    expect(dialog.textContent).toContain("Retro");
+    expect(
+      [...dialog.querySelectorAll("button")].some((button) => button.textContent === "Update"),
+    ).toBe(false);
+    await act(async () => dialogButton("Close").click());
   });
 
   it("edits the template in the regular outline", async () => {

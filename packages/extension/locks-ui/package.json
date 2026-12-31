@@ -15,6 +15,7 @@
     "@kb/model": "workspace:*",
     "@kb/plugin": "workspace:*",
     "@kb/ui-sdk": "workspace:*",
+    "@kb/views": "workspace:*",
     "@phosphor-icons/react": "catalog:",
     "effect": "catalog:",
     "react": "catalog:",

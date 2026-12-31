@@ -64,6 +64,7 @@ describe.each(["constructor", "toString", "hasOwnProperty", "__proto__"])("a fie
     const nodes = IndexedNodes.over(StoreState.of([named, plain]));
     const value: PropValue = { t: "str", v: "held" };
     const added = planNodeAdd(nodes, { text: "n", props: [{ field, value }] }, "n", AT, {
+      ownFields: [],
       onTagged: [],
     });
     expect(Object.entries(added.node.props)).toEqual([[field, [value]]]);

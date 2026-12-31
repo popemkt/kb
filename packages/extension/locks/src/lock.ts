@@ -1252,6 +1252,8 @@ export function lockGestureRefusal(
   nodeOf: (id: NodeId) => KbNode | undefined,
 ): LockRefusal | null {
   switch (gesture.kind) {
+    case "change":
+      return gestureChange(gesture.change, nodeOf);
     case "text":
     case "value": {
       const field = gesture.kind === "value" ? gesture.field : undefined;

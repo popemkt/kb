@@ -2,6 +2,7 @@ package app.kb.capture.shell
 
 import android.net.Uri
 import app.kb.capture.KbCapture
+import app.kb.capture.notifications.NoticeWorker
 import app.kb.capture.capture.PayloadWriter
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -56,11 +57,16 @@ class ShellPlugin : Plugin() {
         val url = call.getString("url")?.trim().orEmpty()
         val code = call.getString("code")?.trim().orEmpty()
         if (url.isEmpty() || code.isEmpty()) return call.reject("Enter the store's URL and its pairing code.")
-        answer(call, PairView.serializer()) { app.shell.pair(url, code) }
+        answer(call, PairView.serializer()) { app.shell.pair(url, code).also { if (it.ok) NoticeWorker.refresh(context) } }
     }
 
     @PluginMethod
-    fun forget(call: PluginCall) = act(call) { app.shell.forget(call.getString("key").orEmpty()) }
+    fun forget(call: PluginCall) = act(call) {
+        val key = call.getString("key").orEmpty()
+        app.pairings.byKey(key)?.let(app.push::unregister)
+        app.shell.forget(key)
+        app.agenda.wake()
+    }
 
     @PluginMethod
     fun enqueue(call: PluginCall) {

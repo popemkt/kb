@@ -7,7 +7,13 @@ import { ListFrameView } from "./frame-views";
 import { OutlineSurface, PinnedSection, RecentSection } from "./surfaces";
 import { findTagged } from "./query-steps";
 import { VIEW_SETTINGS_STEPS } from "./view-settings-steps";
-import { OutlineListView, OutlineSnippetView, OutlineView, DEFAULT_VIEW_CONFIG } from "@kb/views";
+import {
+  rowPart,
+  OutlineListView,
+  OutlineSnippetView,
+  OutlineView,
+  DEFAULT_VIEW_CONFIG,
+} from "@kb/views";
 import { OutlineSnippet } from "./outline-snippet";
 import {
   BrowserHostService,
@@ -28,7 +34,6 @@ import { OUTLINE_COMMANDS } from "./outline-commands";
 import { OUTLINE_STEPS } from "./outline-steps";
 import { RowPartPoint, type RowPart } from "./row-plan";
 import type { OfferedPart } from "./installed-part";
-import { layoutFields } from "./row-layout";
 import { OUTLINE_ROW_PARTS } from "./row-parts";
 import { IngestPoint, OUTLINE_INGESTS } from "./ingest";
 
@@ -127,13 +132,7 @@ export const outlineUiPlugin = definePlugin({
           ...OUTLINE_ROW_PARTS.map(({ id, value }) =>
             ctx.contribute(rowParts, {
               id,
-              value: {
-                ...value,
-                address:
-                  value.label +
-                  " · " +
-                  value.places.map((place) => layoutFields.places[place]).join(", "),
-              },
+              value: rowPart(value),
             }),
           ),
           ...OUTLINE_INGESTS.map((handler) => ctx.contribute(ingests, handler)),

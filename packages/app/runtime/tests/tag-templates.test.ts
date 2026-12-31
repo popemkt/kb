@@ -12,6 +12,8 @@ import {
   SYSTEM_IDS,
   typeRefsOf,
 } from "@kb/model";
+import type { TemplateChanges } from "@kb/tags";
+import { LOCK_IDS } from "@kb/locks";
 import { DAYS_IDS } from "@kb/days";
 import {
   bunFileSystemLayer,
@@ -27,7 +29,7 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 const tagValue = (v: string) => ({ field: SYSTEM_IDS.typeField, value: { t: "ref", v } });
-type Counts = { added: number; changed: number; removed: number; affected: number };
+type Counts = ReturnType<typeof TemplateChanges.parse>;
 const nothing: Counts = { added: 0, changed: 0, removed: 0, affected: 0 };
 
 async function store(backend: StoreBackend) {
@@ -59,6 +61,46 @@ async function store(backend: StoreBackend) {
 
 for (const backend of STORE_BACKENDS)
   describe("tag templates on " + backend, () => {
+    for (const path of ["new note", "existing note", "Update from template", "from"] as const)
+      test(`a locked template row supplies editable content through ${path}`, async () => {
+        const { ok, define, add, page, children, node, update, preview } = await store(backend);
+        const tag = await define("Meeting");
+        const source = await add("Agenda", await page(tag));
+        const before = path === "Update from template";
+        const note = await add("Standup", null, before ? [tag] : []);
+        if (before) await ok("node.update", { id: source, text: "New agenda" });
+        await ok("node.lock", { id: source, parts: ["node", "fields", "values", "children"] });
+        let parent = note;
+        if (path === "new note") parent = await add("Retro", null, [tag]);
+        else if (path === "from") parent = await page(await define("Review"), source);
+        else if (path === "existing note")
+          await ok("node.update", { id: note, setProps: [tagValue(tag)] });
+        else {
+          expect(await update({ node: note })).toEqual({ ...nothing, changed: 1, affected: 1 });
+          expect(await preview({ node: note })).toEqual(nothing);
+        }
+        const copied = children(parent);
+        expect(copied.map((row) => row.text)).toEqual([node(source).text]);
+        const row = present(copied[0], "one copy");
+        expect(row.props[LOCK_IDS.lockField]).toBeUndefined();
+        await ok("node.update", { id: row.id, text: "Personal" });
+        expect(node(row.id).text).toBe("Personal");
+        expect(node(source).props[LOCK_IDS.lockField]).toHaveLength(1);
+      });
+
+    test("a lock placed on a copy keeps that copy personal on refresh", async () => {
+      const { ok, define, page, add, children, node, update } = await store(backend);
+      const tag = await define("Meeting");
+      const source = await add("Agenda", await page(tag));
+      const note = await add("Retro", null, [tag]);
+      const copy = present(children(note)[0], "a copy");
+      await ok("node.lock", { id: copy.id, parts: ["node"] });
+      await ok("node.update", { id: source, text: "New agenda" });
+      expect(await update({ node: note })).toEqual(nothing);
+      expect(node(copy.id).text).toBe("Agenda");
+      expect(node(copy.id).props[LOCK_IDS.lockField]).toHaveLength(1);
+    });
+
     test("ordinary source rows keep tags but stay out of shown queries and search, copies appear once and links share a target", async () => {
       const { ctx, ok, define, page, add, node, children, texts } = await store(backend);
       const base = await define("base");
@@ -453,6 +495,31 @@ for (const backend of STORE_BACKENDS)
         { numRuns: 12 },
       );
     }, 45000);
+
+    test("the preview names every blocked note before a whole-tag update", async () => {
+      const { ok, call, define, add, page, preview, texts } = await store(backend);
+      const tag = await define("Meeting");
+      const first = await add("Standup", null, [tag]);
+      const second = await add("Retro", null, [tag]);
+      const free = await add("Review", null, [tag]);
+      await add("Agenda", await page(tag));
+      for (const id of [first, second]) await ok("node.lock", { id, parts: ["children"] });
+      const expected = { ...nothing, added: 3, affected: 3 };
+      expect(await preview({ tag })).toEqual({
+        ...expected,
+        blocked: [
+          { id: first, text: "Standup" },
+          { id: second, text: "Retro" },
+        ],
+      });
+      expect((await call("ext.tags.update", { tag, expected })).status).toBe("failed");
+      for (const id of [first, second, free]) expect(texts(id)).toEqual([]);
+      expect(await preview({ node: free })).toEqual({ ...nothing, added: 1, affected: 1 });
+      for (const id of [first, second]) await ok("node.unlock", { id });
+      expect(await preview({ tag })).toEqual(expected);
+      await ok("ext.tags.update", { tag, expected });
+      for (const id of [first, second, free]) expect(texts(id)).toEqual(["Agenda"]);
+    });
 
     test("the preview waits for Update, skips edited or deleted copies and reconciles missing source rows", async () => {
       const { ctx, ok, call, define, page, add, node, children, texts, preview, update, root } =

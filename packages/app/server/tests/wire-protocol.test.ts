@@ -210,14 +210,17 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // Protocol 19: an earlier server ignores the empty-row condition on
 // node.delete and can delete a row a newer page expects it to keep.
 // Its inverse node.putBack can now require the row to be absent.
-// A template preview also used 19 for updates with a source.
-// Protocol 20: history travels on the page envelope. An older server would
-// reapply tag defaults when replaying the saved properties.
-// Protocol 21: an earlier page sends a paste as an ordinary add. The server
-// would supply extra rows and the page could not undo them together.
+// notifications.upcoming and notifications.subscribe are additive. Existing apps never request them.
+// Protocol 20: extension.settings may carry the instant field type. An older
+// page rejects that answer and would edit a reminder as unconstrained text.
+// Protocol 21: an older server would reapply tag defaults on undo and redo.
+// An older page sends paste as an ordinary add, so the server would supply
+// extra template rows the page could not undo together.
+// A template preview may name blocked notes. Older pages read just the counts,
+// and the gate still rejects an update that would change a protected note.
 const RECORDED = {
   protocol: 21,
-  fingerprint: "a62092a0b7d385d80a49d0f43482a5ff40bf839163e4f4ca47853e26bf6b7411",
+  fingerprint: "c33833ce2ebe2401d82afe09068b044a0c0396f3b95f058edb41b347fec5ceb5",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

@@ -7,6 +7,7 @@ import {
   IndexedNodes,
   isA,
   isUnder,
+  judgedWrite,
   present,
   ResolveError,
   subtreesOf,
@@ -14,6 +15,7 @@ import {
   SYSTEM_IDS,
   trashRootOf,
   type DomainError,
+  type JudgedWrite,
   type NodeId,
   type StoredGraph,
 } from "@kb/model";
@@ -28,7 +30,13 @@ const openInput = z.object({
   id: z.string().optional(),
 });
 
-function template(stored: StoredGraph, input: z.infer<typeof openInput>, id: string, at: string) {
+function template(
+  stored: StoredGraph,
+  input: z.infer<typeof openInput>,
+  id: string,
+  at: string,
+  ownFields: readonly NodeId[],
+) {
   const { tag, from } = input;
   if (!isA(stored.get(tag), SYSTEM_IDS.tag, (key) => stored.get(key)))
     throw new ResolveError("invalid_input", "Choose a tag to open its template.");
@@ -70,7 +78,7 @@ function template(stored: StoredGraph, input: z.infer<typeof openInput>, id: str
         nodes.put({ ...row, props, updatedAt: at });
         written.push(key);
       }
-      const copy = copiedRow(row, next, at);
+      const copy = copiedRow(row, next, at, ownFields);
       copy.children = row.children.map((child) => present(ids.get(child), "a copied child"));
       nodes.put(copy);
       written.push(next);
@@ -92,29 +100,40 @@ const open = Effect.fn("ext.tags.template")(function* (
   const page = pageId(input.tag);
   const id = input.from === undefined ? page : (input.id ?? (yield* freshId));
   const at = yield* currentIso;
-  yield* (yield* GraphWrites).commit((stored) => syncDomain(() => template(stored, input, id, at)));
+  yield* (yield* GraphWrites).commit((stored, rules) =>
+    syncDomain(() => template(stored, input, id, at, rules.ownFields)),
+  );
   return { page, id };
 });
 
 const scope = { tag: z.string().optional(), node: z.string().optional() };
-export const summary = z.object({
+const summary = z.object({
   added: z.number(),
   changed: z.number(),
   removed: z.number(),
   affected: z.number(),
+});
+export const templatePreview = summary.extend({
+  blocked: z.array(z.object({ id: z.string(), text: z.string() })).optional(),
 });
 const previewInput = z.object(scope);
 const updateInput = z.object({ ...scope, expected: summary });
 type Scope = z.infer<typeof previewInput>;
 type Summary = z.infer<typeof summary>;
 
-function updates(stored: StoredGraph, { tag, node }: Scope, at: string) {
+function updates(
+  stored: StoredGraph,
+  { tag, node }: Scope,
+  at: string,
+  ownFields: readonly NodeId[],
+  refused?: (id: NodeId, change: JudgedWrite) => boolean,
+) {
   if ((tag === undefined) === (node === undefined))
     throw new ResolveError("invalid_input", "Choose one tag or one note.");
   const one = node === undefined ? undefined : stored.get(node);
   if (node !== undefined && !one) throw new ResolveError("not_found", "The note is gone.");
   const nodes = IndexedNodes.over(stored);
-  const total: Summary = { added: 0, changed: 0, removed: 0, affected: 0 };
+  const total: z.infer<typeof templatePreview> = { added: 0, changed: 0, removed: 0, affected: 0 };
   const written: NodeId[] = [];
   const deletes = new Set<NodeId>();
   for (const original of one ? [one] : stored.values()) {
@@ -123,7 +142,7 @@ function updates(stored: StoredGraph, { tag, node }: Scope, at: string) {
     if (tag !== undefined && !isA(row, tag, (key) => stored.get(key))) continue;
     if (trashRootOf(nodes, row.id) !== undefined || isUnder(nodes, row.id, TAG_IDS.templates))
       continue;
-    const change = templatePlan(nodes, row, nodes.parentOf(row.id), { update: tag }, at);
+    const change = templatePlan(nodes, row, nodes.parentOf(row.id), { update: tag, ownFields }, at);
     const { added, changed, removed } = change.count;
     if (!added && !changed && !removed) continue;
     total.affected++;
@@ -131,25 +150,36 @@ function updates(stored: StoredGraph, { tag, node }: Scope, at: string) {
     total.changed += changed;
     total.removed += removed;
     nodes.put({ ...change.node, updatedAt: at });
-    written.push(row.id, ...change.written);
+    const ids = [row.id, ...change.written];
+    if (
+      refused?.(
+        row.id,
+        judgedWrite({ upserts: nodes.upserts(ids), deletes: change.deletes }, stored),
+      ) === true
+    )
+      (total.blocked ??= []).push({ id: row.id, text: row.text });
+    written.push(...ids);
     for (const id of change.deletes) deletes.add(id);
   }
   return { upserts: nodes.upserts(written), deletes: [...deletes], answer: total };
 }
 const preview = Effect.fn("ext.tags.preview")(function* (
   input: Scope,
-): Effect.fn.Return<Summary, DomainError, KbCtx> {
-  const { index } = yield* KbCtx;
+): Effect.fn.Return<z.infer<typeof templatePreview>, DomainError, KbCtx> {
+  const { index, rules } = yield* KbCtx;
   const at = yield* currentIso;
-  return yield* syncDomain(() => updates(index.stored, input, at).answer);
+  const get = (id: NodeId) => index.stored.get(id);
+  const refused = (id: NodeId, change: JudgedWrite) =>
+    rules.gesture({ kind: "change", id, change }, get) !== null;
+  return yield* syncDomain(() => updates(index.stored, input, at, rules.ownFields, refused).answer);
 });
 const update = Effect.fn("ext.tags.update")(function* (
   input: z.infer<typeof updateInput>,
 ): Effect.fn.Return<Summary, DomainError, GraphWrites> {
   const at = yield* currentIso;
   const result = yield* (yield* GraphWrites).commit(
-    Effect.fnUntraced(function* (stored) {
-      const plan = yield* syncDomain(() => updates(stored, input, at));
+    Effect.fnUntraced(function* (stored, rules) {
+      const plan = yield* syncDomain(() => updates(stored, input, at, rules.ownFields));
       if (canonicalJson(plan.answer) !== canonicalJson(input.expected))
         return yield* domainError("conflict", "The changes have moved. Preview the update again.");
       return plan.answer.affected ? plan : null;
@@ -176,7 +206,7 @@ export const templateActions = [
       "Count the rows an update will add, change or delete on one note or all notes with a tag.",
     mode: { kind: "read" },
     inputSchema: previewInput,
-    outputSchema: summary,
+    outputSchema: templatePreview,
     effect: preview,
   },
   {

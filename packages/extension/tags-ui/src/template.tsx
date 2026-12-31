@@ -49,7 +49,7 @@ export function openTemplate(tag: string) {
 
 const count = (n: number, noun: string) => n + " " + noun + (n === 1 ? "" : "s");
 
-export const usePreview = create<{ question: string; apply: () => Promise<void> } | null>(
+export const usePreview = create<{ question: string; apply: null | (() => Promise<void>) } | null>(
   () => null,
 );
 
@@ -58,7 +58,15 @@ export function question({
   changed,
   removed,
   affected,
+  blocked,
 }: ReturnType<typeof TemplateChanges.parse>) {
+  const list = new Intl.ListFormat("en-GB");
+  if (blocked)
+    return (
+      "No notes will change. The update is blocked on " +
+      list.format(blocked.map(({ text, id }) => text.trim() || id)) +
+      "."
+    );
   const actions: string[] = [];
   function include(verb: string, n: number) {
     if (n) actions.push(verb + " " + (actions.length ? n : count(n, "row")));
@@ -67,7 +75,7 @@ export function question({
   include("change", changed);
   include("delete", removed);
   const prep = actions.length > 1 || changed > 0 ? "in" : added ? "to" : "from";
-  const words = new Intl.ListFormat("en-GB").format(actions);
+  const words = list.format(actions);
   return (
     words.charAt(0).toUpperCase() +
     words.slice(1) +
@@ -88,10 +96,12 @@ export function update(writes: PageWrites, scope: { tag: string } | { node: stri
     }
     usePreview.setState({
       question: question(expected),
-      apply: () =>
-        act(async () => {
-          await writes.writeAction("ext.tags.update", { ...scope, expected });
-        }),
+      apply: expected.blocked
+        ? null
+        : () =>
+            act(async () => {
+              await writes.writeAction("ext.tags.update", { ...scope, expected });
+            }),
     });
   });
 }

@@ -1,7 +1,6 @@
 import { useCallback, useContext, useEffect } from "react";
 import {
   browserHost,
-  isTextEntry,
   lazy,
   LazyPart,
   nodeTagColors,
@@ -34,7 +33,7 @@ import { useSelectionKeymap } from "./use-selection-keymap";
 import { CopyAsHost } from "./copy-as";
 import { useRowCopy } from "./row-copy";
 import { setOutlineHost } from "./outline-hosts";
-import { useLeadsOutlines, useOutlineHost } from "./outline-host";
+import { useLeadsOutlines, useOutlineHost, useUndoRedoKeymap } from "./outline-host";
 import { takesRows } from "./takes-rows";
 import { GhostRow } from "./ghost-row";
 import { RowTree } from "./row-tree";
@@ -202,7 +201,7 @@ function OutlinePageKeys() {
   const nodePaletteOpen = useNodePaletteOpen();
   const setNodePaletteOpen = browserHost().setNodePaletteOpen;
   useSelectionKeymap();
-  useUndoRedoKeymap();
+  useUndoRedoKeymap(window, browserHost().writes);
   useRowCopy();
   return (
     <>
@@ -210,23 +209,4 @@ function OutlinePageKeys() {
       <CopyAsHost />
     </>
   );
-}
-
-/**
- * D19: Cmd/Ctrl+Z / Shift variants drive the action-level undo stack while
- * focus is outside a text editor; inside editors native text undo wins.
- */
-function useUndoRedoKeymap(): void {
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const mod = e.metaKey || e.ctrlKey;
-      if (!mod || e.key.toLowerCase() !== "z") return;
-      if (isTextEntry(e.target)) return;
-      e.preventDefault();
-      if (e.shiftKey) void browserHost().writes.redo();
-      else void browserHost().writes.undo();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
 }

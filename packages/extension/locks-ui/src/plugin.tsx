@@ -1,3 +1,4 @@
+import { rowPart } from "@kb/views";
 import { Effect } from "effect";
 import type { ReactNode } from "react";
 import { LockSimpleIcon } from "@phosphor-icons/react";
@@ -21,7 +22,7 @@ import { close, heading, kept, open } from "./read";
 import { Surface } from "./surface";
 
 function mark(id: string, field?: string) {
-  if (!kept(field !== undefined ? { id, field } : { id })) return null;
+  if (!kept(id, field)) return null;
   const button = (
     <button
       type="button"
@@ -80,14 +81,14 @@ const row = definePlugin({
     Effect.gen(function* () {
       yield* ctx.contribute(yield* ctx.point(point), {
         id: "lock",
-        value: {
+        value: rowPart({
           savedId: "outline.lock",
           label: "Padlock",
           required: true,
           when: "point",
           places: ["end", "gutter", "before", "after", "rightGutter"],
           draw: (_: unknown, pieces: { notice?: ReactNode }) => pieces.notice,
-        },
+        }),
       });
     }),
 });

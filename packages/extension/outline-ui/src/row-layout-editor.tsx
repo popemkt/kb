@@ -1,6 +1,7 @@
 import { typeRefsOf, fieldShowOf, tagAncestors, tagChains, SYSTEM_IDS, firstStr } from "@kb/model";
+import { useUndoRedoKeymap } from "./outline-host";
 import { ColorSwatchEditor } from "./field-value";
-import { useRef, useState, type PointerEvent } from "react";
+import { useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowCounterClockwiseIcon,
@@ -12,6 +13,7 @@ import {
   Button,
   cn,
   Dialog,
+  isSpent,
   projectedRowKey,
   useContributions,
   useGraphRead,
@@ -536,6 +538,30 @@ function FieldChoice({
   );
 }
 
+/** History entries keep their identity across undo and redo. The dialog can
+ * move either way among new entries, never into either stack it found. */
+function useLayoutUndo() {
+  const { graph, writes } = browserHost();
+  const [session] = useState(() => {
+    const { undo, redo } = writes.history();
+    const earlier = new Set([...undo, ...redo]);
+    const available = (way: "undo" | "redo") => {
+      const next = writes.history()[way].findLast((entry) => !isSpent(entry));
+      return next !== undefined && !earlier.has(next);
+    };
+    const step = (way: "undo" | "redo") => {
+      if (available(way)) void writes[way]();
+    };
+    return {
+      canUndo: () => available("undo"),
+      undo: () => step("undo"),
+      redo: () => step("redo"),
+    };
+  });
+  useUndoRedoKeymap(document, session);
+  return useSyncExternalStore(graph.subscribe, session.canUndo) ? session.undo : undefined;
+}
+
 export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onClose: () => void }) {
   const { schema } = useGraphRead();
   const entries = useContributions(RowPartPoint);
@@ -558,6 +584,7 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
     field && "part" in picked && !picked.part.startsWith(form + ".")
       ? { part: form + ".icon" }
       : picked;
+  const undo = useLayoutUndo();
   const [message, say] = useState("");
   const [moved, announce] = useState("");
   const settings = useRef<HTMLDivElement>(null);
@@ -596,7 +623,8 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
           <Button
             variant="ghost"
             className="mr-auto flex items-center gap-1"
-            onClick={() => void browserHost().writes.undo()}
+            disabled={!undo}
+            onClick={undo}
           >
             <ArrowCounterClockwiseIcon size={14} />
             Undo

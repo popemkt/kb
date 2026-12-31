@@ -990,6 +990,7 @@ const NON_GRAPH_WRITE_ACTIONS: ReadonlySet<string> = new Set([
   "extension.marketplace.add",
   "extension.marketplace.remove",
   "extension.marketplace.update",
+  "notifications.subscribe",
   "procedure.step",
   "sandbox.trust",
   "sandbox.trust.import",

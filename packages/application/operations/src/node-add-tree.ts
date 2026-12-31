@@ -336,7 +336,7 @@ const fieldEntries = Effect.fnUntraced(function* (
     if (!read.ok) {
       return yield* domainError(
         "invalid_input",
-        `outline line ${line}: ${field.name} is a ${type} field; ${read.reason}`,
+        `outline line ${line}: ${field.name} has type ${type} — ${read.reason}`,
         { line, field: field.name },
       );
     }

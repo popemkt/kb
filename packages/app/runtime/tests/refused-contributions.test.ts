@@ -125,7 +125,8 @@ test("every point the extension module serves says what it takes", () => {
   const asked = new Set<unknown>(extensionContracts().map(({ point }) => point));
   const silent = Object.values(EXTENSION_SDK).flatMap((served) =>
     typeof served === "object" &&
-    "spec" in served &&
+    "kind" in served &&
+    served.kind === "point" &&
     !asked.has(served) &&
     served.spec.contract === undefined
       ? [served.name]

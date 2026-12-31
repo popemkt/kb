@@ -8,6 +8,7 @@
  * nodes states the model; DESIGN-UI.md → UI points: routes and views states
  * the contract a view keeps.
  */
+export { ROW_PLACES, rowPart } from "./row-place.ts";
 export {
   NoParams,
   localIdOf,

@@ -1,5 +1,5 @@
 import { BUNDLED_TEXT_FORMATS } from "@kb/bundled";
-import { callerActions, callerGuards } from "./plugins.ts";
+import { callerActions, callerGuards, hostedRegistryEntries } from "./plugins.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { reconcileSessionSchema } from "./session-schema.ts";
 import { validateInstallLocks } from "./installed-extensions.ts";
@@ -8,7 +8,9 @@ import { Effect } from "effect";
 import type { FileSystem } from "effect/FileSystem";
 import {
   bundledPlugin,
+  NotificationPush,
   CapturePlannerService,
+  NotificationPoint,
   topLevelPlan,
   ActionPoint,
   ContextReferencePoint,
@@ -51,6 +53,7 @@ import {
   coreActionsFor,
   removeApproval,
   deleteApproval,
+  reminders,
   coreExtension,
   installAsyncFrameCarrier,
   interceptionFrom,
@@ -186,6 +189,10 @@ const corePlugin = bundledPlugin(
     apply: (ctx) =>
       Effect.all(
         [
+          ctx.contribute(NotificationPoint, { id: "reminders", value: reminders }),
+          ctx.provide(NotificationPush.service, (root) =>
+            Effect.promise(loadNtfy).pipe(Effect.flatMap(({ ntfyProvider }) => ntfyProvider(root))),
+          ),
           ctx.provide(CapturePlannerService, topLevelPlan),
           Effect.forEach(
             [...coreActionsFor(BUNDLED_TEXT_FORMATS), ...callerActions],
@@ -612,7 +619,7 @@ const registryOf = Effect.fn("kb.registryOf")(function* (
 ): Effect.fn.Return<Registry, never, FileSystem> {
   const { families, failures, inventory } = snapshot;
   const unread: string[] = [];
-  const on = families.filter(({ declaration }) =>
+  const on = [...families, ...hostedRegistryEntries].filter(({ declaration }) =>
     familyOn(declaration, nodeOf, (warning) => unread.push(`${declaration.name}: ${warning}`)),
   );
   const rootKey = root ?? NO_ROOT_KEY;
@@ -833,3 +840,5 @@ export const invokeReceiptEffect = Effect.fn("kb.invokeReceipt")(function* (
 });
 
 export { receiptFromError, isEffectNativeAction } from "@kb/operations";
+
+export const loadNtfy = () => import("./ntfy.ts");
