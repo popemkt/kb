@@ -272,7 +272,7 @@ describe("ext.gallery.starter", () => {
       visuals: made.map(({ node: { id } }) => id),
     });
     expect(calls.slice(0, 2).map((c) => c.id)).toEqual(["node.addTree", "node.update"]);
-    expect(calls[0]?.input).toEqual({ outline: STARTER.text, parent: null });
+    expect(calls[0]?.input).toEqual({ outline: STARTER.text, format: "tana", parent: null });
     expect(calls[1]?.input).toEqual({
       id: extensionNodeId("gallery"),
       setProps: [{ field: GALLERY_IDS.saveIntoField, value: { t: "ref", v: "01LIB" } }],

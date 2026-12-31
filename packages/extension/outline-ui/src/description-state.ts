@@ -7,6 +7,7 @@
  */
 import { descriptionOf, SYSTEM_IDS } from "@kb/model";
 import { mayBeInHost, pageTitleInstanceKey, useFieldWrite, useGraphRead } from "@kb/ui-sdk";
+import { outlineExtension } from "@kb/outline";
 import { create } from "zustand";
 import { useOutlineStore } from "./outline.store";
 
@@ -45,15 +46,21 @@ export const doneDescribing = (instanceKey: string): void => {
   useDescribing.setState((was) => (was.at === instanceKey ? { at: null } : was));
 };
 
+export const descriptionPart = "description";
+
 /**
  * Whether node `nodeId`'s description line is drawn at `instanceKey`: it
  * has a description, or a gesture opened its slot there and it may be
  * written. A place that frames the line (the page's head) asks this, so it
  * draws no empty line for a node without one.
  */
-export function useDescriptionShown(nodeId: string, instanceKey: string): boolean {
+export function useDescriptionShown(nodeId: string, instanceKey: string) {
   const { schema } = useGraphRead();
   const asked = useDescribing((s) => s.at === instanceKey);
   const { readOnly } = useFieldWrite(nodeId, SYSTEM_IDS.descriptionField, schema);
-  return descriptionOf(schema.get(nodeId)) !== null || (asked && !readOnly);
+  const editing = asked && !readOnly;
+  return {
+    described: editing || descriptionOf(schema.get(nodeId)) !== null,
+    editing: editing ? outlineExtension.name + "." + descriptionPart : null,
+  };
 }

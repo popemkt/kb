@@ -1,5 +1,5 @@
 import type { GraphSnapshot, WireNode } from "@kb/contracts";
-import { SYSTEM_IDS } from "@kb/model";
+import { SYSTEM_IDS, typeRefsOf } from "@kb/model";
 import { bundledSeed } from "@kb/bundled";
 
 const ISO = "2026-08-08T05:00:00.000Z";
@@ -147,7 +147,7 @@ export const fixtureGraph: GraphSnapshot = {
     ...seedTree("sys.f.view.family"),
     ...seedTree("sys.views"),
     // A seeded supertag, so the offline graph holds both kinds of tag.
-    ...seedTree(SYSTEM_IDS.ontologyTag),
+    ...[...SEED.values()].filter((item) => typeRefsOf(item).includes(SYSTEM_IDS.tag)).slice(0, 1),
     node({
       id: "lens.all-mentions", // GAP [[01M7WXS470A29JEH2DHDGEWJD6]]
       text: "All connections",

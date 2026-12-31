@@ -7,8 +7,7 @@ import { trimBreaksMigration } from "./trim-breaks-migration.ts";
  * Core declared as the families are (DESIGN.md → Extension families): its
  * own system nodes, the views the shell is built from, in the order the
  * seed derives their options under `sys.views`, with the text a view says
- * itself in where it has one, and its one design system, the default. It is the first declaration the seed fold
- * reads, and both hosts load its views through `declarationPlugin`. A
+ * itself in where it has one, and its one design system, the default. Both hosts load its views through `declarationPlugin`. A
  * feature's views are its family's declaration's, never core's: the outline's,
  * and the default view type it provides, are `@kb/outline`'s, and the
  * graph's, with its seed, are `@kb/graph`'s. Core's own are those that make
@@ -40,8 +39,6 @@ import {
   LayoutView,
   NodeReadView,
   NodeView,
-  OntologyListView,
-  OntologyScopeView,
   SettingsView,
   ProcedureView,
   FILTER_CARRIER,
@@ -74,8 +71,6 @@ export const coreExtension = defineExtension({
   ],
   keyboard: CORE_KEYBOARD,
   views: [
-    viewDef(OntologyListView),
-    viewDef(OntologyScopeView),
     viewDef(DocsMarkdownView),
     viewDef(LayoutView),
     viewDef(NodeView),

@@ -7,10 +7,7 @@ export interface OutlineLineProps extends Omit<HTMLAttributes<HTMLDivElement>, "
   readonly depth: number;
   /** What the glyph column holds, centred in it; none leaves the column empty. */
   readonly glyph?: ReactNode;
-  /**
-   * The one lead mark a line may carry, a tag's box: a second glyph column
-   * after the first, so the text starts exactly one step further in.
-   */
+  /** Before the words. A checkbox occupies one glyph, larger values take their own space. */
   readonly lead?: ReactNode;
   /** The text column: everything the line says, from its first letter on. */
   readonly text: ReactNode;
@@ -54,7 +51,9 @@ export function OutlineLine({
       style={{ ...indentStyle(depth), ...style }}
     >
       <GlyphColumn>{glyph}</GlyphColumn>
-      {lead === undefined ? null : <GlyphColumn>{lead}</GlyphColumn>}
+      {lead !== undefined && (
+        <span className="flex max-w-1/2 flex-wrap items-start self-start empty:hidden">{lead}</span>
+      )}
       <div className={cn("min-w-0 flex-1", textClassName)} style={TEXT_INSET}>
         {text}
       </div>

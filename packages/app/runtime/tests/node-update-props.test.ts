@@ -1,3 +1,4 @@
+import { OntologyListView, OntologyScopeView } from "@kb/ontologies";
 import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -5,7 +6,7 @@ import { join } from "node:path";
 import { openKb } from "../src/session.ts";
 import { invoke } from "../src/invoke.ts";
 import type { KbNode } from "@kb/model";
-import { LayoutView, NodeView, OntologyListView, OntologyScopeView } from "@kb/views";
+import { LayoutView, NodeView } from "@kb/views";
 const roots: string[] = [];
 afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });

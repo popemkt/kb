@@ -3,12 +3,15 @@ import {
   Bullet,
   bulletClickIntent,
   cn,
+  GLYPH_COLUMN,
   guideLineStyle,
+  HANGING_GLYPH,
   isRowOpen,
   NodeRow,
   nodeTarget,
   openReferenceKey,
   outlineInstanceKey,
+  pointMark,
   type OutlineNode,
   pressKeepsKeyboard,
   resolveRowChrome,
@@ -20,29 +23,24 @@ import {
   useFollow,
   useFrameView,
   useGraphRead,
-  useNode,
+  rowTextReadOnlyReason,
   useNodePaletteOpen,
 } from "@kb/ui-sdk";
-import { extensionNodeId } from "@kb/model";
-import { showsChildCounts } from "@kb/outline";
 import { useOutlineStore } from "./outline.store";
 import { bulletPress } from "./bullet-press";
 
-import { FieldsSection } from "./fields-section";
 import { RowChildren } from "./frame-view-slot";
-import { DescriptionLine } from "./description-line";
+import { useDescriptionShown } from "./description-state";
 import { NodeContent } from "./node-content";
-import { RowCheck } from "./row-check";
-import { checkedTextClass, rowCheckOf } from "./row-check-state";
+import { checkedTextClass } from "./row-check-state";
 import { RowPreview } from "./row-preview";
 import { useRowRest } from "./row-rest";
-import { useRowOpening, useRowView } from "./row-opening";
+import { fieldGroups, RowPartPoint, useRowPlan } from "./row-plan";
 import { QueryResultsSection } from "./query-results";
 import { useNodeKeyDown } from "./use-node-keydown";
 import { openReferencesOf, opensInPlace } from "./open-references";
 import { ViewToolbar } from "./view-toolbar";
-import { ViewControl } from "./view-control";
-import { useViewSaid } from "./view-toolbar-shown";
+import { useToolbarState } from "./view-toolbar-shown";
 
 interface NodeBlockProps {
   nodeId: string;
@@ -75,11 +73,8 @@ export const NodeBlock = memo(function NodeBlock({
 }: NodeBlockProps) {
   // The row depends on the nodes it reads — its own, the one it shows, the
   // definitions its fields and tags name — not on the whole graph.
-  const { outline, schema } = useGraphRead();
+  const { outline, schema, isVirtual } = useGraphRead();
   const node = outline.get(nodeId);
-  // The outline family's own settings, read once off its node.
-  const outlineFamily = useNode(extensionNodeId("outline"));
-  const countChildren = showsChildCounts(outlineFamily);
   const activateNode = useOutlineStore((s) => s.activateNode);
   const selectNode = useOutlineStore((s) => s.selectNode);
   const toggleCollapse = useOutlineStore((s) => s.toggleCollapse);
@@ -167,15 +162,12 @@ export const NodeBlock = memo(function NodeBlock({
   // The view the shown node's children are shown in: the frame is the shown node.
   const frameView = useFrameView(shown);
   const frameViewKey = frameView?.key ?? null;
-  const viewSaid = useViewSaid(shownId, frameView);
-  // The view the shown node's tag opens it in: on its tag's chip, and how the row shows the node.
-  const opening = useRowOpening(shown);
-  // The view the shown node's tag draws its row as, in place of its text.
-  const rowView = useRowView(shown);
+  const toolbar = useToolbarState(shownId, frameView);
+  const { opening, rowView, draw, check, showByField, separate } = useRowPlan(shown, schema);
 
+  const description = useDescriptionShown(shownId, instanceKey);
   if (!node || !shown) return null;
 
-  const check = rowCheckOf(shown, schema);
   const chrome = resolveRowChrome({
     node,
     schema,
@@ -184,67 +176,115 @@ export const NodeBlock = memo(function NodeBlock({
     open,
     showDebugFields,
     revealed: opening?.revealed,
-    viewSaid,
+    showByField,
+    viewSaid: toolbar.shown || toolbar.filtered,
   });
 
+  const row = {
+    ...description,
+    fields: fieldGroups(chrome.fields, separate),
+    node,
+    shown,
+    get locked() {
+      return rowTextReadOnlyReason(node.id, node, schema, isVirtual) !== null;
+    },
+    instanceKey,
+    depth,
+    check,
+    chrome,
+    toolbar,
+    view: frameViewKey,
+  };
   const block = (
     <div
       className={cn("node-block relative", className)}
       data-node-block="true"
+      {...pointMark(RowPartPoint)}
       data-node-id={nodeId}
       data-instance-key={instanceKey}
     >
-      <div className="relative flex items-center" onClickCapture={handleShiftClick}>
-        {/* The row's line, which its view control shows with: never the rows under it. */}
-        <div className="group/node relative flex-1 min-w-0">
-          <NodeRow
-            depth={depth}
-            nodeId={nodeId}
+      <div data-row-line className="group/node relative">
+        <div
+          className="relative flex min-w-0 [&>.node-row]:min-w-0 [&>.node-row]:flex-1"
+          onClickCapture={handleShiftClick}
+        >
+          <NodeContent
+            node={node}
             instanceKey={instanceKey}
-            isSelected={isSelected || isPaletteAnchor}
-            inRange={inRange}
             isActive={isActive}
-            isResting={isResting}
-            isOpen={chrome.isExpandable ? open : undefined}
-            onRowClick={handleRowSelect}
-            bullet={
-              <Bullet
-                node={shown}
-                collapsed={!open}
-                collapsible={chrome.isExpandable}
-                countChildren={countChildren}
-                isRef={chrome.bulletIsRef}
-                onMouseDown={pressKeepsKeyboard}
-                onClick={handleBulletClick}
-                {...press}
-              />
-            }
-            lead={
-              check === null ? undefined : (
-                <RowCheck nodeId={nodeId} instanceKey={instanceKey} check={check} />
-              )
-            }
-            subtitle={<DescriptionLine rowId={nodeId} nodeId={shownId} instanceKey={instanceKey} />}
-            content={
-              <NodeContent
-                node={node}
-                instanceKey={instanceKey}
-                isActive={isActive}
-                tags={shown.tags}
-                tagOpening={opening}
-                rowView={rowView?.key ?? null}
-                trailing={
-                  chrome.showsViewControl ? (
-                    <ViewControl frameId={shownId} view={frameViewKey} by="node" />
-                  ) : undefined
-                }
-                textClassName={checkedTextClass(check)}
-                onActivate={handleActivate}
-                onKeyDown={handleKeyDown}
-              />
-            }
+            tags={shown.tags}
+            tagOpening={opening}
+            rowView={rowView?.key ?? null}
+            textClassName={checkedTextClass(check)}
+            onActivate={handleActivate}
+            onKeyDown={handleKeyDown}
+            renderLine={({ words, ...text }) => {
+              const bullet = (
+                <Bullet
+                  node={shown}
+                  collapsed={!open}
+                  collapsible={chrome.isExpandable}
+                  isRef={chrome.bulletIsRef}
+                  onMouseDown={pressKeepsKeyboard}
+                  onClick={handleBulletClick}
+                  {...press}
+                />
+              );
+              const pieces = {
+                ...text,
+                count: !open && chrome.isExpandable ? shown.children.length : 0,
+                trash: NodeContent.trashActions(node.id, instanceKey, schema),
+              };
+              const gutter = draw("gutter", row, pieces);
+              const rightGutter = draw("rightGutter", row, pieces);
+              const right = draw("right", row, pieces);
+              const end = draw("end", row, pieces);
+              const trailing =
+                right === null && end === null ? null : (
+                  <>
+                    {right}
+                    {end}
+                  </>
+                );
+              return (
+                <>
+                  <NodeRow
+                    className="[&>span:first-child]:min-w-max [&_.kb-text-trailing]:min-h-(--kb-text-line)"
+                    depth={depth}
+                    nodeId={nodeId}
+                    instanceKey={instanceKey}
+                    isSelected={isSelected || isPaletteAnchor}
+                    inRange={inRange}
+                    isActive={isActive}
+                    isResting={isResting}
+                    isOpen={chrome.isExpandable ? open : undefined}
+                    onRowClick={handleRowSelect}
+                    bullet={
+                      gutter === null ? (
+                        bullet
+                      ) : (
+                        <span className="inline-flex shrink-0 items-center">
+                          <span
+                            className="inline-flex shrink-0 justify-end"
+                            style={{ ...HANGING_GLYPH, minWidth: GLYPH_COLUMN.width }}
+                          >
+                            {gutter}
+                          </span>
+                          {bullet}
+                        </span>
+                      )
+                    }
+                    lead={draw("before", row, pieces) ?? undefined}
+                    subtitle={draw("under", row, pieces)}
+                    content={words(trailing, draw("after", row, pieces))}
+                  />
+                  {rightGutter !== null && <div className="shrink-0">{rightGutter}</div>}
+                </>
+              );
+            }}
           />
         </div>
+        {draw("below", row)}
       </div>
 
       <OpenReferences
@@ -268,15 +308,13 @@ export const NodeBlock = memo(function NodeBlock({
             <div className="absolute left-[9px] top-0 bottom-0 w-px bg-foreground/[0.06] group-hover/line:bg-foreground/15 transition-colors duration-200" />
           </div>
 
-          <FieldsSection nodeId={shownId} depth={depth} instanceKey={instanceKey} />
-
           {chrome.showsQueryResults ? (
             <QueryResultsSection
               nodeId={shownId}
               depth={depth}
               view={frameViewKey}
               frameInstanceKey={instanceKey}
-              renderNode={(row) => <NodeBlock key={row.instanceKey} {...row} />}
+              renderNode={(result) => <NodeBlock key={result.instanceKey} {...result} />}
             />
           ) : (
             <ViewToolbar frameId={shownId} depth={depth + 1} />

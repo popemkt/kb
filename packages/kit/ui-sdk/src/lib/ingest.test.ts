@@ -2,7 +2,9 @@
  * Paste and drop (DESIGN-UI.md → Paste and drop): by priority, the first
  * handler whose match holds and that makes something claims a gesture.
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { testBrowserHost, testHostPlugin } from "@kb/ui-test-kit";
+import { syncUiPlugins } from "./plugins";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   ATTACH_FILE,
   claimOf,
@@ -108,6 +110,8 @@ describe("who claims a paste or a drop", () => {
 });
 
 describe("a handler written as a transform", () => {
+  beforeAll(() => syncUiPlugins([testHostPlugin(testBrowserHost())]));
+  afterAll(() => syncUiPlugins([]));
   const form = {
     match: { gestures: ["paste"], types: ["text/plain"], pattern: "^- " },
     priority: 10,

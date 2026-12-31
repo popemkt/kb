@@ -144,21 +144,25 @@ describe("where a row's history begins", () => {
   });
 
   it("puts the caret back where the write was made, and forward to where it went", () => {
-    expect(caretAfter("undo", [older, split])).toEqual(spot("a"));
-    expect(caretAfter("redo", [split])).toEqual(spot("b"));
+    expect(caretAfter("undo", pageOf([older, split]))).toEqual(spot("a"));
+    expect(caretAfter("redo", pageOf([], [split]))).toEqual(spot("b"));
     // An indent hands the caret to no other row.
-    expect(caretAfter("redo", [{ from: spot("a") }])).toEqual(spot("a"));
-    expect(caretAfter("undo", [])).toBeUndefined();
+    expect(caretAfter("redo", pageOf([], [{ from: spot("a") }]))).toEqual(spot("a"));
+    expect(caretAfter("undo", pageOf([]))).toBeUndefined();
   });
 
-  // Enter in "a" made "b", Enter in "b", still empty, made "c", and "b" went as it was left.
-  const made: PageEntry = { from: spot("a"), to: spot("b"), inverse: [] };
-  const next: PageEntry = { from: spot("b"), to: spot("c"), inverse: ["delete c"] };
+  it("returns to the blank the second Enter brings back", () => {
+    const next: PageEntry = { from: spot("b"), to: spot("c"), inverse: ["restore b", "delete c"] };
+    expect(caretAfter("undo", pageOf([split, next]))).toEqual(spot("b"));
+    expect(caretAfter("redo", pageOf([split], [next]))).toEqual(spot("c"));
+  });
 
-  it("goes over a write whose row is gone: neither a step nor a place for the caret", () => {
-    expect(caretAfter("undo", [older, made, next])).toEqual(spot("a"));
+  it("skips an empty row that was made and immediately left", () => {
+    const made: PageEntry = { from: spot("a"), to: spot("b"), inverse: [] };
+    const next: PageEntry = { from: spot("a"), to: spot("c"), inverse: ["delete c"] };
+    expect(caretAfter("undo", pageOf([older, made, next]))).toEqual(spot("a"));
     const history = beginTextHistory("c", pageOf([older, made, next]), {
-      row: "b",
+      row: "a",
       base: older,
       last: made,
     });
@@ -167,7 +171,7 @@ describe("where a row's history begins", () => {
     // What is under the spent write was there before the first row was opened.
     expect(undoTextEdit(undone.history, s(""), pageOf([older, made], [next]))).toBeNull();
     // Passed over by another undo, it stands above the step still to be made again.
-    expect(caretAfter("redo", [next, made])).toEqual(spot("c"));
+    expect(caretAfter("redo", pageOf([], [next, made]))).toEqual(spot("c"));
     expect(redoTextEdit(undone.history, s(""), pageOf([older], [next, made]))).toMatchObject({
       page: true,
     });

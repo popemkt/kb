@@ -20,7 +20,12 @@ import {
 } from "@kb/model";
 import { foldSeed } from "@kb/seed";
 import type { ExtensionDeclaration } from "@kb/contracts";
-import { BUNDLED_DECLARATIONS, bundledOwners, bundledSeed } from "@kb/bundled";
+import {
+  BUNDLED_DECLARATIONS,
+  BUNDLED_TEXT_FORMATS,
+  bundledOwners,
+  bundledSeed,
+} from "@kb/bundled";
 
 const AT = "2026-01-01T00:00:00.000Z";
 const declaredKeys = BUNDLED_DECLARATIONS.flatMap((declaration) =>
@@ -78,6 +83,19 @@ describe("bundled seed", () => {
         key.family === undefined ? undefined : declaredOptionId(VIEW_FAMILY_OPTIONS, key.family),
       );
     }
+  });
+
+  test("Copy as… keeps the six stored ids, in order, each named by its format", () => {
+    const seed = new Map(bundledSeed(AT).map((node) => [node.id, node]));
+    const options = seed.get("sys.f.outline.copy.format")?.children;
+    expect(options?.slice(0, 6)).toEqual(
+      ["md", "plain", "html", "tana", "logseq", "json"].map(
+        (id) => "sys.outline.copy.format." + id,
+      ),
+    );
+    expect(options?.map((id) => seed.get(id)?.text)).toEqual(
+      BUNDLED_TEXT_FORMATS.all.map((format) => format.label),
+    );
   });
 
   test("backdrops and design systems are among the declared kinds", () => {

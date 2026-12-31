@@ -469,9 +469,6 @@ export interface IngestSite {
   readonly text: string;
 }
 
-/** The outline formats kb reads and writes (DESIGN.md → Outline formats), by id. */
-export type OutlineFormatId = "md" | "plain" | "html" | "tana" | "logseq" | "json";
-
 /**
  * What a claimed gesture makes, which kb writes at the row: a tree of nodes,
  * as text in an outline format, with that format, added after it in one
@@ -479,7 +476,7 @@ export type OutlineFormatId = "md" | "plain" | "html" | "tana" | "logseq" | "jso
  * put in at the caret the way typing is.
  */
 export type IngestOutcome =
-  | { readonly tree: string; readonly format: OutlineFormatId }
+  | { readonly tree: string; readonly format: string }
   | { readonly attach: File }
   | { readonly text: string };
 

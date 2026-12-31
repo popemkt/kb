@@ -22,6 +22,8 @@ import { collectionsUiPlugin } from "@kb/collections-ui";
 import type { WireNode } from "@kb/contracts";
 import { graphUiPlugin } from "@kb/graph-ui";
 import { type PropValue, SYSTEM_IDS, viewOptionId } from "@kb/model";
+import { ONTOLOGY_IDS } from "@kb/ontologies";
+import { ontologyUiPlugin } from "@kb/ontologies-ui";
 import { useOutlineStore } from "@kb/outline-ui";
 import { syncUiPlugins, ViewSlot } from "@kb/ui-sdk";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
@@ -165,10 +167,10 @@ const NODES: readonly WireNode[] = [
     "sys.f.canvas": [str(JSON.stringify(CANVAS))],
   }),
   wire("onto", "Ontology", {
-    ...tagged(SYSTEM_IDS.ontologyTag),
-    [SYSTEM_IDS.ontoIncludeField]: [ref(GONE_TAG)],
-    [SYSTEM_IDS.ontoExtendsField]: [ref(GONE_NODE)],
-    [SYSTEM_IDS.ontoExcludeField]: [ref(GONE_OPTION)],
+    ...tagged(ONTOLOGY_IDS.ontologyTag),
+    [ONTOLOGY_IDS.ontoIncludeField]: [ref(GONE_TAG)],
+    [ONTOLOGY_IDS.ontoExtendsField]: [ref(GONE_NODE)],
+    [ONTOLOGY_IDS.ontoExcludeField]: [ref(GONE_OPTION)],
   }),
   wire("graph", "Graph", {
     [SYSTEM_IDS.viewField]: [ref(viewOptionId("graph.force2d"))],
@@ -336,6 +338,7 @@ describe("a reference to a deleted node", () => {
     syncPagePlugins([
       ...CORE_UI_PLUGINS,
       outlineUiPlugin,
+      ontologyUiPlugin,
       collectionsUiPlugin,
       canvasUiPlugin,
       graphUiPlugin,

@@ -1,3 +1,4 @@
+import { BUNDLED_TEXT_FORMATS } from "@kb/bundled";
 import { Effect, Equal, Layer, Predicate } from "effect";
 import {
   type ActionRequest,
@@ -28,7 +29,7 @@ import { StoreTxLog } from "@kb/tx-log";
 import {
   interceptionFrom,
   invokeReceiptWith,
-  isomorphicActions,
+  isomorphicActionsFor,
   noteStoreSynced,
 } from "@kb/operations";
 import { reportLocalFailure, postAction, type ActionResponse } from "@/api/action";
@@ -85,10 +86,12 @@ let lane = new PushLane(postAction, mint);
 
 /**
  * Where an action can run is decided by what its handler needs, not by its
- * mode: `isomorphicActions` are those whose handlers need only the store and
+ * mode: `isomorphicActionsFor` are those whose handlers need only the store and
  * index (`IsomorphicActionEnv`), whether they read or write.
  */
-const localActions = new Map(isomorphicActions.map((action) => [action.def.id, action]));
+const localActions = new Map(
+  isomorphicActionsFor(BUNDLED_TEXT_FORMATS).map((action) => [action.def.id, action]),
+);
 
 /**
  * The guards and interceptors a local call goes through: the page kernel's,

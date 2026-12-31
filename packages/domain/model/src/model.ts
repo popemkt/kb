@@ -144,8 +144,7 @@ export const SYSTEM_IDS = {
   targetQueryField: "sys.f.targetQuery",
   /**
    * A ref field whose values never close a cycle (checkbox): no node reaches
-   * itself by following the field (`closesCycle`). A tag's and an
-   * ontology's `extends` declare it.
+   * itself by following the field (`closesCycle`). A tag's `extends` declares it.
    */
   acyclicField: "sys.f.acyclic",
   /**
@@ -191,7 +190,7 @@ export const SYSTEM_IDS = {
    *
    * `sys.f.ref.target` is deliberately unconstrained: a reference may point at
    * any node, and declaring a `targetTag` would be a constraint the feature
-   * does not have (cf. `sys.f.onto.member`, unconstrained for the same reason).
+   * does not have.
    */
   refTargetField: "sys.f.ref.target",
   /** A frame view's settings (W7.0): the params of the view node a frame names. */
@@ -291,29 +290,6 @@ export const SYSTEM_IDS = {
    * canonical JSON (text, single). DESIGN → View nodes → Layout views.
    */
   layoutField: "sys.f.layout",
-  /**
-   * Ontologies (r5 core): a named, editable lens over the graph. An ontology
-   * is an ordinary node tagged `#ontology` carrying `sys.f.onto.*` props —
-   * a new node KIND, not a new node type. Membership bookkeeping lives on
-   * the ontology, never on the member (r5 §2.3), so a node that never joins
-   * one carries zero ontology props.
-   */
-  ontologyTag: "sys.tag.ontology",
-  /** ref, multi → tag nodes whose instances are members. */
-  ontoIncludeField: "sys.f.onto.include",
-  /** ref, multi → explicitly pinned member nodes. */
-  ontoMemberField: "sys.f.onto.member",
-  /** ref, multi → vetoed nodes; absolute, wins over every other source. */
-  ontoExcludeField: "sys.f.onto.exclude",
-  /** ref, multi → parent ontologies whose members are inherited (superset). */
-  ontoExtendsField: "sys.f.onto.extends",
-  /** str, single → parameter-free EDN datalog contributing member ids. */
-  ontoQueryField: "sys.f.onto.query",
-  /** str, single → "none" (default) | "descendants" structural pull. */
-  ontoClosureField: "sys.f.onto.closure",
-  cmdNewOntology: "sys.cmd.new-ontology",
-  cmdEnterOntology: "sys.cmd.enter-ontology",
-  cmdExitOntology: "sys.cmd.exit-ontology",
   /** Panes and layouts: keep the live arrangement as a layout node, close the focused pane. */
   cmdSaveWorkspace: "sys.cmd.save-workspace",
   cmdClosePane: "sys.cmd.close-pane",

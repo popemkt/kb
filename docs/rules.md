@@ -901,15 +901,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — the page's pickers filter seeded tags and fields by their owner family's switch (ownership is already derived from the bundled declarations), with a test that switching a family off removes its vocabulary from the pickers and switching it on restores it
 - **node** — `01M66PBRBD1S692MW017T9ERV3`
 
-### GAP: an undo cannot put a row back under an empty row that has since gone
-
-- **expected** — Undo and redo put a row back between the siblings it stood between, whatever has come or gone in the group since: a placement in the page's history names its place by a neighbour or by the row's own rank. What stood in an empty row that is gone goes back where that row stood.
-- **current** — restoreInvocations (packages/app/ui/src/actions/restore.ts) writes each placement as {parent, position}, and says which rows the position is counted over, so one that goes by itself is taken off the positions other entries hold (uncounted, packages/app/ui/src/lib/history-action.ts). An entry that puts a row back under an empty row that has gone still names that row as the parent.
-- **impact** — A row deleted from under a row made in the same session, which is then emptied and left, cannot be brought back by undo: the page says "Could not undo: what it changed has been changed since."
-- **closes** — Record a placement by neighbour or rank and have node.update and node.add take it, or, when a row is forgotten, put its own place in the stead of its id as a parent, read before the row is dropped. A unit test of a child deleted under an empty row that goes.
-- **rule** — Abstraction before addition (Rule 1)
-- **node** — `01MAP90YHHYEYJP51P76BY3HHJ`
-
 ### GAP: an untagged bullet is drawn in a share of the ink
 
 - **expected** — A bullet's dot and glyph are in a named ink that keeps 3:1 on the surface they are drawn on; the halo and the ring may stay shares.
@@ -2248,6 +2239,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — the sidebar agent and remote hosts cannot see the capture
 - **closes** — mcpToolResult sends image content
 - **node** — `01M42Q9HJJ0H5GDGXKJ2CW5HEC`
+
+### GAP: undo can reverse two rows after someone removes a sibling
+
+- **expected** — Undo and redo put a row back between its surviving neighbours even if someone has added or removed a sibling since.
+- **current** — restoreInvocations (packages/app/ui/src/actions/restore.ts) records the parent and the numbered position of a row. When another person removes an earlier sibling, that position can fall after the next row.
+- **impact** — Start with A, B, C. At the start of B press Enter, Tab, Shift+Tab and Escape. If another person removes A, three undos leave C before B.
+- **closes** — Place the row by a surviving neighbour or its rank. Test the order of B and C at every undo and redo after the other person removes A.
+- **rule** — Abstraction before addition (Rule 1)
+- **node** — `01MAP90YHHYEYJP51P76BY3HHJ`
 
 ### GAP: Unicorn reads its cursor position from the window, not the pointer source
 

@@ -1,3 +1,5 @@
+import { ONTOLOGY_IDS } from "@kb/ontologies";
+import { ontologyScope } from "@kb/ontologies-ui";
 /**
  * A projected view under an ontology scope reads its schema from the whole
  * graph. The field, its options and the tag are not members; the frame and its
@@ -61,8 +63,8 @@ function wire([view, settings]: FramedView): WireNode[] {
     node("row", "alpha", { ...tagged, "f.status": [{ t: "ref", v: "opt.done" }] }),
     node("outsider", "outsider"),
     node("o.1", "Services ontology", {
-      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.ontologyTag }],
-      [SYSTEM_IDS.ontoIncludeField]: [{ t: "ref", v: TAG }],
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: ONTOLOGY_IDS.ontologyTag }],
+      [ONTOLOGY_IDS.ontoIncludeField]: [{ t: "ref", v: TAG }],
     }),
   ];
 }
@@ -136,7 +138,7 @@ describe("a projected view under an ontology scope", () => {
   async function renderScoped(view: FramedView) {
     resetOutlineStore();
     useGraphStore.getState().hydrateFromWire(wire(view), 1, "fixtures");
-    useGraphStore.getState().setOntologyScope("o.1");
+    useGraphStore.getState().setScope(ontologyScope("o.1"));
     // The premise: the schema is not in the projection.
     expect(outlineNodes().has("f.status")).toBe(false);
     expect(outlineNodes().has("opt.done")).toBe(false);

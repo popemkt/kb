@@ -1,0 +1,8 @@
+{
+  "reason": "The page keeps each row’s resolved fields and partitions them once for all of its places (2,035,381 bytes).",
+  "raise": {
+    "page-eager": {
+      "bytes": 109
+    }
+  }
+}

@@ -19,6 +19,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@kb/bundled": "workspace:*",
     "@kb/outline-paste": "workspace:*",
     "@types/bun": "catalog:"
   },

@@ -25,6 +25,8 @@ export function isFieldHidden(fieldId: string, fields: FieldNodes): boolean {
 }
 
 export interface ResolvePropsOptions {
+  /** A projection may inherit a different show choice for a field. */
+  showByField?: ReadonlyMap<string, ReturnType<typeof fieldShowOf>> | undefined;
   /**
    * Reveal this node's hidden fields with muted styling.
    *
@@ -125,10 +127,10 @@ export function resolveVisibleProps(
   const revealed = opts.revealed ?? NONE;
   return fieldsInOrder(node, (id) => schema.get(id)).flatMap((fieldId): VisibleProp[] => {
     // Hidden from this node's rows: its field node hides it, and its display does not reveal it.
-    const hides = !revealed.has(fieldId) && isFieldHidden(fieldId, schema);
+    const show = opts.showByField?.get(fieldId) ?? fieldShowOf(schema.get(fieldId)?.props);
+    const hides = !revealed.has(fieldId) && show === "never";
     if (hides && !showAll) return [];
     const values = node.props[fieldId];
-    const show = fieldShowOf(schema.get(fieldId)?.props);
     return [
       {
         fieldId,

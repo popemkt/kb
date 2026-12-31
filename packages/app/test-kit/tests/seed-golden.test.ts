@@ -1,11 +1,25 @@
+import {
+  ONTOLOGY_IDS,
+  ontologiesExtension,
+  OntologyListView,
+  OntologyScopeView,
+} from "@kb/ontologies";
 import { describe, expect, test } from "bun:test";
-import { allowedRefIdsOf, canonicalJsonl, present, SYSTEM_IDS } from "@kb/model";
+import {
+  allowedRefIdsOf,
+  canonicalJsonl,
+  present,
+  SYSTEM_IDS,
+  extensionNodeId,
+  typeRefsOf,
+  viewOptionId,
+} from "@kb/model";
 import { GraphIndex, derivedWith } from "@kb/query";
 import { Effect } from "effect";
 import { ACTOR_OPTION_IDS, GOVERNANCE_IDS } from "@kb/governance";
 import { STORE_BACKENDS, createStore, bunFileSystemLayer } from "@kb/runtime";
 import { openSession } from "../src/store-session.ts";
-import { bundledSeed } from "@kb/bundled";
+import { bundledSeed, bundledOwners } from "@kb/bundled";
 import { CONTRACT_AT, seedGolden, scratchRoot } from "@kb/test-kit";
 
 /*
@@ -92,3 +106,84 @@ describe("shortcut target choices", () => {
     expect(choices).not.toContain("sys.f.shortcut.keys");
   });
 });
+
+test("the bundled seed ships the same supertags", () => {
+  const supertags = bundledSeed().filter((node) => typeRefsOf(node).includes(SYSTEM_IDS.tag));
+  expect(supertags.map((node) => node.text).toSorted()).toEqual([
+    "agent-provider",
+    "approval-policy",
+    "calendar",
+    "call",
+    "canvas",
+    "comment",
+    "day",
+    "event",
+    "facet",
+    "google-account",
+    "image source",
+    "look",
+    "migration",
+    "occurrence",
+    "ontology",
+    "role",
+    "script",
+    "shortcut",
+    "style",
+    "visual",
+    "week",
+    "year",
+  ]);
+});
+
+test("the scope definitions, commands and both view options belong to their family", () => {
+  const names = bundledOwners();
+  const ids = [
+    ...Object.values(ONTOLOGY_IDS),
+    viewOptionId(OntologyListView.id),
+    viewOptionId(OntologyScopeView.id),
+    extensionNodeId(ontologiesExtension.name),
+  ];
+  expect(
+    [...names]
+      .filter(([, name]) => name === ontologiesExtension.name)
+      .map(([id]) => id)
+      .toSorted(),
+  ).toEqual(ids.toSorted());
+});
+
+for (const backend of STORE_BACKENDS) {
+  test(`${backend}: opening the earlier seed adds only the family and its place in Extensions`, () =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const root = yield* scratchRoot;
+          yield* createStore(root, backend).pipe(Effect.provide(bunFileSystemLayer));
+          const ctx = yield* openSession(root);
+          const id = extensionNodeId(ontologiesExtension.name);
+          const list = present(ctx.index.getNode(SYSTEM_IDS.extensionsRoot), "Extensions");
+          yield* ctx.store.commitEffect(
+            {
+              upserts: [{ ...list, children: list.children.filter((child) => child !== id) }],
+              deletes: [id],
+            },
+            { at: CONTRACT_AT },
+          );
+          const before = ctx.store.txTail.head();
+          const old = yield* ctx.store.loadEffect;
+          yield* openSession(root);
+          const after = yield* ctx.store.loadEffect;
+          expect(ctx.store.txTail.head()).toBe(before + 1);
+          expect(after.find((n) => n.id === list.id)?.children).toEqual([
+            ...list.children.filter((child) => child !== id),
+            id,
+          ]);
+          expect(after.find((n) => n.id === id)?.text).toBe(ontologiesExtension.label);
+          expect(canonicalJsonl(after.filter((n) => n.id !== list.id && n.id !== id))).toBe(
+            canonicalJsonl(old.filter((n) => n.id !== list.id)),
+          );
+          yield* openSession(root);
+          expect(ctx.store.txTail.head()).toBe(before + 1);
+        }),
+      ),
+    ));
+}

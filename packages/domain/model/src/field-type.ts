@@ -18,8 +18,7 @@
  * here from the browser: it is *resolution*, not display. While it sat in the
  * UI it could reach for a display-shaped list (the `#tag` badge array) and
  * did — so `targetTag → sys.tag` resolved to nothing. This module is pure and
- * isomorphic (no DOM, no query engine; the EDN runner is injected, exactly as in
- * `ontology.ts`), and its node shape carries no badges at all, so that class of
+ * isomorphic (no DOM, no query engine; the EDN runner is injected), and its node shape carries no badges at all, so that class of
  * leak is not expressible here.
  */
 import type { DeclaredOptions } from "./declared-option.ts";
@@ -322,8 +321,8 @@ function runTargetQuery(
  * a second answer to "which nodes may this field name".
  *
  * This is data, not display policy. No node is dropped for being seeded or
- * `sys.`-prefixed: `sys.f.fieldType` legitimately parents six `sys.ft.*`
- * options, and `sys.f.onto.include` legitimately targets every supertag,
+ * `sys.`-prefixed: `sys.f.fieldType` legitimately parents `sys.ft.*`
+ * options, and a reference field can target every supertag,
  * `sys.tag.*` ones included. Which of these a picker chooses to *show* is a
  * separate decision, made once in the UI's `nodeCandidates`, which takes
  * this set as an input.

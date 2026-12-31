@@ -42,68 +42,15 @@ import {
   syncDomain,
   type PropEntry,
 } from "@kb/model";
-import {
-  OUTLINE_FORMAT_IDS,
-  outlineFieldNames,
-  outlineFormat,
-  type OutlineFormat,
-  type OutlineItem,
-} from "@kb/outline-paste";
+import type { OutlineItem, TextFormat, TextFormats } from "@kb/outline-paste";
 import { forcedBy, nodeAddDef, planMissingFields } from "./actions.ts";
 import { InTrashSchema, sayingInTrash } from "./in-trash.ts";
 import { placeOf } from "./place.ts";
 import { persistPlannedEffect } from "./session.ts";
 
-export const nodeAddTreeDef = {
+/** The result is the same for every reader. */
+export const nodeAddTreeResult = {
   id: "node.addTree",
-  title: "Add outline",
-  description:
-    "Create a whole outline in one transaction from text in an outline format: tana (Tana " +
-    "Paste, the default), md (Markdown, read as Tana Paste loosened: * and + bullets, and " +
-    "unbulleted lines under an item as its property lines or further text), logseq (as md), " +
-    "plain (each line an item, nested by indent, nothing in it a tag or a field) or json (the " +
-    "tree node.export writes). The grammar: " +
-    "nested `- ` items (indent nests), `#tag` / `#[[multi word tag]]`, `field:: value` " +
-    "(or `field::` with nested `- value` items for several values), and `[[ref]]` / " +
-    "`[[id|label]]` naming a node id or another item of the same outline by its text. " +
-    "Top-level items go under parent at position (the end when omitted); an omitted " +
-    "parent puts them where captures go, the capture target (today's node while days is " +
-    "on and its captures setting says today), and parent: null at the top level. All or " +
-    "nothing, unless unresolved is text: then a tag, field or ref that is not here stays text " +
-    "and the rest lands. Returns the created ids in tree order and each item's line.",
-  mode: { kind: "write" } as const,
-  targets: ["parent"],
-  mints: "ids",
-  places: "parent",
-  // Every call is a batch of node.adds: a guard on node.add governs it too,
-  // by node.add's own mode.
-  batchOf: [nodeAddDef.id],
-  inputSchema: z.object({
-    outline: z.string(),
-    /** The format the outline is written in; html has no reader. */
-    format: z.enum(OUTLINE_FORMAT_IDS).optional(),
-    parent: z
-      .string()
-      .nullable()
-      .optional()
-      .describe(
-        "the node its top-level items go under; null for the top level; omitted, the capture target (today's node while days is on)",
-      ),
-    position: z.number().int().nonnegative().optional(),
-    ids: z
-      .array(z.string())
-      .optional()
-      .describe("one id per item in tree order, minted if omitted"),
-    createFields: CreateFieldsSchema,
-    unresolved: z
-      .enum(["refuse", "text"])
-      .optional()
-      .describe(
-        "what a tag, a field or a ref that is not here does: refuse the whole outline (the default), or text, stay as it is written, listed in the answer's text",
-      ),
-    /** Bypass sys.* write-guard (browse yes / break no), as node.add's. */
-    force: z.boolean().optional(),
-  }),
   outputSchema: z.object({
     /** Every created node, in tree order (an item, then its children). */
     ids: z.array(z.string()),
@@ -119,9 +66,59 @@ export const nodeAddTreeDef = {
     /** Of the first item: the others of the top level are where it is. */
     inTrash: InTrashSchema,
   }),
-} satisfies ActionDefinition;
+};
 
-type NodeAddTreeInput = z.infer<typeof nodeAddTreeDef.inputSchema>;
+export const nodeAddTreeDef = (formats: TextFormats) =>
+  ({
+    ...nodeAddTreeResult,
+    title: "Add outline",
+    description:
+      `Create a whole outline in one transaction from text in an outline format: ${formats.choices("read", "described")}. ` +
+      (formats.defaultReader.grammar === undefined
+        ? ""
+        : `The grammar: ${formats.defaultReader.grammar} `) +
+      "Top-level items go under parent at position (the end when omitted); an omitted " +
+      "parent puts them where captures go, the capture target (today's node while days is " +
+      "on and its captures setting says today), and parent: null at the top level. All or " +
+      "nothing, unless unresolved is text: then a tag, field or ref that is not here stays text " +
+      "and the rest lands. Returns the created ids in tree order and each item's line.",
+    mode: { kind: "write" } as const,
+    targets: ["parent"],
+    mints: "ids",
+    places: "parent",
+    // Every call is a batch of node.adds: a guard on node.add governs it too,
+    // by node.add's own mode.
+    batchOf: [nodeAddDef.id],
+    inputSchema: z.object({
+      outline: z.string(),
+      /** Include write-only ids so the planner can refuse them by name. */
+      format: z.enum(formats.ids).optional(),
+      parent: z
+        .string()
+        .nullable()
+        .optional()
+        .describe(
+          "the node its top-level items go under; null for the top level; omitted, the capture target (today's node while days is on)",
+        ),
+      position: z.number().int().nonnegative().optional(),
+      ids: z
+        .array(z.string())
+        .optional()
+        .describe("one id per item in tree order, minted if omitted"),
+      createFields: CreateFieldsSchema,
+      unresolved: z
+        .enum(["refuse", "text"])
+        .optional()
+        .describe(
+          "what a tag, a field or a ref that is not here does: refuse the whole outline (the default), or text, stay as it is written, listed in the answer's text",
+        ),
+      /** Bypass sys.* write-guard (browse yes / break no), as node.add's. */
+      force: z.boolean().optional(),
+    }),
+  }) satisfies ActionDefinition;
+type AddTreeDef = ReturnType<typeof nodeAddTreeDef>;
+
+type NodeAddTreeInput = z.infer<AddTreeDef["inputSchema"]>;
 /** An outline add with its place decided: under `parent`, or the top level for null. */
 type PlacedTreeInput = Omit<NodeAddTreeInput, "parent"> & { readonly parent: NodeId | null };
 
@@ -351,7 +348,7 @@ const itemProps = Effect.fnUntraced(function* (item: OutlineItem, reading: Field
 });
 
 /** One mark or ref `unresolved: "text"` left as text. */
-type LeftAsText = NonNullable<z.infer<typeof nodeAddTreeDef.outputSchema>["text"]>[number];
+type LeftAsText = NonNullable<z.infer<AddTreeDef["outputSchema"]>["text"]>[number];
 
 /** Whether `resolve` names one thing: false for what it refuses to name. */
 function names(resolve: () => unknown): boolean {
@@ -417,7 +414,7 @@ function refsToWords(items: readonly OutlineItem[], graph: NodeGraph): LeftAsTex
  * field in it reads.
  */
 const readLeavingText = Effect.fnUntraced(function* (
-  read: NonNullable<OutlineFormat["read"]>,
+  read: NonNullable<TextFormat["read"]>,
   { outline, createFields }: Pick<NodeAddTreeInput, "outline" | "createFields">,
   graph: NodeGraph,
 ) {
@@ -465,11 +462,9 @@ const readLeavingText = Effect.fnUntraced(function* (
 export const planNodeAddTreeEffect = Effect.fn("node.addTree.plan")(function* (
   input: PlacedTreeInput,
   graph: NodeGraph,
-): Effect.fn.Return<
-  z.infer<typeof nodeAddTreeDef.outputSchema> & { upserts: KbNode[] },
-  DomainError
-> {
-  const format = outlineFormat(input.format ?? "tana");
+  formats: TextFormats,
+): Effect.fn.Return<z.infer<AddTreeDef["outputSchema"]> & { upserts: KbNode[] }, DomainError> {
+  const format = input.format === undefined ? formats.defaultReader : formats.get(input.format);
   if (format.read === undefined) {
     return yield* domainError(
       "invalid_input",
@@ -508,9 +503,8 @@ export const planNodeAddTreeEffect = Effect.fn("node.addTree.plan")(function* (
     position,
   }));
 
-  const written = new Set<NodeId>(
-    yield* planMissingFields(graph, input.createFields, outlineFieldNames(parsed.items), at),
-  );
+  const fields = flat.flatMap(({ item }) => item.fields.map(({ name }) => name));
+  const written = new Set<NodeId>(yield* planMissingFields(graph, input.createFields, fields, at));
   const resolve = refResolver(graph, planned);
 
   for (const { item, id, parent, position } of planned) {
@@ -550,9 +544,10 @@ export const planNodeAddTreeEffect = Effect.fn("node.addTree.plan")(function* (
  * nothing.
  */
 export const nodeAddTreeEffect = Effect.fn("node.addTree")(function* (
+  formats: TextFormats,
   input: NodeAddTreeInput,
 ): Effect.fn.Return<
-  z.infer<typeof nodeAddTreeDef.outputSchema>,
+  z.infer<AddTreeDef["outputSchema"]>,
   DomainError,
   KbCtx | KbStore | CaptureTarget
 > {
@@ -562,7 +557,7 @@ export const nodeAddTreeEffect = Effect.fn("node.addTree")(function* (
   const plan = Effect.fn("node.addTree.placed")(function* (stored: StoredGraph) {
     const place = yield* placeOf(input.parent, stored);
     const graph = IndexedNodes.over(stored, place.upserts);
-    const tree = yield* planNodeAddTreeEffect({ ...input, parent: place.parent }, graph);
+    const tree = yield* planNodeAddTreeEffect({ ...input, parent: place.parent }, graph, formats);
     last = { place, lines: tree.lines };
     return {
       ...tree,

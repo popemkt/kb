@@ -1924,6 +1924,7 @@ the five above.
    placed in a node the other put in Trash is in Trash with it. The node is
    reported `deleted-and-modified`; for one the other side does not have in
    Trash, the nearest above it that it does.
+   A `modified-both-position` report covers the move alone.
 5. **Gone by rule 2, but named by what the merge keeps**: it comes back by
    rule 3, and is reported, when a node names it in a way the side that deleted
    it does not hold. A reference that was there when it was deleted is not
@@ -1987,6 +1988,12 @@ The page's undo takes one back, out of Trash or
   holds anything more, a tag put on its words since included, goes to Trash
   whole. It counts only when a person is behind the call (`hasPerson`); from
   anyone else it is ignored, or it would be a way to delete for good.
+- **Automatic cleanup waits for an empty row.** With `when: "empty"`,
+  `node.delete` checks the row at commit, including in a batch. A row
+  with words, a child or a field value beyond its starting values stays
+  in place (`kept`) and the rest of the batch goes ahead. A page that
+  already removed the row offline undoes that removal with `node.putBack`
+  and `when: "absent"`, so it leaves a row the server kept alone.
 - **Only a person changes what is kept.** Core guards every commit
   (`trashSettingsGuard`, [Action registry](#action-registry) → Interception)
   and asks for one when a write changes the setting, or marks a field as
@@ -3095,9 +3102,9 @@ A caller that supplies its own expected fingerprint gets one attempt against
 that state. A refusal from the planner reaches the caller immediately.
 
 **A store can go.** It can be removed, converted to another backend, or have
-another file put in its place while a long-running `kb ui` or `kb mcp` has
-it. The port promises that a commit that succeeds is in the store that is
-there. An instance whose store is gone refuses every load and commit in
+another file put in its place between operations of a running `kb ui` or
+`kb mcp`. Among kb writers a commit that succeeds is in the store that
+is there. An instance whose store is gone refuses every load and commit in
 words (`goneStoreError`), its fingerprint is null and its tail does not
 describe a store, and it never makes the store anew: the host is started
 again to open what is there now. A file that comes back is the store again,
@@ -3317,15 +3324,19 @@ CREATE TABLE meta  (key TEXT PRIMARY KEY, value TEXT);   -- schema_version, rev
 - **A database file that moved is a store that is gone** (`DatabaseFile`).
   SQLite writes on to a database, or a write-ahead log, that was removed or
   replaced under it and says nothing. So the connection asks whether both are
-  still the ones at their paths (a few stats) before each read, and once more
-  when a commit is finished, before it is acknowledged. When another file
-  took the place and the store's log is still beside it, SQLite would read
-  that log into the new file. The connection keeps what it held in
-  `kb.sqlite.bak` first, since the log may hold the last writes, and puts
-  them in the store's own file too when it has it open to write. Then it
-  removes the log, so the new file is read as it is. From then on the store
-  is gone for every instance that had it, even when its first file is put
-  back: their log is not there. A migration leaves `kb.sqlite.bak` alone.
+  still at their paths before use, after a commit, before removal and on close.
+  These checks cover a swap while kb is idle. Another program moving the
+  database or its log during a save or conversion is outside this guarantee.
+  If a session detects a move with its log still in place, it stops and
+  leaves `kb.sqlite.moved` before attempting a copy. That warning blocks
+  opens even if the database is absent. The database and log stay in place.
+  If SQLite can still read the old handle, kb publishes one complete
+  `kb.sqlite.bak-<id>` without replacing earlier copies. Apple SQLite can
+  invalidate that handle, leaving the log as the only record of recent saves.
+  With all sessions closed, move the old log and shared-memory index aside
+  to keep the new file, or put the original file back with its log. Remove
+  the warning last. SQLite cannot detect a swap no session witnessed.
+  See [Backing up a store](README.md#backing-up-a-store).
 - **Each tail row names the mark it began on** (`tx.base`; schema 7), beside
   the `mark` it left. A commit whose base is not the mark its kept state names
   brings the state forward through the rows the tail can show it committed
@@ -3441,12 +3452,19 @@ other backend (`copyStore`, above), then remove the source's files
 (`nodes.jsonl` + `.bak`, or `kb.sqlite` + `-wal`/`-shm`) so that presence stays
 unambiguous the moment the command returns. It refuses when the target already
 exists — that is the "both present" state the selector rejects, and the
-migration is not entitled to resolve it. The removal is the source's own act
+migration is not entitled to resolve it. If both stores remain, close kb
+and compare them for newer notes before choosing which one to keep. Move
+the other store aside with its sidecars.
+SQLite reserves its own exclusive file lock before copying and keeps it
+through removal. It checkpoints without leaving WAL mode, so even after
+an interruption an idle kb session still blocks a retry until it closes.
+JSONL can still be converted while open. The removal is the source's own act
 (`RootStore.removeEffect`): under its write lock, and only while it holds what
-was copied. A write that landed since keeps the source and takes the copy
-back, and a write still waiting for the lock finds the store gone, so none
-lands in neither. A removal that fails takes the copy back only when the
-source is still there, so one store is left either way.
+was copied. A later write to the source keeps it. A write still waiting
+for the lock finds the store gone. If verification or removal fails, kb
+takes the copy back only while the source is still there and the copy still
+matches the fingerprint returned under the fill lock. If another session
+saved to the copy, kb keeps both stores and reports the conflict.
 
 It is a CLI command in `@kb/cli`, not an action in `@kb/operations`, and the
 reason is structural rather than a preference: `@kb/operations` is
@@ -4310,6 +4328,11 @@ includeSystem?}` is the projection itself as a host answers it
 
 ## Ontologies — a lens over the graph
 
+The bundled `ontologies` family is optional and on by default. It owns
+the tag, its six fields, three commands, and both view options. Switching
+it off removes its commands, tools, sidebar section and routes. Its nodes
+stay in the graph, and an `/o/…` link then opens the usual missing page.
+
 An **ontology** is an ordinary node tagged `#ontology` that names a subset of
 the graph. It is a new node _kind_, not a new node _type_: nothing in the data
 model changes, and membership bookkeeping lives on the ontology, never on the
@@ -4358,11 +4381,9 @@ them and an agent reads their ids —
 a broken definition must never make a page unopenable. Same posture as
 `buildTreeForest` in the graph lens.
 
-**One resolver, three surfaces.** `@kb/model`'s `ontology.ts` is pure and
-isomorphic — no Node/Bun API, no query-engine import; the EDN runner is
-_injected_. CLI and MCP pass `@kb/query`, the browser passes its own
-`ds/query`, both reaching the same module through the `@kb/ontology` alias, so
-there is no fork. Resolution is deterministic
+**One resolver, three surfaces.** `@kb/ontologies` exports `resolveOntology`.
+The CLI and MCP action supply the query engine's answers, and the page
+supplies answers from its replica. Resolution is deterministic
 (input node order, then prop order) and carries per-member provenance —
 `reasons: MemberReason[]` with `kind: "member" | "tag" | "query" | "extends" |
 "closure"` and an optional `via` — which is what the Members list renders.
@@ -5711,9 +5732,12 @@ kb` pins a newer index in a scope (store by default) the way `add` does,
   fails neither the move nor another subscriber.
 - Actions and templates are two points of that kernel, `ActionPoint` and
   `TemplatePoint` in `@kb/contracts`. Core's actions are a plugin in the root
-  namespace (bare ids like `node.add`); each extension is a plugin in
-  `ext.<name>` (`extensionNamespace`), so both kinds of id are namespaced
-  `ext.<name>.<id>` by the kernel, with optional bare-id `aliases`. A
+  namespace (bare ids like `node.add`). The kernel qualifies each action
+  and template with its plugin's namespace, normally `ext.<name>`
+  (`extensionNamespace`), with optional bare-id `aliases`. A bundled entry
+  that takes over a published action retains its public namespace. For
+  example, `ontologies` contributes `ontology.members` in `ontology` so
+  clients that list canonical names still see `ontology_members`. A
   family's plugin contributes each under its local id (`provideAction`,
   `provideTemplate`), so the bundled extensions and the repo's load the
   same way. `registryFor` loads
@@ -5978,7 +6002,7 @@ end).
   | `@kb/<family>-<adapter>` | backend (shared when isomorphic) | actions, and adapters such as Vega or the Claude SDK                                                                                                  |
 
 - **A family declares itself once.** `defineExtension({name, label,
-manifest?, optional?, required?, seed?, views?, defaultView?, tagDefaultViews?, tagRowViews?, refCarriers?, declaredOptions?})` in `@kb/<family>` is the one home of its name,
+manifest?, optional?, required?, seed?, views?, defaultView?, tagDefaultViews?, tagRowViews?, refCarriers?, textFormats?, declaredOptions?})` in `@kb/<family>` is the one home of its name,
   of what it says about itself (`manifest`, `ExtensionManifestSchema` in
   `@kb/contracts`: the one line Settings shows under its label, its author,
   links, licence and capabilities; what each field means is
@@ -6157,13 +6181,12 @@ impact <name> [--on]` prints it, and MCP and the agent offer the same read.
   `bundledSeed(at)` folds alone (`@kb/bundled`, a `scope:shared` package
   so the page folds the same seed), then each repository extension's. The
   bundled fold is:
-  - core's nodes, then each `BUNDLED_FAMILIES` declaration's `seed`, in
-    bundled order, then each `HOSTED_FAMILIES` one's (a family whose
-    declaration has a host part, which a host composes beside the registry,
-    such as `kb ui`'s agent: its code is that host's, its seed is every
-    store's), with `sys.views` naming the default
+  - each declaration's `seed` in `BUNDLED_DECLARATIONS` order, including
+    core and hosted families. This order preserves the published order of
+    view options. A host composes a hosted family's code separately, while
+    every store receives its seed. `sys.views` names the default
     view type its one provider declares (`defaultView`), and each claimed
-    tag naming the view its one claimant declares in each role
+    tag names the view its one claimant declares in each role
     (`TAG_VIEW_CLAIMS`: `tagDefaultViews` for the view type it opens in,
     `tagRowViews` for the view its rows are drawn as, DESIGN-UI → Row views);
   - each declaration's own node, `sys.extension.<name>`, derived from it as
@@ -6308,7 +6331,7 @@ impact <name> [--on]` prints it, and MCP and the agent offer the same read.
   tool like any action. `extensionContract` holds every family to it: its
   data rows are what it owns, loaded or not, and while its host holds it
   its runtime rows are exactly what that kernel holds of it, each action in
-  its own `ext.<name>` namespace. A declared action list for a family that
+  its server entry’s namespace. A declared action list for a family that
   is off (owner question 3) and a write footprint are not built.
 
   The reverse data footprint, `referencedBy` on each `extension.list` row,
@@ -6343,6 +6366,10 @@ impact <name> [--on]` prints it, and MCP and the agent offer the same read.
   - `GRAPH_THEME_OPTIONS` (the graph family) → `lens.theme`, options
     `sys.graph.theme.<id>`
     ([DESIGN-UI → Graph](DESIGN-UI.md#graph-i2));
+  - `COPY_FORMAT_OPTIONS` (the outline family) → `sys.f.outline.copy.format`,
+    options `sys.outline.copy.format.<id>`. When the build includes Outline,
+    each family's [text formats](#outline-formats--one-tree-one-codec-each)
+    supply its declared options under this field;
   - `FIELD_TYPE_OPTIONS` (core) → `sys.f.fieldType`, options
     `sys.ft.<id>` ([Field types](#field-types)).
 
@@ -7269,8 +7296,8 @@ items go under `parent` (the forest roots when omitted) at `position`,
 `position + 1`, …, or at the end, where one `node.add` would put the first.
 The action declares itself a batch of `node.add` (`batchOf`), so approval
 decides it as `node.add` too ([Action registry](#action-registry)). The
-syntax is the format's reader in `@kb/outline-paste`, pure and resolving
-nothing, which a family may check an outline it ships against. The action is in
+syntax belongs to the format's pure reader, which a family may check an
+outline it ships against. The action is in
 the isomorphic registry, so the CLI (`kb add --outline <file> [--format
 <id>]`, `-` for stdin), MCP (`node_addTree`), WebMCP, the sidebar agent and
 the page's own invoke all reach the same handler.
@@ -7345,16 +7372,26 @@ them too: an outline that fails leaves no field behind.
 
 ### Outline formats — one tree, one codec each
 
-An outline leaves and enters kb as text in one of six formats. They share
-one interchange tree, `@kb/outline-paste`'s `OutlineItem`: an item's text
-as stored (markup and ref tokens kept), its tags, its fields with each
-value as raw text, and its children. Each format is one codec over that
-tree, stated as data in `OUTLINE_FORMATS`: `{id, label, mediaType, read?,
-write}`. `node.addTree` reads through a codec, `node.export` writes through
-one, and the page's paste, copy and Copy as… use the same codecs
-(DESIGN-UI.md → [Outline editor](./DESIGN-UI.md#outline-editor-i1), "Copy,
-cut and Copy as…"). A format with no reader has no `read`, and reading it is
-refused by name. No parser stands beside a codec, and no writer.
+A family in the build declares `textFormats` on its shared declaration.
+Each format has a unique `id`, a `label`, a `mediaType`, a writer and,
+when it can be read, a reader. Both work on one interchange tree,
+`@kb/outline-paste`'s `OutlineItem`, with the stored text (markup and ref
+tokens kept), tags, fields with raw values, and children.
+
+The build folds these declarations once for the CLI, the action schemas
+and their tool descriptions, and the page. The choices survive a family
+being switched off. A repository extension cannot add formats to the build.
+Writers follow declaration order. Readers follow `readOrder` (lowest first,
+zero if omitted), then declaration order. The first of each is the default.
+The default reader supplies the grammar in the import tool's description.
+A producer of fixed syntax names its format explicitly.
+A request to read a write-only format is refused by name. A build with
+no formats has no text to import or export.
+
+The outline family supplies the following six. `node.addTree` reads through
+a codec, `node.export` writes through one, and the page's paste, copy and
+Copy as… use the same codecs (DESIGN-UI.md → [Outline editor](./DESIGN-UI.md#outline-editor-i1),
+"Copy, cut and Copy as…").
 
 | `id`     | Label      | Media type         | Reads                                                                                               | Writes                                                                                                                                |
 | -------- | ---------- | ------------------ | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -7451,7 +7488,7 @@ spaces|tabs] [--no-children] [--no-fields]`, the text to stdout), MCP
 (`node_export`), WebMCP and the page reach the same handler. An id the store
 does not hold is refused (`not_found`). Writing the text to a file is the
 caller's, as with `ext.canvas.export`. Every option left out reads as
-`EXPORT_DEFAULTS` (Markdown, children, fields and tags, refs as words, two
+the build's export defaults (Markdown, children, fields and tags, refs as words, two
 spaces): one statement, which the action's schema, the page's copy and the
 Copy as… settings all read. The defaults are not the remembered Copy as…
 choice: a command gives the same answer wherever it runs.

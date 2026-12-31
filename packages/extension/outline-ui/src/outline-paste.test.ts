@@ -5,18 +5,14 @@
  * prose.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { outlineFormat } from "@kb/outline-paste";
+import { BUNDLED_TEXT_FORMATS } from "@kb/bundled";
 import { ingestPort, syncUiPlugins, type Ingested } from "@kb/ui-sdk";
 import { testBrowserHost, testHostPlugin } from "@kb/ui-test-kit";
-import {
-  heldTree,
-  KB_OUTLINE_TYPE,
-  PASTE_KB_OUTLINE,
-  PASTE_LIST,
-  PASTED_LIST,
-} from "./outline-paste";
+import { heldTree, KB_OUTLINE_TYPE, PASTE_KB_OUTLINE, PASTE_LIST } from "./outline-paste";
 
-const claims = (text: string) => new RegExp(PASTED_LIST, "u").test(text);
+const pattern = BUNDLED_TEXT_FORMATS.get("md").pastePattern;
+if (pattern === undefined) throw new Error("missing list paste pattern");
+const claims = (text: string) => new RegExp(pattern, "u").test(text);
 
 /** A copy of rows makes nodes, never text. */
 const noText = (text: string) => {
@@ -24,6 +20,9 @@ const noText = (text: string) => {
 };
 
 describe("a pasted list", () => {
+  beforeAll(() => syncUiPlugins([testHostPlugin(testBrowserHost())]));
+  afterAll(() => syncUiPlugins([]));
+
   it("is two or more list items, nesting by indent, blank lines between allowed", () => {
     expect(claims("- one\n- two")).toBe(true);
     expect(claims("- one\n  - nested\n- two\n")).toBe(true);
@@ -47,7 +46,7 @@ describe("a pasted list", () => {
     const list = "* one\r\n  + nested\r\n* two";
     const outcome = PASTE_LIST.ingest(pasted({ "text/plain": list }), SITE);
     expect(outcome).toEqual({ tree: list, format: "md" });
-    const parsed = outlineFormat("md").read?.(list);
+    const parsed = BUNDLED_TEXT_FORMATS.get("md").read?.(list);
     expect(
       parsed?.ok === true && parsed.items.map(({ text, children }) => [text, children.length]),
     ).toEqual([

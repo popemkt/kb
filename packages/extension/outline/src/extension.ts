@@ -7,7 +7,7 @@ import {
   seededField,
   type KbNode,
 } from "@kb/model";
-import { OUTLINE_FORMATS } from "@kb/outline-paste";
+import { OUTLINE_FORMATS } from "./formats/formats.ts";
 import { OUTLINE_KEYBOARD } from "./keyboard.ts";
 /**
  * The outline family's declaration and its shared plugin (DESIGN.md →
@@ -29,7 +29,7 @@ import { declarationPlugin, defineExtension, viewDef, FIELD_EDITOR_ROLE } from "
 
 import type { Plugin } from "@kb/plugin";
 import { OutlineListView, OutlineSnippetView, OutlineView } from "@kb/views";
-import { copyFormatOption, copyIndentOption, copyRefsOption, OUTLINE_IDS } from "./ids.ts";
+import { copyIndentOption, copyRefsOption, OUTLINE_IDS } from "./ids.ts";
 import { OUTLINE_POINT_DEFINITIONS } from "./point-definitions.ts";
 
 /** A setting of the family's own node: written like any field. */
@@ -46,11 +46,17 @@ const optionNode = (id: string, text: string, at: string): KbNode => ({
   updatedAt: at,
 });
 
-/** A copy setting whose options are its children, `options` in order. */
-function choiceField(id: string, text: string, options: readonly [string, string][], at: string) {
+/** A setting whose options are its children, `options` in order. */
+function choiceField(
+  id: string,
+  text: string,
+  options: readonly [string, string][],
+  at: string,
+  props: KbNode["props"] = CONFIGURES_OUTLINE,
+) {
   return [
     {
-      ...seededField(id, text, "ref", at, { one: true, props: CONFIGURES_OUTLINE }),
+      ...seededField(id, text, "ref", at, { one: true, props }),
       children: options.map(([optionId]) => optionId),
     },
     ...options.map(([optionId, label]) => optionNode(optionId, label, at)),
@@ -60,18 +66,16 @@ function choiceField(id: string, text: string, options: readonly [string, string
 /**
  * Copy as…'s command and the choice it remembers (DESIGN-UI.md → Outline
  * editor, "Copy, cut and Copy as…"). The format's options are the formats
- * (`OUTLINE_FORMATS`), so no list of them is kept twice.
+ * of every family in the build, so no list of them is kept twice.
  */
 function copySeed(at: string): KbNode[] {
   const { copy } = OUTLINE_IDS;
   return [
     seededCommand(OUTLINE_IDS.copyAsCommand, "Copy as…", at),
-    ...choiceField(
-      copy.formatField,
-      "copy format",
-      OUTLINE_FORMATS.map((format) => [copyFormatOption(format.id), format.label]),
-      at,
-    ),
+    seededField(copy.formatField, "copy format", "ref", at, {
+      one: true,
+      props: CONFIGURES_OUTLINE,
+    }),
     ...choiceField(
       copy.refsField,
       "copy references as",
@@ -102,9 +106,30 @@ function copySeed(at: string): KbNode[] {
   ];
 }
 
+/** Each change is a normal node. The family links to its changes in one field. */
+function layoutSeed(at: string): KbNode[] {
+  const { rows, part, place, when, limit, places, times } = OUTLINE_IDS.layout;
+  const choices = (field: string, label: string, options: Record<string, string>) =>
+    choiceField(
+      field,
+      label,
+      Object.entries(options).map(([id, name]) => [field + "." + id, name]),
+      at,
+      {},
+    );
+  return [
+    seededField(rows, "Row layout", "ref", at, { props: CONFIGURES_OUTLINE, show: "never" }),
+    seededField(part, "Row part", "text", at, { one: true }),
+    ...choices(place, "Place", places),
+    ...choices(when, "Show", times),
+    seededField(limit, "Show two, then …", "checkbox", at, { one: true }),
+  ];
+}
+
 export const outlineExtension = defineExtension({
   name: "outline",
   keyboard: OUTLINE_KEYBOARD,
+  textFormats: OUTLINE_FORMATS,
   label: "Outline",
   manifest: {
     description: "The outliner: the default way to read and edit a node and its children.",
@@ -116,7 +141,16 @@ export const outlineExtension = defineExtension({
   familyDefaultViews: { [OutlineListView.family]: OutlineListView },
   // Rows no longer draw a reference count (DESIGN-UI.md → References), so
   // the setting that hid it has nothing to hide.
-  retires: [{ from: "sys.f.outline.hide-reference-counts" }],
+  retires: [
+    { from: "sys.f.outline.hide-reference-counts" },
+    // The old checkbox still supplies the initial placement on existing
+    // stores. Retire only its presence on the Settings card.
+    {
+      from: OUTLINE_IDS.childCountsField,
+      to: OUTLINE_IDS.childCountsField,
+      values: CONFIGURES_OUTLINE,
+    },
+  ],
   declaredOptions: [
     {
       kind: VIEW_FAMILY_OPTIONS,
@@ -133,12 +167,12 @@ export const outlineExtension = defineExtension({
         show: "never",
       }),
     ),
-    // Settings of the family's own node: written like any field, read where a row draws.
     seededField(OUTLINE_IDS.childCountsField, "show child counts", "checkbox", at, {
       one: true,
-      props: CONFIGURES_OUTLINE,
+      show: "never",
     }),
     ...copySeed(at),
+    ...layoutSeed(at),
     seededCommand(OUTLINE_IDS.describeCommand, "Edit description", at),
   ],
 });

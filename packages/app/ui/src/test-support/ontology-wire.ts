@@ -1,3 +1,4 @@
+import { ONTOLOGY_IDS } from "@kb/ontologies";
 import type { WireNode } from "@kb/contracts";
 import { SYSTEM_IDS } from "@kb/model";
 
@@ -36,8 +37,8 @@ export function ontologyWire(): WireNode[] {
     node("n.out", "outsider"),
     node("n.other", "unrelated"),
     node("o.1", "Services", {
-      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.ontologyTag }],
-      [SYSTEM_IDS.ontoIncludeField]: [{ t: "ref", v: TAG }],
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: ONTOLOGY_IDS.ontologyTag }],
+      [ONTOLOGY_IDS.ontoIncludeField]: [{ t: "ref", v: TAG }],
     }),
   ];
 }
@@ -45,16 +46,16 @@ export function ontologyWire(): WireNode[] {
 /** A second ontology over the same tag, to switch scopes between. */
 export function secondOntology(): WireNode {
   return node("o.2", "Services again", {
-    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.ontologyTag }],
-    [SYSTEM_IDS.ontoIncludeField]: [{ t: "ref", v: TAG }],
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: ONTOLOGY_IDS.ontologyTag }],
+    [ONTOLOGY_IDS.ontoIncludeField]: [{ t: "ref", v: TAG }],
   });
 }
 
 /** An ontology that extends itself and holds unparsable EDN. */
 export function brokenOntology(): WireNode {
   return node("o.bad", "Broken", {
-    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.ontologyTag }],
-    [SYSTEM_IDS.ontoExtendsField]: [{ t: "ref", v: "o.bad" }],
-    [SYSTEM_IDS.ontoQueryField]: [{ t: "str", v: "[:find ?id :where" }],
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: ONTOLOGY_IDS.ontologyTag }],
+    [ONTOLOGY_IDS.ontoExtendsField]: [{ t: "ref", v: "o.bad" }],
+    [ONTOLOGY_IDS.ontoQueryField]: [{ t: "str", v: "[:find ?id :where" }],
   });
 }

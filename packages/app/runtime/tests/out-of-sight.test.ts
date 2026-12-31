@@ -1,3 +1,4 @@
+import { ONTOLOGY_IDS } from "@kb/ontologies";
 /**
  * What is in Trash turns up in no result, on any surface the actions serve
  * (DESIGN.md → Removal → Out of sight), and is read where a node names it or
@@ -150,11 +151,11 @@ describe.each([...STORE_BACKENDS])("what is in Trash, over a %s store", (backend
       id: "o",
       text: "Tasks",
       props: [
-        is(SYSTEM_IDS.ontologyTag),
-        { field: SYSTEM_IDS.ontoIncludeField, value: ref("t.task") },
-        { field: SYSTEM_IDS.ontoIncludeField, value: ref("t.old") },
-        { field: SYSTEM_IDS.ontoMemberField, value: ref("n.gone") },
-        { field: SYSTEM_IDS.ontoQueryField, value: str(TASKS) },
+        is(ONTOLOGY_IDS.ontologyTag),
+        { field: ONTOLOGY_IDS.ontoIncludeField, value: ref("t.task") },
+        { field: ONTOLOGY_IDS.ontoIncludeField, value: ref("t.old") },
+        { field: ONTOLOGY_IDS.ontoMemberField, value: ref("n.gone") },
+        { field: ONTOLOGY_IDS.ontoQueryField, value: str(TASKS) },
       ],
     });
     const { members, warnings } = await ask("ontology.members", { id: "o" });

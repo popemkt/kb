@@ -78,6 +78,8 @@ import {
   CommandPoint,
   copyText,
   currentContributions,
+  currentService,
+  PageProjectionService,
   deleteNodes,
   deleteOf,
   frameViewOf,
@@ -86,14 +88,12 @@ import {
   isSysPrefixed,
   shownNode,
   shownNodeId,
-  listOntologyItems,
   navigate,
   nodeAction,
   type NodeCommand,
   type NodeCommandListing,
   nodeMenu,
   NODE_MENU_GROUPS,
-  ontologyPath,
   type OutlineCommandApi,
   type PageWrites,
   type ProvidedView,
@@ -229,20 +229,6 @@ async function setGlobalFrameView(ctx: CommandContext, view: FrameViewKey): Prom
   await withFrame(ctx, (frameId) => ctx.writes.setFrameView(frameId, view));
 }
 
-/** The ontology to enter: the selected or zoomed one, else the first. */
-function preferredOntologyId(ctx: CommandContext): string | null {
-  const candidates = listOntologyItems(browserHost().schema());
-  if (candidates.length === 0) {
-    toast("No ontologies yet — try “New ontology”");
-    return null;
-  }
-  const preferred =
-    [ctx.outline.selectedNodeId, ctx.outline.rootNodeId].find((id) =>
-      candidates.some((c) => c.id === id),
-    ) ?? candidates[0]?.id;
-  return preferred ?? null;
-}
-
 // GAP [[01MAN3DV9WBD6J8CVVASNEAVG2]] a canvas keeps its own history, which these commands do not step
 /** Take one step through the page's history, or say there is none that way. */
 async function stepHistory(writes: PageWrites, way: "undo" | "redo"): Promise<void> {
@@ -301,33 +287,6 @@ const GLOBAL_COMMANDS: readonly Command[] = [
     run: async (ctx) => {
       const newId = await ctx.writes.newQueryNode();
       if (newId !== null) ctx.outline.zoomTo(newId);
-    },
-  },
-  {
-    id: SYSTEM_IDS.cmdNewOntology,
-    menu: GLOBAL,
-    run: async (ctx) => {
-      const id = await ctx.writes.defineOntology();
-      if (id !== null) navigate(ontologyPath(id));
-    },
-  },
-  {
-    id: SYSTEM_IDS.cmdEnterOntology,
-    menu: GLOBAL,
-    run: (ctx) => {
-      const id = preferredOntologyId(ctx);
-      if (id !== null) navigate(ontologyPath(id));
-    },
-  },
-  {
-    id: SYSTEM_IDS.cmdExitOntology,
-    menu: GLOBAL,
-    run: (ctx) => {
-      if (ctx.outline.ontologyId === null) {
-        toast("Not inside an ontology");
-        return;
-      }
-      ctx.outline.leaveScope();
     },
   },
   { id: SYSTEM_IDS.cmdSettings, menu: GLOBAL, run: () => navigate(SETTINGS_PATH) },
@@ -999,26 +958,25 @@ export function commandsFor(ctx: CommandContext): readonly CommandRegistration[]
     ...openWithCommands(ctx),
     ...views.node,
     ...defaultViewCommands(ctx),
-    ...currentContributions(CommandPoint).map((registration) => ({
+    ...[
+      ...currentContributions(CommandPoint),
+      ...(currentService(PageProjectionService)?.nodeCommands?.(ctx) ?? []),
+    ].map((registration) => ({
       command: registration.value,
       source: { kind: "contribution" as const, ...codeRegistration(registration) },
     })),
   ];
 }
 
-/**
- * The global commands of `commands`, the registry for `ctx`, that `ctx`
- * declines (`when`), which ⌘K leaves out: a command node is offered unless
- * its command says otherwise.
- */
-export function declinedCommands(
+/** The commands ⌘K can run. A stored command node alone has no implementation. */
+export function offeredCommands(
   ctx: CommandContext,
   commands: readonly CommandRegistration[] = commandsFor(ctx),
 ): ReadonlySet<string> {
   return new Set(
     commands
       .map(({ command }) => command)
-      .filter((command) => !isNodeCommand(command) && command.when?.(ctx) === false)
+      .filter((command) => isNodeCommand(command) || command.when?.(ctx) !== false)
       .map((command) => command.id),
   );
 }

@@ -3,7 +3,7 @@
  * shows.
  *
  * A projection (`NodeMap`) may hold only part of the graph — under an
- * ontology scope only members, because scope decides which content is listed
+ * page scope only members, because scope decides which content is listed
  * and navigated to. What that content *means* is not scoped: a field's name,
  * declared type, cardinality, hidden flag and option set, a tag's name and
  * templated fields, and the label of a ref value are resolved against every

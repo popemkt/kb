@@ -1,7 +1,7 @@
 /**
  * The isomorphic node shape every reader is asked of, and the generic,
  * kind-agnostic readers over its props. They are the only place a prop is
- * decoded, so every resolution surface — ontology membership, ref-target
+ * decoded, so every resolution surface — ref-target
  * constraints, CLI receipts — reads the same bytes the same way.
  */
 import { COMMIT_FIELDS, sameValue, SYSTEM_IDS, type NodeId, type PropValue } from "./model.ts";
@@ -50,8 +50,8 @@ export function strValueOf(
  * It is deliberately NOT the same list a UI renders as `#tag` chips: the
  * badge list drops the kind refs (`sys.tag`, `sys.field`) because a chip
  * saying "#tag" on a tag's own page would be nonsense. That is a *display*
- * rule. Reading badges back as truth is what made `sys.f.onto.include`
- * (`targetTag → sys.tag`) resolve to the empty set and the field unfillable.
+ * rule. Resolving `targetTag → sys.tag` against badges would leave
+ * a field targeting all tags with no choices.
  */
 export function typeRefsOf(node: Pick<NodeLike, "props"> | undefined): NodeId[] {
   return refValuesOf(node, SYSTEM_IDS.typeField);

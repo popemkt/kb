@@ -35,6 +35,7 @@ import {
   type SeedRetirement,
 } from "@kb/model";
 import type { ValueRefCarrier } from "@kb/query";
+import type { TextFormat } from "@kb/outline-paste";
 import type { ViewKey } from "@kb/views";
 import {
   definePlugin,
@@ -103,6 +104,8 @@ export interface ExtensionDeclaration {
    * a repository extension no one trusted here seeds only its own node.
    */
   readonly seed?: (at: string) => readonly KbNode[];
+  /** Shared codecs available throughout this build, even with the family switched off. */
+  readonly textFormats?: readonly TextFormat[];
   /** One keyboard definition supplies default graph descriptions and the page contributions. */
   readonly keyboard?: KeyboardDefinition;
   /** Bundled role nodes derived by the same seed fold as views and options. */

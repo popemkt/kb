@@ -5,6 +5,7 @@
  * `ui.capture-target`, and `parent: null` to mean the top level. What the
  * target makes for its place lands with the node, in one transaction.
  */
+import { BUNDLED_TEXT_FORMATS } from "@kb/bundled";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -137,7 +138,7 @@ function captureContract(backend: StoreBackend) {
       const { ids } = await withTarget(
         ctx,
         placeTarget,
-        nodeAddTreeEffect({ outline: "- first\n  - nested\n- second" }),
+        nodeAddTreeEffect(BUNDLED_TEXT_FORMATS, { outline: "- first\n  - nested\n- second" }),
       );
       expect(ctx.log.head).toBe(before + 1);
       const [first, nested, second] = ids;

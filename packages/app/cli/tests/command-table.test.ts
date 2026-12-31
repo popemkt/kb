@@ -3,11 +3,20 @@
  * its module declares, so another command's options and their parsers never
  * load with it; help holds them all, in the table's order.
  */
-import { expect, test } from "bun:test";
+import { Effect } from "effect";
+import { afterAll, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openKb, invoke } from "@kb/runtime";
 import { programFor } from "../src/cli.ts";
 
+const root = mkdtempSync(join(tmpdir(), "kb-command-table-"));
+afterAll(() => rmSync(root, { force: true, recursive: true }));
 const names = async (...args: string[]) =>
-  (await programFor(["bun", "kb", ...args])).commands.map((command) => command.name());
+  (await programFor(["bun", "kb", "--root", root, ...args])).commands.map((command) =>
+    command.name(),
+  );
 
 test("kb get holds the node commands alone, not kb ui and its options", async () => {
   expect(await names("--root", "ui", "get", "some-id", "--json")).toEqual([
@@ -77,5 +86,27 @@ test("every command a module declares is the table's: its name loads that module
     const held = await names(name);
     expect(held).toContain(name);
     expect(held.length).toBeLessThan(every.length);
+  }
+});
+
+test("turning off the family removes the group from help and disables list as well as members", async () => {
+  const ctx = await openKb(root);
+  try {
+    for (const on of [false, true]) {
+      expect(
+        (
+          await invoke(ctx, {
+            id: "extension.switch",
+            input: { name: "ontologies", on },
+            approved: true,
+          })
+        ).status,
+      ).toBe("succeeded");
+      for (const args of [["--help"], ["ontology", "list"], ["ontology", "members", "a"]]) {
+        expect((await names(...args)).includes("ontology")).toBe(on);
+      }
+    }
+  } finally {
+    await Effect.runPromise(ctx.store.closeEffect);
   }
 });

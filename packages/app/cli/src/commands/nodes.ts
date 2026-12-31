@@ -1,10 +1,11 @@
 /** `kb add`, `set`, `unset`, `get`, `export`, `rm` and `mv`: one node, or a subtree, at a time. */
+import { BUNDLED_TEXT_FORMATS } from "@kb/bundled";
 import type { Command } from "commander";
 import { Effect } from "effect";
 import type { KbContext } from "@kb/contracts";
 import type { ActionHandlerEnv } from "@kb/runtime";
 import { currentLocalDate } from "@kb/model";
-import { nodeAddDef, nodeAddTreeDef, nodeGetDef } from "@kb/operations";
+import { nodeAddDef, nodeAddTreeResult, nodeGetDef } from "@kb/operations";
 import { toInt } from "../arguments.ts";
 import {
   collect,
@@ -117,7 +118,7 @@ function addEffect(
       ctx,
       plan,
       globals,
-      outputLines(nodeAddTreeDef, (out) => [
+      outputLines(nodeAddTreeResult, (out) => [
         formatOutput(plan.id, out),
         ...out.ids.slice(0, 1).flatMap((first) => inTrashLines(ctx, first, out.inTrash)),
       ]),
@@ -138,7 +139,7 @@ export function nodeCommands(program: Command): void {
     .description("Create a node, or a whole outline in one transaction (--outline)")
     .argument("[text]", "node text")
     .option("--outline <file>", "add an outline from a file, or - for stdin")
-    .option("--format <id>", "the outline's format: tana (default), md, logseq, plain or json")
+    .option("--format <id>", `the outline's format: ${BUNDLED_TEXT_FORMATS.choices("read", "ids")}`)
     .option("--parent <id>", "parent node id (default: the capture target, today's node with days)")
     .option("--top", "add at the top level, not the capture target", false)
     .option("--position <n>", "child index", toInt)
@@ -238,7 +239,7 @@ export function nodeCommands(program: Command): void {
     .command("export")
     .description("Write nodes, and what is under them, as text in an outline format")
     .argument("<ids...>", "node ids")
-    .option("--format <id>", "md (default), plain, html, tana, logseq or json")
+    .option("--format <id>", BUNDLED_TEXT_FORMATS.choices("write", "ids"))
     .option("--refs <form>", "how a reference is written: label (default), link or id")
     .option("--indent <unit>", "spaces (default) or tabs")
     .option("--no-children", "each node alone, without what is under it")

@@ -11,6 +11,7 @@
  *   transaction, and backs up the state it replaces first, so restoring that
  *   backup undoes it.
  */
+import { BUNDLED_TEXT_FORMATS } from "@kb/bundled";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -18,7 +19,7 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { KbRoots, KbStore, onWire, type ActionInvocation, type KbContext } from "@kb/contracts";
 import { SYSTEM_IDS, extensionNodeId, type KbNode } from "@kb/model";
-import { coreActions, invokeReceiptWith, persistEffect } from "@kb/operations";
+import { coreActionsFor, invokeReceiptWith, persistEffect } from "@kb/operations";
 import { currentData } from "@kb/workspace-fs";
 import { CONTRACT_AT } from "@kb/test-kit";
 import { kbRuntimeLayer } from "../src/layers.ts";
@@ -134,7 +135,7 @@ function backupsContract(backend: StoreBackend): void {
             backup: (root: string, options: { readonly keep: number }) =>
               roots.backup(root, options).pipe(Effect.tap(() => write([note("n.late")]))),
           };
-          const coreMap = new Map(coreActions.map((a) => [a.def.id, a]));
+          const coreMap = new Map(coreActionsFor(BUNDLED_TEXT_FORMATS).map((a) => [a.def.id, a]));
           const receipt = yield* invokeReceiptWith(
             coreMap,
             ctx(),

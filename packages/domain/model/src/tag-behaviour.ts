@@ -253,6 +253,12 @@ const UNCHECKED: PropValue = { t: "bool", v: false };
  * that names a field of another type and no checked value draws no box.
  */
 export function checkOf(node: Pick<NodeLike, "props">, nodeOf: NodeLookup): NodeCheck | null {
+  return checkRuleOf(node, nodeOf)?.(node) ?? null;
+}
+
+/** Resolve once for nodes with the same ordered tags. Only the comparison
+ * with a node's own values varies from one such node to the next. */
+export function checkRuleOf(node: Pick<NodeLike, "props">, nodeOf: NodeLookup) {
   for (const kind of kindsOf(node, nodeOf)) {
     const tag = nodeOf(kind);
     const field = refValuesOf(tag, SYSTEM_IDS.tagCheckField)[0];
@@ -262,8 +268,11 @@ export function checkOf(node: Pick<NodeLike, "props">, nodeOf: NodeLookup): Node
     const value: PropValue | null =
       named !== undefined ? { t: "ref", v: named } : checkbox ? CHECKED : null;
     if (value === null) return null;
-    const checked = (own(node.props, field) ?? []).some((held) => sameValue(held, value));
-    return { field, value, checked };
+    return (row: Pick<NodeLike, "props">): NodeCheck => ({
+      field,
+      value,
+      checked: (own(row.props, field) ?? []).some((held) => sameValue(held, value)),
+    });
   }
   return null;
 }

@@ -32,6 +32,7 @@ import {
   freshId,
   IndexedNodes,
   isUnder,
+  isEmptyRow,
   resolveFieldIn,
   resolveTagIn,
   type DomainError,
@@ -130,9 +131,9 @@ const MadeSchema = z.object({
 export const RemovedSchema = z.object({
   id: z.string(),
   outcome: z
-    .enum(["trashed", "deleted", "absent"])
+    .enum(["trashed", "deleted", "absent", "kept"])
     .describe(
-      "trashed: it is in Trash, now or already; deleted: it is gone for good, as it held nothing or Trash is off; absent: there was no such node",
+      "trashed: it is in Trash, now or already; deleted: it is gone for good, as it held nothing or Trash is off; absent: there was no such node; kept: the condition did not hold",
     ),
 });
 
@@ -151,6 +152,10 @@ export const nodeDeleteDef = {
   targets: ["id"],
   inputSchema: z.object({
     id: z.string(),
+    when: z
+      .literal("empty")
+      .optional()
+      .describe("Keep the row if it is no longer empty when saved."),
     made: MadeSchema.optional().describe(
       "the text and values a person made this row with, and now takes back: a row that holds only those is deleted, not kept in Trash. It counts only from a person",
     ),
@@ -574,13 +579,24 @@ export function referrersIn(
  */
 export const planNodeDelete = Effect.fn("node.delete.plan")(function* (
   stored: StoredGraph,
-  id: NodeId,
+  { id, when }: z.infer<typeof nodeDeleteDef.inputSchema>,
   reads: RemovalReads,
   at: string,
-): Effect.fn.Return<PlannedNodeWrite & Pick<Removal, "outcome">, DomainError> {
+): Effect.fn.Return<
+  PlannedNodeWrite & Pick<z.infer<typeof RemovedSchema>, "outcome">,
+  DomainError
+> {
   const graph = IndexedNodes.over(stored);
   // A node that is not stored is put, so the commit is what refuses it.
   const node = reads.nodeOf(id);
+  // A retry and a batch both judge the row as it stands at this call.
+  if (
+    when === "empty" &&
+    node !== undefined &&
+    !isEmptyRow(node, { props: reads.going.get(id)?.props })
+  ) {
+    return { outcome: "kept", upserts: [], deletes: [] };
+  }
   if (node !== undefined && !graph.has(id)) graph.put(node);
   const { outcome, written, deletes } = yield* syncDomain(() => planRemoval(graph, id, reads, at));
   return { outcome, upserts: graph.upserts(written), deletes: [...deletes] };
@@ -598,7 +614,7 @@ export const nodeDeleteEffect = Effect.fn("node.delete")(function* (
   };
   const planned = yield* persistPlannedEffect(
     ctx,
-    (stored) => planNodeDelete(stored, input.id, reads, at),
+    (stored) => planNodeDelete(stored, input, reads, at),
     forcedBy(input),
   );
   const { outcome } = present(planned, "a removal always says what became of the node");

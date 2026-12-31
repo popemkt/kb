@@ -24,11 +24,19 @@ export interface FieldRowProps {
   /** Whether the field node is there (`RefName`): a value outlives a field deleted since. */
   state?: RefState;
   labelTitle?: string;
+  valueTitle?: string | undefined;
   debug?: boolean;
   /** Subtle type-mismatch affordance (UI-only; writes stay permissive). */
   mismatch?: boolean;
   /** Table cells: keep FieldRow shell, hide icon/label chrome (value slot only). */
   valueOnly?: boolean;
+  /** A projection can arrange these same controls around the value. */
+  arrange?:
+    | ((parts: { icon: React.ReactNode; name: React.ReactNode; value: React.ReactNode }) => {
+        glyph: React.ReactNode;
+        text: React.ReactNode;
+      })
+    | undefined;
   /**
    * Carry out a follow (`useFollow`). Given with a `fieldId`, the glyph is
    * the field's own button: the field is a node, and its page is where it is
@@ -157,9 +165,11 @@ export function FieldRow({
   label,
   state = "live",
   labelTitle,
+  valueTitle,
   debug = false,
   mismatch = false,
   valueOnly = false,
+  arrange,
   onFollow,
   children,
   className,
@@ -177,11 +187,34 @@ export function FieldRow({
       <div
         className={cn("min-w-0 flex-1 self-start", valueOnly ? "px-0" : "px-1")}
         data-field-value-column=""
+        title={valueTitle}
+        role={valueTitle === undefined ? undefined : "group"}
+        aria-label={valueTitle}
       >
         {children}
       </div>
     </>
   );
+  const iconPart = (
+    <FieldGlyph
+      icon={icon}
+      ink={ink}
+      fieldId={fieldId}
+      label={label}
+      state={state}
+      onFollow={onFollow}
+    />
+  );
+  const namePart = (
+    <FieldName
+      fieldId={fieldId}
+      label={label}
+      state={state}
+      labelTitle={labelTitle}
+      debug={debug}
+    />
+  );
+  const arranged = arrange?.({ icon: iconPart, name: namePart, value });
   // A table cell is the value alone: no line, so no columns.
   if (valueOnly) {
     return (
@@ -189,34 +222,23 @@ export function FieldRow({
         className={cn("field-row group/field flex items-start gap-0 py-0", className)}
         {...attributes}
       >
-        {value}
+        {arranged ? arranged.text : value}
       </div>
     );
   }
   return (
     <OutlineLine
       depth={depth + 1}
-      glyph={
-        <FieldGlyph
-          icon={icon}
-          ink={ink}
-          fieldId={fieldId}
-          label={label}
-          state={state}
-          onFollow={onFollow}
-        />
-      }
+      glyph={arranged ? arranged.glyph : iconPart}
       text={
-        <>
-          <FieldName
-            fieldId={fieldId}
-            label={label}
-            state={state}
-            labelTitle={labelTitle}
-            debug={debug}
-          />
-          {value}
-        </>
+        arranged ? (
+          arranged.text
+        ) : (
+          <>
+            {namePart}
+            {value}
+          </>
+        )
       }
       textClassName="flex items-start"
       className={cn(

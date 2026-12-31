@@ -1,3 +1,4 @@
+import { ONTOLOGY_IDS } from "@kb/ontologies";
 /**
  * An id written in a stored query, a lens or a view's filter is a reference
  * (DESIGN.md → Refs): what `kb backlinks` answers for a node names the
@@ -33,7 +34,7 @@ const WAYS = [
   ["a lens", SYSTEM_IDS.lensQueryField, under],
   ["a view's filter", SYSTEM_IDS.viewFilterField, (id: string) => `{:field f.about :eq "${id}"}`],
   ["a field's target query", SYSTEM_IDS.targetQueryField, under],
-  ["an ontology's query", SYSTEM_IDS.ontoQueryField, under],
+  ["an ontology's query", ONTOLOGY_IDS.ontoQueryField, under],
   ["a person's own text field", "f.saved", under],
 ] as const;
 

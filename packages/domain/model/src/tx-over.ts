@@ -1,6 +1,17 @@
 import type { KbNode, NodeId } from "./model.ts";
 import type { StoredGraph } from "./store-state.ts";
 
+/** Read the final nodes without copying the rest of the graph. */
+export function nodesAfter(
+  before: (id: NodeId) => KbNode | undefined,
+  tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] },
+) {
+  const deleted = new Set(tx.deletes);
+  const written = new Map(tx.upserts.map((node) => [node.id, node]));
+  const get = (id: NodeId) => written.get(id) ?? (deleted.has(id) ? undefined : before(id));
+  return { written, deleted, get };
+}
+
 /**
  * A state with a transaction laid over it, read in place: what `applyTx`
  * would leave (deletes first, then upserts, a node written twice as it is
@@ -11,6 +22,7 @@ import type { StoredGraph } from "./store-state.ts";
  */
 export class TxOver {
   readonly base: StoredGraph;
+  readonly get: (id: NodeId) => KbNode | undefined;
   /** The nodes the transaction writes, as it leaves them. */
   readonly written: ReadonlyMap<NodeId, KbNode>;
   readonly #deleted: ReadonlySet<NodeId>;
@@ -28,18 +40,16 @@ export class TxOver {
   ) {
     this.base = base;
     this.#putBack = new Map(putBack.map((node) => [node.id, node]));
-    this.written = new Map(tx.upserts.map((node) => [node.id, node]));
-    this.#deleted = new Set(tx.deletes);
+    const { written, deleted, get } = nodesAfter((id) => base.get(id), tx);
+    this.written = written;
+    this.#deleted = deleted;
+    this.get = get;
     let listed = 0;
     for (const { id, children } of this.written.values()) {
       for (const child of children) this.#placed.set(child, id);
       listed += children.length;
     }
     this.listsTwice = listed > this.#placed.size;
-  }
-
-  get(id: NodeId): KbNode | undefined {
-    return this.written.get(id) ?? (this.#deleted.has(id) ? undefined : this.base.get(id));
   }
 
   /** The node as a store last held it: before the transaction, or before the delete it takes back. */
