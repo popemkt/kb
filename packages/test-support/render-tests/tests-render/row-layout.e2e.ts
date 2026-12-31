@@ -1,5 +1,5 @@
 import { expect, test, uncaughtOn } from "./harness-test.ts";
-import type { APIRequestContext, Page } from "playwright/test";
+import type { APIRequestContext, Locator, Page } from "playwright/test";
 
 async function arrange(page: Page) {
   await page.goto("/settings/extensions");
@@ -637,6 +637,91 @@ test("a field keeps independent line and row drawings and a tag can move only th
   await expect(header).toContainText("10 am");
   expect(errors).toEqual([]);
 });
+
+const shows = ["filled", "hidden", "tucked", "always", "never"] as const;
+
+async function statusRows(request: APIRequestContext, place: string) {
+  const add = (id: string, props: unknown[], extra = {}) =>
+    perform(request, "node.add", { id, text: id, props, ...extra });
+  await add("status", [
+    optionOf("sys.f.type", "sys.field"),
+    optionOf("sys.f.fieldType", "sys.ft.ref"),
+    optionOf("sys.f.cardinality", "sys.cardinality.one"),
+  ]);
+  await add("doing", [], { parent: "status" });
+  for (const show of shows) {
+    await add("layout." + show, [
+      { field: "sys.f.outline.part", value: { t: "str", v: "outline.fields.status" } },
+      optionOf("sys.f.outline.place", "sys.f.outline.place." + place),
+      optionOf("sys.f.show", "sys.show." + show),
+    ]);
+    await add("tag." + show, [
+      optionOf("sys.f.type", "sys.tag"),
+      optionOf("sys.f.fields", "status"),
+      optionOf("sys.f.outline.layout", "layout." + show),
+    ]);
+    const task = { tags: ["tag." + show], position: 0 };
+    await add(show + ".filled", [optionOf("status", "doing")], task);
+    await add(show + ".empty", [], task);
+  }
+}
+
+for (const touch of [true, false]) {
+  test.describe(touch ? "touch" : "mouse", () => {
+    test.use({ hasTouch: touch, viewport: { width: touch ? 390 : 1280, height: 844 } });
+    for (const place of ["after", "below", "right", "before", "under"]) {
+      test(`field focus at ${place} for every show rule @webkit`, async ({ page, request }) => {
+        await statusRows(request, place);
+        // Only the debug view offers a field shown never.
+        await page.addInitScript(() =>
+          localStorage.setItem("kb-debug-fields", JSON.stringify(["never.empty", "never.filled"])),
+        );
+        await page.goto("/");
+        const press = (el: Locator) => (touch ? el.tap() : el.click());
+        for (const show of shows) {
+          for (const filled of [false, true]) {
+            const id = show + (filled ? ".filled" : ".empty");
+            await test.step(id, async () => {
+              const block = page.locator(`[data-node-block][data-node-id="${id}"]`);
+              const row = block.locator("[data-node-row]").first();
+              await expect(row).toBeVisible();
+              const expand = row.getByRole("button", { name: /^Expand/ });
+              if (place === "below" && (await expand.count())) await press(expand);
+              const group = block.locator(`[data-fields-for="${id}"][data-row-place="${place}"]`);
+              const more = group.locator("[data-tucked-fields]");
+              const chip = group.locator('[data-field-chip="status"]');
+              const value = group.locator('[data-field-values="status"] [data-value-slot]');
+              const fromChip =
+                show === "hidden" || show === "tucked" || (show === "filled" && !filled);
+              if (show === "tucked") await press(more);
+              if (fromChip) {
+                await press(chip);
+              } else {
+                await press(row.getByText(id, { exact: true }));
+                await page.keyboard.press("Escape");
+                await page.keyboard.press("ArrowDown");
+              }
+              await expect(value).toBeFocused();
+              // A filled option's label is a link. Enter edits it instead of following it.
+              if (filled) await page.keyboard.press("Enter");
+              else await press(value.locator("[data-empty-placeholder]"));
+              const picker = group.getByRole("textbox", { name: "Pick status" });
+              await expect(picker).toBeFocused();
+              await page.keyboard.press("Escape");
+              await expect(value).toBeFocused();
+              await page.keyboard.press("Escape");
+              if (fromChip && !filled) {
+                await expect(show === "tucked" ? more : chip).toBeFocused();
+              } else {
+                await expect(block.getByRole("treeitem").first()).toBeFocused();
+              }
+            });
+          }
+        }
+      });
+    }
+  });
+}
 
 test.describe("a field beside the words on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
