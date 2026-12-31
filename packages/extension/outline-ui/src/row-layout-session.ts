@@ -6,6 +6,7 @@ import {
   schemaOf,
   schemaZoomKind,
   type SchemaIndex,
+  type EditShowing,
   type PageWrites,
   getPath,
   navigate,
@@ -61,23 +62,28 @@ export function startLayout(target?: string | readonly string[]) {
 }
 
 let presses = 0;
+/** What was arranged at each mark, and how many presses there had been. */
+const marks: (Pick<Session, "field" | "tags"> & { readonly presses: number })[] = [];
 
 /** The person pressed something in the editor: what they do now is what stays shown. */
 export function pressed() {
   presses += 1;
 }
 
-/** What is arranged now, for the switch to say again when Undo or Redo
- * changes it, unless the person has gone on by the time the server answers. */
-function showing() {
-  const { edit, field, tags = [] } = useLayoutSession.getState() ?? {};
-  return async (taken: Promise<boolean>) => {
-    const last = presses;
-    const done = await taken;
-    if (!done || last !== presses || useLayoutSession.getState()?.edit !== edit) return;
-    useLayoutSession.setState({ field, tags });
-  };
-}
+/** The switch goes back to what an undo or a redo changes, unless the person
+ * has gone on since they asked for it. */
+const showing: EditShowing = {
+  mark: () => {
+    const { field, tags = [] } = useLayoutSession.getState() ?? {};
+    return marks.push({ field, tags, presses }) - 1;
+  },
+  show: (made, asked) => {
+    const scope = marks[made];
+    if (scope === undefined || marks[asked]?.presses !== presses) return;
+    const { field, tags } = scope;
+    if (useLayoutSession.getState()) useLayoutSession.setState({ field, tags });
+  },
+};
 
 function tagsOf(target?: string | readonly string[]) {
   if (typeof target !== "string") return target;
@@ -106,6 +112,7 @@ export function canArrange(id: string, { get }: SchemaIndex): boolean {
 export function endLayout() {
   useLayoutSession.getState()?.edit.close();
   useLayoutSession.setState(null);
+  marks.length = 0;
 }
 
 /** The last outline to visit from Settings or Atlas. Leaving it ends a session. */

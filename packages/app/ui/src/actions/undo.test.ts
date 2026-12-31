@@ -68,12 +68,10 @@ describe("undo / redo (D19)", () => {
 
   it("a step taken shows what its editor showed as the write began", async () => {
     let shown = "a";
-    const session = mutations.beginEdit(() => {
-      const then = shown;
-      return (taken) =>
-        void taken.then((done) => {
-          if (done) shown = then;
-        });
+    const marks: string[] = [];
+    const session = mutations.beginEdit({
+      mark: () => marks.push(shown) - 1,
+      show: (made) => void (shown = present(marks[made], "a mark")),
     });
     try {
       const single = session.writes.setNodeText("n.root-c", "Note");

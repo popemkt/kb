@@ -1004,6 +1004,26 @@ test("the switch follows a step that was taken, to what was arranged as it was m
   await page.keyboard.press("Escape");
   await expect(partOf(page, "outline.tags")).not.toHaveAttribute("data-row-place", "after");
 
+  // So does a press in the same moment as Undo, before anything is written.
+  await carry(page, "outline.tags", "after");
+  await page.mouse.up();
+  await scope.getByRole("button", { name: "Field to arrange" }).click();
+  await page.getByRole("option", { name: "Fare" }).click();
+  await expect(on("Fare")).toBeVisible();
+  await editor.evaluate((el) => {
+    for (const name of ["Undo", "Every row"]) {
+      const button = [...el.querySelectorAll("button")].find((b) => b.textContent === name);
+      button?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }));
+      button?.click();
+    }
+  });
+  await expect(on("Every row")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await expect(on("Every row")).toBeVisible();
+  await scope.getByRole("button", { name: "Tags to arrange" }).click();
+  await page.getByRole("option", { name: "Walk" }).click();
+  await page.keyboard.press("Escape");
+
   // A step that is refused changes nothing, so the switch stays.
   await carry(page, "outline.tags", "after");
   await page.mouse.up();

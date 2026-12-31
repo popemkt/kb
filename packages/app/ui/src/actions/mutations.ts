@@ -66,6 +66,7 @@ import {
 } from "@/actions/plan";
 import {
   type DocumentWrite,
+  type EditShowing,
   type HeldBySplit,
   type HeldFromStart,
   type MatchingAdd,
@@ -236,8 +237,9 @@ function stepHistory(direction: HistoryDirection): Promise<boolean> {
   const asked = beginStep(direction);
   if (asked === null) return Promise.resolve(false);
   const edit = useGraphStore.getState().edit;
+  const since = (asked.entry ?? asked.again[0])?.shown?.by.mark();
   const step = stepping.then(
-    () => edit === useGraphStore.getState().edit && takeStep(direction, asked),
+    () => edit === useGraphStore.getState().edit && takeStep(direction, asked, since),
   );
   stepping = step.catch(() => undefined);
   return step;
@@ -252,9 +254,14 @@ function revealRestoredChildren({ pruned }: UndoEntry): void {
   }
 }
 
-/** Have the step's editor show what it was made in, by whether the server takes it back. */
-function showAgain({ show }: UndoEntry, { confirmed }: RunOptimisticResult): void {
-  show?.(confirmed ?? Promise.resolve(true));
+/** Once the server has taken `step`, pressed at `since`, its editor may show what it was made in. */
+async function showAgain(
+  { shown }: UndoEntry,
+  since: number | undefined,
+  { confirmed = Promise.resolve(true) }: RunOptimisticResult,
+): Promise<void> {
+  if (shown === undefined || since === undefined) return;
+  if (await confirmed) shown.by.show(shown.at, since);
 }
 
 /**
@@ -269,7 +276,11 @@ function showAgain({ show }: UndoEntry, { confirmed }: RunOptimisticResult): voi
  * taken. A press that goes on past it says no word of it, and one that finds
  * nothing older to take says the words again.
  */
-async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promise<boolean> {
+async function takeStep(
+  direction: HistoryDirection,
+  asked: HistoryStep,
+  since: number | undefined,
+): Promise<boolean> {
   const { beginStep, stepOver, stepBack } = useGraphStore.getState();
   const { entry, again, found } = asked;
   // Since the press, one before it settled a step this one was to try first and
@@ -279,7 +290,7 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
   if (settled || (entry !== null && isSpent(entry))) {
     if (entry !== null) stepBack(direction, entry, found);
     const left = beginStep(direction);
-    return left === null ? false : takeStep(direction, left);
+    return left === null ? false : takeStep(direction, left, since);
   }
   const unsaid: string[] = [];
   for (const step of entry === null ? again : [...again, entry]) {
@@ -312,7 +323,7 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
       stepOver(direction, step);
       if (entry !== null) stepBack(direction, entry, found);
     }
-    showAgain(step, result);
+    void showAgain(step, since, result);
     void result.confirmed?.then((taken) => {
       if (taken || passed()) return;
       step.inverse = inverse;
@@ -334,7 +345,7 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
 async function runPlanIn(
   gesture: Gesture | null,
   plan: PlannedMutation,
-  { edit, show }: Pick<UndoEntry, "edit" | "show">,
+  { edit, shown }: Pick<UndoEntry, "edit" | "shown">,
 ): Promise<RunOptimisticResult> {
   if (gesture !== null && !gesture.closed) {
     gesture.actions.push(...plan.actions);
@@ -357,7 +368,7 @@ async function runPlanIn(
       : { nodeId: focusId, instanceKey: focusInstanceKey, at: focusCursor };
   if (inverse.length > 0) {
     const { recordUndo, dropUndo } = useGraphStore.getState();
-    const entry: UndoEntry = { inverse, from, to, edit, show };
+    const entry: UndoEntry = { inverse, from, to, edit, shown };
     recordUndo(entry);
     // A write the server refuses, now or once it is back, is no step.
     void result.confirmed?.then((taken) => {
@@ -428,11 +439,13 @@ async function madeHere(action: ActionRequest, how: WriteHow = {}): Promise<Made
 
 interface WriteScope {
   readonly edit: symbol | undefined;
-  readonly showing: Showing | undefined;
+  readonly showing: EditShowing | undefined;
+  /** What the editor these writes are lent to shows now. */
+  readonly shownNow: () => UndoEntry["shown"];
   readonly inGesture: () => boolean;
   readonly runPlan: (
     plan: PlannedMutation,
-    show?: UndoEntry["show"],
+    shown?: UndoEntry["shown"],
   ) => Promise<RunOptimisticResult>;
   readonly applyPlan: (plan: PlannedMutation | null) => Promise<boolean>;
   readonly editFrameView: (frameId: string, edit: FrameViewEdit) => Promise<void>;
@@ -683,7 +696,7 @@ function treeStructureWrites({ inGesture, applyPlan }: WriteScope) {
 }
 
 function gestureAndPropWrites(scope: WriteScope) {
-  const { edit, showing, inGesture, runPlan, applyPlan, writes } = scope;
+  const { edit, showing, shownNow, inGesture, runPlan, applyPlan, writes } = scope;
   return {
     async together<T>(made: (writes: PageWrites) => Promise<T>): Promise<T | null> {
       // A gesture inside another is part of it.
@@ -696,14 +709,15 @@ function gestureAndPropWrites(scope: WriteScope) {
         undoText: new Map(),
         closed: false,
       };
-      const show = showing?.();
+      const shown = shownNow();
       let result: T;
       try {
         result = await made(writesIn(open, edit, showing));
       } finally {
         open.closed = true;
       }
-      if (open.actions.length + open.first.size > 0 && !(await runPlan(open, show)).ok) return null;
+      if (open.actions.length + open.first.size > 0 && !(await runPlan(open, shown)).ok)
+        return null;
       return result;
     },
 
@@ -1014,11 +1028,9 @@ function viewWrites({ applyPlan, editFrameView, writes }: WriteScope) {
   };
 }
 
-type Showing = Parameters<PageWrites["beginEdit"]>[0];
-
 const inEdit = () => useGraphStore.getState().edit !== undefined;
 
-function beginEdit(showing?: Showing) {
+function beginEdit(showing?: EditShowing) {
   const id = Symbol();
   useGraphStore.getState().joinTyping(null);
   editHistory(id);
@@ -1031,14 +1043,15 @@ function beginEdit(showing?: Showing) {
 }
 
 /** Page writes scoped to `gesture` while it is open, or standalone writes when null/closed. */
-function writesIn(gesture: Gesture | null, edit?: symbol, showing?: Showing): PageWrites {
+function writesIn(gesture: Gesture | null, edit?: symbol, showing?: EditShowing): PageWrites {
   const inGesture = () => gesture !== null && !gesture.closed;
+  const shownNow = () => showing && { at: showing.mark(), by: showing };
   const runPlan = async (
     plan: PlannedMutation,
-    show = showing?.(),
+    shown = shownNow(),
   ): Promise<RunOptimisticResult> => {
     if (edit !== undefined && edit !== useGraphStore.getState().edit) return { ok: false };
-    return runPlanIn(gesture, plan, { edit, show });
+    return runPlanIn(gesture, plan, { edit, shown });
   };
   const applyPlan = async (plan: PlannedMutation | null): Promise<boolean> =>
     plan === null ? false : (await runPlan(plan)).ok;
@@ -1047,6 +1060,7 @@ function writesIn(gesture: Gesture | null, edit?: symbol, showing?: Showing): Pa
   const scope: WriteScope = {
     edit,
     showing,
+    shownNow,
     inGesture,
     runPlan,
     applyPlan,
