@@ -73,7 +73,7 @@ function run<A, E>(
   made: Made[] = [],
 ) {
   const commit: GraphWritesPort["commit"] = (plan) =>
-    Effect.map(plan(StoreState.of(graph.values())), (write) => {
+    Effect.map(plan(StoreState.of(graph.values()), { onTagged: [] }), (write) => {
       for (const upsert of write?.upserts ?? [])
         if (!graph.has(upsert.id))
           made.push({
@@ -91,7 +91,7 @@ function run<A, E>(
   return Effect.runPromiseExit(
     effect.pipe(
       Effect.provideService(KbCtx, ctx),
-      Effect.provideService(GraphWrites, { commit }),
+      Effect.provideService(GraphWrites, { commit, snapshot: () => undefined }),
       Effect.provideService(CoreInvoke, invoke),
     ),
   );

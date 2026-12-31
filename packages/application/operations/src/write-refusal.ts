@@ -1,60 +1,202 @@
-/**
- * Commit-time write protection (DESIGN.md → Data model → write protection):
- * non-lock write rules (`nonLockPersonWriteRefusal`) run under
- * `systemWrites: "checked"`, while the single commit gate runs lock and
- * lock-control checks on every write (`"checked"`, `"forced"`, and `"system"`
- * alike) unless authorized by a named host bypass grant, failing `forbidden`
- * with the refusal (`WriteRefusal`, in `@kb/model`) as its details.
- */
+import {
+  familyOn,
+  type ExtensionDeclaration,
+  type GraphRules,
+  type CheckedWrite,
+  type ValidationWrite,
+} from "@kb/contracts";
+import { sealed, sealedRead } from "./sealed.ts";
 import type { NodeIndex } from "@kb/query";
 import {
-  LOCK_FIELDS,
-  LOCK_PEOPLE,
   SYSTEM_IDS,
-  declaredLocksOf,
+  firstBool,
+  type StoredGraph,
+  fieldChanged,
   extensionNameOf,
-  lockHolderLabel,
-  lockReleaseOf,
-  locksOn,
-  lockTxRefusal,
-  placedLocksOf,
   systemTxRefusal,
-  writeRefusalMessage,
-  type HoldsLock,
+  domainError,
+  nodesAfter,
+  type DomainError,
   type JudgedWrite,
   type KbNode,
   type NodeId,
-  type StoredGraph,
-  type StoreTx,
+  type OnTagged,
   type WriteRefusal,
 } from "@kb/model";
-import type { LockWriteGrant } from "./acting-family.ts";
 
-/**
- * Which lock holders `actingFamily` holds: an extension holder
- * `sys.extension.<name>` is held iff the host-stamped acting family is `<name>`;
- * a person's lock (`people`) is never held by content writes, so it stops the
- * person too until they unlock.
- */
-export function holdsFor(actingFamily: string | null): HoldsLock {
-  if (actingFamily === null) return () => false;
-  return (holder) => holder !== LOCK_PEOPLE && extensionNameOf(holder) === actingFamily;
+const gesture: GraphRules["gesture"] = function (this: GraphRules, step, nodeOf) {
+  for (const permission of this.checks) {
+    if (permission.kind !== "permission") continue;
+    const refused = permission.gesture(step, nodeOf);
+    if (refused) return refused;
+  }
+  return null;
+};
+
+/** Capture the build's graph parts once, independently of kernel loading. */
+export function graphRulesOf(
+  declarations: readonly Pick<ExtensionDeclaration, "name" | "graph" | "optional" | "required">[],
+): GraphRules {
+  const parts = declarations.flatMap((d) =>
+    d.graph ? [{ ...d.graph, name: d.name, family: d }] : [],
+  );
+  const merges = Object.freeze(parts.flatMap((part) => part.fields ?? []));
+  const checks = Object.freeze(
+    parts.flatMap((part) =>
+      part.check ? [Object.freeze({ ...part.check, family: part.family })] : [],
+    ),
+  );
+  const onTagged: OnTagged[] = [];
+  for (const { family, onTagged: extend } of parts) {
+    if (!extend) continue;
+    onTagged.push((input) => {
+      const get = (id: NodeId) => input.nodes.get(id);
+      return familyOn(family, get, () => undefined) ? extend(input) : { node: input.node };
+    });
+  }
+  return Object.freeze({
+    checks,
+    onTagged: Object.freeze(onTagged),
+    gesture,
+    merges,
+    ownFields: Object.freeze(merges.flatMap((part) => part.ownFields)),
+    held: Object.freeze(parts.flatMap(({ name, held }) => (held ? [{ ...held, name }] : []))),
+    onOpen: Object.freeze(
+      parts.flatMap(({ name, onOpen }) => (onOpen ? [{ ...onOpen, name }] : [])),
+    ),
+  });
 }
+
+function checkFailed(name: string) {
+  return domainError("forbidden", `kb could not check this change (${name}). Nothing was saved.`, {
+    rule: "check-failed",
+    family: name,
+  });
+}
+const required = SYSTEM_IDS.extensionRequiredField;
+const marked = firstBool(required);
+
+/** Opening and both passes of the gate see the same store requirements. */
+export function storeRefusal(
+  rules: GraphRules | undefined,
+  stored: StoredGraph,
+): DomainError | null {
+  for (const node of stored.holding(required)) {
+    const family = extensionNameOf(node.id);
+    if (
+      family !== undefined &&
+      marked(node.props) === true &&
+      rules?.checks.some((part) => part.kind === "permission" && part.family.name === family) !==
+        true
+    )
+      return domainError(
+        "forbidden",
+        `This store needs the ${family} family, which this kb does not have. You can read but not change it.`,
+        { rule: "missing", family },
+      );
+  }
+  if (rules === undefined || rules.checks.length === 0)
+    return domainError("forbidden", "This build has no write checks. Nothing was saved.", {
+      rule: "check-failed",
+    });
+  for (const { name, readOnly } of rules.onOpen) {
+    try {
+      const issue = readOnly(stored);
+      if (issue !== null) return domainError("forbidden", issue, { rule: "missing" });
+    } catch {
+      return checkFailed(name);
+    }
+  }
+  return null;
+}
+
+function requirementChanged({ change, before }: CheckedWrite) {
+  for (const id of change.removes) if (marked(before.get(id)?.props ?? {}) === true) return id;
+  return change.upserts.find((next) => fieldChanged(before.get(next.id), next, required))?.id;
+}
+
+export function actionDetail(action: string | null) {
+  return action === null ? {} : { action };
+}
+
+export function checkPermissions(rules: GraphRules, write: CheckedWrite): DomainError | null {
+  const id = requirementChanged(write);
+  if (id !== undefined)
+    return domainError(
+      "forbidden",
+      "Only the store seed can change which families this store needs.",
+      { rule: "required", id },
+    );
+  for (const rule of rules.checks) {
+    if (rule.kind !== "permission") continue;
+    const { family, decide } = rule;
+    try {
+      const refusal = decide(write);
+      if (refusal !== null)
+        return domainError(refusal.code, refusal.message, {
+          ...refusal.details,
+          rule: refusal.rule,
+          id: refusal.id,
+          ...actionDetail(write.by.action),
+        });
+    } catch {
+      return checkFailed(family.name);
+    }
+  }
+  return null;
+}
+
+/** Only the data read by a check is copied. No method on the live store escapes. */
+function validationInput({ before, after, change, confirmed }: CheckedWrite): ValidationWrite {
+  const ids = new Set(change.upserts.map((n) => n.id));
+  for (const id of change.deletes ?? []) ids.add(id);
+  const writes = [...ids].map((id) => ({ before: before.get(id), after: after(id) }));
+  return Object.freeze({
+    writes: sealed(writes),
+    confirmed,
+    after: sealedRead(after),
+    before: Object.freeze({
+      get: sealedRead((id) => before.get(id)),
+      *holding(field: NodeId) {
+        for (const node of before.holding(field)) yield sealed(node);
+      },
+    }),
+  });
+}
+
+export function checkOn(rule: GraphRules["checks"][number], stored: StoredGraph) {
+  const get = (id: NodeId) => stored.get(id);
+  return rule.kind === "permission" || familyOn(rule.family, get, () => undefined);
+}
+
+/** Validate the final change once per attempt, outside the store's exclusion. */
+export function checkValidations(rules: GraphRules, write: CheckedWrite): DomainError | null {
+  let input: ValidationWrite | undefined;
+  for (const rule of rules.checks) {
+    if (rule.kind !== "validation") continue;
+    try {
+      if (!checkOn(rule, write.before)) continue;
+      const refusal = rule.decide((input ??= validationInput(write)));
+      if (refusal === null) continue;
+      if (
+        !["forbidden", "approval_required"].includes(refusal.code) ||
+        typeof refusal.message !== "string" ||
+        typeof refusal.rule !== "string"
+      )
+        return checkFailed(rule.family.name);
+      return domainError(refusal.code, refusal.message, {
+        decidedBy: { plugin: rule.owner ?? rule.family.name, rule: refusal.rule },
+      });
+    } catch {
+      return checkFailed(rule.family.name);
+    }
+  }
+  return null;
+}
+
+type CoreRefusal = Exclude<WriteRefusal, { rule: "kept" }>;
 
 type NodeReader = (id: NodeId) => KbNode | undefined;
-
-/** Whether a node's prop `field` is unchanged between `before` and `next`. */
-function sameProps(
-  a: KbNode["props"][string] | undefined,
-  b: KbNode["props"][string] | undefined,
-): boolean {
-  return JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
-}
-
-function lockFieldChanged(before: KbNode | undefined, next: KbNode, field: NodeId): boolean {
-  if (before === undefined) return (next.props[field]?.length ?? 0) > 0;
-  return !sameProps(before.props[field], next.props[field]);
-}
 
 type ControlRefusal = {
   readonly message: string;
@@ -62,119 +204,24 @@ type ControlRefusal = {
 };
 
 function switchControlRefusal(id: NodeId, nodeOf: NodeReader): ControlRefusal {
-  const by = lockHolderLabel(id, nodeOf);
+  const label = nodeOf(id)?.text.trim();
+  const by = label !== undefined && label !== "" ? label : (extensionNameOf(id) ?? id);
   return {
     message: `${id}: only a person or an agent outside any extension, script or reaction may switch ${by}`,
     details: { rule: "switch", id, by },
   };
 }
 
-export function extensionHoldsLock(extId: NodeId, base: StoredGraph): boolean {
-  if (!base.hasLocks) return false;
-  const node = base.get(extId);
-  if (declaredLocksOf(node) !== null || lockReleaseOf(node) !== null) return true;
-  for (const candidate of base.holding(SYSTEM_IDS.lockField)) {
-    if (placedLocksOf(candidate).some((entry) => entry.holder === extId)) return true;
-  }
-  return false;
-}
-
-function lockFieldRefusal(
-  id: NodeId,
-  field: NodeId,
-  base: StoredGraph,
-  holds: HoldsLock,
-  part: "lock" | "delete" | "place" = "lock",
-): ControlRefusal {
-  const nodeOf: NodeReader = (nodeId) => base.get(nodeId);
-  const before = nodeOf(id);
-  const rules = before === undefined ? [] : locksOn(before, nodeOf);
-  const existing = rules.find((rule) => !holds(rule.holder)) ?? rules[0];
-  const onExtension =
-    field === SYSTEM_IDS.extensionLocksField || field === SYSTEM_IDS.extensionLockReleaseField;
-  const holder = onExtension ? id : (existing?.holder ?? SYSTEM_IDS.lockField);
-  const by = lockHolderLabel(holder, nodeOf);
-  const refusal: WriteRefusal = {
-    rule: "kept",
-    id,
-    lock: existing?.target ?? field,
-    holder,
-    by,
-    part,
-    field,
-    ...(existing === undefined || existing.edit === null ? {} : { edit: existing.edit }),
-  };
-  return { message: writeRefusalMessage(refusal), details: refusal };
-}
-
-/** A holder node stays directly under `sys.extensions` while locks or a release mark name it. */
-function displacedHolder(
-  before: KbNode | undefined,
-  next: KbNode,
-  base: StoredGraph,
-): KbNode | undefined {
-  if (next.id !== SYSTEM_IDS.extensionsRoot || before === undefined) return undefined;
-  const kept = new Set(next.children);
-  for (const id of before.children) {
-    if (kept.has(id)) continue;
-    const holder = base.get(id);
-    if (holder !== undefined && extensionHoldsLock(id, base)) return holder;
-  }
-  return undefined;
-}
-
-function switchRefusal(write: JudgedWrite, nodeOf: NodeReader): ControlRefusal | null {
+export function switchRefusal(write: JudgedWrite, nodeOf: NodeReader): ControlRefusal | null {
   for (const id of write.removes) {
     if (extensionNameOf(id) !== undefined) return switchControlRefusal(id, nodeOf);
   }
   for (const next of write.upserts) {
     if (
       extensionNameOf(next.id) !== undefined &&
-      lockFieldChanged(nodeOf(next.id), next, SYSTEM_IDS.extensionEnabledField)
+      fieldChanged(nodeOf(next.id), next, SYSTEM_IDS.extensionEnabledField)
     ) {
       return switchControlRefusal(next.id, nodeOf);
-    }
-  }
-  return null;
-}
-
-/** Only seed reconciliation may write all lock fields. An action has one field. */
-export function lockControlRefusal(
-  write: JudgedWrite,
-  base: StoredGraph,
-  holds: HoldsLock,
-  lockWrite: LockWriteGrant | null,
-  canSwitch: boolean,
-): ControlRefusal | null {
-  const nodeOf: NodeReader = (id) => base.get(id);
-  const refused = canSwitch ? null : switchRefusal(write, nodeOf);
-  if (refused) return refused;
-  if (lockWrite === "all") return null;
-  const uninstall = typeof lockWrite === "object" ? lockWrite : null;
-  const leaving = uninstall?.removes.has(uninstall.holder) === true ? uninstall.holder : undefined;
-
-  for (const id of write.removes) {
-    if (id !== leaving && extensionNameOf(id) !== undefined && extensionHoldsLock(id, base)) {
-      return lockFieldRefusal(id, SYSTEM_IDS.extensionLocksField, base, holds, "delete");
-    }
-  }
-
-  function releases(next: KbNode, field: NodeId) {
-    return (
-      next.id === uninstall?.holder &&
-      field === SYSTEM_IDS.extensionLockReleaseField &&
-      !next.props[field]
-    );
-  }
-  for (const next of write.upserts) {
-    const before = nodeOf(next.id);
-    const moved = displacedHolder(before, next, base);
-    if (moved !== undefined && moved.id !== leaving)
-      return lockFieldRefusal(moved.id, SYSTEM_IDS.extensionLocksField, base, holds, "place");
-    for (const field of LOCK_FIELDS) {
-      if (releases(next, field)) continue;
-      if (field !== lockWrite && lockFieldChanged(before, next, field))
-        return lockFieldRefusal(next.id, field, base, holds);
     }
   }
   return null;
@@ -189,7 +236,7 @@ export function lockControlRefusal(
 function virtualWriteRefusal(
   { upserts, removes }: JudgedWrite,
   index: NodeIndex,
-): WriteRefusal | null {
+): CoreRefusal | null {
   const id = [...upserts.map((n) => n.id), ...removes].find((each) => index.isVirtual(each));
   return id === undefined ? null : { rule: "virtual", id };
 }
@@ -198,54 +245,33 @@ function virtualWriteRefusal(
 export function nonLockPersonWriteRefusal(
   write: JudgedWrite,
   index: NodeIndex,
-): WriteRefusal | null {
+): CoreRefusal | null {
   return virtualWriteRefusal(write, index) ?? systemTxRefusal(write, (id) => index.getNode(id));
 }
 
 /** Why a write may not remove `sys.trash`, the place a removed node goes, or null when it does not. */
-export function trashRemovalRefusal(write: JudgedWrite): WriteRefusal | null {
+export function trashRemovalRefusal(write: JudgedWrite): CoreRefusal | null {
   return write.removes.includes(SYSTEM_IDS.trash) ? { rule: "trash", id: SYSTEM_IDS.trash } : null;
 }
 
-/**
- * Why `write` is no one's to commit over the graph `nodeOf` reads, the
- * owner's force included, or null when force may: a lock `holds` does not
- * hold keeps what it changes (`lockTxRefusal`), or it removes `sys.trash`,
- * the place a removed node goes.
- */
-function keptTxRefusal(
-  write: JudgedWrite,
-  nodeOf: NodeReader,
-  holds: HoldsLock,
-  stored?: StoredGraph,
-  authored?: StoreTx,
-): WriteRefusal | null {
-  const locked = lockTxRefusal(
-    write,
-    nodeOf,
-    holds,
-    stored,
-    authored === undefined ? undefined : { authored },
-  );
-  if (locked !== null) return locked;
-  return trashRemovalRefusal(write);
-}
-
-/**
- * Why a person may not commit `write` over `index`, or null when they may: what
- * no force passes first (`keptTxRefusal`, with `holds`), then a virtual node's
- * write (`virtualWriteRefusal`), then a system node's (`systemTxRefusal`). Asked
- * ahead of a gesture whose later step would be refused after its earlier
- * ones landed, it is the same rule, not a second one.
- */
+/** The same checks, before starting a multi-step gesture. */
 export function personWriteRefusal(
-  write: JudgedWrite,
+  change: JudgedWrite,
   index: NodeIndex,
-  holds: HoldsLock = () => false,
-): WriteRefusal | null {
-  return (
-    keptTxRefusal(write, (id) => index.getNode(id), holds, index.stored) ??
-    virtualWriteRefusal(write, index) ??
-    systemTxRefusal(write, (id) => index.getNode(id))
-  );
+  rules: GraphRules,
+): CoreRefusal | DomainError | null {
+  const asked = { upserts: [...change.upserts], deletes: [...change.removes] };
+  const problem =
+    storeRefusal(rules, index.stored) ??
+    checkPermissions(rules, {
+      change,
+      asked,
+      before: index.stored,
+      after: nodesAfter((id) => index.getNode(id), asked).get,
+      by: { family: null, via: null, action: null, person: "direct", leaving: null },
+      catalog: undefined,
+      confirmed: true,
+    });
+  if (problem) return problem;
+  return trashRemovalRefusal(change) ?? nonLockPersonWriteRefusal(change, index);
 }

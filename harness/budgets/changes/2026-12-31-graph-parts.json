@@ -1,0 +1,8 @@
+{
+  "reason": "The page asks the same rules as the store and now includes the lock merge and open code from the bundled graph declaration. Contracts describe the graph parts and the model supplies the field comparison, merge and gesture types.",
+  "raise": {
+    "surface": { "@kb/contracts": 3, "@kb/model": 4 },
+    "cli-closure": { "bytes": 1945 },
+    "page-eager": { "bytes": 6631 }
+  }
+}

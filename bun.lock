@@ -47,6 +47,7 @@
         "@kb/graph": "workspace:*",
         "@kb/lab": "workspace:*",
         "@kb/locations": "workspace:*",
+        "@kb/locks": "workspace:*",
         "@kb/model": "workspace:*",
         "@kb/ontologies": "workspace:*",
         "@kb/operations": "workspace:*",
@@ -55,6 +56,7 @@
         "@kb/query": "workspace:*",
         "@kb/routines": "workspace:*",
         "@kb/seed": "workspace:*",
+        "@kb/tags": "workspace:*",
         "@kb/themes": "workspace:*",
         "@kb/transistor": "workspace:*",
         "@kb/views": "workspace:*",
@@ -80,6 +82,7 @@
         "@kb/child-process": "workspace:*",
         "@kb/contracts": "workspace:*",
         "@kb/ext-sdk": "workspace:*",
+        "@kb/locks": "workspace:*",
         "@kb/mcp": "workspace:*",
         "@kb/model": "workspace:*",
         "@kb/ontologies": "workspace:*",
@@ -191,6 +194,7 @@
         "@kb/lab": "workspace:*",
         "@kb/locations": "workspace:*",
         "@kb/locations-fs": "workspace:*",
+        "@kb/locks": "workspace:*",
         "@kb/model": "workspace:*",
         "@kb/ontologies": "workspace:*",
         "@kb/operations": "workspace:*",
@@ -203,6 +207,7 @@
         "@kb/source-git": "workspace:*",
         "@kb/store-jsonl": "workspace:*",
         "@kb/store-sqlite": "workspace:*",
+        "@kb/tags": "workspace:*",
         "@kb/themes": "workspace:*",
         "@kb/transistor": "workspace:*",
         "@kb/tx-log": "workspace:*",
@@ -318,6 +323,7 @@
         "@kb/lab-ui": "workspace:*",
         "@kb/locations": "workspace:*",
         "@kb/locations-ui": "workspace:*",
+        "@kb/locks": "workspace:*",
         "@kb/model": "workspace:*",
         "@kb/ontologies": "workspace:*",
         "@kb/ontologies-ui": "workspace:*",
@@ -333,6 +339,7 @@
         "@kb/sandbox-worker": "workspace:*",
         "@kb/scene": "workspace:*",
         "@kb/seed": "workspace:*",
+        "@kb/tags": "workspace:*",
         "@kb/themes": "workspace:*",
         "@kb/themes-ui": "workspace:*",
         "@kb/transistor": "workspace:*",
@@ -1246,6 +1253,19 @@
         "vitest": "catalog:",
       },
     },
+    "packages/extension/locks": {
+      "name": "@kb/locks",
+      "version": "0.0.0",
+      "dependencies": {
+        "@kb/contracts": "workspace:*",
+        "@kb/model": "workspace:*",
+        "effect": "catalog:",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@types/bun": "catalog:",
+      },
+    },
     "packages/extension/ontologies": {
       "name": "@kb/ontologies",
       "version": "0.0.0",
@@ -1298,6 +1318,7 @@
         "effect": "catalog:",
       },
       "devDependencies": {
+        "@kb/bundled": "workspace:*",
         "@types/bun": "catalog:",
       },
     },
@@ -1401,6 +1422,18 @@
         "react-dom": "catalog:",
         "vite-plus": "catalog:",
         "vitest": "catalog:",
+      },
+    },
+    "packages/extension/tags": {
+      "name": "@kb/tags",
+      "version": "0.0.0",
+      "dependencies": {
+        "@kb/contracts": "workspace:*",
+        "@kb/model": "workspace:*",
+      },
+      "devDependencies": {
+        "@kb/seed": "workspace:*",
+        "@types/bun": "catalog:",
       },
     },
     "packages/extension/themes": {
@@ -1764,6 +1797,7 @@
         "tailwind-merge": "catalog:",
       },
       "devDependencies": {
+        "@kb/bundled": "workspace:*",
         "@kb/ui-test-kit": "workspace:*",
         "@types/bun": "catalog:",
         "@types/react": "catalog:",
@@ -2272,6 +2306,8 @@
 
     "@kb/locations-ui": ["@kb/locations-ui@workspace:packages/extension/locations-ui"],
 
+    "@kb/locks": ["@kb/locks@workspace:packages/extension/locks"],
+
     "@kb/mcp": ["@kb/mcp@workspace:packages/app/mcp"],
 
     "@kb/model": ["@kb/model@workspace:packages/domain/model"],
@@ -2323,6 +2359,8 @@
     "@kb/store-jsonl": ["@kb/store-jsonl@workspace:packages/infrastructure/store-jsonl"],
 
     "@kb/store-sqlite": ["@kb/store-sqlite@workspace:packages/infrastructure/store-sqlite"],
+
+    "@kb/tags": ["@kb/tags@workspace:packages/extension/tags"],
 
     "@kb/test-kit": ["@kb/test-kit@workspace:packages/app/test-kit"],
 

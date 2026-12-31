@@ -3,9 +3,10 @@
  * `restoreInvocations` answers the actions that take the graph from one
  * state back to another, for each kind of edit an undo reverses.
  */
-import { describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
 import { present, SYSTEM_IDS } from "@kb/model";
+import { LOCK_IDS } from "@kb/locks";
+import { describe, expect, it } from "vitest";
 import { restoreInvocations } from "@/actions/restore";
 import { requestsOf, uncounted } from "@/lib/history-action";
 
@@ -61,11 +62,23 @@ const undoing = (from: WireNode[], to: WireNode[]) =>
   requestsOf(restoreInvocations(from, to, "undo"));
 
 describe("restoreInvocations", () => {
+  it("restores a tag through ordinary updates with no replay option in the input", () => {
+    const bare = wire("a");
+    const tag = { t: "ref" as const, v: "t" };
+    const tagged = { ...bare, props: { [SYSTEM_IDS.typeField]: [tag] } };
+    const values = [{ field: SYSTEM_IDS.typeField, value: tag }];
+    expect(undoing([bare], [tagged])).toEqual([
+      { id: "node.update", input: { id: "a", setProps: values } },
+    ]);
+    expect(undoing([tagged], [bare])).toEqual([
+      { id: "node.update", input: { id: "a", unsetProps: values } },
+    ]);
+  });
   it("undoes and redoes only the extra part of a person's lock", () => {
     const locked = (parts: string[], fields?: string[]): WireNode => ({
       ...wire("n"),
       props: {
-        [SYSTEM_IDS.lockField]: [
+        [LOCK_IDS.lockField]: [
           { t: "str", v: JSON.stringify({ holder: "people", parts, fields }) },
         ],
       },

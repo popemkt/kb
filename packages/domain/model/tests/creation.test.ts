@@ -40,7 +40,7 @@ const recorded = (id: string, text: string, by: string, changed: boolean): KbNod
 
 const DAY = present(parseDay("2026-01-02"), "test day");
 const merge = (base: readonly KbNode[], ours: readonly KbNode[], theirs: readonly KbNode[]) =>
-  mergeNodeSets(base, ours, theirs, DAY);
+  mergeNodeSets(base, ours, theirs, DAY, []);
 
 describe("the creation record", () => {
   test("reads who created a node (any node id) and whether others changed it", () => {

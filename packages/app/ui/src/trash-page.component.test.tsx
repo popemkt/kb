@@ -3,13 +3,14 @@
  * its default view, each row with what can be done with it, and the bar a
  * pane has over it and over a page that is in it. Drawn as a pane draws them.
  */
+import type { WireNode } from "@kb/contracts";
+import { extensionNodeId, present, type PropValue, SYSTEM_IDS } from "@kb/model";
+import { LOCK_PEOPLE, LOCK_IDS } from "@kb/locks";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { bundledSeed } from "@kb/bundled";
 import { collectionsUiPlugin } from "@kb/collections-ui";
-import type { WireNode } from "@kb/contracts";
-import { extensionNodeId, LOCK_PEOPLE, present, type PropValue, SYSTEM_IDS } from "@kb/model";
 import { useOutlineStore } from "@kb/outline-ui";
 import { browserHost, syncUiPlugins } from "@kb/ui-sdk";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
@@ -234,7 +235,7 @@ describe("Trash on the page", () => {
               ...node,
               props: {
                 ...node.props,
-                [SYSTEM_IDS.lockField]: [
+                [LOCK_IDS.lockField]: [
                   { t: "str" as const, v: JSON.stringify({ holder, parts: ["node"] }) },
                 ],
               },

@@ -1,3 +1,4 @@
+import type { GraphPart } from "./graph-writes.ts";
 import { ColorTokenPoint } from "./design-tokens.ts";
 import {
   SHORTCUT_IDS,
@@ -28,7 +29,6 @@ import { Context, Effect } from "effect";
 import { z } from "zod";
 import {
   extensionNodeId,
-  lockDeclarationIssue,
   type DeclaredOptionSet,
   type KbNode,
   type NodeId,
@@ -56,10 +56,12 @@ import {
   migrationProcedureId,
   type ExtensionMigration,
 } from "./migration.ts";
-import { ExtensionManifestSchema } from "./extension-manifest.ts";
+import { ExtensionManifestSchema, lockDeclarationIssue } from "./extension-manifest.ts";
 import { ProcedurePoint } from "./procedure.ts";
 
-export interface ExtensionDeclaration {
+export interface ExtensionDeclaration<Rules extends GraphPart = GraphPart> {
+  /** Stored-graph rules independent of kernel loading. Trusted extensions may validate only. */
+  readonly graph?: Rules;
   /** Pure fallback values, available even while a family is disabled. */
   readonly colorTokens?: Readonly<Record<`--${string}`, string>>;
   /** The family's name: the one home of it, which its plugins and its manifest row read. */
@@ -209,7 +211,9 @@ interface HostPart {
 }
 
 /** A family's declaration, as written in its shared package. */
-export function defineExtension(declaration: ExtensionDeclaration): ExtensionDeclaration {
+export function defineExtension<Rules extends GraphPart = GraphPart>(
+  declaration: ExtensionDeclaration<Rules>,
+): ExtensionDeclaration<Rules> {
   const { name, keyboard, files } = declaration;
   const locks = declaration.manifest?.locks;
   if (locks !== undefined) {

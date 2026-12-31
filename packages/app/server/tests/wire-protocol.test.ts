@@ -204,9 +204,15 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // An older server would release data a new page expects to stay protected.
 // Neither page calls `extension.remove.preview` or `extension.remove.delete`.
 // Both send `extension.remove` to keep data protected, so protocol 18 still fits.
+// Extension reports now describe family data as open properties. Both builds
+// send the same keys and values, including the retained lock counts.
+// extension.list adds checks. Older pages ignore them and newer ones read an absent list as empty.
+// Protocol 19 carried a template preview build whose updates took a source.
+// Protocol 20: history travels on the page envelope. An older server would
+// reapply tag defaults when replaying the saved properties.
 const RECORDED = {
-  protocol: 18,
-  fingerprint: "a066191fa1065b7938285fea5a92cc563f90e0b80fa72cd4c90bae08042637b4",
+  protocol: 20,
+  fingerprint: "10f81e3c20648f2ff8c16349d5044098861f2c2f787d6c1eca2d301558efe795",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */
@@ -227,10 +233,14 @@ interface ManifestAction {
   readonly outputSchema: unknown;
 }
 
-async function callPageAction(url: string, invocation: ActionRequest): Promise<unknown> {
+async function callAction(
+  url: string,
+  invocation: ActionRequest,
+  origin: string | null = new URL(url).origin,
+): Promise<unknown> {
   const res = await fetch(`${url}/api/action`, {
     method: "POST",
-    headers: { "content-type": "application/json", origin: new URL(url).origin },
+    headers: { "content-type": "application/json", ...(origin === null ? {} : { origin }) },
     body: JSON.stringify(invocation),
   });
   return res.json();
@@ -238,7 +248,7 @@ async function callPageAction(url: string, invocation: ActionRequest): Promise<u
 
 /** Every action the server offers, as its manifest lists them, each by what a call to it carries. */
 async function offered(url: string): Promise<unknown[]> {
-  const receipt = (await callPageAction(url, { id: "kb.manifest", input: {} })) as {
+  const receipt = (await callAction(url, { id: "kb.manifest", input: {} })) as {
     output: { actions: ManifestAction[] };
   };
   return receipt.output.actions
@@ -286,21 +296,49 @@ describe("the wire protocol", () => {
     expect(now, "the wire changed: see the comment at the top of this file").toEqual(RECORDED);
   });
 
+  test("an unidentified page can replay ordinary edits but cannot accidentally apply a tag rule twice", async () => {
+    const id = "n.page-history";
+    const parent = "n.history-parent";
+    for (const row of [parent, id])
+      expect(
+        await callAction(handle.url, {
+          id: "node.add",
+          input: { id: row, text: "Edited", parent: null },
+        }),
+      ).toMatchObject({ status: "succeeded" });
+
+    // Without a named person the server uses the same wire as a request without Origin.
+    const undo = (input: unknown, action = "node.update") =>
+      callAction(handle.url, { id: action, history: "undo", input }, null);
+    expect(await undo({ id, text: "Original", parent })).toMatchObject({ status: "succeeded" });
+    const setProps = [{ field: "sys.f.type", value: { t: "ref", v: "sys.tag" } }];
+    expect(await undo({ id, text: "Changed", setProps })).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      message: expect.stringContaining("who you are"),
+    });
+    expect(await callAction(handle.url, { id: "node.get", input: { id } })).toMatchObject({
+      status: "succeeded",
+      output: { node: { text: "Original" } },
+    });
+    expect(await undo({ id }, "node.delete")).toMatchObject({ status: "succeeded" });
+  });
+
   test("carries the source text precondition from the page to the update planner", async () => {
     const id = "n.changed-before-link";
     expect(
-      await callPageAction(handle.url, {
+      await callAction(handle.url, {
         id: "node.add",
         input: { id, text: "newer source text", parent: null },
       }),
     ).toMatchObject({ status: "succeeded" });
     expect(
-      await callPageAction(handle.url, {
+      await callAction(handle.url, {
         id: "node.update",
         input: { id, text: "linked text", expectedText: "older source text" },
       }),
     ).toMatchObject({ status: "failed", code: "conflict" });
-    expect(await callPageAction(handle.url, { id: "node.get", input: { id } })).toMatchObject({
+    expect(await callAction(handle.url, { id: "node.get", input: { id } })).toMatchObject({
       status: "succeeded",
       output: { node: { text: "newer source text" } },
     });

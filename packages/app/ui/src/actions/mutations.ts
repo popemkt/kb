@@ -1,3 +1,4 @@
+import { BUNDLED_RULES } from "@kb/bundled";
 /**
  * Mutation action layer — optimistic local tx → POST /api/action.
  */
@@ -142,8 +143,12 @@ function wire(): WireNode[] {
  */
 function landsAhead(tx: StoreTx): boolean {
   const { index } = useGraphStore.getState();
-  const refused = index === null ? null : personWriteRefusal(judgedWrite(tx, index.stored), index);
-  if (refused !== null) toast(personRefusal(refused, refusalNames(index)));
+  const refused =
+    index === null ? null : personWriteRefusal(judgedWrite(tx, index.stored), index, BUNDLED_RULES);
+  if (refused !== null)
+    toast(
+      "message" in refused ? failureText(refused) : personRefusal(refused, refusalNames(index)),
+    );
   return refused === null;
 }
 
@@ -257,13 +262,16 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
     /** Taken again or back since, or its write refused: that write says what became of it. */
     const passed = () => step.inverse !== back;
     // oxlint-disable-next-line eslint/no-await-in-loop -- one step is taken: the next is tried only when this one is refused
-    const result = await runOptimistic({ actions: requestsOf(inverse) }, (failure) => {
-      const said = `Could not ${direction}: ${SINCE.get(failure.code) ?? failureText(failure)}`;
-      if (passed()) return null;
-      if (step.refused === undefined) return said;
-      unsaid.push(said);
-      return null;
-    });
+    const result = await runOptimistic(
+      { actions: requestsOf(inverse), history: direction },
+      (failure) => {
+        const said = `Could not ${direction}: ${SINCE.get(failure.code) ?? failureText(failure)}`;
+        if (passed()) return null;
+        if (step.refused === undefined) return said;
+        unsaid.push(said);
+        return null;
+      },
+    );
     if (!result.ok) {
       step.refused = "now";
       if (step === entry) stepBack(direction, step, found);
@@ -805,7 +813,7 @@ function assetAndQueryWrites({ applyPlan, writes }: WriteScope) {
       const from = placeNow();
       const added = await madeHere({
         id: "node.addTree",
-        input: { outline: tree, format, unresolved: "text", ...place },
+        input: { outline: tree, format, source: "import", unresolved: "text", ...place },
       });
       if (added === null) return null;
       const last = AddedTreeSchema.parse(added.receipt.output).ids.at(-1);

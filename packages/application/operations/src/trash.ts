@@ -1,6 +1,6 @@
 /**
  * What a person or an agent does about Trash (DESIGN.md → Removal):
- * `node.restore` takes a node out of it, and the guard below keeps what
+ * `node.restore` takes a node out of it, and the check below keeps what
  * protects a node a person's to change. What is in it, and deleting that for
  * good, are beside this (`trash-list.ts`, `node-purge.ts`). What being
  * there means, and where a node goes back to, is `@kb/model`'s (`trash.ts`);
@@ -10,7 +10,7 @@ import { Effect } from "effect";
 import { z } from "zod";
 import {
   type ActionDefinition,
-  type ActionGuard,
+  type ValidationCheck,
   type CaptureTarget,
   KbCtx,
   type KbStore,
@@ -35,6 +35,7 @@ import {
   present,
   refName,
   type StoredGraph,
+  type TagRules,
   syncDomain,
   SYSTEM_IDS,
   trashProvenanceOf,
@@ -112,8 +113,9 @@ const movedTo = Effect.fnUntraced(function* (
 const placeFor = Effect.fnUntraced(function* (
   stored: StoredGraph,
   root: NodeId,
+  rules: TagRules,
 ): Effect.fn.Return<Place, DomainError, CaptureTarget> {
-  const place = yield* placeOf(undefined, stored);
+  const place = yield* placeOf(undefined, stored, rules);
   if (place.parent === null) return place;
   const graph = IndexedNodes.over(stored, place.upserts);
   return isUnder(graph, place.parent, root) ? namedPlace(null) : place;
@@ -175,8 +177,9 @@ const planPlaced = Effect.fnUntraced(function* (
   stored: StoredGraph,
   id: NodeId,
   at: string,
+  rules: TagRules,
 ): Effect.fn.Return<PlannedRestore, DomainError, CaptureTarget> {
-  const place = yield* placeFor(stored, id);
+  const place = yield* placeFor(stored, id, rules);
   return {
     upserts: yield* movedTo(stored, id, place, at),
     deletes: [],
@@ -192,7 +195,10 @@ export const nodeRestoreEffect = Effect.fn("node.restore")(function* (
   const planned = yield* persistPlannedEffect(
     ctx,
     Effect.fnUntraced(function* (stored) {
-      return (yield* planRestore(stored, input, at)) ?? (yield* planPlaced(stored, input.id, at));
+      return (
+        (yield* planRestore(stored, input, at)) ??
+        (yield* planPlaced(stored, input.id, at, ctx.rules))
+      );
     }),
     forcedBy(input),
   );
@@ -209,14 +215,19 @@ const KEPT_BY: Readonly<Record<NodeId, string>> = {
  * Asks for a person where a write changes one of {@link KEPT_BY}, whoever
  * forces it: an agent that could would have a way to delete for good.
  */
-export const trashSettingsGuard: Omit<ActionGuard, "match"> = {
-  commit: ({ writes }) =>
-    Effect.sync(() => {
-      const [decides] = writes
-        .flatMap(({ before, after }) => changedFields(before, after))
-        .flatMap((field) => own(KEPT_BY, field) ?? []);
-      return decides === undefined
-        ? { decision: "allow" }
-        : { decision: "ask", rule: "trash-settings", message: `Only a person changes ${decides}` };
-    }),
+export const trashSettingsCheck: ValidationCheck = {
+  kind: "validation",
+  decide({ writes, confirmed }) {
+    if (confirmed) return null;
+    const [decides] = writes
+      .flatMap(({ before, after }) => changedFields(before, after))
+      .flatMap((field) => own(KEPT_BY, field) ?? []);
+    return decides === undefined
+      ? null
+      : {
+          code: "approval_required",
+          rule: "trash-settings",
+          message: `Only a person changes ${decides}`,
+        };
+  },
 };

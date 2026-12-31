@@ -1,4 +1,5 @@
 import { BUNDLED_TEXT_FORMATS } from "@kb/bundled";
+import { callerActions, callerGuards } from "./plugins.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { reconcileSessionSchema } from "./session-schema.ts";
 import { validateInstallLocks } from "./installed-extensions.ts";
@@ -48,14 +49,14 @@ import {
 import { roleSelections, type ActionSchemaError, type DomainError } from "@kb/model";
 import {
   coreActionsFor,
+  removeApproval,
+  deleteApproval,
   coreExtension,
   installAsyncFrameCarrier,
   interceptionFrom,
   reactionsFrom,
   invokeReceiptWith,
   invokeWith,
-  lockApprovalGuards,
-  trashSettingsGuard,
   type RegisteredAction,
 } from "@kb/operations";
 
@@ -187,7 +188,7 @@ const corePlugin = bundledPlugin(
         [
           ctx.provide(CapturePlannerService, topLevelPlan),
           Effect.forEach(
-            coreActionsFor(BUNDLED_TEXT_FORMATS),
+            [...coreActionsFor(BUNDLED_TEXT_FORMATS), ...callerActions],
             (action) =>
               ctx.contribute(ActionPoint, {
                 id: action.def.id,
@@ -197,12 +198,11 @@ const corePlugin = bundledPlugin(
             { discard: true },
           ),
           Effect.forEach(
-            lockApprovalGuards,
+            [...callerGuards, removeApproval, deleteApproval],
             (guard) =>
               guardAction(ctx, guard.match, { before: guard.before }, `${guard.match}-approval`),
             { discard: true },
           ),
-          guardAction(ctx, "every write", trashSettingsGuard, "trash-settings"),
           ctx.plugin(declarationPlugin(coreExtension)),
         ],
         { discard: true },
@@ -220,9 +220,18 @@ function sourceOf(contribution: Contribution<unknown>): string {
   return owner === corePlugin.name ? "core" : `ext:${owner}`;
 }
 
-function registeredAction(contribution: Contribution<ActionContribution>): RegisteredAction {
+function registeredAction(
+  contribution: Contribution<ActionContribution>,
+  bundled: boolean,
+): RegisteredAction {
   const { value } = contribution;
+  const source = sourceOf(contribution);
+  if (source === "core") {
+    const caller = callerActions.find((action) => action.def.id === contribution.id);
+    if (caller) return caller;
+  }
   return {
+    ...(bundled ? { bundled: rootPluginName(contribution.owner) } : {}),
     def: {
       id: contribution.id,
       title: value.title,
@@ -239,7 +248,7 @@ function registeredAction(contribution: Contribution<ActionContribution>): Regis
     },
     effect: value.effect,
     handler: value.handler,
-    source: sourceOf(contribution),
+    source,
     aliases: contribution.aliases,
   };
 }
@@ -261,12 +270,11 @@ interface ActionTable {
   readonly manifestEntries: () => readonly (ManifestEntry & { readonly source: string })[];
 }
 
-/** The table `contributions` make, their context references read from `references`. */
+/** The table `actions` make, their context references read from `references`. */
 function actionTable(
-  contributions: readonly Contribution<ActionContribution>[],
+  actions: readonly RegisteredAction[],
   references: ContextReferences,
 ): ActionTable {
-  const actions = contributions.map(registeredAction);
   const byId = new Map<string, RegisteredAction>();
   for (const action of actions) {
     byId.set(action.def.id, action);
@@ -309,6 +317,8 @@ function brokenAction(
   );
   const registered = new Set(contributions.flatMap((c) => [c.id, ...c.aliases]));
   for (const contribution of contributions) {
+    if ("runsAs" in contribution.value)
+      return { contribution, error: "Only bundled actions can run as their caller." };
     const bad = (contribution.value.batchOf ?? []).filter(
       (part) => !registered.has(part) || batches.has(part),
     );
@@ -391,7 +401,7 @@ export function reachableActions(
     return known.table;
   }
   const table = actionTable(
-    [...registry.contributions, ...admitted(registry, hosted)],
+    [...registry.actions, ...admitted(registry, hosted).map((c) => registeredAction(c, false))],
     registry.references,
   );
   reached.set(registry, { hosted: values, table });
@@ -489,7 +499,10 @@ const buildRegistry = Effect.fnUntraced(function* (
 
   const references = referencesOf(kernel);
   const contributions = kernel.contributions(ActionPoint);
-  const { actions, byId, manifestEntries } = actionTable(contributions, references);
+  const actions = contributions.map((c) =>
+    registeredAction(c, sources.get(rootPluginName(c.owner)) === "bundled"),
+  );
+  const { byId, manifestEntries } = actionTable(actions, references);
   const templateEntries = kernel.contributions(TemplatePoint).map(registeredTemplate);
   const templates = new Map<string, TemplateFn>();
   for (const template of templateEntries) {

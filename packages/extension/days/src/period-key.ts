@@ -12,13 +12,11 @@
  * malformed one, and only a node with no key value at all holds none. A
  * node that stays a period keeps a key: its key can be changed, not taken
  * off, so a day is never left that the family cannot find by its date. The
- * guard judges a node whose key or tags a write changes; a write that
+ * check judges a node whose key or tags a write changes; a write that
  * changes what a tag extends (or deletes a tag that extended one) can make
  * a holder stop being its period, so it judges every holder, over the graph
  * as the commit leaves it. An ordinary commit costs nothing.
  */
-import { Effect } from "effect";
-import type { ActionGuard } from "@kb/contracts";
 import {
   nodeName,
   SYSTEM_IDS,
@@ -161,22 +159,3 @@ export function periodKeyRefusal(
   }
   return null;
 }
-
-export const periodKeyGuard: Omit<ActionGuard, "match"> = {
-  commit: (call) =>
-    Effect.sync(() => {
-      const written = new Map(
-        call.writes.map(({ before, after }) => [(after ?? before)?.id, after]),
-      );
-      const nodeOf = (id: string): NodeLike | undefined =>
-        written.has(id) ? written.get(id) : call.nodeOf(id);
-      const refusal = periodKeyRefusal(
-        call.writes,
-        nodeOf,
-        call.ctx.index.stored.holding(DAYS_IDS.keyField),
-      );
-      return refusal === null
-        ? { decision: "allow" as const }
-        : { decision: "deny" as const, rule: "days.period-key", message: refusal };
-    }),
-};

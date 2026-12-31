@@ -13,8 +13,9 @@
  * values are drawn, as in a table's cell, there is no place for the note, so
  * the field stays at rest there and its node's own page has the step.
  */
+import { browserHost } from "../host";
 import { useState } from "react";
-import { fieldValueLockOf, fieldWriting } from "@kb/model";
+import { fieldWriting } from "@kb/model";
 import { formatPropValue } from "./graph-view";
 import type { SchemaIndex } from "./schema";
 
@@ -45,7 +46,7 @@ export function useFieldWrite(
   const [editing, setEditing] = useState(false);
   const nodeOf = (id: string) => schema.get(id);
   const node = schema.get(nodeId);
-  if (fieldValueLockOf(node, fieldId, nodeOf) !== null) {
+  if (browserHost().rules.gesture({ kind: "value", id: nodeId, field: fieldId }, nodeOf) !== null) {
     // GAP [[01M9V3QSDEHH7BYN31MXQHBNDN]] locked field rows render inert read-only without exposing lock.edit inline
     return { readOnly: true, managed: null };
   }

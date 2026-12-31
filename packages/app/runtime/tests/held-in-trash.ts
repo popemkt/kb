@@ -1,15 +1,8 @@
+import type { KbContext } from "@kb/contracts";
+import { LOCK_PEOPLE, encodePlacedLock, LOCK_IDS } from "@kb/locks";
+import { SYSTEM_IDS, extensionNodeId, present, type KbNode, type NodeId } from "@kb/model";
 import { expect } from "bun:test";
 import { Effect } from "effect";
-import type { KbContext } from "@kb/contracts";
-import {
-  LOCK_PEOPLE,
-  SYSTEM_IDS,
-  encodePlacedLock,
-  extensionNodeId,
-  present,
-  type KbNode,
-  type NodeId,
-} from "@kb/model";
 import { reloadEffect } from "@kb/operations";
 import { kbRuntimeLayer } from "../src/layers.ts";
 
@@ -37,8 +30,8 @@ export async function heldInTrash(
       ...original,
       props: {
         ...original.props,
-        [SYSTEM_IDS.lockField]: [
-          ...(original.props[SYSTEM_IDS.lockField] ?? []),
+        [LOCK_IDS.lockField]: [
+          ...(original.props[LOCK_IDS.lockField] ?? []),
           { t: "str", v: entry },
         ],
       },

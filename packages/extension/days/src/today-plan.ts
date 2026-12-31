@@ -15,6 +15,7 @@ import {
   type NodeId,
   type PropEntry,
   type StoredGraph,
+  type TagRules,
 } from "@kb/model";
 import { DAYS_IDS } from "./ids.ts";
 import { planDay } from "./plan.ts";
@@ -37,6 +38,7 @@ interface TodayWrite {
 export const planToday = Effect.fn("ext.days.today.plan")(function* (
   stored: StoredGraph,
   day: string,
+  rules: TagRules,
 ): Effect.fn.Return<TodayWrite> {
   const ids: NodeId[] = [];
   for (let i = 0; i < MOST_MADE; i++) ids.push(yield* freshId);
@@ -59,7 +61,7 @@ export const planToday = Effect.fn("ext.days.today.plan")(function* (
       props,
       ...(made.parent === null ? {} : { parent: made.parent }),
     };
-    for (const id of planNodeAdd(graph, add, made.id, at).written) written.add(id);
+    for (const id of planNodeAdd(graph, add, made.id, at, rules).written) written.add(id);
   }
   const family = graph.get(DAYS_IDS.family);
   if (plan.journal !== null && family !== undefined) {

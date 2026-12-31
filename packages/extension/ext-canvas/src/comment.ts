@@ -74,7 +74,7 @@ const canvasCommentEffect = Effect.fn("ext.canvas.comment")(function* (
     parent: write.parent,
     props: Object.entries(write.props).map(([field, value]) => ({ field, value })),
   };
-  yield* (yield* GraphWrites).commit((stored) => planAddEffect(stored, add, id));
+  yield* (yield* GraphWrites).commit((stored, rules) => planAddEffect(stored, add, id, rules));
   return { canvasId: input.canvasId, id, thread: write.thread ?? id };
 });
 

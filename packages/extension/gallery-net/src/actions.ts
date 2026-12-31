@@ -204,7 +204,7 @@ const file = Effect.fn("gallery.file")(function* (data: string, ext: string, vis
     props: [...visual.props(uploaded)],
   };
   const filed = yield* (yield* GraphWrites).commit(
-    Effect.fnUntraced(function* (stored) {
+    Effect.fnUntraced(function* (stored, rules) {
       const place: Place =
         visual.parent === undefined
           ? yield* chosenPlace(
@@ -214,7 +214,7 @@ const file = Effect.fn("gallery.file")(function* (data: string, ext: string, vis
           : { parent: visual.parent, upserts: [], restored: [] };
       const nodes = IndexedNodes.over(stored, place.upserts);
       const { written } = yield* syncDomain(() =>
-        planNodeAdd(nodes, { ...add, parent: place.parent ?? undefined }, id, at),
+        planNodeAdd(nodes, { ...add, parent: place.parent ?? undefined }, id, at, rules),
       );
       const answer: Filed = { id, asset: uploaded, ...sayingRestored(place) };
       return { upserts: nodes.upserts(written), deletes: [], answer };

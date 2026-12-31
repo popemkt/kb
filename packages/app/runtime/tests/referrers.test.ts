@@ -28,7 +28,7 @@ import {
   type StoreTx,
 } from "@kb/model";
 import { GraphIndex, RemoteIndex, derivedWith, type NodeIndex } from "@kb/query";
-import { CONTRACT_AT, persist } from "@kb/test-kit";
+import { CONTRACT_AT } from "@kb/test-kit";
 import { bunFileSystemLayer } from "../src/platform.ts";
 import { openKb, reload } from "../src/session.ts";
 import { STORE_BACKENDS, createStore } from "../src/store-selection.ts";
@@ -290,7 +290,12 @@ describe.each([...STORE_BACKENDS])("who refers to a node, over a %s store", (bac
           const [writer, reader] = [await openKb(root), await openKb(root)];
           agrees(reader.index);
           for (const tx of [ALL_THERE, ...writes]) {
-            await persist(writer, fitting(writer.index.stored, tx));
+            // Exercise the index even on imported data a validation would refuse,
+            // such as a period key on an untagged node. Apply the store's actual ranks.
+            const committed = await Effect.runPromise(
+              writer.store.commitEffect(fitting(writer.index.stored, tx), { at: CONTRACT_AT }),
+            );
+            writer.index.applyTx(committed.tx);
             await reload(reader);
             agrees(writer.index);
             agrees(reader.index);

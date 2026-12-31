@@ -53,6 +53,8 @@ import { canvasExtension } from "@kb/canvas";
 import { chartExtension } from "@kb/chart";
 import { locationsExtension } from "@kb/locations";
 import { checkExtension } from "@kb/check";
+import { locksExtension } from "@kb/locks";
+import { tagsExtension } from "@kb/tags";
 import { themesExtension } from "@kb/themes";
 import { themesUiPlugin } from "@kb/themes-ui";
 import { transistorExtension } from "@kb/transistor";
@@ -198,6 +200,8 @@ const browserEntries: Readonly<Record<string, BrowserExtension | null>> = {
   },
   [atlasExtension.name]: { load: () => Promise.resolve(atlasUiPlugin) },
   [checkExtension.name]: null,
+  [locksExtension.name]: null,
+  [tagsExtension.name]: null,
   [codeExtension.name]: { load: () => Promise.resolve(codeUiPlugin) },
   [chartExtension.name]: { load: () => Promise.resolve(chartUiPlugin) },
   [locationsExtension.name]: { load: () => Promise.resolve(locationsUiPlugin) },

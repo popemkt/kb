@@ -1,26 +1,25 @@
-import { describe, expect, test } from "bun:test";
+import { lockMerge } from "../src/lock-merge.ts";
+import { LOCK_PEOPLE, lockReleaseOf } from "../src/lock-record.ts";
 import {
-  LOCK_PEOPLE,
   SYSTEM_IDS,
   extensionNodeId,
-  holderLockCoverage,
   StoreState,
-  lockReleaseOf,
-  lockTxRefusal,
-  locksOn,
   mergeNodeSets,
   parseDay,
   present,
-  writeRefusalMessage,
   type KbNode,
-} from "../src/index.ts";
+} from "@kb/model";
+import { holderLockCoverage, lockTxRefusal, locksOn } from "../src/lock.ts";
+import { lockMessage as writeRefusalMessage } from "../src/message.ts";
+import { LOCK_IDS } from "../src/ids.ts";
+import { describe, expect, test } from "bun:test";
 
 const AT = "2026-12-01T00:00:00.000Z";
 const LATER = "2026-12-02T00:00:00.000Z";
 const TODAY = present(parseDay("2026-12-30"), "valid date");
 const KITTY = extensionNodeId("kitty");
 const EXPENSE = "sys.tag.kitty.expense";
-const RELEASE_FIELD = SYSTEM_IDS.extensionLockReleaseField;
+const RELEASE_FIELD = LOCK_IDS.extensionLockReleaseField;
 
 const mkNode = (
   id: string,
@@ -32,7 +31,7 @@ const mkNode = (
 
 const extDecl = (extraProps: KbNode["props"] = {}): KbNode =>
   mkNode(KITTY, "Kitty", {
-    [SYSTEM_IDS.extensionLocksField]: [
+    [LOCK_IDS.extensionLocksField]: [
       {
         t: "str",
         v: JSON.stringify({ tags: { [EXPENSE]: { parts: ["node"] } } }),
@@ -78,7 +77,7 @@ describe("off keeps locks, release mark deactivates holder", () => {
 
   test("a placed lock whose extension node is gone still enforces and refusal names both ways out", () => {
     const note = mkNode("n.orphan", "Orphan", {
-      [SYSTEM_IDS.lockField]: [{ t: "str", v: JSON.stringify({ holder: KITTY, parts: ["node"] }) }],
+      [LOCK_IDS.lockField]: [{ t: "str", v: JSON.stringify({ holder: KITTY, parts: ["node"] }) }],
     });
     const nodeOf = graphOf([note]);
     const refusal = lockTxRefusal(
@@ -100,7 +99,7 @@ describe("off keeps locks, release mark deactivates holder", () => {
   test("release mark makes extension locks inactive while person locks stay active", () => {
     const note = mkNode("n.both", "Both", {
       [SYSTEM_IDS.typeField]: [{ t: "ref", v: EXPENSE }],
-      [SYSTEM_IDS.lockField]: [
+      [LOCK_IDS.lockField]: [
         { t: "str", v: JSON.stringify({ holder: KITTY, parts: ["children"] }) },
         { t: "str", v: JSON.stringify({ holder: LOCK_PEOPLE, parts: ["node"] }) },
       ],
@@ -129,7 +128,7 @@ test("narrowing every value to one field counts only notes losing a value lock",
   const store = StoreState.of([
     mkNode(SYSTEM_IDS.extensionsRoot, "Extensions", {}, [KITTY]),
     extDecl({
-      [SYSTEM_IDS.extensionLocksField]: [
+      [LOCK_IDS.extensionLocksField]: [
         {
           t: "str",
           v: JSON.stringify({
@@ -157,7 +156,9 @@ describe("three-way merge of lock release marks", () => {
       [RELEASE_FIELD]: [{ t: "str", v: JSON.stringify({ at, count }) }],
     });
   const merge = (base: KbNode, left: KbNode, right: KbNode) => {
-    const { nodes, conflicts } = mergeNodeSets([root, base], [root, left], [root, right], TODAY);
+    const { nodes, conflicts } = mergeNodeSets([root, base], [root, left], [root, right], TODAY, [
+      lockMerge,
+    ]);
     const node = present(
       nodes.find((n) => n.id === KITTY),
       "holder",
@@ -192,7 +193,7 @@ describe("three-way merge of lock release marks", () => {
     const budget = "sys.tag.kitty.budget";
     const plainExt = mkNode(KITTY, "Kitty");
     const widerExt = mkNode(KITTY, "Kitty", {
-      [SYSTEM_IDS.extensionLocksField]: [
+      [LOCK_IDS.extensionLocksField]: [
         {
           t: "str",
           v: JSON.stringify({
@@ -227,7 +228,7 @@ describe("three-way merge of lock release marks", () => {
         ["ours protects, theirs releases", protNodes, relNodes],
         ["ours releases, theirs protects", relNodes, protNodes],
       ] as const) {
-        const result = mergeNodeSets(baseNodes, ours, theirs, TODAY);
+        const result = mergeNodeSets(baseNodes, ours, theirs, TODAY, [lockMerge]);
         const node = present(
           result.nodes.find((n) => n.id === KITTY),
           `${label} (${dir})`,

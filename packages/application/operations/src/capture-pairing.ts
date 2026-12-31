@@ -96,6 +96,7 @@ export const capturePairCodeEffect = Effect.fn("capture.pairCode")(function* () 
         },
         id,
         at,
+        ctx.rules,
       ),
     );
     return { upserts: nodes.upserts(written), deletes: [], deviceId: id };

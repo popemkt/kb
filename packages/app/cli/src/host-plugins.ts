@@ -15,10 +15,21 @@
  * key routines' setup is handed is kept there.
  */
 import { Effect } from "effect";
+import {
+  lockAdoptDef,
+  lockAdoptPreviewDef,
+  lockReleaseDef,
+  lockReleasePreviewDef,
+} from "@kb/locks";
 import type { AccountConfig, CalendarBinding, SyncError } from "@kb/routines";
 import type { AgentAdapter } from "@kb/agent";
 import type { ExtensionEntry } from "@kb/contracts";
 import { childProcessEnv, processSecrets } from "@kb/runtime";
+
+export const lockLifecycle = {
+  release: { preview: lockReleasePreviewDef, action: lockReleaseDef },
+  adopt: { preview: lockAdoptPreviewDef, action: lockAdoptDef },
+};
 
 /** The adapter for each of `AGENT_ADAPTERS`, running in `root`; the test holds it to every one. */
 export const hostAgentAdapters = Effect.fn("kb.cli.hostAgentAdapters")(function* (

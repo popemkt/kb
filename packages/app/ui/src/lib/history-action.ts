@@ -6,7 +6,7 @@
 import type { ActionRequest } from "@kb/contracts";
 
 /** Which way a press goes through the history. */
-export type HistoryDirection = "undo" | "redo";
+export type HistoryDirection = NonNullable<ActionRequest["history"]>;
 
 /** One action of a step of the history. */
 export interface HistoryAction extends ActionRequest {

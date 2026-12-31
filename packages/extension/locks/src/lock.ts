@@ -24,35 +24,46 @@
  */
 import {
   declaredLocksOf,
-  lockReleaseOf,
+  lockRecordsOf,
   placedLocksOf,
   LOCK_PEOPLE,
-  type LockDeclaration,
-  type LockTagDeclaration,
-  type LockPart,
   type PlacedLockEntry,
 } from "./lock-record.ts";
 import {
+  LOCK_PARTS,
+  type LockDeclaration,
+  type LockTagDeclaration,
+  type LockPart,
+  type Gesture,
+} from "@kb/contracts";
+import {
   CREATION_FIELDS,
-  LOCK_FIELDS,
   SYSTEM_IDS,
   extensionNameOf,
   isExtensionNodeId,
   type KbNode,
   type NodeId,
-} from "./model.ts";
-import { movedIn, sameIds } from "./kept-order.ts";
-import { firstBool } from "./node-config.ts";
-import { refValuesOf, typeRefsOf, type NodeLike } from "./node-like.ts";
-import { compareRootOrder, rankOf } from "./order.ts";
-import { carriesLocks, type StoredGraph } from "./store-state.ts";
-import { tagChains, templateFieldsOf, type TagChains } from "./tag-kinds.ts";
-import { TRASH_FIELDS } from "./trash.ts";
-import type { JudgedWrite } from "./trash-write.ts";
-import { changedFields } from "./tx.ts";
-import { TxOver } from "./tx-over.ts";
-import type { LockRefusal, LockRefusalPart } from "./write-refusal.ts";
-
+  movedIn,
+  sameIds,
+  firstBool,
+  refValuesOf,
+  typeRefsOf,
+  type NodeLike,
+  compareRootOrder,
+  rankOf,
+  type StoredGraph,
+  tagChains,
+  templateFieldsOf,
+  type TagChains,
+  TRASH_FIELDS,
+  type JudgedWrite,
+  changedFields,
+  nodesAfter,
+  TxOver,
+  type LockRefusal,
+  type LockRefusalPart,
+} from "@kb/model";
+import { LOCK_FIELDS, LOCK_IDS } from "./ids.ts";
 /** A resolved, active lock rule that applies to a node. */
 export interface LockRule {
   readonly holder: string;
@@ -78,6 +89,11 @@ export type HoldsLock = (holder: string) => boolean;
 type LockNodeOf = (id: NodeId) => Pick<NodeLike, "text" | "props"> | undefined;
 
 /** Fields every aspect ignores as content changes. */
+/** Whether `node` holds any lock metadata. */
+function carriesLocks(node: KbNode): boolean {
+  return LOCK_FIELDS.some((field) => (node.props[field]?.length ?? 0) > 0);
+}
+
 const IGNORED_LOCK_FIELDS: ReadonlySet<NodeId> = new Set([
   SYSTEM_IDS.typeField,
   ...LOCK_FIELDS,
@@ -85,6 +101,8 @@ const IGNORED_LOCK_FIELDS: ReadonlySet<NodeId> = new Set([
 ]);
 
 interface LockPolicy {
+  readonly records: typeof lockRecordsOf;
+  unreadableHolder?: NodeId;
   readonly tag: Map<NodeId, LockRule[]>;
   readonly field: Map<NodeId, LockRule[]>;
 }
@@ -114,13 +132,25 @@ function addDeclaration(policy: LockPolicy, holder: NodeId, declaration: LockDec
     add("field", id, { ...entry, parts: ["values"], fields: [id] });
 }
 
-function lockPolicyOf(nodeOf: LockLookup): LockPolicy {
-  const policy: LockPolicy = { tag: new Map(), field: new Map() };
+function lockPolicyOf(
+  nodeOf: LockLookup,
+  records = lockRecordsOf,
+  stored?: StoredGraph,
+): LockPolicy {
+  const policy: LockPolicy = { tag: new Map(), field: new Map(), records };
+  // An older store or merge can leave a holder outside the extensions list.
+  // A broken mark there still leaves the extent of its protection unknown.
+  if (stored) {
+    for (const field of [LOCK_IDS.extensionLocksField, LOCK_IDS.extensionLockReleaseField])
+      for (const node of stored.holding(field))
+        if (isExtensionNodeId(node.id) && records(node).unreadable)
+          policy.unreadableHolder ??= node.id;
+  }
   for (const holder of nodeOf(SYSTEM_IDS.extensionsRoot)?.children ?? []) {
-    if (!isExtensionNodeId(holder) || !isHolderActive(holder, nodeOf)) continue;
-    const declaration = declaredLocksOf(nodeOf(holder));
-    if (declaration === null) continue;
-    addDeclaration(policy, holder, declaration);
+    if (!isExtensionNodeId(holder)) continue;
+    const { declared, release, unreadable: invalid } = records(nodeOf(holder));
+    if (invalid) policy.unreadableHolder ??= holder;
+    if (declared && !release) addDeclaration(policy, holder, declared);
   }
   return policy;
 }
@@ -134,9 +164,9 @@ export interface HolderCatalogEntry {
 }
 
 /** Whether `holder`'s locks are active: only an explicit release mark deactivates a non-person holder. */
-function isHolderActive(holder: string, nodeOf: LockLookup): boolean {
+function isHolderActive(holder: string, nodeOf: LockLookup, policy: LockPolicy): boolean {
   if (holder === LOCK_PEOPLE) return true;
-  return lockReleaseOf(nodeOf(holder)) === null;
+  return policy.records(nodeOf(holder)).release === null;
 }
 
 function placedRule(entry: PlacedLockEntry): LockRule {
@@ -146,7 +176,7 @@ function placedRule(entry: PlacedLockEntry): LockRule {
     fields: entry.fields,
     edit: resolvedEdit(entry.holder, entry.edit),
     source: "placed",
-    target: SYSTEM_IDS.lockField,
+    target: LOCK_IDS.lockField,
   };
 }
 
@@ -157,10 +187,11 @@ function effectiveLocks(
   policy: LockPolicy,
 ): LockRule[] {
   if (node === undefined) return [];
-  const rules: LockRule[] = [];
-  for (const entry of placedLocksOf(node)) {
+  const { entries, unreadable: invalid } = policy.records(node);
+  const rules: LockRule[] = invalid ? [unreadable] : [];
+  for (const entry of entries) {
     const rule = placedRule(entry);
-    if (isHolderActive(rule.holder, nodeOf)) rules.push(rule);
+    if (isHolderActive(rule.holder, nodeOf, policy)) rules.push(rule);
   }
   rules.push(...declaredRules(node, chains, policy));
   return rules;
@@ -257,7 +288,8 @@ export function lockRefusalFor(
   nodeOf: LockNodeOf,
   options?: { readonly field?: NodeId; readonly catalog?: readonly HolderCatalogEntry[] },
 ): LockRefusal {
-  const holderState = holderStateOf(rule.holder, nodeOf, options?.catalog);
+  const holderState =
+    rule === unreadable ? "unreadable" : holderStateOf(rule.holder, nodeOf, options?.catalog);
   return {
     rule: "kept",
     id,
@@ -322,7 +354,7 @@ export function holderLockCoverage(
 ) {
   const declaration = declaredLocksOf(stored.get(holder)) ?? {};
   const kept = manifest === undefined ? undefined : narrowedDeclaration(declaration, manifest);
-  const policy: LockPolicy = { tag: new Map(), field: new Map() };
+  const policy: LockPolicy = { tag: new Map(), field: new Map(), records: lockRecordsOf };
   addDeclaration(policy, holder, declaration);
   for (const [id, rules] of policy.tag) {
     if (!rules.some((rule) => losesProtection(rule, kept?.tags[id]))) policy.tag.delete(id);
@@ -330,7 +362,7 @@ export function holderLockCoverage(
   for (const id of Object.keys(kept?.fields ?? {})) policy.field.delete(id);
   const covered = new Map<NodeId, KbNode>();
   if (!kept) {
-    for (const node of stored.holding(SYSTEM_IDS.lockField)) {
+    for (const node of stored.holding(LOCK_IDS.lockField)) {
       if (placedLocksOf(node).some((entry) => entry.holder === holder)) covered.set(node.id, node);
     }
   }
@@ -467,6 +499,31 @@ function schemaImpact(delta: GraphDelta, removes: readonly NodeId[]) {
   return { tags, fields };
 }
 
+/** For one decision only. The same lock text can occur on both sides of a
+ * change, in the holder policy and again when checking a sibling list. */
+function recordsForWrite(
+  stored: StoredGraph | undefined,
+  upserts: readonly KbNode[],
+): typeof lockRecordsOf | null {
+  if (
+    stored !== undefined &&
+    LOCK_FIELDS.every((field) => stored.holding(field).next().done === true) &&
+    !upserts.some(carriesLocks)
+  )
+    return null;
+  const cache = new Map<string, ReturnType<typeof lockRecordsOf>>();
+  const empty = lockRecordsOf(undefined);
+  return (node) => {
+    if (!node || !LOCK_FIELDS.some((field) => (node.props[field]?.length ?? 0) > 0)) return empty;
+    const key = JSON.stringify(LOCK_FIELDS.map((field) => node.props[field]));
+    const prior = cache.get(key);
+    if (prior) return prior;
+    const result = lockRecordsOf(node);
+    cache.set(key, result);
+    return result;
+  };
+}
+
 function memoizedNodeOf(nodeOf: FullNodeOf): FullNodeOf {
   const cache = new Map<NodeId, KbNode | undefined>();
   return (id) => {
@@ -476,6 +533,14 @@ function memoizedNodeOf(nodeOf: FullNodeOf): FullNodeOf {
     return found;
   };
 }
+
+// A newer writer may have placed a lock since open. No family can claim
+// the lock field itself. Keep every part, including place during rank repair.
+const unreadable: LockRule = placedRule({
+  holder: LOCK_IDS.lockField,
+  parts: LOCK_PARTS,
+  fields: [],
+});
 
 function cachedBeforeLocks(node: KbNode | undefined, delta: GraphDelta): LockRule[] {
   if (node === undefined) return [];
@@ -610,7 +675,7 @@ function orderMovedAgainstSiblings(
 }
 
 function carriesPlacedLock(node: Pick<KbNode, "props"> | undefined): boolean {
-  return (node?.props[SYSTEM_IDS.lockField]?.length ?? 0) > 0;
+  return (node?.props[LOCK_IDS.lockField]?.length ?? 0) > 0;
 }
 
 function policyHasNodeLock(policy: LockPolicy, holds: HoldsLock): boolean {
@@ -623,14 +688,17 @@ function policyHasNodeLock(policy: LockPolicy, holds: HoldsLock): boolean {
 function placedNodePartLockOn(
   node: KbNode | undefined,
   nodeOf: LockLookup,
+  policy: LockPolicy,
   holds: HoldsLock,
 ): LockRule | null {
   if (!carriesPlacedLock(node)) return null;
-  for (const entry of placedLocksOf(node)) {
+  const { entries, unreadable: invalid } = policy.records(node);
+  if (invalid) return unreadable;
+  for (const entry of entries) {
     if (
       entry.parts.includes("node") &&
       !holds(entry.holder) &&
-      isHolderActive(entry.holder, nodeOf)
+      isHolderActive(entry.holder, nodeOf, policy)
     )
       return placedRule(entry);
   }
@@ -659,11 +727,11 @@ function placedNodeLocksOf(delta: GraphDelta, holds: HoldsLock): Map<NodeId, Loc
   const inspect = (id: NodeId) => {
     if (locks.has(id)) return;
     const rule =
-      placedNodePartLockOn(delta.nodeOf(id), delta.nodeOf, holds) ??
-      placedNodePartLockOn(delta.afterNodeOf(id), delta.afterNodeOf, holds);
+      placedNodePartLockOn(delta.nodeOf(id), delta.nodeOf, delta.beforePolicy, holds) ??
+      placedNodePartLockOn(delta.afterNodeOf(id), delta.afterNodeOf, delta.afterPolicy, holds);
     if (rule !== null) locks.set(id, rule);
   };
-  for (const node of delta.stored.holding(SYSTEM_IDS.lockField)) inspect(node.id);
+  for (const node of delta.stored.holding(LOCK_IDS.lockField)) inspect(node.id);
   for (const node of delta.tx.upserts) if (carriesPlacedLock(node)) inspect(node.id);
   return locks;
 }
@@ -709,8 +777,8 @@ function childPlacementRefusal(
   const tagCanLock =
     policyHasNodeLock(delta.beforePolicy, holds) || policyHasNodeLock(delta.afterPolicy, holds);
   const directLockedChild = (childId: NodeId): LockRule | null =>
-    placedNodePartLockOn(delta.nodeOf(childId), delta.nodeOf, holds) ??
-    placedNodePartLockOn(delta.afterNodeOf(childId), delta.afterNodeOf, holds) ??
+    placedNodePartLockOn(delta.nodeOf(childId), delta.nodeOf, delta.beforePolicy, holds) ??
+    placedNodePartLockOn(delta.afterNodeOf(childId), delta.afterNodeOf, delta.afterPolicy, holds) ??
     (tagCanLock
       ? (tagNodePartLockOn(delta.nodeOf(childId), delta.beforeChains, delta.beforePolicy, holds) ??
         tagNodePartLockOn(delta.afterNodeOf(childId), delta.afterChains, delta.afterPolicy, holds))
@@ -738,8 +806,13 @@ function childPlacementRefusal(
     const placed =
       placedNodeLocks !== null
         ? (placedNodeLocks.get(childId) ?? null)
-        : (placedNodePartLockOn(delta.nodeOf(childId), delta.nodeOf, holds) ??
-          placedNodePartLockOn(delta.afterNodeOf(childId), delta.afterNodeOf, holds));
+        : (placedNodePartLockOn(delta.nodeOf(childId), delta.nodeOf, delta.beforePolicy, holds) ??
+          placedNodePartLockOn(
+            delta.afterNodeOf(childId),
+            delta.afterNodeOf,
+            delta.afterPolicy,
+            holds,
+          ));
     if (placed !== null || !tagCanLock) return placed;
     return (
       tagNodePartLockOn(delta.nodeOf(childId), delta.beforeChains, delta.beforePolicy, holds) ??
@@ -790,6 +863,8 @@ function existingNodeRefusal(
   delta: GraphDelta,
   holds: HoldsLock,
 ): LockRefusal | null {
+  if (allLocks.includes(unreadable) && delta.authoredUpserts?.has(next.id) !== false)
+    return refusalFor(delta, next.id, unreadable, "lock");
   const nodeLock = allLocks.find((rule) => rule.parts.includes("node") && !holds(rule.holder));
   if (nodeLock !== undefined) {
     if (before.text !== next.text) return refusalFor(delta, next.id, nodeLock, "text");
@@ -958,7 +1033,7 @@ function removalRefusal(
       ...(delta.beforePolicy.field.get(id) ?? []),
     ].find((rule) => !holds(rule.holder));
     if (carrier !== undefined)
-      return refusalFor(delta, id, carrier, "lock", SYSTEM_IDS.extensionLocksField);
+      return refusalFor(delta, id, carrier, "lock", LOCK_IDS.extensionLocksField);
   }
   return null;
 }
@@ -998,26 +1073,27 @@ export function lockTxRefusal(
   nodeOf: (id: NodeId) => KbNode | undefined,
   holds: HoldsLock,
   stored?: StoredGraph,
-  options?: {
+  options: {
+    readonly after?: FullNodeOf;
     readonly authored?: {
       readonly upserts: readonly KbNode[];
       readonly deletes: readonly NodeId[];
     };
     readonly catalog?: readonly HolderCatalogEntry[];
-  },
+  } = {},
 ): LockRefusal | null {
   const { upserts, removes } = write;
   const tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] } = {
     upserts,
     deletes: write.deletes ?? removes,
   };
-  if (stored !== undefined && !stored.hasLocks && !upserts.some(carriesLocks)) return null;
+  const records = recordsForWrite(stored, upserts);
+  if (records === null) return null;
   const readBefore = memoizedNodeOf(nodeOf);
-  const deletedIds = new Set(tx.deletes);
-  const upsertsById = new Map(upserts.map((node) => [node.id, node] as const));
-  const afterNodeOf: FullNodeOf = (id) =>
-    deletedIds.has(id) ? undefined : (upsertsById.get(id) ?? readBefore(id));
-
+  const afterNodeOf = options.after ?? nodesAfter(readBefore, tx).get;
+  const beforePolicy = lockPolicyOf(readBefore, records, stored);
+  const invalid = beforePolicy.unreadableHolder;
+  if (invalid !== undefined) return lockRefusalFor(invalid, unreadable, "lock", readBefore);
   const beforeChains = tagChains(readBefore);
   const afterChains = tagChains(afterNodeOf);
   const delta: GraphDelta = {
@@ -1025,18 +1101,18 @@ export function lockTxRefusal(
     afterNodeOf,
     beforeChains,
     afterChains,
-    beforePolicy: lockPolicyOf(readBefore),
-    afterPolicy: lockPolicyOf(afterNodeOf),
+    beforePolicy,
+    afterPolicy: lockPolicyOf(afterNodeOf, records),
 
     beforeLocksCache: new Map(),
     afterLocksCache: new Map(),
     stored,
     tx,
     authoredUpserts:
-      options?.authored === undefined
+      options.authored === undefined
         ? undefined
         : new Map(options.authored.upserts.map((node) => [node.id, node] as const)),
-    catalog: options?.catalog,
+    catalog: options.catalog,
   };
 
   const removal = removalRefusal(removes, delta, holds);
@@ -1073,14 +1149,6 @@ export function lockTxRefusal(
 
   return schemaRefusal(delta, holds, removes);
 }
-
-/** A planned UI gesture checked against the commit's lock rule ({@link lockTxRefusal}). */
-type LockGesture =
-  | { readonly kind: "delete"; readonly id: NodeId; readonly parentId?: NodeId | null }
-  | { readonly kind: "move"; readonly id: NodeId; readonly parentId?: NodeId | null }
-  | { readonly kind: "untag"; readonly id: NodeId; readonly tagId?: NodeId }
-  | { readonly kind: "addTag"; readonly id: NodeId }
-  | { readonly kind: "addField"; readonly id: NodeId };
 
 const PERSON_HOLDS: HoldsLock = () => false;
 
@@ -1131,10 +1199,19 @@ function untagGestureRefusal(
  * through {@link lockTxRefusal} so disabled UI controls match the commit rule.
  */
 export function lockGestureRefusal(
-  gesture: LockGesture,
+  gesture: Gesture,
   nodeOf: (id: NodeId) => KbNode | undefined,
 ): LockRefusal | null {
   switch (gesture.kind) {
+    case "text":
+    case "value": {
+      const node = nodeOf(gesture.id);
+      const rule =
+        gesture.kind === "text"
+          ? nodeLockOf(node, nodeOf, "node")
+          : fieldValueLockOf(node, gesture.field, nodeOf);
+      return rule && lockRefusalFor(gesture.id, rule, gesture.kind, nodeOf);
+    }
     case "delete": {
       const parent = parentNodeOf(gesture.parentId, nodeOf);
       const upserts =

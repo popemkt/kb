@@ -4,8 +4,6 @@
  * Only a write that sets or changes a key is looked at, so an ordinary
  * commit costs nothing.
  */
-import { Effect } from "effect";
-import type { ActionGuard } from "@kb/contracts";
 import type { NodeLike, NodeWrite } from "@kb/model";
 import { DAYS_IDS } from "./ids.ts";
 
@@ -42,20 +40,3 @@ export function duplicateKeyOf(
   }
   return null;
 }
-
-export const uniqueKeyGuard: Omit<ActionGuard, "match"> = {
-  commit: (call) =>
-    Effect.sync(() => {
-      const duplicate = duplicateKeyOf(
-        call.writes,
-        call.ctx.index.stored.holding(DAYS_IDS.keyField),
-      );
-      return duplicate === null
-        ? { decision: "allow" as const }
-        : {
-            decision: "deny" as const,
-            rule: "days.unique-key",
-            message: `${duplicate.key} is already ${duplicate.ids[0]}'s period: one node per day, week or year`,
-          };
-    }),
-};

@@ -24,7 +24,6 @@ import {
   tagDefineEffect,
 } from "./actions.ts";
 import { nodeAddTreeDef, nodeAddTreeEffect } from "./node-add-tree.ts";
-import { nodeLockDef, nodeLockEffect, nodeUnlockDef, nodeUnlockEffect } from "./lock-actions.ts";
 import { nodeBatchDef, nodeBatchEffect } from "./node-batch.ts";
 import { nodeExportDef, nodeExportEffect } from "./node-export.ts";
 import { nodePutBackDef, nodePutBackEffect } from "./node-put-back.ts";
@@ -43,8 +42,6 @@ export const isomorphicActionsFor = (
   coreNative(nodeBatchDef, nodeBatchEffect),
   coreNative(nodeUpdateDef, nodeUpdateEffect),
   coreNative(nodeDeleteDef, nodeDeleteEffect),
-  coreNative(nodeLockDef, nodeLockEffect),
-  coreNative(nodeUnlockDef, nodeUnlockEffect),
   coreNative(nodeRestoreDef, nodeRestoreEffect),
   coreNative(nodePutBackDef, nodePutBackEffect),
   coreNative(nodeMergeDef, nodeMergeEffect),

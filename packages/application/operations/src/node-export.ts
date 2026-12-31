@@ -52,5 +52,9 @@ export const nodeExportEffect = Effect.fn("node.export")(function* (
     );
     return parents.get(id);
   };
-  return formats.export(input.ids, { nodeOf: (id) => ctx.index.getNode(id), parentOf }, input);
+  return formats.export(
+    input.ids,
+    { nodeOf: (id) => ctx.index.getNode(id), parentOf, ownFields: ctx.rules.ownFields },
+    input,
+  );
 });

@@ -45,8 +45,10 @@ export const storeToday = Effect.fn("ext.days.storeToday")(function* (stored: St
  * store's zone, with whatever is missing above it to make, or the top level
  * when the `captures` setting says so.
  */
-export const captureToday: CapturePlanner = Effect.fn("ext.days.capture")(function* (stored) {
-  if (!capturesToday(stored.get(DAYS_IDS.family))) return { parent: null, upserts: [] };
-  const write = yield* planToday(stored, yield* storeToday(stored));
-  return { parent: write.id, upserts: write.upserts };
-});
+export const captureToday: CapturePlanner = Effect.fn("ext.days.capture")(
+  function* (stored, rules) {
+    if (!capturesToday(stored.get(DAYS_IDS.family))) return { parent: null, upserts: [] };
+    const write = yield* planToday(stored, yield* storeToday(stored), rules);
+    return { parent: write.id, upserts: write.upserts };
+  },
+);

@@ -1,0 +1,8 @@
+{
+  "reason": "The page runs the same caller actions as the server. Handlers get the host’s actor and the gate still checks the live call. The CLI measures 2,683,895 bytes and the eager page measures 2,035,975 bytes.",
+  "raise": {
+    "surface": { "@kb/bundled": 1, "@kb/contracts": 1 },
+    "cli-closure": { "bytes": 1158 },
+    "page-eager": { "bytes": 4533 }
+  }
+}

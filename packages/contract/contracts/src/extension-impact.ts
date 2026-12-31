@@ -30,19 +30,19 @@ export const ExtensionLockStateSchema = z.object({
   retained: LockCountsSchema.optional(),
 });
 
-export const ExtensionImpactSchema = z.object({
-  name: z.string(),
-  on: z.boolean(),
-  blockedBy: z.array(z.string()),
-  pauses: z.array(PluginImpactSchema),
-  degrades: z.array(ReferenceGroupSchema),
-  resumes: z.array(PluginImpactSchema),
-  restores: z.array(ReferenceGroupSchema),
-  unresolved: z.array(PluginImpactSchema),
-  locks: ExtensionLockStateSchema.optional(),
-});
+export const ExtensionImpactSchema = z
+  .object({
+    name: z.string(),
+    on: z.boolean(),
+    blockedBy: z.array(z.string()),
+    pauses: z.array(PluginImpactSchema),
+    degrades: z.array(ReferenceGroupSchema),
+    resumes: z.array(PluginImpactSchema),
+    restores: z.array(ReferenceGroupSchema),
+    unresolved: z.array(PluginImpactSchema),
+  })
+  .catchall(z.unknown());
 
 export type LockCounts = z.infer<typeof LockCountsSchema>;
-export type ExtensionLockState = z.infer<typeof ExtensionLockStateSchema>;
 export type ExtensionImpact = z.infer<typeof ExtensionImpactSchema>;
 export type SeedReference = z.infer<typeof SeedReferenceSchema>;

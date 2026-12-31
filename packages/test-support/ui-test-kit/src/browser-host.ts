@@ -11,7 +11,7 @@ import { viewCatalogOf } from "@kb/views";
  * answers that this host makes none, and a test replaces any member it
  * watches.
  */
-import { BUNDLED_TEXT_FORMATS } from "@kb/bundled";
+import { BUNDLED_RULES, BUNDLED_TEXT_FORMATS } from "@kb/bundled";
 import { definePlugin, type Plugin } from "@kb/plugin";
 import {
   appearanceOf,
@@ -210,6 +210,7 @@ export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrows
   };
   const host: TestBrowserHost = {
     textFormats: BUNDLED_TEXT_FORMATS,
+    rules: BUNDLED_RULES,
     setNodes: (next) => {
       nodes = new Map([...next].map((node) => [node.id, node]));
       schema = null;
