@@ -1633,7 +1633,8 @@ Done. The slots are dashed boxes in the order of a row, each under its
 quiet name. A slot owns its options. An empty page starts with the slots
 open. While arranging, notes stay read-only. Each change takes effect at once.
 The bar, keyboard and command palette all step the open layout's history.
-Done keeps the layout and resumes the note history at the point it left.
+Writes already underway elsewhere still complete in their own history.
+Done keeps the layout and resumes the note history, including those writes.
 On a tag page each entry point arranges the rows tagged with that tag.
 Parts set to **On pointing** stay visible and dimmed while arranging.
 Done restores their usual behavior. During a drag the wheel, a second
