@@ -21,6 +21,7 @@ import {
 import { useOutlineStore } from "./outline.store";
 import { commandsOf } from "./slash-trigger";
 import { type Edited, editedOf, everyKey, ownKey, type TextKey } from "./text-key";
+import { TextKeysEditor } from "./text-keys-editor";
 import { keyGroups } from "./text-keys-order";
 import { arrangeKeys, keysOf } from "./text-keys-session";
 
@@ -152,7 +153,7 @@ function KeyRow({
 }
 
 /** The keys for `text`, which is the one being written in. */
-export function TextKeysRow({ text }: { readonly text: EditedText }): ReactNode {
+function TextKeysRow({ text }: { readonly text: EditedText }): ReactNode {
   const { top, left, width, height } = useVisibleFrame();
   // What a key may do changes with the graph, not only with the text.
   const { schema } = useGraphRead();
@@ -205,3 +206,7 @@ export function TextKeysRow({ text }: { readonly text: EditedText }): ReactNode 
     document.body,
   );
 }
+
+/** What stands over the keyboard: the keys for `text`, or, with none written in, the keys being arranged. */
+export const TextKeysDock = ({ text }: { readonly text: EditedText | null }): ReactNode =>
+  text === null ? <TextKeysEditor /> : <TextKeysRow text={text} />;
