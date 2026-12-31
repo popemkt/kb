@@ -263,17 +263,18 @@ export function useDrag(
       const el = within(e.target, item);
       const part = partAt(el);
       if (!el || root?.contains(el) !== true || !part) return;
-      if (!carried && !page.contains(el)) return;
+      const suppress = carried && e.detail !== 0;
+      carried = false;
+      if (!suppress && !page.contains(el)) return;
       e.preventDefault();
       e.stopPropagation();
-      if (!carried || e.detail === 0) pick(part.id, el);
-      carried = false;
+      if (!suppress) pick(part.id, el);
     }
     function key(e: KeyboardEvent) {
       if (e.key === "Escape" && pressed) {
         cancel();
         e.preventDefault();
-      } else pressKey(e, root, partAt(within(e.target, item)), pick, apply);
+      } else pressKey(e, page, partAt(within(e.target, item)), pick, apply);
     }
     const signal = new AbortController();
     const opts = { signal: signal.signal, capture: true };
@@ -384,7 +385,18 @@ function freezePage(page: HTMLElement, bar: HTMLElement, opts: AddEventListenerO
       const active = document.activeElement;
       if (!bar.contains(active) && !page.contains(active)) return;
       const stop = last?.isConnected === true ? last : page.querySelector<HTMLElement>(item);
-      const places = [...tabStopsIn(bar), stop];
+      // Enter on a slot or dock part keeps the arrows available. Its
+      // options follow the opener, regardless of where the panel mounts.
+      const panel = bar.querySelector<HTMLElement>("[data-layout-options]");
+      const opener = bar.querySelector(
+        '[data-row-part][aria-pressed="true"], [data-slot][aria-pressed="true"]',
+      );
+      const places = [...tabStopsIn(bar)].flatMap<HTMLElement | null>((el) => {
+        if (!panel || !opener) return el;
+        if (el === opener) return [el, ...tabStopsIn(panel)];
+        return panel.contains(el) ? [] : el;
+      });
+      places.push(stop);
       const at = places.findIndex((el) => el === active);
       const direction = e.shiftKey ? -1 : 1;
       for (let i = 1; i <= places.length; i++) {

@@ -45,6 +45,12 @@ test("place and undo on the Outline card", async ({ page, request }, info) => {
   await expect(target("end")).toContainText("Padlock");
   await tags.focus();
   await page.keyboard.press("Enter");
+  await expect(tags).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(mode.locator("[data-layout-options] :focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(tags).toBeFocused();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowRight");
   await expect(target("under")).toContainText("Tags");
   await expect(tags).toBeFocused();
