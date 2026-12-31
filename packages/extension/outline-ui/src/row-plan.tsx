@@ -209,7 +209,9 @@ function arrange({ placements, slots, separate }: RowLayout<RowPart>) {
       if (!part) continue;
       if (part.component && !limited) part.content = <OnScreen>{part.content}</OnScreen>;
       drawn.push(
-        row.handle ? { ...part, content: row.handle(part.id, place, part.content) } : part,
+        row.handle
+          ? { ...part, content: row.handle(part.id, place, part.content, part.quiet) }
+          : part,
       );
     }
     return contents(drawn, { place, limited, header: row.title !== undefined });

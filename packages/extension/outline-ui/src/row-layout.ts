@@ -171,8 +171,7 @@ function previewChange(
   const previous = layer?.parts.get(change.id);
   layer?.parts.set(change.id, {
     id: previous?.id ?? "",
-    // A preview shows even a hover-only part on every affected row.
-    when: "always",
+    when: previous?.when,
     show: previous?.show,
     place: change.place,
     rank: change.rank,

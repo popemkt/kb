@@ -157,10 +157,11 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
     <div className="outline-editor px-2">
       {target !== undefined && <LayoutEditor nodeId={target} onClose={endLayout} />}
       <PreviewContext.Provider value={preview}>
+        {/* Keep the full line box when After turns the words into inline text. */}
         <div
           data-outline-page=""
           inert={target !== undefined && !preview}
-          className="peer-data-[width=phone]:mx-auto peer-data-[width=phone]:max-w-sm"
+          className="peer-data-[arrange]:[&_.kb-text-row.inline]:inline-block peer-data-[arrange]:[&_.kb-text-row.inline]:align-top peer-data-[width=phone]:mx-auto peer-data-[width=phone]:max-w-sm"
         >
           {rootNodeId !== WORKSPACE_ROOT_ID ? (
             <PageBackdrop

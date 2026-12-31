@@ -90,7 +90,9 @@ export function useFieldDrawing(
         const part = { icon, name, clear: clearButton }[piece];
         if (part === null || part === undefined) return [];
         return [
-          <Fragment key={id}>{handle ? handle(id, place, part) : shown(part, when)}</Fragment>,
+          <Fragment key={id}>
+            {handle ? handle(id, place, part, when === "point") : shown(part, when)}
+          </Fragment>,
         ];
       });
     const before = at("before");

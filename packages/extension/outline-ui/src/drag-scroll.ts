@@ -16,14 +16,18 @@ const EDGE = 48;
 const MAX_STEP = 14;
 
 /** How far to scroll a frame with the pointer at `y` in `top`..`bottom`. */
-export function edgeStep(y: number, top: number, bottom: number): number {
-  if (y < top + EDGE) return -Math.ceil((MAX_STEP * (top + EDGE - y)) / EDGE);
-  if (y > bottom - EDGE) return Math.ceil((MAX_STEP * (y - (bottom - EDGE))) / EDGE);
+export function edgeStep(y: number, top: number, bottom: number, speed = MAX_STEP): number {
+  if (y < top + EDGE) return -Math.ceil((speed * (top + EDGE - y)) / EDGE);
+  if (y > bottom - EDGE) return Math.ceil((speed * (y - (bottom - EDGE))) / EDGE);
   return 0;
 }
 
 /** A held pointer can stay at the edge while the outline moves underneath. */
-export function scrollAtEdge(scroller: HTMLElement | null, y: () => number, follow: () => void) {
+export function scrollAtEdge(
+  scroller: HTMLElement | null,
+  y: () => number,
+  { follow, speed = MAX_STEP }: { follow?: () => void; speed?: number },
+) {
   if (!scroller) return undefined;
   let frame: number;
   const scroll = () => {
@@ -31,10 +35,10 @@ export function scrollAtEdge(scroller: HTMLElement | null, y: () => number, foll
       scroller === document.scrollingElement
         ? { top: 0, bottom: window.innerHeight }
         : scroller.getBoundingClientRect();
-    const step = edgeStep(y(), box.top, box.bottom);
+    const step = edgeStep(y(), box.top, box.bottom, speed);
     if (step !== 0) {
       scroller.scrollTop += step;
-      follow();
+      follow?.();
     }
     frame = window.requestAnimationFrame(scroll);
   };

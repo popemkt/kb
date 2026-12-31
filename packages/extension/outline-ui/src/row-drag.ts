@@ -339,11 +339,9 @@ class RowDrag {
     document.documentElement.style.cursor = "grabbing";
     // The one name every browser has for it: WebKit knows no `user-select`.
     document.documentElement.style.setProperty("-webkit-user-select", "none");
-    this.stopScrolling = scrollAtEdge(
-      this.scroller,
-      () => this.pointer.y,
-      () => this.follow(),
-    );
+    this.stopScrolling = scrollAtEdge(this.scroller, () => this.pointer.y, {
+      follow: () => this.follow(),
+    });
   }
 
   /** Light `place`, and no other. */

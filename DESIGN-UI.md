@@ -1633,6 +1633,10 @@ While arranging, notes stay read-only. Each change takes effect at once.
 The bar, keyboard and command palette all step the open layout's history.
 Done keeps the layout and resumes the note history at the point it left.
 On a tag page each entry point arranges the rows tagged with that tag.
+Parts set to **On pointing** stay visible and dimmed while arranging.
+Done restores their usual behavior. During a drag the wheel, a second
+finger or a hold at the edge scrolls the outline. The drop follows the
+row under the pointer as the page scrolls.
 
 **Rows of one tag.** On a tag's page, **Arrange rows** edits its own
 differences and its colour. Read each choice independently, following the
