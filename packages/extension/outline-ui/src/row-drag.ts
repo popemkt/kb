@@ -29,6 +29,7 @@ import {
 } from "@kb/ui-sdk";
 import { selectionRoots } from "@kb/model";
 import { outlineNodes, useOutlineStore } from "./outline.store";
+import { scrollerOf, scrollAtEdge } from "./drag-scroll";
 import { moveRows } from "./row-moves";
 
 /** The row under the pointer, as a drop reads it. */
@@ -175,30 +176,6 @@ function rowAt(x: number, y: number, nodes: NodeMap, moved: ReadonlySet<string>)
   };
 }
 
-/** The element the outline scrolls in: the nearest ancestor that scrolls. */
-function scrollerOf(el: Element): HTMLElement | null {
-  const view = el.ownerDocument.defaultView;
-  if (view === null) return null;
-  for (let at = el.parentElement; at !== null; at = at.parentElement) {
-    const { overflowY } = view.getComputedStyle(at);
-    if ((overflowY === "auto" || overflowY === "scroll") && at.scrollHeight > at.clientHeight) {
-      return at;
-    }
-  }
-  return document.scrollingElement instanceof HTMLElement ? document.scrollingElement : null;
-}
-
-/** How near an edge of the scroller the pointer scrolls it, and how fast at most, px a frame. */
-const EDGE = 48;
-const MAX_STEP = 14;
-
-/** How far to scroll a frame with the pointer at `y` in `top`..`bottom`. */
-export function edgeStep(y: number, top: number, bottom: number): number {
-  if (y < top + EDGE) return -Math.ceil((MAX_STEP * (top + EDGE - y)) / EDGE);
-  if (y > bottom - EDGE) return Math.ceil((MAX_STEP * (y - (bottom - EDGE))) / EDGE);
-  return 0;
-}
-
 /** What a drag picks up: the rows' nodes and the instances they run between. */
 function pickedUp(nodeId: string, instanceKey: string) {
   const store = useOutlineStore.getState();
@@ -282,7 +259,7 @@ class RowDrag {
   private lit: Element | null = null;
   private dimmed: HTMLElement[] = [];
   private drop: Drop | null = null;
-  private frame = 0;
+  private stopScrolling?: () => void;
   private readonly scroller: HTMLElement | null;
   private cancelled = false;
   private readonly nodeId: string;
@@ -362,7 +339,11 @@ class RowDrag {
     document.documentElement.style.cursor = "grabbing";
     // The one name every browser has for it: WebKit knows no `user-select`.
     document.documentElement.style.setProperty("-webkit-user-select", "none");
-    this.frame = window.requestAnimationFrame(this.scroll);
+    this.stopScrolling = scrollAtEdge(
+      this.scroller,
+      () => this.pointer.y,
+      () => this.follow(),
+    );
   }
 
   /** Light `place`, and no other. */
@@ -412,27 +393,9 @@ class RowDrag {
     });
   }
 
-  /** Near the scroller's top or bottom, scroll it, and draw the drop again. */
-  private readonly scroll = () => {
-    if (this.picked === null) return;
-    const scroller = this.scroller;
-    if (scroller !== null) {
-      const box =
-        scroller === document.scrollingElement
-          ? { top: 0, bottom: window.innerHeight }
-          : scroller.getBoundingClientRect();
-      const step = edgeStep(this.pointer.y, box.top, box.bottom);
-      if (step !== 0) {
-        scroller.scrollTop += step;
-        this.follow();
-      }
-    }
-    this.frame = window.requestAnimationFrame(this.scroll);
-  };
-
   /** Take down what the drag drew. */
   private clear(): void {
-    window.cancelAnimationFrame(this.frame);
+    this.stopScrolling?.();
     this.light(null);
     this.ghost?.remove();
     this.line?.remove();

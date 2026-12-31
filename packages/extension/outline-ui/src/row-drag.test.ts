@@ -6,7 +6,8 @@
  */
 import { describe, expect, it } from "vitest";
 import type { NodeMap, OutlineNode } from "@kb/ui-sdk";
-import { dropOn, dropOver, type DropRow, edgeStep, ghostAt, underMoved } from "./row-drag";
+import { edgeStep } from "./drag-scroll";
+import { dropOn, dropOver, type DropRow, ghostAt, underMoved } from "./row-drag";
 
 const row = (over: Partial<DropRow> = {}): DropRow => ({
   id: "n.row",
