@@ -109,7 +109,9 @@ function pickup(page: HTMLElement, part: Placement, pointer: () => Point, redraw
     return rows;
   }
   let rows = visible();
-  const stop = scrollAtEdge(scroller, () => pointer().clientY, { speed: 4 });
+  // The fixed dock is also a destination. Keep its controls clear of
+  // the scroll zone so picking up or putting down a part stays still.
+  const stop = scrollAtEdge(scroller, () => pointer().clientY, { speed: 4, band: 12 });
   window.addEventListener("scroll", redraw, true);
   return {
     scrollBy(delta: number) {

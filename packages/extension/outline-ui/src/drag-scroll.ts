@@ -11,14 +11,21 @@ export function scrollerOf(el: Element): HTMLElement | null {
   return document.scrollingElement instanceof HTMLElement ? document.scrollingElement : null;
 }
 
-/** How near an edge of the scroller the pointer scrolls it, and how fast at most, px a frame. */
-const EDGE = 48;
-const MAX_STEP = 14;
+interface Edges {
+  /** Distance in pixels from an edge and maximum pixels per frame. */
+  band?: number;
+  speed?: number;
+}
 
-/** How far to scroll a frame with the pointer at `y` in `top`..`bottom`. */
-export function edgeStep(y: number, top: number, bottom: number, speed = MAX_STEP): number {
-  if (y < top + EDGE) return -Math.ceil((speed * (top + EDGE - y)) / EDGE);
-  if (y > bottom - EDGE) return Math.ceil((speed * (y - (bottom - EDGE))) / EDGE);
+/** How far to scroll a frame with the pointer at y inside the scroller. */
+export function edgeStep(
+  y: number,
+  top: number,
+  bottom: number,
+  { band = 48, speed = 14 }: Edges = {},
+): number {
+  if (y < top + band) return -Math.ceil(speed * Math.min(1, (top + band - y) / band));
+  if (y > bottom - band) return Math.ceil(speed * Math.min(1, (y - bottom + band) / band));
   return 0;
 }
 
@@ -26,7 +33,7 @@ export function edgeStep(y: number, top: number, bottom: number, speed = MAX_STE
 export function scrollAtEdge(
   scroller: HTMLElement | null,
   y: () => number,
-  { follow, speed = MAX_STEP }: { follow?: () => void; speed?: number },
+  edges: Edges & { follow?: () => void },
 ) {
   if (!scroller) return undefined;
   let frame: number;
@@ -35,10 +42,10 @@ export function scrollAtEdge(
       scroller === document.scrollingElement
         ? { top: 0, bottom: window.innerHeight }
         : scroller.getBoundingClientRect();
-    const step = edgeStep(y(), box.top, box.bottom, speed);
+    const step = edgeStep(y(), box.top, box.bottom, edges);
     if (step !== 0) {
       scroller.scrollTop += step;
-      follow?.();
+      edges.follow?.();
     }
     frame = window.requestAnimationFrame(scroll);
   };
