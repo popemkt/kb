@@ -381,5 +381,19 @@ test("a value and its slot agree on whether a word is being composed @webkit", a
   await typed("insertText", false);
   await page.keyboard.press("Enter");
   await expect(value).toHaveText("");
+
+  // Nor does a word outlive the editor it was typed in.
+  await typed("insertCompositionText", true);
+  await value.evaluate((el: HTMLElement) => el.blur());
+  await expect(value).toHaveCount(0);
+  const slot = page.locator("[data-value-slot]").filter({ hasText: "calm" });
+  await slot.focus();
+  await page.keyboard.press("Enter");
+  await expect(value).toHaveText("calm");
+  await typed("insertCompositionText", true);
+  await value.evaluate((el: HTMLElement) => el.blur());
+  await slot.focus();
+  await page.keyboard.press("Enter");
+  await expect(value).toBeFocused();
   await expect(page.getByText("calm")).toBeVisible();
 });
