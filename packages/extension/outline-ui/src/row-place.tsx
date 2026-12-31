@@ -2,7 +2,7 @@ import { PreviewContext } from "./layout-preview";
 import { DotsThreeIcon } from "@phosphor-icons/react";
 import { useContext, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useSeen } from "./use-seen";
-import { onOwnLine, type Place } from "./row-layout";
+import { onOwnLine, slotOrder, type Place } from "./row-layout";
 import { createPortal } from "react-dom";
 import {
   cn,
@@ -215,14 +215,7 @@ export function CountingPlace({ parts, ...place }: PlaceProps) {
 export function RowPlace({ parts, limited, place, header = false }: PlaceProps) {
   const arranging = useContext(PreviewContext) !== null;
   const end = place === "end";
-  const ranked = parts.some((part) => part.rank !== undefined);
-  const ordered = limited
-    ? parts.toSorted(
-        (a, b) =>
-          Number(b.required) - Number(a.required) ||
-          (ranked ? 0 : Number(a.quiet) - Number(b.quiet)),
-      )
-    : parts;
+  const ordered = slotOrder(parts, limited);
   // Only wide pages have room in the margin for a quiet control.
   // On a phone it stays in the row alongside the other controls.
   const beside =

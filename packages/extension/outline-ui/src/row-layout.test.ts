@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { kindsOf, SYSTEM_IDS } from "@kb/model";
+import { kindsOf, present, SYSTEM_IDS } from "@kb/model";
 import type { Contribution } from "@kb/plugin";
 import type { OutlineNode } from "@kb/ui-sdk";
-import { familyId, layoutFields as f, layoutOf, rankAt, option } from "./row-layout";
+import {
+  familyId,
+  layoutFields as f,
+  layoutOf,
+  moveTo,
+  positions,
+  shownIn,
+  option,
+  type RowLayout,
+} from "./row-layout";
 import type { RowPart } from "./row-plan";
 
 const references = (...ids: string[]) => ids.map((v) => ({ t: "ref" as const, v }));
@@ -42,13 +51,60 @@ function plan(rules: OutlineNode[], active = [lock, part]) {
   return layoutOf(active, (id) => nodes.get(id));
 }
 
+function rankAt(layout: RowLayout, id: string, before?: string) {
+  const moving = present(
+    layout.placements.find((p) => p.id === id),
+    id,
+  );
+  const move = present(moveTo(layout, moving, "after", before ?? null), "move");
+  expect([...move.ranks.keys()]).toEqual([id]);
+  return present(move.ranks.get(id), "rank");
+}
+
 describe("row layout data", () => {
+  it("the limited slot and its gaps put quiet parts last until explicitly ranked", () => {
+    const end = { ...part, value: { ...part.value, places: ["end"] as const } };
+    const quiet = { ...end, id: "quiet", value: { ...end.value, when: "point" as const } };
+    const layout = plan([], [quiet, end, lock]);
+    const slot = shownIn(layout, "end");
+    expect(slot.map((p) => p.id)).toEqual([lock.id, end.id, quiet.id]);
+    const moving = present(slot[1], "end");
+    expect(positions(layout, moving, "end").map((gap) => gap.previous?.id)).toEqual([
+      lock.id,
+      quiet.id,
+    ]);
+    expect(moveTo(layout, moving, "end", quiet.id)).toBeUndefined();
+  });
+
+  it("a drop between equal ranks repairs the second neighbour and previews the saved order", () => {
+    const entries = ["a", "b", "c"].map((id) => ({ ...part, id }));
+    const tied = ["a", "b"].map((id) =>
+      node("rule." + id, {
+        [f.part]: [{ t: "str", v: id }],
+        [f.place]: [option(f.place, "after")],
+        [f.rank]: [{ t: "str", v: "a" }],
+      }),
+    );
+    const layout = plan(tied, entries);
+    const move = present(moveTo(layout, present(layout.placements[2], "c"), "after", "b"), "move");
+    expect([...move.ranks.keys()]).toEqual(["c", "b"]);
+    const family = node(familyId, { [f.rows]: references("rule.a", "rule.b") });
+    const preview = layoutOf(
+      entries,
+      (id) => [family, ...tied].find((n) => n.id === id),
+      [],
+      familyId,
+      move,
+    );
+    expect(shownIn(preview, "after").map((p) => p.id)).toEqual(["a", "c", "b"]);
+  });
+
   it("expanded fields cannot change the rank of a registered neighbour", () => {
     const [a, b, c] = ["a", "b", "c"].map((id) => ({ ...part, id }));
     if (!a || !b || !c) throw Error("Missing contribution");
     const member = { ...part, id: "fare", value: { ...part.value, group: lock.id } };
     const slot = plan([], [lock, member, a, b, c]);
-    const rank = rankAt(slot.placements, a.id, "after", c.id);
+    const rank = rankAt(slot, a.id, c.id);
     const moved = node("rule", {
       [f.part]: [{ t: "str", v: a.id }],
       [f.place]: [option(f.place, "after")],
@@ -118,6 +174,7 @@ describe("row layout data", () => {
     nodes.set("fare", node("fare", { [f.place]: [option(f.place, "words")] }));
     expect(draw().placements[1]?.place).toBe("right");
     expect(draw().separate.size).toBe(0);
+    expect(shownIn(draw(), "right").map((p) => p.id)).toEqual([group.id]);
   });
   it("keeps fields together on their own line without losing the timing of a field", () => {
     const places = ["below", "under", "after"] as const;
@@ -195,19 +252,19 @@ describe("row layout data", () => {
         [f.rank]: [{ t: "str", v: order }],
       });
     const rules = new Map<string, OutlineNode>();
-    const read = (...tags: string[]) => layoutOf(entries, (id) => rules.get(id), tags).placements;
-    const ids = (...tags: string[]) => read(...tags).map(({ id }) => id);
+    const read = (...tags: string[]) => layoutOf(entries, (id) => rules.get(id), tags);
+    const ids = (...tags: string[]) => read(...tags).placements.map(({ id }) => id);
     expect(ids()).toEqual([part.id, next.id, last.id]);
-    const earlier = rankAt(read(), last.id, "after", next.id);
+    const earlier = rankAt(read(), last.id, next.id);
     rules.set("shared", rule("shared", earlier));
     rules.set(familyId, node(familyId, { [f.rows]: references("shared") }));
     expect(ids()).toEqual([part.id, last.id, next.id]);
-    const first = rankAt(read(), last.id, "after", part.id);
+    const first = rankAt(read(), last.id, part.id);
     rules.set("own", rule("own", first));
     rules.set("trip", node("trip", { [f.rows]: references("own") }));
     expect(ids("trip")).toEqual([last.id, part.id, next.id]);
     expect(ids("other")).toEqual([part.id, last.id, next.id]);
-    rules.set("own", rule("own", rankAt(read("trip"), last.id, "after")));
+    rules.set("own", rule("own", rankAt(read("trip"), last.id)));
     expect(ids("trip")).toEqual([part.id, next.id, last.id]);
   });
 });

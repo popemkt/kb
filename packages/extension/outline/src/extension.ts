@@ -5,6 +5,7 @@ import {
   extensionNodeId,
   seededCommand,
   seededField,
+  usableRank,
   type KbNode,
 } from "@kb/model";
 import { OUTLINE_FORMATS } from "./formats/formats.ts";
@@ -137,6 +138,27 @@ function layoutSeed(at: string): KbNode[] {
 
 export const outlineExtension = defineExtension({
   name: "outline",
+  graph: {
+    check: {
+      kind: "validation",
+      owner: "outline/outline",
+      decide({ writes }) {
+        for (const { after } of writes) {
+          const rank = after?.props[OUTLINE_IDS.layout.rank]?.[0];
+          if (
+            rank &&
+            (rank.t !== "str" || usableRank({ id: after.id, order: rank.v }) === undefined)
+          )
+            return {
+              code: "forbidden",
+              rule: "outline.rank",
+              message: "Position in slot must be a valid sibling rank",
+            };
+        }
+        return null;
+      },
+    },
+  },
   keyboard: OUTLINE_KEYBOARD,
   textFormats: OUTLINE_FORMATS,
   label: "Outline",

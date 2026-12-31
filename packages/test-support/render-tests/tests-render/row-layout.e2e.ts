@@ -586,6 +586,47 @@ async function layoutChildren(request: APIRequestContext) {
   return children.map((child) => child.id);
 }
 
+test("a commit refuses malformed slot ranks", async ({ request }) => {
+  const props = [{ field: "sys.f.outline.rank", value: { t: "str", v: "i0" } }];
+  const data = { id: "node.add", input: { text: "Position", props } };
+  const receipt = await (await request.post("/api/action", { data })).json();
+  expect(receipt.status).toBe("failed");
+  expect(receipt.message).toContain("rank");
+});
+
+test("dropping between tied parts and repairing their ranks is one undo step", async ({
+  page,
+  request,
+}) => {
+  for (const id of ["outline.query", "outline.view"]) {
+    await perform(request, "node.add", {
+      id,
+      text: id,
+      props: [
+        { field: "sys.f.outline.part", value: { t: "str", v: id } },
+        optionOf("sys.f.outline.place", "sys.f.outline.place.end"),
+        { field: "sys.f.outline.rank", value: { t: "str", v: "i" } },
+      ],
+    });
+    await perform(request, "node.update", {
+      id: "sys.extension.outline",
+      setProps: [optionOf("sys.f.outline.layout", id)],
+    });
+  }
+  const mode = await arrange(page);
+  const slot = mode.locator('[data-row-destination="end"] [data-row-part]');
+  const original = ["Padlock", "Edit query", "View options"];
+  await expect(slot).toHaveText(original);
+  await mode
+    .getByRole("button", { name: "Checkbox", exact: true })
+    .dragTo(slot.last(), { targetPosition: { x: 2, y: 1 } });
+  await expect(slot).toHaveText(["Padlock", "Edit query", "Checkbox", "View options"]);
+  const undo = mode.getByRole("button", { name: "Undo" });
+  await undo.click();
+  await expect(slot).toHaveText(original);
+  await expect(undo).toBeDisabled();
+});
+
 test("a tag changes its own rows and can take back one difference", async ({
   page,
   request,
@@ -644,9 +685,8 @@ test("a tag changes its own rows and can take back one difference", async ({
   await pick("Same as everywhere").click();
   await expect(target("right")).toContainText("Tags");
   await expect(pick("Same as everywhere")).toHaveCount(0);
-  await expect.poll(async () => (await layoutChildren(request)).length).toBe(original.length + 1);
+  await expect.poll(() => layoutChildren(request)).toHaveLength(original.length + 2);
   await pick("Undo").click();
-  await expect.poll(async () => (await layoutChildren(request)).length).toBe(original.length + 2);
   await expect(target("under")).toContainText("Tags");
   await pick("End options").click();
   await expect(pick("Show all")).toHaveAttribute("aria-pressed", "true");
@@ -655,7 +695,8 @@ test("a tag changes its own rows and can take back one difference", async ({
   await expect(swatch).toHaveAttribute("aria-pressed", "true");
   await pick("Tags").click();
   await pick("Same as everywhere").click();
-  await expect.poll(() => layoutChildren(request)).toEqual(original);
+  await expect(target("right")).toContainText("Tags");
+  await expect.poll(() => layoutChildren(request)).toHaveLength(original.length + 2);
 });
 
 test("a child tag names its inherited reset, wraps a long heading and preserves shared or extended rules", async ({
@@ -685,7 +726,7 @@ test("a child tag names its inherited reset, wraps a long heading and preserves 
   await expect(mode).toContainText("No row on this page");
   expect(await mode.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   const pick = (name: string) => mode.getByRole("button", { name, exact: true });
-  await putIn(mode, "Under");
+  await putIn(mode, "After");
   await pick("Tags").click();
   await expect(pick("Use inherited settings")).toBeVisible();
   await expect.poll(() => layoutChildren(request)).toHaveLength(before.length + 1);
@@ -696,12 +737,25 @@ test("a child tag names its inherited reset, wraps a long heading and preserves 
     setProps: [optionOf("sys.f.outline.layout", id)],
   });
   await open("child.tag");
+  await pick("On pointing").click();
+  await expect(pick("On pointing")).toHaveAttribute("aria-pressed", "true");
+  await expect(placeOf(mode)).toHaveValue("after");
+  await expect.poll(() => layoutChildren(request)).toHaveLength(before.length + 2);
+  const data = { id: "node.get", input: { id } };
+  const original = await (await request.post("/api/action", { data })).json();
+  expect(original.output.node.props["sys.f.outline.when"]).toBeUndefined();
+  await pick("Undo").click();
+  await expect.poll(() => layoutChildren(request)).toHaveLength(before.length + 1);
+  await pick("Tags").click();
+  await expect(pick("Always")).toHaveAttribute("aria-pressed", "true");
   await pick("Use inherited settings").click();
   await expect(pick("Use inherited settings")).toHaveCount(0);
-  await expect(placeOf(mode)).toHaveValue("under");
+  await expect(placeOf(mode)).toHaveValue("after");
   expect(await layoutChildren(request)).toContain(id);
   await perform(request, "node.add", { text: "Keep this note", parent: id });
   await open("base");
+  await expect(pick("Always")).toHaveAttribute("aria-pressed", "true");
+  await expect(placeOf(mode)).toHaveValue("after");
   await pick("Same as everywhere").click();
   await expect(pick("Same as everywhere")).toHaveCount(0);
   expect(await layoutChildren(request)).toContain(id);

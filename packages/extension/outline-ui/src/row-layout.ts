@@ -1,7 +1,7 @@
 import {
   compareRootOrder,
   rankBetween,
-  rankForInsert,
+  repairGroup,
   extensionNodeId,
   SYSTEM_IDS,
   fieldShowOf,
@@ -23,6 +23,10 @@ export type When = keyof typeof layoutFields.times;
 /** These places take vertical space, so their parts cannot wait for a pointer. */
 export function onOwnLine(place: Destination) {
   return place === "under" || place === "below";
+}
+
+export function quietAt(when: When, place: Destination) {
+  return when === "point" && !onOwnLine(place);
 }
 
 export function isDestination(key: string): key is Destination {
@@ -94,6 +98,9 @@ export interface Placement<P extends LayoutPart = LayoutPart> extends Contributi
   readonly place: Destination;
   readonly rank: string | undefined;
   readonly order: string;
+  readonly grouped: boolean;
+  readonly quiet: boolean;
+  readonly required: boolean;
   /** Keep the preference even on its own line, for a later move back. */
   readonly when: When;
   readonly rule: Rule | undefined;
@@ -104,7 +111,7 @@ export interface PlacementChange {
   readonly target: string;
   readonly id: string;
   readonly place: Destination;
-  readonly rank: string;
+  readonly ranks: ReadonlyMap<string, string>;
 }
 export interface SlotOptions {
   readonly id?: string;
@@ -172,14 +179,17 @@ function previewChange(
   change: PlacementChange,
 ) {
   const layer = layers[owners.indexOf(change.target)];
-  const previous = layer?.parts.get(change.id);
-  layer?.parts.set(change.id, {
-    id: previous?.id ?? "",
-    when: previous?.when,
-    show: previous?.show,
-    place: change.place,
-    rank: change.rank,
-  });
+  if (!layer) return;
+  for (const [id, rank] of change.ranks) {
+    const previous = layer.parts.get(id);
+    layer.parts.set(id, {
+      id: previous?.id ?? "",
+      when: previous?.when,
+      show: previous?.show,
+      place: change.place,
+      rank,
+    });
+  }
 }
 
 /** Give each registered part one interval. Expanding Fields uses space
@@ -236,6 +246,7 @@ export function layoutOf<P extends LayoutPart>(
       "always";
     const show = rules.find((rule) => rule?.show !== undefined)?.show;
     const place = requested ?? defaultPlace(value, lookup, parent, family);
+    let grouped = false;
     if (value.fieldId !== undefined) {
       if (show !== undefined)
         showByField.set(
@@ -249,6 +260,7 @@ export function layoutOf<P extends LayoutPart>(
           (!onOwnLine(place) && parent.when !== when))
       )
         separate.add(value.fieldId);
+      else grouped = true;
     }
     const title = titlePlace(value, place, requested !== undefined);
     const resolved = {
@@ -257,6 +269,9 @@ export function layoutOf<P extends LayoutPart>(
       place,
       rank,
       order: rank ?? order,
+      grouped,
+      required: value.required === true,
+      quiet: quietAt(when, place),
       when,
       title,
       show,
@@ -285,32 +300,65 @@ export function layoutOf<P extends LayoutPart>(
   };
 }
 
-/** A place that shows two parts keeps one that must show first, wherever it is ranked. */
-export function leads({ slots }: RowLayout, { value }: Contribution<LayoutPart>, place: Place) {
-  return value.required === true && slots.get(place)?.two === true;
-}
-
-/** What is in a place, in the order it shows. */
-export function shownIn(layout: RowLayout, place: Place) {
-  const parts = layout.placements.filter(
-    (part) => part.value.fixed !== true && part.place === place,
+/** The caller supplies the parts present and quiet on this particular row. */
+export function slotOrder<
+  T extends { required: boolean; quiet: boolean; rank?: string | undefined },
+>(parts: readonly T[], limited: boolean) {
+  if (!limited) return parts;
+  const ranked = parts.some((part) => part.rank !== undefined);
+  return parts.toSorted(
+    (a, b) =>
+      Number(b.required) - Number(a.required) || (ranked ? 0 : Number(a.quiet) - Number(b.quiet)),
   );
-  const first = (part: Placement) => leads(layout, part, place);
-  return [...parts.filter(first), ...parts.filter((part) => !first(part))];
 }
 
-/** Only the moved part is written, even between two inherited neighbours. */
-export function rankAt(
-  placements: readonly Placement[],
-  id: string,
+function limitedAt(layout: RowLayout, place: Destination) {
+  return place !== "out" && layout.slots.get(place)?.two === true;
+}
+
+export function shownIn(layout: RowLayout, place: Destination) {
+  return slotOrder(
+    layout.placements.filter(
+      (part) => !part.grouped && part.value.fixed !== true && part.place === place,
+    ),
+    limitedAt(layout, place),
+  );
+}
+
+/** Every legal gap, with its neighbours and the gap the part already occupies. */
+export function positions(layout: RowLayout, part: Placement, place: Destination) {
+  const parts = shownIn(layout, place);
+  const original = parts.findIndex((p) => p.id === part.id);
+  const others = parts.filter((p) => p.id !== part.id);
+  const limited = limitedAt(layout, place);
+  const first = limited ? others.filter((p) => p.required).length : 0;
+  const gaps = [...others.slice(first), undefined];
+  if (limited && part.required) gaps.splice(1);
+  return gaps.map((before, i) => ({
+    before,
+    previous: others[first + i - 1],
+    current: original === first + i,
+  }));
+}
+
+/** Give preview and save the same ranks, including any repair at a tied gap. */
+export function moveTo(
+  layout: RowLayout,
+  part: Placement,
   place: Destination,
-  before?: string,
-) {
-  const others = placements.filter(
-    (p) => p.place === place && p.id !== id && p.value.fixed !== true,
+  before?: string | null,
+): PlacementChange | undefined {
+  if (!fits(part.value, place) || (part.place === place && before === undefined)) return undefined;
+  const gaps = positions(layout, part, place);
+  const at =
+    gaps.length === 1 ? 0 : gaps.findIndex((gap) => gap.before?.id === (before ?? undefined));
+  if (gaps[at]?.current !== false) return undefined;
+  const others = gaps.flatMap((gap) => gap.before ?? []);
+  const ranks = repairGroup(
+    [...others.slice(0, at), { id: part.id }, ...others.slice(at)],
+    () => [],
   );
-  const at = others.findIndex((p) => p.id === before);
-  return rankForInsert(others, at < 0 ? others.length : at);
+  return { target: layout.target, id: part.id, place, ranks };
 }
 
 /** A value left out of a list is still available on its page. A title has

@@ -1679,8 +1679,10 @@ field off the row puts it back in this list.
 differences and its colour. Read each choice independently, following the
 first tag and the tags it extends, then the next tag and its ancestors
 (`kindsOf`), then the outline family. A tag links only the rules it changes
-in the same layout field. **Same as everywhere** takes back the selected
-rule so its inherited choices apply again. A dot marks each part with
+in the same layout field. Editing a rule linked from another owner copies
+its layout choices and replaces this owner's link in the same undo step.
+**Same as everywhere** removes only this owner's link. The rule remains
+available and inherited choices apply again. A dot marks each part with
 a local choice. A tag's template fields start with Fields and can move
 individually. Their show setting follows the same inheritance order and
 otherwise comes from each field's own `sys.f.show`.

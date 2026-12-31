@@ -37,7 +37,7 @@ import {
   type Placement,
   type PlacementChange,
   layoutOf,
-  onOwnLine,
+  quietAt,
   planIn,
   type Resolved,
   type RowLayout,
@@ -156,7 +156,7 @@ export function rowLayout(
 /** Decide whether there is anything to place before reserving a column.
  * Drawing or deciding visibility can fail here, and its children can fail later in React. */
 function drawContribution(
-  { id, value: part, when, rank }: Placement<RowPart>,
+  { id, value: part, when, rank, required }: Placement<RowPart>,
   ...args: Parameters<RowPart["draw"]>
 ) {
   const [row, , place, mark] = args;
@@ -170,11 +170,10 @@ function drawContribution(
       component: installed && typeof content !== "string",
       label: part.label,
       rank,
-      required: part.required === true || row.editing === id,
+      required: required || row.editing === id,
       quiet:
         row.editing !== id &&
-        when === "point" &&
-        !onOwnLine(place) &&
+        quietAt(when, place) &&
         part.atRest?.(row) !== true &&
         row.title?.quiet !== false,
       content: installed ? <RowDrawing args={args}>{content}</RowDrawing> : content,
@@ -184,9 +183,9 @@ function drawContribution(
   }
 }
 
-function arrange({ placements, slots, separate }: RowLayout<RowPart>) {
+function arrange({ placements, slots }: RowLayout<RowPart>) {
   const marked = placements
-    .filter(({ value }) => value.fieldId === undefined || separate.has(value.fieldId))
+    .filter((part) => !part.grouped)
     .map((part) => ({
       ...part,
       mark: {

@@ -7,8 +7,8 @@ import {
   destinations,
   fits,
   isDestination,
-  leads,
-  rankAt,
+  positions,
+  moveTo,
   onOwnLine,
   type Destination,
   type Place,
@@ -49,30 +49,30 @@ function gaps(
   start: Point,
   stacked = false,
 ): Target[] {
-  const items = Array.from(box.querySelectorAll<HTMLElement>(item)).filter(
-    (el) => el.dataset.rowPart !== part.id && el.dataset.rowPlace === place,
-  );
-  const leading = new Set(
-    layout.placements.filter((p) => leads(layout, p, place)).map(({ id }) => id),
+  const items = new Map(
+    Array.from(box.querySelectorAll<HTMLElement>(item))
+      .filter((el) => el.dataset.rowPlace === place)
+      .map((el) => [el.dataset.rowPart, el.getBoundingClientRect()]),
   );
   const result: Target[] = [];
   let { x, y } = start;
-  for (const el of items) {
-    const b = el.getBoundingClientRect();
-    if (!b.width) continue;
-    const before = el.dataset.rowPart;
-    const middle = b.top + b.height / 2;
-    if (before === undefined || !leading.has(before))
+  for (const { before, previous } of positions(layout, part, place)) {
+    const b = before && items.get(before.id);
+    if (b && b.width > 0) {
       result.push(
         stacked
-          ? { place, before, x: b.left, y: b.top - 2, across: true }
-          : { place, before, x: b.left - 4, y: middle },
+          ? { place, before: before.id, x: b.left, y: b.top - 2, across: true }
+          : { place, before: before.id, x: b.left - 4, y: b.top + b.height / 2 },
       );
-    x = stacked ? b.left : b.right + 2;
-    y = stacked ? b.bottom + 2 : middle;
+    }
+    const left = previous && items.get(previous.id);
+    if (left && left.width > 0) {
+      x = stacked ? left.left : left.right + 2;
+      y = stacked ? left.bottom + 2 : left.top + left.height / 2;
+    }
+    if (!before) result.push({ place, x, y, across: stacked });
   }
-  result.push({ place, x, y, across: stacked });
-  return leads(layout, part, place) ? result.slice(0, 1) : result;
+  return result.length ? result : [{ place, x, y, across: stacked }];
 }
 
 /** Where the last of the words ends, whatever box they are drawn in. */
@@ -279,16 +279,6 @@ function newTarget(previous: Drag | null, hit: Target | undefined, row: string |
   );
 }
 
-function changeFor(layout: RowLayout, part: Placement, hit?: Target) {
-  if (!hit || !fits(part.value, hit.place)) return undefined;
-  return {
-    target: layout.target,
-    id: part.id,
-    place: hit.place,
-    rank: rankAt(layout.placements, part.id, hit.place, hit.before),
-  };
-}
-
 /** The bar holds the pointer during a drag, so its cursor shows wherever the
  * pointer goes. A rule for the cursor of everything would style every row
  * again. The bar's own element has no box, and so no cursor. */
@@ -389,7 +379,7 @@ function dragIn(
     const { hit, row } = next;
     const { ids } = picked;
     const moved = newTarget(live, hit, row);
-    if (moved) change = changeFor(parts(), part, hit);
+    if (moved) change = hit && moveTo(parts(), part, hit.place, hit.before ?? null);
     live = next;
     if (!moved && visible === ids) {
       show(next);

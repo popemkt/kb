@@ -7,9 +7,9 @@ import {
   familyId,
   fits,
   layoutFields,
-  leads,
+  positions,
+  option as refOption,
   onOwnLine,
-  shownIn,
   times,
   type Destination,
   type Place,
@@ -17,7 +17,7 @@ import {
   type RowLayout,
 } from "./row-layout";
 import { layoutWrites } from "./row-layout-session";
-import { inherit, placePart, setLimit } from "./row-layout-write";
+import { inherit, setPartOption, setLimit } from "./row-layout-write";
 
 const { places } = layoutFields;
 
@@ -43,19 +43,11 @@ function Title({ name, note }: { readonly name: string; readonly note: string })
 const note = "text-meta text-muted-foreground";
 const SELECT = "h-7 max-w-40 rounded-md border border-border px-2";
 
-function Inherit({
-  owner,
-  id,
-  label,
-}: {
-  readonly owner: string;
-  readonly id: string | undefined;
-  readonly label: string;
-}) {
+function Inherit({ owner, id }: { readonly owner: string; readonly id: string | undefined }) {
   const { schema } = useGraphRead();
   if (owner === familyId || id === undefined) return null;
   return (
-    <Button variant="ghost" onClick={() => void inherit(owner, id, label)}>
+    <Button variant="ghost" onClick={() => void inherit(owner, id)}>
       {tagAncestors(owner, (key) => schema.get(key)).length > 1
         ? "Use inherited settings"
         : "Same as everywhere"}
@@ -92,7 +84,7 @@ export function FieldShow({
         value={options.find(({ value }) => show(value) === current)?.value ?? ""}
         onChange={(option) => {
           if (show(option) === current) return;
-          if (part) void placePart(owner, part, { show: option });
+          if (part) void setPartOption(owner, part, [field, { t: "ref", v: option }]);
           else void layoutWrites().replaceField(id, field, [{ t: "ref", v: option }]);
         }}
       />
@@ -123,7 +115,7 @@ export function SlotOptions({
         />
       </Line>
       <span className={note}>Counts what a row really has, in this order.</span>
-      <Inherit owner={layout.target} id={limit?.id} label={places[place]} />
+      <Inherit owner={layout.target} id={limit?.id} />
     </>
   );
 }
@@ -142,14 +134,11 @@ function Order({
   readonly place: Place;
   readonly move: Move;
 }) {
-  const parts = shownIn(layout, place);
-  const others = parts.filter(({ id }) => id !== part.id);
-  if (others.length === 0 || leads(layout, part, place)) return null;
-  const options = [undefined, ...others].flatMap((previous, at) => {
-    const next = others[at];
-    if (next && leads(layout, next, place)) return [];
-    return [{ value: String(at), label: previous ? "After " + previous.value.label : "First" }];
-  });
+  const gaps = positions(layout, part, place);
+  const options = gaps.map(({ previous }, at) => ({
+    value: String(at),
+    label: previous ? "After " + previous.value.label : "First",
+  }));
   if (options.length < 2) return null;
   return (
     <Line label="Order">
@@ -157,8 +146,8 @@ function Order({
         label="Order"
         className={SELECT}
         options={options}
-        value={String(parts.findIndex(({ id }) => id === part.id))}
-        onChange={(at) => move(part, place, others[Number(at)]?.id ?? null)}
+        value={String(gaps.findIndex((gap) => gap.current))}
+        onChange={(at) => move(part, place, gaps[Number(at)]?.before?.id ?? null)}
       />
     </Line>
   );
@@ -190,7 +179,12 @@ export function PartOptions({
             label="Show"
             options={times.map((when) => ({ id: when, label: layoutFields.times[when] }))}
             value={part.when}
-            onChange={(when) => void placePart(layout.target, part, { when })}
+            onChange={(when) =>
+              void setPartOption(layout.target, part, [
+                layoutFields.when,
+                refOption(layoutFields.when, when),
+              ])
+            }
           />
         </Line>
       )}
@@ -220,7 +214,7 @@ export function PartOptions({
           {off ? "Put on the row" : "Take off the row"}
         </Button>
       )}
-      {!field && <Inherit owner={layout.target} id={part.rule?.id} label={value.label} />}
+      {!field && <Inherit owner={layout.target} id={part.rule?.id} />}
       {!field && !off && (
         <button
           type="button"

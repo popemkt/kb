@@ -43,14 +43,14 @@ import {
   fieldPlace,
   option as refOption,
   fits,
-  rankAt,
+  moveTo,
   layoutFields,
   type Destination,
   type Placement,
   type Place,
   type RowLayout,
 } from "./row-layout";
-import { placePart } from "./row-layout-write";
+import { saveMove } from "./row-layout-write";
 
 const { places } = layoutFields;
 type Selection = ({ part: string } | { place: Place }) & { anchor?: HTMLElement | undefined };
@@ -365,15 +365,10 @@ function useLayout(nodeId: string, page: readonly string[]) {
       ? rowLayout(entries, lookup, tagAncestors(nodeId, lookup))
       : rowLayout(entries, lookup, [], [...templates.keys()]);
   // A field that still travels with Fields has no independent position yet.
-  const arranged: RowLayout = owner
-    ? layout
-    : {
-        ...layout,
-        placements: layout.placements.map((part): Placement => {
-          const id = part.value.fieldId;
-          return id !== undefined && !layout.separate.has(id) ? { ...part, place: "out" } : part;
-        }),
-      };
+  const arranged: RowLayout = {
+    ...layout,
+    placements: layout.placements.map((part) => (part.grouped ? { ...part, place: "out" } : part)),
+  };
 
   const sources: Sources = new Map();
   for (const { id, owner: plugin, value } of arranged.placements) {
@@ -413,18 +408,9 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
       return;
     }
     say("");
-    if (part.place === place) {
-      const here = layout.placements.filter((p) => p.place === place);
-      if (
-        before === undefined ||
-        here[here.findIndex((p) => p.id === part.id) + 1]?.id === (before ?? undefined)
-      )
-        return;
-    }
-    void placePart(layout.target, part, {
-      place,
-      rank: rankAt(layout.placements, part.id, place, before ?? undefined),
-    }).then(() => {
+    const change = moveTo(layout, part, place, before);
+    if (!change) return;
+    void saveMove(layout, change).then(() => {
       if (!movingWithKeys) return;
       announce(part.value.label + " moved to " + places[place] + ".");
       requestAnimationFrame(() => {

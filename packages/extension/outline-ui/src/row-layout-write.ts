@@ -1,57 +1,83 @@
-import { SYSTEM_IDS, withoutCreationFields, type PropValue } from "@kb/model";
-import { OUTLINE_IDS } from "@kb/outline";
+import { SYSTEM_IDS, type PropValue } from "@kb/model";
 import { browserHost, type PageWrites } from "@kb/ui-sdk";
 import {
   layoutFields as fields,
   option,
   familyId,
-  type Destination,
+  type PlacementChange,
+  type RowLayout,
   type SlotOptions,
   type Placement,
   type Place,
-  type When,
 } from "./row-layout";
-
 import { layoutWrites } from "./row-layout-session";
 
 type Change = readonly [string, PropValue];
 
-/** Creating the rule and linking it are one gesture, with one undo. */
+/** A shared rule keeps its other owners. Copy only its layout choices,
+ * replacing this owner's link in the gesture that changes them. */
 async function writeRule(
   writes: PageWrites,
   owner: string,
   id: string | undefined,
   name: string,
-  changes: Change[],
+  identity: Change,
+  ...changes: Change[]
 ) {
-  const target = id ?? (await writes.createRefTarget({ kind: "child", parentId: familyId }, name));
+  const { index } = browserHost().graph.state();
+  if (id !== undefined) {
+    const refs = index?.referrersOf([id]).get(id);
+    if (refs?.every((from) => from === owner) === true) {
+      await Promise.all(changes.map(([field, value]) => writes.replaceField(id, field, [value])));
+      return;
+    }
+    const props = index?.getNode(id)?.props;
+    for (const field of [fields.place, fields.rank, fields.when, SYSTEM_IDS.showField]) {
+      const value = props?.[field]?.[0];
+      if (value) changes.unshift([field, value]);
+    }
+  }
+  const target = await writes.createRefTarget({ kind: "child", parentId: familyId }, name);
   if (target === null) return;
+  const values = new Map([...changes, identity]);
   await Promise.all(
-    changes.map(([field, value]) =>
-      id === undefined
-        ? writes.initializeProp(target, field, value)
-        : writes.replaceField(target, field, [value]),
-    ),
+    Array.from(values, ([field, value]) => writes.initializeProp(target, field, value)),
   );
-  if (id === undefined) await writes.updateProp(owner, fields.rows, { t: "ref", v: target });
+  const old = id === undefined ? undefined : { t: "ref" as const, v: id };
+  await writes.updateProp(owner, fields.rows, { t: "ref", v: target }, old);
 }
 
-export function placePart(
-  owner: string,
-  part: Placement,
-  change: { place?: Destination; rank?: string; when?: When; show?: string },
-) {
-  return layoutWrites().together(async (writes) => {
-    const { place, when } = change;
-    const changes: Change[] = [];
-    if (!part.rule) changes.push([fields.part, { t: "str", v: part.id }]);
-    if (place) changes.push([fields.place, option(fields.place, place)]);
-    if (change.rank !== undefined) changes.push([fields.rank, { t: "str", v: change.rank }]);
-    if (when) changes.push([fields.when, option(fields.when, when)]);
-    if (change.show !== undefined)
-      changes.push([SYSTEM_IDS.showField, { t: "ref", v: change.show }]);
-    await writeRule(writes, owner, part.rule?.id, part.value.label, changes);
-  });
+function writePart(writes: PageWrites, owner: string, part: Placement, ...changes: Change[]) {
+  return writeRule(
+    writes,
+    owner,
+    part.rule?.id,
+    part.value.label,
+    [fields.part, { t: "str", v: part.id }],
+    ...changes,
+  );
+}
+
+export function setPartOption(owner: string, part: Placement, change: Change) {
+  return layoutWrites().together((writes) => writePart(writes, owner, part, change));
+}
+
+export function saveMove(layout: RowLayout, change: PlacementChange) {
+  return layoutWrites().together((writes) =>
+    Promise.all(
+      layout.placements.flatMap((part) => {
+        const rank = change.ranks.get(part.id);
+        if (rank === undefined) return [];
+        return writePart(
+          writes,
+          change.target,
+          part,
+          [fields.place, option(fields.place, change.place)],
+          [fields.rank, { t: "str", v: rank }],
+        );
+      }),
+    ),
+  );
 }
 
 export function setLimit(
@@ -60,44 +86,18 @@ export function setLimit(
   limit: SlotOptions | undefined,
   two: boolean,
 ) {
-  const changes: Change[] = [[fields.limit, { t: "bool", v: two }]];
-  if (limit?.id === undefined) changes.push([fields.place, option(fields.place, place)]);
   return layoutWrites().together((writes) =>
-    writeRule(writes, owner, limit?.id, OUTLINE_IDS.layout.places[place], changes),
+    writeRule(
+      writes,
+      owner,
+      limit?.id,
+      fields.places[place],
+      [fields.place, option(fields.place, place)],
+      [fields.limit, { t: "bool", v: two }],
+    ),
   );
 }
 
-/** Only retire a rule that is still the leaf the editor made. Other
- * owners, references, a rename or additions turn it into a kept node. */
-function disposable(owner: string, id: string, label: string) {
-  const { index } = browserHost().graph.state();
-  const rule = index?.getNode(id);
-  const from = index?.getNode(owner);
-  if (!index || !rule || !from || index.getNode(familyId)?.children.includes(id) !== true)
-    return false;
-  if (rule.children.length > 0 || rule.text !== label) return false;
-  const allowed = new Set<string>(
-    rule.props[fields.part]
-      ? [fields.part, fields.place, fields.rank, fields.when, SYSTEM_IDS.showField]
-      : [fields.place, fields.limit],
-  );
-  if (
-    Object.entries(withoutCreationFields(rule).props).some(
-      ([field, values]) => !allowed.has(field) || values.length !== 1,
-    )
-  )
-    return false;
-  const refs = index.referrersOf([id]).get(id);
-  if (refs?.length !== 1 || refs[0] !== owner) return false;
-  const props = { ...from.props };
-  delete props[fields.rows];
-  return !index.refersTo({ ...from, props }).has(id);
-}
-
-export function inherit(owner: string, id: string, label: string) {
-  const retire = disposable(owner, id, label);
-  return layoutWrites().together(async (writes) => {
-    await writes.removeProp(owner, fields.rows, { t: "ref", v: id });
-    if (retire) await writes.deleteNode(id);
-  });
+export function inherit(owner: string, id: string) {
+  return layoutWrites().removeProp(owner, fields.rows, { t: "ref", v: id });
 }
