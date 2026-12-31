@@ -96,6 +96,12 @@ export interface Placement<P extends LayoutPart = LayoutPart> extends Contributi
   readonly title: Destination;
   readonly show: string | undefined;
 }
+export interface PlacementChange {
+  readonly target: string;
+  readonly id: string;
+  readonly place: Destination;
+  readonly rank: string;
+}
 export interface SlotOptions {
   readonly id?: string;
   readonly two: boolean;
@@ -156,6 +162,22 @@ function defaultPlace(
   return field ?? parent?.place ?? (part.startsOut?.(family) === true ? "out" : part.places[0]);
 }
 
+function previewChange(
+  layers: ReturnType<typeof rulesOf>[],
+  owners: string[],
+  change: PlacementChange,
+) {
+  const layer = layers[owners.indexOf(change.target)];
+  const previous = layer?.parts.get(change.id);
+  layer?.parts.set(change.id, {
+    id: previous?.id ?? "",
+    when: previous?.when,
+    show: previous?.show,
+    place: change.place,
+    rank: change.rank,
+  });
+}
+
 /** Earlier tags win each choice separately, in kb's order for inherited
  * settings. The editor writes only to the first layer it is editing. */
 export function layoutOf<P extends LayoutPart>(
@@ -163,10 +185,12 @@ export function layoutOf<P extends LayoutPart>(
   lookup: Lookup,
   tags: readonly string[] = [],
   source = familyId,
+  change?: PlacementChange,
 ) {
   const family = lookup(source);
   const defaults = rulesOf(family, lookup);
   const layers = [...tags.map((tag) => rulesOf(lookup(tag), lookup)), defaults];
+  if (change) previewChange(layers, [...tags, source], change);
   const own = layers[0] ?? defaults;
   const slots = new Map<Place, SlotOptions>();
   for (const place of destinations) {

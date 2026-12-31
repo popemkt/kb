@@ -34,6 +34,7 @@ import type { ToolbarShown } from "./view-toolbar-shown";
 import {
   fieldPlace,
   type Placement,
+  type PlacementChange,
   layoutOf,
   onOwnLine,
   planIn,
@@ -47,6 +48,7 @@ import { RowPlace, type DrawnPart, CountingPlace } from "./row-place";
 import { installedPart, type ButtonFor, type OfferedPart } from "./installed-part";
 import { OnScreen, RowDrawing } from "./row-drawing";
 import { rowCheckOf, type RowCheckState } from "./row-check-state";
+import { type Preview, usePreview } from "./layout-preview";
 import { rowOpening } from "./row-opening";
 
 /** A field has one destination. Keep unsplit fields together in their
@@ -87,6 +89,7 @@ interface Row {
   readonly fields: ReturnType<typeof fieldGroups>;
   readonly described: boolean;
   readonly editing: string | null;
+  readonly handle?: Preview["handle"] | undefined;
   readonly title?: { quiet: boolean };
   readonly view: FrameViewKey | null;
   readonly toolbar: ToolbarShown;
@@ -125,6 +128,7 @@ export function rowLayout(
   lookup: Lookup,
   tags: readonly string[],
   fields: readonly string[] = templateFieldsOf(tags, lookup),
+  change?: PlacementChange,
 ) {
   const entries = parts.flatMap((entry) => {
     const { value } = entry;
@@ -134,7 +138,7 @@ export function rowLayout(
     const accepted = { ...entry, value: part };
     return [accepted, ...(part.members?.(accepted, fields, lookup) ?? [])];
   });
-  return layoutOf(entries, lookup, tags);
+  return layoutOf(entries, lookup, tags, undefined, change);
 }
 
 /** Decide whether there is anything to place before reserving a column.
@@ -204,7 +208,9 @@ function arrange({ placements, slots, separate }: RowLayout<RowPart>) {
       const part = drawContribution(entry, row, pieces, place, mark);
       if (!part) continue;
       if (part.component && !limited) part.content = <OnScreen>{part.content}</OnScreen>;
-      drawn.push(part);
+      drawn.push(
+        row.handle ? { ...part, content: row.handle(part.id, place, part.content) } : part,
+      );
     }
     return contents(drawn, { place, limited, header: row.title !== undefined });
   };
@@ -233,6 +239,7 @@ function planFor(
   parts: readonly Contribution<OfferedPart>[],
   node: OutlineNode | undefined,
   lookup: Lookup,
+  change?: PlacementChange,
 ) {
   const catalog = browserHost().viewCatalog();
   const views = readViews();
@@ -241,7 +248,7 @@ function planFor(
   const fields = templateFieldsOf(tags, lookup);
   const members = new Set(fields);
   function drawing(ids: readonly string[], read: Lookup) {
-    const layout = rowLayout(parts, read, tags, ids);
+    const layout = rowLayout(parts, read, tags, ids, change);
     const omitted = layout.placements.filter(
       ({ place, value }) => place === "out" && value.button !== undefined,
     );
@@ -278,21 +285,26 @@ function planFor(
 type Plan = ReturnType<typeof planFor>;
 
 // A point reader gives every row the same array until the kernel changes.
-const plans = new WeakMap<readonly Contribution<OfferedPart>[], Map<string, Resolved<Plan>>>();
+const plans = new WeakMap<
+  readonly Contribution<OfferedPart>[] | PlacementChange,
+  Map<string, Resolved<Plan>>
+>();
 
 function planOf(
   parts: readonly Contribution<OfferedPart>[],
   node: OutlineNode | undefined,
   schema: SchemaIndex,
+  change?: PlacementChange,
 ) {
-  let cache = plans.get(parts);
+  const identity = change ?? parts;
+  let cache = plans.get(identity);
   if (!cache) {
     cache = new Map();
-    plans.set(parts, cache);
+    plans.set(identity, cache);
   }
   // The first tag that provides a view wins, so the order is significant.
   const key = JSON.stringify(typeRefsOf(node));
-  return planIn(cache, key, schema, (lookup) => planFor(parts, node, lookup));
+  return planIn(cache, key, schema, (lookup) => planFor(parts, node, lookup, change));
 }
 
 /** The same button and target the row would offer in its starting place.
@@ -338,14 +350,15 @@ export function omittedButtons({
 }
 
 export function useRowPlan(node: OutlineNode | undefined, schema: SchemaIndex) {
+  const change = usePreview(node?.id ?? "");
   const parts = useSyncExternalStore(subscribeUiKernel, readParts, readParts);
   return useMemo(() => {
-    const plan = planOf(parts, node, schema);
+    const plan = planOf(parts, node, schema, change);
     return {
       ...plan.drawingFor(node, schema),
       check: node ? rowCheckOf(node, schema, plan.check) : null,
       rowView: plan.rowView,
       opening: rowOpening(node, plan.opening, plan.template),
     };
-  }, [node, schema, parts]);
+  }, [node, schema, parts, change]);
 }

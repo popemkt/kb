@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo } from "react";
+import { memo, useContext, useCallback, useMemo } from "react";
 import {
   Bullet,
   bulletClickIntent,
@@ -42,6 +42,7 @@ import { openReferencesOf, opensInPlace } from "./open-references";
 import { ViewToolbar } from "./view-toolbar";
 import { useToolbarState } from "./view-toolbar-shown";
 
+import { PreviewContext } from "./layout-preview";
 interface NodeBlockProps {
   /** A projection can hold the row open without changing the node's expansion. */
   readonly expanded?: boolean;
@@ -169,6 +170,7 @@ export const NodeBlock = memo(function NodeBlock({
   const toolbar = useToolbarState(shownId, frameView);
   const { opening, rowView, draw, check, showByField, separate } = useRowPlan(shown, schema);
 
+  const preview = useContext(PreviewContext);
   const description = useDescriptionShown(shownId, instanceKey);
   if (!node || !shown) return null;
 
@@ -186,6 +188,7 @@ export const NodeBlock = memo(function NodeBlock({
 
   const row = {
     ...description,
+    handle: preview?.handle,
     fields: fieldGroups(chrome.fields, separate),
     node,
     shown,

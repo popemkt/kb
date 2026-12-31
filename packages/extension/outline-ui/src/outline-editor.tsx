@@ -38,6 +38,7 @@ import { useLeadsOutlines, useOutlineHost, useUndoRedoKeymap } from "./outline-h
 import { takesRows } from "./takes-rows";
 import { GhostRow } from "./ghost-row";
 import { useLayoutPage, endLayout } from "./row-layout-session";
+import { PreviewContext } from "./layout-preview";
 import { RowTree } from "./row-tree";
 
 const LayoutEditor = deferred(async () => (await import("./row-layout-editor")).default);
@@ -156,41 +157,43 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
   return (
     <div className="outline-editor px-2">
       {arranging && <LayoutEditor nodeId={session.target} onClose={endLayout} />}
-      <div
-        data-outline-page=""
-        inert={arranging}
-        className="peer-data-[width=phone]:mx-auto peer-data-[width=phone]:max-w-sm"
-      >
-        {rootNodeId !== WORKSPACE_ROOT_ID ? (
-          <PageBackdrop
-            color={nodeTagColors(root)[0] ?? "var(--primary)"}
-            node={root}
-            className="pb-2"
-            head={<Breadcrumbs root={rootProp} />}
-          >
-            <ZoomedRootHeader node={root} view={rootView?.key ?? null} />
+      <PreviewContext.Provider value={arranging ? (session.preview ?? null) : null}>
+        <div
+          data-outline-page=""
+          inert={arranging && !session.preview}
+          className="peer-data-[width=phone]:mx-auto peer-data-[width=phone]:max-w-sm"
+        >
+          {rootNodeId !== WORKSPACE_ROOT_ID ? (
+            <PageBackdrop
+              color={nodeTagColors(root)[0] ?? "var(--primary)"}
+              node={root}
+              className="pb-2"
+              head={<Breadcrumbs root={rootProp} />}
+            >
+              <ZoomedRootHeader node={root} view={rootView?.key ?? null} />
 
-            {rootRows}
+              {rootRows}
 
-            {takesRows(root, rootView?.key ?? null) && <CreateStrip parentId={rootNodeId} />}
-            <PageSections>
-              {/* One boundary, so what follows the rows appears once, in its place; it is this node's. */}
-              <LazyPart key={rootNodeId}>
-                {/* GAP [[01M7ZKJGQ06YDE93NSCCP49VR0]] drawn beside ui.node-sections, not contributed to it */}
-                {definition !== null && <SchemaSection nodeId={rootNodeId} kind={definition} />}
-                <ReferencesSection nodeId={rootNodeId} />
-              </LazyPart>
-              <NodeSections nodeId={rootNodeId} />
-            </PageSections>
-          </PageBackdrop>
-        ) : (
-          <PageBackdrop color="var(--primary)" head={<Breadcrumbs root={rootProp} />}>
-            {rootRows}
+              {takesRows(root, rootView?.key ?? null) && <CreateStrip parentId={rootNodeId} />}
+              <PageSections>
+                {/* One boundary, so what follows the rows appears once, in its place; it is this node's. */}
+                <LazyPart key={rootNodeId}>
+                  {/* GAP [[01M7ZKJGQ06YDE93NSCCP49VR0]] drawn beside ui.node-sections, not contributed to it */}
+                  {definition !== null && <SchemaSection nodeId={rootNodeId} kind={definition} />}
+                  <ReferencesSection nodeId={rootNodeId} />
+                </LazyPart>
+                <NodeSections nodeId={rootNodeId} />
+              </PageSections>
+            </PageBackdrop>
+          ) : (
+            <PageBackdrop color="var(--primary)" head={<Breadcrumbs root={rootProp} />}>
+              {rootRows}
 
-            <CreateStrip parentId={WORKSPACE_ROOT_ID} />
-          </PageBackdrop>
-        )}
-      </div>
+              <CreateStrip parentId={WORKSPACE_ROOT_ID} />
+            </PageBackdrop>
+          )}
+        </div>
+      </PreviewContext.Provider>
       {leads && !session ? <OutlinePageKeys /> : null}
     </div>
   );

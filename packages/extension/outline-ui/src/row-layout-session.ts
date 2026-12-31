@@ -3,7 +3,9 @@ import { create } from "zustand";
 import { getPath, navigate, usePath, usePaneFocused } from "@kb/ui-sdk";
 import { focusedOutlineHost, outlineOnScreen } from "./outline-hosts";
 import { familyId } from "./row-layout";
+import type { Preview } from "./layout-preview";
 interface Session {
+  preview?: Preview;
   host: string;
   target: string;
   path: string;

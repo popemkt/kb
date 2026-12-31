@@ -1,14 +1,8 @@
 import { typeRefsOf, fieldShowOf, tagAncestors, SYSTEM_IDS, firstStr } from "@kb/model";
+import { useDrag, type Drag } from "./layout-drag";
 import { useUndoRedoKeymap } from "./outline-host";
 import { ColorSwatchEditor } from "./field-value";
-import {
-  useLayoutEffect,
-  useRef,
-  useState,
-  useMemo,
-  useSyncExternalStore,
-  type PointerEvent,
-} from "react";
+import { useLayoutEffect, useRef, useState, useMemo, useSyncExternalStore } from "react";
 
 import {
   ArrowCounterClockwiseIcon,
@@ -39,7 +33,6 @@ import {
   option as refOption,
   fits,
   rankAt,
-  isDestination,
   onOwnLine,
   layoutFields,
   times,
@@ -51,93 +44,39 @@ import {
 import { placePart, setLimit, inherit } from "./row-layout-write";
 
 const { places } = layoutFields;
-type Selection = { part: string } | { place: Place };
-type Move = (part: Placement, to: Destination) => void;
+type Selection = ({ part: string } | { place: Place }) & { anchor?: HTMLElement | undefined };
+type Move = (part: Placement, to: Destination, before?: string | null) => void;
 
-function destinationAt(event: PointerEvent) {
-  const cell = document
-    .elementFromPoint(event.clientX, event.clientY)
-    ?.closest("[data-row-destination]");
-  const name = cell?.getAttribute("data-row-destination");
-  return typeof name === "string" && isDestination(name) ? name : null;
-}
-
-/** A press chooses a part. A pointer that moves off it carries the same
- * choice to a place, even across the other buttons on a touch screen. */
 function Part({
   part,
   selected,
   different,
   inherited,
   choose,
-  point,
-  move,
 }: {
   part: Placement;
   selected: boolean;
   different: boolean;
   inherited: boolean;
   choose: () => void;
-  point: (place: Destination | null) => void;
-  move: Move;
 }) {
-  const start = useRef<{ x: number; y: number } | null>(null);
-  const carried = useRef(false);
-  const [dragging, setDragging] = useState(false);
-  const stop = () => {
-    start.current = null;
-    setDragging(false);
-    point(null);
-  };
   return (
     <button
       type="button"
       data-row-part={part.id}
+      data-row-place={part.place}
       aria-label={part.value.label}
       title={different ? "Changed for this tag" : undefined}
       aria-pressed={selected}
       className={cn(
-        "flex max-w-full touch-none select-none items-center gap-1 rounded-md border px-1.5 py-1 text-caption font-medium pointer-coarse:min-h-8",
+        "flex max-w-full touch-pan-y select-none items-center gap-1 rounded-md border px-1.5 py-1 text-caption font-medium pointer-coarse:min-h-8",
         selected
           ? "border-primary bg-primary/10 text-primary"
           : "border-border bg-background text-foreground hover:border-foreground/30",
         inherited && "text-muted-foreground",
-        dragging ? "cursor-grabbing" : "cursor-grab",
+        "cursor-grab",
       )}
-      onClick={(e) => {
-        if (e.detail === 0 || !carried.current) choose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-        e.preventDefault();
-        const allowed = destinations.filter((place) => fits(part.value, place));
-        const next = allowed.at(
-          (allowed.indexOf(part.place) + (e.key === "ArrowLeft" ? -1 : 1)) % allowed.length,
-        );
-        if (next) move(part, next);
-      }}
-      onPointerDown={(e) => {
-        if (!e.isPrimary || e.button !== 0) return;
-        carried.current = false;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        start.current = { x: e.clientX, y: e.clientY };
-      }}
-      onPointerMove={(e) => {
-        if (!start.current) return;
-        if (!dragging && Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) < 5)
-          return;
-        carried.current = true;
-        setDragging(true);
-        point(destinationAt(e));
-      }}
-      onPointerUp={(e) => {
-        if (!start.current) return;
-        const dest = destinationAt(e);
-        if (dragging && dest) move(part, dest);
-        stop();
-      }}
-      onPointerCancel={stop}
-      onLostPointerCapture={stop}
+      onClick={choose}
     >
       {part.value.required === true ? (
         <LockSimpleIcon size={13} />
@@ -161,15 +100,14 @@ function Slots({
   layout,
   selection,
   choose,
-  move,
+  drag,
 }: {
   field: boolean;
   layout: RowLayout;
   selection: Selection | null;
   choose: (selection: Selection) => void;
-  move: Move;
+  drag: Drag | null;
 }) {
-  const [over, point] = useState<Destination | null>(null);
   const zone = (place: Destination) => {
     const here = layout.placements.filter(
       (part) => part.value.fixed !== true && part.place === place,
@@ -181,7 +119,11 @@ function Slots({
         data-row-destination={place}
         className={cn(
           "flex min-w-0 flex-col gap-1 rounded-md border border-dashed p-1.5",
-          selected || over === place ? "border-primary bg-primary/10" : "border-border",
+          drag && !fits(drag.part.value, place)
+            ? "opacity-30"
+            : selected || drag?.hit?.place === place
+              ? "border-primary bg-primary/10"
+              : "border-border",
           place === "out" && "bg-foreground/[0.03]",
         )}
       >
@@ -209,8 +151,6 @@ function Slots({
               different={!field && layout.target !== familyId && part.rule !== undefined}
               selected={!!selection && "part" in selection && selection.part === part.id}
               choose={() => choose({ part: part.id })}
-              point={point}
-              move={move}
             />
           ))}
           {here.length === 0 && (
@@ -527,6 +467,7 @@ export function LayoutParts({
       anchorAt(() => {
         const bar = document.querySelector<HTMLElement>("[data-arrange]");
         if (!bar || !selected) return null;
+        if (selected.anchor?.isConnected === true) return selected.anchor;
         return (
           bar.querySelector<HTMLElement>(
             "part" in selected
@@ -539,9 +480,9 @@ export function LayoutParts({
   );
   const position = useAnchoredPosition(anchor, panel, !!selected);
   useDismiss(!!selected, { inside: [panel], trigger: anchor }, () => select(null));
-  const move: Move = (part, place) => {
+  const move: Move = (part, place, before) => {
     select(null);
-    onMove(part, place);
+    onMove(part, place, before);
   };
   const choose = (choice: Selection) => {
     say("");
@@ -552,10 +493,12 @@ export function LayoutParts({
         : "place" in selected && selected.place === choice.place);
     select(same === true ? null : choice);
   };
+  const drag = useDrag(layout, move, (part, source) => choose({ part, anchor: source }));
   return (
     <>
+      {drag && <DragMarks drag={drag} />}
       {withSlots && (
-        <Slots field={field} layout={layout} selection={selected} choose={choose} move={move} />
+        <Slots field={field} layout={layout} selection={selected} choose={choose} drag={drag} />
       )}
       {selected && (
         <div
@@ -603,8 +546,10 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
   const [message, say] = useState("");
   const [moved, announce] = useState("");
 
-  const move: Move = (part, place) => {
-    const movingWithKeys = document.activeElement?.getAttribute("data-row-part") === part.id;
+  const move: Move = (part, place, before) => {
+    const active = document.activeElement;
+    const movingWithKeys = active?.getAttribute("data-row-part") === part.id;
+    const origin = active?.closest("[data-row-line]") ?? document;
 
     announce("");
     if (!fits(part.value, place)) {
@@ -617,17 +562,22 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
       return;
     }
     say("");
-    if (part.place === place) return;
+    if (part.place === place) {
+      const here = layout.placements.filter((p) => p.place === place);
+      if (
+        before === undefined ||
+        here[here.findIndex((p) => p.id === part.id) + 1]?.id === (before ?? undefined)
+      )
+        return;
+    }
     void placePart(layout.target, part, {
       place,
-      rank: rankAt(layout.placements, part.id, place),
+      rank: rankAt(layout.placements, part.id, place, before ?? undefined),
     }).then(() => {
       if (!movingWithKeys) return;
       announce(part.value.label + " moved to " + places[place] + ".");
       requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>('[data-row-part="' + CSS.escape(part.id) + '"]')
-          ?.focus(),
+        origin.querySelector<HTMLElement>('[data-row-part="' + CSS.escape(part.id) + '"]')?.focus(),
       );
     });
   };
@@ -682,5 +632,31 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
         say={say}
       />
     </section>
+  );
+}
+
+function DragMarks({ drag }: { drag: Drag }) {
+  return (
+    <>
+      <div
+        data-drag-label=""
+        style={{ left: drag.point.clientX + 10, top: drag.point.clientY - 34 }}
+        className="pointer-events-none fixed z-50 rounded-md border border-border bg-popover px-2 py-1 text-ui shadow-floating"
+      >
+        {drag.part.value.label}
+      </div>
+      {drag.marks.map((mark) => (
+        <span
+          key={mark.place + ":" + String(mark.before)}
+          data-drop={mark.place}
+          style={{ left: mark.x, top: mark.y }}
+          className={
+            "pointer-events-none fixed z-40 -translate-y-1/2 rounded-full bg-primary " +
+            (mark.across === true ? "h-0.5 w-14" : "h-5 w-0.5") +
+            (mark === drag.hit ? "" : " opacity-40")
+          }
+        />
+      ))}
+    </>
   );
 }
