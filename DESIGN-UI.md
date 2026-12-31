@@ -2401,7 +2401,7 @@ References.
     row selected does the same (Outline editor, "The outline holds the
     keyboard"). Nothing is written until the person asks.
 - **A definition's instances are links** (`schema-section.tsx`). A tag's page
-  lists its fields, then "Tagged instances"; a field's page lists "Nodes with
+  shows its template, then "Tagged with this"; a field's page lists "Nodes with
   this field". Each is a row that opens its node, as a reference is
   (`LinkedRow`, [References](#references)): a click or Enter on its words
   opens the node in this pane, and its bullet folds its children open in
@@ -2413,10 +2413,16 @@ References.
   shows something on the page of a node that is one of its tags
   contributes a section to the core point `ui.node-sections` (page
   kernel, `NodeSectionPoint` in `@kb/ui-sdk`): `{tags, order, title,
-shown?, pageOwner?, Component}`. The page draws the sections after
-  References, or after Fields on a tag, in ascending `order`. They apply
+shown?, pageOwner?, outline?, Component}`. The page draws the sections after
+  References, or over what is tagged on a tag, in ascending `order`. They apply
   through the node’s tags and what they extend. A section with a page
-  of its own names the node it opens from with `pageOwner`. `shown` reads the graph (a family's
+  of its own names the node it opens from with `pageOwner`. One that is
+  another node's outline (`outline`: its root, how one is made, what its add
+  row says) is drawn as rows of this page, its body beside the title. To the
+  keyboard it is an outline of its own (`sectionHostOf`): its rows are
+  written, moved and undone as the page's are, the arrows go on into it and
+  out of it, and Shift+Tab takes no row out of it. A root the lists leave out
+  takes no rows by hand (`takesNewRows`), as Trash does not. `shown` reads the graph (a family's
   setting, say), and a section shows always without it. The page draws
   the title as References draws its own; the body is given the node's id,
   may be a chunk of its own, and lists nodes with `NodeLinkRow`, the row
@@ -2424,11 +2430,16 @@ shown?, pageOwner?, Component}`. The page draws the sections after
   repository extension cannot contribute one yet: the point is not on
   its page surface (GAP [[01M74PDWPASZ30SBGA95EV0X0M]]).
 
-- **Template on a tag.** The tags family contributes **Open template**
-  and **Update** after Fields on a tag's page. Its breadcrumb leads back
-  through that tag and Recent names the tag with the template. The
-  template opens as an ordinary outline. A row under a tagged note
-  offers **Add to the #day template**
+- **Template on a tag.** A tag's page holds its template: the tag's fields,
+  each with the value a new node starts with, and under them the rows it
+  starts with, as one outline. The last line says how both are added: "Type a
+  row, or > for a field", and a field added there is the tag's
+  (`sys.f.fields`). A field moves and goes from its own row; one that a tag
+  this one extends gives names that tag and stays. Nothing is stored for a
+  template until something is written in it. While nodes that have the tag
+  wait for a change, **Update 3 notes** stands beside the title. Zoomed into,
+  a template's row has a breadcrumb that leads back through the tag. A row
+  under a tagged note offers **Add to the #day template**
   with the parent's tag name, or a choice when it has several. The
   note's menu offers **Update from template** for just that note.
   The confirmation dialog names the changes in the preview. If permissions

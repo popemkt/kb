@@ -229,12 +229,11 @@ test("on a page: its view toolbar and what that opens, and a tag's list of field
 
   await invoke(request, "tag.define", { name: "escaped", id: "esc.tag" });
   await page.goto("/node/esc.tag");
-  const add = page.getByRole("textbox", { name: "Add a field to this tag" });
-  await closesOnEscape(page, page.getByRole("listbox", { name: "Fields" }), async () => {
-    await add.click();
-    await page.keyboard.type("a field nobody wants");
+  await closesOnEscape(page, page.getByRole("listbox"), async () => {
+    await page.getByRole("button", { name: "Type a row, or > for a field" }).click();
+    await page.keyboard.type(">a field nobody wants");
   });
-  await expect(add).toHaveValue("");
+  await expect(page.locator("[data-tag-field]")).toHaveCount(0);
 });
 
 test("from a frame in the popup, whose keys the page does not hear", async ({ page }) => {

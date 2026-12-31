@@ -52,15 +52,18 @@ test("⌘K's typed words start on the column of the names under them", async ({ 
 test("Make supertag promotes the node and takes the user to its schema", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(`[data-node-id="${ROOT}"]`).first()).toBeVisible();
-  // Not schema yet: no field-template editor anywhere.
-  await expect(page.locator("[data-tag-fields-config]")).toHaveCount(0);
+  // Not schema yet: no template anywhere.
+  await expect(page.locator('[data-node-section="tags.template"]')).toHaveCount(0);
 
   await runCommand(page, ROOT, "Make supertag");
 
   // The field template it now owns is reachable — hanging fields off a tag is
   // the entire reason to promote something.
-  await expect(page.locator("[data-tag-fields-config]")).toBeVisible();
-  await expect(page.getByLabel("Add a field to this tag")).toBeVisible();
+  await expect(
+    page
+      .locator('[data-node-section="tags.template"]')
+      .getByRole("button", { name: "Type a row, or > for a field" }),
+  ).toBeVisible();
 
   // A tag is a node like any other: back home, its row is where it was.
   await page.goto("/");

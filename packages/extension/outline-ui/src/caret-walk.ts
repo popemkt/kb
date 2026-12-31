@@ -16,7 +16,7 @@ import {
 } from "@kb/ui-sdk";
 import { drawnAt } from "./drawn-at";
 import { outlineNodes, useOutlineStore } from "./outline.store";
-import { outlineHostOf } from "./outline-hosts";
+import { outlineHostOf, pageHostOf } from "./outline-hosts";
 import { titleBefore } from "./row-after";
 import { caretSlots, type CaretLine } from "./value-slot-nav";
 
@@ -67,7 +67,7 @@ function textStop(instanceKey: string, host: string): Stop[] {
   const graph = browserHost().graph.state();
   const node = outlineNodes().get(nodeId);
   const virtual = (id: string) => graph.index?.isVirtual(id) ?? false;
-  if (node === undefined) return [];
+  if (node === undefined || (isTitle && host !== pageHostOf(host))) return [];
   if (rowTextReadOnlyReason(nodeId, node, schemaOf(graph), virtual) !== null) return [];
   if (isTitle && rowIsDocument(node, schemaOf(graph))) return [];
   const arrive: Stop["arrive"] = (x, line) => {
@@ -79,9 +79,10 @@ function textStop(instanceKey: string, host: string): Stop[] {
 }
 
 /** The words of a row as they are drawn, read or edited. */
-function wordsOf(instanceKey: string): Element | null {
+function wordsOf(instanceKey: string, host: string): Element | null {
   const row = drawnAt(instanceKey);
-  if (row === null) return document.querySelector("[data-zoom-title-editor]");
+  if (row === null)
+    return host === pageHostOf(host) ? document.querySelector("[data-zoom-title-editor]") : null;
   return row.matches(".kb-text-row")
     ? row
     : row.querySelector(".kb-text-row:not([data-value-slot] *)");
@@ -101,17 +102,27 @@ const fieldOf = (slot: Element) =>
 
 /** The texts of a row, top to bottom, and those standing on the lines of its words. */
 function textsOf(instanceKey: string, host: string) {
-  const words = wordsOf(instanceKey)?.getBoundingClientRect();
+  const words = wordsOf(instanceKey, host)?.getBoundingClientRect();
   const slots = caretSlots(instanceKey);
   const beside = slots.filter(({ slot }) => isBeside(slot, words));
   const under = slots.filter((stop) => !beside.includes(stop));
   return { down: [...textStop(instanceKey, host), ...under], beside };
 }
 
+/** What the fields over a section's first row are keyed under; its heading holds no text. */
+function fieldsBefore(instanceKey: string, host: string): string | undefined {
+  const root = outlineHostOf(host)?.root;
+  if (host === pageHostOf(host) || root === null || root === undefined) return undefined;
+  const key = pageTitleInstanceKey(root, host);
+  return instanceKey === key ? undefined : key;
+}
+
 function rowBeside(instanceKey: string, host: string, step: -1 | 1): string | undefined {
   const store = useOutlineStore.getState();
-  if (step === -1)
-    return (store.getPreviousVisibleInstance(instanceKey) ?? titleBefore(instanceKey))?.instanceKey;
+  if (step === -1) {
+    const above = store.getPreviousVisibleInstance(instanceKey) ?? titleBefore(instanceKey);
+    return above?.instanceKey ?? fieldsBefore(instanceKey, host);
+  }
   const next = nodeAt(instanceKey, host).isTitle
     ? store.getVisibleInstances(host)[0]
     : store.getNextVisibleInstance(instanceKey);

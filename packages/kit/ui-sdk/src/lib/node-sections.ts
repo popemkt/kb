@@ -13,6 +13,7 @@ import { tagChains } from "@kb/model";
 import { Point, type Contribution } from "@kb/plugin";
 import { useSchema } from "../hooks";
 import { useContributions } from "./plugins.ts";
+import type { PageWrites } from "./page-writes";
 import type { SchemaIndex } from "./schema";
 
 /** What a section is drawn for: the page's node. */
@@ -31,6 +32,15 @@ export interface NodeSection {
   readonly shown?: (nodes: SchemaIndex) => boolean;
   /** The node this section's own page opens from, for the breadcrumb. */
   readonly pageOwner?: (id: string, parent: string | null) => string | undefined;
+  /** Another node's outline, which the section draws in place, over its `Component`. */
+  readonly outline?: {
+    /** The node at the outline's root. */
+    readonly root: (id: string) => string;
+    /** Make it through `writes`, where it is not there yet: part of the first write in it. */
+    readonly make: (id: string, writes: PageWrites) => Promise<unknown>;
+    /** What its add row says. */
+    readonly hint: string;
+  };
   readonly Component: ComponentType<NodeSectionProps>;
 }
 

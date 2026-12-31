@@ -6,7 +6,9 @@
  * drawn, as a row's field values are (`value-slot-nav`).
  */
 import { bringIntoView, drawnAt } from "./drawn-at";
+import { outlineHostOfInstance, pageHostOf } from "./outline-hosts";
 import { useOutlineStore } from "./outline.store";
+import { arriveAt, enterFields } from "./value-slot-nav";
 
 /** What marks the sections of a page, drawn once under its rows. */
 export const SECTIONS = "data-page-sections";
@@ -14,8 +16,11 @@ export const SECTIONS = "data-page-sections";
 export const SECTION_BUTTON = { "data-section-button": "true" } as const;
 /** A row the keyboard can be on; one that draws a field's value is not. */
 export const SECTION_ROW = "[data-node-row='true'][tabindex]";
+/** What marks the fields over a section's outline: each value is a line of the page. */
+export const SECTION_FIELDS = "data-section-fields";
+const SECTION_VALUE = `[${SECTION_FIELDS}] [data-value-slot]`;
 /** A line the keyboard can be on. */
-export const SECTION_LINE = `${SECTION_ROW}, [data-section-button]`;
+export const SECTION_LINE = `${SECTION_ROW}, [data-section-button], ${SECTION_VALUE}`;
 
 const linesIn = (sections: Element): HTMLElement[] => [
   ...sections.querySelectorAll<HTMLElement>(SECTION_LINE),
@@ -45,8 +50,26 @@ export function lineBeside(from: Element, step: -1 | 1): HTMLElement | undefined
 export function sectionLineBeside(instanceKey: string, step: -1 | 1): HTMLElement | null {
   const from = drawnAt(instanceKey);
   if (from === null) return null;
-  if (from.closest(`[${SECTIONS}]`) !== null) return lineBeside(from, step) ?? null;
+  if (from.closest(`[${SECTIONS}]`) !== null)
+    return (
+      lineBeside(from, step) ?? (step === -1 ? lastRowOf(outlineHostOfInstance(instanceKey)) : null)
+    );
   return step === 1 ? firstSectionLine(from) : null;
+}
+
+/** The last row of the page that outline host `host` is part of, as it is drawn. */
+function lastRowOf(host: string): HTMLElement | null {
+  const last = useOutlineStore.getState().getVisibleInstances(pageHostOf(host)).at(-1);
+  return last === undefined ? null : drawnAt(last.instanceKey);
+}
+
+/** From a line of the sections back up to the page's last row, or its last value. Whether it has one. */
+export function leaveUp(host: string): boolean {
+  const last = useOutlineStore.getState().getVisibleInstances(pageHostOf(host)).at(-1);
+  if (last !== undefined && enterFields(last.instanceKey, "last")) return true;
+  const row = lastRowOf(host);
+  if (row !== null) stepOnto(row);
+  return row !== null;
 }
 
 /**
@@ -55,6 +78,10 @@ export function sectionLineBeside(instanceKey: string, step: -1 | 1): HTMLElemen
  * for an outline's keys to act on.
  */
 export function stepOnto(line: HTMLElement): void {
+  if (line.matches(SECTION_VALUE)) {
+    arriveAt(line, "rest");
+    return;
+  }
   const nodeId = line.getAttribute("data-node-id");
   const instanceKey = line.getAttribute("data-instance-key");
   const { selectNode } = useOutlineStore.getState();

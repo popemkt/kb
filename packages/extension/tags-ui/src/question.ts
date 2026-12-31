@@ -1,6 +1,6 @@
 import type { TemplateChanges } from "@kb/tags";
 
-const count = (n: number, noun: string) => n + " " + noun + (n === 1 ? "" : "s");
+export const count = (n: number, noun: string) => n + " " + noun + (n === 1 ? "" : "s");
 
 export function question({
   added,

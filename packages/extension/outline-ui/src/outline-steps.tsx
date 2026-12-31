@@ -43,6 +43,8 @@ import {
   REFERENCE_PICKS,
   referenceCandidates,
 } from "@kb/ui-sdk";
+import { ownerOfPage } from "./crumbs";
+import { inSection } from "./outline-hosts";
 import { outlineNodes, useOutlineStore } from "./outline.store";
 import { canArrange, startLayout } from "./row-layout-session";
 import { drawnFields } from "./row-plan";
@@ -171,7 +173,12 @@ export const addField: PaletteStep<string | null> = {
       // A row that holds a value keeps it (`initializeProp`).
       const empty = initialValueForType(resolveFieldTypeById(fieldId, schema));
       await Promise.all(
-        targetNodeIds.map((nodeId) => writes.initializeProp(nodeId, fieldId, empty)),
+        targetNodeIds.map(async (nodeId) => {
+          // The fields of a tag's template are the tag's, and its page shows them.
+          const owned = ownerOfPage(nodeId, outlineNodes().get(nodeId)?.parentId ?? null);
+          if (owned !== null) await writes.addTagField(owned.owner, fieldId);
+          if (!inSection(nodeId)) await writes.initializeProp(nodeId, fieldId, empty);
+        }),
       );
       return fieldId;
     });

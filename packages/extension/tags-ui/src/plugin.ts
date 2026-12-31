@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { familyTags } from "@kb/contracts";
 import { SYSTEM_IDS } from "@kb/model";
 import { definePlugin } from "@kb/plugin";
-import { tagsExtension, tagsPlugin, templateOwner } from "@kb/tags";
+import { tagsExtension, tagsPlugin, templateOwner, templatePageId } from "@kb/tags";
 import {
   BrowserHostService,
   CommandPoint,
@@ -11,7 +11,7 @@ import {
   PaletteStepPoint,
 } from "@kb/ui-sdk";
 import { commands, chooseTemplate } from "./template";
-import { PreviewDialog, TemplateSection } from "./section";
+import { PreviewDialog, TemplateUpdate } from "./section";
 
 export const tagsUiPlugin = definePlugin({
   name: tagsExtension.name,
@@ -29,7 +29,12 @@ export const tagsUiPlugin = definePlugin({
           order: 20,
           title: "Template",
           pageOwner: templateOwner,
-          Component: TemplateSection,
+          outline: {
+            root: templatePageId,
+            make: (tag, writes) => writes.writeAction("ext.tags.template", { tag }),
+            hint: "Type a row, or > for a field",
+          },
+          Component: TemplateUpdate,
         },
       });
       yield* ctx.contribute(OverlayPoint, {

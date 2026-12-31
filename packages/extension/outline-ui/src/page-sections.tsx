@@ -6,20 +6,15 @@
 import type { KeyboardEvent, ReactNode } from "react";
 import { asElement, asInstance, currentKeymap, focusPage, keyChordEvent } from "@kb/ui-sdk";
 import { SELECTION_CONTEXT_ID } from "@kb/outline";
-import { drawnAt } from "./drawn-at";
 import { useOutlineHost } from "./outline-host";
-import { useOutlineStore } from "./outline.store";
-import { lineBeside, SECTION_LINE, SECTION_ROW, SECTIONS, stepOnto } from "./section-lines";
-import { enterFields } from "./value-slot-nav";
-
-/** Back up to the last row of outline host `host`, or its last value; to the page itself when it has none. */
-function leaveUp(sections: Element, host: string): void {
-  const last = useOutlineStore.getState().getVisibleInstances(host).at(-1);
-  if (last !== undefined && enterFields(last.instanceKey, "last")) return;
-  const row = last === undefined ? null : drawnAt(last.instanceKey);
-  if (row === null) leaveToPage(sections);
-  else stepOnto(row);
-}
+import {
+  leaveUp,
+  lineBeside,
+  SECTION_LINE,
+  SECTION_ROW,
+  SECTIONS,
+  stepOnto,
+} from "./section-lines";
 
 function leaveToPage(sections: Element): void {
   const page = sections.closest<HTMLElement>("[data-page-keyboard]");
@@ -55,7 +50,7 @@ export function PageSections({ children }: { readonly children: ReactNode }) {
       e.preventDefault();
       const line = lineBeside(from, intent === "down" ? 1 : -1);
       if (line !== undefined) stepOnto(line);
-      else if (intent === "up") leaveUp(sections, host);
+      else if (intent === "up" && !leaveUp(host)) leaveToPage(sections);
     } else if (!from.matches(SECTION_LINE)) return;
     else if (intent === "clear") {
       e.preventDefault();

@@ -58,7 +58,7 @@ import {
   toastRowTaken,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
-import { isEmptyRow } from "@kb/model";
+import { isEmptyRow, isUnder } from "@kb/model";
 import {
   collectVisibleInstances,
   neighborVisibleInstance,
@@ -70,6 +70,7 @@ import {
 import type { FrameViewKey } from "@kb/views";
 import {
   focusedOutlineHost,
+  hostDrawing,
   onceOutlineAt,
   outlineHostIds,
   outlineHostOf,
@@ -551,7 +552,9 @@ function resolveActivateKey(
       return childInstanceKey(parentKey, id);
     }
   }
-  const host = working === null ? focusedOutlineHost() : walkHostOf(working);
+  const host = hostDrawing(working === null ? focusedOutlineHost() : walkHostOf(working), (root) =>
+    isUnder({ parentOf: (key) => nodes.get(key)?.parentId }, id, root),
+  );
   return outlineInstanceKey(
     id,
     nodes,

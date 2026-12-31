@@ -5,7 +5,7 @@
  * can be exercised without a store or a live component, and so the config
  * component's module exports components only.
  */
-import { descriptionOf, type RefState, SYSTEM_IDS } from "@kb/model";
+import { descriptionOf, refValuesOf, type RefState, SYSTEM_IDS, tagChains } from "@kb/model";
 import { refNameIn, refStateIn, rowName, rowsOfKind, type SchemaIndex } from "@kb/ui-sdk";
 
 export interface TagFieldRef {
@@ -19,11 +19,14 @@ export interface TagFieldRef {
 export interface TemplateField extends TagFieldRef {
   /** Whether the field is there, or was deleted since (`RefName`). */
   state: RefState;
+  /** The tag this one extends that gives the field; absent for its own. */
+  from?: string;
 }
 
 export function resolveTagFields(
   schema: SchemaIndex,
   tagId: string,
+  inherited = false,
 ): { template: TemplateField[]; suggestions: TagFieldRef[]; all: TagFieldRef[] } {
   const tag = schema.get(tagId);
   const templateIds = (tag?.props[SYSTEM_IDS.fieldsField] ?? [])
@@ -38,11 +41,20 @@ export function resolveTagFields(
   all.sort((a, b) => a.name.localeCompare(b.name));
 
   const byId = new Map(all.map((f) => [f.id, f]));
+  const fromAbove = (inherited ? tagChains(schema.get).ancestors(tagId) : []).flatMap((id) =>
+    id === tagId
+      ? []
+      : refValuesOf(schema.get(id), SYSTEM_IDS.fieldsField).map((field) => ({ field, from: id })),
+  );
+  const given = new Map<string, string | undefined>(templateIds.map((id) => [id, undefined]));
+  for (const { field, from } of fromAbove)
+    if (!given.has(field)) given.set(field, refNameIn(schema, from));
   return {
     // Keep the tag's own order, and still show a ref whose field node is gone.
-    template: templateIds.map((id) => ({
+    template: [...given].map(([id, from]) => ({
       ...(byId.get(id) ?? { id, name: refNameIn(schema, id) }),
       state: refStateIn(schema, id),
+      ...(from === undefined ? {} : { from }),
     })),
     suggestions: all.filter((f) => !templateIds.includes(f.id)),
     all,

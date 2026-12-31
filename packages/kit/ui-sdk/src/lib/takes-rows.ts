@@ -1,15 +1,20 @@
 /**
  * Which frames a person makes and arranges rows in, by hand. In Trash there
  * is nothing to make and nothing to arrange: what is there was put there by a
- * delete, which wrote down where it was (DESIGN-UI.md → Trash). This is the
+ * delete, which wrote down where it was (DESIGN-UI.md → Trash). Nor is there
+ * at a root that lists leave out: what stands there is kept for its family,
+ * as a tag's template is, and a row moved out to it would be lost to its page. This is the
  * one reading of it, for every gesture that makes a row or gives one another
  * place: a key, the node menu, a drag, a paste, a strip that adds a row.
  */
 import { SYSTEM_IDS } from "@kb/model";
+import { browserHost } from "../host";
 import type { SchemaIndex } from "./schema";
 
 /** Whether a row can be made in the frame `frameId` (null: the top level), or given a place there, by hand. */
-export const takesNewRows = (frameId: string | null): boolean => frameId !== SYSTEM_IDS.trash;
+export const takesNewRows = (frameId: string | null): boolean =>
+  frameId === null ||
+  (frameId !== SYSTEM_IDS.trash && !browserHost().rules.unlisted.includes(frameId));
 
 /** The rows as they stand, each with the row it is under. */
 interface Placed {
