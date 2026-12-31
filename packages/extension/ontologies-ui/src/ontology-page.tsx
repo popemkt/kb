@@ -23,6 +23,7 @@ import {
   refLookOf,
   refStateIn,
   rowsOfKind,
+  Segmented,
   tagChipColors,
   tagColorOf,
   tagPalette,
@@ -208,9 +209,10 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
 
         <DefinitionRow label="closure">
           <Segmented
+            label="closure"
             options={[
-              { key: "none", label: "none" },
-              { key: "descendants", label: "descendants" },
+              { id: "none", label: "none" },
+              { id: "descendants", label: "descendants" },
             ]}
             value={closure}
             onChange={(v) =>
@@ -413,36 +415,5 @@ function SectionTitle({ children, count }: { children: React.ReactNode; count: n
       {children}
       <span className="font-normal normal-case tracking-normal text-faint-foreground">{count}</span>
     </h2>
-  );
-}
-
-function Segmented<T extends string>({
-  options,
-  value,
-  onChange,
-}: {
-  options: Array<{ key: T; label: string }>;
-  value: T;
-  onChange: (key: T) => void;
-}) {
-  return (
-    <div className="flex items-center gap-0.5 rounded-md bg-foreground/[0.04] p-0.5">
-      {options.map((o) => (
-        <button
-          key={o.key}
-          type="button"
-          aria-pressed={o.key === value}
-          className={cn(
-            "rounded-sm px-2 py-0.5 text-label font-medium transition-colors duration-100",
-            o.key === value
-              ? "bg-background text-foreground shadow-raised"
-              : "text-faint-foreground hover:text-muted-foreground",
-          )}
-          onClick={() => onChange(o.key)}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
   );
 }

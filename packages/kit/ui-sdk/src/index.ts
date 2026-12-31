@@ -187,6 +187,7 @@ export { ManagedNote } from "./components/managed-field";
 export { useFieldWrite } from "./lib/field-write";
 export { Button } from "./components/button";
 export { Dialog } from "./components/dialog";
+export { Segmented } from "./components/segmented";
 export { iconOf, type IconName } from "./lib/form-icons";
 export { IconButton } from "./components/icon-button";
 export { KnobControl } from "./components/deferred-parts";

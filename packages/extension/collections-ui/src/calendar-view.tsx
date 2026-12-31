@@ -22,8 +22,6 @@ import {
   calendarChipClass,
   calendarChipInk,
   DayNumber,
-  layoutOptionClass,
-  layoutSwitchClass,
   longDay,
   MonthGrid,
   monthCellClass,
@@ -44,6 +42,7 @@ import {
   NodeRow,
   type OutlineNode,
   type PropValue,
+  Segmented,
   useEdgeFade,
   useGraphRead,
   useIsActive,
@@ -204,19 +203,13 @@ function CalendarHeader({
       <span className="px-1 text-ui font-medium text-foreground" data-calendar-title="true">
         {titleOf(span, frame.day)}
       </span>
-      <div className={cn(layoutSwitchClass, "ml-auto h-7")} role="group" aria-label="Span">
-        {CALENDAR_SPANS.map((each) => (
-          <button
-            key={each}
-            type="button"
-            aria-pressed={each === span}
-            onClick={() => void browserHost().writes.setFrameSetting(frame.frameId, "span", each)}
-            className={cn(layoutOptionClass, "px-2")}
-          >
-            {SPAN_LABELS[each]}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        label="Span"
+        options={CALENDAR_SPANS.map((each) => ({ id: each, label: SPAN_LABELS[each] }))}
+        value={span}
+        onChange={(each) => void browserHost().writes.setFrameSetting(frame.frameId, "span", each)}
+        className="ml-auto"
+      />
     </div>
   );
 }

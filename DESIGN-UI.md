@@ -753,15 +753,15 @@ come in (`takeFocus`). A control that opens a page takes the keyboard there
 with it: a crumb, and the sidebar's Home, Today, Pinned and Recent
 (`followToPage`). With it on the column:
 
-| Key                   | Does                                                                    |
-| --------------------- | ----------------------------------------------------------------------- |
-| `↓`                   | selects the row last selected, if it is still drawn, else the first     |
-| `↑`                   | selects the last row                                                    |
-| `⌘,`                  | zooms out, as from a row                                                |
-| `Enter`               | opens an empty row, which goes again if it is left so                   |
-| a printable character | is typed into such a row, even one that is a selected row's key (`o`)   |
-| a paste               | lands in such a row as it lands in a row's text                         |
-| `Tab`                 | moves on, as in any page                                                |
+| Key                   | Does                                                                  |
+| --------------------- | --------------------------------------------------------------------- |
+| `↓`                   | selects the row last selected, if it is still drawn, else the first   |
+| `↑`                   | selects the last row                                                  |
+| `⌘,`                  | zooms out, as from a row                                              |
+| `Enter`               | opens an empty row, which goes again if it is left so                 |
+| a printable character | is typed into such a row, even one that is a selected row's key (`o`) |
+| a paste               | lands in such a row as it lands in a row's text                       |
+| `Tab`                 | moves on, as in any page                                              |
 
 That row is below the one the keyboard was last on, while it is drawn, as
 Enter at its end opens one: a person who let go of a row goes on beside it,
@@ -1681,11 +1681,12 @@ onto another line it starts under the first word.
 `"outline.row-part"` in `uses` and contribute to it in its apply function.
 
 ```tsx
-const parts = yield* ctx.point("outline.row-part");
-yield* ctx.contribute(parts, {
-  id: "note",
-  value: { label: "Note", places: ["after", "under"], text: "New" },
-});
+const parts = yield * ctx.point("outline.row-part");
+yield *
+  ctx.contribute(parts, {
+    id: "note",
+    value: { label: "Note", places: ["after", "under"], text: "New" },
+  });
 ```
 
 The first place is the default. The others are the moves the editor offers.
@@ -1800,7 +1801,7 @@ that from costing a render per row:
   (`useNodeTextBindingThrough` over a `NodeTextPort`), their fields section
   and the list frame view read this way; focus, selection and caret
   placement are selected per instance (`activeNodeId === nodeId &&
-  activeInstanceKey === instanceKey`), not as store-wide values.
+activeInstanceKey === instanceKey`), not as store-wide values.
 
 So a one-node change re-renders that node's row (and the list frame view
 above it, which renders the same memoized children); a row added renders
@@ -4691,6 +4692,10 @@ The rules that hold everywhere, so no surface re-invents them:
   declares a scrollbar or reserves space for one. A press on the thumb is the
   thumb's alone: dragging the scrollbar of an open popover neither dismisses
   it nor takes its focus. A finger scrolls the content, never the thumb.
+- **A choice among a few is one joined control.** `Segmented` (`@kb/ui-sdk`)
+  puts two to four choices side by side in one edge, each a pressed button.
+  The calendars' layouts, an ontology's closure and Copy as…'s options use
+  it.
 - **A choice out of many is searched.** `EnumSelect` (`@kb/ui-sdk`) is every
   choice from a closed set. Up to ten options are the platform's own
   `<select>`; past that it opens the one picker (`PickerList`) with a search
@@ -4882,7 +4887,7 @@ The groups, in the menu's order (`NODE_MENU_GROUPS`):
 | `arrange` | where it sits                       | Indent, Outdent, Move to…, Move and leave reference…                                                                                                                                                                                                          |
 | `mark`    | what marks it                       | Pin / Unpin, Show / Hide debug fields                                                                                                                                                                                                                         |
 | `view`    | how its views show it               | View as: …, Make default view: …, Edit query, Add chart, Filter…, Group by…, Sort by…, Expand reference…, Count words                                                                                                                                         |
-| `remove`  | removing it                         | Restore, Delete ([Trash](#trash) has its words)                                                                                                                                                                                                                                                   |
+| `remove`  | removing it                         | Restore, Delete ([Trash](#trash) has its words)                                                                                                                                                                                                               |
 
 “Group by…” and “Sort by…” open field pickers on frames whose views
 declare those settings. Each pick writes the
@@ -9750,10 +9755,10 @@ with something else, in sRGB, by one amount per ink. So a new system has
 the levels and says nothing about them, one that is dark on a light page
 too: what `strong` mixes toward is worked out from the system's own ground.
 
-| level      | mixes the inks toward                                                    | words | hints | marks |
-| ---------- | ------------------------------------------------------------------------ | ----- | ----- | ----- |
-| `soft`     | the page's ground, a mark the most and a row's words the least           | 4.5:1 | 3:1   | 2:1   |
-| `standard` | nothing: the inks as the system says them                                | 4.5:1 | 4.5:1 | 3:1   |
+| level      | mixes the inks toward                                                       | words | hints | marks |
+| ---------- | --------------------------------------------------------------------------- | ----- | ----- | ----- |
+| `soft`     | the page's ground, a mark the most and a row's words the least              | 4.5:1 | 3:1   | 2:1   |
+| `standard` | nothing: the inks as the system says them                                   | 4.5:1 | 4.5:1 | 3:1   |
 | `strong`   | black, or white on a dark ground (`--ink-limit`): a row's words all the way | 7:1   | 7:1   | 4.5:1 |
 
 - **Words** are `--foreground` and `--muted-foreground`, **hints** are

@@ -18,5 +18,4 @@ export {
 } from "./days";
 export { DayNumber } from "./day-number";
 export { MonthGrid } from "./month-grid";
-export { layoutOptionClass, layoutSwitchClass } from "./layout-switch";
 export { calendarChipClass, calendarChipInk, monthCellClass } from "./chip";
