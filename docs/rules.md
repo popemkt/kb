@@ -65,14 +65,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 
 ## Gaps
 
-### GAP: .kb/views/*.json docs view specs are still read, for the one-time import
-
-- **expected** — docs views exist only as view nodes; no .kb/views reader remains
-- **current** — LegacyDocsViewsPort reads .kb/views/*.json so views.migrate can import and retire them; opening only reports them
-- **impact** — a second docs-view reader stays in the workspace port for roots not yet migrated
-- **closes** — every known root has run views.migrate; then delete LegacyDocsViewsPort and readLegacyDocsViews
-- **node** — `01M3YM5YCHGX6S04KN4G75B9RF`
-
 ### GAP: ⌘K "Open location…" opens the home store instead of listing locations in the palette
 
 - **expected** — ⌘K "Open location…" lists the location rows as a palette step and opens the one picked.
@@ -740,7 +732,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: a view node its host stops naming, or whose host is deleted, is never deleted
 
 - **expected** — a view node lives as long as some host names it in sys.f.views, or is explicitly kept as a saved view
-- **current** — view nodes are filed at the end of the Views list (planAddViewNode, view-migration frameViewNode) and nothing deletes them with their host
+- **current** — planAddViewNode files view nodes at the end of the Views list and nothing deletes them with their host
 - **impact** — orphaned view nodes accumulate in the Views list as hosts are edited and deleted
 - **closes** — host lifecycle owns its views: deleting a host or dropping a view from sys.f.views deletes view nodes nothing else names
 - **node** — `01M3YM5Y5XYDZ1C7G0PCQ1RMK8`
@@ -1918,15 +1910,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — axesOf reads facets of facets from the library (a facet's nearest #facet ancestor), the starter groups its facets that way, AXIS_SPECS is deleted, and Reflect keys its JSON by an axis's name. Articulate, Remix and Scene keep calling axesOf, so all three follow.
 - **node** — `01M6BYQEZ6BC91MBTXM9NF1ZVX`
 
-### GAP: the core legacy view migration spells a graph-owned seed id
-
-- **expected** — The graph family owns the migration that depends on its seeded renderer field.
-- **current** — The core legacy view migration retains the renderer field id. The graph seed test checks it against GRAPH_IDS.
-- **impact** — Renaming the field requires editing both the family and the core migration.
-- **closes** — Move the graph-specific legacy conversion into a family-owned migration, or retire the legacy path when supported stores no longer need it.
-- **rule** — Core names no feature
-- **node** — `01M7WXS471S9B2FYXWQZV52PKD`
-
 ### GAP: the data-plane promises are not properties over the store (Phase 3)
 
 - **expected** — Referential closure (P1b), rename invariance (P2) and constrain-before-lock (P5) are storeContract properties, run over every store backend and each stated from its rejecting side (docs/research/2026-11-13-philosophy-as-checks.md, Phase 3).
@@ -2323,6 +2306,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — a failed add, outline paste or set leaves the minted fields behind, and minting several fields is not atomic
 - **closes** — a pure planFieldDefine shared by field.define and the write actions, with create moved into the actions' input
 - **node** — `01M52F7X4YQ7W3TJHVPBBXARGP`
+
+### GAP: .kb/views/*.json docs view specs are still read, for the one-time import
+
+- **expected** — docs views exist only as view nodes; no .kb/views reader remains
+- **current** — LegacyDocsViewsPort reads .kb/views/*.json so views.migrate can import and retire them; opening only reports them
+- **impact** — a second docs-view reader stays in the workspace port for roots not yet migrated
+- **closes** — every known root has run views.migrate; then delete LegacyDocsViewsPort and readLegacyDocsViews
+- **node** — `01M3YM5YCHGX6S04KN4G75B9RF`
 
 ### GAP: /api/action does not check Origin
 
@@ -3951,6 +3942,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — a view extension cannot say itself in text without editing core, and core carries code-fence policy
 - **closes** — codeText moves to @kb/code with its key (E8)
 - **node** — `01M41H2ZG7C0SV1DYZE6MMKPFE`
+
+### GAP: the core legacy view migration spells a graph-owned seed id
+
+- **expected** — The graph family owns the migration that depends on its seeded renderer field.
+- **current** — The core legacy view migration retains the renderer field id. The graph seed test checks it against GRAPH_IDS.
+- **impact** — Renaming the field requires editing both the family and the core migration.
+- **closes** — Move the graph-specific legacy conversion into a family-owned migration, or retire the legacy path when supported stores no longer need it.
+- **rule** — Core names no feature
+- **node** — `01M7WXS471S9B2FYXWQZV52PKD`
 
 ### GAP: the date editor's Enter and Tab skip the value keymap
 

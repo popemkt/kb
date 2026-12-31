@@ -297,7 +297,7 @@ const previewWrite = Effect.fnUntraced(function* (input: z.infer<typeof selectio
   const row = (yield* ExtensionCatalog).find(
     (r) => r.name === input.name && r.shadowed === undefined,
   );
-  const seedNodes = (yield* SessionSeed).nodes;
+  const seedNodes = yield* SessionSeed;
   if (row ? isKbOrigin(row.origin) : seedNodes.some((n) => n.id === holder))
     return yield* domainError("invalid_input", "Built-in extensions cannot be uninstalled.");
   const scope = input.scope ?? DEFAULT_EXTENSION_SCOPE;

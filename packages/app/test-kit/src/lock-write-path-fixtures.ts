@@ -110,7 +110,6 @@ export default definePlugin({
     act("adoptBypass", { kind: "write" }, ({ holder }) => invokeAction("lock.adopt", { holder })),
     act("restoreBypass", { kind: "write" }, ({ backup }) => invokeAction("store.restore", { backup })),
     act("rollbackBypass", { kind: "write" }, ({ migration }) => invokeAction("migration.rollback", { migration })),
-    act("viewsMigrateBypass", { kind: "write" }, () => invokeAction("views.migrate", {})),
     act("lockNode", { kind: "write" }, ({ id, parts, fields }) => invokeAction("node.lock", { id, ...(parts ? { parts } : {}), ...(fields ? { fields } : {}) })),
     act("unlockNode", { kind: "write" }, ({ id, parts, fields }) => invokeAction("node.unlock", { id, ...(parts ? { parts } : {}), ...(fields ? { fields } : {}) })),
     act("reactionReceipts", { kind: "read" }, () => { const out = reactionReceipts; reactionReceipts = []; return Effect.succeed(out); }),
