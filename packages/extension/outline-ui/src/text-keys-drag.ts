@@ -81,7 +81,12 @@ function carryIn(
   order: readonly string[],
   { show, drop, tap }: Act,
 ): { readonly cancel: () => void; readonly stop: () => void } {
-  let pressed: { readonly taken: Taken; readonly start: PointerEvent } | null = null;
+  let pressed: {
+    readonly taken: Taken;
+    readonly start: PointerEvent;
+    /** A swipe from here scrolls: a finger holds the key a moment to take it up. */
+    readonly hold: boolean;
+  } | null = null;
   let live: Carry | null = null;
   let aim: ReturnType<typeof aimIn> | undefined;
   let timer = 0;
@@ -112,18 +117,19 @@ function carryIn(
     if (pressed || !e.isPrimary || e.button !== 0 || !el) return;
     const { keyId = "", keyAt } = el.dataset;
     const from = keyAt === undefined ? null : Number(keyAt);
-    pressed = { taken: { id: from === null ? keyId : (order[from] ?? keyId), from }, start: e };
+    const scrolls = from === null || el.closest("[data-scrolls]") !== null;
+    const hold = e.pointerType === "touch" && scrolls;
+    const taken = { id: from === null ? keyId : (order[from] ?? keyId), from };
+    pressed = { taken, start: e, hold };
     dock.setPointerCapture(e.pointerId);
-    // A swipe over the spare keys scrolls them: a finger holds one a moment to take it up.
-    if (e.pointerType !== "touch" || keyAt !== undefined) return;
-    timer = window.setTimeout(() => hover(e), 220);
+    if (hold) timer = window.setTimeout(() => hover(e), 220);
   }
   function track(e: PointerEvent) {
     if (pressed?.start.pointerId !== e.pointerId) return;
     if (live) return hover(e);
-    const { start, taken } = pressed;
+    const { start, hold } = pressed;
     if (Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) < 6) return;
-    if (start.pointerType === "touch" && taken.from === null) cancel();
+    if (hold) cancel();
     else hover(e);
   }
   function release(e: PointerEvent) {

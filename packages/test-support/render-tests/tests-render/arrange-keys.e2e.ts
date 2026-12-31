@@ -33,7 +33,11 @@ async function act(request: APIRequestContext, id: string, input: Record<string,
 }
 
 /** The editor, opened from the keys of a row that is being written. */
-async function arranging(page: Page, request: APIRequestContext) {
+async function arranging(
+  page: Page,
+  request: APIRequestContext,
+  shown: readonly string[] | null = SHIPPED,
+) {
   const keyboard = await ScreenKeyboard.on(page, PHONE);
   await act(request, "node.add", { id: "keys.day", text: "Weekend on the bay" });
   for (const [i, text] of ["Pack the bag", "Collect tickets"].entries())
@@ -54,7 +58,7 @@ async function arranging(page: Page, request: APIRequestContext) {
   const chip = (name: string) => spare.getByRole("button", { name, exact: true });
   const order = () =>
     row.getByRole("button").evaluateAll((all) => all.map((el) => el.getAttribute("aria-label")));
-  await expect.poll(order).toEqual(SHIPPED);
+  if (shown !== null) await expect.poll(order).toEqual(shown);
   return { keyboard, text, keys, dock, row, spare, key, chip, order };
 }
 
@@ -276,7 +280,7 @@ test("Done goes back into the value that was being written @webkit", async ({ pa
   await act(request, "field.define", { id: "keys.note", name: "note" });
   await act(request, "node.update", {
     id: "keys.day",
-    setProps: [{ field: "keys.note", value: { t: "str", v: "calm" } }],
+    setProps: ["calm", "another"].map((v) => ({ field: "keys.note", value: { t: "str", v } })),
   });
   await page.getByText("calm").tap();
   const value = page.locator('[data-editable-text][contenteditable="true"]');
@@ -312,4 +316,36 @@ test("a command that takes words opens with none, and Done stays in reach on a l
   await keys.getByRole("button", { name: "Search everything…" }).tap();
   await expect(page.getByRole("dialog").getByRole("combobox")).toBeFocused();
   await expect(page.getByRole("dialog").getByRole("combobox")).toHaveValue("");
+});
+
+test("on a low screen a swipe over the row scrolls to the spare keys, and a held key is taken up", async ({
+  page,
+  request,
+}) => {
+  await act(request, "node.update", {
+    id: "sys.extension.outline",
+    setProps: [
+      {
+        field: "sys.f.outline.keys",
+        value: { t: "str", v: `outdent indent tag link commands undo up ${"| ".repeat(60)}redo` },
+      },
+    ],
+  });
+  const { keyboard, dock, row, key } = await arranging(page, request, null);
+  await keyboard.open(640);
+  const body = dock.locator("[data-scrolls]");
+  await expect(body).toHaveCount(1);
+  const fingers = await Fingers.on(page);
+  const inHand = page.locator("[data-key-in-hand]");
+  const at = await middle(key("Undo"));
+  await fingers.touch(at);
+  await fingers.slide([at], [{ x: at.x, y: at.y - 80 }]);
+  await expect(inHand).toHaveCount(0);
+  await fingers.lift();
+  await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBeGreaterThan(20);
+  await body.evaluate((el) => el.scrollTo({ top: 0 }));
+  await fingers.touch(await middle(key("Undo")));
+  await expect(inHand).toHaveCount(1);
+  await fingers.lift();
+  await expect(row).toBeVisible();
 });

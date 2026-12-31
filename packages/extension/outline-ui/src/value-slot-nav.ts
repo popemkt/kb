@@ -60,7 +60,7 @@ const FIELD_VALUES = "[data-field-values]";
 const FIELD_VALUE = "[data-field-value]";
 
 /** The value slots drawn in `within`, in drawn order. */
-function slotsIn(within: Element): HTMLElement[] {
+export function slotsIn(within: Element): HTMLElement[] {
   return [...within.querySelectorAll(SLOT)].flatMap((el) => {
     const html = asInstance(el, HTMLElement);
     return html === undefined ? [] : [html];

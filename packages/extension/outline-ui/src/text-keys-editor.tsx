@@ -112,7 +112,7 @@ function RowPiece({
       // A pointer's press is the drag's to read; this is a keyboard's, or a screen reader's.
       onClick={(e) => e.detail === 0 && onPress()}
       className={cn(
-        "relative grid h-[46px] shrink-0 touch-none place-items-center select-none",
+        "relative grid h-[46px] shrink-0 touch-none place-items-center select-none in-data-scrolls:touch-pan-y",
         line ? "w-5" : "w-[46px]",
       )}
     >
@@ -279,6 +279,16 @@ function useRoomUnder(dock: RefObject<HTMLElement | null>, below: number) {
   );
 }
 
+/** On a low screen all but the head scrolls, and says so: a swipe over the row's keys is a scroll then. */
+function useScrolls() {
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = body.current;
+    el?.toggleAttribute("data-scrolls", el.scrollHeight > el.clientHeight);
+  });
+  return body;
+}
+
 /** The keys are arranged on the page this began on: going to another, or its outline going, ends it. */
 function useEndsWithPage() {
   const path = usePath();
@@ -298,6 +308,7 @@ const INSIDE = { inside: ["[data-arrange-keys]"], trigger: null };
 
 function Editor({ was, edit, commands }: Session) {
   useEndsWithPage();
+  const body = useScrolls();
   const { schema } = useGraphRead();
   const { top, left, width, height } = useVisibleFrame();
   const [selected, select] = useState<string | null>(null);
@@ -355,7 +366,7 @@ function Editor({ was, edit, commands }: Session) {
         drawn={[...inRow.map(({ name }) => name), "", ...spare.map(({ id }) => id)].join(" ")}
       />
       <Header stored={stored} edit={edit} />
-      <div className="flex min-h-0 flex-col overflow-y-auto">
+      <div ref={body} className="flex min-h-0 flex-col overflow-y-auto">
         <div
           data-key-row=""
           className="flex min-h-[47px] shrink-0 flex-wrap content-start border-t border-border"

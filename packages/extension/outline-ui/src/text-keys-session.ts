@@ -6,7 +6,7 @@ import { familyId } from "./row-layout";
 import { commandsOf } from "./slash-trigger";
 import { useArrangingKeys } from "./text-keys-arranging";
 import { keysIn, storedKeys } from "./text-keys-order";
-import { arriveAt, pressBlank, slotAt, slotIndex } from "./value-slot-nav";
+import { arriveAt, slotsIn } from "./value-slot-nav";
 
 /** The keys as stored, or kb's own. */
 export const keysOf = ({ get }: Pick<SchemaIndex, "get">): readonly string[] =>
@@ -26,17 +26,16 @@ function wayBack(): (() => void) | null {
   const caret = getCaretSerializedOffset(text);
   const slot = text?.isContentEditable === true ? text.closest("[data-value-slot]") : null;
   if (slot) {
-    const [stack, index] = [
-      asInstance(slot.closest("[data-field-values]"), HTMLElement),
-      slotIndex(slot),
-    ];
+    const stack = slot.closest("[data-field-values]");
+    const words = text?.textContent.trim();
     // What was typed is kept first: it is the page's write, and no step of the editor's Undo.
     text?.blur();
     return () => {
-      // A value that was changed is drawn anew, in its place among its field's.
-      const now = slot.isConnected || stack === undefined ? slot : slotAt(stack, index);
-      if (now) arriveAt(now, "edit", caret);
-      else if (stack) pressBlank(stack, stack);
+      if (slot.isConnected || stack === null) return arriveAt(slot, "edit", caret);
+      // A value that was changed is drawn anew, and the last of its field's; one emptied is gone.
+      const now = slotsIn(stack);
+      const same = now.findLast((one) => one.textContent.trim() === words) ?? now.at(-1);
+      if (same) arriveAt(same, words === "" ? "add" : "edit", caret);
     };
   }
   const { activeNodeId, activeInstanceKey } = useOutlineStore.getState();
