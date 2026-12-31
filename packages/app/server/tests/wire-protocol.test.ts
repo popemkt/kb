@@ -220,9 +220,11 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // migration.list, and the remaining actions keep their wire shapes.
 // Template counts can include a list of skipped notes. Older pages omit it,
 // so a partial update they did not see is refused at confirmation.
+// Protocol 22: tagging now supplies defaults. Older pages would plan and
+// undo different values and omit the required filled count on Update.
 const RECORDED = {
-  protocol: 21,
-  fingerprint: "9f4510bdca6e18ee21a1cf4af8802743d333f96bbfd2675029e7c3cae56f9ad1",
+  protocol: 22,
+  fingerprint: "d1953a46c4e7ba6a01e65148355fbc7009202d8c07701dbf54935fbeb88b9f1e",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

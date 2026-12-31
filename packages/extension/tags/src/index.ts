@@ -15,14 +15,14 @@ import { seededField, SYSTEM_IDS } from "@kb/model";
 
 export { TAG_IDS } from "./ids.ts";
 export { pageId as templatePageId, templateOwner } from "./template.ts";
-export { templatePreview as TemplateChanges, templateActions } from "./actions.ts";
+export { loadPlans, templatePreview as TemplateChanges, templateActions } from "./actions.ts";
 
 export const tagsExtension = defineExtension({
   name: "tags",
   label: "Tags",
   manifest: {
     description:
-      "Supply rows from tag templates, give new rows their parent’s child tags and fill fields from ancestors.",
+      "Supply rows and defaults from tag templates, give new rows their parent’s child tags and fill fields from ancestors.",
   },
   tags: ["core"],
   required: "The same edit must give a row the same tags and values on every device.",

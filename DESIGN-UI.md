@@ -2442,8 +2442,9 @@ shown?, pageOwner?, outline?, Component}`. The page draws the sections after
   under a tagged note offers **Add to the #day template**
   with the parent's tag name, or a choice when it has several. The
   note's menu offers **Update from template** for just that note.
-  The confirmation dialog names the changes in the preview. If permissions
-  prevent the update, it names the affected notes and offers only **Close**
+  The confirmation dialog says how many fields will fill, how many rows
+  will change and how many notes that affects. It names locked notes
+  separately. When none can change, it offers only **Close**
   ([Template rows](DESIGN.md#data-model--everything-is-a-node)).
 
 ### Contextual references (2026-08-27)

@@ -90,6 +90,8 @@ export function AddRow({
       title={label}
       className={cn("group/ghost cursor-pointer rounded-sm", className)}
       data-ghost-at-rest={atRest || undefined}
+      // The press takes no focus: an empty value line that closed on it would move this line away first.
+      onMouseDown={(e) => e.preventDefault()}
       onClick={onAdd}
       onKeyDown={(e) => {
         if (e.key !== "Enter" && e.key !== " ") return;

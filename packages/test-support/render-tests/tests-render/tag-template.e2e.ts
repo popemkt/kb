@@ -14,6 +14,9 @@ async function act(request: APIRequestContext, id: string, input: Record<string,
 
 const PAGE = "tags.template.stop.tag";
 
+/** The caret is in an empty text: a test types quicker than a click makes a row. */
+const ready = (page: Page) => expect(page.locator("[contenteditable=true]:focus")).toHaveText("");
+
 /** A tag with two fields on its page; its own content is one row. */
 async function stop(page: Page, request: APIRequestContext) {
   await act(request, "field.define", { id: "stop.day", name: "Day" });
@@ -49,6 +52,7 @@ test("the first row typed in it makes the template, and the keyboard stays @webk
 }) => {
   const { add, texts, node } = await stop(page, request);
   await add.click();
+  await ready(page);
   await page.keyboard.type("Check the opening times");
   await page.keyboard.press("Enter");
   await page.keyboard.type("Book a table");
@@ -84,10 +88,12 @@ test("a default typed in a field starts new nodes, before there is a page to hol
 test("> adds a field to the tag, and the caret lands in its default", async ({ page, request }) => {
   const { add, node, section } = await stop(page, request);
   await add.click();
+  await ready(page);
   await page.keyboard.type(">Weather");
   await page.keyboard.press("Enter");
   await expect(section.locator("[data-tag-field]")).toHaveCount(3);
   await expect.poll(async () => (await node("stop.tag")).props["sys.f.fields"]).toHaveLength(3);
+  await expect(page.locator("[data-value-slot]:focus")).toBeVisible();
   await page.keyboard.type("Sunny");
   await page.keyboard.press("Enter");
   await expect(section).toContainText("Sunny");
@@ -100,6 +106,7 @@ test("arrows go through the page, its template's fields and rows, and back", asy
   await act(request, "node.add", { id: "n0", text: "x" });
   const { add, value, texts } = await stop(page, request);
   await add.click();
+  await ready(page);
   await page.keyboard.type("First");
   await page.keyboard.press("Enter");
   await page.keyboard.type("Second");
@@ -139,6 +146,42 @@ test("arrows go through the page, its template's fields and rows, and back", asy
   await expect(value("stop.day")).toBeVisible();
 });
 
+test("new notes start with what is typed here, and one written before is asked first", async ({
+  page,
+  request,
+}) => {
+  const { add, value, section, node } = await stop(page, request);
+  const held = async (id: string) => (await node(id))?.props["stop.meet"];
+  await act(request, "node.add", { id: "stop.old", text: "Old", tags: ["stop.tag"] });
+  await act(request, "node.add", { id: "stop.said", text: "Said", tags: ["stop.tag"] });
+  const own = [{ t: "str", v: "At the hotel" }];
+  await act(request, "node.update", {
+    id: "stop.said",
+    setProps: [{ field: "stop.meet", value: own[0] }],
+  });
+  await value("stop.meet").click();
+  await page.keyboard.type("The old pier");
+  await page.keyboard.press("Enter");
+  await add.click();
+  await ready(page);
+  await page.keyboard.type("Book a table");
+  await page.keyboard.press("Escape");
+  await expect.poll(async () => (await node(PAGE))?.children[0]?.text).toBe("Book a table");
+
+  await act(request, "node.add", { id: "stop.new", text: "New", tags: ["stop.tag"] });
+  const starts = [{ t: "str", v: "The old pier" }];
+  expect(await held("stop.new")).toEqual(starts);
+  expect((await node("stop.new")).children).toHaveLength(1);
+  expect(await held("stop.old")).toBeUndefined();
+
+  await section.getByRole("button", { name: "Update 2 notes" }).click();
+  const asks = page.getByRole("dialog");
+  await expect(asks).toContainText("fill in 1 field on 2 notes?");
+  await asks.getByRole("button", { name: "Update" }).click();
+  await expect.poll(() => held("stop.old")).toEqual(starts);
+  expect(await held("stop.said")).toEqual(own);
+});
+
 test("what the template gained waits for the nodes that have the tag", async ({
   page,
   request,
@@ -149,6 +192,7 @@ test("what the template gained waits for the nodes that have the tag", async ({
   const update = section.getByRole("button", { name: /^Update/ });
   await expect(update).toHaveCount(0);
   await add.click();
+  await ready(page);
   await page.keyboard.type("Book a table");
   await expect(update).toHaveText("Update 2 notes");
   await update.click();
@@ -161,6 +205,7 @@ test("what the template gained waits for the nodes that have the tag", async ({
 test("rows are taken out, brought back and joined as on any page", async ({ page, request }) => {
   const { add, texts, section } = await stop(page, request);
   await add.click();
+  await ready(page);
   await page.keyboard.type("One");
   await page.keyboard.press("Enter");
   await page.keyboard.type("Two");
@@ -185,13 +230,16 @@ test("rows are taken out, brought back and joined as on any page", async ({ page
 test("opened on its own, a field added to it is the tag's too", async ({ page, request }) => {
   const { add, node } = await stop(page, request);
   await add.click();
+  await ready(page);
   await page.keyboard.type("Book a table");
   await expect.poll(async () => (await node(PAGE))?.children.length).toBe(1);
   await page.goto(`/node/${PAGE}`);
   await page.getByRole("button", { name: "New node" }).click();
+  await ready(page);
   await page.keyboard.type(">Weather");
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await node("stop.tag")).props["sys.f.fields"]).toHaveLength(3);
+  await expect(page.locator("[data-value-slot]:focus")).toBeVisible();
   await page.keyboard.type("Sunny");
   await page.keyboard.press("Enter");
   await expect(page.locator("[data-zoomed-root-header]")).toContainText("Sunny");
@@ -231,6 +279,7 @@ test.describe("on a phone", () => {
   test("the template is written by touch @webkit", async ({ page, request }) => {
     const { add, texts, value, section } = await stop(page, request);
     await add.tap();
+    await ready(page);
     await page.keyboard.type("Book a table");
     await expect.poll(texts).toEqual(["Book a table"]);
     await value("stop.meet").tap();

@@ -748,8 +748,22 @@ type PropValue =
     target, once across all the templates. Imports and rows under Templates
     do not expand templates. A template cannot supply itself again through
     its copies, even through a second tag.
-    `ext.tags.preview` counts additions, edits, removals and affected
-    notes. It lists locked notes separately and leaves their changes out.
+    A value on the page is a **default** only for a field the tag lists
+    or inherits. View settings, commit stamps, template marks and fields
+    owned by a family stay on the page. The page needs no tag.
+    When a note gains a tag, a value it holds or receives in the same
+    edit wins, even empty text. Next comes **fill from**, then the first
+    page with values the field accepts. Direct tags come first in order,
+    then their parents, one level at a time. A one-valued field takes
+    just the first value. Fields in Trash supply nothing. Imports and
+    rows under Templates get no defaults.
+    Removing a tag leaves values in place. Update fills a missing field
+    only if no template has supplied it before. A `field/<id>` entry in
+    `sys.f.tags.supplied` keeps a cleared field empty. Giving the note
+    the tag again lets it take the default again.
+    `ext.tags.preview` counts row additions, edits and removals, fields
+    filled (`filled`, once per field on each note) and affected notes.
+    It lists locked notes separately and leaves their changes out.
     `ext.tags.update` checks both the counts and the locked notes again at
     the write, for one note or for all notes of one tag. It applies that tag
     and its ancestors, or every tag on the one note. An untouched copy follows
