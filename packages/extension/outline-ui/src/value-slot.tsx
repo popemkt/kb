@@ -14,6 +14,7 @@ import {
   type RejectedInput,
   type ValueKindSpec,
   pointMark,
+  readCaretGeometry,
   ValueKindPoint,
   useHeldDraft,
   useRowTab,
@@ -23,7 +24,18 @@ import { FieldForm } from "./field-drawing";
 import { useSlotKind } from "./slot-kind";
 import { EDITOR_MODES, toggledValue } from "./value-kind";
 import { valueSlotIntent, type ValueSlotIntent } from "./value-slot-keymap";
-import { arriveAt, neighbourSlot, registerSlot, slotIndex } from "./value-slot-nav";
+import { useOutlineHost } from "./outline-host";
+import { caretBeside } from "./caret-walk";
+import {
+  arriveAt,
+  type CaretLine,
+  neighbourSlot,
+  registerSlot,
+  rowOfSlot,
+  slotIndex,
+} from "./value-slot-nav";
+
+type CaretGeometry = ReturnType<typeof readCaretGeometry>;
 
 export interface ValueSlotProps {
   /** The stored value, or null for a slot that holds none yet. */
@@ -167,9 +179,10 @@ export function ValueSlot({
 
   return (
     <div
-      // A value the keyboard is on reads as selected, the way a row does.
+      // A value the keyboard is on reads as selected, the way a row does. One
+      // being pressed is about to open, so it does not light up for the press.
       className={cn(
-        "min-w-0 rounded-sm focus:bg-primary/8",
+        "min-w-0 rounded-sm focus:not-active:kb-selected-ground",
         // Words that open no editor are not under a caret.
         field.readOnly && "[&_.cursor-text]:cursor-default",
       )}
@@ -336,6 +349,7 @@ function useSlotIntents({
   cancelThen,
   setRejected,
   follow,
+  lines,
 }: {
   element: React.RefObject<HTMLDivElement | null>;
   handle: React.RefObject<EditHandle | null>;
@@ -346,9 +360,24 @@ function useSlotIntents({
   cancelThen: (after: AfterEdit) => void;
   setRejected: (next: RejectedInput | null) => void;
   follow: () => void;
+  lines: () => CaretGeometry;
 }): Readonly<Record<ValueSlotIntent, (e: React.KeyboardEvent) => void>> {
   /** Read as the key is pressed: the value may be redrawn by what the key does. */
   const landings = () => landingsOf(element.current, field);
+
+  const host = useOutlineHost();
+  /** The text above or below this value, for a caret; a value on its own has only its neighbours. */
+  const beside = (step: -1 | 1) => {
+    const slot = element.current;
+    const row = slot === null ? null : rowOfSlot(slot);
+    if (slot === null || row === null) return () => landings().moveOn(step);
+    return caretBeside(row, host, slot, step);
+  };
+  const caretOn = (step: -1 | 1) => {
+    const arrive = beside(step);
+    const { x } = lines();
+    if (arrive !== null) commitThen(() => arrive(x));
+  };
 
   /** `contain` only keeps the key in. */
   return {
@@ -373,6 +402,8 @@ function useSlotIntents({
       const { moveOn } = landings();
       commitThen(() => moveOn(1));
     },
+    caretUp: () => caretOn(-1),
+    caretDown: () => caretOn(1),
     cancel: () => {
       setRejected(null);
       cancelThen(landings().stay());
@@ -380,8 +411,10 @@ function useSlotIntents({
     removeEmpty: () => {
       const el = element.current;
       const before = el === null ? null : neighbourSlot(el, -1);
+      const above = beside(-1);
       onRemove();
       if (before !== null) arriveAt(before, "edit");
+      else if (above !== null) above(null);
       else field.leave("up");
     },
     softBreak: () => handle.current?.softBreak(),
@@ -393,6 +426,28 @@ function useSlotIntents({
 /** Whether a press on a toggle's slot is on its box, which flips it: one beside it only lands on the value. */
 const pressesBox = (target: EventTarget): boolean =>
   (asElement(target)?.closest("button") ?? null) !== null;
+
+/** Where a caret lands in the value of `slot`: on its first or last line, nearest column `x`. */
+function landingAt(
+  slot: Element,
+  handle: EditHandle | null,
+  x: number | null,
+  line: CaretLine,
+): number | "end" {
+  if (x === null) return line === "first" ? 0 : "end";
+  const { top, bottom, left, right, height } = slot.getBoundingClientRect();
+  const inset = Math.min(height / 2, 12);
+  const across = Math.max(left + 1, Math.min(x, right - 1));
+  return handle?.caretAtPoint(across, line === "first" ? top + inset : bottom - inset) ?? "end";
+}
+
+/** The visual lines around the caret in `slot`. An editor that is no text of the page is one line. */
+function linesAround(slot: Element | null, hasCaret: boolean): CaretGeometry {
+  const text = slot?.querySelector<HTMLElement>("[contenteditable='true']") ?? null;
+  return text === null
+    ? { onFirstLine: hasCaret, onLastLine: hasCaret, x: null }
+    : readCaretGeometry(text);
+}
 
 /**
  * A slot's gestures: the focus, click, composition and key handlers its
@@ -417,6 +472,10 @@ function useSlotGestures(args: SlotArgs) {
       // A field that holds many, from a value it holds, adds the next; any
       // other slot is where its value is set.
       add: () => (field.many && !args.isNew && !field.readOnly ? field.addValue() : begin("end")),
+      caret:
+        spec.editor !== "caret" || field.readOnly
+          ? undefined
+          : (x, line) => begin(landingAt(el, handle.current, blank ? null : x, line)),
     });
   });
 
@@ -425,6 +484,7 @@ function useSlotGestures(args: SlotArgs) {
   };
 
   const caret = () => handle.current?.caret() ?? null;
+  const lines = () => linesAround(element.current, caret() !== null);
   const apply = useSlotIntents({
     element,
     handle,
@@ -435,6 +495,7 @@ function useSlotGestures(args: SlotArgs) {
     cancelThen,
     setRejected,
     follow,
+    lines,
   });
 
   const tab = useRowTab();
@@ -487,11 +548,8 @@ function useSlotGestures(args: SlotArgs) {
         addsOnEnter: () => field.many && handle.current?.atEnd() === true,
         hasValue: (delta) =>
           element.current !== null && neighbourSlot(element.current, delta) !== null,
-        caretAtStart: () => caret()?.at === 0,
-        caretAtEnd: () => {
-          const c = caret();
-          return c !== null && c.at >= c.length;
-        },
+        onFirstLine: () => lines().onFirstLine,
+        onLastLine: () => lines().onLastLine,
         textEmpty: () => caret()?.length === 0,
       });
       if (intent === null) return;

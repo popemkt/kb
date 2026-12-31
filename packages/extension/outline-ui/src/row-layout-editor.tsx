@@ -60,6 +60,7 @@ import {
 import { layoutWrites } from "./row-layout-session";
 import { resetLayout, saveMoves } from "./row-layout-write";
 import { RowPartPoint, rowLayout } from "./row-plan";
+import { TagNames, type Source } from "./tag-names";
 
 const { places } = layoutFields;
 
@@ -131,7 +132,7 @@ function fieldSources(schema: SchemaIndex) {
   const sources = new Map<string, string[]>();
   for (const tag of nodesOfKind(schema, SYSTEM_IDS.tag)) {
     for (const id of refValuesOf(tag, SYSTEM_IDS.fieldsField))
-      sources.set(id, [...(sources.get(id) ?? []), "#" + tag.text]);
+      sources.set(id, [...(sources.get(id) ?? []), tag.id]);
   }
   return sources;
 }
@@ -150,7 +151,7 @@ export interface Arrangement {
   readonly arrange: (changes?: readonly PlacementChange[]) => RowLayout;
   /** The layout of each tag that is ticked, or the one every row has. */
   readonly owners: readonly RowLayout[];
-  readonly sourceOf: (part: Placement) => string;
+  readonly sourceOf: (part: Placement) => Source;
   readonly example: Example;
 }
 
@@ -187,10 +188,12 @@ function useArrangement(field: string | undefined, tags: readonly string[]) {
       })),
       fields: [],
     };
-    const sourceOf = ({ owner, value: { fieldId } }: Placement) =>
-      (fieldId === undefined ? undefined : templates.get(fieldId)?.join(" · ")) ??
-      lookup(extensionNodeId(owner))?.text ??
-      owner;
+    const sourceOf = ({ owner, value: { fieldId } }: Placement): Source => {
+      const from = (fieldId === undefined ? undefined : templates.get(fieldId)) ?? [];
+      if (from.length === 0)
+        return { text: lookup(extensionNodeId(owner))?.text ?? owner, tags: from };
+      return { text: from.map((id) => "#" + (lookup(id)?.text ?? id)).join(" · "), tags: from };
+    };
     return { arrange, owners, example, sourceOf, form, ownPlace };
   }, [schema, entries, field, tags]);
 }
@@ -258,7 +261,7 @@ export function LayoutParts({
   );
   const faceOf = ({ value: { sample, icon: Icon, label } }: Placement): ReactNode =>
     sample?.({ ...example, fields: names }) ?? (Icon ? <Icon size={14} /> : label);
-  const draw = (part: Placement, source?: string, behind?: boolean) => (
+  const draw = (part: Placement, source?: Source, behind?: boolean) => (
     <Part
       key={part.id}
       part={part}
@@ -413,7 +416,7 @@ export default function LayoutEditor({
   readonly onClose: () => void;
 }) {
   const { form, ownPlace, ...arrangement } = useArrangement(field, tags);
-  const { arrange, owners, example } = arrangement;
+  const { arrange, owners } = arrangement;
   const [phone, setPhone] = useState(() => window.innerWidth < 640);
   const [moved, announce] = useState("");
   const bar = useRef<HTMLElement>(null);
@@ -441,18 +444,19 @@ export default function LayoutEditor({
   };
 
   const every = tags.length === 0;
-  const names = example.tags.map(({ name }) => "#" + name).join(" or ");
   const says =
-    field !== undefined
-      ? "Drag the parts around the value. The page below follows."
-      : every
-        ? "Drag a part to another place. Press a part or a place’s name for its options. The page below follows."
-        : "Only rows tagged " +
-          names +
-          " change. " +
-          (differ(owners)
-            ? "These tags differ now. What you change becomes the same for all of them."
-            : "A dot marks what differs from every row.");
+    field !== undefined ? (
+      "Drag the parts around the value. The page below follows."
+    ) : every ? (
+      "Drag a part to another place. Press a part or a place’s name for its options. The page below follows."
+    ) : (
+      <>
+        Only rows tagged <TagNames tags={tags} between=" or " /> change.{" "}
+        {differ(owners)
+          ? "These tags differ now. What you change becomes the same for all of them."
+          : "A dot marks what differs from every row."}
+      </>
+    );
   return (
     <section
       ref={bar}

@@ -19,6 +19,7 @@ import {
   refStateIn,
   OutlineLine,
   pageTitleInstanceKey,
+  readCaretGeometry,
   type OutlineNode,
   routePointerClick,
   InlineMarkdown,
@@ -39,6 +40,7 @@ import { localIdOf, projectsRows, type FrameViewKey } from "@kb/views";
 import { usePageFields } from "./row-plan";
 import { useDescriptionShown } from "./description-state";
 import { useViewToolbarShown } from "./view-toolbar-shown";
+import { caretBeside } from "./caret-walk";
 import { NodeContent } from "./node-content";
 import { useOutlineStore } from "./outline.store";
 import { createFirstChild } from "./editing-writes";
@@ -122,7 +124,7 @@ function EditableTitle({
         onKeyDown={(e) => {
           e.stopPropagation();
           if (isDocument) documentSourceKey(e, commit);
-          else titleEditKey(e, commit, onEnter);
+          else titleEditKey(e, { key, host, end: commit, onEnter });
         }}
       />
     );
@@ -276,8 +278,29 @@ function documentSourceKey(e: React.KeyboardEvent<HTMLDivElement>, end: () => vo
   insertLineBreak(e.currentTarget);
 }
 
-/** The title's own keys while it is edited: Enter ends the edit and goes on to `onEnter`, Escape ends it. */
-function titleEditKey(e: React.KeyboardEvent, end: () => void, onEnter?: () => void): void {
+/**
+ * The title's own keys while it is edited: Enter ends the edit and goes on
+ * to `onEnter`, Escape ends it, and a bare down off its last line takes the
+ * caret on to the next text, as in a row (`caretBeside`).
+ */
+function titleEditKey(
+  e: React.KeyboardEvent<HTMLDivElement>,
+  title: {
+    readonly key: string;
+    readonly host: string;
+    readonly end: () => void;
+    readonly onEnter: (() => void) | undefined;
+  },
+): void {
+  const { key, host, end, onEnter } = title;
+  if (e.key === "ArrowDown" && !(e.shiftKey || e.metaKey || e.ctrlKey || e.altKey)) {
+    const { onLastLine, x } = readCaretGeometry(e.currentTarget);
+    const arrive = onLastLine ? caretBeside(key, host, null, 1) : null;
+    if (arrive === null) return;
+    e.preventDefault();
+    arrive(x);
+    return;
+  }
   const enter = e.key === "Enter" && !e.shiftKey;
   if (!enter && e.key !== "Escape") return;
   e.preventDefault();

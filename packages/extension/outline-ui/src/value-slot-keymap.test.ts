@@ -9,8 +9,8 @@ const editingCaret: ValueSlotKeyState = {
   canFollow: false,
   toggles: false,
   addsOnEnter: () => false,
-  caretAtStart: () => false,
-  caretAtEnd: () => false,
+  onFirstLine: () => false,
+  onLastLine: () => false,
   textEmpty: () => false,
   hasValue: () => true,
 };
@@ -102,9 +102,9 @@ describe("a value slot while its caret editor is open", () => {
   it("Tab, and an arrow off the text's edge, keep the edit and move on", () => {
     expect(valueSlotIntent({ key: "Tab" }, editingCaret)).toBe("commitAndNext");
     expect(valueSlotIntent({ key: "Tab", shiftKey: true }, editingCaret)).toBe("commitAndPrevious");
-    const edges = { ...editingCaret, caretAtStart: () => true, caretAtEnd: () => true };
-    expect(valueSlotIntent({ key: "ArrowDown" }, edges)).toBe("commitAndNext");
-    expect(valueSlotIntent({ key: "ArrowUp" }, edges)).toBe("commitAndPrevious");
+    const edges = { ...editingCaret, onFirstLine: () => true, onLastLine: () => true };
+    expect(valueSlotIntent({ key: "ArrowDown" }, edges)).toBe("caretDown");
+    expect(valueSlotIntent({ key: "ArrowUp" }, edges)).toBe("caretUp");
     // Inside the text the arrows are the caret's.
     expect(valueSlotIntent({ key: "ArrowDown" }, editingCaret)).toBe("contain");
   });

@@ -140,7 +140,7 @@ function selectInstance(
 }
 
 /** Onto `line`, drawn by a section of the page, or nothing. */
-export function stepOnto(
+function stepOnto(
   line: HTMLElement | null | undefined,
 ): Extract<SelectionKeyAction, { type: "stepOnto" }> | null {
   return line === null || line === undefined ? null : { type: "stepOnto", line };

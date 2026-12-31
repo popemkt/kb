@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { cn, SearchField } from "@kb/ui-sdk";
 import type { Drag } from "./layout-drag";
 import { fits, type Placement, type RowLayout } from "./row-layout";
+import type { Source } from "./tag-names";
 
 /** What is off the row, to drag onto it. */
 export function Dock({
@@ -13,11 +14,11 @@ export function Dock({
   drag,
 }: {
   readonly layout: RowLayout;
-  readonly sourceOf: (part: Placement) => string;
+  readonly sourceOf: (part: Placement) => Source;
   /** Every row is arranged, so no tag says which fields there are. */
   readonly every: boolean;
   readonly field: boolean;
-  readonly draw: (part: Placement, source: string) => ReactNode;
+  readonly draw: (part: Placement, source: Source) => ReactNode;
   readonly drag: Drag | null;
 }) {
   const [search, find] = useState("");
@@ -27,7 +28,9 @@ export function Dock({
     if (place !== "out" || value.fixed === true) return [];
     const source = sourceOf(part);
     if (term)
-      return (value.label + " " + source).toLowerCase().includes(term) ? [{ part, source }] : [];
+      return (value.label + " " + source.text).toLowerCase().includes(term)
+        ? [{ part, source }]
+        : [];
     return every && value.fieldId !== undefined && !rule ? [] : [{ part, source }];
   });
   const landing = drag?.spot?.place === "out" && fits(drag.part.value, "out");

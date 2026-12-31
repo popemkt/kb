@@ -1,5 +1,4 @@
 import { PreviewContext } from "./layout-preview";
-import { DotsThreeIcon } from "@phosphor-icons/react";
 import { useContext, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useSeen } from "./use-seen";
 import { onOwnLine, slotOrder, type Place } from "./row-layout";
@@ -85,7 +84,7 @@ function More({ parts }: { parts: readonly DrawnPart[] }) {
     <>
       <IconButton
         ref={button}
-        icon={DotsThreeIcon}
+        icon={`+${parts.length}`}
         label={label}
         size="md"
         aria-expanded={open}

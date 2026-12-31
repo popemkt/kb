@@ -14,13 +14,9 @@
  */
 import { keyCallOf, type KeyCall, type VerticalNavDecision } from "@kb/ui-sdk";
 import type { KeyChordEvent, Keymap } from "@kb/keybindings";
-import {
-  keepsItsPlace,
-  type SelectionKeyAction,
-  type SelectionKeyContext,
-  stepOnto,
-} from "./selection-keymap";
-import type { InstanceRef, VisibleInstance } from "./visible-instances";
+import type { Arrive } from "./caret-walk";
+import { keepsItsPlace } from "./selection-keymap";
+import type { VisibleInstance } from "./visible-instances";
 
 /** What the row looks like to the keymap. Offsets are SERIALIZED offsets. */
 export interface EditingKeyContext {
@@ -57,12 +53,6 @@ export interface EditingKeyContext {
   readonly endsItsParent: boolean;
   readonly previousInstance: VisibleInstance | null;
   readonly nextInstance: VisibleInstance | null;
-  /** The page's title, when this is the page's first row and one stands before it (`titleBefore`). */
-  readonly title: InstanceRef | null;
-  /** The line a section of the page draws beside this row, where the outline has none. */
-  readonly sectionLineBeside?: SelectionKeyContext["sectionLineBeside"];
-  /** Length of the text a row shows, by row id. */
-  readonly textLengthOf: (nodeId: string) => number;
   /**
    * Whether a row's shown text is its own. A contextual reference shows its
    * target's, so text-joining chords (split mid-text, the two merges) have no
@@ -87,12 +77,8 @@ export interface EditingKeyContext {
    * only the two bare-arrow chords ask for one.
    */
   readonly readVerticalDecision: (key: string) => VerticalNavDecision;
-  /**
-   * How many field values a row instance shows (`fieldSlotCount`). A row's
-   * values sit between its text and its children, so a vertical move passes
-   * through them.
-   */
-  readonly fieldSlotsOf: (instanceKey: string) => number;
+  /** The text above or below this row's, for its caret (`caretBeside`). */
+  readonly textBeside: (step: -1 | 1) => Arrive | null;
 }
 
 export type EditingIntent =
@@ -125,19 +111,10 @@ export type EditingIntent =
   /** Out to the page above the one the row's outline shows. */
   | { type: "zoomOut"; host: string }
   | { type: "zoomToParent"; parentId: string; host: string }
-  | {
-      type: "moveCaretToRow";
-      nodeId: string;
-      instanceKey: string;
-      cursor: number;
-      x: number | null;
-    }
-  | { type: "select"; nodeId: string; instanceKey: string }
+  /** The caret into the text above or below, nearest the column it was in. */
+  | { type: "moveCaret"; arrive: Arrive; x: number | null }
   /** Out of the row's text (`OutlineState.leaveText`). */
   | { type: "leaveText"; nodeId: string; instanceKey: string }
-  /** Onto a row's field values: its first going down, its last coming up. */
-  | { type: "enterFields"; instanceKey: string; which: "first" | "last" }
-  | Extract<SelectionKeyAction, { type: "stepOnto" }>
   | KeyCall;
 
 /** An intent as its binding runs it: what it means on this row, or null to leave the key native. */
@@ -244,32 +221,15 @@ function revealIntent(ctx: EditingKeyContext, key: string): EditingIntent {
 }
 
 /**
- * A bare arrow crosses rows only from the outermost visual line (D10/D11).
- * What is drawn between two rows is crossed on the way: going down, this
- * row's own field values; coming up, the values of the row above. Above the
- * page's first row is its title, selected; after its last, its sections.
+ * A bare arrow leaves the text only from its outermost visual line (D10/D11),
+ * and only for another text: a caret stays a caret. Past the page's first or
+ * last text the key is the browser's, which takes it to the line's end.
  */
 function crossRowIntent(ctx: EditingKeyContext, key: string): EditingIntent | null {
   const decision = ctx.readVerticalDecision(key);
   if (decision.kind === "within") return null;
-  if (decision.direction === 1 && ctx.fieldSlotsOf(ctx.instanceKey) > 0) {
-    return { type: "enterFields", instanceKey: ctx.instanceKey, which: "first" };
-  }
-  const neighbour = decision.direction === -1 ? ctx.previousInstance : ctx.nextInstance;
-  if (neighbour === null) {
-    if (decision.direction === -1 && ctx.title !== null) return { type: "select", ...ctx.title };
-    return stepOnto(ctx.sectionLineBeside?.(ctx.instanceKey, decision.direction));
-  }
-  if (decision.direction === -1 && ctx.fieldSlotsOf(neighbour.instanceKey) > 0) {
-    return { type: "enterFields", instanceKey: neighbour.instanceKey, which: "last" };
-  }
-  return {
-    type: "moveCaretToRow",
-    nodeId: neighbour.nodeId,
-    instanceKey: neighbour.instanceKey,
-    cursor: decision.direction === -1 ? ctx.textLengthOf(neighbour.nodeId) : 0,
-    x: decision.x,
-  };
+  const arrive = ctx.textBeside(decision.direction);
+  return arrive === null ? null : { type: "moveCaret", arrive, x: decision.x };
 }
 
 /**

@@ -1,6 +1,5 @@
 import type { KeyboardEvent, ReactNode } from "react";
 import { cn } from "@kb/ui-sdk";
-import { DotsThreeIcon } from "@phosphor-icons/react";
 import type { Drag } from "./layout-drag";
 import {
   fits,
@@ -10,10 +9,11 @@ import {
   type Placement,
   type RowLayout,
 } from "./row-layout";
+import { SourceName, type Source } from "./tag-names";
 
 const { places } = layoutFields;
 
-/** What a limited place shows before "…". */
+/** What a limited place shows before it counts the rest ("+3"). */
 const SHOWN = 2;
 
 /** One part, as it looks on a row, and as a name with its source in the list below. */
@@ -30,12 +30,12 @@ export function Part({
 }: {
   readonly part: Placement;
   readonly face: ReactNode;
-  readonly source?: string | undefined;
+  readonly source?: Source | undefined;
   readonly selected: boolean;
   /** It differs from every row for a tag that is being arranged. */
   readonly different: boolean;
   readonly lifted: boolean;
-  /** It shows only once "…" is opened. */
+  /** It shows only once the rest is opened. */
   readonly behind?: boolean;
   readonly choose: (withKeys: boolean) => void;
   readonly onKeyDown: (event: KeyboardEvent) => void;
@@ -47,7 +47,7 @@ export function Part({
       data-row-part={part.id}
       data-row-place={part.place}
       aria-label={label}
-      aria-description={source ?? places[part.place]}
+      aria-description={source?.text ?? places[part.place]}
       aria-pressed={selected}
       title={different ? label + ", changed for this tag" : label}
       className={cn(
@@ -65,7 +65,9 @@ export function Part({
         <>
           {Icon && <Icon size={14} />}
           <span className="min-w-0 truncate">{label}</span>
-          <small className="max-w-32 truncate text-label text-muted-foreground">{source}</small>
+          <small className="max-w-32 truncate text-label text-muted-foreground">
+            <SourceName source={source} />
+          </small>
         </>
       )}
       {different && (
@@ -131,7 +133,9 @@ export function ExampleRow({ field, layout, color, chosen, choose, drag, draw }:
         {shown.map((part) => draw(part, false))}
         {limited && (
           <>
-            <DotsThreeIcon size={16} weight="bold" aria-hidden className="text-muted-foreground" />
+            <span className="px-0.5 text-label font-medium text-muted-foreground tabular-nums">
+              +{parts.length - SHOWN}
+            </span>
             {parts.slice(SHOWN).map((part) => draw(part, true))}
           </>
         )}

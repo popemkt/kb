@@ -81,8 +81,8 @@ test.describe("the Outline card on a phone", () => {
     await putIn(mode, "Before");
     await expect(held(mode.locator('[data-row-destination="before"]'), "Padlock")).toHaveCount(1);
     await choose("Before options").tap();
-    await choose("Two, then …").tap();
-    await expect(choose("Two, then …")).toHaveAttribute("aria-pressed", "true");
+    await choose("Two, then +n").tap();
+    await expect(choose("Two, then +n")).toHaveAttribute("aria-pressed", "true");
     await page.screenshot({ path: info.outputPath("phone.png") });
     expect(await mode.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
     await choose("Undo").tap();
@@ -418,7 +418,7 @@ test.describe("a phone gutter", () => {
       await putIn(mode, "Left gutter");
       await expect(held(mode.locator('[data-row-destination="gutter"]'), name)).toHaveCount(1);
     }
-    for (const limit of ["Two, then …", "Show all"]) {
+    for (const limit of ["Two, then +n", "Show all"]) {
       await pick("Left gutter options").click();
       await pick(limit).click();
       await expect(pick(limit)).toHaveAttribute("aria-pressed", "true");
@@ -522,8 +522,8 @@ test("Add description opens its editor even when left out", async ({ page, reque
   await expect(pick("On pointing")).toHaveAttribute("aria-pressed", "true");
   await putIn(mode, "Under");
   await pick("Under options").click();
-  await pick("Two, then …").click();
-  await expect(pick("Two, then …")).toHaveAttribute("aria-pressed", "true");
+  await pick("Two, then +n").click();
+  await expect(pick("Two, then +n")).toHaveAttribute("aria-pressed", "true");
   await pick("Done").click();
   // The preview is optimistic. Wait for both placements and the limit before leaving the page.
   await expect.poll(() => layoutChildren(request)).toHaveLength(original.length + 3);
@@ -671,7 +671,7 @@ test("a tag changes its own rows and can take back one difference", async ({
   await pick("End options").click();
   await expect(pick("Show all")).toHaveAttribute("aria-pressed", "true");
   await pick("Same as every row").click();
-  await expect(pick("Two, then …")).toHaveAttribute("aria-pressed", "true");
+  await expect(pick("Two, then +n")).toHaveAttribute("aria-pressed", "true");
   await pick("Tags").click();
   await pick("Same as every row").click();
   await expect(held(target("right"), "Tags")).toHaveCount(1);
