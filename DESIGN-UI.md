@@ -1659,10 +1659,12 @@ from where things are seen at that moment. A drop writes in the frame that
 clears its preview, so nothing jumps back in between. Reduced motion places
 everything at once. A drag changes one style rule and the rows in view,
 whatever the number of rows, and the bar holds the pointer to show the
-grabbing cursor.
+grabbing cursor. A glide measures only the rows within a screen of this one,
+and Done ends it.
 
 Tab visits the rows once, at the last part used. The arrow keys move the
-focused part and Enter opens its options. Escape returns to the part.
+focused part and Enter opens its options. There **Place** and **Order** do
+what a drag does. Escape returns to the part.
 With no matching row, the slots still work.
 
 **Not on the row** sits at the bottom of the window, on the page's own

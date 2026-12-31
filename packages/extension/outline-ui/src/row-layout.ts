@@ -285,6 +285,20 @@ export function layoutOf<P extends LayoutPart>(
   };
 }
 
+/** A place that shows two parts keeps one that must show first, wherever it is ranked. */
+export function leads({ slots }: RowLayout, { value }: Contribution<LayoutPart>, place: Place) {
+  return value.required === true && slots.get(place)?.two === true;
+}
+
+/** What is in a place, in the order it shows. */
+export function shownIn(layout: RowLayout, place: Place) {
+  const parts = layout.placements.filter(
+    (part) => part.value.fixed !== true && part.place === place,
+  );
+  const first = (part: Placement) => leads(layout, part, place);
+  return [...parts.filter(first), ...parts.filter((part) => !first(part))];
+}
+
 /** Only the moved part is written, even between two inherited neighbours. */
 export function rankAt(
   placements: readonly Placement[],

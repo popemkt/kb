@@ -7,6 +7,7 @@ import {
   destinations,
   fits,
   isDestination,
+  leads,
   rankAt,
   onOwnLine,
   type Destination,
@@ -28,21 +29,31 @@ interface Point {
 type Target = Stop & Point & { across?: boolean };
 type Pointer = Pick<PointerEvent, "clientX" | "clientY" | "pointerType">;
 
+/** What is in the hand, and the layout it moves in. */
+interface Carried {
+  readonly part: Placement;
+  readonly layout: RowLayout;
+}
+
 const item = "[data-row-part]";
 const within = (target: EventTarget | null, selector: string) =>
   target instanceof window.Element ? target.closest<HTMLElement>(selector) : null;
 
 /** The gaps between the parts of a place, from its start to its end. An
- * empty place has the one at `start`. */
+ * empty place has the one at `start`. There is none before a part that
+ * always leads its place, and that part has only the first. */
 function gaps(
   box: Element,
-  place: Destination,
-  part: string,
+  place: Place,
+  { part, layout }: Carried,
   start: Point,
   stacked = false,
 ): Target[] {
   const items = Array.from(box.querySelectorAll<HTMLElement>(item)).filter(
-    (el) => el.dataset.rowPart !== part && el.dataset.rowPlace === place,
+    (el) => el.dataset.rowPart !== part.id && el.dataset.rowPlace === place,
+  );
+  const leading = new Set(
+    layout.placements.filter((p) => leads(layout, p, place)).map(({ id }) => id),
   );
   const result: Target[] = [];
   let { x, y } = start;
@@ -50,18 +61,18 @@ function gaps(
     const b = el.getBoundingClientRect();
     if (!b.width) continue;
     const before = el.dataset.rowPart;
-    if (stacked) {
-      result.push({ place, before, x: b.left, y: b.top - 2, across: true });
-      x = b.left;
-      y = b.bottom + 2;
-    } else {
-      result.push({ place, before, x: b.left - 4, y: b.top + b.height / 2 });
-      x = b.right + 2;
-      y = b.top + b.height / 2;
-    }
+    const middle = b.top + b.height / 2;
+    if (before === undefined || !leading.has(before))
+      result.push(
+        stacked
+          ? { place, before, x: b.left, y: b.top - 2, across: true }
+          : { place, before, x: b.left - 4, y: middle },
+      );
+    x = stacked ? b.left : b.right + 2;
+    y = stacked ? b.bottom + 2 : middle;
   }
   result.push({ place, x, y, across: stacked });
-  return result;
+  return leads(layout, part, place) ? result.slice(0, 1) : result;
 }
 
 /** Where the last of the words ends, whatever box they are drawn in. */
@@ -74,10 +85,13 @@ function endOfWords(words: HTMLElement) {
 
 /** Two marks on a line are at least this far apart, so that each can be aimed at. */
 const APART = 14;
+/** How long the mark of a line of its own is. */
+const ACROSS = 68;
 
 /** Every place on a row where the part can land, as the row is without it.
  * Places with nothing in them stand where their first part would. */
-function targets(row: HTMLElement, part: Placement): Target[] {
+function targets(row: HTMLElement, carried: Carried): Target[] {
+  const { part } = carried;
   const words = row.querySelector<HTMLElement>(".kb-text-row") ?? row;
   const b = words.getBoundingClientRect();
   const line = row.getBoundingClientRect();
@@ -104,7 +118,13 @@ function targets(row: HTMLElement, part: Placement): Target[] {
     if (place === "under" || place === "below") {
       const bottom = place === "below" ? line.bottom : b.bottom;
       own.push({ x: b.left, y: bottom - 1, place, across: true });
-    } else inline.push(...gaps(row, place, part.id, starts[place]));
+    } else inline.push(...gaps(row, place, carried, starts[place]));
+  }
+  // With nothing under the words, both lines would start in one place.
+  const [under, below] = own;
+  if (under && below && below.y - under.y < APART) {
+    below.x += ACROSS + 8;
+    below.y = under.y;
   }
   spread(inline.filter((mark) => Math.abs(mark.y - y) < 8));
   return [...inline, ...own];
@@ -124,21 +144,24 @@ function spread(marks: Target[]) {
   }
 }
 
-function measureLine(el: HTMLElement, part: Placement, offset: number) {
+function measureLine(el: HTMLElement, carried: Carried, offset: number) {
   const boxes =
-    "piece" in part.value ? [...el.querySelectorAll<HTMLElement>("[data-field-row]")] : [el];
+    "piece" in carried.part.value
+      ? [...el.querySelectorAll<HTMLElement>("[data-field-row]")]
+      : [el];
   const id = el.closest<HTMLElement>("[data-node-block]")?.dataset.nodeId;
   return boxes.map((box) => {
     const { top, bottom } = box.getBoundingClientRect();
-    const marks = targets(box, part).map((mark) => ({ ...mark, y: mark.y + offset }));
+    const marks = targets(box, carried).map((mark) => ({ ...mark, y: mark.y + offset }));
     return { id, top: top + offset, bottom: bottom + offset, marks };
   });
 }
 
 /** Keep the original gaps in the outline's coordinates. Measure a line
  * only on entry, before the first preview can change it. */
-function pickup(page: HTMLElement, part: Placement, pointer: () => Pointer, redraw: () => void) {
+function pickup(page: HTMLElement, carried: Carried, pointer: () => Pointer, redraw: () => void) {
   stopGliding();
+  const { part } = carried;
   const scroller = scrollerOf(page);
   const scroll = () => scroller?.scrollTop ?? 0;
   const start = scroll();
@@ -161,7 +184,7 @@ function pickup(page: HTMLElement, part: Placement, pointer: () => Pointer, redr
       ...el.querySelectorAll<HTMLElement>('[data-row-part="' + CSS.escape(part.id) + '"]'),
     ]);
     for (const el of own) el.style.display = "none";
-    for (const { el } of fresh) saved.set(el, measureLine(el, part, offset));
+    for (const { el } of fresh) saved.set(el, measureLine(el, carried, offset));
     for (const el of own) el.style.removeProperty("display");
     const rows = active.flatMap(({ el }) => saved.get(el) ?? []);
     ids = new Set(rows.map((r) => r.id));
@@ -193,7 +216,7 @@ function pickup(page: HTMLElement, part: Placement, pointer: () => Pointer, redr
       const over = document.elementFromPoint(e.clientX, e.clientY);
       const zone = within(over, "[data-row-destination]");
       const dest = zone?.dataset.rowDestination;
-      if (zone && dest !== undefined && isDestination(dest)) return inZone(e, part, zone, dest);
+      if (zone && dest !== undefined && isDestination(dest)) return inZone(e, carried, zone, dest);
       if (within(over, "[data-arrange]")) return { marks: [], hit: undefined, row: undefined };
       const y = e.clientY + dy;
       const away = (r: { top: number; bottom: number }) => Math.max(r.top - y, y - r.bottom, 0);
@@ -209,19 +232,20 @@ function nearest(e: Pointer, marks: Target[]) {
     across === true
       ? Math.abs(e.clientY - y) * 60 + 5
       : Math.abs(e.clientX - x) + Math.abs(e.clientY - y) * 35;
-  return marks.toSorted((a, b) => distance(a) - distance(b))[0];
+  const aside = ({ x }: Target) => Math.abs(e.clientX - x - ACROSS / 2);
+  return marks.toSorted((a, b) => distance(a) - distance(b) || aside(a) - aside(b))[0];
 }
 
 /** Over a slot or the list of what is off the row. The list keeps its own
  * order, so there is only being in it. */
-function inZone(e: Pointer, part: Placement, zone: HTMLElement, place: Destination) {
+function inZone(e: Pointer, carried: Carried, zone: HTMLElement, place: Destination) {
   const { left, top } = (zone.lastElementChild ?? zone).getBoundingClientRect();
   const stacked = zone.dataset.stacked !== undefined;
   const empty = { x: left + (stacked ? 0 : 2), y: top + (stacked ? 2 : 12) };
-  const marks = place === "out" ? [] : gaps(zone, place, part.id, empty, stacked);
+  const marks = place === "out" ? [] : gaps(zone, place, carried, empty, stacked);
   const hit = nearest(e, marks) ?? { place, ...empty };
   return {
-    marks: marks.filter((mark) => mark === hit && fits(part.value, place)),
+    marks: marks.filter((mark) => mark === hit && fits(carried.part.value, place)),
     hit,
     row: undefined,
   };
@@ -350,7 +374,7 @@ function dragIn(
     const { part } = pressed;
     carried = true;
     const pointer = () => live?.point ?? e;
-    picked ??= pickup(page, part, pointer, () => hover(pointer()));
+    picked ??= pickup(page, { part, layout: parts() }, pointer, () => hover(pointer()));
     const visible = picked.ids;
     const next = { part, point: e, ...picked.at(e) };
     const { hit, row } = next;

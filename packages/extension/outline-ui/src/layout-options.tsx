@@ -7,7 +7,9 @@ import {
   familyId,
   fits,
   layoutFields,
+  leads,
   onOwnLine,
+  shownIn,
   times,
   type Destination,
   type Place,
@@ -126,6 +128,42 @@ export function SlotOptions({
   );
 }
 
+type Move = (part: Placement, to: Destination, before?: string | null) => void;
+
+/** Where a part stands among the others of its place, for a hand that does not drag. */
+function Order({
+  layout,
+  part,
+  place,
+  move,
+}: {
+  readonly layout: RowLayout;
+  readonly part: Placement;
+  readonly place: Place;
+  readonly move: Move;
+}) {
+  const parts = shownIn(layout, place);
+  const others = parts.filter(({ id }) => id !== part.id);
+  if (others.length === 0 || leads(layout, part, place)) return null;
+  const options = [undefined, ...others].flatMap((previous, at) => {
+    const next = others[at];
+    if (next && leads(layout, next, place)) return [];
+    return [{ value: String(at), label: previous ? "After " + previous.value.label : "First" }];
+  });
+  if (options.length < 2) return null;
+  return (
+    <Line label="Order">
+      <EnumSelect
+        label="Order"
+        className={SELECT}
+        options={options}
+        value={String(parts.findIndex(({ id }) => id === part.id))}
+        onChange={(at) => move(part, place, others[Number(at)]?.id ?? null)}
+      />
+    </Line>
+  );
+}
+
 export function PartOptions({
   layout,
   field,
@@ -138,7 +176,7 @@ export function PartOptions({
   readonly field: boolean;
   readonly part: Placement;
   readonly source: string;
-  readonly move: (part: Placement, to: Destination) => void;
+  readonly move: Move;
   readonly openSlot: (place: Place) => void;
 }) {
   const { place, value } = part;
@@ -152,7 +190,7 @@ export function PartOptions({
             label="Show"
             options={times.map((when) => ({ id: when, label: layoutFields.times[when] }))}
             value={part.when}
-            onChange={(when) => part.when !== when && void placePart(layout.target, part, { when })}
+            onChange={(when) => void placePart(layout.target, part, { when })}
           />
         </Line>
       )}
@@ -170,6 +208,7 @@ export function PartOptions({
           onChange={(to) => move(part, to)}
         />
       </Line>
+      {place !== "out" && <Order layout={layout} part={part} place={place} move={move} />}
       {value.required === true ? (
         <span className={note}>Can move, but stays on the row.</span>
       ) : (

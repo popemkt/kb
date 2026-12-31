@@ -5,6 +5,7 @@ import {
   fits,
   layoutFields,
   onOwnLine,
+  shownIn,
   type Place,
   type Placement,
   type RowLayout,
@@ -35,7 +36,7 @@ export function Slots({
     <Slot
       name={places[place]}
       place={place}
-      parts={layout.placements.filter((part) => part.value.fixed !== true && part.place === place)}
+      parts={shownIn(layout, place)}
       limited={layout.slots.get(place)?.two === true}
       chosen={chosen === place}
       drag={drag}
@@ -105,13 +106,7 @@ function Slot({
   const stacked = !onOwnLine(place);
   const over = drag?.hit?.place === place;
   const refused = drag !== null && !fits(drag.part.value, place);
-  // A limited slot shows its padlock first, wherever it is ranked.
-  const shown = limited
-    ? parts.toSorted(
-        (a, b) => Number(b.value.required === true) - Number(a.value.required === true),
-      )
-    : parts;
-  const behind = limited ? shown.slice(SHOWN) : [];
+  const behind = limited ? parts.slice(SHOWN) : [];
   return (
     <div
       data-row-destination={place}
@@ -145,7 +140,7 @@ function Slot({
           stacked ? "flex-col items-start" : "flex-wrap items-center",
         )}
       >
-        {(behind.length > 0 ? shown.slice(0, SHOWN) : shown).map(draw)}
+        {(behind.length > 0 ? parts.slice(0, SHOWN) : parts).map(draw)}
         {behind.length > 0 && (
           <span className="flex items-center gap-1.5 self-stretch whitespace-nowrap text-label text-muted-foreground after:h-0 after:flex-1 after:border-t after:border-dashed after:border-foreground/25">
             behind …

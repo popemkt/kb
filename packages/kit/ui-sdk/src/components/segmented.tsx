@@ -10,6 +10,7 @@ interface Segment<T extends string> {
 
 /**
  * One choice among a few, side by side in one edge, each a pressed button.
+ * Pressing the one that is chosen changes nothing.
  * `className` gives its height and its place. More choices than fit a line
  * are an `EnumSelect`. A disabled `fieldset` around it turns it off.
  */
@@ -44,7 +45,7 @@ export function Segmented<T extends string>({
           title={option.title}
           aria-label={option.name}
           aria-pressed={option.id === value}
-          onClick={() => onChange(option.id)}
+          onClick={() => option.id !== value && onChange(option.id)}
           className="h-full whitespace-nowrap rounded-sm px-2 text-label text-foreground -outline-offset-2 aria-pressed:bg-accent aria-pressed:kb-no-halo aria-pressed:shadow-edge not-aria-pressed:enabled:hover:bg-accent/60"
         >
           {option.label}

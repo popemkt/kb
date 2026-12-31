@@ -148,6 +148,33 @@ test("one saved rank moves just that part between two neighbours", async ({ page
   await expect(labels).toHaveText(changed);
 });
 
+test("a place that shows two keeps the padlock first, for a drag and for the keyboard", async ({
+  page,
+}) => {
+  await page.goto("/node/render.fixture.root");
+  await page.locator("[data-zoomed-root-header]").first().hover();
+  await page.getByRole("button", { name: "Show view toolbar" }).first().click();
+  await page.getByRole("button", { name: "Arrange rows" }).click();
+  await page.getByRole("button", { name: "With slots" }).click();
+  const editor = page.locator("[data-arrange]");
+  const labels = editor.locator('[data-row-destination="end"] [data-row-part]');
+  await expect(labels).toHaveText(["Padlock", "Edit query", "View options"]);
+  // Pressing what is chosen already is not a change.
+  await editor.getByRole("button", { name: "End options" }).click();
+  await editor.getByRole("button", { name: "Two, then …" }).click();
+  await expect(editor.getByRole("button", { name: "Undo" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await labels.last().dragTo(labels.first(), { targetPosition: { x: 2, y: 1 } });
+  await expect(labels).toHaveText(["Padlock", "View options", "Edit query"]);
+  await glided(page);
+  await labels.nth(1).focus();
+  await page.keyboard.press("Enter");
+  const order = editor.getByRole("combobox", { name: "Order" });
+  await expect(order.locator("option")).toHaveText(["After Padlock", "After Edit query"]);
+  await order.selectOption("After Edit query");
+  await expect(labels).toHaveText(["Padlock", "Edit query", "View options"]);
+});
+
 async function longPage(page: Page, request: APIRequestContext) {
   const act = async (id: string, input: Record<string, unknown>) => {
     const receipt = await (await request.post("/api/action", { data: { id, input } })).json();
@@ -189,6 +216,15 @@ test("a pointer over 400 rows redraws only the visible placements it changes", a
       measured++;
       return read();
     };
+    // However long the page, a change looks only at the rows near the screen.
+    let lines = 0;
+    for (const line of document.querySelectorAll("[data-row-line]")) {
+      const look = line.getBoundingClientRect.bind(line);
+      line.getBoundingClientRect = () => {
+        lines++;
+        return look();
+      };
+    }
     let repeated = 0;
     let writes = 0;
     const visited = new Set<string>();
@@ -209,6 +245,8 @@ test("a pointer over 400 rows redraws only the visible placements it changes", a
     for (let i = 0; i < 32; i++) {
       const before = measured;
       writes = 0;
+      // The first move measures the page once.
+      if (i === 1) lines = 0;
       window.dispatchEvent(
         new PointerEvent("pointermove", {
           pointerType: "mouse",
@@ -231,6 +269,7 @@ test("a pointer over 400 rows redraws only the visible placements it changes", a
     }
     observer.disconnect();
     return {
+      lines: lines / 15,
       changed: touched.size,
       repeated,
       visited: [...visited],
@@ -241,6 +280,7 @@ test("a pointer over 400 rows redraws only the visible placements it changes", a
   console.info("400 row drag", result);
   expect(result.visited).toEqual(["before", "after"]);
   expect(result.repeated).toBe(0);
+  expect(result.lines).toBeLessThan(250);
   // One browser alone on an idle machine. Shared runners check work counts.
   if (process.env.KB_ARRANGE_PERF === "1") expect(result.worst).toBeLessThan(50);
   expect(result.changed).toBeGreaterThan(1);
@@ -295,6 +335,85 @@ test("parts glide to where a drag, a drop and Undo put them, and hold still when
   await expect(tags.first()).toHaveAttribute("data-row-place", "right");
   expect(await gliding(page)).toEqual([]);
   expect(await top()).toBe(before);
+});
+
+test("Done puts everything in its place at once, also in the middle of a drag", async ({
+  page,
+  request,
+}) => {
+  await makeTrips(page, request);
+  await page
+    .locator("html")
+    .evaluate((el) => el.style.setProperty("--motion-duration-quick", "600s"));
+  const rows = page.locator("[data-outline-page] [data-row-line]");
+  const tags = rows.locator('[data-row-part="outline.tags"]');
+  const words = await rows.nth(3).locator(".kb-text-row").boundingBox();
+  if (!words) throw Error("Missing row");
+  const done = page.locator("[data-arrange]").getByRole("button", { name: "Done" });
+  // Held on to, since the document forgets those of what is no longer on it.
+  const glides = () =>
+    page.evaluateHandle(() =>
+      document
+        .getAnimations()
+        .filter(
+          ({ effect }) =>
+            effect instanceof KeyframeEffect &&
+            effect.target !== null &&
+            effect.target.closest("[data-row-line]") !== null,
+        ),
+    );
+  const arrange = async () => {
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("combobox", { name: "Search and open" }).fill("arrange rows");
+    await page.keyboard.press("Enter");
+    await expect(done).toBeVisible();
+  };
+  await tags.nth(3).hover();
+  await page.mouse.down();
+  await page.mouse.move(words.x + 100, words.y + 11);
+  expect(await gliding(page)).toContain("outline.tags");
+  const parts = await glides();
+  await done.evaluate((el: HTMLElement) => el.click());
+  await expect(done).toBeHidden();
+  await page.mouse.up();
+  expect(await parts.evaluate((all) => all.filter((a) => a.playState !== "idle").length)).toBe(0);
+  await arrange();
+  await tags.nth(3).hover();
+  await page.mouse.down();
+  await page.mouse.move(words.x + 60, words.y + words.height - 1);
+  await page.mouse.up();
+  expect(await gliding(page)).toContain("row");
+  await done.click();
+  await expect(done).toBeHidden();
+  expect(await gliding(page)).toEqual([]);
+});
+
+test("under the words and on its own line are two places to aim at", async ({ page, request }) => {
+  await makeTrips(page, request);
+  const editor = page.locator("[data-arrange]");
+  await editor.getByRole("button", { name: "With slots" }).click();
+  const words = await page
+    .locator("[data-outline-page] [data-row-line]")
+    .nth(2)
+    .locator(".kb-text-row")
+    .boundingBox();
+  if (!words) throw Error("Missing row");
+  await editor.locator('[data-slots] [data-row-part="outline.fields"]').hover();
+  await page.mouse.down();
+  const label = page.locator("[data-drag-label]");
+  const y = words.y + words.height - 1;
+  await page.mouse.move(words.x + 30, y);
+  await expect(label).toContainText("Under");
+  await page.mouse.move(words.x + 110, y);
+  await expect(label).toContainText("Below");
+  const under = await page.locator('[data-drop="under"]').boundingBox();
+  const below = await page.locator('[data-drop="below"]').boundingBox();
+  if (!under || !below) throw Error("Missing mark");
+  expect(below.x).toBeGreaterThan(under.x + under.width);
+  await page.mouse.up();
+  await expect(
+    editor.locator('[data-row-destination="below"] [data-row-part="outline.fields"]'),
+  ).toBeVisible();
 });
 
 test("a mark stands where the part lands and the label says so, clear of it", async ({

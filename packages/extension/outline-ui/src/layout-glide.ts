@@ -17,22 +17,43 @@ export function stopGliding() {
   running.clear();
 }
 
+/** The lines of the rows within a screen of this one, however many there are.
+ * They follow each other down the page. Where some do not, as beside each
+ * other in columns, one may be missed, and is then in its new place at once. */
+function linesNear(page: Element | null | undefined) {
+  const lines = [...(page?.querySelectorAll<HTMLElement>("[data-row-line]") ?? [])];
+  let from = 0;
+  let to = lines.length;
+  while (from < to) {
+    const middle = (from + to) >> 1;
+    const bottom = lines[middle]?.getBoundingClientRect().bottom ?? 0;
+    if (bottom < -window.innerHeight) from = middle + 1;
+    else to = middle;
+  }
+  const found: Mover[] = [];
+  for (const el of lines.slice(from)) {
+    const box = el.getBoundingClientRect();
+    if (box.top > window.innerHeight * 2) break;
+    found.push({ el, box });
+  }
+  return found;
+}
+
 /** The rows near the screen, their words and their parts, each under a name
  * that stays when a part is drawn anew in another place. */
 function whereabouts() {
   const found = new Map<string, Mover>();
-  const add = (key: string, el: HTMLElement, row?: string) => {
-    if (!found.has(key)) found.set(key, { el, box: el.getBoundingClientRect(), row });
+  const add = (key: string, el: HTMLElement, row?: string, box = el.getBoundingClientRect()) => {
+    if (!found.has(key)) found.set(key, { el, box, row });
   };
   const bar = document.querySelector("[data-arrange]");
   for (const chip of bar?.querySelectorAll<HTMLElement>("[data-slots] [data-row-part]") ?? [])
     add("slots/" + chip.dataset.rowPart, chip);
-  for (const line of bar?.nextElementSibling?.querySelectorAll<HTMLElement>("[data-row-line]") ??
-    []) {
+  for (const { el: line, box } of linesNear(bar?.nextElementSibling)) {
     const row = line.parentElement?.dataset.instanceKey;
     if (row === undefined) continue;
-    add(row, line);
-    if (!near(found.get(row)?.box)) continue;
+    add(row, line, undefined, box);
+    if (!near(box)) continue;
     for (const el of line.querySelectorAll<HTMLElement>("[data-row-part], .kb-text-row"))
       add(row + "/" + (el.dataset.rowPart ?? "words"), el, row);
   }
@@ -103,6 +124,9 @@ export class Glide extends Component<Watched> {
     before: ReadonlyMap<string, Mover> | null,
   ) {
     if (before) slide(before);
+  }
+  override componentWillUnmount() {
+    stopGliding();
   }
   override render() {
     return null;
