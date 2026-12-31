@@ -66,15 +66,24 @@ export function DragMarks({
           )}
         />
       ))}
-      <PartStyle id={part.id} look=" { opacity: 0.3 }" />
+      <PartStyle id={part.id} within="[data-arrange]" look=" { opacity: 0.3 }" />
+      <PartStyle id={part.id} within="[data-in-view]" look=" { opacity: 0.3 }" />
     </>
   );
 }
 
-/** How every copy of a part looks, on all rows and in the lists at once: one
+/** How every copy of a part looks, on the rows and in the lists at once: one
  * rule, where drawing each row again would take as long as there are rows. */
-function PartStyle({ id, look }: { readonly id: string; readonly look: string }) {
-  return <style>{'[data-row-part="' + CSS.escape(id) + '"]' + look}</style>;
+function PartStyle({
+  id,
+  within = "",
+  look,
+}: {
+  readonly id: string;
+  readonly within?: string;
+  readonly look: string;
+}) {
+  return <style>{within + ' [data-row-part="' + CSS.escape(id) + '"]' + look}</style>;
 }
 
 /** The part whose options are open: the edge it has on a row, and its chip's in a list. */

@@ -268,7 +268,11 @@ test("a pointer over 400 rows redraws only the visible placements it changes", a
       last = end;
     }
     observer.disconnect();
+    const faint = [...document.querySelectorAll('[data-row-part="outline.tags"]')].filter(
+      (part) => getComputedStyle(part).opacity !== "1",
+    );
     return {
+      faint: faint.length,
       lines: lines / 15,
       changed: touched.size,
       repeated,
@@ -281,6 +285,8 @@ test("a pointer over 400 rows redraws only the visible placements it changes", a
   expect(result.visited).toEqual(["before", "after"]);
   expect(result.repeated).toBe(0);
   expect(result.lines).toBeLessThan(250);
+  expect(result.faint).toBeGreaterThan(10);
+  expect(result.faint).toBeLessThan(65);
   // One browser alone on an idle machine. Shared runners check work counts.
   if (process.env.KB_ARRANGE_PERF === "1") expect(result.worst).toBeLessThan(50);
   expect(result.changed).toBeGreaterThan(1);

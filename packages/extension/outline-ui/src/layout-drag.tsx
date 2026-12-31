@@ -172,6 +172,7 @@ function pickup(page: HTMLElement, carried: Carried, pointer: () => Pointer, red
   }));
   const saved = new Map<HTMLElement, ReturnType<typeof measureLine>>();
   let ids = new Set<string | undefined>();
+  let inView = new Set<HTMLElement>();
   let offset = 0;
   function visible() {
     const active = lines.filter(
@@ -186,6 +187,12 @@ function pickup(page: HTMLElement, carried: Carried, pointer: () => Pointer, red
     for (const el of own) el.style.display = "none";
     for (const { el } of fresh) saved.set(el, measureLine(el, carried, offset));
     for (const el of own) el.style.removeProperty("display");
+    // Only these fade the part in the hand. Each faded piece is a layer of
+    // its own to the browser, and there is one on every row of the page.
+    const now = new Set(active.map(({ el }) => el));
+    for (const el of inView) if (!now.has(el)) delete el.dataset.inView;
+    for (const el of now) if (!inView.has(el)) el.dataset.inView = "";
+    inView = now;
     const rows = active.flatMap(({ el }) => saved.get(el) ?? []);
     ids = new Set(rows.map((r) => r.id));
     return rows;
@@ -206,6 +213,7 @@ function pickup(page: HTMLElement, carried: Carried, pointer: () => Pointer, red
       stop?.();
       window.removeEventListener("scroll", redraw, true);
       for (const { el, height } of lines) if (saved.has(el)) el.style.height = height;
+      for (const el of inView) delete el.dataset.inView;
     },
     at(e: Pointer) {
       const dy = scroll() - start;
