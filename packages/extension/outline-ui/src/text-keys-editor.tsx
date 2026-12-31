@@ -217,14 +217,14 @@ function Spare({
     <section
       aria-label="Not in the row"
       className={cn(
-        "h-64 min-h-28 shrink overflow-y-auto border-t border-border bg-muted px-3 pt-2 pb-6",
+        "flex h-64 min-h-28 shrink flex-col border-t border-border bg-muted pt-2",
         carry?.from !== null &&
           carry?.to === null &&
           "outline-1 -outline-offset-4 outline-primary outline-dashed",
       )}
     >
-      <div className="mb-2 flex min-h-9 items-center gap-2">{head}</div>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="mb-2 flex min-h-9 shrink-0 items-center gap-2 px-3">{head}</div>
+      <div className="flex min-h-0 flex-wrap content-start gap-1.5 overflow-y-auto px-3 pb-6">
         {keys.map((face) => {
           const carried = carry?.from === null && carry.id === face.id;
           return (

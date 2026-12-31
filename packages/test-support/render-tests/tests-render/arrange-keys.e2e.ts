@@ -97,6 +97,9 @@ test("a key goes on, along and off the row by taps, and Done goes back to writin
 
   await chip("Copy node ID").tap();
   await expect.poll(async () => (await order()).at(-1)).toBe("Copy node ID");
+  // However far the spare keys are scrolled, what can be done with a key stands over them.
+  await key("Redo").tap();
+  await expect(dock.getByRole("button", { name: "Take off" })).toBeInViewport({ ratio: 1 });
   await dock.getByRole("button", { name: "Undo", exact: true }).first().tap();
   await expect(chip("Copy node ID")).toBeVisible();
   await dock.getByRole("button", { name: "Redo", exact: true }).first().tap();
