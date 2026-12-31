@@ -48,7 +48,7 @@ const COMMANDS: readonly {
   },
   {
     names: ["ontology"],
-    load: (root) => import("./bundled.ts").then((m) => m.ontologyCommands(root)),
+    load: (root) => import("./host-plugins.ts").then((m) => m.ontologyCommands(root)),
   },
   {
     names: ["query", "run", "search", "backlinks", "children"],

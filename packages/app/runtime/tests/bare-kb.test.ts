@@ -31,8 +31,9 @@ beforeAll(async () => {
         'import { coreExtension } from "@kb/operations"; export const BUNDLED_DECLARATIONS=[coreExtension], familyPageActions=[], lockRecords=undefined;',
       [join(app, "runtime/src/plugins.ts")]:
         "export const plugins=[], callerActions=[], callerGuards=[], registeredLocationPaths=()=>[];",
-      [join(app, "cli/src/host-plugins.ts")]:
-        'import { Effect } from "effect"; export const hostExtensions=()=>Effect.succeed([]), lockLifecycle={};',
+      [join(app, "cli/src/host-plugins.ts")]: `import { Effect } from "effect";
+         export const hostExtensions = () => Effect.succeed([]), lockLifecycle = {},
+           ontologyCommands = () => null, exampleOntologies = () => [];`,
       [join(app, "bundled/src/carriers.ts")]:
         'import { coreExtension } from "@kb/operations"; export const BUNDLED_CARRIERS=coreExtension.refCarriers;',
     },
@@ -57,6 +58,16 @@ function command(root: string, executable: readonly string[], ...args: string[])
 }
 const snapshot = (root: string) =>
   Effect.runPromise(storeSnapshot(root).pipe(Effect.provide(bunFileSystemLayer)));
+
+test("a build without plugins offers only the commands and examples it can use", () => {
+  const root = join(scratch, "examples");
+  const init = command(root, bare, "--governance", "off", "init");
+  expect(init).toMatchObject({ status: "succeeded" });
+  expect(init.output.exampleNodes).toBeGreaterThan(0);
+  const help = Bun.spawnSync([...bare, "--root", root, "--help"], { cwd: scratch });
+  expect(help.exitCode).toBe(0);
+  expect(help.stdout.toString()).not.toContain("ontology");
+});
 
 test("the size probe saves and queries through the gate, outside the command line", async () => {
   const root = join(scratch, "probe");

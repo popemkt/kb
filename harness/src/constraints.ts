@@ -199,10 +199,7 @@ export interface ExtensionRoot {
  */
 export const EXTENSION_ROOTS: Readonly<Record<string, readonly ExtensionRoot[]>> = {
   "@kb/runtime": [{ file: "src/plugins.ts", hosts: ["server"] }],
-  "@kb/cli": [
-    { file: "src/host-plugins.ts", hosts: ["server"] },
-    { file: "src/bundled.ts", hosts: [] },
-  ],
+  "@kb/cli": [{ file: "src/host-plugins.ts", hosts: ["server"] }],
   "@kb/ui": [{ file: "src/ui-plugins.ts", hosts: ["browser"] }],
   "@kb/bundled": [
     { file: "src/families.ts", hosts: [] },
