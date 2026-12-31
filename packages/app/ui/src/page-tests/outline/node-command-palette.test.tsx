@@ -82,6 +82,14 @@ function graph(): WireNode[] {
   return [
     wire({ id: SYSTEM_IDS.tag, text: "sys.tag" }),
     wire({ id: "n.plain", text: "Plain node" }),
+    // Set field has an option to offer.
+    wire({
+      id: "f.status",
+      text: "status",
+      children: ["o.done"],
+      props: { [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }] },
+    }),
+    wire({ id: "o.done", text: "done" }),
     wire({
       id: "t.super",
       text: "project",
@@ -535,6 +543,7 @@ describe("node command palette", () => {
       "Add description",
       "Set field…",
       "Make supertag",
+      "Lock",
       "Search everything…",
       "Open in panel",
       "Open with: Outline",
@@ -569,6 +578,7 @@ describe("node command palette", () => {
       "Add field",
       "Add description",
       "Set field…",
+      "Lock",
       "Search everything…",
       "Open in panel",
       "Open with: Outline",

@@ -66,7 +66,7 @@ function liveRegistrations() {
       context ??= pageCommandContext(pageCommandTarget(), { close: () => {}, openStep: () => {} });
       commands ??= commandsFor(context);
       const elected = commands.find(({ command }) => command.id === id);
-      if (elected === undefined || !(elected.command.when?.(context) ?? true)) return undefined;
+      if (elected === undefined || elected.command.when?.(context) === false) return undefined;
       return {
         id,
         source:

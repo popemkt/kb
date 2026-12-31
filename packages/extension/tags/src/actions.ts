@@ -1,4 +1,4 @@
-import { GraphWrites, KbCtx, type ExtensionAction } from "@kb/contracts";
+import { GraphWrites, KbCtx, type ExtensionAction, type GraphRules } from "@kb/contracts";
 import {
   canonicalJson,
   currentIso,
@@ -7,6 +7,7 @@ import {
   IndexedNodes,
   isA,
   isUnder,
+  judgedWrite,
   present,
   ResolveError,
   subtreesOf,
@@ -14,6 +15,8 @@ import {
   SYSTEM_IDS,
   trashRootOf,
   type DomainError,
+  StoreState,
+  type KbNode,
   type NodeId,
   type StoredGraph,
 } from "@kb/model";
@@ -105,64 +108,93 @@ const open = Effect.fn("ext.tags.template")(function* (
 });
 
 const scope = { tag: z.string().optional(), node: z.string().optional() };
-export const summary = z.object({
+export const templatePreview = z.object({
   added: z.number(),
   changed: z.number(),
   removed: z.number(),
   affected: z.number(),
+  blocked: z.array(z.object({ id: z.string(), text: z.string() })).optional(),
 });
 const previewInput = z.object(scope);
-const updateInput = z.object({ ...scope, expected: summary });
+const updateInput = z.object({ ...scope, expected: templatePreview });
 type Scope = z.infer<typeof previewInput>;
-type Summary = z.infer<typeof summary>;
+type Summary = z.infer<typeof templatePreview>;
 
-function updates(
+function updateFor(
   stored: StoredGraph,
-  { tag, node }: Scope,
+  row: KbNode,
+  tag: string | undefined,
   at: string,
-  ownFields: readonly NodeId[],
+  rules: GraphRules,
 ) {
+  const nodes = IndexedNodes.over(stored);
+  if (trashRootOf(nodes, row.id) !== undefined || isUnder(nodes, row.id, TAG_IDS.templates))
+    return null;
+  const change = templatePlan(
+    nodes,
+    row,
+    nodes.parentOf(row.id),
+    { update: tag, ownFields: rules.ownFields },
+    at,
+  );
+  const { added, changed, removed } = change.count;
+  if (!added && !changed && !removed) return null;
+  nodes.put({ ...change.node, updatedAt: at });
+  const upserts = nodes.upserts([row.id, ...change.written]);
+  return { tx: { upserts, deletes: change.deletes }, count: change.count };
+}
+
+function updates(stored: StoredGraph, { tag, node }: Scope, at: string, rules: GraphRules) {
   if ((tag === undefined) === (node === undefined))
     throw new ResolveError("invalid_input", "Choose one tag or one note.");
   const one = node === undefined ? undefined : stored.get(node);
   if (node !== undefined && !one) throw new ResolveError("not_found", "The note is gone.");
-  const nodes = IndexedNodes.over(stored);
+  // One note can change several rows, including the shared Trash list.
+  // Plan each over the accepted changes only, so a refusal leaves no trace.
+  const bulk = one ? undefined : StoreState.of(stored.values());
+  const current = bulk ?? stored;
+  const get = (id: NodeId) => stored.get(id);
   const total: Summary = { added: 0, changed: 0, removed: 0, affected: 0 };
-  const written: NodeId[] = [];
+  const written = new Map<NodeId, KbNode>();
   const deletes = new Set<NodeId>();
   for (const original of one ? [one] : stored.values()) {
-    if (deletes.has(original.id)) continue;
-    const row = present(nodes.get(original.id), "a candidate note");
-    if (tag !== undefined && !isA(row, tag, (key) => stored.get(key))) continue;
-    if (trashRootOf(nodes, row.id) !== undefined || isUnder(nodes, row.id, TAG_IDS.templates))
+    const row = current.get(original.id);
+    if (!row || (tag !== undefined && !isA(row, tag, get))) continue;
+    const change = updateFor(current, row, tag, at, rules);
+    if (!change) continue;
+    const { tx, count } = change;
+    if (rules.gesture({ kind: "change", id: row.id, change: judgedWrite(tx, stored) }, get)) {
+      (total.blocked ??= []).push({ id: row.id, text: row.text });
       continue;
-    const change = templatePlan(nodes, row, nodes.parentOf(row.id), { update: tag, ownFields }, at);
-    const { added, changed, removed } = change.count;
-    if (!added && !changed && !removed) continue;
+    }
     total.affected++;
-    total.added += added;
-    total.changed += changed;
-    total.removed += removed;
-    nodes.put({ ...change.node, updatedAt: at });
-    written.push(row.id, ...change.written);
-    for (const id of change.deletes) deletes.add(id);
+    total.added += count.added;
+    total.changed += count.changed;
+    total.removed += count.removed;
+    bulk?.apply(tx);
+    for (const next of tx.upserts) written.set(next.id, next);
+    for (const id of tx.deletes) {
+      written.delete(id);
+      deletes.add(id);
+    }
   }
-  return { upserts: nodes.upserts(written), deletes: [...deletes], answer: total };
+  return { upserts: [...written.values()], deletes: [...deletes], answer: total };
 }
 const preview = Effect.fn("ext.tags.preview")(function* (
   input: Scope,
 ): Effect.fn.Return<Summary, DomainError, KbCtx> {
   const { index, rules } = yield* KbCtx;
   const at = yield* currentIso;
-  return yield* syncDomain(() => updates(index.stored, input, at, rules.ownFields).answer);
+  return yield* syncDomain(() => updates(index.stored, input, at, rules).answer);
 });
 const update = Effect.fn("ext.tags.update")(function* (
   input: z.infer<typeof updateInput>,
-): Effect.fn.Return<Summary, DomainError, GraphWrites> {
+): Effect.fn.Return<Summary, DomainError, GraphWrites | KbCtx> {
   const at = yield* currentIso;
   const result = yield* (yield* GraphWrites).commit(
-    Effect.fnUntraced(function* (stored, rules) {
-      const plan = yield* syncDomain(() => updates(stored, input, at, rules.ownFields));
+    Effect.fnUntraced(function* (stored) {
+      const { rules } = yield* KbCtx;
+      const plan = yield* syncDomain(() => updates(stored, input, at, rules));
       if (canonicalJson(plan.answer) !== canonicalJson(input.expected))
         return yield* domainError("conflict", "The changes have moved. Preview the update again.");
       return plan.answer.affected ? plan : null;
@@ -189,17 +221,17 @@ export const templateActions = [
       "Count the rows an update will add, change or delete on one note or all notes with a tag.",
     mode: { kind: "read" },
     inputSchema: previewInput,
-    outputSchema: summary,
+    outputSchema: templatePreview,
     effect: preview,
   },
   {
     id: "update",
     title: "Update from template",
     description:
-      "Apply a preview to one note or all notes with a tag. Pass the preview counts as expected.",
+      "Apply a preview to one note or all notes with a tag. Pass the preview as expected.",
     mode: { kind: "write" },
     inputSchema: updateInput,
-    outputSchema: summary,
+    outputSchema: templatePreview,
     effect: update,
   },
 ] satisfies readonly ExtensionAction[];

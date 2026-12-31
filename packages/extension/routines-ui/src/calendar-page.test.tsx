@@ -415,6 +415,32 @@ describe("moving and resizing", () => {
     ).toBe("2026-11-03");
     expect(chip("gym/2026-11-04").dataset["entryState"]).toBe("scheduled");
   });
+  test.each(["value", "children"])(
+    "offers only the allowed scope when %s is protected",
+    async (kind) => {
+      act(() =>
+        syncUiPlugins([
+          testHostPlugin({
+            ...host,
+            rules: {
+              ...host.rules,
+              gesture: (step) =>
+                step.id === GYM.id && step.kind === kind ? { by: "Calendar", id: step.id } : null,
+            },
+          }),
+        ]),
+      );
+      open("/calendar/week/2026-11-02", [CALENDAR, GYM]);
+      drag(chip("gym/2026-11-02"), y(7) + 10, column("2026-11-03"), y(8) + 10);
+      const series = button("The whole series");
+      const once = button("Just this one");
+      expect(series.disabled).toBe(kind === "value");
+      expect(once.disabled).toBe(kind === "children");
+      expect(writes()).toHaveLength(0);
+      await click(kind === "children" ? series : once);
+      expect(writes()[0]?.id).toBe(kind === "children" ? "node.update" : "node.add");
+    },
+  );
   test("the whole series moves its start, its weekdays and its time", async () => {
     open("/calendar/week/2026-11-02", [CALENDAR, GYM]);
     drag(chip("gym/2026-11-02"), y(7) + 10, column("2026-11-03"), y(8) + 10);
@@ -430,6 +456,29 @@ describe("moving and resizing", () => {
     expect(
       chip("gym/2026-11-05").closest("[data-calendar-day]")?.getAttribute("data-calendar-day"),
     ).toBe("2026-11-05");
+  });
+  test("an appointment with protected times can open but cannot be dragged or resized", async () => {
+    const dentist = routine("dentist", "Dentist", {
+      [F.starts]: [str("2026-11-04")],
+      [F.at]: [str("14:00")],
+      [F.duration]: [num(30)],
+    });
+    act(() =>
+      syncUiPlugins([
+        testHostPlugin({
+          ...host,
+          rules: {
+            ...host.rules,
+            gesture: (step) => (step.id === dentist.id ? { by: "Calendar", id: step.id } : null),
+          },
+        }),
+      ]),
+    );
+    open("/calendar/week/2026-11-02", [CALENDAR, dentist]);
+    expect(document.querySelector('[data-resize="dentist/2026-11-04"]')).toBeNull();
+    drag(chip("dentist/2026-11-04"), y(14) + 5, column("2026-11-06"), y(15) + 5);
+    await settle();
+    expect(writes()).toHaveLength(0);
   });
   test("a one-off moves without asking", async () => {
     const dentist = routine("dentist", "Dentist", {

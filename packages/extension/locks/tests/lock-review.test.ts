@@ -656,3 +656,25 @@ test("creating a tag that extends a declared locked tag is refused when notes al
     ),
   ).toBeNull();
 });
+
+test("the page reads one policy per graph snapshot, including value and movement gestures", () => {
+  const bill = node("bill", "Dinner", lockField("people", ["node", "values"]));
+  const parent = node("parent", "Trips", {}, [bill.id]);
+  const nodes = graph(extensionsRoot(KITTY), node(KITTY, "Kitty"), bill, parent);
+  let reads = 0;
+  const lookup = (id: string) => {
+    if (id === SYSTEM_IDS.extensionsRoot) reads++;
+    return nodes(id);
+  };
+  expect(lockGestureRefusal({ kind: "text", id: bill.id }, lookup)?.by).toBe("people");
+  expect(lockGestureRefusal({ kind: "value", id: bill.id, field: "sum" }, lookup)).toMatchObject({
+    field: "sum",
+    holder: "people",
+  });
+  expect(lockGestureRefusal({ kind: "move", id: bill.id, parentId: parent.id }, lookup)?.by).toBe(
+    "people",
+  );
+  expect(lockGestureRefusal({ kind: "text", id: parent.id }, lookup)).toBeNull();
+  expect(reads).toBe(1);
+  expect(lockGestureRefusal({ kind: "text", id: bill.id }, graph(node(bill.id)))).toBeNull();
+});

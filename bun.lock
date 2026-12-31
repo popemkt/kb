@@ -325,6 +325,7 @@
         "@kb/locations": "workspace:*",
         "@kb/locations-ui": "workspace:*",
         "@kb/locks": "workspace:*",
+        "@kb/locks-ui": "workspace:*",
         "@kb/model": "workspace:*",
         "@kb/ontologies": "workspace:*",
         "@kb/ontologies-ui": "workspace:*",
@@ -1266,6 +1267,26 @@
       },
       "devDependencies": {
         "@types/bun": "catalog:",
+      },
+    },
+    "packages/extension/locks-ui": {
+      "name": "@kb/locks-ui",
+      "version": "0.0.0",
+      "dependencies": {
+        "@kb/contracts": "workspace:*",
+        "@kb/locks": "workspace:*",
+        "@kb/model": "workspace:*",
+        "@kb/plugin": "workspace:*",
+        "@kb/ui-sdk": "workspace:*",
+        "@kb/views": "workspace:*",
+        "@phosphor-icons/react": "catalog:",
+        "effect": "catalog:",
+        "react": "catalog:",
+        "zod": "catalog:",
+        "zustand": "catalog:",
+      },
+      "devDependencies": {
+        "@types/react": "catalog:",
       },
     },
     "packages/extension/ontologies": {
@@ -2337,6 +2358,8 @@
     "@kb/locations-ui": ["@kb/locations-ui@workspace:packages/extension/locations-ui"],
 
     "@kb/locks": ["@kb/locks@workspace:packages/extension/locks"],
+
+    "@kb/locks-ui": ["@kb/locks-ui@workspace:packages/extension/locks-ui"],
 
     "@kb/mcp": ["@kb/mcp@workspace:packages/app/mcp"],
 

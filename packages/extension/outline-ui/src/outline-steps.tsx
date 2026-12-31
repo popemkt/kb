@@ -20,6 +20,8 @@ import {
 import type { ContributionEntry } from "@kb/plugin";
 import {
   asOneWrite,
+  may,
+  mayDropUnder,
   browserHost,
   fieldUses,
   initialValueForType,
@@ -132,7 +134,14 @@ const removeTag: PaletteStep = {
     const carried = tagsCarried(schema, graph.targetNodeIds);
     return byName(
       schema,
-      [...carried].flatMap((id) => schema.get(id) ?? []),
+      [...carried]
+        .filter((tagId) =>
+          graph.targetNodeIds.every(
+            (id) =>
+              !tagsCarried(schema, [id]).has(tagId) || may({ kind: "untag", id, tagId }) === true,
+          ),
+        )
+        .flatMap((id) => schema.get(id) ?? []),
     );
   },
   commit: async ({ targetNodeIds, pickedId, writes: page }) => {
@@ -149,7 +158,10 @@ export const addField: PaletteStep<string | null> = {
   placeholder: "Search or name a field...",
   icon: <TextTIcon size={12} weight="bold" />,
   createLabel: (name) => `Create field "${name}"`,
-  candidates: (graph) => schemaCandidates(schemaOf(graph), "field"),
+  candidates: (graph) =>
+    schemaCandidates(schemaOf(graph), "field").filter(({ id: field }) =>
+      graph.targetNodeIds.every((id) => may({ kind: "value", id, field }) === true),
+    ),
   commit: async ({ targetNodeIds, schema, pickedId, creating, name, writes: page }) => {
     const id = await asOneWrite(page, targetNodeIds, async (writes) => {
       const fieldId = creating ? await writes.defineField(name) : pickedId;
@@ -174,7 +186,11 @@ function rowFields(nodes: NodeMap, schema: SchemaIndex, rowId: string | null): P
   const shown = row === undefined ? undefined : shownNode(row, schema);
   if (shown === undefined) return [];
   return resolveVisibleProps(shown, schema)
-    .filter((prop) => prop.placement === "row")
+    .filter(
+      (prop) =>
+        prop.placement === "row" &&
+        may({ kind: "value", id: shown.id, field: prop.fieldId }) === true,
+    )
     .map((prop) => ({ id: prop.fieldId, label: prop.fieldName }));
 }
 
@@ -208,11 +224,15 @@ const addValue: PaletteStep = {
  * option": what Set field offers. An option is its field's child, so the
  * option picked names its field.
  */
-function fieldOptions(schema: SchemaIndex): PickerCandidate[] {
+function fieldOptions(schema: SchemaIndex, ids: readonly string[]): PickerCandidate[] {
   const nameOf = (id: string) => refName(id, (other) => schema.get(other));
   return kindCandidates(schema, SYSTEM_IDS.field).flatMap((field) => {
     const node = schema.get(field.id);
-    if (!declaresOptionSet(node)) return [];
+    if (
+      !declaresOptionSet(node) ||
+      ids.some((id) => may({ kind: "value", id, field: field.id }) !== true)
+    )
+      return [];
     return (node?.children ?? []).flatMap((optionId) => {
       const option = schema.get(optionId);
       return option === undefined
@@ -232,7 +252,7 @@ const setField: PaletteStep = {
   label: "Set field",
   placeholder: "Search a field's options...",
   icon: <PencilSimpleLineIcon size={12} weight="regular" />,
-  candidates: (graph) => fieldOptions(schemaOf(graph)),
+  candidates: (graph) => fieldOptions(schemaOf(graph), graph.targetNodeIds),
   commit: async ({ targetNodeIds, pickedId, writes: page }) => {
     const { graph } = browserHost();
     const field = graph.state().wireNodes.find((n) => n.children.includes(pickedId));
@@ -304,7 +324,10 @@ function moveStep(words: MoveWords, leavesReference: "enter" | "alt"): PaletteSt
     icon: <ArrowBendDownRightIcon size={12} weight="bold" />,
     candidates: (graph) => {
       const rows = new Set(graph.targetNodeIds);
-      return nodeCandidates(graph.nodes, { exclude: (id) => within(graph.nodes, rows, id) });
+      return nodeCandidates(graph.nodes, {
+        exclude: (id) =>
+          within(graph.nodes, rows, id) || !mayDropUnder(browserHost().schema(), rows, id),
+      });
     },
     limit: 12,
     commit: async ({ targetNodeIds, pickedId, alternate }) => {

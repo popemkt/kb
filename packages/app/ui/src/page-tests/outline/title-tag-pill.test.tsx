@@ -237,9 +237,7 @@ describe("shared tag pills across surfaces", () => {
         .get("n.locked")
         ?.tags.map((t) => t.id),
     ).toEqual([LOCKED_TAG]);
-    expect(useUiStore.getState().toasts.map((t) => t.text)).toEqual([
-      "Kept by Demo — change it in Demo.",
-    ]);
+    expect(useUiStore.getState().toasts.map((t) => t.text)).toEqual(["Demo keeps this row."]);
 
     // 2. System-field protected node (`isWritableField` closed on `sys.f.type`) omits Remove.
     await act(async () => useGraphStore.getState().zoomTo("sys.gallery.source.openverse"));

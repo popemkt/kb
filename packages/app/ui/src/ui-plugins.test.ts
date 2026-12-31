@@ -428,6 +428,7 @@ describe("the families the page loads", () => {
       "gallery",
       "days",
       "atlas",
+      "locks",
       "tags",
       "agent",
     ]);
@@ -453,6 +454,7 @@ describe("the families the page loads", () => {
       "gallery",
       "days",
       "atlas",
+      "locks",
       "tags",
     ]);
   });
@@ -488,6 +490,7 @@ describe("the families the page loads", () => {
       "gallery",
       "days",
       "atlas",
+      "locks",
       "tags",
     ]);
   });
@@ -520,7 +523,7 @@ describe("the resolver", () => {
     const serverOnly = Object.entries(BROWSER_EXTENSIONS)
       .filter(([, extension]) => extension === null)
       .map(([name]) => name);
-    expect(serverOnly.toSorted()).toEqual(["check", "docs", "locks"]);
+    expect(serverOnly.toSorted()).toEqual(["check", "docs"]);
   });
 });
 

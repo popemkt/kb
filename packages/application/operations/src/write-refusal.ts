@@ -71,11 +71,23 @@ export function graphRulesOf(
   });
 }
 
-function checkFailed(name: string) {
-  return domainError("forbidden", `kb could not check this change (${name}). Nothing was saved.`, {
-    rule: "check-failed",
-    family: name,
-  });
+/** Trust belongs to this machine, so it can be withdrawn even when every graph write fails. */
+function recovery(name: string, write?: CheckedWrite) {
+  const digest = write?.catalog?.find((row) => row.name === name)?.digest;
+  if (digest === undefined) return "";
+  const request = JSON.stringify({ id: "sandbox.untrust", input: { digest } });
+  return ` To stop trusting ${name} on this machine, run kb action-invoke '${request}'`;
+}
+
+function checkFailed(name: string, write?: CheckedWrite) {
+  return domainError(
+    "forbidden",
+    `kb could not check this change (${name}). Nothing was saved.` + recovery(name, write),
+    {
+      rule: "check-failed",
+      family: name,
+    },
+  );
 }
 const required = SYSTEM_IDS.extensionRequiredField;
 const marked = firstBool(required);
@@ -187,12 +199,15 @@ export function checkValidations(rules: GraphRules, write: CheckedWrite): Domain
         typeof refusal.message !== "string" ||
         typeof refusal.rule !== "string"
       )
-        return checkFailed(rule.family.name);
-      return domainError(refusal.code, refusal.message, {
+        return checkFailed(rule.family.name, write);
+      const hint = familyOn(rule.family, write.after, () => undefined)
+        ? ""
+        : recovery(rule.family.name, write);
+      return domainError(refusal.code, refusal.message + hint, {
         decidedBy: { plugin: rule.owner ?? rule.family.name, rule: refusal.rule },
       });
     } catch {
-      return checkFailed(rule.family.name);
+      return checkFailed(rule.family.name, write);
     }
   }
   return null;

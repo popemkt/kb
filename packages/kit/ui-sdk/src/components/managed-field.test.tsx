@@ -14,7 +14,6 @@ import { syncUiPlugins } from "../lib/plugins";
 import { schemaOfGraph, type SchemaIndex } from "../lib/schema";
 import type { OutlineNode } from "../lib/types";
 import { useFieldWrite } from "../lib/field-write";
-import { ManagedNote } from "./managed-field";
 
 function node(id: string, text: string, props: OutlineNode["props"] = {}): OutlineNode {
   const at = "2026-11-11T00:00:00.000Z";
@@ -56,12 +55,13 @@ const schema: SchemaIndex = schemaOfGraph(
 
 /** A row as an editor draws one: its writing, and the note when managed. */
 function Row(props: { nodeId: string; fieldId: string; valueOnly?: boolean }) {
-  const { readOnly, managed } = useFieldWrite(props.nodeId, props.fieldId, schema, props.valueOnly);
-  return createElement(
-    "div",
-    { "data-read-only": String(readOnly) },
-    managed === null ? null : createElement(ManagedNote, { managed }),
+  const { readOnly, withNote } = useFieldWrite(
+    props.nodeId,
+    props.fieldId,
+    schema,
+    props.valueOnly,
   );
+  return createElement("div", { "data-read-only": String(readOnly) }, withNote(null));
 }
 
 describe("a managed field's row", () => {

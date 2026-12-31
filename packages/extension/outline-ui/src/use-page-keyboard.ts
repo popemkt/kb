@@ -7,6 +7,7 @@
 import { useEffect, useRef } from "react";
 import {
   asElement,
+  declined,
   asInstance,
   currentKeymap,
   focusPage,
@@ -172,18 +173,23 @@ export function usePageKeyboard(root: string | undefined) {
         restingRow: () => restingRow(host) ?? rows()[0] ?? null,
         sectionLine: () => firstSectionLine(e.currentTarget),
         lastRow: () => rows().at(-1) ?? null,
-        takesRows: writable,
+        takesRows: writable !== false,
       },
       currentKeymap(SELECTION_CONTEXT_ID),
     );
     if (action === null) return;
     e.preventDefault();
-    if (action.type === "write") void write(action.text);
-    else if (typed.current === null) applySelectionAction(action);
+    if (action.type === "write") {
+      if (!declined(writable)) void write(action.text);
+    } else if (typed.current === null) applySelectionAction(action);
   };
 
   const onPaste = async (e: React.ClipboardEvent<HTMLDivElement>): Promise<void> => {
-    if (e.target !== e.currentTarget || !writable) return;
+    if (e.target !== e.currentTarget || writable === false) return;
+    if (declined(writable)) {
+      e.preventDefault();
+      return;
+    }
     const ingested = ingestedOf("paste", e.clipboardData);
     e.preventDefault();
     const id = await openRow(pageId, host);

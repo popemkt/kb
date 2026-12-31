@@ -602,7 +602,7 @@ describe("runner catalog provenance", () => {
     expect(commandsFor(context()).some(({ command }) => command.id === forged.id)).toBe(false);
   });
 
-  it("preserves first-registration dispatch even when later duplicates are offered", async () => {
+  it("a later duplicate cannot offer what the elected command refuses", async () => {
     const first = vi.fn();
     const second = vi.fn();
     syncUiPlugins([
@@ -620,9 +620,9 @@ describe("runner catalog provenance", () => {
       listNodeCommands(context())
         .filter(({ id }) => id === "duplicate")
         .map(({ label }) => label),
-    ).toEqual(["second"]);
+    ).toEqual([]);
     await runCommand("duplicate", context());
-    expect(first).toHaveBeenCalledOnce();
+    expect(first).not.toHaveBeenCalled();
     expect(second).not.toHaveBeenCalled();
   });
 
@@ -645,6 +645,9 @@ describe("runner catalog provenance", () => {
       "replacement",
     );
     expect(changed.source).not.toEqual(initial.source);
+    await runCommand(changed.command.id, context());
+    expect(replacement).not.toHaveBeenCalled();
+    useOutlineStore.setState({ selectedNodeId: "n.plain" });
     await runCommand(changed.command.id, context());
     expect(replacement).toHaveBeenCalledOnce();
     expect(first).not.toHaveBeenCalled();

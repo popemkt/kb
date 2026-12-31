@@ -6,10 +6,13 @@
  * place: a key, the node menu, a drag, a paste, a strip that adds a row.
  */
 import { SYSTEM_IDS } from "@kb/model";
+import { may } from "./gestures";
 import type { SchemaIndex } from "./schema";
 
 /** Whether a row can be made in the frame `frameId` (null: the top level), or given a place there, by hand. */
-export const takesNewRows = (frameId: string | null): boolean => frameId !== SYSTEM_IDS.trash;
+export const rowOffer = (frameId: string | null) =>
+  frameId === null || (frameId !== SYSTEM_IDS.trash && may({ kind: "children", id: frameId }));
+export const takesNewRows = (id: string | null) => rowOffer(id) === true;
 
 /** The rows as they stand, each with the row it is under. */
 interface Placed {
@@ -19,12 +22,13 @@ interface Placed {
 const parentIn = (rows: Placed, id: string): string | null => rows.get(id)?.parentId ?? null;
 
 /** Whether row `id` may be arranged where it stands: indented, moved past a sibling, split, or joined to the row beside it. */
-export const arrangesRow = (rows: Placed, id: string): boolean => takesNewRows(parentIn(rows, id));
+export const arrangesRow = (rows: Placed, id: string): boolean =>
+  parentIn(rows, id) !== SYSTEM_IDS.trash;
 
 /** Whether row `id` may be moved out a level, which gives it a place beside its parent. */
 export function outdentsRow(rows: Placed, id: string): boolean {
   const parent = parentIn(rows, id);
-  return takesNewRows(parent) && (parent === null || arrangesRow(rows, parent));
+  return parent !== SYSTEM_IDS.trash && (parent === null || arrangesRow(rows, parent));
 }
 
 /**

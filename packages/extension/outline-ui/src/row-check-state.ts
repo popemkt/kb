@@ -4,11 +4,12 @@
  * own, and the ink the row's text takes once it is checked.
  */
 import type { checkRuleOf } from "@kb/model";
-import { refNameIn, type OutlineNode, type SchemaIndex } from "@kb/ui-sdk";
+import { may, refNameIn, type OutlineNode, type SchemaIndex } from "@kb/ui-sdk";
 
 /** A row's box: whether it is checked, and the name of the field it is tied to. */
 export interface RowCheckState {
   readonly checked: boolean;
+  readonly disabled: boolean;
   readonly label: string;
 }
 
@@ -24,7 +25,11 @@ export function rowCheckOf(
 ): RowCheckState | null {
   const check = rule?.(shown) ?? null;
   if (check === null) return null;
-  return { checked: check.checked, label: refNameIn(schema, check.field) };
+  return {
+    checked: check.checked,
+    disabled: may({ kind: "value", id: shown.id, field: check.field }, schema.get) !== true,
+    label: refNameIn(schema, check.field),
+  };
 }
 
 /**

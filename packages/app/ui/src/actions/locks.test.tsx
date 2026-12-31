@@ -1,7 +1,7 @@
 /**
  * Core locks on the browser page:
  * - replica mutations refuse writes on locked nodes, value-locked fields and
- *   field-set locks, wording the toast as "Kept by Kitty — change it in Kitty.";
+ *   field-set locks, wording the toast as "Kitty keeps this row.";
  * - untagged children under a node-locked node (without `children`) are allowed;
  * - `rowTextReadOnlyReason` drives the hover padlock and makes click select
  *   instead of focus;
@@ -24,12 +24,30 @@ import { bundledSeed } from "@kb/bundled";
 import { CollectionTableView } from "@kb/collections";
 import { collectionsUiPlugin } from "@kb/collections-ui";
 import { calendarEntries, ROUTINE_FIELDS, ROUTINE_TAGS, setEntryState } from "@kb/routines";
-import { NodeTextHost, rowTextReadOnlyReason, schemaOf, type CommandContext } from "@kb/ui-sdk";
+import { Overlays } from "@/overlays";
+import {
+  browserHost,
+  writeHelp,
+  takesNewRows,
+  mayDropUnder,
+  may,
+  NodeTextHost,
+  rowTextReadOnlyReason,
+  schemaOf,
+  type CommandContext,
+} from "@kb/ui-sdk";
 import { outlineNodes, useOutlineStore } from "@kb/outline-ui";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import { mutations } from "@/actions/mutations";
 import { invokeLocal } from "@/session/runtime";
-import { commandTargetNodeId, listNodeCommands, viewTargetFrameId } from "@/lib/commands";
+import {
+  commandsFor,
+  runCommand,
+  offeredCommands,
+  commandTargetNodeId,
+  listNodeCommands,
+  viewTargetFrameId,
+} from "@/lib/commands";
 import { useDebugFieldsStore } from "@/stores/debug-fields.store";
 import { useGraphStore } from "@/stores/graph.store";
 import { pageCommandApi } from "@/stores/page-commands";
@@ -141,6 +159,7 @@ function commandContext(nodeId: string): CommandContext {
   };
 }
 
+const menu = (ctx: CommandContext) => new Set(listNodeCommands(ctx).map((c) => c.id));
 const toasts = () => useUiStore.getState().toasts.map((t) => t.text);
 
 describe("locks on the browser page", () => {
@@ -151,6 +170,7 @@ describe("locks on the browser page", () => {
   beforeEach(() => {
     dom = installDomGlobals();
     (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+    syncPagePlugins([]);
     resetOutlineStore();
     useUiStore.setState({ toasts: [] });
     hydrateLocks();
@@ -173,7 +193,7 @@ describe("locks on the browser page", () => {
     const count = useGraphStore.getState().wireNodes.length;
     await mutations.setFrameView("n.shown", CollectionTableView);
     expect(useGraphStore.getState().wireNodes).toHaveLength(count);
-    expect(toasts()).toEqual(["Kept by Kitty — change it in Kitty."]);
+    expect(toasts()).toEqual(["Kitty keeps this value."]);
   });
 
   it("explains unreadable lock records on the page and keeps unrelated nodes writable only for placed locks", async () => {
@@ -198,13 +218,13 @@ describe("locks on the browser page", () => {
   it("refuses page replica writes on locked nodes/values/fields and allows untagged children", async () => {
     await mutations.updateNodeContent("n.exp", "Tampered");
     expect(present(outlineNodes().get("n.exp"), "n.exp").text).toBe("Coffee 5 EUR");
-    expect(toasts()).toEqual(["Kept by Kitty — change it in Kitty."]);
+    expect(toasts()).toEqual(["Kitty keeps this row."]);
     expect(toasts().some((t) => /force|override/i.test(t))).toBe(false);
 
     useUiStore.setState({ toasts: [] });
     await mutations.deleteNode("n.exp");
     expect(outlineNodes().has("n.exp")).toBe(true);
-    expect(toasts()).toEqual(["Kept by Kitty — change it in Kitty."]);
+    expect(toasts()).toEqual(["Kitty keeps this row."]);
 
     // Locked field value -> refused; uncovered templated field -> allowed.
     useUiStore.setState({ toasts: [] });
@@ -212,7 +232,7 @@ describe("locks on the browser page", () => {
     expect(present(outlineNodes().get("n.exp"), "n.exp").props[FIELD_AMOUNT]).toEqual([
       { t: "num", v: 5 },
     ]);
-    expect(toasts()).toEqual(["Kept by Kitty — change it in Kitty."]);
+    expect(toasts()).toEqual(["Kitty keeps this value."]);
 
     useUiStore.setState({ toasts: [] });
     await mutations.updateProp("n.exp", FIELD_NOTE, { t: "str", v: "receipt kept" });
@@ -224,7 +244,7 @@ describe("locks on the browser page", () => {
     // Adding an extra field outside template -> refused by `fields` lock.
     await mutations.initializeProp("n.exp", FIELD_EXTRA, { t: "str", v: "" });
     expect(present(outlineNodes().get("n.exp"), "n.exp").props[FIELD_EXTRA]).toBeUndefined();
-    expect(toasts()).toEqual(["Kept by Kitty — change it in Kitty."]);
+    expect(toasts()).toEqual(["Kitty keeps this row."]);
 
     // Untagged child under the locked expense -> add, edit, delete all succeed.
     useUiStore.setState({ toasts: [] });
@@ -362,7 +382,7 @@ describe("locks on the browser page", () => {
 
   it.each([
     ["Kitty", KITTY, /Kitty/],
-    ["people", LOCK_PEOPLE, /people/i],
+    ["people", LOCK_PEOPLE, /Locked by hand/i],
   ] as const)(
     "undo cannot take a root out once %s has protected it in Trash",
     async (_, holder, toastPattern) => {
@@ -522,6 +542,87 @@ describe("locks on the browser page", () => {
     });
   });
 
+  it.each([
+    { enabled: true, required: ["id"], allowed: true, offer: "Edit in Kitty" },
+    { enabled: true, required: ["id", "patch"], allowed: true, offer: null },
+    { enabled: true, required: ["id"], allowed: false, offer: null },
+    { enabled: false, required: ["id"], allowed: true, offer: "See Kitty in Settings" },
+  ])(
+    "only offers the edit a page can make with the row id ($required, $allowed, $enabled)",
+    async ({ enabled, required, allowed, offer }) => {
+      const invoke = vi.spyOn(browserHost(), "invoke").mockResolvedValue({
+        id: "kb.manifest",
+        status: "succeeded",
+        output: {
+          extensions: [
+            {
+              name: "kitty",
+              label: "Kitty",
+              source: "kitty",
+              enabled,
+              origin: { kind: "bundled" },
+            },
+          ],
+          actions: [
+            {
+              id: "ext.kitty.edit",
+              title: "Edit",
+              description: "Correct an expense",
+              mode: { kind: "write" },
+              decision: allowed ? "allow" : "deny",
+              inputSchema: { type: "object", properties: { id: { type: "string" } }, required },
+            },
+          ],
+        },
+      });
+      onTestFinished(() => {
+        invoke.mockRestore();
+      });
+      await act(async () => root.render(createElement(Overlays)));
+      expect(invoke).not.toHaveBeenCalled();
+      await act(async () => {
+        expect(writeHelp()?.open("n.exp")).toBe(true);
+        await vi.dynamicImportSettled();
+      });
+      const dialog = dom.window.document.querySelector('[role="dialog"]');
+      expect(dialog?.textContent).toContain("Kitty keeps this row.");
+      expect(dialog?.textContent).toContain("#expense");
+      expect(dialog?.textContent).toContain(
+        "Protected: its text, tags and place, its fields and the value of amount.",
+      );
+      if (offer !== null) expect(dialog?.textContent).toContain(offer);
+      else expect(dialog?.textContent).not.toMatch(/Edit in|See Kitty/);
+      await act(async () => dialog?.querySelector("button")?.click());
+    },
+  );
+
+  it("lets a person protect the rest of a row when only one value was protected", async () => {
+    hydrateLocks([
+      wire("n.some", "Some", placedLock(["values"], { holder: LOCK_PEOPLE, fields: [FIELD_NOTE] })),
+    ]);
+    const lock = listNodeCommands(commandContext("n.some")).find((cmd) => cmd.label === "Lock");
+    expect(lock).toBeDefined();
+    await lock?.run();
+    const raw = outlineNodes().get("n.some")?.props[LOCK_IDS.lockField]?.[0]?.v;
+    expect(typeof raw === "string" && JSON.parse(raw)).toMatchObject({
+      parts: expect.arrayContaining(["node", "fields", "values"]),
+    });
+  });
+  it("offers Lock in the node menu and writes it through page history", async () => {
+    const id = "n.exp-child";
+    const read = () => outlineNodes().get(id)?.props[LOCK_IDS.lockField];
+    const ctx = commandContext(id);
+    const lock = listNodeCommands(ctx).find((cmd) => cmd.label === "Lock");
+    expect(lock).toBeDefined();
+    await lock?.run();
+    expect(read()).toHaveLength(1);
+    expect(listNodeCommands(ctx).some((cmd) => cmd.label === "Lock")).toBe(false);
+    await mutations.undo();
+    expect(read()).toBeUndefined();
+    await mutations.redo();
+    expect(read()).toHaveLength(1);
+  });
+
   it("drives the hover padlock, hides tag remove buttons, and degrades click activation to selection", async () => {
     const schema = schemaOf(useGraphStore.getState());
     const exp = present(outlineNodes().get("n.exp"), "n.exp");
@@ -567,8 +668,125 @@ describe("locks on the browser page", () => {
     );
     const padlock = container.querySelector('[data-read-only="true"]');
     expect(padlock).not.toBeNull();
-    expect(padlock?.getAttribute("title")).toBe("Kept by Kitty — change it in Kitty.");
+    expect(padlock?.tagName).toBe("BUTTON");
+    expect(padlock?.hasAttribute("title")).toBe(false);
+    expect(padlock?.getAttribute("aria-label")).toBe("Why this row is locked");
     expect(container.querySelector('[aria-label^="Remove "]')).toBeNull();
+  });
+
+  it("lets a person fill an empty field from a tag while keeping its set of fields", () => {
+    expect(may({ kind: "value", id: "n.exp", field: FIELD_NOTE })).toBe(true);
+    expect(may({ kind: "value", id: "n.exp", field: FIELD_EXTRA })).toMatchObject({ id: "n.exp" });
+  });
+
+  it("checks the destination of an indent, including a menu key", async () => {
+    const open = vi.spyOn(present(writeHelp(), "permission help"), "open").mockReturnValue(true);
+    for (const locked of [true, false]) {
+      hydrateLocks([
+        wire("box", "Box", {}, ["list", "sibling"]),
+        wire("list", "List", locked ? placedLock(["children"]) : {}),
+        wire("sibling", "Beside it"),
+      ]);
+      const ctx = commandContext("sibling");
+      expect(menu(ctx).has("indent")).toBe(!locked);
+      await runCommand("indent", ctx);
+      expect(outlineNodes().get("sibling")?.parentId).toBe(locked ? "box" : "list");
+    }
+    expect(open).toHaveBeenCalledExactlyOnceWith("list", undefined);
+  });
+  it("protects the direct list and leaves its rows editable", async () => {
+    for (const locked of [true, false]) {
+      hydrateLocks([
+        wire("n.list", "My list", locked ? placedLock(["children"]) : {}, ["n.row"]),
+        wire("n.row", "My row"),
+      ]);
+      expect(takesNewRows("n.list")).toBe(!locked);
+      expect(mayDropUnder(browserHost().schema(), new Set(["n.exp-child"]), "n.list")).toBe(
+        !locked,
+      );
+      expect(takesNewRows("n.row")).toBe(true);
+      await mutations.updateNodeContent("n.row", "Mine");
+      expect(outlineNodes().get("n.row")?.text).toBe("Mine");
+    }
+  });
+  it("makes the same offer in the menu and by key, with and without permission on this row", async () => {
+    const id = "n.task";
+    const row = (locked: boolean) => {
+      hydrateLocks([
+        wire("n.box", "Box", {}, ["n.before", id]),
+        wire("n.before", "Before"),
+        seededField("f.done", "Done", "checkbox", AT, { one: true }),
+        wire("t.task", "Task", {
+          [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+          [SYSTEM_IDS.tagCheckField]: [{ t: "ref", v: "f.done" }],
+        }),
+        wire(id, "Look at [[n.before|Before]]", {
+          [SYSTEM_IDS.typeField]: [{ t: "ref", v: "t.task" }],
+          "f.done": [{ t: "bool", v: false }],
+          [FIELD_NOTE]: [{ t: "str", v: "draft" }],
+          ...(locked ? placedLock(["node", "fields", "values"]) : {}),
+        }),
+      ]);
+      return commandContext(id);
+    };
+    const changes = [
+      "add-tag",
+      "remove-tag",
+      "turn-query",
+      "turn-ref",
+      "remove-reference",
+      "add-field",
+      "add-value",
+      "set-field",
+      "make-supertag",
+      "indent",
+      "outdent",
+      "move-to",
+      "move-leaving-reference",
+      "toggle-check",
+      "delete",
+    ];
+    const reads = [
+      "search-all",
+      "open-beside",
+      "copy-node-id",
+      "toggle-pin",
+      "toggle-debug-fields",
+      "expand-reference",
+      "count-words",
+      "view-filter",
+    ];
+    const otherTargets = ["extend-tag", "open-as-workspace", "restore", "group-by", "sort-by"];
+    const context = row(true);
+    const all = commandsFor(context).flatMap(({ command, source }) =>
+      source.kind === "host" && command.menu.where === "node" && !Object.keys(source.input).length
+        ? [command.id]
+        : [],
+    );
+    expect(all.toSorted()).toEqual([...changes, ...reads, ...otherTargets].toSorted());
+    const open = vi.spyOn(present(writeHelp(), "permission help"), "open").mockReturnValue(true);
+    const pick = vi.spyOn(context.palette, "openStep");
+    const before = useGraphStore.getState().wireNodes;
+    const blocked = menu(context);
+    const run = vi.spyOn(context.writes, "toggleChecks");
+    for (const command of [...changes, SYSTEM_IDS.cmdToggleCheck]) {
+      expect(blocked.has(command), command).toBe(false);
+      open.mockClear();
+      await runCommand(command, context);
+      expect(open, command).toHaveBeenCalled();
+    }
+    expect(offeredCommands(context).has(SYSTEM_IDS.cmdToggleCheck)).toBe(false);
+    expect(useGraphStore.getState().wireNodes).toBe(before);
+    expect(run).not.toHaveBeenCalled();
+    expect(pick).not.toHaveBeenCalled();
+    const free = row(false);
+    const offered = menu(free);
+    for (const command of reads) expect(blocked.has(command), command).toBe(offered.has(command));
+    for (const command of changes) expect(offered.has(command), command).toBe(true);
+    expect(offeredCommands(free).has(SYSTEM_IDS.cmdToggleCheck)).toBe(true);
+    await runCommand(SYSTEM_IDS.cmdToggleCheck, free);
+    expect(run).toHaveBeenCalledWith([id]);
+    expect(outlineNodes().get(id)?.props["f.done"]).toEqual([{ t: "bool", v: true }]);
   });
 
   it("disables delete, untag, add-tag, add-field and move commands ahead of the write", () => {

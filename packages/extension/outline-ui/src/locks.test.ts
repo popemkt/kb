@@ -1,17 +1,10 @@
-/**
- * Outline-ui lock gestures:
- * - Enter (`edit`) and typing (`append`) on a selected locked row invoke
- *   `lock.edit` with `{ id }` when declared, else toast the reason without
- *   mutating the node;
- * - Backspace/Delete (`delete`) and move actions (`indent`, `moveUp`) are
- *   disabled ahead of the write (no mutation, no toast);
- * - dragging a locked row's bullet (`carryRow`) starts no drag.
- */
+/** The outline shows the permission provider’s explanation before writing. */
 import { lockRecords } from "@kb/bundled";
 import { extensionNodeId } from "@kb/model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   BrowserHostService,
+  WriteHelp,
   schemaOfGraph,
   setToastSink,
   syncUiPlugins,
@@ -64,6 +57,7 @@ function placedLock(edit?: string): OutlineNode["props"] {
 
 describe("outline-ui lock gestures", () => {
   let dom: InstalledDom;
+  const open = vi.fn(() => true);
   let invoke: ReturnType<typeof vi.fn>;
   let toast: ReturnType<typeof vi.fn<(msg: string, kind: "error" | "info") => void>>;
   let deleteNode: ReturnType<typeof vi.fn>;
@@ -72,6 +66,7 @@ describe("outline-ui lock gestures", () => {
 
   beforeEach(() => {
     dom = installDomGlobals();
+    open.mockClear();
     invoke = vi.fn().mockResolvedValue({ status: "succeeded", id: "ext.kitty.edit", output: null });
     toast = vi.fn<(msg: string, kind: "error" | "info") => void>();
     setToastSink((msg, kind) => toast(msg, kind));
@@ -115,6 +110,10 @@ describe("outline-ui lock gestures", () => {
 
     syncUiPlugins([
       definePlugin({
+        name: "help",
+        apply: (ctx) => ctx.provide(WriteHelp, { open, mark: () => null, words: () => undefined }),
+      }),
+      definePlugin({
         name: "test-host",
         apply: (ctx) => ctx.provide(BrowserHostService, host),
       }),
@@ -124,27 +123,34 @@ describe("outline-ui lock gestures", () => {
 
   afterEach(() => {
     setToastSink(() => {});
-    syncUiPlugins([]);
+    syncUiPlugins([
+      definePlugin({
+        name: "help",
+        apply: (ctx) => ctx.provide(WriteHelp, { open, mark: () => null, words: () => undefined }),
+      }),
+    ]);
     dom.restore();
     vi.restoreAllMocks();
   });
 
-  it("invokes lock.edit on Enter or typing when declared, else shows reason without writing", () => {
+  it("opens the explanation on Enter or typing, even if the family declares an edit", () => {
     applySelectionAction({ type: "edit", nodeId: "n.exp", instanceKey: "tree/n.parent/n.exp" });
-    expect(invoke).toHaveBeenCalledWith("ext.kitty.edit", { id: "n.exp" });
+    expect(invoke).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledTimes(1);
     expect(updateNodeContent).not.toHaveBeenCalled();
 
-    invoke.mockClear();
+    open.mockClear();
     applySelectionAction({
       type: "append",
       nodeId: "n.exp",
       instanceKey: "tree/n.parent/n.exp",
       char: "a",
     });
-    expect(invoke).toHaveBeenCalledWith("ext.kitty.edit", { id: "n.exp" });
+    expect(invoke).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledTimes(1);
     expect(updateNodeContent).not.toHaveBeenCalled();
 
-    invoke.mockClear();
+    open.mockClear();
     useOutlineStore.getState().selectNode("n.plain", "tree/n.parent/n.plain");
     applySelectionAction({
       type: "append",
@@ -154,7 +160,8 @@ describe("outline-ui lock gestures", () => {
     });
     expect(invoke).not.toHaveBeenCalled();
     expect(updateNodeContent).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledWith("Kept by Kitty — change it in Kitty.", "info");
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it("disables delete, move and bullet drag on locked rows before the write", () => {
@@ -164,6 +171,7 @@ describe("outline-ui lock gestures", () => {
 
     applySelectionAction({ type: "indent", nodeId: "n.exp" });
     expect(indentNodes).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledTimes(2);
 
     const addListener = vi.spyOn(dom.window, "addEventListener");
     carryRow(

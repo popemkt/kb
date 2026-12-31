@@ -1,0 +1,5 @@
+{
+  "pr": "https://github.com/popemkt/kb/pull/400",
+  "reason": "Template previews list the notes left out of a bulk update. The write rechecks that list. The page and CLI share a reader for lock decisions, and a failed check can explain how to withdraw trust even when switching the extension off fails. The CLI measures 2,703,952 bytes, a direct save and query 376,238 bytes, and the initial page shrinks by 181 bytes.",
+  "raise": { "cli-closure": { "saveBytes": 476 } }
+}

@@ -749,8 +749,9 @@ type PropValue =
     do not expand templates. A template cannot supply itself again through
     its copies, even through a second tag.
     `ext.tags.preview` counts additions, edits, removals and affected
-    notes. `ext.tags.update` takes those counts and checks again at the
-    write, for one note or for all notes of one tag. It applies that tag
+    notes. It lists locked notes separately and leaves their changes out.
+    `ext.tags.update` checks both the counts and the locked notes again at
+    the write, for one note or for all notes of one tag. It applies that tag
     and its ancestors, or every tag on the one note. An untouched copy follows
     the source’s text, fields, order and nesting, keeping its id. One whose
     source went away, as when its tag is taken off, goes through ordinary

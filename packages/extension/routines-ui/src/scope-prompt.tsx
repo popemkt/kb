@@ -1,17 +1,19 @@
-import type { CalendarEntry } from "@kb/routines";
+import type { PendingMove } from "./actions";
+import { moveScopes } from "./drag";
 import { BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from "./buttons";
 import { Dialog } from "@kb/ui-sdk";
 
 /** A repeating instance dragged somewhere: move just this one, or every one of its series? */
 export function ScopePrompt({
-  entry,
+  pending: { entry, to },
   onChoose,
   onCancel,
 }: {
-  readonly entry: CalendarEntry;
+  readonly pending: PendingMove;
   readonly onChoose: (scope: "one" | "series") => void;
   readonly onCancel: () => void;
 }) {
+  const { one, series } = moveScopes(entry, to);
   return (
     <Dialog
       title={`Move “${entry.title === "" ? "Untitled" : entry.title}”`}
@@ -22,11 +24,17 @@ export function ScopePrompt({
           <button type="button" className={BUTTON_CLASS} onClick={onCancel}>
             Cancel
           </button>
-          <button type="button" className={BUTTON_CLASS} onClick={() => onChoose("series")}>
+          <button
+            type="button"
+            className={BUTTON_CLASS}
+            disabled={!series}
+            onClick={() => onChoose("series")}
+          >
             The whole series
           </button>
           <button
             type="button"
+            disabled={!one}
             autoFocus
             className={PRIMARY_BUTTON_CLASS}
             onClick={() => onChoose("one")}

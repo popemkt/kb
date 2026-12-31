@@ -15,6 +15,11 @@ import { createNodeBefore, createTransientNode, toggleRowChecks } from "./editin
 import {
   arrangesRow,
   asOneWrite,
+  declined,
+  may,
+  forAll,
+  mayPlace,
+  writeHelp,
   browserHost,
   childInstanceKey,
   deleteNodes,
@@ -81,12 +86,7 @@ function createAfter({ nodeId, instanceKey }: ActionOf<"createAfter">): void {
   void createTransientNode(node?.parentId ?? WORKSPACE_ROOT_ID, nodeId, instanceKey);
 }
 
-/**
- * Handle an edit gesture (Enter or typing) on a read-only row. If a `node`
- * lock covers the shown node and declares an edit action, invoke it with
- * `{ id }`; otherwise show the read-only reason. Returns true when handled
- * (so the caller does not focus or mutate the row).
- */
+/** The same explanation as a press on the row’s mark, without starting an edit. */
 function handleReadOnlyEdit(nodeId: string): boolean {
   const host = browserHost();
   const schema = host.schema();
@@ -99,16 +99,7 @@ function handleReadOnlyEdit(nodeId: string): boolean {
   );
   if (reason === null) return false;
   const shownId = node === undefined ? nodeId : shownNodeId(node);
-  const nodeOf = (id: string) => schema.get(id);
-  const lock = browserHost().rules.gesture(
-    { kind: "text", id: shownId },
-    (key) => nodeOf(key) ?? (key === shownId ? node : undefined),
-  );
-  if (lock?.edit !== undefined) {
-    void runKeyCall({ type: "runAction", action: lock.edit, input: { id: shownId } });
-  } else {
-    toast(reason, "info");
-  }
+  if (writeHelp()?.open(shownId) !== true) toast(reason, "info");
   return true;
 }
 
@@ -160,24 +151,13 @@ function eachInstance(instanceKey: string): readonly string[] {
 function arrange(
   write: (ids: readonly string[]) => Promise<void>,
   nodeId: string,
-  allows: typeof arrangesRow = arrangesRow,
+  direction: "move" | "indent" | "outdent" = "move",
 ): void {
   const { ids, range } = topRows(nodeId);
   const nodes = outlineNodes();
+  const allows = direction === "outdent" ? outdentsRow : arrangesRow;
   if (!ids.every((id) => allows(nodes, id))) return;
-  const schema = browserHost().schema();
-  const nodeOf = (id: string) => schema.get(id);
-  if (
-    ids.some(
-      (id) =>
-        browserHost().rules.gesture(
-          { kind: "move", id, parentId: nodes.get(id)?.parentId },
-          nodeOf,
-        ) !== null,
-    )
-  ) {
-    return;
-  }
+  if (declined(mayPlace(direction, ids))) return;
   const { selectionAnchorKey } = useOutlineStore.getState();
   void write(ids).then(() => {
     if (range && selectionAnchorKey !== null) {
@@ -203,6 +183,15 @@ function moveToGroup({ instanceKey, side }: ActionOf<"moveToGroup">): void {
     seen.add(nodeId);
     return [{ nodeId, fieldId: group.fieldId, value: step.value }];
   });
+  if (
+    declined(
+      forAll(moves, ({ nodeId, fieldId: field }) => {
+        const row = outlineNodes().get(nodeId);
+        return may({ kind: "value", id: row ? shownNodeId(row) : nodeId, field });
+      }),
+    )
+  )
+    return;
   void asOneWrite(
     browserHost().writes,
     moves.map((move) => move.nodeId),
@@ -221,20 +210,7 @@ function moveToGroup({ instanceKey, side }: ActionOf<"moveToGroup">): void {
  */
 function deleteRow({ nodeId }: ActionOf<"delete">): void {
   const { ids } = topRows(nodeId);
-  const nodes = outlineNodes();
-  const schema = browserHost().schema();
-  const nodeOf = (id: string) => schema.get(id);
-  if (
-    ids.some(
-      (id) =>
-        browserHost().rules.gesture(
-          { kind: "delete", id, parentId: nodes.get(id)?.parentId },
-          nodeOf,
-        ) !== null,
-    )
-  ) {
-    return;
-  }
+  if (declined(mayPlace("delete", ids))) return;
   void deleteNodes(browserHost().writes, ids);
 }
 
@@ -256,9 +232,9 @@ const SELECTION_STEPS: SelectionSteps = {
   expand: ({ instanceKey }) => useOutlineStore.getState().toggleCollapse(instanceKey),
   selectParent,
   selectFirstChild,
-  indent: ({ nodeId }) => arrange((ids) => browserHost().writes.indentNodes(ids), nodeId),
+  indent: ({ nodeId }) => arrange((ids) => browserHost().writes.indentNodes(ids), nodeId, "indent"),
   outdent: ({ nodeId }) =>
-    arrange((ids) => browserHost().writes.outdentNodes(ids), nodeId, outdentsRow),
+    arrange((ids) => browserHost().writes.outdentNodes(ids), nodeId, "outdent"),
   moveUp: ({ nodeId }) => arrange((ids) => browserHost().writes.moveNodesUp(ids), nodeId),
   moveDown: ({ nodeId }) => arrange((ids) => browserHost().writes.moveNodesDown(ids), nodeId),
   moveToGroup,

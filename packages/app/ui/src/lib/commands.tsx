@@ -54,7 +54,7 @@ import {
 } from "@phosphor-icons/react";
 import {
   refName,
-  checkOf,
+  declaresOptionSet,
   extensionNodeId,
   extractMentions,
   hostViewIds,
@@ -63,12 +63,18 @@ import {
   isViewNode,
   present,
   selectionRoots,
-  togglesChecked,
   typeRefsOf,
   viewOptionOf,
   SYSTEM_IDS,
 } from "@kb/model";
 import {
+  may,
+  toggleOffer,
+  forAll,
+  forAny,
+  declined,
+  mayPlace,
+  rowsOfKind,
   refNameIn,
   arrangesRow,
   browserHost,
@@ -81,6 +87,7 @@ import {
   PageProjectionService,
   deleteNodes,
   deleteOf,
+  frameOffer,
   frameViewOf,
   type FrameView,
   isPinned,
@@ -127,20 +134,6 @@ import {
 } from "@kb/views";
 import { Result } from "effect";
 import type { Contribution, Kernel } from "@kb/plugin";
-
-/**
- * The boxes of the rows a command is about, each the box of the node its row
- * shows, as the row draws it; rows with none are left out (DESIGN.md → Data
- * model → tag behaviours, check).
- */
-function rowChecks(ctx: CommandContext) {
-  return shownIdsOf(ctx).flatMap((id) => {
-    const node = ctx.outline.nodes.get(id);
-    const check =
-      node === undefined ? null : checkOf(node, (nodeId) => ctx.outline.nodes.get(nodeId));
-    return check === null ? [] : [check];
-  });
-}
 
 const GLOBAL = { where: "global" } as const;
 
@@ -202,7 +195,7 @@ function namesANode(ctx: CommandContext): boolean {
   return node !== undefined && extractMentions(node.text).length > 0;
 }
 
-function hasFrameSetting(ctx: CommandContext, param: keyof FrameView["params"]): boolean {
+function hasFrameSetting(ctx: CommandContext, param: keyof FrameView["params"]) {
   const schema = browserHost().schema();
   const node = targetShownNode(ctx, schema);
   if (node === undefined) return false;
@@ -211,7 +204,10 @@ function hasFrameSetting(ctx: CommandContext, param: keyof FrameView["params"]):
     schema,
     ctx.outline.frameViews().map(({ key }) => key),
   );
-  return view?.params[param] !== undefined;
+  return (
+    view?.params[param] !== undefined &&
+    frameOffer(node.id, param === "sort" ? SYSTEM_IDS.viewSortField : SYSTEM_IDS.viewGroupField)
+  );
 }
 
 /** The frame a view command edits, or a toast saying there is none. */
@@ -240,6 +236,10 @@ const GLOBAL_COMMANDS: readonly Command[] = [
   { id: SYSTEM_IDS.cmdRedo, menu: GLOBAL, run: (ctx) => stepHistory(ctx.writes, "redo") },
   {
     id: SYSTEM_IDS.cmdAddNode,
+    when: ({ outline: { selectedNodeId: id, rootNodeId, nodes } }) => {
+      const parent = id !== null && id !== rootNodeId ? nodes.get(id)?.parentId : null;
+      return parent === null || parent === undefined || may({ kind: "children", id: parent });
+    },
     menu: GLOBAL,
     run: async (ctx) => {
       const { selectedNodeId: selected, rootNodeId, nodes } = ctx.outline;
@@ -334,7 +334,7 @@ const GLOBAL_COMMANDS: readonly Command[] = [
     // where one has a box: the box is opt-in and off by default.
     id: SYSTEM_IDS.cmdToggleCheck,
     menu: GLOBAL,
-    when: (ctx) => rowChecks(ctx).length > 0,
+    when: (ctx) => toggleOffer(shownIdsOf(ctx)).offer,
     run: async (ctx) => {
       await ctx.writes.toggleChecks(shownIdsOf(ctx));
     },
@@ -373,29 +373,7 @@ function layoutOf(ctx: CommandContext): LayoutTree | null {
 
 /** Node lookup over the whole graph: a lock, a name or a way to open a node is not the page's scope. */
 function graphLookup() {
-  const schema = browserHost().schema();
-  return (id: string) => schema.get(id);
-}
-
-/** Whether `gesture` is allowed for every target id (none refused by an active lock). */
-function allowsForTargets(
-  ctx: CommandContext,
-  ids: readonly string[],
-  kind: "move" | "addTag" | "addField",
-): boolean {
-  if (ids.length === 0) return false;
-  const nodeOf = graphLookup();
-  return ids.every((id) => {
-    if (kind === "move") {
-      return (
-        browserHost().rules.gesture(
-          { kind, id, parentId: ctx.outline.nodes.get(id)?.parentId },
-          nodeOf,
-        ) === null
-      );
-    }
-    return browserHost().rules.gesture({ kind, id }, nodeOf) === null;
-  });
+  return browserHost().schema().get;
 }
 
 /** The rows a command takes away or puts back: a selected row under another selected row goes with it. */
@@ -409,17 +387,12 @@ const removalOf = (of: typeof deleteOf | typeof restoreOf, ctx: CommandContext) 
 /** Whether `id` is in Trash, by itself or with what it is under. */
 const inTrash = (id: string): boolean => browserHost().schema().trashRootOf(id) !== undefined;
 
-/** Whether at least one target node carries a tag that can be removed without hitting a lock. */
-function canRemoveAnyTag(ctx: CommandContext): boolean {
-  const nodeOf = graphLookup();
-  return ctx.target.nodeIds.some((id) => {
-    const row = ctx.outline.nodes.get(id);
-    const shownId = row === undefined ? id : shownNodeId(row);
-    return tagsOf(ctx, id).some(
-      (tagId) =>
-        browserHost().rules.gesture({ kind: "untag", id: shownId, tagId }, nodeOf) === null,
-    );
-  });
+/** Removing a tag affects every selected row carrying it. */
+function canRemoveAnyTag(ctx: CommandContext) {
+  const ids = shownIdsOf(ctx);
+  return forAny([...new Set(ids.flatMap((id) => tagsOf(ctx, id)))], (tagId) =>
+    forAll(ids, (id) => !tagsOf(ctx, id).includes(tagId) || may({ kind: "untag", id, tagId })),
+  );
 }
 
 /**
@@ -432,7 +405,7 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     menu: nodeMenu("make", 10),
     many: true,
     chrome: () => ({ label: "Add tag", icon: <HashIcon size={14} weight="bold" /> }),
-    when: (ctx) => allowsForTargets(ctx, shownIdsOf(ctx), "addTag"),
+    when: (ctx) => forAll(shownIdsOf(ctx), (id) => may({ kind: "addTag", id })),
     run: (ctx) => ctx.palette.openStep("outline.add-tag"),
   },
   {
@@ -470,7 +443,11 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     }),
     when: (ctx) => {
       const node = targetShownNode(ctx);
-      return node !== undefined && !isQueryNode(node);
+      return (
+        node !== undefined &&
+        !isQueryNode(node) &&
+        may({ kind: "value", id: node.id, field: SYSTEM_IDS.queryField })
+      );
     },
     run: (ctx) => ctx.palette.openStep("outline.find-tagged"),
   },
@@ -483,7 +460,9 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
       label: isContextualRef(targetNode(ctx)) ? "Change reference target…" : "Turn into reference…",
       icon: <LinkSimpleIcon size={14} weight="bold" />,
     }),
-    when: (ctx) => targetNode(ctx) !== undefined,
+    when: (ctx) =>
+      ctx.target.nodeId !== null &&
+      may({ kind: "value", id: ctx.target.nodeId, field: SYSTEM_IDS.refTargetField }),
     run: (ctx) => ctx.palette.openStep("outline.add-ref"),
   },
   {
@@ -491,7 +470,7 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     id: "remove-reference",
     menu: nodeMenu("make", 35),
     chrome: () => ({ label: "Remove reference…", icon: <LinkBreakIcon size={14} /> }),
-    when: namesANode,
+    when: (ctx) => namesANode(ctx) && forAll(shownIdsOf(ctx), (id) => may({ kind: "text", id })),
     run: (ctx) => ctx.palette.openStep("outline.remove-reference"),
   },
   {
@@ -499,7 +478,7 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     menu: nodeMenu("make", 40),
     many: true,
     chrome: () => ({ label: "Add field", icon: <TextTIcon size={14} weight="bold" /> }),
-    when: (ctx) => allowsForTargets(ctx, shownIdsOf(ctx), "addField"),
+    when: (ctx) => forAll(shownIdsOf(ctx), (id) => may({ kind: "addField", id })),
     run: (ctx) => ctx.palette.openStep("outline.add-field"),
   },
   {
@@ -512,7 +491,10 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
       const node = targetShownNode(ctx);
       return (
         node !== undefined &&
-        resolveVisibleProps(node, browserHost().schema()).some((p) => p.placement === "row")
+        forAny(
+          resolveVisibleProps(node, browserHost().schema()),
+          (p) => p.placement === "row" && may({ kind: "value", id: node.id, field: p.fieldId }),
+        )
       );
     },
     run: (ctx) => ctx.palette.openStep("outline.add-value"),
@@ -522,6 +504,13 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     menu: nodeMenu("make", 45),
     many: true,
     chrome: () => ({ label: "Set field…", icon: <PencilSimpleLineIcon size={14} /> }),
+    when: (ctx) =>
+      forAny(
+        rowsOfKind(browserHost().schema(), SYSTEM_IDS.field),
+        (field) =>
+          declaresOptionSet(field) &&
+          forAll(ctx.target.nodeIds, (id) => may({ kind: "value", id, field: field.id })),
+      ),
     run: (ctx) => ctx.palette.openStep("outline.set-field"),
   },
   {
@@ -533,7 +522,11 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     chrome: () => ({ label: "Make supertag", icon: <HashIcon size={14} weight="fill" /> }),
     when: (ctx) => {
       const node = targetNode(ctx);
-      return node !== undefined && !typeRefsOf(node).includes(SYSTEM_IDS.tag);
+      return (
+        node !== undefined &&
+        !typeRefsOf(node).includes(SYSTEM_IDS.tag) &&
+        may({ kind: "addTag", id: node.id })
+      );
     },
     run: (ctx) =>
       nodeAction(ctx, async (nodeId, writes) => {
@@ -599,7 +592,7 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     chrome: () => ({ label: "Indent", icon: <ArrowRightIcon size={14} /> }),
     when: (ctx) =>
       ctx.target.nodeIds.every((id) => arrangesRow(ctx.outline.nodes, id)) &&
-      allowsForTargets(ctx, ctx.target.nodeIds, "move"),
+      mayPlace("indent", ctx.target.nodeIds),
     run: (ctx) => nodeAction(ctx, (nodeId, writes) => writes.indentNodes([nodeId])),
   },
   {
@@ -608,7 +601,7 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     chrome: () => ({ label: "Outdent", icon: <ArrowBendUpLeftIcon size={14} /> }),
     when: (ctx) =>
       ctx.target.nodeIds.every((id) => outdentsRow(ctx.outline.nodes, id)) &&
-      allowsForTargets(ctx, ctx.target.nodeIds, "move"),
+      mayPlace("outdent", ctx.target.nodeIds),
     run: (ctx) => nodeAction(ctx, (nodeId, writes) => writes.outdentNodes([nodeId])),
   },
   {
@@ -617,7 +610,7 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     menu: nodeMenu("arrange", 30),
     many: true,
     chrome: () => ({ label: "Move to…", icon: <ArrowBendDownRightIcon size={14} /> }),
-    when: (ctx) => allowsForTargets(ctx, ctx.target.nodeIds, "move"),
+    when: (ctx) => mayPlace("move", ctx.target.nodeIds),
     run: (ctx) => ctx.palette.openStep("outline.move-to"),
   },
   {
@@ -626,7 +619,7 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     menu: nodeMenu("arrange", 35),
     many: true,
     chrome: () => ({ label: "Move and leave reference…", icon: <ArrowsSplitIcon size={14} /> }),
-    when: (ctx) => allowsForTargets(ctx, ctx.target.nodeIds, "move"),
+    when: (ctx) => mayPlace("move", ctx.target.nodeIds),
     run: (ctx) => ctx.palette.openStep("outline.move-leaving-reference"),
   },
   {
@@ -664,9 +657,9 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     menu: nodeMenu("mark", 5),
     many: true,
     faceOf: SYSTEM_IDS.cmdToggleCheck,
-    when: (ctx) => rowChecks(ctx).length > 0,
+    when: (ctx) => toggleOffer(shownIdsOf(ctx)).offer,
     chrome: (ctx) => {
-      const checks = togglesChecked(rowChecks(ctx));
+      const checks = toggleOffer(shownIdsOf(ctx)).next;
       return {
         label: checks ? "Check" : "Uncheck",
         icon: checks ? <CheckSquareIcon size={14} /> : <SquareIcon size={14} />,
@@ -705,7 +698,7 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
       label: removalOf(restoreOf, ctx)?.label ?? "",
       icon: <ArrowBendUpLeftIcon size={14} />,
     }),
-    when: (ctx) => removalOf(restoreOf, ctx) !== null,
+    when: (ctx) => mayPlace("restore", targetRoots(ctx)),
     run: async (ctx) => {
       const restored = restoreNodes(ctx.writes, targetRoots(ctx));
       ctx.palette.close();
@@ -720,7 +713,7 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
       label: removalOf(deleteOf, ctx)?.label ?? "",
       icon: <TrashIcon size={14} />,
     }),
-    when: (ctx) => removalOf(deleteOf, ctx) !== null,
+    when: (ctx) => mayPlace("delete", targetRoots(ctx)),
     run: async (ctx) => {
       const deleted = deleteNodes(ctx.writes, targetRoots(ctx));
       ctx.palette.close();
@@ -787,7 +780,12 @@ function frameViewCommands(ctx: CommandContext): {
         ? []
         : [
             hostCommand(
-              { id: key.command, menu: GLOBAL, run: (c) => setGlobalFrameView(c, key) },
+              {
+                id: key.command,
+                menu: GLOBAL,
+                when: (c) => frameOffer(c.target.frameId),
+                run: (c) => setGlobalFrameView(c, key),
+              },
               { view: key.id },
               [key],
             ),
@@ -800,6 +798,7 @@ function frameViewCommands(ctx: CommandContext): {
             id: `view-as-${localIdOf(key)}`,
             menu: nodeMenu("view", 10),
             faceOf: key.command,
+            when: (c) => frameOffer(c.target.nodeId),
             chrome: () => {
               const Icon = picker.icon;
               return {
@@ -850,6 +849,7 @@ function defaultViewCommands(ctx: CommandContext): readonly CommandRegistration[
         {
           id: `make-default-view:${hostId}:${viewId}`,
           menu: nodeMenu("view", 20),
+          when: () => may({ kind: "value", id: hostId, field: SYSTEM_IDS.viewsField }),
           chrome: () => ({ label, icon: <StarIcon size={14} /> }),
           run: async (c) => {
             c.palette.close();
@@ -970,15 +970,24 @@ export function commandsFor(ctx: CommandContext): readonly CommandRegistration[]
   ];
 }
 
+/** Dispatch and shortcuts elect the first registration of each id. */
+function elected(commands: readonly CommandRegistration[]) {
+  const seen = new Set<string>();
+  return commands.flatMap(({ command }) => {
+    if (seen.has(command.id)) return [];
+    seen.add(command.id);
+    return [command];
+  });
+}
+
 /** The commands ⌘K can run. A stored command node alone has no implementation. */
 export function offeredCommands(
   ctx: CommandContext,
   commands: readonly CommandRegistration[] = commandsFor(ctx),
 ): ReadonlySet<string> {
   return new Set(
-    commands
-      .map(({ command }) => command)
-      .filter((command) => isNodeCommand(command) || command.when?.(ctx) !== false)
+    elected(commands)
+      .filter((command) => (command.when?.(ctx) ?? true) === true)
       .map((command) => command.id),
   );
 }
@@ -1001,14 +1010,13 @@ export function listNodeCommands(
   ctx: CommandContext,
   commands: readonly CommandRegistration[] = commandsFor(ctx),
 ): NodeCommandListing[] {
-  return commands
-    .map(({ command }) => command)
+  return elected(commands)
     .filter(isNodeCommand)
     .filter(
       (command) =>
         // Over several rows, only the commands that act on each, or on none of them.
         (command.many === true || command.takesQuery === true || ctx.target.nodeIds.length <= 1) &&
-        (command.when?.(ctx) ?? true),
+        (command.when?.(ctx) ?? true) === true,
     )
     .toSorted((a, b) => {
       const [groupA, orderA] = menuRank(a.menu);
@@ -1037,7 +1045,8 @@ export async function runCommand(commandId: string, ctx: CommandContext): Promis
     toast(`Unknown command: ${commandId}`);
     return;
   }
-  await command.run(aboutItsRows(command, ctx));
+  const rows = aboutItsRows(command, ctx);
+  if (!declined(command.when?.(rows) ?? true)) await command.run(rows);
 }
 
 /**

@@ -7,9 +7,10 @@
  * as a row's whole text it is Turn into reference…'s step; `/` is the node
  * menu (`slashTrigger`).
  */
-import { parseDateInput, parseDay, present } from "@kb/model";
+import { SYSTEM_IDS, parseDateInput, parseDay, present } from "@kb/model";
 import {
   browserHost,
+  may,
   dateTarget,
   datesLead,
   focusIsFree,
@@ -377,10 +378,16 @@ export function outlineTriggers(
 ): readonly TextTrigger[] {
   const row = { nodeId, schema };
   return [
-    referenceTrigger({ nodeId: rowNodeId, textNodeId: nodeId, schema }, instanceKey),
+    ...(may({ kind: "value", id: rowNodeId, field: SYSTEM_IDS.refTargetField }, schema.get) === true
+      ? [referenceTrigger({ nodeId: rowNodeId, textNodeId: nodeId, schema }, instanceKey)]
+      : []),
     mentionTrigger(nodeId),
-    stepTrigger("tag", addTag, openedAfterSpace("#", "[^\\s#]*"), row),
-    fieldTrigger(row, instanceKey),
+    ...(may({ kind: "addTag", id: nodeId }, schema.get) === true
+      ? [stepTrigger("tag", addTag, openedAfterSpace("#", "[^\\s#]*"), row)]
+      : []),
+    ...(may({ kind: "addField", id: nodeId }, schema.get) === true
+      ? [fieldTrigger(row, instanceKey)]
+      : []),
     slashTrigger(
       { nodeId: rowNodeId, textNodeId: nodeId },
       instanceKey,

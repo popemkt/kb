@@ -4,6 +4,7 @@ import { beforeAll, afterAll, afterEach, beforeEach, describe, expect, it } from
 import { defaultViewIdOf, present, viewOptionOf, SYSTEM_IDS } from "@kb/model";
 import { mutations } from "@/actions/mutations";
 import { fixtureGraph } from "@/api/fixture-graph";
+import { lockRecords } from "@kb/bundled";
 import { framedAs, viewFieldNodes } from "@/fixtures/view-fields";
 import {
   fieldContextOf,
@@ -215,6 +216,54 @@ describe("W7 TableView & ViewToolbar", () => {
     expect(html).toContain('data-field-value-only="true"');
   });
 
+  it("keeps a protected cell readable and its neighbour editable", () => {
+    useGraphStore.getState().hydrateFromWire(
+      mockWireNodes.map((n) =>
+        n.id === "child1"
+          ? {
+              ...n,
+              props: {
+                ...n.props,
+                [lockRecords.ids.lockField]: [
+                  {
+                    t: "str" as const,
+                    v: JSON.stringify({
+                      holder: "person",
+                      parts: ["values"],
+                      fields: ["f_status"],
+                    }),
+                  },
+                ],
+              },
+            }
+          : n,
+      ),
+      2,
+      "fixtures",
+    );
+    const html = renderToStaticMarkup(
+      createElement(TableView, {
+        frame: outlineFrameSubject(
+          { RowChildren: NoRowChildren, frameId: "frame1", isQuerySource: false, depth: 0 },
+          1,
+        ),
+        settings: tableSettings(),
+        nodes: getStoreNodes(),
+        context: fieldContextOf(outlineSource()),
+      }),
+    );
+
+    const page = new Window().document;
+    page.body.innerHTML = html;
+    const editable = (row: string) =>
+      page.querySelector(
+        'tr[data-node-id="' +
+          row +
+          '"] [data-field-values="f_status"] [aria-label="Remove this value"]',
+      );
+    expect(editable("child1")).toBeNull();
+    expect(editable("child2")).not.toBeNull();
+  });
   it("a cell is the outline's value stack, remove affordance and all", () => {
     const html = renderToStaticMarkup(
       createElement(TableView, {

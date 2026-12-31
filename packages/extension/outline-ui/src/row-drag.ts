@@ -19,6 +19,7 @@ import {
   isProjectedRow,
   lightDropPlace,
   mayDropUnder,
+  mayPlace,
   nameIn,
   type MovePlace,
   type NodeMap,
@@ -392,7 +393,10 @@ class RowDrag {
   private landing(nodes: NodeMap, row: DropRow | null, on: string | null): Drop | null {
     const { x, y } = this.pointer;
     const under = (id: string) => underMoved(nodes, this.moved, id);
-    if (on !== null) return under(on) ? null : dropOn(on, nodes, this.moved);
+    if (on !== null)
+      return under(on) || !mayDropUnder(browserHost().schema(), this.moved, on)
+        ? null
+        : dropOn(on, nodes, this.moved);
     if (row === null || under(row.id)) return null;
     const drop = dropOver(row, x, y);
     const { parent } = drop.place;
@@ -459,15 +463,6 @@ class RowDrag {
  * place is not carried.
  */
 export function carryRow(press: CarryPress, nodeId: string, instanceKey: string): void {
-  const nodes = outlineNodes();
-  const schema = browserHost().schema();
-  const nodeOf = (id: string) => schema.get(id);
-  const kept = pickedUp(nodeId, instanceKey).ids.some(
-    (id) =>
-      browserHost().rules.gesture(
-        { kind: "move", id, parentId: nodes.get(id)?.parentId },
-        nodeOf,
-      ) !== null,
-  );
-  if (!kept) new RowDrag(press, nodeId, instanceKey).listen();
+  if (mayPlace("move", pickedUp(nodeId, instanceKey).ids) === true)
+    new RowDrag(press, nodeId, instanceKey).listen();
 }

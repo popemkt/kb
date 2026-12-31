@@ -183,7 +183,7 @@ export { Bullet, BulletMark } from "./components/bullet";
 export { EdnEditor } from "./components/edn-editor";
 export { type EnumOption, EnumSelect } from "./components/enum-select";
 export { FieldRow } from "./components/field-row";
-export { ManagedNote } from "./components/managed-field";
+export { may, frameOffer, forAll, forAny, declined, mayPlace, toggleOffer } from "./lib/gestures";
 export { useFieldWrite } from "./lib/field-write";
 export { Button } from "./components/button";
 export { Dialog } from "./components/dialog";
@@ -244,7 +244,14 @@ export {
   shownNodeId,
   showsAncestor,
 } from "./lib/contextual-ref";
-export { failureText, isMissing, personRefusal, refusalNames } from "./lib/refusal";
+export {
+  WriteHelp,
+  writeHelp,
+  failureText,
+  isMissing,
+  personRefusal,
+  refusalNames,
+} from "./lib/refusal";
 export {
   clearAllowedRefIdsCache,
   emptyValueForType,
@@ -438,7 +445,7 @@ export {
   trashedOf,
 } from "./lib/schema";
 export { viewHostsIn } from "./lib/view-hosts";
-export { arrangesRow, mayDropUnder, outdentsRow, takesNewRows } from "./lib/takes-rows";
+export { arrangesRow, mayDropUnder, outdentsRow, rowOffer, takesNewRows } from "./lib/takes-rows";
 export {
   DEBUG_FIELDS_STORAGE_KEY,
   EXPANDED_STORAGE_KEY,

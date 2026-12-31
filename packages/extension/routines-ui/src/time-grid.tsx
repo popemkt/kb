@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type PointerEvent } from "react";
-import { wallClock, type CalendarEntry } from "@kb/routines";
-import { cn } from "@kb/ui-sdk";
+import { ROUTINE_FIELDS, wallClock, type CalendarEntry } from "@kb/routines";
+import { cn, may } from "@kb/ui-sdk";
 import { DayNumber, weekdayShort } from "@kb/calendar-kit";
 import type { Drag, Spot } from "./drag";
 import { EntryChip } from "./entry-chip";
@@ -104,7 +104,8 @@ function TimedEntry({
         onOpen={(element) => presses.open(entry, element)}
         onPointerDown={(event) => presses.pressEntry(event, entry, { day, minutes: top })}
       />
-      {draggable ? (
+      {draggable &&
+      may({ kind: "value", id: entry.routine, field: ROUTINE_FIELDS.duration }) === true ? (
         <div
           aria-hidden
           data-resize={entry.key}

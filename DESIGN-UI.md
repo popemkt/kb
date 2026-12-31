@@ -1824,7 +1824,10 @@ row's controls, or dragged onto another row, landing at that row's place
 shipped fields keep their order). The template's order is the order its
 members' field rows show in. Only a row whose text is changed elsewhere is read-only at the door:
 `store.activateNode` degrades it to selection so no caret enters it, and the
-row shows a hover padlock with the reason.
+row offers a padlock on hover, focus or touch. The locks family supplies
+the same explanation on a row, a title and a protected value. Its details
+load on first use. **Lock** protects the row, with a separate choice for
+its direct child list. Each step and **Unlock** can be undone.
 
 **A query node's query is tucked away; its results are its content.** As
 Tana keeps a search node's expression behind "Edit query", the builder
@@ -2293,7 +2296,8 @@ shown?, pageOwner?, Component}`. The page draws the sections after
   offers **Add to the #day template**
   with the parent's tag name, or a choice when it has several. The
   note's menu offers **Update from template** for just that note.
-  The confirmation dialog names only the changes in the preview
+  The confirmation dialog names the changes in the preview. If permissions
+  prevent the update, it names the affected notes and offers only **Close**
   ([Template rows](DESIGN.md#data-model--everything-is-a-node)).
 
 ### Contextual references (2026-08-27)

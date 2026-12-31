@@ -5,7 +5,7 @@
  * prose.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { BUNDLED_TEXT_FORMATS } from "@kb/bundled";
+import { lockRecords, BUNDLED_TEXT_FORMATS } from "@kb/bundled";
 import { ingestPort, syncUiPlugins, type Ingested } from "@kb/ui-sdk";
 import { testBrowserHost, testHostPlugin } from "@kb/ui-test-kit";
 import { heldTree, KB_OUTLINE_TYPE, PASTE_KB_OUTLINE, PASTE_LIST } from "./outline-paste";
@@ -91,7 +91,8 @@ describe("kb's own rows pasted", () => {
   const copy = pasted({ "text/plain": markdown, [KB_OUTLINE_TYPE]: json });
   const added: [string, string][] = [];
   const base = testBrowserHost();
-  const host = testBrowserHost({
+  const host: typeof base = testBrowserHost({
+    wireNodes: () => [...host.schema().values()],
     writes: {
       ...base.writes,
       addTree: (tree, format) => {
@@ -130,6 +131,30 @@ describe("kb's own rows pasted", () => {
     holding(["n.ada", "t.project", "f.status", "o.doing"]);
     expect(port.offer(copy, noText)).toBe(true);
     await expect.poll(() => added).toEqual([[json, "json"]]);
+  });
+
+  it("does not paste a tree into a protected sibling list", () => {
+    holding(["n.ada", "t.project", "f.status", "o.doing", "folder"]);
+    host.setNodes(
+      [...host.schema().values()].map((n) =>
+        n.id === "folder"
+          ? {
+              ...n,
+              children: [SITE.nodeId],
+              props: {
+                [lockRecords.ids.lockField]: [
+                  {
+                    t: "str" as const,
+                    v: JSON.stringify({ holder: "person", parts: ["children"] }),
+                  },
+                ],
+              },
+            }
+          : n,
+      ),
+    );
+    expect(port.offer(copy, noText)).toBe(false);
+    expect(added).toHaveLength(0);
   });
 
   it("naming a node this store lacks, as from another kb, are read from their Markdown", async () => {

@@ -201,7 +201,9 @@ const browserEntries: Readonly<Record<string, BrowserExtension | null>> = {
   },
   [atlasExtension.name]: { load: () => Promise.resolve(atlasUiPlugin) },
   [checkExtension.name]: null,
-  [locksExtension.name]: null,
+  [locksExtension.name]: {
+    load: () => import("@kb/locks-ui").then(({ locksUiPlugin }) => locksUiPlugin),
+  },
   [tagsExtension.name]: { load: () => Promise.resolve(tagsUiPlugin) },
   [codeExtension.name]: { load: () => Promise.resolve(codeUiPlugin) },
   [chartExtension.name]: { load: () => Promise.resolve(chartUiPlugin) },
@@ -419,6 +421,8 @@ const selectRoles = () => configureUiRoles((id) => useGraphStore.getState().inde
  * server's report when its catalog changes. Returns the unsubscribe.
  */
 export function startUiPlugins(): () => void {
+  // The first paint reads the host while a family may still be downloading.
+  syncUiPlugins([browserHostUiPlugin]);
   followColorTokens();
   selectRoles();
   void converging.ask();

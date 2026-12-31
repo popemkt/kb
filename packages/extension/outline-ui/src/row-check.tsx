@@ -34,6 +34,7 @@ export function RowCheck({
       type="button"
       {...mark}
       role="checkbox"
+      disabled={check.disabled}
       tabIndex={tab}
       aria-checked={checked}
       aria-label={label}
