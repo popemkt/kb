@@ -1,6 +1,6 @@
 {
-  "reason": "Keys over a phone's keyboard (DESIGN-UI.md → Outline editor, \"Keys over the keyboard\"): @kb/ui-sdk exports EditedText and useEditedText, what the text being edited lets a key beside it do; useShareText, how a text says so, which node text and the outline's field value both call; and keysPlace, where an open trigger's picks stand among the keys.",
+  "reason": "Keys over a phone's keyboard (DESIGN-UI.md → Outline editor, \"Keys over the keyboard\"): @kb/ui-sdk exports EditedText and useEditedText, what the text being edited lets a key beside it do; useShareText, how a text says so, which node text and the outline's field value both call; and keysPlace, where an open trigger's picks stand among the keys. useDraftHistory gives a value's edit steps the browser's own undo cannot follow; RowWay names the ways PageWrites.mayMove answers for; isPlainInput says whether typing belongs to no composition, for both text editors.",
   "raise": {
-    "surface": { "@kb/ui-sdk": 4 }
+    "surface": { "@kb/ui-sdk": 7 }
   }
 }

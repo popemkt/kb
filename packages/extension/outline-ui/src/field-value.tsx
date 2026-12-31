@@ -8,6 +8,8 @@ import {
   INLINE_TEXT_CLASSES,
   InlineMarkdown,
   insertLineBreak,
+  isCompositionKey,
+  isPlainInput,
   KB_REF_ID_ATTR,
   KB_TEXT_CLASS,
   NodeRow,
@@ -26,6 +28,7 @@ import {
   textOr,
   CheckMark,
   TagChipGroup,
+  useDraftHistory,
   useRevealMarkup,
   useShareText,
   useTextTriggers,
@@ -121,8 +124,6 @@ function CaretValue({
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- rebuilt on entry only
   }, [editing]);
 
-  useRevealMarkup(editRef, editing);
-
   useCaretHandle({ handleRef, editRef, viewRef, stored, shownAs, refs, parse: spec.parse });
 
   const finish = () => {
@@ -148,6 +149,7 @@ function CaretValue({
       {editing ? (
         <CaretEditor
           editRef={editRef}
+          draft={seed ?? text}
           placeholder={placeholder}
           className={cn(textClass, "editable")}
           refs={shownAs === "markdown" ? refs : null}
@@ -274,36 +276,26 @@ function useCaretHandle({
 }
 
 /**
- * A caret value while it edits: the inline tree made contentEditable, typing
- * read back through `readInlineInput` (outside an IME composition). A text
- * value is a text, so `[[` opens the node picker at its caret as it does in
- * node text (`useTextTriggers`), and a pick lays its reference into the value
- * being edited; the edit is written when it is kept, as all of it is.
+ * The value as it is being typed: its text and caret, which the triggers
+ * read, its own steps, and how a pick is laid into it.
  */
-function CaretEditor({
-  editRef,
-  placeholder,
-  className,
-  refs,
-  nodes,
-  holder,
-  onFinish,
-  onPaste,
-}: {
-  editRef: React.RefObject<HTMLDivElement | null>;
-  placeholder: string | undefined;
-  className: string;
-  /** How the text's references read (`RefLook`); null for a plain editor, which has no tree to re-form. */
-  refs: RefLook | null;
-  /** What `[[` offers, less the node holding the value. */
-  nodes: NodeMap;
-  holder: string | null;
-  onFinish: () => void;
-  onPaste: (e: React.ClipboardEvent<HTMLDivElement>) => void;
-}) {
-  const composing = useRef(false);
-  /** The text as typed and the caret in it: what the triggers read. */
-  const [typed, setTyped] = useState({ text: "", caret: 0 });
+function useDraft(
+  editRef: React.RefObject<HTMLDivElement | null>,
+  draft: string,
+  refs: RefLook | null,
+) {
+  const [typed, setTyped] = useState({ text: draft, caret: draft.length });
+  const history = useDraftHistory({
+    editorRef: editRef,
+    editing: refs !== null,
+    draft: typed,
+    refs,
+    onRestore: setTyped,
+  });
+  const take = (state: typeof typed, pick?: "pick") => {
+    history.record(state, pick);
+    setTyped((was) => (was.text === state.text && was.caret === state.caret ? was : state));
+  };
 
   /**
    * Lay a pick into the value as it is now, unless its span changed or the
@@ -313,7 +305,7 @@ function CaretEditor({
    */
   const lay = async (made: TriggerPick | null | Promise<TriggerPick | null>, span: OpenTrigger) => {
     const el = editRef.current;
-    if (el === null || refs === null) return;
+    if (el === null || refs === null || serializeEditable(el) !== typed.text) return;
     const typedNow = () => serializeEditable(el).slice(span.start, span.end);
     const was = typedNow();
     const moved = () => editRef.current !== el || typedNow() !== was;
@@ -337,10 +329,45 @@ function CaretEditor({
       Math.max(span.end, getCaretSerializedOffset(el)) + pick.insert.length - was.length;
     renderInlineMarkdown(el, next, refs);
     setCaretSerializedOffset(el, caret);
-    setTyped({ text: next, caret });
+    take({ text: next, caret }, "pick");
     pick.landed?.();
   };
+  return { typed, history, take, lay };
+}
 
+/**
+ * A caret value while it edits: the inline tree made contentEditable, typing
+ * read back through `readInlineInput` (outside an IME composition). A text
+ * value is a text, so `[[` opens the node picker at its caret as it does in
+ * node text (`useTextTriggers`), and a pick lays its reference into the value
+ * being edited; the edit is written when it is kept, as all of it is.
+ */
+function CaretEditor({
+  editRef,
+  draft,
+  placeholder,
+  className,
+  refs,
+  nodes,
+  holder,
+  onFinish,
+  onPaste,
+}: {
+  editRef: React.RefObject<HTMLDivElement | null>;
+  /** What the edit begins with. */
+  draft: string;
+  placeholder: string | undefined;
+  className: string;
+  /** How the text's references read (`RefLook`); null for a plain editor, which has no tree to re-form. */
+  refs: RefLook | null;
+  /** What `[[` offers, less the node holding the value. */
+  nodes: NodeMap;
+  holder: string | null;
+  onFinish: () => void;
+  onPaste: (e: React.ClipboardEvent<HTMLDivElement>) => void;
+}) {
+  const composing = useRef(false);
+  const { typed, history, take, lay } = useDraft(editRef, draft, refs);
   const triggers = useTextTriggers({
     editing: refs !== null,
     text: typed.text,
@@ -354,10 +381,20 @@ function CaretEditor({
 
   const read = () => {
     if (editRef.current === null || refs === null) return;
-    setTyped(readInlineInput(editRef.current, refs));
+    take(readInlineInput(editRef.current, refs, composing.current));
     triggers.resume();
   };
-  useShareText({ editorRef: editRef, text: typed.text, triggers, read });
+  useRevealMarkup(editRef, true, (caret) => {
+    if (editRef.current !== null) take({ text: serializeEditable(editRef.current), caret });
+  });
+  useShareText({
+    editorRef: editRef,
+    text: typed.text,
+    triggers,
+    // A plain editor has no tree to lay a step into: the browser's own does there.
+    ...(refs === null ? {} : { history }),
+    read,
+  });
 
   return (
     <>
@@ -370,17 +407,14 @@ function CaretEditor({
         role="textbox"
         data-editable-text="true"
         data-placeholder={placeholder}
-        onInput={() => {
-          if (!composing.current) read();
+        onInput={(e) => {
+          if (isPlainInput(e.nativeEvent)) composing.current = false;
+          read();
         }}
         onKeyDown={(e) => {
-          // An open picker's keys are its own: the slot must not also commit or leave.
-          if (triggers.keyDown(e)) e.stopPropagation();
-        }}
-        onKeyUp={() => {
-          const el = editRef.current;
-          if (el !== null)
-            setTyped({ text: serializeEditable(el), caret: getCaretSerializedOffset(el) });
+          if (isCompositionKey(e.nativeEvent)) return;
+          // A step's keys, and an open picker's, are its own: the slot must not also commit or leave.
+          if (history.keyDown(e) || triggers.keyDown(e)) e.stopPropagation();
         }}
         onCompositionStart={() => {
           composing.current = true;

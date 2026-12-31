@@ -97,7 +97,7 @@ describe("layout-shift regressions (i10)", () => {
     expect(src).toMatch(/scroll \? "overflow-x-auto overflow-y-auto"/);
     // The room after a page's end is the region's too, never a view's: a view
     // drawn inside another page would open a gap before what follows it.
-    expect(src).toMatch(/scroll && "pb-40"/);
+    expect(src).toMatch(/scroll && "pb-\[calc\(10rem\+/);
     const editor = readFileSync(path.join(outlineDir, "outline-editor.tsx"), "utf8");
     expect(editor).toMatch(/className="outline-editor /);
     expect(editor).not.toMatch(/className="outline-editor [^"]*\bpb-/);

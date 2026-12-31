@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import { matchesChord, TEXT_HISTORY_CHORD } from "@kb/keybindings";
 import {
   getCaretSerializedOffset,
   renderInlineMarkdown,
@@ -88,9 +89,15 @@ function begin(row: string, text: string, page: PageHistory): TextHistory {
   return history;
 }
 
+/** The step a chord asks for: ⌘Z undoes, ⇧⌘Z redoes. */
+export function historyChord(e: React.KeyboardEvent): "undo" | "redo" | null {
+  if (!matchesChord(e, TEXT_HISTORY_CHORD)) return null;
+  return e.shiftKey ? "redo" : "undo";
+}
+
 /** Hand the browser's own undo and redo of the text (the Edit menu) to `step`. */
-function useHistoryInput(
-  editorRef: RefObject<HTMLDivElement | null>,
+export function useHistoryInput(
+  editorRef: RefObject<HTMLElement | null>,
   editing: boolean,
   step: TextHistoryControl["step"],
 ): void {

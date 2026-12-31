@@ -9,6 +9,8 @@ type Direction = "undo" | "redo";
  * have no key of their own to press.
  */
 export interface EditedText {
+  /** The element it is edited in, while that has the focus: what a control acts on. */
+  readonly element: () => HTMLElement | null;
   /** The row instance whose text it is; undefined for a page's title or a value. */
   readonly instanceKey: string | undefined;
   /** The text as typed so far. */
@@ -67,7 +69,11 @@ const NATIVE: Pick<EditedText, "step" | "steps"> = {
   steps: (direction) => document.queryCommandEnabled(direction),
 };
 
-/** Say the text in `editorRef` is the one being edited, while it is. */
+/**
+ * Say the text in `editorRef` is the one being edited, while it is and has
+ * the focus. A tap that carries the caret to another text takes the focus
+ * away before it gives it, so what is said stands until the tap is over.
+ */
 export function useShareText({
   editorRef,
   editing = true,
@@ -91,7 +97,9 @@ export function useShareText({
     typed.current = read;
   });
   useLayoutEffect(() => {
-    if (!editing) return undefined;
+    const host = editorRef.current;
+    if (!editing || host === null) return undefined;
+    const element = () => (host.ownerDocument.activeElement === host ? host : null);
     const type = (opener: string) => {
       const el = editorRef.current;
       if (el === null) return;
@@ -99,10 +107,23 @@ export function useShareText({
       const apart = before === "" || /\s$/u.test(before) ? "" : " ";
       if (insertAtSelection(el, apart + opener)) typed.current();
     };
-    const shared = { instanceKey, text, opens, drop, step, steps, type };
-    edited.set(shared);
-    return () => {
+    const shared = { element, instanceKey, text, opens, drop, step, steps, type };
+    const share = () => edited.set(shared);
+    const withdraw = () => {
       if (edited.now() === shared) edited.set(null);
+    };
+    let left: ReturnType<typeof setTimeout> | undefined;
+    const leave = () => {
+      left = setTimeout(() => element() ?? withdraw());
+    };
+    if (element() !== null) share();
+    host.addEventListener("focus", share);
+    host.addEventListener("blur", leave);
+    return () => {
+      clearTimeout(left);
+      host.removeEventListener("focus", share);
+      host.removeEventListener("blur", leave);
+      withdraw();
     };
   }, [editorRef, editing, text, instanceKey, opens, drop, step, steps]);
 }

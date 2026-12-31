@@ -12,8 +12,7 @@ import { cn } from "../lib/cn";
 import { putFlavours } from "../lib/copy";
 import { ingestedOf, type IngestPort } from "../lib/ingest";
 import { textFlavours } from "../lib/text-copy";
-import { isCompositionKey } from "../lib/keychord";
-import { matchesChord, TEXT_HISTORY_CHORD } from "@kb/keybindings";
+import { isCompositionKey, isPlainInput } from "../lib/keychord";
 import { KB_TEXT_CLASS } from "../lib/md-inline";
 import { browserHost, keepEditing } from "../host";
 import {
@@ -42,7 +41,7 @@ import { InlineMarkdown } from "./md-view";
 import { Reveal } from "./reveal";
 import { useRevealMarkup } from "./use-reveal-markup";
 import { useShareText } from "../lib/edited-text";
-import { useTextHistory } from "./use-text-history";
+import { historyChord, useTextHistory } from "./use-text-history";
 import { useTextTriggers } from "./use-text-triggers";
 import { nearestOffsetForX, offsetFromPoint } from "../lib/caret";
 import { BoundNodeTagChips } from "./tag-chip";
@@ -185,12 +184,6 @@ function rebuildEditor(
 ): number | null {
   renderInlineMarkdown(el, content, refs);
   return caret === null ? null : seatCaret(el, Math.min(caret, content.length), content.length);
-}
-
-/** The text-history step a chord asks for: ⌘Z undoes, ⇧⌘Z redoes. */
-function historyChord(e: React.KeyboardEvent): "undo" | "redo" | null {
-  if (!matchesChord(e, TEXT_HISTORY_CHORD)) return null;
-  return e.shiftKey ? "redo" : "undo";
 }
 
 /** A row drawn as its text alone: what the host shows while no row view draws it. */
@@ -414,7 +407,7 @@ export function NodeTextHost({
     page,
   });
 
-  useRevealMarkup(editorRef, editing);
+  useRevealMarkup(editorRef, editing, setCursor);
   useOpenPills(editorRef, openReferences);
 
   /**
@@ -481,8 +474,8 @@ export function NodeTextHost({
 
   const handleInput = useCallback(() => {
     const el = editorRef.current;
-    if (el && !isComposing.current) {
-      const { text, caret } = readInlineInput(el, refs);
+    if (el) {
+      const { text, caret } = readInlineInput(el, refs, isComposing.current);
       setCursor(caret);
       resumeTriggers();
       emit(text);
@@ -597,7 +590,7 @@ export function NodeTextHost({
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
-      if (isCompositionKey(e.nativeEvent, isComposing.current)) return;
+      if (isCompositionKey(e.nativeEvent)) return;
 
       // Text undo is the row's own: native undo cannot follow a rebuilt tree.
       const history = historyChord(e);
@@ -672,9 +665,11 @@ export function NodeTextHost({
             className={cn(textClass, "editable caret-foreground/70")}
             contentEditable
             suppressContentEditableWarning
-            onInput={handleInput}
+            onInput={(e) => {
+              if (isPlainInput(e.nativeEvent)) isComposing.current = false;
+              handleInput();
+            }}
             onKeyDown={handleKeyDown}
-            onKeyUp={() => setCursor(getCaretSerializedOffset(editorRef.current))}
             onCompositionStart={handleCompositionStart}
             onCompositionEnd={handleCompositionEnd}
             onPaste={handlePaste}

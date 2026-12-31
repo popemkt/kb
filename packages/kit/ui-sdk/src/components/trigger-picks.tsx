@@ -16,10 +16,12 @@ export function TriggerPicks({
   readonly onDismiss: () => void;
   readonly createLabel: TextTrigger["createLabel"];
 } & Pick<PickerListProps, "rows" | "activeIndex" | "onHover" | "onPick">) {
-  const shown = { ...list, ...(createLabel === undefined ? {} : { createLabel }) };
-  if (place === null)
-    return (
-      <PickerList {...shown} placement="popover" anchorRef={anchorRef} onDismiss={onDismiss} />
-    );
+  const shown = {
+    ...list,
+    anchorRef,
+    onDismiss,
+    ...(createLabel === undefined ? {} : { createLabel }),
+  };
+  if (place === null) return <PickerList {...shown} placement="popover" />;
   return createPortal(<PickerList {...shown} placement="keys" emptyText="Nothing found" />, place);
 }

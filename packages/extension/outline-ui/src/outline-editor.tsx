@@ -168,7 +168,7 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
   const rootRows = <RootRows root={root} view={rootView?.key ?? null} />;
 
   return (
-    <div className="outline-editor px-2 pb-(--kb-under-keys,0px)">
+    <div className="outline-editor px-2">
       {session && <LayoutEditor field={session.field} tags={session.tags} onClose={endLayout} />}
       <PreviewContext.Provider value={session}>
         {/* While arranging, the rows only show the result. The example row is what

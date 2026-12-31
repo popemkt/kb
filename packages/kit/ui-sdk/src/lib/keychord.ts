@@ -47,6 +47,15 @@ export function keyHint(held: HeldModifiers, key = ""): string {
 /** `key` held with the command modifier: `⌘K` on Apple's keyboard, `Ctrl K` on any other. */
 export const commandKey = (key: string): string => keyHint({ mod: true }, key);
 
+/**
+ * Whether what was typed (`input`) belongs to no composition. A text drawn
+ * anew under one gets no `compositionend`, so a surface's own flag is let go
+ * here too.
+ */
+export const isPlainInput = (
+  event: Event & Partial<Pick<InputEvent, "isComposing" | "inputType">>,
+): boolean => event.isComposing !== true && event.inputType?.includes("Composition") !== true;
+
 /** WebKit's keyCode for a key the IME handled. */
 const IME_KEY_CODE = 229;
 

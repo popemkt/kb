@@ -53,7 +53,7 @@ const PLACED: Readonly<
     letters: 60,
   },
   keys: {
-    list: "flex h-full min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,var(--foreground)_calc(100%-1.5rem),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+    list: "flex h-full min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,var(--foreground)_calc(100%-1.5rem),transparent)]",
     row: "h-8 shrink-0 rounded-lg bg-foreground/10 px-3 aria-selected:ring-[1.5px] aria-selected:ring-inset aria-selected:ring-foreground/50",
     words: "",
     name: "max-w-52 truncate",
@@ -62,21 +62,24 @@ const PLACED: Readonly<
   },
 };
 
+/** The row of keys, picks in it or not: a press on one of them dismisses no list among them. */
+const KEYS = "[data-text-keys]";
+
 /**
  * What a list has by where it stands: one that floats is a popover of its
- * own, over whatever its input is in, and says how it is closed; any other is
- * part of a panel, which is.
+ * own, over whatever its input is in, and says how it is closed, as one among
+ * the keys over a keyboard does; any other is part of a panel, which is.
  */
 type PickerStand =
   | {
-      readonly placement: "popover";
+      readonly placement: "popover" | "keys";
       /** The input the list completes: a press in it is one in the list. */
       readonly anchorRef: RefObject<HTMLElement | null>;
       /** Close it: Escape, or a press elsewhere (`useDismiss`). */
       readonly onDismiss: (by: DismissedBy) => void;
     }
   | {
-      readonly placement: Exclude<PickerPlacement, "popover">;
+      readonly placement: Exclude<PickerPlacement, "popover" | "keys">;
       readonly anchorRef?: undefined;
       readonly onDismiss?: undefined;
     };
@@ -141,11 +144,14 @@ export function PickerList({
   const listRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLDivElement>(null);
   const noAnchor = useRef<HTMLElement | null>(null);
-  const floats = anchorRef !== undefined;
+  const closes = anchorRef !== undefined;
+  const floats = placement === "popover";
   const place = useAnchoredPosition(anchorRef ?? noAnchor, listRef, floats);
   const drawn = rows.length > 0 || emptyText !== undefined;
-  useDismiss(floats && drawn, { inside: [listRef, anchorRef ?? noAnchor], trigger: null }, (by) =>
-    onDismiss?.(by),
+  useDismiss(
+    closes && drawn,
+    { inside: [floats ? listRef : KEYS, anchorRef ?? noAnchor], trigger: null },
+    (by) => onDismiss?.(by),
   );
   // The highlight stays in view as the keys move it. Only the list scrolls, never the page it is on.
   const activeId = rows[activeIndex]?.id;

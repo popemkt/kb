@@ -157,3 +157,127 @@ test("the line being written stays clear of the keys, and a value has them too",
   await expect(keys).toHaveCount(0);
   await expect(page.getByText(/calm/).first()).toContainText("Stop 7");
 });
+
+test("the picks follow the caret, Escape keeps the text, and a pick taken back can be made again @webkit", async ({
+  page,
+  request,
+}) => {
+  const { text, keys } = await writing(page, request);
+  const picks = keys.getByRole("option");
+  const key = (name: string) => keys.getByRole("button", { name, exact: true });
+  await key("Add tag").tap();
+  await expect(picks.first()).toBeVisible();
+  // The caret goes elsewhere in the same row, as a finger puts it there.
+  const caretTo = (at: "in" | "end") =>
+    text.evaluate((el, to) => {
+      const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
+      if (to === "in") document.getSelection()?.collapse(words, 3);
+      else document.getSelection()?.selectAllChildren(el);
+      if (to === "end") document.getSelection()?.collapseToEnd();
+    }, at);
+  await caretTo("in");
+  await expect(key("Indent")).toBeVisible();
+  await expect(picks).toHaveCount(0);
+  await expect(text).toHaveText("Collect tickets #");
+
+  await caretTo("end");
+  await page.keyboard.type("sto");
+  await expect(picks.first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(key("Indent")).toBeVisible();
+  await expect(text).toBeFocused();
+  await expect(text).toHaveText("Collect tickets #sto");
+
+  await page.keyboard.press("Backspace");
+  await picks.first().tap();
+  await expect(text).toHaveText(/^Collect tickets\s?$/);
+  await key("Undo").tap();
+  await expect(text).toHaveText("Collect tickets #st");
+  await key("Redo").tap();
+  await expect(text).toHaveText(/^Collect tickets\s?$/);
+  await expect(text).toBeFocused();
+});
+
+test("a key is dimmed where its row has nowhere to go or a lock keeps the list", async ({
+  page,
+  request,
+  harness,
+}) => {
+  const { keys } = await writing(page, request);
+  const key = (name: string) => keys.getByRole("button", { name, exact: true });
+  await expect(key("Indent")).toBeEnabled();
+  const locked = await request.post("/api/action", {
+    data: { id: "node.lock", input: { id: "keys.0", parts: ["children"] } },
+    headers: { Origin: harness.url },
+  });
+  expect((await locked.json()).status).toBe("succeeded");
+  await expect(key("Indent")).toBeDisabled();
+  await expect(key("Outdent")).toBeEnabled();
+
+  await page.goto("/");
+  await page.locator('[data-node-id="keys.day"] .kb-text-row').first().tap();
+  await expect(key("Indent")).toBeVisible();
+  await expect(key("Outdent")).toBeDisabled();
+});
+
+test("a value takes its picks back and makes them again", async ({ page, request }) => {
+  await writing(page, request);
+  await act(request, "field.define", { id: "keys.note", name: "note" });
+  await act(request, "node.update", {
+    id: "keys.day",
+    setProps: [{ field: "keys.note", value: { t: "str", v: "calm" } }],
+  });
+  await page.getByText("calm").tap();
+  const value = page.locator('[data-editable-text][contenteditable="true"]');
+  const keys = page.getByRole("toolbar", { name: "Editing keys" });
+  const key = (name: string) => keys.getByRole("button", { name, exact: true });
+  await expect(value).toBeFocused();
+  await expect(key("Undo")).toBeDisabled();
+  await page.keyboard.press("End");
+  await key("Link a node").tap();
+  await page.keyboard.type("Breakf");
+  await keys.getByRole("option").first().tap();
+  await expect(value).toHaveText("calm Breakfast");
+  await key("Undo").tap();
+  await expect(value).toHaveText("calm [[Breakf");
+  await key("Redo").tap();
+  await expect(value).toHaveText("calm Breakfast");
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(value).toHaveText("calm");
+  await expect(value).toBeFocused();
+});
+
+test("a key pressed in the middle of a composed word keeps the word", async ({ page, request }) => {
+  const { text, keys } = await writing(page, request);
+  const key = (name: string) => keys.getByRole("button", { name, exact: true });
+  const ime = await page.context().newCDPSession(page);
+  // As a phone's keyboard writes a word: composed, letter by letter, until the word is over.
+  const compose = async (word: string) => {
+    for (let n = 1; n <= word.length; n += 1)
+      await ime.send("Input.imeSetComposition", {
+        text: word.slice(0, n),
+        selectionStart: n,
+        selectionEnd: n,
+      });
+  };
+  await page.keyboard.type(" #");
+  await compose("sto");
+  await expect(keys.getByRole("option").last()).toHaveText('Create tag "sto"');
+  await key("Back to the keys").tap();
+  await expect(text).toHaveText(/^Collect tickets\s?$/);
+
+  await compose("today");
+  await expect(text).toHaveText("Collect tickets today");
+  await key("Indent").tap();
+  await expect.poll(async () => (await rows(page))[1]?.[1]).toBe(4);
+  await expect(text).toHaveText("Collect tickets today");
+  await expect(text).toBeFocused();
+  await page.keyboard.type(" too");
+  await expect(text).toHaveText("Collect tickets today too");
+  await compose("!!");
+  await key("Undo").tap();
+  await expect(text).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator('[data-node-row="true"]')).toHaveCount(4);
+});
