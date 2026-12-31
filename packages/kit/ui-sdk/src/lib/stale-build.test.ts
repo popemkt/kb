@@ -1,3 +1,4 @@
+import { Window } from "happy-dom";
 import { describe, expect, it, vi } from "vitest";
 import { WIRE_PROTOCOL } from "@kb/contracts";
 import { RetryableError } from "./kept-load";
@@ -5,6 +6,7 @@ import {
   type BuildEnv,
   type ReloadState,
   askForChunk,
+  browserBuildEnv,
   followServerProtocol,
   isMissingChunk,
   missingChunk,
@@ -86,6 +88,32 @@ describe("the protocol the server says it speaks", () => {
       t.stop();
     },
   );
+
+  it("reloads forward and back when the runtime is shared but the app entry changes", async () => {
+    const dom = new Window();
+    vi.stubGlobal("document", dom.document);
+    vi.stubGlobal("sessionStorage", dom.sessionStorage);
+    const storage = new Map<string, string>();
+    try {
+      for (const [app, protocol] of [
+        ["old", WIRE_PROTOCOL + 1],
+        ["new", WIRE_PROTOCOL - 1],
+      ] as const) {
+        document.head.innerHTML = `
+          <script type="module" src="/static/rolldown-runtime-shared.js"></script>
+          <script type="module" src="/static/libraries-shared.js"></script>
+          <script type="module" src="/static/kb-${app}.js"></script>`;
+        const t = tab(browserBuildEnv().build, storage);
+        followServerProtocol(protocol, t.env);
+        t.becomeIdle();
+        await settle();
+        t.stop();
+        expect(t.did).toEqual(["carry", "reload"]);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("asks the person instead when a reload landed on this same build", async () => {
     const old = tab("/static/index-h3.js");

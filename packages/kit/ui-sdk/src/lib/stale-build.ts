@@ -23,8 +23,9 @@
  * What idle, reachable, carrying and announcing mean is the shell's to say;
  * this module only orders them.
  *
- * Both reload through one guard: once per build. A build is the `src` of
- * the module script the page's `index.html` loads. The tab's session
+ * Both reload through one guard: once per build. The app entry may come
+ * after a shared runtime, so all module URLs in the page's `index.html`
+ * identify the build together, in order. The tab's session
  * storage records the build it reloaded for, so a reload that lands on the
  * same build asks the person instead of reloading again (`stuck`). A reload
  * goes by itself only once that record is kept; storage that will not keep
@@ -114,14 +115,16 @@ const NO_PAGE: BuildEnv = {
 
 // off-graph: fine — the tab's note of the build it last reloaded for, so a stale tab reloads once and not in a loop
 /**
- * The page's own build, its entry module script as `index.html` names it,
+ * The page's own build as `index.html` names it,
  * reloaded at once with nothing carried: what the shell builds its own on.
  */
 export function browserBuildEnv(): BuildEnv {
-  const entry = document.querySelector<HTMLScriptElement>('script[type="module"][src]');
   return {
     ...NO_PAGE,
-    build: entry?.getAttribute("src") ?? null,
+    build:
+      [...document.scripts]
+        .flatMap(({ type, src }) => (type === "module" && src ? [src] : []))
+        .join(" ") || null,
     storage: sessionStorage,
     reload: () => location.reload(),
   };

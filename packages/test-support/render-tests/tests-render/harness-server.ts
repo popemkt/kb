@@ -59,6 +59,8 @@ export const EXAMPLE_ARG = "--example";
 export const HOSTED_ARG = "--hosted";
 
 export interface HarnessOptions {
+  /** The fixture starts as JSONL. A spec can ask for the same store in SQLite. */
+  readonly store?: "jsonl" | "sqlite";
   /**
    * Install the test kit's example repository extension (`@kb/test-kit`'s
    * `EXAMPLE_EXTENSION`) in the scratch root, trusted as its owner would
@@ -121,6 +123,7 @@ async function startHarness(options: HarnessOptions = {}): Promise<Harness> {
       KB_UI_DIST: HARNESS_UI_DIST,
       NODE_ENV: "test",
       KB_RENDER_PAGE: options.pageExtension,
+      KB_RENDER_STORE: options.store,
     },
   });
   const url = `http://127.0.0.1:${port}`;
