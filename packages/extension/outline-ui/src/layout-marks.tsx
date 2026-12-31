@@ -43,7 +43,12 @@ export function DragMarks({
         className={cn(
           "pointer-events-none fixed z-50 flex translate-x-2.5 items-baseline gap-1.5 whitespace-nowrap rounded-md bg-popover px-2 py-1 text-ui text-popover-foreground shadow-floating",
           // A finger covers what is below it.
-          point.pointerType === "touch" ? "-translate-y-14" : "translate-y-2",
+          point.pointerType === "touch"
+            ? "-translate-y-14"
+            : hit?.across === true && drag.row !== undefined
+              ? // Clear of the part it shows under the row.
+                "translate-y-8"
+              : "translate-y-2",
         )}
       >
         <b className="font-semibold">{part.value.label}</b>
@@ -61,13 +66,23 @@ export function DragMarks({
           )}
         />
       ))}
-      <PartStyle id={part.id} look="opacity: 0.3" />
+      <PartStyle id={part.id} look=" { opacity: 0.3 }" />
     </>
   );
 }
 
 /** How every copy of a part looks, on all rows and in the lists at once: one
  * rule, where drawing each row again would take as long as there are rows. */
-export function PartStyle({ id, look }: { readonly id: string; readonly look: string }) {
-  return <style>{'[data-row-part="' + CSS.escape(id) + '"] { ' + look + " }"}</style>;
+function PartStyle({ id, look }: { readonly id: string; readonly look: string }) {
+  return <style>{'[data-row-part="' + CSS.escape(id) + '"]' + look}</style>;
+}
+
+/** The part whose options are open: the edge it has on a row, and its chip's in a list. */
+export function ChosenStyle({ id }: { readonly id: string }) {
+  return (
+    <>
+      <PartStyle id={id} look="::after { border: 2px solid var(--primary) }" />
+      <PartStyle id={id} look="[aria-pressed] { outline: 2px solid var(--primary) }" />
+    </>
+  );
 }

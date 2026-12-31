@@ -222,7 +222,14 @@ function arrange({ placements, slots, separate }: RowLayout<RowPart>) {
       if (part.component && !limited) part.content = <OnScreen>{part.content}</OnScreen>;
       drawn.push(
         row.handle
-          ? { ...part, content: row.handle(part.id, place, part.content, part.quiet) }
+          ? {
+              ...part,
+              content: row.handle(
+                row.node.id,
+                { id: part.id, place, quiet: part.quiet },
+                part.content,
+              ),
+            }
           : part,
       );
     }

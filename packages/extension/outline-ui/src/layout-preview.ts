@@ -3,8 +3,12 @@ import type { PlacementChange, Place } from "./row-layout";
 
 export type Preview = {
   readonly target: string;
-  readonly handle: (id: string, place: Place, content: ReactNode, quiet: boolean) => ReactNode;
-
+  /** A part of the row `on`, as something to take hold of. */
+  readonly handle: (
+    on: string,
+    part: { readonly id: string; readonly place: Place; readonly quiet: boolean },
+    content: ReactNode,
+  ) => ReactNode;
   readonly subscribe: (refresh: () => void) => () => void;
   readonly read: (id: string) => PlacementChange | undefined;
 };

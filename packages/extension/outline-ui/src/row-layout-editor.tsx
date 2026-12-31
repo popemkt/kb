@@ -11,7 +11,7 @@ import {
 } from "@kb/model";
 import { useDrag } from "./layout-drag";
 import { Glide } from "./layout-glide";
-import { DragMarks, PartStyle } from "./layout-marks";
+import { ChosenStyle, DragMarks } from "./layout-marks";
 import { FieldShow, PartOptions, SlotOptions } from "./layout-options";
 import { Slots } from "./layout-slots";
 import { layoutWrites } from "./row-layout-session";
@@ -298,7 +298,7 @@ export function LayoutParts({
   return (
     <>
       {drag && <DragMarks drag={drag} withSlots={withSlots} />}
-      {part && <PartStyle id={part.id} look="outline: 2px solid var(--primary)" />}
+      {part && <ChosenStyle id={part.id} />}
       {withSlots && (
         <Slots
           draw={(entry) => draw(entry)}

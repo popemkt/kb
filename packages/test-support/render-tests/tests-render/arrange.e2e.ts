@@ -388,6 +388,66 @@ test("Done puts everything in its place at once, also in the middle of a drag", 
   expect(await gliding(page)).toEqual([]);
 });
 
+test("a row's own words stay with it when the pointer goes on to another row", async ({
+  page,
+  request,
+}) => {
+  await makeTrips(page, request);
+  for (const [id, text] of [
+    ["one", "The first"],
+    ["two", "The second"],
+  ] as const) {
+    const input = {
+      id: "described-" + id,
+      text: "Described " + id,
+      parent: new URL(page.url()).pathname.split("/").at(-1),
+      props: [{ field: "sys.f.description", value: { t: "str", v: text } }],
+    };
+    const receipt = await (
+      await request.post("/api/action", { data: { id: "node.add", input } })
+    ).json();
+    expect(receipt.status, receipt.message).toBe("succeeded");
+  }
+  const row = (text: string) =>
+    page.locator("[data-outline-page] [data-row-line]").filter({ hasText: "Described " + text });
+  const part = (text: string) => row(text).locator('[data-row-part="outline.description"]');
+  await expect(part("two")).toHaveText("The second");
+  await part("one").scrollIntoViewIfNeeded();
+  const home = await part("one").boundingBox();
+  const one = await row("one").locator(".kb-text-row").first().boundingBox();
+  const two = await row("two").locator(".kb-text-row").first().boundingBox();
+  if (!home || !one || !two) throw Error("Missing row");
+  await part("one").hover();
+  await page.mouse.down();
+  await page.mouse.move(one.x + 20, one.y + one.height + 6);
+  await expect(page.locator("[data-drag-label]")).toContainText("under the words");
+  await page.mouse.move(two.x + 20, two.y + two.height + 6);
+  await expect(page.locator("[data-drag-label]")).toContainText("under the words");
+  await glided(page);
+  const after = await part("one").boundingBox();
+  expect(Math.abs((after?.y ?? 0) - home.y)).toBeLessThan(6);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+});
+
+test("the edges of parts on two rows keep clear of each other", async ({ page, request }) => {
+  await makeTrips(page, request);
+  const edges = await page
+    .locator('[data-outline-page] [data-row-part="outline.tags"]')
+    .evaluateAll((all) =>
+      all.map((el) => {
+        const { top, bottom } = el.getBoundingClientRect();
+        const edge = getComputedStyle(el, "::after");
+        return [top + parseFloat(edge.top), bottom - parseFloat(edge.bottom)] as const;
+      }),
+    );
+  expect(edges.length).toBeGreaterThan(2);
+  for (const [n, [top]] of edges.entries()) {
+    const above = edges[n - 1];
+    if (above) expect(top).toBeGreaterThanOrEqual(above[1]);
+  }
+});
+
 test("under the words and on its own line are two places to aim at", async ({ page, request }) => {
   await makeTrips(page, request);
   const editor = page.locator("[data-arrange]");

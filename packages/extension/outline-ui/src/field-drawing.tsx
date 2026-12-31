@@ -98,7 +98,9 @@ export function useFieldDrawing(
         if (part === null || part === undefined) return [];
         return [
           <Fragment key={id}>
-            {handle ? handle(id, place, part, when === "point") : shown(part, when)}
+            {handle
+              ? handle(nodeId, { id, place, quiet: when === "point" }, part)
+              : shown(part, when)}
           </Fragment>,
         ];
       });

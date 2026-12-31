@@ -228,9 +228,10 @@ function pickup(page: HTMLElement, carried: Carried, pointer: () => Pointer, red
 }
 
 function nearest(e: Pointer, marks: Target[]) {
+  // Below the words is nearer to what is under them than to what is beside them.
   const distance = ({ x, y, across }: Target) =>
     across === true
-      ? Math.abs(e.clientY - y) * 60 + 5
+      ? Math.max((y - e.clientY) * 60, (e.clientY - y) * 20) + 5
       : Math.abs(e.clientX - x) + Math.abs(e.clientY - y) * 35;
   const aside = ({ x }: Target) => Math.abs(e.clientX - x - ACROSS / 2);
   return marks.toSorted((a, b) => distance(a) - distance(b) || aside(a) - aside(b))[0];
@@ -500,10 +501,15 @@ function previewIn(parts: () => RowLayout) {
   const listeners = new Set<() => void>();
   return {
     target: parts().target,
-    handle(id: string, place: Place, content: ReactNode, quiet: boolean) {
+    handle(
+      on: string,
+      { id, place, quiet }: { id: string; place: Place; quiet: boolean },
+      content: ReactNode,
+    ) {
       const part = parts().placements.find((p) => p.id === id);
       if (!part || part.value.fixed === true) return content;
-      const floating = move?.id === id && place === move.place ? overlay?.hit : undefined;
+      const floating =
+        overlay?.row === on && move?.id === id && place === move.place ? overlay.hit : undefined;
       return (
         <span
           role="button"
@@ -514,9 +520,13 @@ function previewIn(parts: () => RowLayout) {
           data-row-part={id}
           data-row-place={place}
           className={cn(
-            "inline-flex max-w-full cursor-grab select-none items-center rounded-sm outline-1 outline-offset-1 outline-dashed outline-foreground/25 data-quiet:opacity-45 hover:outline-2 hover:outline-solid hover:outline-primary",
+            "inline-flex max-w-full cursor-grab select-none items-center data-quiet:opacity-45",
+            // Its edge takes no room, and stays within its own row, clear of the next.
+            "after:pointer-events-none after:absolute after:-inset-x-0.5 after:inset-y-px after:rounded-sm after:border after:border-dashed after:border-foreground/25 hover:after:border-2 hover:after:border-solid hover:after:border-primary",
             // On a card of its own over the row below, which keeps its place.
-            floating && "pointer-events-none fixed z-10 bg-popover px-1 shadow-raised",
+            floating
+              ? "pointer-events-none fixed z-10 rounded-sm bg-popover px-1 shadow-raised"
+              : "relative",
           )}
         >
           <span className="contents pointer-events-none" inert>
