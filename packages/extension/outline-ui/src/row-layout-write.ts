@@ -12,6 +12,8 @@ import {
   type When,
 } from "./row-layout";
 
+import { layoutWrites } from "./row-layout-session";
+
 type Change = readonly [string, PropValue];
 
 /** Creating the rule and linking it are one gesture, with one undo. */
@@ -39,7 +41,7 @@ export function placePart(
   part: Placement,
   change: { place?: Destination; when?: When; show?: string },
 ) {
-  return browserHost().writes.together(async (writes) => {
+  return layoutWrites().together(async (writes) => {
     const { place, when } = change;
     const changes: Change[] = [];
     if (!part.rule) changes.push([fields.part, { t: "str", v: part.id }]);
@@ -59,7 +61,7 @@ export function setLimit(
 ) {
   const changes: Change[] = [[fields.limit, { t: "bool", v: two }]];
   if (limit?.id === undefined) changes.push([fields.place, option(fields.place, place)]);
-  return browserHost().writes.together((writes) =>
+  return layoutWrites().together((writes) =>
     writeRule(writes, owner, limit?.id, OUTLINE_IDS.layout.places[place], changes),
   );
 }
@@ -93,7 +95,7 @@ function disposable(owner: string, id: string, label: string) {
 
 export function inherit(owner: string, id: string, label: string) {
   const retire = disposable(owner, id, label);
-  return browserHost().writes.together(async (writes) => {
+  return layoutWrites().together(async (writes) => {
     await writes.removeProp(owner, fields.rows, { t: "ref", v: id });
     if (retire) await writes.deleteNode(id);
   });

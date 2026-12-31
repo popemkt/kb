@@ -1630,7 +1630,9 @@ Settings and Atlas return to the last outline or Home. The bar switches
 between the page and a view with labelled slots above the same rows.
 A slot owns its options. An empty page starts with the slots open.
 While arranging, notes stay read-only. Each change takes effect at once.
-Undo stops at the start of this session. Done leaves the layout in place.
+The bar, keyboard and command palette all step the open layout's history.
+Done keeps the layout and resumes the note history at the point it left.
+On a tag page each entry point arranges the rows tagged with that tag.
 
 **Rows of one tag.** On a tag's page, **Arrange rows** edits its own
 differences and its colour. Read each choice independently, following the

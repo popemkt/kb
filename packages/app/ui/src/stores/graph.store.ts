@@ -78,6 +78,7 @@ function answersOver(index: RemoteIndex): QueryAnswers {
  * history reads where the person was and the caret went (`PageEntry`).
  */
 export interface UndoEntry extends PageEntry {
+  readonly edit?: symbol | undefined;
   from?: PageEntry["from"];
   inverse: readonly ActionRequest[];
   /** The blank each edit left, just before cleanup. Redo replays the edit before testing it. */
@@ -135,6 +136,7 @@ interface GraphState extends PageGraphState {
   loadSource: GraphLoadSource | null;
   /** rootNodeId to return to when the scope is left. */
   preScopeRootId: string | null;
+  edit: symbol | undefined;
   undoStack: UndoEntry[];
   redoStack: UndoEntry[];
 
@@ -210,6 +212,7 @@ export const initialGraphState: GraphStateData = {
   scopeMembers: null,
   scopeWarnings: [],
   preScopeRootId: null,
+  edit: undefined,
   undoStack: [],
   redoStack: [],
 };
@@ -579,28 +582,45 @@ function search(query: string): Array<{ id: string; text: string }> {
 
 // The write history.
 
+/** Keep note history (including redo) in place while an editor borrows the page. */
+export function editHistory(edit: symbol | undefined): void {
+  useGraphStore.setState({ edit, ...historyFor(undefined) });
+}
+
 function recordUndo(entry: UndoEntry): void {
-  useGraphStore.setState((s) => ({
-    undoStack: [...s.undoStack.slice(-(UNDO_DEPTH - 1)), entry],
-    redoStack: [],
-  }));
+  if (entry.edit !== undefined && entry.edit !== now().edit) return;
+  const { undoStack } = historyFor(entry.edit);
+  setStacks("undo", [...undoStack, entry], [], entry.edit);
+}
+
+export function historyFor(edit: symbol | undefined) {
+  const { undoStack, redoStack } = now();
+  const owned = (entry: UndoEntry) => entry.edit === edit;
+  return { undoStack: undoStack.filter(owned), redoStack: redoStack.filter(owned) };
 }
 
 /** The stack a press of `direction` takes from, and the one what it takes goes to. */
 function stacks(direction: HistoryDirection): { from: UndoEntry[]; to: UndoEntry[] } {
-  const { undoStack, redoStack } = now();
+  const { undoStack, redoStack } = historyFor(now().edit);
   return direction === "undo"
     ? { from: undoStack, to: redoStack }
     : { from: redoStack, to: undoStack };
 }
 
-function setStacks(direction: HistoryDirection, from: UndoEntry[], to: UndoEntry[]): void {
-  const [left, gained] = [from.slice(-UNDO_DEPTH), to.slice(-UNDO_DEPTH)];
-  useGraphStore.setState(
-    direction === "undo"
-      ? { undoStack: left, redoStack: gained }
-      : { undoStack: gained, redoStack: left },
-  );
+function setStacks(
+  direction: HistoryDirection,
+  from: UndoEntry[],
+  to: UndoEntry[],
+  edit: symbol | undefined,
+): void {
+  const keep = (stack: UndoEntry[], next: UndoEntry[]) => [
+    ...stack.filter((entry) => entry.edit !== edit),
+    ...next.slice(-UNDO_DEPTH),
+  ];
+  useGraphStore.setState((s) => ({
+    undoStack: keep(s.undoStack, direction === "undo" ? from : to),
+    redoStack: keep(s.redoStack, direction === "undo" ? to : from),
+  }));
 }
 
 function beginStep(direction: HistoryDirection): HistoryStep | null {
@@ -616,18 +636,20 @@ function beginStep(direction: HistoryDirection): HistoryStep | null {
   const taken = found.slice(Math.max(at, 0)).filter((entry) => !newer.includes(entry));
   if (taken.length > 0) {
     const left = found.filter((entry) => !taken.includes(entry));
-    setStacks(direction, left, [...to, ...taken.toReversed()]);
+    setStacks(direction, left, [...to, ...taken.toReversed()], now().edit);
   }
   const entry = found[at] ?? null;
   return entry === null && again.length === 0 ? null : { entry, again: again.toReversed(), found };
 }
 
 function stepOver(direction: HistoryDirection, entry: UndoEntry): void {
+  if (entry.edit !== now().edit) return;
   const { from, to } = stacks(direction);
   setStacks(
     direction,
     from.filter((held) => held !== entry),
     [...to, entry],
+    entry.edit,
   );
 }
 
@@ -636,6 +658,7 @@ function stepBack(
   entry: UndoEntry,
   found: HistoryStep["found"],
 ): void {
+  if (entry.edit !== now().edit) return;
   const { from, to } = stacks(direction);
   const below = new Set(found.slice(0, found.indexOf(entry)));
   const left = from.filter((held) => held !== entry);
@@ -644,6 +667,7 @@ function stepBack(
     direction,
     left.toSpliced(at, 0, entry),
     to.filter((held) => held !== entry),
+    entry.edit,
   );
 }
 

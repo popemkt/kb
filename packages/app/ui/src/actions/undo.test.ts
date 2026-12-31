@@ -40,6 +40,31 @@ const tagged = () => outlineNodes().get("n.root-a")?.props["sys.f.type"];
 describe("undo / redo (D19)", () => {
   beforeEach(seed);
 
+  it("only the current editor can write and step its changes, then note history resumes", async () => {
+    await mutations.deleteNode("n.root-b");
+    const session = mutations.beginEdit();
+    try {
+      expect(await mutations.undo()).toBe(false);
+      await mutations.deleteNode("n.root-a");
+      await mutations.updateNodeContent("n.root-a", "Blocked");
+      expect(text("n.root-a")).toBeDefined();
+      expect(text("n.root-a")).not.toBe("Blocked");
+      expect(undoSteps()).toBe(0);
+      await session.writes.together((writes) => writes.deleteNode("n.root-a"));
+      expect(text("n.root-a")).toBeUndefined();
+      expect(await mutations.undo()).toBe(true);
+      expect(await mutations.undo()).toBe(false);
+      expect(await mutations.redo()).toBe(true);
+    } finally {
+      session.close();
+    }
+    expect(await mutations.undo()).toBe(true);
+    expect(text("n.root-b")).toBeDefined();
+    expect(text("n.root-a")).toBeUndefined();
+    await session.writes.deleteNode("n.root-b");
+    expect(text("n.root-b")).toBeDefined();
+  });
+
   it("restores a deleted subtree with Cmd+Z", async () => {
     const before = useGraphStore.getState().wireNodes.length;
     await mutations.deleteNode("n.root-b");
