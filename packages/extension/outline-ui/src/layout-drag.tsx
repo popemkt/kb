@@ -490,7 +490,7 @@ function previewIn(parts: () => RowLayout) {
           data-row-part={id}
           data-row-place={place}
           className={cn(
-            "inline-flex max-w-full cursor-grab select-none items-center rounded-sm outline-1 -outline-offset-1 outline-dashed outline-foreground/25 data-quiet:opacity-45 hover:outline-2 hover:outline-solid hover:outline-primary",
+            "inline-flex max-w-full cursor-grab select-none items-center rounded-sm outline-1 outline-offset-1 outline-dashed outline-foreground/25 data-quiet:opacity-45 hover:outline-2 hover:outline-solid hover:outline-primary",
             // On a card of its own over the row below, which keeps its place.
             floating && "pointer-events-none fixed z-10 bg-popover px-1 shadow-raised",
           )}
