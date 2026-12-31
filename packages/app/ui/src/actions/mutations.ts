@@ -57,6 +57,7 @@ import {
   planToggleChecks,
   planTogglePins,
   planUnsetProp,
+  wayFrom,
   pruneRow,
   planUpdateText,
   type BlockStays,
@@ -73,6 +74,8 @@ import {
   type PageWrites,
   type PropValue,
   type RefCreation,
+  type RowWay,
+  browserHost,
   toast,
   wordsOf,
   WORKSPACE_ROOT_ID,
@@ -672,6 +675,23 @@ function treeStructureWrites({ inGesture, applyPlan }: WriteScope) {
       if (!(await applyPlan(plan)) || inGesture()) return;
       const [head] = ids;
       if (head !== undefined && ids.length === 1) editor().activateNode(head, cursor ?? 0);
+    },
+
+    mayMove(id: string, way: RowWay): boolean {
+      const { rules, schema } = browserHost();
+      const rows = schema();
+      const nodeOf = rows.get;
+      const into = wayFrom(rows, id, way);
+      if (into === undefined) return false;
+      const from = nodeOf(id)?.parentId ?? null;
+      if (rules.gesture({ kind: "move", id, parentId: from }, nodeOf) !== null) return false;
+      const parent = into === null ? undefined : nodeOf(into);
+      if (parent === undefined) return true;
+      const change = {
+        upserts: [{ ...parent, children: [...parent.children, id] }],
+        removes: [],
+      };
+      return rules.gesture({ kind: "change", id: parent.id, change }, nodeOf) === null;
     },
 
     async moveNodesUp(ids: readonly string[]): Promise<void> {

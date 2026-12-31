@@ -111,6 +111,9 @@ export interface EditShowing {
   readonly show: (made: number, asked: number) => void;
 }
 
+/** A way a row is arranged: under the row above it, out beside its parent, past the row above or the one below. */
+export type RowWay = "in" | "out" | "up" | "down";
+
 export interface PageWrites {
   /** Lend writes to one editor. All page undo and redo commands now step
    * that handle's history. Closing it resumes the page's earlier history.
@@ -253,6 +256,12 @@ export interface PageWrites {
   readonly indentNodes: (ids: readonly string[], cursor?: number) => Promise<void>;
   /** Shift+Tab outdent a block, after its parent; the caret stays at its exact offset (spec §3.1). */
   readonly outdentNodes: (ids: readonly string[], cursor?: number) => Promise<void>;
+  /**
+   * Whether row `id` has a place to go that way, by the rule of the write that
+   * would take it there, and no lock keeps the list it leaves or joins: what a
+   * control that shows whether it can act asks first.
+   */
+  readonly mayMove: (id: string, way: RowWay) => boolean;
   /** Move a block one step up: the sibling above it goes below it. */
   readonly moveNodesUp: (ids: readonly string[]) => Promise<void>;
   /** Move a block one step down: the sibling below it goes above it. */

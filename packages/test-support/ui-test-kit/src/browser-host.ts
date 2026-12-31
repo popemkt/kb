@@ -141,6 +141,7 @@ const INERT_WRITES: PageWrites = {
   mergeWithPrevious: done,
   indentNodes: done,
   outdentNodes: done,
+  mayMove: () => false,
   moveNodesUp: done,
   moveNodesDown: done,
   // This host moves nothing.

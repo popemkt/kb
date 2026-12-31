@@ -1553,6 +1553,29 @@ selected. Clicking into a row starts afresh: nothing done before the click is
 taken back from it, not even the gesture that
 last put the caret there.
 
+**Keys over the keyboard.** A phone's keyboard has no Tab, no ⌘ and no
+arrows, so while a text of the outline is edited where nothing hovers
+(`nothingHovers`), a row of keys stands on it (`TextKeys`): Outdent, Indent,
+then what opens a tag, a link and the commands, then Undo, Move up, Move
+down, Check and Redo. It slides sideways, and the key at its end, which
+stays, puts the keyboard away. A key is the keyboard's own act under a
+finger: a row's keys run the editing intents its chords run
+(`applyEditingIntent`), and one is dimmed where the node menu offers no such
+command, or where the plan of its write has nowhere to take the row or a lock
+keeps the list it would join (`PageWrites.mayMove`). A key acts only while the
+text it was drawn for has the focus. No press takes the caret, so the
+keyboard stays. The text says what the rest may do (`EditedText`, shared by
+the one being edited, a row's, a title's or a value's): type an opener, take
+a step back or again. While a trigger is open, its picks stand among the
+keys instead of at the text (`keysPlace`; the one list, `PickerList`, drawn
+as `keys`), whether its opener was pressed or typed, and ✕ takes the opener
+and its query out again. Escape closes them as it closes any popover, and a
+caret that leaves the trigger does too. An Undo that brings a trigger back
+keeps Undo and Redo beside its picks. A value keeps its own steps, each pick
+one of them, until its edit is kept (`useDraftHistory`). The keys follow the part of the page a person sees
+(`useVisibleFrame`), and the line being written and what floats at the
+page's end stay clear of them (`--kb-under-keys`).
+
 **Refs are atomic in the editor.** `[[id|label]]` renders as a
 `contenteditable=false` link carrying its serialized token, in both states, so
 a raw ULID never faces the caret and serialization round-trips canonical
@@ -4789,7 +4812,10 @@ The rules that hold everywhere, so no surface re-invents them:
   (`compositionstart`/`compositionend`, or `isComposing`), and also the
   key that ends one, which WebKit (Safari, and a macOS WebView) sends after
   `compositionend` with keyCode 229. So Enter that commits a Vietnamese,
-  CJK or dead-key word commits it and splits no row. One predicate decides
+  CJK or dead-key word commits it and splits no row. The text is still read
+  as it is composed (`readInlineInput`), and only formats once the word is
+  over: a phone's keyboard composes every word, so a picker narrows and a key
+  over the keyboard finds the whole text in the middle of one. One predicate decides
   it, `isCompositionKey` (`@kb/ui-sdk`, `lib/keychord.ts`). Every keydown
   that acts on Enter or Escape asks it: node text, field values, a
   popover's Escape, and the chat and comment boxes. "One Escape is enough"

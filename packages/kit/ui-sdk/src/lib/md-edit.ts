@@ -283,10 +283,19 @@ export function isCanonicalInline(el: HTMLElement, text: string, refs: RefLook):
  *
  * The one input step of every live-preview surface: node text and a text
  * field's value read typing through this, so they format the same way.
+ *
+ * While an IME is `composing`, the tree is its own: the text is read as it
+ * stands and formats once the composition ends. A phone's keyboard composes
+ * every word, so what the text offers must not wait for that.
  */
-export function readInlineInput(el: HTMLElement, refs: RefLook): { text: string; caret: number } {
+export function readInlineInput(
+  el: HTMLElement,
+  refs: RefLook,
+  composing = false,
+): { text: string; caret: number } {
   const text = serializeEditable(el);
   const caret = getCaretSerializedOffset(el);
+  if (composing) return { text, caret };
   if (isCanonicalInline(el, text, refs)) revealMarkupAtSelection(el);
   else {
     renderInlineMarkdown(el, text, refs);

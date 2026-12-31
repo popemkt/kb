@@ -54,8 +54,8 @@ function ScrollRegion({
       className={cn(
         "isolate min-h-0 flex-1",
         scroll ? "overflow-x-auto overflow-y-auto" : "overflow-hidden",
-        // The room after the page's end is the region's (above).
-        scroll && "pb-40",
+        // The room after the page's end is the region's (above), and what the keys over a phone's keyboard cover.
+        scroll && "pb-[calc(10rem+var(--kb-under-keys,0px))]",
       )}
       data-main-region={scroll ? "scroll" : "fixed"}
       onClick={(e) => {

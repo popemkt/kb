@@ -97,7 +97,7 @@ function Toasts() {
   // Always there, empty or not: a region added with its first message announces nothing.
   return (
     <div
-      className="pointer-events-none fixed bottom-4 right-4 z-50 flex max-h-[calc(100dvh-2rem)] w-80 flex-col gap-2 overflow-y-auto *:pointer-events-auto *:shrink-0"
+      className="pointer-events-none fixed right-4 bottom-[calc(1rem+var(--kb-under-keys,0px))] z-50 flex max-h-[calc(100dvh-2rem)] w-80 flex-col gap-2 overflow-y-auto *:pointer-events-auto *:shrink-0"
       aria-live="polite"
     >
       {toasts.map((t) => (

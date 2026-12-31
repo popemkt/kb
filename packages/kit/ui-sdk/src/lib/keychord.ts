@@ -47,6 +47,18 @@ export function keyHint(held: HeldModifiers, key = ""): string {
 /** `key` held with the command modifier: `⌘K` on Apple's keyboard, `Ctrl K` on any other. */
 export const commandKey = (key: string): string => keyHint({ mod: true }, key);
 
+/**
+ * Whether a composition is open after what was typed (`input`), where one
+ * `was` before it. A text drawn anew under one hears no `compositionstart`
+ * or `compositionend`, so what is typed says it too. Firefox writes the word
+ * a composition ended with once it is over: that opens none.
+ */
+export const composingAfter = (
+  event: Event & Partial<Pick<InputEvent, "isComposing" | "inputType">>,
+  was: boolean,
+): boolean =>
+  event.isComposing === true || (was && event.inputType?.includes("Composition") === true);
+
 /** WebKit's keyCode for a key the IME handled. */
 const IME_KEY_CODE = 229;
 

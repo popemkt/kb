@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { commandKey, keyHint } from "./keychord";
+import { commandKey, composingAfter, keyHint } from "./keychord";
 
 const LINUX = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36";
 const APPLE = [
@@ -29,5 +29,21 @@ describe("a chord in words", () => {
     expect(keyHint({ alt: true }, "←")).toBe("Alt ←");
     expect(keyHint({ shift: true })).toBe("Shift");
     expect(keyHint({ mod: false, alt: false }, "V")).toBe("V");
+  });
+});
+
+const typed = (inputType: string, isComposing: boolean) =>
+  Object.assign(new Event("input"), { inputType, isComposing });
+
+describe("what is typed says whether a word is being composed", () => {
+  it("opens one no start was heard of, and lets go of one no end was heard of", () => {
+    expect(composingAfter(typed("insertCompositionText", true), false)).toBe(true);
+    expect(composingAfter(typed("insertCompositionText", false), true)).toBe(true);
+    expect(composingAfter(typed("insertText", false), true)).toBe(false);
+    expect(composingAfter(new Event("input"), true)).toBe(false);
+  });
+
+  it("opens none for the word Firefox writes once the composition is over", () => {
+    expect(composingAfter(typed("insertCompositionText", false), false)).toBe(false);
   });
 });

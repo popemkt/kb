@@ -12,8 +12,7 @@ import { cn } from "../lib/cn";
 import { putFlavours } from "../lib/copy";
 import { ingestedOf, type IngestPort } from "../lib/ingest";
 import { textFlavours } from "../lib/text-copy";
-import { isCompositionKey } from "../lib/keychord";
-import { matchesChord, TEXT_HISTORY_CHORD } from "@kb/keybindings";
+import { composingAfter, isCompositionKey } from "../lib/keychord";
 import { KB_TEXT_CLASS } from "../lib/md-inline";
 import { browserHost, keepEditing } from "../host";
 import {
@@ -41,7 +40,8 @@ import type { CaretSpot } from "../lib/text-history";
 import { InlineMarkdown } from "./md-view";
 import { Reveal } from "./reveal";
 import { useRevealMarkup } from "./use-reveal-markup";
-import { useTextHistory } from "./use-text-history";
+import { useShareText } from "../lib/edited-text";
+import { historyChord, useTextHistory } from "./use-text-history";
 import { useTextTriggers } from "./use-text-triggers";
 import { nearestOffsetForX, offsetFromPoint } from "../lib/caret";
 import { BoundNodeTagChips } from "./tag-chip";
@@ -184,12 +184,6 @@ function rebuildEditor(
 ): number | null {
   renderInlineMarkdown(el, content, refs);
   return caret === null ? null : seatCaret(el, Math.min(caret, content.length), content.length);
-}
-
-/** The text-history step a chord asks for: ⌘Z undoes, ⇧⌘Z redoes. */
-function historyChord(e: React.KeyboardEvent): "undo" | "redo" | null {
-  if (!matchesChord(e, TEXT_HISTORY_CHORD)) return null;
-  return e.shiftKey ? "redo" : "undo";
 }
 
 /** A row drawn as its text alone: what the host shows while no row view draws it. */
@@ -413,7 +407,7 @@ export function NodeTextHost({
     page,
   });
 
-  useRevealMarkup(editorRef, editing);
+  useRevealMarkup(editorRef, editing, setCursor);
   useOpenPills(editorRef, openReferences);
 
   /**
@@ -480,8 +474,8 @@ export function NodeTextHost({
 
   const handleInput = useCallback(() => {
     const el = editorRef.current;
-    if (el && !isComposing.current) {
-      const { text, caret } = readInlineInput(el, refs);
+    if (el) {
+      const { text, caret } = readInlineInput(el, refs, isComposing.current);
       setCursor(caret);
       resumeTriggers();
       emit(text);
@@ -524,6 +518,17 @@ export function NodeTextHost({
     const typed = taken.current?.insert;
     taken.current = null;
     if (typed !== undefined) insertText(typed);
+  });
+
+  useShareText({
+    editorRef,
+    editing,
+    text: content,
+    instanceKey: zoomTitleEditor === true ? undefined : instanceKey,
+    triggers,
+    history: textHistory,
+    composing: isComposing,
+    read: handleInput,
   });
 
   const handleDragOver = useCallback(
@@ -661,9 +666,11 @@ export function NodeTextHost({
             className={cn(textClass, "editable caret-foreground/70")}
             contentEditable
             suppressContentEditableWarning
-            onInput={handleInput}
+            onInput={(e) => {
+              isComposing.current = composingAfter(e.nativeEvent, isComposing.current);
+              handleInput();
+            }}
             onKeyDown={handleKeyDown}
-            onKeyUp={() => setCursor(getCaretSerializedOffset(editorRef.current))}
             onCompositionStart={handleCompositionStart}
             onCompositionEnd={handleCompositionEnd}
             onPaste={handlePaste}

@@ -12,9 +12,11 @@ import { useDismiss, type DismissedBy } from "./use-dismiss";
  * the viewport); `inline` is the list slot of a panel that is already a
  * popover; `page` is that of a panel over the whole page (⌘K), whose rows
  * are read more than recognised: on a narrow screen it is as tall as the
- * panel lets it be, a name takes a second line and its note goes under it.
+ * panel lets it be, a name takes a second line and its note goes under it;
+ * `keys` is the row of keys over an on-screen keyboard: names side by side,
+ * a finger tall, the one Enter picks ringed, and nothing under a name.
  */
-type PickerPlacement = "popover" | "inline" | "page";
+type PickerPlacement = "popover" | "inline" | "page" | "keys";
 
 /**
  * What the placement decides of the list and of each row's words, name and
@@ -23,11 +25,12 @@ type PickerPlacement = "popover" | "inline" | "page";
 const PLACED: Readonly<
   Record<
     PickerPlacement,
-    { list: string; words: string; name: string; note: string; letters: number }
+    { list: string; row: string; words: string; name: string; note: string; letters: number }
   >
 > = {
   popover: {
     list: "z-30 w-72 overflow-auto rounded-md border border-foreground/10 bg-popover p-1 shadow-lifted",
+    row: "w-full rounded-md px-2 py-1.5 pointer-coarse:min-h-11",
     words: "",
     name: "truncate",
     note: "max-w-2/5",
@@ -35,6 +38,7 @@ const PLACED: Readonly<
   },
   inline: {
     list: "max-h-[240px] overflow-y-auto p-1",
+    row: "w-full rounded-md px-2 py-1.5 pointer-coarse:min-h-11",
     words: "",
     name: "truncate",
     note: "max-w-2/5",
@@ -42,28 +46,40 @@ const PLACED: Readonly<
   },
   page: {
     list: "overflow-y-auto p-1 sm:max-h-[min(40rem,50vh)]",
+    row: "w-full rounded-md px-2 py-1.5 pointer-coarse:min-h-11",
     words: "max-sm:flex-col max-sm:items-stretch max-sm:gap-0",
     name: "truncate max-sm:line-clamp-2 max-sm:whitespace-normal",
     note: "max-w-2/5 max-sm:max-w-none",
     letters: 60,
   },
+  keys: {
+    list: "flex h-full min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,var(--foreground)_calc(100%-1.5rem),transparent)]",
+    row: "h-8 shrink-0 rounded-lg bg-foreground/10 px-3 aria-selected:ring-[1.5px] aria-selected:ring-inset aria-selected:ring-foreground/50",
+    words: "",
+    name: "max-w-52 truncate",
+    note: "hidden",
+    letters: 32,
+  },
 };
+
+/** The row of keys, picks in it or not: a press on one of them dismisses no list among them. */
+const KEYS = "[data-text-keys]";
 
 /**
  * What a list has by where it stands: one that floats is a popover of its
- * own, over whatever its input is in, and says how it is closed; any other is
- * part of a panel, which is.
+ * own, over whatever its input is in, and says how it is closed, as one among
+ * the keys over a keyboard does; any other is part of a panel, which is.
  */
 type PickerStand =
   | {
-      readonly placement: "popover";
+      readonly placement: "popover" | "keys";
       /** The input the list completes: a press in it is one in the list. */
       readonly anchorRef: RefObject<HTMLElement | null>;
       /** Close it: Escape, or a press elsewhere (`useDismiss`). */
       readonly onDismiss: (by: DismissedBy) => void;
     }
   | {
-      readonly placement: Exclude<PickerPlacement, "popover">;
+      readonly placement: Exclude<PickerPlacement, "popover" | "keys">;
       readonly anchorRef?: undefined;
       readonly onDismiss?: undefined;
     };
@@ -128,11 +144,14 @@ export function PickerList({
   const listRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLDivElement>(null);
   const noAnchor = useRef<HTMLElement | null>(null);
-  const floats = anchorRef !== undefined;
+  const closes = anchorRef !== undefined;
+  const floats = placement === "popover";
   const place = useAnchoredPosition(anchorRef ?? noAnchor, listRef, floats);
   const drawn = rows.length > 0 || emptyText !== undefined;
-  useDismiss(floats && drawn, { inside: [listRef, anchorRef ?? noAnchor], trigger: null }, (by) =>
-    onDismiss?.(by),
+  useDismiss(
+    closes && drawn,
+    { inside: [floats ? listRef : KEYS, anchorRef ?? noAnchor], trigger: null },
+    (by) => onDismiss?.(by),
   );
   // The highlight stays in view as the keys move it. Only the list scrolls, never the page it is on.
   const activeId = rows[activeIndex]?.id;
@@ -242,8 +261,8 @@ function PickerRowButton({
       data-picker-id={row.kind === "item" ? row.id : undefined}
       data-picker-create={row.kind === "create" ? "true" : undefined}
       className={cn(
-        "group/option flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left",
-        "transition-colors duration-75 pointer-coarse:min-h-11",
+        "group/option flex items-center gap-2 text-left transition-colors duration-75",
+        PLACED[placement].row,
         disabled
           ? "cursor-not-allowed text-faint-foreground"
           : active

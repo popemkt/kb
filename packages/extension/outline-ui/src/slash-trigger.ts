@@ -26,7 +26,7 @@ const FROM_TEXT: PaletteSurface = {
 };
 
 /** The node menu of row `nodeId`, in its order. */
-function commandsOf(nodeId: string): readonly NodeCommandListing[] {
+export function commandsOf(nodeId: string): readonly NodeCommandListing[] {
   const target: CommandTarget = { nodeId, frameId: nodeId, nodeIds: [nodeId] };
   return browserHost().nodeCommands(target, FROM_TEXT);
 }

@@ -213,6 +213,7 @@ export { ChoiceMenu, type ChoiceMenuProps } from "./components/choice-menu";
 export { PickerList } from "./components/picker-list";
 export { SearchField } from "./components/search-field";
 export { useTextTriggers } from "./components/use-text-triggers";
+export { keysPlace, type EditedText, useEditedText, useShareText } from "./lib/edited-text";
 export { Reveal, RowActions } from "./components/reveal";
 export { PrefFieldRow } from "./components/pref-field-row";
 export { SETTING_VALUE_CLASS } from "./components/setting-value";
@@ -221,6 +222,7 @@ export { OptionChip, TagChip, TagChipGroup } from "./components/tag-chip";
 export { ViewOptionsGlyph } from "./components/view-options-glyph";
 export { anchorAt, useAnchoredPosition } from "./components/use-anchored-position";
 export { useDismiss } from "./components/use-dismiss";
+export { useDraftHistory } from "./components/use-draft-history";
 export { useRevealMarkup } from "./components/use-reveal-markup";
 export { ServerAway, ViewError, ViewErrorBoundary } from "./components/view-error-boundary";
 export { WorkspaceBoundary } from "./components/workspace-boundary";
@@ -429,6 +431,7 @@ export {
   type DocumentWrite,
   type EditShowing,
   type PageWrites,
+  type RowWay,
   RUN_PAUSE_MS,
   type TakenRow,
   type ViewProposal,
@@ -545,7 +548,13 @@ export { GLYPH_COLUMN, guideLineStyle, HANGING_GLYPH, indentStyle } from "./lib/
 export { keptLoad } from "./lib/kept-load";
 export { openAsQuery } from "./lib/open-as-query";
 export { keepTabIn, tabStopsIn } from "./lib/keep-tab-in";
-export { commandKey, isCompositionKey, keyChordEvent, keyHint } from "./lib/keychord";
+export {
+  commandKey,
+  composingAfter,
+  isCompositionKey,
+  keyChordEvent,
+  keyHint,
+} from "./lib/keychord";
 export { currentKeymap, type KeyCall, keyCallOf, runKeyCall, tellKeymaps } from "./lib/keybindings";
 export {
   ATTACH_FILE,
