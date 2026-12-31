@@ -21,9 +21,7 @@ import { outlineSource, useOutlineStore, outlineNodes } from "./outline.store";
 import { applyEditingIntent } from "./editing-intents";
 import { mapEditingKey, type EditingKeyContext } from "./editing-keymap";
 import { EDITING_CONTEXT_ID } from "@kb/outline";
-import { titleBefore } from "./row-after";
-import { sectionLineBeside } from "./section-lines";
-import { fieldSlotCount } from "./value-slot-nav";
+import { caretBeside } from "./caret-walk";
 import { useOutlineHost } from "./outline-host";
 
 export interface UseNodeKeyDownArgs {
@@ -84,9 +82,6 @@ function readEditingContext(args: {
     endsItsParent: endsItsParent(instanceKey, parent),
     previousInstance: store.getPreviousVisibleInstance(instanceKey),
     nextInstance: store.getNextVisibleInstance(instanceKey),
-    title: titleBefore(instanceKey),
-    sectionLineBeside,
-    textLengthOf: (id) => rowTextOf(outlineSource(), id).text.length,
     ownsText,
     joins: (id) =>
       ownsText(id) &&
@@ -97,7 +92,7 @@ function readEditingContext(args: {
         key: key === "ArrowUp" ? "ArrowUp" : "ArrowDown",
         geometry: readCaretGeometry(editable),
       }),
-    fieldSlotsOf: fieldSlotCount,
+    textBeside: (step) => caretBeside(instanceKey, host, null, step),
   };
 }
 

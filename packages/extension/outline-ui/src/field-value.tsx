@@ -122,7 +122,7 @@ function CaretValue({
 
   useRevealMarkup(editRef, editing);
 
-  useCaretHandle({ handleRef, editRef, viewRef, stored, shownAs, refs });
+  useCaretHandle({ handleRef, editRef, viewRef, stored, shownAs, refs, parse: spec.parse });
 
   const finish = () => {
     const next = editRef.current === null ? text : serializeEditable(editRef.current);
@@ -216,6 +216,7 @@ function useCaretHandle({
   stored,
   shownAs,
   refs,
+  parse,
 }: {
   handleRef: React.Ref<EditHandle>;
   editRef: React.RefObject<HTMLDivElement | null>;
@@ -223,6 +224,7 @@ function useCaretHandle({
   stored: string;
   shownAs: CaretDisplay;
   refs: RefLook;
+  parse: ValueSurfaceProps["spec"]["parse"];
 }) {
   useImperativeHandle(
     handleRef,
@@ -239,6 +241,12 @@ function useCaretHandle({
         if (editRef.current === null || shownAs === "reference") return null;
         const typed = serializeEditable(editRef.current);
         return typed === stored ? null : typed;
+      },
+      refusal: () => {
+        const text = editRef.current === null ? stored : serializeEditable(editRef.current);
+        if (text === stored || text.trim() === "") return null;
+        const parsed = parse(text);
+        return parsed.ok ? null : { text, reason: parsed.reason };
       },
       caret: () => {
         const el = editRef.current;
@@ -260,7 +268,7 @@ function useCaretHandle({
         return offsetFromPoint(el, x, y) ?? "end";
       },
     }),
-    [editRef, viewRef, stored, shownAs, refs],
+    [editRef, viewRef, stored, shownAs, refs, parse],
   );
 }
 

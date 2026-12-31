@@ -16,7 +16,6 @@ import { descriptionOf, descriptionValueOf, SYSTEM_IDS } from "@kb/model";
 import {
   browserHost,
   cn,
-  rowTextOf,
   useFieldWrite,
   useFollow,
   useGraphRead,
@@ -26,7 +25,7 @@ import {
 import { backToRow } from "./back-to-row";
 import { doneDescribing, useDescribing, useDescriptionShown } from "./description-state";
 import { useOutlineHost } from "./outline-host";
-import { outlineSource, releaseOutlineKeyboard, useOutlineStore } from "./outline.store";
+import { releaseOutlineKeyboard } from "./outline.store";
 import { rowAfter } from "./row-after";
 import { ValueSlot } from "./value-slot";
 import { arriveAt, enterFields } from "./value-slot-nav";
@@ -34,27 +33,16 @@ import { arriveAt, enterFields } from "./value-slot-nav";
 const FIELD = SYSTEM_IDS.descriptionField;
 
 /**
- * Where the keyboard goes when it leaves the description: back to the row,
- * its text, or on to the row's first field value, else the next row. With
- * nothing after it (a page with no fields and no rows), on is back to the
- * text, so the keyboard is never left on nothing.
+ * Where the keyboard goes when it leaves the description at rest: back to
+ * the row, or on to the row's first field value, else the next row, each
+ * selected. With nothing after it (a page with no fields and no rows), on is
+ * back to the row, so the keyboard is never left on nothing.
  */
-function leave(
-  rowId: string,
-  instanceKey: string,
-  host: string,
-  from: Element | null,
-  way: "up" | "down" | "back",
-) {
+function leave(rowId: string, instanceKey: string, host: string, way: "up" | "down" | "back") {
   doneDescribing(instanceKey);
-  const s = useOutlineStore.getState();
-  if (way === "back") backToRow(from, rowId, instanceKey);
-  else if (way === "down" && enterFields(instanceKey, "first")) return;
-  else {
-    const next = way === "down" ? rowAfter(instanceKey, rowId, host) : null;
-    if (next !== null) s.activateNode(next.nodeId, 0, next.instanceKey);
-    else s.activateNode(rowId, rowTextOf(outlineSource(), rowId).text.length, instanceKey);
-  }
+  if (way === "down" && enterFields(instanceKey, "first")) return;
+  const next = way === "down" ? rowAfter(instanceKey, rowId, host) : null;
+  backToRow(next ?? { nodeId: rowId, instanceKey });
 }
 
 export function DescriptionLine({
@@ -110,7 +98,7 @@ export function DescriptionLine({
     openPicker: () => undefined,
     addSlot: () => undefined,
     addValue: () => undefined,
-    leave: (way) => leave(rowId, instanceKey, host, line.current, way),
+    leave: (way) => leave(rowId, instanceKey, host, way),
     claimKeyboard: () => releaseOutlineKeyboard(rowId),
     // The line holds one value: a written description is its one slot, at rest.
     focusSlot: () => {

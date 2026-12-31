@@ -17,6 +17,7 @@ import {
 } from "./row-layout";
 import { layoutWrites } from "./row-layout-session";
 import { hasOwn, inherit, setPartOption, setLimit } from "./row-layout-write";
+import { SourceName, type Source } from "./tag-names";
 
 const { places } = layoutFields;
 
@@ -30,7 +31,7 @@ function Line({ label, children }: { readonly label: string; readonly children: 
   );
 }
 
-function Title({ name, note }: { readonly name: string; readonly note: string }) {
+function Title({ name, note }: { readonly name: string; readonly note: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-2">
       <b className="min-w-0 truncate font-semibold">{name}</b>
@@ -117,7 +118,7 @@ export function SlotOptions({
           label="Show"
           options={[
             { id: "all", label: "All", name: "Show all" },
-            { id: "two", label: "Two, then …" },
+            { id: "two", label: "Two, then +n" },
           ]}
           value={layout.slots.get(place)?.two === true ? "two" : "all"}
           onChange={(shown) => void setLimit(owners, place, shown === "two")}
@@ -175,7 +176,7 @@ export function PartOptions({
   readonly owners: Owners;
   readonly field: boolean;
   readonly part: Placement;
-  readonly source: string;
+  readonly source: Source;
   readonly move: Move;
   readonly openSlot: (place: Place) => void;
 }) {
@@ -183,7 +184,7 @@ export function PartOptions({
   const off = place === "out";
   return (
     <>
-      <Title name={value.label} note={source} />
+      <Title name={value.label} note={<SourceName source={source} />} />
       {!onOwnLine(place) && (
         <Line label="Show">
           <Segmented

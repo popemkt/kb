@@ -22,7 +22,6 @@ import {
   Reveal,
   resolveFieldTypeById,
   type resolveVisibleProps,
-  rowTextOf,
   useFollow,
   useFieldEditor,
   useFieldWrite,
@@ -34,7 +33,7 @@ import {
 } from "@kb/ui-sdk";
 import { backToRow } from "./back-to-row";
 import { useOutlineHost } from "./outline-host";
-import { outlineSource, releaseOutlineKeyboard, useOutlineStore } from "./outline.store";
+import { releaseOutlineKeyboard } from "./outline.store";
 import { sectionLineBeside, stepOnto } from "./section-lines";
 import { rowAfter } from "./row-after";
 import { ValueSlot } from "./value-slot";
@@ -348,10 +347,10 @@ function valueKeys(values: readonly PropValue[]): Array<{ key: string; value: Pr
 
 /**
  * The keyboard leaves a node's fields for its row (`FieldHandle.leave`):
- * `back` goes back to the row from the focused value (`backToRow`), `up`
- * edits its text at the end, `down` edits the row after it (`rowAfter`,
- * drawn by outline host `host`), or is on the next its page's sections draw
- * (`sectionLineBeside`). Drawn under no row instance (a story, a
+ * `back` and `up` select the row (`backToRow`), `down` selects the row after
+ * it (`rowAfter`, drawn by outline host `host`), or is on the next its page's
+ * sections draw (`sectionLineBeside`): a value at rest is a selection, and
+ * its arrows stay one. Drawn under no row instance (a story, a
  * test), it stays.
  */
 function leaveFields(
@@ -361,19 +360,14 @@ function leaveFields(
   way: "up" | "down" | "back",
 ): void {
   if (instanceKey === undefined) return;
-  const s = useOutlineStore.getState();
-  if (way === "back") backToRow(document.activeElement, nodeId, instanceKey);
-  else if (way === "up")
-    s.activateNode(nodeId, rowTextOf(outlineSource(), nodeId).text.length, instanceKey);
-  else {
-    const next = rowAfter(instanceKey, nodeId, host);
-    if (next !== null) {
-      s.activateNode(next.nodeId, 0, next.instanceKey);
-      return;
-    }
-    const below = sectionLineBeside(instanceKey, 1);
-    if (below !== null) stepOnto(below);
+  if (way !== "down") {
+    backToRow({ nodeId, instanceKey });
+    return;
   }
+  const next = rowAfter(instanceKey, nodeId, host);
+  const below = sectionLineBeside(instanceKey, 1);
+  if (next !== null) backToRow(next);
+  else if (below !== null) stepOnto(below);
 }
 
 /**

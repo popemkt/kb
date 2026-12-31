@@ -2,9 +2,9 @@
  * Field values in the outline's keyboard path.
  *
  * A node's field values sit between its text and its children, so the
- * outline's arrows pass through them: ↓ from a row's last line lands on its
+ * outline's arrows pass through them: ↓ from a selected row lands on its
  * first value, ↓ from its last value lands on the next row, and ↑ comes back
- * the same way. The order is the order they are drawn in — a row's values
+ * the same way. A caret goes through those that hold a text (`caret-walk`). The order is the order they are drawn in — a row's values
  * are the `[data-value-slot]` elements of its own fields sections
  * (`fieldsSectionProps`: an outline row's section, a table row's cells, a
  * card's fields) — so this reads it off the DOM rather than keeping a second
@@ -35,7 +35,14 @@ export interface SlotControl {
    * it holds many and this slot holds one, else this slot's editor.
    */
   add: () => void;
+  /**
+   * Open the editor with the caret on the first or the last line of the
+   * value, nearest column `x`. A value that takes no caret here has none.
+   */
+  caret?: ((x: number | null, line: CaretLine) => void) | undefined;
 }
+
+export type CaretLine = "first" | "last";
 
 const controls = new WeakMap<Element, SlotControl>();
 
@@ -118,6 +125,27 @@ export function neighbourSlot(slot: Element, delta: -1 | 1): HTMLElement | null 
  */
 function instanceSlots(instanceKey: string, root: ParentNode = document): HTMLElement[] {
   return sectionsIn(root, fieldsSectionOfSelector(instanceKey)).flatMap(ownSlots);
+}
+
+/**
+ * What a row instance shows that takes a caret, top to bottom: its
+ * description and its typed values.
+ */
+export function caretSlots(instanceKey: string) {
+  const described = `[data-description="${CSS.escape(instanceKey)}"]`;
+  const own = [...document.querySelectorAll(described)].flatMap(slotsIn);
+  return [...own, ...instanceSlots(instanceKey)]
+    .flatMap((slot) => {
+      const arrive = controls.get(slot)?.caret;
+      return arrive === undefined ? [] : [{ slot, arrive, top: slot.getBoundingClientRect().top }];
+    })
+    .toSorted((a, b) => a.top - b.top);
+}
+
+/** The row instance a value slot is drawn under, or null for a slot on its own. */
+export function rowOfSlot(slot: Element): string | null {
+  const row = slot.closest("[data-fields-of], [data-description]");
+  return row?.getAttribute("data-fields-of") ?? row?.getAttribute("data-description") ?? null;
 }
 
 /** Put the keyboard on a slot: at rest, or with its editor open at the end. */

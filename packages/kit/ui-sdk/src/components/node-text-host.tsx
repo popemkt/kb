@@ -47,7 +47,7 @@ import { nearestOffsetForX, offsetFromPoint } from "../lib/caret";
 import { BoundNodeTagChips } from "./tag-chip";
 
 /** Where a caret placement puts the caret: an offset, the end, or a column to keep. */
-export type CaretAt = number | "end" | { x: number };
+export type CaretAt = number | "end" | { x: number; line?: "first" | "last" };
 
 /**
  * A one-shot request for the text host mounted in `instanceKey` to place its
@@ -167,7 +167,7 @@ function seatCaret(el: HTMLElement, at: CaretAt, length: number): number {
   // Column preservation across vertical navigation (D11): nudge the caret to
   // the character whose visual x best matches the previous row.
   if (typeof at === "object") {
-    const adjusted = nearestOffsetForX(el, at.x, "first") ?? nearestOffsetForX(el, at.x, "last");
+    const adjusted = nearestOffsetForX(el, at.x, at.line ?? "first");
     if (adjusted !== null) {
       setCaretSerializedOffset(el, adjusted);
       placed = adjusted;

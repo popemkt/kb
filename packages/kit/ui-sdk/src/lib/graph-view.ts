@@ -70,6 +70,7 @@ export function sameMeaning(a: OutlineNode, b: OutlineNode): boolean {
       a.createdAt === b.createdAt &&
       a.updatedAt === b.updatedAt &&
       sameIds(a.children, b.children) &&
+      a.tagColor === b.tagColor &&
       sameTags(a.tags, b.tags) &&
       sameProps(a.props, b.props))
   );

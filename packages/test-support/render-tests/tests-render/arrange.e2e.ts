@@ -156,7 +156,7 @@ test("a place that shows two keeps the padlock first, for a drag and for the key
   await expect.poll(() => namesIn(labels)).toEqual(["Padlock", "Edit query", "View options"]);
   // Pressing what is chosen already is not a change.
   await editor.getByRole("button", { name: "End options" }).click();
-  await editor.getByRole("button", { name: "Two, then …" }).click();
+  await editor.getByRole("button", { name: "Two, then +n" }).click();
   await expect(editor.getByRole("button", { name: "Undo" })).toBeDisabled();
   await page.keyboard.press("Escape");
   await labels.last().dragTo(labels.first(), { targetPosition: { x: 2, y: 1 } });

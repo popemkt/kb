@@ -367,9 +367,9 @@
    * The halo of what stands over a page's backdrop (`PageBackdrop`): the
    * page's ground hugging each glyph and icon. Tight rings, laid over one
    * another, keep a letter's edge on the page's own ground however bright the
-   * picture under it is, and a wide soft one quiets the picture just behind
-   * the word; nothing further off is touched. The head's first row wears it,
-   * and the page under the head's space.
+   * picture under it is; nothing further off is touched, so the picture is
+   * not fogged round the words. The head's first row wears it, and the page
+   * under the head's space.
    * Text inherits it, a control's too (the browser's own stylesheet gives a
    * button, an input, a select and a textarea none). An icon, a shape filled
    * with the ink, is edged with the page's ground under its fill, which is as
@@ -377,11 +377,9 @@
    * text and no icon, so its link lays a spot of that ground behind it.
    */
   .kb-over-backdrop {
-    --halo-glow: color-mix(in srgb, var(--background) 60%, transparent);
     --halo:
       0 0 1px var(--background), 0 0 1px var(--background), 0 0 1px var(--background),
-      0 0 3px var(--background), 0 0 3px var(--background), 0 0 6px var(--background),
-      0 0 14px var(--halo-glow);
+      0 0 3px var(--background), 0 0 3px var(--background);
     --icon-halo: var(--background);
     --link-halo: radial-gradient(closest-side, var(--background) 70%, transparent) right -0.2em
       center / 1.2em 1.2em no-repeat;
@@ -416,7 +414,8 @@
     @apply kb-no-halo;
   }
   /*
-   * A chip and a piece of code are a ground of their own too: a tint. Over a
+   * A chip, a piece of code and a selected row (`kb-selected-ground`) are a
+   * ground of their own too: a tint. Over a
    * backdrop the tint is laid on the page's ground (`--tint-ground`), so
    * their words read as they do anywhere, and a glow of the page's ground
    * round each letter would only blotch it.

@@ -21,7 +21,7 @@ dismissContract({
           every
           arrange={() => layout}
           owners={[layout]}
-          sourceOf={() => "Outline"}
+          sourceOf={() => ({ text: "Outline", tags: [] })}
           example={{ name: "Due", tags: [], fields: [] }}
           onMove={() => undefined}
         />

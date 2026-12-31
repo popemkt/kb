@@ -785,8 +785,7 @@ A row closed over the one in use is selected in its place, so the keys are
 never for a row that is not drawn.
 
 The page's title is the row above the first: `↓` on it selects the first row,
-and `↑` from the first row, selected or at the top line of its text, selects
-the title. Escape ends the title's edit and leaves it selected; a second lets
+and `↑` from the first row, selected, selects the title. A caret goes between them as a caret ("A caret stays a caret"). Escape ends the title's edit and leaves it selected; a second lets
 go of it, as of a row.
 
 **One Tab stop.** A page's rows are one stop in its Tab order, however many
@@ -812,9 +811,7 @@ view keeps that view's own stops.
 **The rows under a page's rows.** What a page's sections draw (a definition's
 instances, the [References](#references), a family's section) follows its own
 rows to the keyboard, in the order it is drawn (`PageSections`): each heading
-that folds a list, each row, and each "Show more". `↓` from the page's last
-row, selected or at the bottom line of its text, or from its last value, goes
-on to the first of them, and `↑` from the first comes back. A page with no
+that folds a list, each row, and each "Show more". `↓` from the page's last row, selected, or from its last value, goes on to the first of them, and `↑` from the first comes back. A page with no
 rows of its own goes from the page or its title straight to them. `→` and `←`
 open and close what a heading or a row has under it, and Escape goes back to
 the page. "Show more" puts the keyboard on the first row it shows. A row opens
@@ -891,6 +888,21 @@ its own text and neither defines a kind (`@kb/model`'s `definesKind`). A tag
 or a field is pointed at by other nodes, so a merge that took it away
 would leave them pointing at nothing, and one into it would rename it.
 Either key on either side of one is claimed and does nothing.
+
+**A caret stays a caret, a selection stays a selection.** The bare `↑` and
+`↓` never change the mode; Enter, Escape, a click and typing do. A caret
+leaves a text by its first or last visual line and lands in the next text,
+nearest the column the walk began in, on that text's last line going up and its
+first going down (`caretBeside` in `outline-ui/src/caret-walk.ts`). A row's
+text, its description, its typed values and the page's title are texts, in
+the order they are drawn. What takes no caret is passed over: a box, a date,
+a picked value, the hidden fields' chips, and a row whose text is only read,
+which the selection reaches. A value beside the row's words is passed over
+too, as the end of their line is; from a caret in one, the arrows go down
+that column, a table's say. Past the page's first or last text the caret
+stays, and goes to the end of its line as in any text. A selection goes from
+row to row and through the values, each at rest, and out of them to a row,
+selected.
 
 **Keybindings.** Each mode is a _context_, a contribution to
 `ui.key-contexts` (`KeyContextPoint`) by the plugin that reads it, which owns
@@ -1601,7 +1613,8 @@ to show.
 **The bullet is one definition.** `lib/bullet-mode.ts` decides everything a
 bullet shows — its kind and shape, its glyph, whether it has a halo, the
 paints of its halo, dot and ring (a node's tag colours, or the ink at a
-stated strength when it has none) and its geometry (the 24px box, the 4px
+stated strength when it has none; a tag's own colour for the tag itself, so
+its `#`, its page and a link to it match its chips) and its geometry (the 24px box, the 4px
 leaf and 5px parent dot, the halo inset, the 18px ring with its stroke and
 its dashes fitted whole to the circle, and the query magnifier as a lens and
 a handle rather than a copied path) — as one record,
@@ -1651,8 +1664,7 @@ the part, so what is aimed at stays put while the example shows the result.
 Only while the part is drawn at home does its own place reach as far as it did
 with the part in it.
 
-A place's name opens its options: show all, or two and then “…”. In the
-example the parts behind “…” stay visible and faint. Parts set to **On
+A place's name opens its options: show all, or two and then a count of the rest (“+3”). In the example the parts behind the count stay visible and faint. Parts set to **On
 pointing** stay visible and dimmed on the page while arranging.
 
 Each change takes effect at once and is one step of Undo. The bar, keyboard
@@ -1689,7 +1701,7 @@ left and ends in “…”, with the whole text in a tooltip, and opens in full 
 be written in. Under the row it wraps.
 
 **Rows of some tags.** The bar says which rows change: **Every row**, or
-those with any of the ticked tags. Rows without one fade. A move writes to
+those with any of the ticked tags. A tag is named in its own colour, here and as the source of a field. Rows without one fade. A move writes to
 each ticked tag in one undo step. If the tags differ, the editor says so and
 only what is changed becomes the same. With one tag, its colour is there too.
 Read each choice independently, following the
@@ -1741,7 +1753,7 @@ receives `{ row, place, locked }`. The list puts actions under Buttons and
 text under Info. A component appears under Info unless it declares
 `kind: "button"`. Leaving a button out puts its action in
 the row menu with its starting place. Both offer it only on a writable row.
-The component first mounts on screen. The count behind **…** skips
+The component first mounts on screen. The count (**+3**) skips
 `null`, empty `span` and `div` elements, elements with the `hidden` attribute
 and failed drawings or buttons. It does not check CSS.
 On the line its box clips at one text line and a bounded width. Under and
@@ -1978,13 +1990,12 @@ the keyboard goes after an edit is the slot's, by the key that ended it
 ([Field values](#field-values-one-slot-grammar)): an edit that ends because focus went
 elsewhere leaves focus there, an emptied description included, and Tab
 goes on through the page. Enter or Escape on an emptied description, Escape
-at rest, and leaving its editor with the arrows hand the keyboard back to the
-row: Escape selects the row,
-↑ edits the row's text at its end, and ↓ goes on to the row's first field
-value, else the next row. Under a page's title the next row is the page's
-first row, since the title stands before them, and with nothing to go on
-to, ↓ goes back to the text, never to nothing. The outline's own arrows
-pass it by: it is reached by pointer, by ⌘K, or by its key. ⌘K and the node menu offer **Add
+at rest and ↑ at rest hand the keyboard back to the row, selected, and ↓ at
+rest goes on to the row's first field value, else the next row, or back to the
+row when nothing follows. Under a page's title the next row is the page's
+first row, since the title stands before them. A caret goes through it as
+through any text; a selection passes it by, so it is reached by a caret, by
+pointer, by ⌘K, or by its key. ⌘K and the node menu offer **Add
 description** on a node with none and **Edit description** on one that has
 one (`sys.cmd.outline.describe`, the outline's command), and Mod-Shift-E
 runs it: a page key, so it reaches a row being edited, a selected row and,
@@ -2940,14 +2951,15 @@ out to the rows. Tab/Shift-Tab move through the values too, and past the last
 or the first go on through the page as Tab does anywhere. Backspace or
 Delete takes the value out; Escape hands the keyboard back to the row,
 selected. While a caret editor is open: Enter commits (Shift+Enter is a line
-break in text), Escape reverts and leaves the value focused, Tab or an arrow
-off the text's first or last character commits and moves on, by the same rule,
-and Backspace in
-an emptied value takes it out and opens the one before. A picker and the date
+break in text), Escape reverts and leaves the value focused, Tab
+commits and moves on, by the same rule, an arrow off the text's first or last
+line commits and takes the caret on to the next text (Two keymaps, one row;
+words the value cannot keep stay under the caret, marked, to put right),
+and Backspace in an emptied value takes it out and opens the one before. A picker and the date
 editor keep their own keys, but for Tab: it closes a picker and goes on. The
 chord tables are `outline-ui/src/value-slot-keymap.ts`.
-The rows' keymaps pass through the values: ↓ off a row's last line (editing
-or selected) lands on its first value, ↓ from its last value goes to the next
+The keyboard passes through the values: ↓ from a selected row lands on its
+first value, ↓ from its last value goes to the next
 row, ↑ comes back the same way (`enterFields`; the order is read off the DOM
 by `outline-ui/src/value-slot-nav.ts`, never kept a second time). A row's
 values are those of its fields section (`fieldsSectionProps`), which an
@@ -2976,16 +2988,15 @@ The outline draws a node's chips as one line after its rows
 hidden field's name shows without a click. It reads as a chip, not a row:
 the secondary rows' muted small text (`text-meta`) on a subtle pill
 (`rounded-md`, `--foreground` at 5%, 10% on hover), 20px tall and tighter
-than a row's line. "…" is the last pill, square around its glyph. The line
+than a row's line. "+3", the count of the tucked ones, is the last pill. The line
 stands on a field row's geometry: as tall as a field row, the first chip's
 icon centred in the glyph column and its name where field labels start. On
 a narrow pane it wraps onto more lines, and nothing in it changes size on
 hover or focus, so the rows below never move.
 
-The node's tucked fields are not chips. One trailing "…" chip stands for
-them, named "N more fields". Its click, Enter or Space puts the tucked
+The node's tucked fields are not chips. One trailing "+3" chip counts them, named "3 more fields". Its click, Enter or Space puts the tucked
 fields in its place as chips, with the keyboard on the first. When a node
-has only tucked fields, the line holds only "…".
+has only tucked fields, the line holds only their count.
 
 A chip's click, Enter or Space opens its field: the field is drawn as a row
 in its place among the rows, with the keyboard on its value, where typing
@@ -2999,10 +3010,10 @@ when show places it afresh.
 
 The line is one stop in the values' keyboard path. ↑/↓ reach it as they
 reach a value, and the keyboard lands on the chip it last stood on. ←/→
-move between its chips, "…" last, and stop at either end. Escape hands the
+move between its chips, the count last, and stop at either end. Escape hands the
 keyboard back to the row (`backToRow`). The line is a group named "Hidden
 fields: " followed by its chips' names; each chip is a button named by its
-field. The open fields and whether "…" is expanded are the drawn row's own
+field. The open fields and whether the tucked ones are shown are the drawn row's own
 passing state, like whether a picker is open, and are written nowhere: what
 a person would expect to keep, which fields hide, is the field nodes'. A
 row whose only fields are chips or tucked is still expandable, since it has
@@ -8161,8 +8172,7 @@ A PR for a backdrop reports a score against each criterion.
   there (gap 01M54CEKJJXNDPYNT55AR6KEV8).
 - **The words over a backdrop read.** One halo makes them: the page's
   ground hugging each glyph and icon (`.kb-over-backdrop` in `tokens.css`),
-  tight enough that a letter's edge always stands on the page's own colour
-  and gone a few pixels on, so nothing is laid over the backdrop and it
+  tight enough that a letter's edge always stands on the page's own colour and gone three pixels on, with no wider glow to fog the picture round the words, so nothing is laid over the backdrop and it
   stays as alive as it was. While a backdrop is drawn, the page under the
   head's space wears it: a title, its tags, its fields, the rows. It
   inherits, so a new thing on a page has it without asking, a control's text
@@ -8174,8 +8184,7 @@ A PR for a backdrop reports a score against each criterion.
   (`backdrop-point.contract.test.tsx`), so a long page scrolls at the cost
   it had; and on a ground of its own (`kb-no-halo`), where a glow of the
   page's colour would only blotch it. A table, a calendar and a card draw
-  one, and so does the choice that is on. A chip and a piece of code are
-  tints: over a backdrop the tint is laid on the page's ground
+  one, and so does the choice that is on. A chip, a piece of code, a selected row and a value the keyboard is on (`kb-selected-ground`) are tints: over a backdrop the tint is laid on the page's ground
   (`--tint-ground`) and lets no picture through, so their words read as they
   do anywhere. A halo is painted for ink of no opacity too, so words that
   wait for a hover are hidden with `opacity`, never with a see-through ink.

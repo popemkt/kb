@@ -165,7 +165,7 @@ export function NodeRow({
         "rounded-sm transition-colors duration-75",
         // One surface: the row's box holds the tint, bullet and text alike,
         // and the focus ring is drawn on the same box.
-        drawnSelected && "bg-primary/8",
+        drawnSelected && "kb-selected-ground",
         inRange && "rounded-none",
         className,
       )}

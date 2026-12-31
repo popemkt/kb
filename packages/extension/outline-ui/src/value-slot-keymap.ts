@@ -35,6 +35,9 @@ export type ValueSlotIntent =
   /** Keep what was typed and move to the value before / after. */
   | "commitAndPrevious"
   | "commitAndNext"
+  /** Keep what was typed and take the caret to the text above / below. */
+  | "caretUp"
+  | "caretDown"
   /** Put the value back and leave the editor. */
   | "cancel"
   /** Backspace in an emptied value: take it out, and land on the one before. */
@@ -64,9 +67,9 @@ export interface ValueSlotKeyState {
    * the end of a text that is not empty. Read only when Enter is pressed.
    */
   readonly addsOnEnter: () => boolean;
-  /** The caret is at the start / the end of the text being edited. */
-  readonly caretAtStart: () => boolean;
-  readonly caretAtEnd: () => boolean;
+  /** The caret is on the first / the last visual line of the text being edited. */
+  readonly onFirstLine: () => boolean;
+  readonly onLastLine: () => boolean;
   /** The text being edited is empty. */
   readonly textEmpty: () => boolean;
   /** There is a value before (-1) or after (1) this one among the fields drawn with it. */
@@ -115,8 +118,8 @@ const REST_KEYS: readonly SlotBinding[] = [
  * break, not a commit; Enter at the end of a value of a many-valued field is
  * the outliner's "next item", so it adds one — and Enter on that new, empty
  * one closes it (the blank-commit rule), as Enter on an empty list item does.
- * Tab, and an arrow off the text's first or last character, keep the edit
- * and move on; Backspace in an emptied value takes it out.
+ * Tab keeps the edit and moves on, an arrow off the text's first or last
+ * line takes the caret on to the next text; Backspace in an emptied value takes it out.
  */
 const EDITING_KEYS: readonly SlotBinding[] = [
   FOLLOW,
@@ -129,11 +132,11 @@ const EDITING_KEYS: readonly SlotBinding[] = [
   { chord: { key: "Backspace", mod: false }, intent: "removeEmpty" },
 ];
 
-/** An arrow leaves a text only from its first or last character. */
+/** An arrow leaves a text only from its first or last visual line, as in a row's text. */
 function arrowOff(event: KeyChordEvent, state: ValueSlotKeyState): ValueSlotIntent | null {
   if (event.shiftKey === true || event.metaKey === true || event.ctrlKey === true) return null;
-  if (event.key === "ArrowUp" && state.caretAtStart()) return "commitAndPrevious";
-  if (event.key === "ArrowDown" && state.caretAtEnd()) return "commitAndNext";
+  if (event.key === "ArrowUp" && state.onFirstLine()) return "caretUp";
+  if (event.key === "ArrowDown" && state.onLastLine()) return "caretDown";
   return null;
 }
 

@@ -22,6 +22,7 @@ import { useMemo, useRef, useState } from "react";
 import { ColorSwatchEditor } from "./field-value";
 import { kindCandidates } from "./outline-steps";
 import { arrangeTags, layoutWrites } from "./row-layout-session";
+import { TagNames } from "./tag-names";
 
 function TagColor({ tag }: { readonly tag: OutlineNode }) {
   const { schema } = useGraphRead();
@@ -93,7 +94,6 @@ const SIDE =
 
 /** Which rows a change is for: every row, or those with any of the ticked tags. */
 export function Scope({ tags }: { readonly tags: readonly string[] }) {
-  const { schema } = useGraphRead();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -125,9 +125,7 @@ export function Scope({ tags }: { readonly tags: readonly string[] }) {
           className={SIDE}
           onClick={() => setOpen(!open)}
         >
-          <span className="truncate">
-            {every ? "Tags" : tags.map((id) => "#" + (schema.get(id)?.text ?? id)).join(", ")}
-          </span>
+          <span className="truncate">{every ? "Tags" : <TagNames tags={tags} between=", " />}</span>
           <CaretDownIcon size={10} aria-hidden className="shrink-0" />
         </button>
       </div>

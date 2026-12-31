@@ -94,7 +94,7 @@ export function resolveBulletKind(input: BulletModeInput): BulletKind {
 export type BulletShape = "supertag" | "query" | "ref-ring" | "glyph" | "dot";
 
 /**
- * What paints one surface: the node's tag colours, dividing a filled surface
+ * What paints one surface: the node's colours (`nodeTagColors`), dividing a filled surface
  * equally from the centre (a stroke or a glyph carries only the first), or
  * the ink when the node has no tag, each at a strength in percent.
  */
@@ -221,7 +221,7 @@ export interface BulletAppearanceInput extends BulletModeInput {
    * fields are expandable content the bullet cannot see.
    */
   collapsible?: boolean;
-  /** The node's resolved tag colors, in order (see lib/tag-color). */
+  /** The colors the node is drawn in: a tag's own, else its tags' (`nodeTagColors`). */
   tagColors?: readonly string[];
   /**
    * Whether a collapsed parent shows how many children it has beside its

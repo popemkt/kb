@@ -241,6 +241,20 @@
   text-shadow: none;
 }
 
+/* A tint is a ground of its own: laid on the page's ground where a backdrop
+ * is behind it (`--tint-ground`), so the words on it need no halo, which
+ * would only blotch it. The selected row's, and a value's the keyboard is on. */
+@utility kb-selected-ground {
+  background-color: color-mix(in oklab, var(--primary) 8%, var(--tint-ground));
+  @apply kb-no-halo;
+}
+
+/* The same of a quiet pill (a hidden field's chip), its tint `--chip-tint`. */
+@utility kb-chip-ground {
+  background-color: color-mix(in oklab, var(--foreground) var(--chip-tint, 5%), var(--tint-ground));
+  @apply kb-no-halo;
+}
+
 /* The one focus ring (DESIGN-UI.md → Design tokens → Focus): 2px of the
  * design system's `--ring`, a pixel clear of the box, so it stands on the
  * ground around the control and not on the control's own fill. */

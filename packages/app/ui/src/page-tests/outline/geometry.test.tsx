@@ -186,7 +186,7 @@ describe("Row decorations start at the indent, not the container edge", () => {
     );
     // One surface: the tint is the row's alone, on the box its focus ring is
     // drawn on, so the bullet and the text sit on one tone.
-    expect(html.match(/bg-primary\/\d+/g)).toEqual(["bg-primary/8"]);
+    expect(html.match(/kb-selected-ground/g)).toHaveLength(1);
     expect(html).not.toContain("outline-none");
     expect(rowBoxStyle(html)).toMatch(/margin-left:\s*calc\(2 \* var\(--kb-indent\)\)/);
     expect(rowBoxStyle(html)).not.toMatch(/padding-left/);

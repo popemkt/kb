@@ -7,7 +7,8 @@
  *    through `tagColorOf`): its explicit `sys.f.color`
  *    prop, else its palette slot, chosen so tags in use do not collide; and
  *    what no tag paints (`UNTAGGED_COLOR`).
- * 2. **Which colors a node carries** (`nodeTagColors`) — a *list*. Treating it
+ * 2. **Which colors a node carries** (`nodeTagColors`) — a tag its own, any
+ *    other node its tags', as a *list*. Treating it
  *    as a scalar (`tags[0]?.color`) is what made a many-tagged bullet paint one
  *    tag; the reduction is gone from every call site.
  * 3. **How a tag color is weakened, divided or inked** (`tagColorAlpha`,
@@ -15,7 +16,7 @@
  *    `tagColorOf` verbatim, so the value may be `red`, `#f00` or
  *    `oklch(…)`, and appending hex-alpha digits to those produces garbage.
  * 4. **Which ink a reference to a node wears in text** (`refInkIn`): its
- *    target's first tag colour, inked as a chip's text is.
+ *    target's first colour, inked as a chip's text is.
  * 5. **Which ink a field's glyph wears on a node** (`fieldInkOn`): the colour
  *    of the tag that brings the field, inked as a chip's text is.
  */
@@ -158,14 +159,18 @@ export function tagColorOf(tagId: string, palette: TagPalette): string {
 }
 
 /**
- * The colors a node's tags carry, in tag order.
+ * The colors a node is drawn in: a tag's own, as its chips wear it, whatever
+ * tags it has itself; any other node's are its tags', in tag order.
  *
  * Distinct colors only: two tags that resolve to the same palette entry say
  * nothing more than one, and collapsing them keeps a same-colored multi-tag
  * node rendering exactly like a single-tag one.
  */
-export function nodeTagColors(node: { tags: readonly TagBadge[] } | null | undefined): string[] {
+export function nodeTagColors(
+  node: { readonly tags: readonly TagBadge[]; readonly tagColor?: string } | null | undefined,
+): string[] {
   if (!node) return [];
+  if (node.tagColor !== undefined) return [node.tagColor];
   const colors = new Set<string>();
   for (const tag of node.tags) {
     const color = tag.color.trim();
@@ -221,8 +226,8 @@ function tagInk(color: string): string {
 }
 
 /**
- * The ink a reference to `id` wears in text: its first tag's colour
- * (Tana's), inked as a chip's text is, or null — an untagged or missing
+ * The ink a reference to `id` wears in text: its first colour
+ * (`nodeTagColors`, Tana's), inked as a chip's text is, or null — an untagged or missing
  * target — for the default link colour.
  */
 export function refInkIn(schema: SchemaIndex, id: string): string | null {
