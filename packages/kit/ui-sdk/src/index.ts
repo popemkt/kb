@@ -213,6 +213,7 @@ export { ChoiceMenu, type ChoiceMenuProps } from "./components/choice-menu";
 export { PickerList } from "./components/picker-list";
 export { SearchField } from "./components/search-field";
 export { useTextTriggers } from "./components/use-text-triggers";
+export { keysPlace, type EditedText, useEditedText, useShareText } from "./lib/edited-text";
 export { Reveal, RowActions } from "./components/reveal";
 export { PrefFieldRow } from "./components/pref-field-row";
 export { SETTING_VALUE_CLASS } from "./components/setting-value";

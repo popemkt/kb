@@ -26,6 +26,8 @@ import {
 export interface TextHistoryControl {
   /** Answer an undo or redo chord. */
   readonly step: (direction: "undo" | "redo") => void;
+  /** Whether `step` has one to take that way. */
+  readonly steps: (direction: "undo" | "redo") => boolean;
   /**
    * The text the host has just laid into the row itself (a pick's): its
    * arrival as `content` is not typing.
@@ -106,6 +108,39 @@ function useHistoryInput(
 }
 
 /**
+ * The host drawn away while the row is edited: hand its history on, by its
+ * own text, or by the page's when a page step it is taking drew it away.
+ * When editing stops first, the history has ended already (null).
+ */
+function useHandOn(
+  row: string,
+  history: RefObject<TextHistory | null>,
+  last: RefObject<TextState | null>,
+  followed: RefObject<boolean>,
+): void {
+  useLayoutEffect(
+    () => () => {
+      if (history.current !== null && !followed.current) {
+        carried = { row, history: history.current, text: last.current?.text ?? null };
+      }
+    },
+    [row, history, last, followed],
+  );
+}
+
+/** Whether `history` has a step to take that way from `current`. */
+function hasStep(
+  direction: "undo" | "redo",
+  history: TextHistory | null,
+  current: TextState | null,
+  page: PageSide,
+): boolean {
+  if (history === null || current === null) return false;
+  const move = direction === "undo" ? undoTextEdit : redoTextEdit;
+  return move(history, current, page.history()) !== null;
+}
+
+/**
  * Text undo for the row being edited (`lib/text-history`).
  *
  * It records the row's text as it arrives — every write reaches the host as
@@ -161,17 +196,7 @@ export function useTextHistory({
     }
   }, [editorRef, editing, content, mark, row, page]);
 
-  // The host drawn away while the row is edited: hand its history on, by its
-  // own text, or by the page's when a page step it is taking drew it away.
-  // When editing stops first, the history has ended already (null).
-  useLayoutEffect(
-    () => () => {
-      if (history.current !== null && !followed.current) {
-        carried = { row, history: history.current, text: last.current?.text ?? null };
-      }
-    },
-    [row],
-  );
+  useHandOn(row, history, last, followed);
 
   /** Lay `state` into the row, as the text it now holds. */
   const lay = useCallback(
@@ -224,9 +249,11 @@ export function useTextHistory({
     [editorRef, onRestore, page, lay, row],
   );
 
-  const shown = useCallback((state: TextState) => {
-    last.current = state;
-  }, []);
+  const steps = useCallback(
+    (direction: "undo" | "redo") => hasStep(direction, history.current, last.current, page),
+    [page],
+  );
+  const shown = useCallback((state: TextState) => void (last.current = state), []);
 
   const recordPick = useCallback((before: TextState, after: TextState, entry: PageEntry) => {
     if (history.current !== null) {
@@ -235,5 +262,5 @@ export function useTextHistory({
   }, []);
 
   useHistoryInput(editorRef, editing, step);
-  return useMemo(() => ({ step, shown, recordPick }), [step, shown, recordPick]);
+  return useMemo(() => ({ step, steps, shown, recordPick }), [step, steps, shown, recordPick]);
 }

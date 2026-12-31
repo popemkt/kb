@@ -33,6 +33,7 @@ import { ZoomedRootHeader } from "./zoomed-root-header";
 import { useSelectionKeymap } from "./use-selection-keymap";
 import { CopyAsHost } from "./copy-as";
 import { useRowCopy } from "./row-copy";
+import { TextKeys } from "./text-keys";
 import { setOutlineHost } from "./outline-hosts";
 import { useLeadsOutlines, useOutlineHost, useUndoRedoKeymap } from "./outline-host";
 import { takesRows } from "./takes-rows";
@@ -167,7 +168,7 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
   const rootRows = <RootRows root={root} view={rootView?.key ?? null} />;
 
   return (
-    <div className="outline-editor px-2">
+    <div className="outline-editor px-2 pb-(--kb-under-keys,0px)">
       {session && <LayoutEditor field={session.field} tags={session.tags} onClose={endLayout} />}
       <PreviewContext.Provider value={session}>
         {/* While arranging, the rows only show the result. The example row is what
@@ -216,7 +217,7 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
 /**
  * What editing an outline adds to the page once, however many outlines are
  * on screen: the selection keymap, undo and redo, the copy and cut of rows,
- * the node palette and Copy as…. The outline that leads renders it
+ * the node palette, Copy as… and a phone's keys. The outline that leads renders it
  * (`useLeadsOutlines`).
  */
 function OutlinePageKeys() {
@@ -229,6 +230,7 @@ function OutlinePageKeys() {
     <>
       {nodePaletteOpen ? <NodeCommandPalette onClose={() => setNodePaletteOpen(false)} /> : null}
       <CopyAsHost />
+      <TextKeys />
     </>
   );
 }

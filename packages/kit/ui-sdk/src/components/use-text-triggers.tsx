@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { keysPlace } from "../lib/edited-text";
 import { usePickerKeys } from "../lib/use-picker";
 import type { PickerRow } from "../lib/picker";
 import {
@@ -9,7 +10,7 @@ import {
   type TriggerPick,
 } from "../lib/text-triggers";
 import type { NodeMap } from "../lib/types";
-import { PickerList } from "./picker-list";
+import { TriggerPicks } from "./trigger-picks";
 
 /** A surface with no triggers of its own. */
 const NONE: readonly TextTrigger[] = [];
@@ -43,7 +44,11 @@ export interface TextTriggers {
   readonly keyDown: (e: React.KeyboardEvent) => boolean;
   /** Typing resumed, or the caret was placed anew: a dismissed trigger may open again. */
   readonly resume: () => void;
-  /** The picker's list, at the text, while a trigger is open. */
+  /** Whether `opener`, typed here, would open one. */
+  readonly opens: (opener: string) => boolean;
+  /** Take the open one and its query out of the text; null while none is open. */
+  readonly drop: (() => void) | null;
+  /** The picker's list, at the text or among the keys over the keyboard, while a trigger is open. */
   readonly list: ReactNode;
 }
 
@@ -103,26 +108,41 @@ export function useTextTriggers({
   });
 
   const resume = useCallback(() => setDismissed(null), []);
+  const opens = useCallback(
+    (opener: string) => editing && openTriggerAt(triggers, opener, opener.length) !== null,
+    [editing, triggers],
+  );
+  const place = keysPlace.use();
+  const laid = useRef(apply);
+  useLayoutEffect(() => {
+    laid.current = apply;
+  });
 
+  // A word that finds nothing says so among the keys; words that go on are the text's.
+  const going = open === null && typed !== null && /\s/u.test(typed.open.query);
+  const shownFor = place === null || going ? open : typed;
+  const drop = useMemo(
+    () => (shownFor === null ? null : () => void laid.current({ insert: "" }, shownFor.open)),
+    [shownFor],
+  );
   return {
     open,
     keyDown: (e) => open !== null && picker.handleKeyDown(e),
     resume,
-    list:
-      open === null ? null : (
-        <PickerList
-          placement="popover"
-          anchorRef={anchorRef}
-          rows={rows}
-          activeIndex={picker.activeIndex}
-          onHover={picker.setActiveIndex}
-          onPick={(row) => void pickRow(row)}
-          // D14: it closes and the text goes on being edited.
-          onDismiss={() => setDismissed(open.open.query)}
-          {...(open.trigger.createLabel === undefined
-            ? {}
-            : { createLabel: open.trigger.createLabel })}
-        />
-      ),
+    opens,
+    drop,
+    list: shownFor && (
+      <TriggerPicks
+        place={place}
+        anchorRef={anchorRef}
+        rows={rows}
+        activeIndex={picker.activeIndex}
+        onHover={picker.setActiveIndex}
+        onPick={(row) => void pickRow(row)}
+        createLabel={shownFor.trigger.createLabel}
+        // D14: it closes and the text goes on being edited.
+        onDismiss={() => setDismissed(shownFor.open.query)}
+      />
+    ),
   };
 }

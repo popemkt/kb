@@ -1,0 +1,6 @@
+{
+  "reason": "Keys over a phone's keyboard (DESIGN-UI.md → Outline editor, \"Keys over the keyboard\"): @kb/ui-sdk exports EditedText and useEditedText, what the text being edited lets a key beside it do; useShareText, how a text says so, which node text and the outline's field value both call; and keysPlace, where an open trigger's picks stand among the keys.",
+  "raise": {
+    "surface": { "@kb/ui-sdk": 4 }
+  }
+}

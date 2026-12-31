@@ -1553,6 +1553,24 @@ selected. Clicking into a row starts afresh: nothing done before the click is
 taken back from it, not even the gesture that
 last put the caret there.
 
+**Keys over the keyboard.** A phone's keyboard has no Tab, no ⌘ and no
+arrows, so while a text of the outline is edited where nothing hovers
+(`nothingHovers`), a row of keys stands on it (`TextKeys`): Outdent, Indent,
+then what opens a tag, a link and the commands, then Undo, Move up, Move
+down, Check and Redo. It slides sideways, and the key at its end, which
+stays, puts the keyboard away. A key is the keyboard's own act under a
+finger: a row's keys run the editing intents its chords run
+(`applyEditingIntent`), and one is dimmed where the node menu offers no such
+command or the row has nowhere to go. No press takes the caret, so the
+keyboard stays. The text says what the rest may do (`EditedText`, shared by
+the one being edited, a row's, a title's or a value's): type an opener, take
+a step back or again. While a trigger is open, its picks stand among the
+keys instead of at the text (`keysPlace`; the one list, `PickerList`, drawn
+as `keys`), whether its opener was pressed or typed, and ✕ takes the opener
+and its query out again. The keys follow the part of the page a person sees
+(`useVisibleFrame`), and the line being written and what floats at the
+page's end stay clear of them (`--kb-under-keys`).
+
 **Refs are atomic in the editor.** `[[id|label]]` renders as a
 `contenteditable=false` link carrying its serialized token, in both states, so
 a raw ULID never faces the caret and serialization round-trips canonical

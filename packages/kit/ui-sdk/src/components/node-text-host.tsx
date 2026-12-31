@@ -41,6 +41,7 @@ import type { CaretSpot } from "../lib/text-history";
 import { InlineMarkdown } from "./md-view";
 import { Reveal } from "./reveal";
 import { useRevealMarkup } from "./use-reveal-markup";
+import { useShareText } from "../lib/edited-text";
 import { useTextHistory } from "./use-text-history";
 import { useTextTriggers } from "./use-text-triggers";
 import { nearestOffsetForX, offsetFromPoint } from "../lib/caret";
@@ -524,6 +525,16 @@ export function NodeTextHost({
     const typed = taken.current?.insert;
     taken.current = null;
     if (typed !== undefined) insertText(typed);
+  });
+
+  useShareText({
+    editorRef,
+    editing,
+    text: content,
+    instanceKey: zoomTitleEditor === true ? undefined : instanceKey,
+    triggers,
+    history: textHistory,
+    read: handleInput,
   });
 
   const handleDragOver = useCallback(

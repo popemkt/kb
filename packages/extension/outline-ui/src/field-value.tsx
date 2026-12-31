@@ -27,6 +27,7 @@ import {
   CheckMark,
   TagChipGroup,
   useRevealMarkup,
+  useShareText,
   useTextTriggers,
   type EditHandle,
   type Follow,
@@ -356,6 +357,7 @@ function CaretEditor({
     setTyped(readInlineInput(editRef.current, refs));
     triggers.resume();
   };
+  useShareText({ editorRef: editRef, text: typed.text, triggers, read });
 
   return (
     <>
