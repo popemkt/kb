@@ -1,0 +1,6 @@
+{
+  "reason": "Astral schematic, a second Astral backdrop: its declaration (sharing Astral's knobs and variants) reaches the page, with its contribution, its interaction texts and its lazy component. Its scene loads lazily. Measured 1,994,615 eager bytes before and 1,995,364 after.",
+  "raise": {
+    "page-eager": { "bytes": 749 }
+  }
+}

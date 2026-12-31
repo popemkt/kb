@@ -50,6 +50,8 @@ const SCENES = {
   wolfMedallion: () => import("../medallion/medallion-scene").then((m) => m.mountWolfMedallion),
   lightTrails: () => import("../light-trails/light-trails-scene").then((m) => m.mountLightTrails),
   astral: () => import("../astral/astral-scene").then((m) => m.mountAstral),
+  astralSchematic: () =>
+    import("../astral-schematic/schematic-scene").then((m) => m.mountAstralSchematic),
   discField: () => import("../disc-field/disc-field-scene").then((m) => m.mountDiscField),
   glidingPaint: () => import("../gliding/paint-study").then((m) => m.mountPaintStudy),
   gliding: () => import("../gliding/gliding-scene").then((m) => m.mountGliding),

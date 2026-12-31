@@ -40,6 +40,7 @@ export interface WheelLayout {
   readonly spoke: number;
   /** A bore's radius; 0, none. */
   readonly inner: number;
+  readonly boreAt: readonly [number, number];
 }
 
 /** The outline of `shape`, as its solid is cut and its face is inked. */
@@ -53,8 +54,9 @@ export function wheelLayout(shape: WheelShape): WheelLayout {
     spokes: windows ? shape.spokes : 0,
     hub: Math.max(0.045, shape.radius * 0.12),
     rim: shape.radius - depth - Math.max(0.03, shape.radius * 0.07),
-    spoke: Math.max(0.014, shape.radius * 0.035),
+    spoke: Math.max(0.014, shape.radius * 0.069),
     inner: shape.inner,
+    boreAt: shape.boreAt ?? [0, 0],
   };
 }
 
@@ -88,11 +90,17 @@ function teethOutline(shape: Shape, { teeth, tip: outer, root }: WheelLayout) {
 }
 
 /** A circle as a path (a hole runs clockwise). */
-function circle(path: Path, r: number, segments: number, clockwise: boolean) {
+function circle(
+  path: Path,
+  r: number,
+  segments: number,
+  clockwise: boolean,
+  centre: readonly [number, number] = [0, 0],
+) {
   for (let i = 0; i <= segments; i++) {
     const t = ((clockwise ? -i : i) / segments) * TAU;
-    const x = r * Math.cos(t);
-    const y = r * Math.sin(t);
+    const x = centre[0] + r * Math.cos(t);
+    const y = centre[1] + r * Math.sin(t);
     if (i === 0) path.moveTo(x, y);
     else path.lineTo(x, y);
   }
@@ -138,7 +146,7 @@ export function wheelGeometry(shape: WheelShape, quality: number): BufferGeometr
   else circle(outline, layout.tip, segments, false);
   if (layout.inner > 0) {
     const bore = new Path();
-    circle(bore, layout.inner, segments, true);
+    circle(bore, layout.inner, segments, true, layout.boreAt);
     outline.holes.push(bore);
   }
   for (let i = 0; i < layout.spokes; i++) {
@@ -156,7 +164,7 @@ export function wheelGeometry(shape: WheelShape, quality: number): BufferGeometr
     depth: Math.max(0.001, shape.thickness - 2 * bevel),
     bevelEnabled: true,
     bevelThickness: bevel,
-    bevelSize: Math.min(0.006, shape.radius * 0.02),
+    bevelSize: Math.min(0.003, shape.radius * 0.02, (shape.radius - shape.inner) * 0.16),
     bevelSegments: quality > 0.6 ? 3 : 2,
     curveSegments: 1,
   });

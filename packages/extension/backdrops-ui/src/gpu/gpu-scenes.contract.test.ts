@@ -1,17 +1,16 @@
 /**
  * The scene contract (`sceneContract`, `@kb/ui-test-kit`) over the GPU
- * backdrops' scenes, Lens, each of Black hole's looks, Toon sea, Silk, Floating geometry, Gradient orbs, Wolf medallion, Light trails, each of Astral's compositions and Disc field, each on a dark
+ * backdrops' scenes, Lens, each of Black hole's looks, Toon sea, Silk, Floating geometry, Gradient orbs, Wolf medallion, Light trails, each of the two Astrals' compositions and Disc field, each on a dark
  * page and a light one: each draws an offscreen pass (the nebula, the hole,
  * the sky, the silk), so the stand-in renderer counts those too, and a
  * hidden scene must still draw nothing.
  */
 import { expect, it, vi } from "vitest";
-import { BLACK_HOLE_BACKDROP, RED_STRING_BACKDROP } from "@kb/backdrops";
+import { BLACK_HOLE_BACKDROP, RED_STRING_BACKDROP, ASTRAL_VARIANTS } from "@kb/backdrops";
 import type { ScenePalette } from "@kb/scene";
 import { BACKDROP_BUDGETS, TIMING_FALLBACK } from "@kb/ui-sdk";
 import { gpu, installDomGlobals, sceneContract } from "@kb/ui-test-kit";
 import type * as ThreeWebGpu from "three/webgpu";
-import { ASTRAL_VARIANTS } from "../astral/astral";
 import { BLACK_HOLE_VARIANTS } from "../black-hole/black-hole-scene";
 import {
   mountBackdrop,
@@ -86,13 +85,24 @@ const mounts: Record<string, () => Promise<GpuBackdropMount>> = {
     ]),
   ),
   ...Object.fromEntries(
-    ASTRAL_VARIANTS.map((variant) => [
+    ASTRAL_VARIANTS.map(({ id: variant }) => [
       `astral ${variant}`,
       () =>
         import("../astral/astral-scene").then(
           (m): GpuBackdropMount =>
             (host, given) =>
               m.mountAstral(host, { ...given, variant }),
+        ),
+    ]),
+  ),
+  ...Object.fromEntries(
+    ASTRAL_VARIANTS.map(({ id: variant }) => [
+      `astral schematic ${variant}`,
+      () =>
+        import("../astral-schematic/schematic-scene").then(
+          (m): GpuBackdropMount =>
+            (host, given) =>
+              m.mountAstralSchematic(host, { ...given, variant }),
         ),
     ]),
   ),

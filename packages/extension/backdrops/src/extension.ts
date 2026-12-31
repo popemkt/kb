@@ -35,7 +35,7 @@ import { DISC_FIELD_KNOBS } from "./knobs/disc-field.ts";
 import { SKY_KNOBS } from "./knobs/sky.ts";
 import { ROOST_KNOBS } from "./knobs/roost.ts";
 import { BLACK_HOLE_KNOBS, GARGANTUA_KNOBS, WARP_KNOBS } from "./knobs/black-hole.ts";
-import { ASTRAL_KNOBS } from "./knobs/astral.ts";
+import { ASTRAL_KNOBS, ASTRAL_VARIANTS } from "./knobs/astral.ts";
 import { GLIDING_KNOBS, PAINT_METHOD } from "./knobs/gliding.ts";
 import { ICHIRAKU_KNOBS } from "./knobs/ichiraku.ts";
 
@@ -139,20 +139,27 @@ export const LIGHT_TRAILS_BACKDROP: SeedBackdrop = {
 };
 
 /**
- * Celestial instruments in engraved metal, the four-point needle star at
- * every scale, in a living sky; four compositions, one drawn a load, each
- * made for its scheme (a pin of another scheme draws it in that one's look).
+ * What both Astral backdrops declare: the family's speed and seed, the
+ * instrument's knobs, and four compositions, one drawn a load, each made
+ * for its scheme (a pin of another scheme draws it in that one's look).
  */
+const ASTRAL_DECLARATION = {
+  knobs: [...MOVING_KNOBS, ...ASTRAL_KNOBS],
+  variants: ASTRAL_VARIANTS,
+};
+
+/** Celestial instruments in engraved metal, the four-point needle star at every scale, in a living sky. */
 export const ASTRAL_BACKDROP: SeedBackdrop = {
   id: "backdrops.astral",
   label: "Astral",
-  knobs: [...MOVING_KNOBS, ...ASTRAL_KNOBS],
-  variants: [
-    { id: "movement", label: "Movement", schemes: ["dark"] },
-    { id: "orrery", label: "Orrery", schemes: ["dark"] },
-    { id: "planisphere", label: "Planisphere", schemes: ["light"] },
-    { id: "armillary", label: "Armillary", schemes: ["dark"] },
-  ],
+  ...ASTRAL_DECLARATION,
+};
+
+/** Astral's four instruments drawn as line, in orthographic projection, moving. */
+export const ASTRAL_SCHEMATIC_BACKDROP: SeedBackdrop = {
+  id: "backdrops.astral-schematic",
+  label: "Astral schematic",
+  ...ASTRAL_DECLARATION,
 };
 
 /** A vineyard lane painted in overlapping discs, dissolving into the page by its own spray. */
@@ -211,6 +218,7 @@ const BACKDROPS: readonly SeedBackdrop[] = [
   WOLF_MEDALLION_BACKDROP,
   LIGHT_TRAILS_BACKDROP,
   ASTRAL_BACKDROP,
+  ASTRAL_SCHEMATIC_BACKDROP,
   DISC_FIELD_BACKDROP,
   GLIDING_BACKDROP,
   ICHIRAKU_BACKDROP,
