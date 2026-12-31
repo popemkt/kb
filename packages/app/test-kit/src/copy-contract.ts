@@ -93,7 +93,7 @@ export function anyStateIsCopied(makeStore: StoreFactory): Promise<void> {
   ) {
     const root = yield* scratchRoot;
     const source = makeStore(root);
-    yield* source.fillEffect({ nodes, txs, txsCurrent });
+    const filled = yield* source.fillEffect({ nodes, txs, txsCurrent });
     const held = yield* carriedBy(source);
     expect(held).toEqual({
       nodes: canonicalJsonl(nodes),
@@ -102,6 +102,7 @@ export function anyStateIsCopied(makeStore: StoreFactory): Promise<void> {
       knowsCall: true,
     });
     const fingerprint = yield* source.fingerprint;
+    expect(fingerprint).toBe(filled);
     yield* source.closeEffect;
     const backend = yield* storeBackendAt(root);
     if (backend === null) throw new Error(`the store filled under ${root} is not there`);

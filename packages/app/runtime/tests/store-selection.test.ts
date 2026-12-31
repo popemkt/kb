@@ -4,9 +4,9 @@
  * Never runs against the repo's own `.kb/`: every case builds its own scratch
  * root, and the migration cases assert on files inside it.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { Cause, Effect, Exit } from "effect";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -66,6 +66,21 @@ describe("selectStore", () => {
       }),
     );
     expect(succeeded(exit)).toBeInstanceOf(SqliteStore);
+  });
+
+  test("a database moved away leaves its warning, never a new JSONL store", async () => {
+    const exit = await withRoot((root) =>
+      Effect.gen(function* () {
+        const source = new SqliteStore(root);
+        yield* source.commitEffect({ upserts: [node("n-a", "a")], deletes: [] }, { at: AT });
+        renameSync(source.path, source.path + ".aside");
+        yield* source.closeEffect;
+        const error = yield* Effect.orDie(Effect.flip(openKbEffect(root)));
+        expect(error.message).toContain(source.path + ".moved");
+        expect(existsSync(join(root, ".kb", "nodes.jsonl"))).toBe(false);
+      }),
+    );
+    succeeded(exit);
   });
 
   test("a root with both stores is refused, naming both paths", async () => {
@@ -143,6 +158,12 @@ describe("migrateStore", () => {
         expect(onSqlite).toBeInstanceOf(SqliteStore);
         expect((yield* onSqlite.loadEffect).map((n) => n.text)).toEqual(["a", "b", "c"]);
 
+        expect((yield* Effect.orDie(Effect.flip(migrateStore(root, "jsonl")))).message).toContain(
+          "close the other kb",
+        );
+        expect(existsSync(join(root, ".kb", "nodes.jsonl"))).toBe(false);
+        expect(yield* onSqlite.loadEffect).toEqual(held);
+        yield* onSqlite.closeEffect;
         const back = yield* migrateStore(root, "jsonl");
         expect(back).toMatchObject({ from: "sqlite", to: "jsonl", nodes: 3 });
         for (const suffix of ["", "-wal", "-shm"]) {
@@ -157,6 +178,84 @@ describe("migrateStore", () => {
     expect(succeeded(exit)).toEqual(held);
     expect(held).toHaveLength(3);
   });
+
+  test.each(["close", "kill"])(
+    "a confirmed save between fill and verification survives rollback and retry (%s writer)",
+    async (end) => {
+      const exit = await withRoot((root) =>
+        Effect.gen(function* () {
+          const source = new JsonlStore(root);
+          yield* source.commitEffect({ upserts: [node("base", "BASE")], deletes: [] }, { at: AT });
+          const writer = Bun.spawn(
+            [
+              process.execPath,
+              "-e",
+              `const { JsonlStore } = await import(process.argv[1]);
+               const { Effect } = await import(process.argv[2]);
+               const store = new JsonlStore(process.argv[3], true);
+               const base = await Effect.runPromise(store.fingerprint);
+               console.log("open");
+               await Bun.stdin.text();
+               await Effect.runPromise(store.commitEffect(
+                 { upserts: [JSON.parse(process.argv[4])], deletes: [] },
+                 { at: process.argv[5] }, base
+               ));
+               console.log("saved");
+               if (process.argv[6] === "kill") process.kill(process.pid, "SIGKILL");
+               await Effect.runPromise(store.closeEffect);`,
+              "--",
+              import.meta.resolve("@kb/store-jsonl"),
+              import.meta.resolve("effect"),
+              root,
+              JSON.stringify(node("important", "IMPORTANT")),
+              AT,
+              end,
+            ],
+            { stdin: "pipe", stdout: "pipe", stderr: "inherit" },
+          );
+          const output = writer.stdout.getReader();
+          const message = Effect.promise(() => output.read()).pipe(
+            Effect.map(({ value }) => new TextDecoder().decode(value).trim()),
+          );
+          const pause = spyOn(JsonlStore.prototype, "fillEffect");
+          try {
+            expect(yield* message).toBe("open");
+            yield* migrateStore(root, "sqlite");
+            // Let the old session write once the copy has released the JSONL lock.
+            pause.mockImplementation(function (this: JsonlStore, image) {
+              pause.mockRestore();
+              return this.fillEffect(image).pipe(
+                Effect.tap(() =>
+                  Effect.gen(function* () {
+                    void writer.stdin.end();
+                    expect(yield* message).toBe("saved");
+                    yield* Effect.promise(() => writer.exited);
+                    if (end === "kill") expect(writer.signalCode).toBe("SIGKILL");
+                  }),
+                ),
+              );
+            });
+            const refusal = yield* Effect.orDie(Effect.flip(migrateStore(root, "jsonl")));
+            expect(refusal.message).toContain("two stores under");
+            const retry = yield* Effect.orDie(Effect.flip(migrateStore(root, "jsonl")));
+            expect(retry.message).toBe(refusal.message);
+            const sqlite = new SqliteStore(root);
+            expect((yield* sqlite.loadEffect).map((n) => n.text)).toEqual(["BASE"]);
+            yield* sqlite.closeEffect;
+            const jsonl = new JsonlStore(root);
+            expect((yield* jsonl.loadEffect).map((n) => n.text)).toEqual(["BASE", "IMPORTANT"]);
+            expect(jsonl.txTail.isCurrent()).toBe(true);
+          } finally {
+            pause.mockRestore();
+            writer.kill("SIGKILL");
+            yield* Effect.promise(() => writer.exited);
+          }
+        }),
+      );
+      succeeded(exit);
+    },
+    15000,
+  );
 
   test("a removal that fails half way leaves the root the one store that holds the graph", async () => {
     const exit = await withRoot((root) =>

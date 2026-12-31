@@ -48,6 +48,8 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 # kb SqliteStore derived files (the live kb.sqlite stays tracked, as nodes.jsonl does)
 .kb/kb.sqlite-wal
 .kb/kb.sqlite-shm
+.kb/kb.sqlite.moved
+.kb/kb.sqlite.bak-*
 
 # kb code trust — which sandboxed code a person trusted, by digest, per
 # machine (DESIGN.md → Sandbox → Trust). Machine state, never committed.

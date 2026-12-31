@@ -3091,9 +3091,9 @@ A caller that supplies its own expected fingerprint gets one attempt against
 that state. A refusal from the planner reaches the caller immediately.
 
 **A store can go.** It can be removed, converted to another backend, or have
-another file put in its place while a long-running `kb ui` or `kb mcp` has
-it. The port promises that a commit that succeeds is in the store that is
-there. An instance whose store is gone refuses every load and commit in
+another file put in its place between operations of a running `kb ui` or
+`kb mcp`. Among kb writers a commit that succeeds is in the store that
+is there. An instance whose store is gone refuses every load and commit in
 words (`goneStoreError`), its fingerprint is null and its tail does not
 describe a store, and it never makes the store anew: the host is started
 again to open what is there now. A file that comes back is the store again,
@@ -3313,15 +3313,19 @@ CREATE TABLE meta  (key TEXT PRIMARY KEY, value TEXT);   -- schema_version, rev
 - **A database file that moved is a store that is gone** (`DatabaseFile`).
   SQLite writes on to a database, or a write-ahead log, that was removed or
   replaced under it and says nothing. So the connection asks whether both are
-  still the ones at their paths (a few stats) before each read, and once more
-  when a commit is finished, before it is acknowledged. When another file
-  took the place and the store's log is still beside it, SQLite would read
-  that log into the new file. The connection keeps what it held in
-  `kb.sqlite.bak` first, since the log may hold the last writes, and puts
-  them in the store's own file too when it has it open to write. Then it
-  removes the log, so the new file is read as it is. From then on the store
-  is gone for every instance that had it, even when its first file is put
-  back: their log is not there. A migration leaves `kb.sqlite.bak` alone.
+  still at their paths before use, after a commit, before removal and on close.
+  These checks cover a swap while kb is idle. Another program moving the
+  database or its log during a save or conversion is outside this guarantee.
+  If a session detects a move with its log still in place, it stops and
+  leaves `kb.sqlite.moved` before attempting a copy. That warning blocks
+  opens even if the database is absent. The database and log stay in place.
+  If SQLite can still read the old handle, kb publishes one complete
+  `kb.sqlite.bak-<id>` without replacing earlier copies. Apple SQLite can
+  invalidate that handle, leaving the log as the only record of recent saves.
+  With all sessions closed, move the old log and shared-memory index aside
+  to keep the new file, or put the original file back with its log. Remove
+  the warning last. SQLite cannot detect a swap no session witnessed.
+  See [Backing up a store](README.md#backing-up-a-store).
 - **Each tail row names the mark it began on** (`tx.base`; schema 7), beside
   the `mark` it left. A commit whose base is not the mark its kept state names
   brings the state forward through the rows the tail can show it committed
@@ -3437,12 +3441,18 @@ other backend (`copyStore`, above), then remove the source's files
 (`nodes.jsonl` + `.bak`, or `kb.sqlite` + `-wal`/`-shm`) so that presence stays
 unambiguous the moment the command returns. It refuses when the target already
 exists — that is the "both present" state the selector rejects, and the
-migration is not entitled to resolve it. The removal is the source's own act
+migration is not entitled to resolve it. After an interruption, move the
+unfinished copy and its sidecars aside before retrying with the original.
+SQLite reserves its own exclusive file lock before copying and keeps it
+through removal. It checkpoints without leaving WAL mode, so even after
+an interruption an idle kb session still blocks a retry until it closes.
+JSONL can still be converted while open. The removal is the source's own act
 (`RootStore.removeEffect`): under its write lock, and only while it holds what
-was copied. A write that landed since keeps the source and takes the copy
-back, and a write still waiting for the lock finds the store gone, so none
-lands in neither. A removal that fails takes the copy back only when the
-source is still there, so one store is left either way.
+was copied. A later write to the source keeps it. A write still waiting
+for the lock finds the store gone. If verification or removal fails, kb
+takes the copy back only while the source is still there and the copy still
+matches the fingerprint returned under the fill lock. If another session
+saved to the copy, kb keeps both stores and reports the conflict.
 
 It is a CLI command in `@kb/cli`, not an action in `@kb/operations`, and the
 reason is structural rather than a preference: `@kb/operations` is

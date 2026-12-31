@@ -7,7 +7,7 @@
  */
 import { expect } from "bun:test";
 import { Effect, Exit } from "effect";
-import { copyFileSync, existsSync, renameSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { onWire, type EffectStore, type RootStore } from "@kb/contracts";
 import { present, type DomainError, type KbNode } from "@kb/model";
 import {
@@ -64,8 +64,22 @@ const refusesAsGone = Effect.fn("storeContract.refusesAsGone")(function* (store:
 });
 
 const REMOVALS: ReadonlyArray<
-  (store: RootStore, other: RootStore) => Effect.Effect<void, DomainError>
-> = [(_store, other) => other.removeEffect(), (store) => Effect.sync(() => rmSync(store.path))];
+  (store: RootStore, read: RootStore, other: RootStore) => Effect.Effect<void, DomainError>
+> = [
+  Effect.fnUntraced(function* (store, read, other) {
+    if (other.reserveRemovalEffect) {
+      for (const held of [store, read]) {
+        expect((yield* Effect.orDie(Effect.flip(other.removeEffect()))).message).toContain(
+          "close the other kb",
+        );
+        expect(yield* idsIn(held)).toEqual(["n-a"]);
+        yield* held.closeEffect;
+      }
+    }
+    yield* other.removeEffect();
+  }),
+  (store) => Effect.sync(() => rmSync(store.path)),
+];
 
 /** Removed by kb or by hand: the instance that had it refuses, read-only or not. */
 export function aRemovedStoreIsGone(makeStore: StoreFactory): Promise<void> {
@@ -83,7 +97,7 @@ export function aRemovedStoreIsGone(makeStore: StoreFactory): Promise<void> {
             yield* put(wrote, "n-a");
             const [read, unopened, other] = [yield* instance, yield* instance, yield* instance];
             expect(yield* idsIn(read)).toEqual(["n-a"]);
-            yield* remove(wrote, other);
+            yield* remove(wrote, read, other);
             for (const store of [wrote, read, unopened]) yield* refusesAsGone(store);
           }),
         );
@@ -137,7 +151,19 @@ export function aReplacedStoreKeepsItsOwn(
               const seen = present(yield* store.fingerprint, "a written store names its state");
               replace(taking.path, store.path);
 
+              const wal = `${store.path}-wal`;
+              const before = existsSync(wal) ? readFileSync(wal) : null;
               const exit = yield* Effect.exit(put(store, "n-late", conditional ? seen : undefined));
+              if (before !== null) {
+                expect(Exit.isFailure(exit)).toBe(true);
+                yield* store.closeEffect;
+                expect((yield* Effect.flip(idsUnder(makeStore, root))).message).toContain(wal);
+                expect(readFileSync(store.path)).toEqual(readFileSync(taking.path));
+                expect(readFileSync(wal)).toEqual(before);
+                for (const suffix of ["-wal", "-shm"])
+                  renameSync(store.path + suffix, store.path + suffix + ".aside");
+                rmSync(`${store.path}.moved`);
+              }
               const there = ["n-new-1", "n-new-2"];
               if (conditional) expect(Exit.isFailure(exit)).toBe(true);
               expect(yield* idsUnder(makeStore, root)).toEqual(
@@ -187,6 +213,8 @@ export function aStorePutBackHasWhatItAcknowledges(
         }
         yield* first.closeEffect;
         yield* second.closeEffect;
+        // The original is back with its log. Clear the warning after both sessions close.
+        if (first.reserveRemovalEffect) rmSync(`${first.path}.moved`);
         expect(yield* idsUnder(makeStore, root)).toEqual([...acknowledged, "n-old", "n-old-too"]);
       }),
     ),
@@ -254,6 +282,14 @@ export function aConversionTakesNoWriteWithIt(makeStore: StoreFactory): Promise<
         const backend = present(yield* storeBackendAt(root), "the backend under test");
         const others = STORE_BACKENDS.filter((name) => name !== backend);
         for (const other of others) {
+          if (backend === "sqlite") {
+            expect((yield* Effect.flip(migrateStore(root, other))).message).toContain(
+              "close the other kb",
+            );
+            expect(yield* storeBackendAt(root)).toBe(backend);
+            expect(yield* held).toContain("n-before");
+            yield* ctx.store.closeEffect;
+          }
           yield* migrateStore(root, other);
           const refused = yield* add("n-converted");
           expect(refused).toMatchObject({ status: "failed", code: "not_found" });

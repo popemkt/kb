@@ -105,7 +105,7 @@ function sqlPerson(person: PersonRef | undefined): string | null {
 
 /** Write one record as its row, with the marks it began and ended on. */
 function insertTx(db: Database): (tx: KbTx, mark: string, base: string | null) => void {
-  const row = db.prepare<unknown, Array<string | number | null>>(
+  const row = db.query<unknown, Array<string | number | null>>(
     `INSERT INTO tx (rev, at, origin, actor, person, session, via, callId, ops, mark, base)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
@@ -265,9 +265,9 @@ export class SqliteTxTail implements TxTail {
     // in a separate write could be observed with neither bound in force.
     const count = db.query<{ n: number }, []>("SELECT COUNT(*) AS n FROM tx").get()?.n ?? 0;
     if (count > TX_TAIL_MAX_ENTRIES) {
-      db.prepare<unknown, [number]>(
-        "DELETE FROM tx WHERE rev <= (SELECT MAX(rev) - ? FROM tx)",
-      ).run(TX_TAIL_KEEP_ENTRIES);
+      db.query<unknown, [number]>("DELETE FROM tx WHERE rev <= (SELECT MAX(rev) - ? FROM tx)").run(
+        TX_TAIL_KEEP_ENTRIES,
+      );
     }
 
     return tx;
