@@ -339,7 +339,7 @@ export default function LayoutEditor({
 }) {
   const { schema } = useGraphRead();
   const { form, ownPlace, ...arrangement } = useArrangement(field, tags);
-  const { owners, example } = arrangement;
+  const { arrange, owners, example } = arrangement;
   const [phone, setPhone] = useState(() => window.innerWidth < 640);
   const undo = useLayoutUndo();
   const [moved, announce] = useState("");
@@ -350,7 +350,7 @@ export default function LayoutEditor({
   }, []);
 
   const move: Move = (part, place, before) => {
-    const changes = moveIn(owners, part.id, place, before);
+    const changes = moveIn({ layout: arrange(), owners }, part, place, before);
     if (!changes) return undefined;
     announce("");
     const withKeys = document.activeElement?.getAttribute("data-row-part") === part.id;

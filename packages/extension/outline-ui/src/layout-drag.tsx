@@ -8,9 +8,9 @@ import {
   moveIn,
   positions,
   type Destination,
+  type Hand,
   type Placement,
   type PlacementChange,
-  type RowLayout,
 } from "./row-layout";
 import { useLayoutSession } from "./row-layout-session";
 
@@ -30,12 +30,6 @@ export interface Drag {
 }
 
 type Changes = readonly PlacementChange[];
-
-/** What can be arranged now: the example's layout, and the layout of each owner it stands for. */
-interface Hand {
-  readonly layout: RowLayout;
-  readonly owners: readonly RowLayout[];
-}
 
 const item = "[data-row-part]";
 const within = (target: EventTarget | null, selector: string) =>
@@ -180,7 +174,7 @@ function dragIn(editor: HTMLElement, { preview, hand, show, draft, drop }: Act) 
     live = next;
     if (!moved) return show(next);
     flushSync(() => {
-      follow(spot && moveIn(hand().owners, part.id, spot.place, spot.before));
+      follow(spot && moveIn(hand(), part, spot.place, spot.before));
       show(next);
     });
   }

@@ -359,19 +359,25 @@ export function moveTo(
   return { target: layout.target, id: part.id, place, ranks };
 }
 
+/** What can be arranged now: the example's layout, and the layout of each owner it stands for. */
+export interface Hand {
+  readonly layout: RowLayout;
+  readonly owners: readonly RowLayout[];
+}
+
 /** The same move for each owner that is being arranged. Each keeps its own
  * order, so a neighbour one of them has elsewhere means the end of the place. */
 export function moveIn(
-  owners: readonly RowLayout[],
-  id: string,
+  { layout: example, owners }: Hand,
+  drawn: Placement,
   place: Destination,
   before?: string | null,
 ) {
-  const partIn = (layout: RowLayout) => layout.placements.find((p) => p.id === id);
-  // The list of what is off the row also offers what travels with Fields.
-  // Putting that back is no wish to hide it, unless one owner shows it apart.
-  const listed = owners.map(partIn).every((p) => !p || p.grouped || p.place === "out");
-  if (place === "out" && listed) return undefined;
+  const partIn = (layout: RowLayout) => layout.placements.find((p) => p.id === drawn.id);
+  // Put back where it was drawn, nothing changes, also for an owner that has
+  // it elsewhere. The list off the row has no order.
+  const still = place === "out" ? drawn.place === "out" : !moveTo(example, drawn, place, before);
+  if (still) return undefined;
   const changes = owners.flatMap((layout) => {
     const part = partIn(layout);
     if (!part) return [];

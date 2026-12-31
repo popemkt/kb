@@ -294,13 +294,25 @@ describe("row layout data", () => {
     const read = (tag: string, changes?: Parameters<typeof layoutOf>[4]) =>
       layoutOf([group, fare], (id) => nodes.get(id), [tag], familyId, changes);
     const owners = [read("a"), read("b")];
-    const off = present(moveIn(owners, fare.id, "out"), "move");
+    const drawn = (tag: string) =>
+      present(
+        read(tag).placements.find((p) => p.id === fare.id),
+        "field",
+      );
+    const off = present(moveIn({ layout: read("a"), owners }, drawn("a"), "out"), "move");
     expect(off.map(({ target }) => target)).toEqual(["a", "b"]);
     const placeOn = (tag: string) => read(tag, off).placements.find((p) => p.id === fare.id)?.place;
     expect([placeOn("a"), placeOn("b")]).toEqual(["out", "out"]);
-    // Put back in the list it came from, it goes on travelling with Fields.
-    expect(moveIn([read("b"), read("c")], fare.id, "out")).toBeUndefined();
-    expect(moveIn([read("b")], fare.id, "below")).toHaveLength(1);
+    // Put back in the list it came from, it goes on travelling with Fields,
+    // whatever another ticked tag does with it.
+    const listed = { ...drawn("b"), place: "out" as const };
+    expect(
+      moveIn({ layout: read("b"), owners: [read("b"), read("c")] }, listed, "out"),
+    ).toBeUndefined();
+    expect(moveIn({ layout: read("b"), owners }, listed, "out")).toBeUndefined();
+    expect(moveIn({ layout: read("b"), owners: [read("b")] }, listed, "below")).toHaveLength(1);
+    // The same goes for a place on the row.
+    expect(moveIn({ layout: read("a"), owners }, drawn("a"), "after", null)).toBeUndefined();
     expect(differ(owners)).toBe(true);
     expect(differ([read("b"), read("c")])).toBe(false);
     // A limit alone is a difference too.
