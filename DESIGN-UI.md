@@ -8877,7 +8877,7 @@ WebGL leaves the wash it paints over. Rendering needs no external requests.
 
 #### GPU scenes
 
-Lens, Black hole, Toon sea, Silk, Floating geometry, Gradient orbs, Wolf medallion, Light trails, Astral and Disc field are shaders on the scene kit (`@kb/scene-gpu`, T1: TSL,
+Lens, Black hole, Toon sea, Silk, Floating geometry, Gradient orbs, Wolf medallion, Light trails, Astral, Astral schematic and Disc field are shaders on the scene kit (`@kb/scene-gpu`, T1: TSL,
 WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
 
 - **Two lazy boundaries.** The plugin's eager module holds only the
@@ -8988,7 +8988,8 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
   the canvas carries it as `data-hero`: heights right of the content's
   centre, heights up from the frame's middle, and its scale.
 - **A frame that spans the region.** A backdrop whose field should reach
-  past the content (Floating geometry, Gradient orbs, Wolf medallion, Astral) has
+  past the content (Floating geometry, Gradient orbs, Wolf medallion, Astral,
+  Astral schematic) has
   the span `reach: "region"`: its
   frame is a breakout (`BREAKOUT_CLASS`, `useBreakoutShift`), as wide as the
   scroll region whatever the content width, and the hero is still placed
@@ -9540,21 +9541,19 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     from zero to 2×, 1× by default: Veils, Depth (focus and parallax),
     Light flow (what still runs along the strands), and one for each thing
     the pointer moves: Ray pluck, Particle scatter and Veil slipstream.
-- **Astral.** Precise celestial instruments drawn as a luminous technical
-  drawing moving in 3D, the four-point needle star at every scale
-  (`astral/`): hairline ink in champagne, ivory and silver-blue on
-  ink-navy, one cool accent (ice, blued steel), and on a light page ink
-  and gilt on warm paper. No pentagram, no stock magic circle, no glow for
-  its own sake: the light is the stars'. It is one backdrop with four
-  compositions, its variants (**Variants**), a load showing one:
-  **Movement** (an astrolabe dial before a great crown wheel and its
-  train, a balance swinging above), **Orrery** (silver orbits on black
-  seen from a little above, planets as stars on rods round a column),
-  **Planisphere** (a star plate whose rim is a great wheel, made for the
-  light page) and **Armillary** (great graduated rings round the hub
-  star, the eye drifting round them). Its look is the owner's chosen
-  concept stills: flat fills, hairline strokes, thin rings and tick
-  scales, gear teeth as line, needle stars, a glowing hub.
+- **Astral.** A moving orthographic drawing of a celestial instrument
+  (`astral/`). Flat fields of colour, engraved hatching and hairline scales
+  suggest brass, enamel and blued steel. Fine strokes shine against navy at
+  night and print as ink and gilt on warm paper by day. A four-point needle
+  star marks the hub. Each load shows one of four compositions (**Variants**).
+  What an instrument is apart from how it is drawn (its train clock and
+  meshing, its sky's clock, its tuning, its variants) it shares with Astral
+  schematic (`astral-shared/`).
+  **Movement** exposes the train behind a dial, a blue hairspring and a
+  ruby pivot. **Orrery** carries enamel planets on rods around a gilt
+  column. A small moon orbits the blue planet. **Planisphere** shows a
+  turning chart through a fixed circular window in a graduated plate.
+  **Armillary** interleaves graduated hoops around a geared meridian.
   - **Compositions are data** (`astral.ts`, `compositions.ts`): a list of
     parts (a wheel, an arm, a rod, a star, a group), each in its parent's
     frame, turning by its drive; `astral-scene.ts` builds whatever a list
@@ -9583,11 +9582,9 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     darker band when the face turns from it, and the hub star's light on
     the plates about it in two steps. Its edges are inked from the outline
     the solid was cut from (`wheelLayout`, `armProfile`), measured in
-    pixels, so every line is a hairline (under a third of a CSS pixel on
-    a dark page, heavier in print) at any size and
-    angle; the turned rings in a wheel and what is cut into it
-    (guilloché, scales, rings, a star chart, côtes, a hairspring) are
-    inked the same. Walls are the ink, dimmed, lit or not by their turn.
+    pixels. The outer contour is heavier than the fine cuts in a face.
+    The engraving turns with its plate and the hatching softens as a
+    band turns edge-on. Walls are the ink, dimmed, lit or not by their turn.
     A far part's ink cools to steel, dims and thins; a part set behind the
     hero's plane lies in the front parts' soft shadow. No reflections, no
     brushing, no specular.
@@ -9630,9 +9627,14 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     edges either side, drawn on the lines alone, on a dark page.
   - **The owner.** A write, a move to another page or something noticed
     on the page ticks every train one notch at once and flares the hub
-    star. The pointer is a lamp on an arm: the key swings toward it
-    (attack 0.3 s, release 0.55 s), so the light bands slide across the
-    plates, and the stars near it glint; nothing else follows it.
+    star. A lamp swings toward the pointer (attack 0.3 s, release 0.55 s)
+    and nearby stars glint. A brush along an orbit or hoop turns it in
+    the direction of the stroke. Where rims cross, the nearer one catches
+    first. A stroke across Movement winds its spring in either direction
+    and the ratchet releases the stored work a tick at a time.
+    Planisphere opens on one of six figures. A tap on the dial advances
+    the chart one sector, and dragging around it turns the chart and its
+    pinion together. Each part declares its grip (`handling.ts`).
   - **A light page** draws the same solids as a printed plate: the page
     warmed to paper (`PAPER`, one tint for the sky and every face, so a
     face blurred by the depth of field melts into the paper rather than
@@ -9649,6 +9651,83 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     dither). Glints, the constellations, the shooting star and the great
     circle are branches only drawn where they are on: a constellation
     only inside its box.
+  - Reduced motion is one still: the variant drawn by the load's seed, the
+    rest from the curated still's (**Variation**).
+- **Astral schematic.** Four instruments as a drawing office projects them,
+  moving (`astral-schematic/`): one orthographic picture made of line, light
+  ink on a navy night, ink and gilt on warm paper by day. It declares Astral's
+  knobs and variants and runs on the same works (`astral-shared/`); how it is
+  drawn, worked by hand and composed is its own. Each load shows one
+  (**Variants**), and each has a silhouette of its own. **Movement** is a
+  watch drawn apart along its arbor, its train, balance and plate in the
+  order they go together. **Orrery** is a planetary machine seen from above,
+  its planets geared to one shaft, with the ephemeris it writes streaming
+  off to its left. **Planisphere** is an astrolabe face on, the real stars
+  rising over a latitude's horizon, beside the same instrument seen edge on.
+  **Armillary** is the sky as one globe of rings, its far half dashed.
+  - **Compositions are data** (`schematic.ts`, `parts.ts`, a file a variant): a
+    list of parts (a wheel, a hoop, an arm, a rod, a globe, engraved
+    strokes, a bare line, a star, a pen, a group), each in its parent's
+    frame, with what turns it (`Drive`), how a hand moves it (`Bearing`,
+    `Grip`) and where it stands with the instrument closed. `schematic-scene.ts`
+    builds whatever a list holds. Teeth mesh and ratios are the teeth's
+    (`meshed`); the sky is computed, not drawn (`heavens.ts`: the
+    stereographic projection, the ecliptic, the star chart); hours and signs
+    are strokes (`figures.ts`), so no font is loaded. Each load composes
+    anew from its variation: the hour, the date and latitude, where planets
+    stand, how the globe leans.
+  - **Line is the material.** A solid is real geometry
+    (`schematic-geometry.ts`) seen through an orthographic camera
+    (`Projection`), so parts turn, tilt and cover one another and nothing is
+    ever smaller for being far. Its face is the page itself raised a shade;
+    its contour is inked from the outline it was cut from, measured in
+    pixels along each edge's own normal, so a line is as wide on any slope,
+    size or pixel ratio. Bare lines (orbits, axes, projection lines) are
+    drawn at a constant width in the drawing's own conventions: whole,
+    dashed for hidden, long and short for an axis, dotted for a projection
+    (`lines.ts`).
+  - **Depth is said as an engraver says it**: a line breaks before what
+    passes over it (a halo of page about every solid), a covered wheel goes
+    on as a hidden line, far ink is finer and cooler, and the globe's far
+    half is dashed. Shade is ruled strokes, on the side toward the lamp by
+    night and away from it on paper. No gradient shading, no cast shadow, no
+    depth of field, no lens.
+  - **The star** at the hub is a compass's, each point split down its
+    middle, one side lit, with a soft glow by night that falls to nothing
+    inside its own quad. Planets show their day to it. Every falloff in the
+    shaders is defined for every input (`ink.ts`): no `pow` of a value that
+    may be negative, no `smoothstep` with its edges reversed, no branch that
+    cuts a glow off, because a phone's driver draws each of those as a hard
+    shape over the picture.
+  - **Ticking.** Trains tick in eased steps with a little recoil
+    (`trainClock`, `tickEase`), every wheel by its ratio; a balance swings a
+    little off the tick; orbits and the globe turn on slowly. The clock is
+    elapsed time, so where a wheel stands is the same at any frame rate. The
+    eye drifts a few degrees round the instrument on two unrelated periods.
+  - **The hand** (`handling.ts`, `stack.ts`). A stroke moves the bearing
+    under it by the share that runs the way the caught point would go.
+    Movement: brushing a wheel winds the spring, which pays out as ticks;
+    the layers part about the pointer; a tap closes the watch, and it opens
+    again. Orrery: pushing one planet turns the shaft, so all of them go, on
+    or back, and the sheet runs with them, because the same shaft feeds it
+    (`ephemeris.ts`). Planisphere: a drag turns the sky, stars lighting as
+    they rise over the horizon; a tap brings the next sign round (30°).
+    Armillary: brushing the globe turns it on its poles; its outline, the
+    meridian, slides and settles back. Where rims cross, the nearer catches.
+    The lamp and the eye lean to the pointer.
+  - **The page.** A write, a move to another page or something noticed ticks
+    the train a notch, runs the orbits on a little and brightens the star;
+    the watch draws in a breath, and the ephemeris is marked on its middle
+    line, the mark riding off with the sheet.
+  - **A sky that lives** (`ambient`): rarely, each on a clock of its own, a
+    shooting star, a constellation drawing itself star to star and fading, a
+    light passing once along the lines.
+  - **A frame's passes**: the page's slow fields (cloud, paper fibre)
+    offscreen at half the CSS pixels, four times a second (`slowSky`); one
+    MSAA scene pass (the solids, then the sky on a screen quad, `screenFill`,
+    then lines and stars); the stage's bloom, a breath on a dark page and
+    none on a light one; and its composite (feather, tone, dither). A slow
+    frame gives up the sky's glints first.
   - Reduced motion is one still: the variant drawn by the load's seed, the
     rest from the curated still's (**Variation**).
 - **Disc field.** A vineyard lane painted in overlapping discs, the

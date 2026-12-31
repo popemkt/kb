@@ -23,20 +23,11 @@
  * - **The sky's rare events** (`ambient`): a shooting star, a constellation
  *   drawing itself and fading, a far train engaging, a glint sweeping the
  *   metal, each on a clock of its own, a few a minute between them.
- * - **The owner's tuning** (`astralTuning`): every composition's own size
- *   in the frame, its ink's weight and its sky's stars, by the knobs.
  */
-import { ASTRAL_LINE_KNOB, ASTRAL_SIZE_KNOB, ASTRAL_STARS_KNOB } from "@kb/backdrops";
-import { knobValue, type KnobValues } from "@kb/model";
+import type { AstralVariant } from "../astral-shared/variants";
+import { STEP, type Vec3 } from "../astral-shared/clockwork";
+import type { AmbientTable } from "../astral-shared/ambient";
 import { TAU } from "../scene/math";
-import type { Rng } from "../scene/rng";
-
-/** The compositions, by the variant ids the backdrop declares (`@kb/backdrops`). */
-export const ASTRAL_VARIANTS = ["movement", "orrery", "planisphere", "armillary"] as const;
-export type AstralVariant = (typeof ASTRAL_VARIANTS)[number];
-
-export const isAstralVariant = (id: string | null): id is AstralVariant =>
-  (ASTRAL_VARIANTS as readonly (string | null)[]).includes(id);
 
 /**
  * What a part is made of. On a dark page each is metal of its kind; on a
@@ -44,10 +35,18 @@ export const isAstralVariant = (id: string | null): id is AstralVariant =>
  * plate and champagne are paper engraved in ink, silver is graphite, gilt
  * stays gilt and blued steel is the Prussian-blue accent.
  */
-export type Metal = "plate" | "champagne" | "silver" | "gilt" | "blued";
+export type Metal =
+  | "plate"
+  | "champagne"
+  | "silver"
+  | "gilt"
+  | "blued"
+  | "lapis"
+  | "ruby"
+  | "pearl";
 
 /** A star's colour: dark, light. Ink on paper is champagne on the night sky. */
-export type StarTone = "ivory" | "champagne" | "ice" | "gilt" | "ink";
+export type StarTone = "ivory" | "champagne" | "ice" | "gilt" | "ink" | "pearl";
 
 /** What is cut into a wheel's face, radii in its own units. */
 export type Engraving =
@@ -68,6 +67,15 @@ export type Engraving =
   | { readonly kind: "rings"; readonly radii: readonly number[] }
   /** A star chart's circles of declination and its hour arcs, out to `radius`. */
   | { readonly kind: "chart"; readonly radius: number }
+  /** Alternating long and short lozenges between two concentric rules. */
+  | {
+      readonly kind: "lozenges";
+      readonly radius: number;
+      readonly count: number;
+      readonly size: number;
+    }
+  /** The cusps of an enamel moon or a planet, cut in the surface. */
+  | { readonly kind: "phase"; readonly radius: number }
   /** Côtes: fine straight lines across the face, as a wheel's finish. */
   | { readonly kind: "cotes" }
   /** A hairspring: a flat spiral of `coils` turns from `from` out to `to`. */
@@ -79,6 +87,8 @@ export interface WheelShape {
   readonly radius: number;
   /** An annulus's inner radius; 0, a solid disc. */
   readonly inner: number;
+  /** Offset aperture in a fixed plate. The ordinary bore is centred. */
+  readonly boreAt?: readonly [number, number];
   readonly teeth: number;
   /** Spokes between the hub and the rim; 0, a solid web. */
   readonly spokes: number;
@@ -136,9 +146,19 @@ export type Drive =
   /** Turns on, `rate` radians a second. */
   | { readonly kind: "turn"; readonly rate: number };
 
-export type Vec3 = readonly [number, number, number];
+/** A face winds its train or turns the chart. A narrow ring is caught
+ * at the projected rim, independently or through its meshing gears.
+ * Kick is the travel in radians following a tap, drag the decay per second. */
+export type Grip = { readonly radius: number } & (
+  | { readonly kind: "wind" }
+  | ({ readonly drag: number; readonly gain: number; readonly kick: number } & (
+      | { readonly kind: "free" }
+      | { readonly kind: "train" | "chart"; readonly ratio: number }
+    ))
+);
 
 export interface Part {
+  readonly grip?: Grip;
   readonly shape: Shape;
   /** In its parent's frame (the instrument's units: its main circle is about 1). */
   readonly at: Vec3;
@@ -147,6 +167,8 @@ export interface Part {
   /** Its turn about its own axis at rest (radians). */
   readonly spin?: number;
   readonly drive?: Drive;
+  /** A round body is drawn in elevation where its mounting carries it. */
+  readonly facing?: "page";
   readonly children?: readonly Part[];
 }
 
@@ -192,35 +214,9 @@ export interface Mechanism {
 }
 
 /** A hairline, in CSS pixels, at the line knob's default: every inked line is this wide at any pixel ratio. */
-const HAIR = 0.3;
+export const HAIR = 0.3;
 
-/** What the owner tuned, as the scene draws it. */
-export interface AstralTuning {
-  /** The instrument's size against its composition's, panel and wide (`sized`). */
-  readonly size: number;
-  /** A hairline, CSS pixels: the width every inked line is drawn at. */
-  readonly hair: number;
-  /** How brightly the sky's tiny stars and glints show, 0 none. */
-  readonly stars: number;
-}
-
-/** The tuning `values` hold, each knob read by itself. */
-export function astralTuning(values: KnobValues): AstralTuning {
-  return {
-    size: knobValue(values, ASTRAL_SIZE_KNOB),
-    hair: HAIR * knobValue(values, ASTRAL_LINE_KNOB),
-    stars: knobValue(values, ASTRAL_STARS_KNOB),
-  };
-}
-
-/** Where a composition stands, its hero drawn `size` times as large where it stood. */
-export const sized = <T extends { readonly scale: number }>(at: T, size: number): T => ({
-  ...at,
-  scale: at.scale * size,
-});
-
-/** How many stars and links a constellation has at most: the sky's slots for it. */
-export const CONSTELLATION_POINTS = 7;
+/** How many links a constellation has at most: the sky's slots for them. */
 export const CONSTELLATION_LINKS = 8;
 
 /**
@@ -232,86 +228,6 @@ export const CONSTELLATION_LINKS = 8;
 export interface Constellation {
   readonly stars: readonly Vec3[];
   readonly links: readonly (readonly [number, number])[];
-}
-
-/** One step of a tick: a sixtieth of a turn, as a seconds wheel. */
-const STEP = TAU / 60;
-
-/** How often the instrument ticks (s), and how long a step takes. Calm: a slow escapement. */
-export const TICK_PERIOD = 2;
-export const STEP_SECONDS = 0.34;
-
-/** How far a step overshoots before the escapement's recoil settles it (a share of a step). */
-const OVERSHOOT = 0.06;
-
-/**
- * A step's shape over `u` (0–1): a quick advance a little past the notch,
- * a recoil just short of it, then the rest. 0 at 0, 1 from 1 on.
- */
-export function tickEase(u: number): number {
-  if (u <= 0) return 0;
-  if (u >= 1) return 1;
-  if (u < 0.5) {
-    const k = u / 0.5;
-    return (1 + OVERSHOOT) * (1 - (1 - k) ** 3);
-  }
-  const s = (u - 0.5) / 0.5;
-  return 1 + OVERSHOOT * Math.cos(TAU * 0.75 * s) * (1 - s) ** 2;
-}
-
-/**
- * A train's position, in ticks: it ticks every `period` seconds from its
- * start, and an event adds one more at once (`notch`). Steps under way are
- * eased (`tickEase`); one begun while another is under way runs over it.
- */
-export interface TrainClock {
-  /** Advance to `time` (seconds; only ever forward). */
-  readonly advance: (time: number) => void;
-  /** One more tick, now. */
-  readonly notch: () => void;
-  /** Where a wheel that moves on every `every`th tick stands: whole ticks and the eased step. */
-  readonly position: (every: number) => number;
-  /** How many ticks have begun. */
-  readonly ticks: () => number;
-}
-
-interface Begun {
-  readonly index: number;
-  readonly at: number;
-}
-
-export function trainClock(period: number, start: number): TrainClock {
-  let now = start;
-  let scheduled = Math.floor(start / period);
-  let begun = scheduled;
-  let underway: Begun[] = [];
-  const begin = (at: number) => {
-    underway.push({ index: begun, at });
-    begun += 1;
-  };
-  return {
-    advance: (time) => {
-      if (time < now) return;
-      now = time;
-      while ((scheduled + 1) * period <= now) {
-        scheduled += 1;
-        begin(scheduled * period);
-      }
-      underway = underway.filter((tick) => now - tick.at < STEP_SECONDS);
-    },
-    notch: () => begin(now),
-    position: (every) => {
-      const k = Math.max(1, Math.round(every));
-      // Steps a wheel has finished: of the ticks done, every kth.
-      const done = begun - underway.length;
-      let at = Math.floor(done / k);
-      for (const tick of underway) {
-        if ((tick.index + 1) % k === 0) at += tickEase((now - tick.at) / STEP_SECONDS);
-      }
-      return at;
-    },
-    ticks: () => begun,
-  };
 }
 
 /** The angle a drive stands at: `ticks(every)` from its train, `time` for the rest. */
@@ -332,87 +248,15 @@ export function driveAngle(
   }
 }
 
-/**
- * Wheel `b` meshing with wheel `a`: where its centre stands (`angle` from
- * a's, both pitch circles touching), its turn at rest so its teeth fall
- * in a's gaps, and its ratio, opposite a's by their teeth.
- */
-export function meshed(
-  a: { readonly at: Vec3; readonly radius: number; readonly teeth: number; readonly spin: number },
-  aRatio: number,
-  b: { readonly radius: number; readonly teeth: number },
-  angle: number,
-): { readonly at: Vec3; readonly spin: number; readonly ratio: number } {
-  const d = a.radius + b.radius;
-  const at: Vec3 = [a.at[0] + d * Math.cos(angle), a.at[1] + d * Math.sin(angle), a.at[2]];
-  // a's tooth phase where they touch (0 at a tooth's centre), and b's the mirror of it.
-  const pitchA = TAU / a.teeth;
-  const pitchB = TAU / b.teeth;
-  const phase = ((((angle - a.spin) / pitchA - 0.5) % 1) + 1) % 1;
-  const want = (((0.5 - phase) % 1) + 1) % 1;
-  const spin = angle + Math.PI - (want + 0.5) * pitchB;
-  return { at, spin, ratio: (-aRatio * a.teeth) / b.teeth };
-}
-
 /** The rare events of the sky, each on its own clock. */
 export type AmbientKind = "shootingStar" | "constellation" | "farTrain" | "glint";
 
-/** How long between two of a kind (s, drawn in the range) and how long one lasts. */
-export const AMBIENT: Readonly<
-  Record<AmbientKind, { readonly gap: readonly [number, number]; readonly lasts: number }>
-> = {
+export const AMBIENT: AmbientTable<AmbientKind> = {
   shootingStar: { gap: [28, 75], lasts: 1.3 },
   constellation: { gap: [55, 110], lasts: 21 },
   farTrain: { gap: [35, 85], lasts: 6 },
   glint: { gap: [24, 75], lasts: 3.4 },
 };
-
-/** One event under way: its kind, when it began, its own draw (0–1) for where and which way. */
-export interface Happening {
-  readonly kind: AmbientKind;
-  readonly at: number;
-  readonly draw: number;
-}
-
-/** The sky's clock: each kind's next event drawn from its own stream. */
-export interface Ambient {
-  /** Advance to `time`; each kind's event under way, if one is. */
-  readonly at: (time: number) => Readonly<Partial<Record<AmbientKind, Happening>>>;
-}
-
-export function ambient(stream: (name: string) => Rng, start: number): Ambient {
-  const kinds: readonly AmbientKind[] = ["shootingStar", "constellation", "farTrain", "glint"];
-  const streams = new Map(kinds.map((kind) => [kind, stream(`ambient.${kind}`)] as const));
-  const gapOf = (kind: AmbientKind): number => {
-    const [low, high] = AMBIENT[kind].gap;
-    return streams.get(kind)?.range(low, high) ?? high;
-  };
-  // The first of each comes part of a gap in, so a load does not open with all of them at once.
-  const next = new Map(
-    kinds.map((kind) => [kind, start + gapOf(kind) * (streams.get(kind)?.range(0.15, 0.8) ?? 0.5)]),
-  );
-  const current = new Map<AmbientKind, Happening>();
-  return {
-    at: (time) => {
-      const out: Partial<Record<AmbientKind, Happening>> = {};
-      for (const kind of kinds) {
-        const due = next.get(kind) ?? Infinity;
-        if (time >= due) {
-          current.set(kind, { kind, at: due, draw: streams.get(kind)?.next() ?? 0.5 });
-          next.set(kind, due + AMBIENT[kind].lasts + gapOf(kind));
-        }
-        const on = current.get(kind);
-        if (on !== undefined && time - on.at < AMBIENT[kind].lasts) out[kind] = on;
-        else current.delete(kind);
-      }
-      return out;
-    },
-  };
-}
-
-/** How far through its life an event is, 0–1. */
-export const lifeOf = (happening: Happening, time: number): number =>
-  Math.min(1, Math.max(0, (time - happening.at) / AMBIENT[happening.kind].lasts));
 
 /** Where the gleam peaks (a share of its life), and how its flash rings down after (shares of its life). */
 const GLEAM = { peak: 0.46, hold: 0.035, swap: 0.06, decay: 0.09 } as const;
@@ -461,12 +305,4 @@ export function gleamAt(life: number): Gleam {
   const split = since < 0 ? 0 : since < hold ? 1 : since < swap ? -1 : 0;
   const flash = since < 0 ? 0 : Math.exp(-since / decay) * Math.cos((2 * Math.PI * since) / RING);
   return { travel, strength, split, flash };
-}
-
-/** Every part of `parts`, depth first, with its depth. */
-export function* walk(parts: readonly Part[]): Generator<Part> {
-  for (const part of parts) {
-    yield part;
-    if (part.children) yield* walk(part.children);
-  }
 }

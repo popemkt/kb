@@ -75,6 +75,11 @@ export function AstralBackdrop(props: BackdropProps) {
   return <GpuBackdropHost scene="astral" backdrop={props} />;
 }
 
+/** Astral's instruments drawn as line, one composition a load (`astral-schematic/`). */
+export function AstralSchematicBackdrop(props: BackdropProps) {
+  return <GpuBackdropHost scene="astralSchematic" backdrop={props} />;
+}
+
 export function RainRelayBackdrop(props: BackdropProps) {
   return <GpuBackdropHost scene="rainRelay" backdrop={props} />;
 }

@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { familyTags } from "@kb/contracts";
 import {
   ASTRAL_BACKDROP,
+  ASTRAL_SCHEMATIC_BACKDROP,
   BLACK_HOLE_BACKDROP,
   DISC_FIELD_BACKDROP,
   FLOATING_GEOMETRY_BACKDROP,
@@ -44,6 +45,7 @@ import {
 } from "@kb/appearance-kit";
 import {
   AstralBackdrop,
+  AstralSchematicBackdrop,
   BlackHoleBackdrop,
   DiscFieldBackdrop,
   FloatingGeometryBackdrop,
@@ -316,7 +318,10 @@ const astral: Omit<Backdrop, "key"> = {
   presentation: regionSceneFrame,
   budget: BACKDROP_BUDGETS.gpu,
   interactions: [
-    { cue: "pointer", does: "the light swings toward the cursor and nearby stars glint" },
+    {
+      cue: "pointer",
+      does: "brush the gears to wind them, turn the chart or set a ring or planet in motion",
+    },
     { cue: "writes", does: "the gears tick a notch and the hub star flares" },
     { cue: "navigation", does: "the gears tick a notch and the hub star flares" },
     { cue: "arrivals", does: "the gears tick a notch and the hub star flares" },
@@ -324,6 +329,23 @@ const astral: Omit<Backdrop, "key"> = {
     { cue: "turns", does: "the gears tick a notch and the hub star flares" },
   ],
   Component: AstralBackdrop,
+};
+
+/** Astral's instruments drawn as line: the same place on the head, its own gestures. */
+const astralSchematic: Omit<Backdrop, "key"> = {
+  ...astral,
+  interactions: [
+    {
+      cue: "pointer",
+      does: "wind gears, push planets, turn chart or globe; tap: close watch, next sign",
+    },
+    { cue: "writes", does: "the works tick on a notch and the star brightens" },
+    { cue: "navigation", does: "the works tick on a notch and the star brightens" },
+    { cue: "arrivals", does: "the works tick on a notch and the star brightens" },
+    { cue: "errors", does: "the works tick on a notch and the star brightens" },
+    { cue: "turns", does: "the works tick on a notch and the star brightens" },
+  ],
+  Component: AstralSchematicBackdrop,
 };
 
 /**
@@ -430,6 +452,7 @@ export const backdropsUiPlugin = definePlugin({
         ctx.contribute(BackdropPoint, provideBackdrop(WOLF_MEDALLION_BACKDROP, wolfMedallion)),
         ctx.contribute(BackdropPoint, provideBackdrop(LIGHT_TRAILS_BACKDROP, lightTrails)),
         ctx.contribute(BackdropPoint, provideBackdrop(ASTRAL_BACKDROP, astral)),
+        ctx.contribute(BackdropPoint, provideBackdrop(ASTRAL_SCHEMATIC_BACKDROP, astralSchematic)),
         ctx.contribute(BackdropPoint, provideBackdrop(DISC_FIELD_BACKDROP, discField)),
         ctx.contribute(BackdropPoint, provideBackdrop(GLIDING_BACKDROP, gliding)),
         ctx.contribute(BackdropPoint, provideBackdrop(ICHIRAKU_BACKDROP, ichiraku)),

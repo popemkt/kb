@@ -49,7 +49,7 @@ import {
   Color,
   NoToneMapping,
   PCFShadowMap,
-  PerspectiveCamera,
+  type PerspectiveCamera,
   RenderPipeline,
   Scene,
   WebGPURenderer,
@@ -93,6 +93,7 @@ import {
 } from "@kb/scene";
 import { backdropNode, type BackdropOptions } from "./backdrop";
 import { disposeGraph } from "./dispose";
+import { StageCamera } from "./stage-camera";
 import { depthOfField, type StageFocus } from "./focus";
 import { shoulder, shoulderGround } from "./tone";
 import { bloomTexture, colorUniform, type TslNode } from "./tsl";
@@ -801,33 +802,10 @@ function postControls(
   };
 }
 
-/** The camera's projection for a frame of `aspect` (`Projection`). */
-function project(camera: PerspectiveCamera, projection: Projection, aspect: number) {
-  camera.aspect = aspect;
-  if (projection.kind === "perspective") {
-    camera.updateProjectionMatrix();
-    return;
-  }
-  const h = projection.height / 2;
-  const w = h * aspect;
-  camera.projectionMatrix.makeOrthographic(
-    -w,
-    w,
-    h,
-    -h,
-    camera.near,
-    camera.far,
-    camera.coordinateSystem,
-    camera.reversedDepth,
-  );
-  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-}
-
 /** Sizes the canvas and the view to the host's (CSS pixels); false for a host with no size, or the size they have. */
 function sizer(
   renderer: WebGPURenderer,
   camera: PerspectiveCamera,
-  projection: Projection,
   chain: ReturnType<typeof postChain>,
 ) {
   let has = { width: 0, height: 0, ratio: 0 };
@@ -839,7 +817,8 @@ function sizer(
     renderer.setPixelRatio(ratio);
     chain.focus?.scale(renderer.getPixelRatio());
     renderer.setSize(width, height, false);
-    project(camera, projection, width / height);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
     return true;
   };
 }
@@ -851,9 +830,8 @@ async function createStage(host: HTMLElement, options: StageOptions) {
   const renderer = await mountRenderer(host, build);
   const scene = new Scene();
   const { projection } = options;
-  const camera = new PerspectiveCamera(
-    projection.kind === "perspective" ? projection.fov : 50,
-    1,
+  const camera: PerspectiveCamera = new StageCamera(
+    projection,
     options.near ?? 0.1,
     options.far ?? 400,
   );
@@ -874,7 +852,7 @@ async function createStage(host: HTMLElement, options: StageOptions) {
   });
   loop.setInitialPalette(options.palette);
   const { invalidate } = loop;
-  const size = sizer(renderer, camera, projection, chain);
+  const size = sizer(renderer, camera, chain);
 
   return {
     scene,
