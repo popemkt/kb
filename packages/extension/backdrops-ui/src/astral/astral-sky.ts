@@ -18,7 +18,6 @@ import {
   If,
   abs,
   atan,
-  clamp,
   cos,
   dot,
   exp,
@@ -42,19 +41,17 @@ import type { PictureSampler, TslNode } from "@kb/scene-gpu";
 import type { Grounds } from "../gpu/gpu-scene";
 import type { textScrim } from "../gpu/text-scrim";
 import { fbm4, gnoise, hash, hash2 } from "../gpu/noise";
-import { CONSTELLATION_LINKS, CONSTELLATION_POINTS } from "./astral";
+import { CONSTELLATION_POINTS } from "../astral-shared/ambient";
+import { fromSegment, frameAt, type F, type V2, type V3 } from "../astral-shared/tsl";
+import { CONSTELLATION_LINKS } from "./astral";
 import {
   GILT,
   INK,
   PAPER,
   contact,
-  frameAt,
   spike,
   type AstralUniforms,
-  type F,
   type FigureUniforms,
-  type V2,
-  type V3,
 } from "./astral-shader.ts";
 
 /**
@@ -68,13 +65,6 @@ function glintAt(off: V2, size: F, px: F): F {
     .add(spike(off.x, off.y, size.mul(0.58), waist, px))
     .add(smoothstep(px.mul(1.6), px.mul(0.6), r).mul(1.4))
     .add(exp(r.div(size.mul(0.2)).pow(2).negate()).mul(0.12));
-}
-
-/** Distance from `p` to the segment `a`–`b`. */
-function segment(p: V2, a: V2, b: V2): F {
-  const ab = b.sub(a);
-  const t = clamp(dot(p.sub(a), ab).div(dot(ab, ab).max(1e-6)), 0, 1);
-  return length(p.sub(a.add(ab.mul(t))));
 }
 
 /** Tiny stars, one to a cell, each breathing on its own clock. */
@@ -160,7 +150,7 @@ function constellationAt(f: FigureUniforms, p: V2, px: F): F {
     const link = f.linkArray.element(i);
     const drawnSoFar = step(1e-5, length(link.zw.sub(link.xy)));
     links.addAssign(
-      exp(segment(p, link.xy, link.zw).div(px.mul(0.45)).pow(2).negate()).mul(drawnSoFar),
+      exp(fromSegment(p, link.xy, link.zw).div(px.mul(0.45)).pow(2).negate()).mul(drawnSoFar),
     );
   }
   return stars.add(links.mul(f.shown).mul(0.08));

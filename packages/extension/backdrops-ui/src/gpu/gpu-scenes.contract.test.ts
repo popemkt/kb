@@ -6,12 +6,11 @@
  * hidden scene must still draw nothing.
  */
 import { expect, it, vi } from "vitest";
-import { BLACK_HOLE_BACKDROP, RED_STRING_BACKDROP } from "@kb/backdrops";
+import { BLACK_HOLE_BACKDROP, RED_STRING_BACKDROP, ASTRAL_VARIANTS } from "@kb/backdrops";
 import type { ScenePalette } from "@kb/scene";
 import { BACKDROP_BUDGETS, TIMING_FALLBACK } from "@kb/ui-sdk";
 import { gpu, installDomGlobals, sceneContract } from "@kb/ui-test-kit";
 import type * as ThreeWebGpu from "three/webgpu";
-import { ASTRAL_VARIANTS } from "../astral/astral";
 import { BLACK_HOLE_VARIANTS } from "../black-hole/black-hole-scene";
 import {
   mountBackdrop,
@@ -86,7 +85,7 @@ const mounts: Record<string, () => Promise<GpuBackdropMount>> = {
     ]),
   ),
   ...Object.fromEntries(
-    ASTRAL_VARIANTS.map((variant) => [
+    ASTRAL_VARIANTS.map(({ id: variant }) => [
       `astral ${variant}`,
       () =>
         import("../astral/astral-scene").then(

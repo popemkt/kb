@@ -40,13 +40,7 @@ import {
   type BufferGeometry,
   type MeshBasicNodeMaterial,
 } from "three/webgpu";
-import {
-  disposeGraph,
-  offscreenPass,
-  screenFill,
-  type SceneStage,
-  type StageFocus,
-} from "@kb/scene-gpu";
+import { disposeGraph, screenFill, type SceneStage, type StageFocus } from "@kb/scene-gpu";
 import { TAU } from "../scene/math";
 import type { Reactions } from "../scene/reactions";
 import { seededRng } from "../scene/rng";
@@ -62,23 +56,31 @@ import {
   groundsOf,
 } from "../gpu/gpu-scene.ts";
 import { textScrim } from "../gpu/text-scrim";
+import { ambient, lifeOf, CONSTELLATION_POINTS } from "../astral-shared/ambient";
+import type { Happening, UnderWay } from "../astral-shared/ambient";
+import { TICK_PERIOD, trainClock } from "../astral-shared/clockwork";
 import {
-  ASTRAL_VARIANTS,
-  CONSTELLATION_POINTS,
-  TICK_PERIOD,
-  ambient,
-  astralTuning,
+  EYE,
+  PROJECTION,
+  driftWave,
+  framePoint,
+  ownerEvents,
+  presses,
+  slowFields,
+  swingLamp,
+  type LampArm,
+  type Over,
+  type Point,
+} from "../astral-shared/stage";
+import { astralTuning, sized, type AstralTuning } from "../astral-shared/tuning";
+import { variantOf, type AstralVariant } from "../astral-shared/variants";
+import {
+  AMBIENT,
+  HAIR,
   driveAngle,
   gleamAt,
-  isAstralVariant,
-  lifeOf,
-  sized,
-  trainClock,
   type AmbientKind,
-  type AstralTuning,
-  type AstralVariant,
   type Drive,
-  type Happening,
   type Mechanism,
   type Part,
   type StarShape,
@@ -112,14 +114,6 @@ import {
 import { handling } from "./handling";
 import { astralSky, slowSky } from "./astral-sky";
 
-/**
- * The camera: orthographic, as a technical drawing is projected, the
- * frame one world unit high at any depth, so world units are frame units;
- * it stands back far enough that every part lies before it.
- */
-const PROJECTION = { kind: "orthographic", height: 1 } as const;
-const EYE = 4;
-
 /** A composition that names no focus: every depth sharp. */
 const UNFOCUSED: StageFocus = { distance: EYE, depth: 0, falloff: 1, radius: 0 };
 /** The bloom on a dark page: small, so a glow is a tight core and never a wash. */
@@ -130,17 +124,8 @@ const FAR_PERIOD = 0.55;
 const GLEAM_SPLIT = 0.012;
 /** How long the hub's flare takes to fade (s). */
 const FLARE_FADE = 0.7;
-/** The lamp's response to the pointer: quick to follow, slow to return (s). */
-const LAMP_ATTACK = 0.3;
-const LAMP_RELEASE = 0.55;
-/** The sky's slow fields: how often they are drawn again (s), and their texels per CSS pixel. */
-const SLOW_EVERY = 0.25;
-const SLOW_TEXEL = 0.5;
 /** How far the lamp swings toward the pointer, per frame height it is away. */
 const LAMP_REACH = 0.35;
-/** When the owner's writes have stirred the scene this much, it is one event; it rearms below `REARM`. */
-const STIR_EVENT = 0.35;
-const REARM = 0.15;
 /** How far a star near the pointer reaches, and how near is near (frame units squared). */
 const GLINT = 0.9;
 const GLINT_NEAR = 0.004;
@@ -540,12 +525,10 @@ function poseInstrument(
 ) {
   const { mechanism, instrument, driven } = built;
   // The eye drifts round the instrument on two unrelated periods.
-  const wave = (period: number, phase: number) =>
-    0.62 * Math.sin((TAU * time) / period + phase) +
-    0.38 * Math.sin((TAU * time) / (period * 1.618) + phase * 1.7);
   instrument.rotation.set(
-    mechanism.lean[0] + mechanism.drift.pitch * wave(mechanism.drift.period, phases[0]),
-    mechanism.lean[1] + mechanism.drift.yaw * wave(mechanism.drift.period * 1.31, phases[1]),
+    mechanism.lean[0] + mechanism.drift.pitch * driftWave(time, mechanism.drift.period, phases[0]),
+    mechanism.lean[1] +
+      mechanism.drift.yaw * driftWave(time, mechanism.drift.period * 1.31, phases[1]),
     mechanism.lean[2],
   );
   for (const { object, drive, rest, free } of driven) {
@@ -560,28 +543,7 @@ function poseInstrument(
   }
 }
 
-/** The pointer over the frame (frame units) and how near it is; at rest, over the hero and not near. */
-interface Over {
-  readonly x: number;
-  readonly y: number;
-  readonly near: number;
-}
-
-const aim = new Vector3();
-const reachOut = new Vector3();
-
-/** The lamp on its arm, swung toward the pointer: quick to follow, slow to return. */
-function swingLamp(lamp: Vector3, over: Over, anchor: Anchor, dt: number) {
-  reachOut.set(
-    (over.x - anchor.x) * LAMP_REACH * over.near,
-    (over.y - anchor.y) * LAMP_REACH * over.near,
-    0,
-  );
-  aim.copy(KEY_REST).add(reachOut).normalize();
-  if (dt <= 0) return;
-  const toward = aim.distanceToSquared(KEY_REST) > lamp.distanceToSquared(KEY_REST);
-  lamp.lerp(aim, 1 - Math.exp(-dt / (toward ? LAMP_ATTACK : LAMP_RELEASE))).normalize();
-}
+const reachArm: LampArm = { rest: KEY_REST, reach: LAMP_REACH };
 
 const scale = new Vector3();
 const matrix = new Matrix4();
@@ -679,7 +641,7 @@ function skyEvents(u: AstralUniforms, anchor: Anchor) {
     );
   };
   return {
-    show: (under: Readonly<Partial<Record<AmbientKind, Happening>>>, time: number) => {
+    show: (under: UnderWay<AmbientKind>, time: number) => {
       sweep(under.glint, time);
       shoot(under.shootingStar, time);
       form(under.constellation, time);
@@ -691,28 +653,6 @@ function skyEvents(u: AstralUniforms, anchor: Anchor) {
   };
 }
 
-/** What the owner did, as one event: a write (once its stir passes a mark), a page change, something noticed. */
-function ownerEvents() {
-  let armed = true;
-  let navigated = Infinity;
-  let noticed = 0;
-  return (reactions: Reactions): boolean => {
-    let event = false;
-    if (armed && reactions.stir > STIR_EVENT) {
-      armed = false;
-      event = true;
-    } else if (!armed && reactions.stir < REARM) armed = true;
-    const since = reactions.sinceNavigate();
-    if (since < navigated) event = true;
-    navigated = since;
-    if (reactions.noticed.count !== noticed) {
-      noticed = reactions.noticed.count;
-      event = true;
-    }
-    return event;
-  };
-}
-
 /**
  * What the owner tuned, onto what the shaders read: the ink's hairline (CSS
  * pixels at any pixel ratio) and the sky's stars. Its size is the
@@ -720,28 +660,8 @@ function ownerEvents() {
  * does again after every look, so a knob reaches the frame with no mount.
  */
 function tune(u: AstralUniforms, tuning: AstralTuning, pixelRatio: number) {
-  u.hair.value = tuning.hair * pixelRatio;
+  u.hair.value = tuning.line * pixelRatio;
   u.stars.value = tuning.stars;
-}
-
-/** The sky's slow fields (`slowSky`): soft, a texel about every other CSS pixel, drawn again a few times a second and on a new layout. */
-function slowFields(stage: SceneStage, u: AstralUniforms) {
-  const pass = offscreenPass(stage.renderer, () => slowSky(u), { history: false });
-  let since = Infinity;
-  return {
-    picture: pass.picture,
-    layout: ({ width, height }: BackdropLayout) => {
-      pass.setSize(width * SLOW_TEXEL, height * SLOW_TEXEL);
-      since = Infinity;
-    },
-    frame: (dt: number) => {
-      since += dt;
-      if (since < SLOW_EVERY && dt > 0) return;
-      pass.render();
-      since = 0;
-    },
-    dispose: () => pass.dispose(),
-  };
 }
 
 /** Run the two trains and their sky events on the same simulation time. */
@@ -753,7 +673,7 @@ function instrumentClock(vary: ReturnType<typeof variation>, u: AstralUniforms) 
   const main = trainClock(TICK_PERIOD, 0);
   const far = trainClock(FAR_PERIOD, 0);
   let farTime = 0;
-  const sky = ambient(vary.stream, start);
+  const sky = ambient(AMBIENT, vary.stream, start);
   const ticks = (train: Train, every: number) => (train === "main" ? main : far).position(every);
   const phases = [vary.phase("drift.a"), vary.phase("drift.b")] as const;
   let flare = 0;
@@ -796,7 +716,7 @@ function astral(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
   const scrim = textScrim();
   const u = astralUniforms();
   const grounds = groundsOf(stage);
-  const slow = slowFields(stage, u);
+  const slow = slowFields(stage, () => slowSky(u));
   // The sky fills the frame on a quad: the orthographic view is wider than three's background sphere.
   const backdrop = screenFill(astralSky(u, { scrim, slow: slow.picture }, grounds));
   stage.scene.add(backdrop);
@@ -805,31 +725,21 @@ function astral(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
   stage.camera.lookAt(0, 0, 0);
 
   let dark = init.dark;
-  let tuning = astralTuning(init.knobs);
-  const variantOf = (look: GpuLook): AstralVariant =>
-    isAstralVariant(look.variant) ? look.variant : vary.pick("variant", ASTRAL_VARIANTS);
+  let tuning = astralTuning(init.knobs, HAIR);
   const make = (variant: AstralVariant) => {
     const made = buildMechanism(compose(variant, vary), u, grounds, dark, init.seed);
     stage.scene.add(made.root);
     return made;
   };
-  let built = make(variantOf(init));
+  let built = make(variantOf(init.variant, vary));
 
   const motion = instrumentClock(vary, u);
   let size = { width: 1, height: 1 };
   let anchor: Anchor = { x: 0, y: 0, scale: 1 };
   const lamp = KEY_REST.clone();
 
-  const toPoint = ({ x, y }: { readonly x: number; readonly y: number }) => ({
-    x: (x - size.width / 2) / size.height,
-    y: (size.height / 2 - y) / size.height,
-  });
-  let press: ReturnType<typeof toPoint> | null = null;
-  const stop = init.pointer.onPress?.((at) => {
-    if (stage.reduced()) return;
-    press = toPoint(at);
-    stage.invalidate();
-  });
+  const toPoint = (at: Point) => framePoint(size, at);
+  const pressed = presses(stage, init.pointer, toPoint);
 
   const place = () => placeHero(built, u, anchor, stage.setFocus);
   const pose = (dt: number, reactions: Reactions | null) => {
@@ -843,7 +753,7 @@ function astral(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
         }
       : { x: anchor.x, y: anchor.y, near: 0 };
     u.pointer.value.set(over.x, over.y, over.near);
-    swingLamp(lamp, over, anchor, dt);
+    swingLamp(lamp, reachArm, over, anchor, dt);
     u.key.value.copy(lamp);
     poseStars(built, time, over, flare, anchor);
     castShadows(built, u, anchor, dark);
@@ -872,13 +782,13 @@ function astral(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
     },
     setLook: (look: GpuLook) => {
       dark = look.dark;
-      tuning = astralTuning(look.knobs);
+      tuning = astralTuning(look.knobs, HAIR);
       u.dark.value = dark ? 1 : 0;
       stage.setBloom(dark ? BLOOM : 0.03);
-      const variant = variantOf(look);
+      const variant = variantOf(look.variant, vary);
       if (variant !== built.mechanism.variant) {
         built.dispose();
-        press = null;
+        pressed.take();
         built = make(variant);
         place();
         pose(0, null);
@@ -889,13 +799,12 @@ function astral(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
     frame: (dt: number, reactions: Reactions) => {
       motion.advance(dt, reactions);
       const at = init.pointer.now();
-      built.hand.advance(dt, at ? toPoint(at) : null, press, reactions.calm, motion.notch);
-      press = null;
+      built.hand.advance(dt, at ? toPoint(at) : null, pressed.take(), reactions.calm, motion.notch);
       slow.frame(dt);
       pose(dt, reactions);
     },
     dispose: () => {
-      stop?.();
+      pressed.stop();
       built.dispose();
       slow.dispose();
       disposeGraph(backdrop);

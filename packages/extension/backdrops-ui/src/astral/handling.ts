@@ -1,13 +1,10 @@
 /** Tangential work on a projected instrument. Points are in frame heights,
  * relative to the centre, the same coordinates as the orthographic stage. */
 import type { Matrix4 } from "three/webgpu";
+import type { Point } from "../astral-shared/stage";
 import { clamp, smoothstep, TAU } from "../scene/math";
 import type { Grip } from "./astral";
 
-interface Point {
-  readonly x: number;
-  readonly y: number;
-}
 interface Bearing {
   readonly grip: Grip;
   readonly frame: Matrix4;

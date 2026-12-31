@@ -35,7 +35,7 @@ import { DISC_FIELD_KNOBS } from "./knobs/disc-field.ts";
 import { SKY_KNOBS } from "./knobs/sky.ts";
 import { ROOST_KNOBS } from "./knobs/roost.ts";
 import { BLACK_HOLE_KNOBS, GARGANTUA_KNOBS, WARP_KNOBS } from "./knobs/black-hole.ts";
-import { ASTRAL_KNOBS } from "./knobs/astral.ts";
+import { ASTRAL_KNOBS, ASTRAL_VARIANTS } from "./knobs/astral.ts";
 import { GLIDING_KNOBS, PAINT_METHOD } from "./knobs/gliding.ts";
 import { ICHIRAKU_KNOBS } from "./knobs/ichiraku.ts";
 
@@ -147,12 +147,7 @@ export const ASTRAL_BACKDROP: SeedBackdrop = {
   id: "backdrops.astral",
   label: "Astral",
   knobs: [...MOVING_KNOBS, ...ASTRAL_KNOBS],
-  variants: [
-    { id: "movement", label: "Movement", schemes: ["dark"] },
-    { id: "orrery", label: "Orrery", schemes: ["dark"] },
-    { id: "planisphere", label: "Planisphere", schemes: ["light"] },
-    { id: "armillary", label: "Armillary", schemes: ["dark"] },
-  ],
+  variants: ASTRAL_VARIANTS,
 };
 
 /** A vineyard lane painted in overlapping discs, dissolving into the page by its own spray. */

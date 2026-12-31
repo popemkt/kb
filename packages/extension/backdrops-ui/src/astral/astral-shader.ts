@@ -59,8 +59,6 @@ import {
   positionLocal,
   positionView,
   pow,
-  screenSize,
-  screenUV,
   sin,
   smoothstep,
   step,
@@ -81,20 +79,11 @@ import {
   Vector4,
 } from "three/webgpu";
 import type { TslNode } from "@kb/scene-gpu";
+import { CONSTELLATION_POINTS } from "../astral-shared/ambient";
+import { frameAt, type F, type Rgb, type V2, type V3, type V4 } from "../astral-shared/tsl";
 import type { Grounds } from "../gpu/gpu-scene";
-import {
-  CONSTELLATION_LINKS,
-  CONSTELLATION_POINTS,
-  type Engraving,
-  type Metal,
-  type StarTone,
-} from "./astral.ts";
+import { CONSTELLATION_LINKS, type Engraving, type Metal, type StarTone } from "./astral.ts";
 import { TOOTH, type WheelLayout } from "./astral-geometry";
-
-export type F = TslNode<"float">;
-export type V2 = TslNode<"vec2">;
-export type V3 = TslNode<"vec3">;
-type V4 = TslNode<"vec4">;
 
 /** How many front discs darken what lies behind them. */
 export const SHADOWS = 8;
@@ -166,8 +155,6 @@ export type AstralUniforms = ReturnType<typeof astralUniforms>;
 
 /** Where the key rests (view space): high at the upper left. Its turn decides a part's light bands. */
 export const KEY_REST = new Vector3(-0.55, 0.62, 0.55).normalize();
-
-type Rgb = readonly [number, number, number];
 
 /** On a dark page (linear): each metal's ink, the light its edges and cuts are drawn in. */
 const LINES: Readonly<Record<Metal, Rgb>> = {
@@ -397,10 +384,6 @@ export interface PartFinish {
   /** It lies behind the instrument's front parts, in their shadow (`contact`). */
   readonly behind: boolean;
 }
-
-/** Where a pixel lies in the frame (frame units: height 1, centre 0, y up). */
-export const frameAt = (): V2 =>
-  vec2(screenUV.x.sub(0.5).mul(screenSize.x.div(screenSize.y)), float(0.5).sub(screenUV.y));
 
 /**
  * How much light the instrument's front parts leave at `p`: each casts a

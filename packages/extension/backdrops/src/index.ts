@@ -79,6 +79,7 @@ export {
   ASTRAL_LINE_KNOB,
   ASTRAL_STARS_KNOB,
   ASTRAL_KNOBS,
+  ASTRAL_VARIANTS,
 } from "./knobs/astral.ts";
 export { GLIDING_KNOB_MAP, GLIDING_KNOBS, PAINT_METHOD } from "./knobs/gliding.ts";
 export {

@@ -6,6 +6,7 @@
  * composition has one of its own yet: what an owner tunes (the
  * instrument's size, its ink, the sky's stars) is every composition's.
  */
+import type { BackdropVariant } from "@kb/appearance";
 import type { Knob, NumberKnob } from "@kb/model";
 
 /** How large the instrument is drawn, against its composition's own size in the frame. */
@@ -49,3 +50,11 @@ export const ASTRAL_KNOBS: readonly Knob[] = [
   ASTRAL_LINE_KNOB,
   ASTRAL_STARS_KNOB,
 ];
+
+/** The compositions, one drawn a load, each made for its scheme (a pin of another scheme draws it in that one's look). */
+export const ASTRAL_VARIANTS = [
+  { id: "movement", label: "Movement", schemes: ["dark"] },
+  { id: "orrery", label: "Orrery", schemes: ["dark"] },
+  { id: "planisphere", label: "Planisphere", schemes: ["light"] },
+  { id: "armillary", label: "Armillary", schemes: ["dark"] },
+] as const satisfies readonly BackdropVariant[];

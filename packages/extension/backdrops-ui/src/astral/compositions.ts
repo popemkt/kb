@@ -5,24 +5,22 @@
  * Armillary are made for a dark page, Planisphere for a light one; each is
  * drawn in either look (`astral-shader.ts`).
  */
+import { TICK_PERIOD, meshed, polar, type Vec3 } from "../astral-shared/clockwork";
+import type { AstralVariant } from "../astral-shared/variants";
 import { TAU } from "../scene/math";
 import type { Variation } from "../scene/seed";
-import {
-  TICK_PERIOD,
-  meshed,
-  type ArmShape,
-  type AstralVariant,
-  type Constellation,
-  type Drive,
-  type GroupShape,
-  type Mechanism,
-  type Metal,
-  type Part,
-  type StarShape,
-  type StarTone,
-  type Train,
-  type Vec3,
-  type WheelShape,
+import type {
+  ArmShape,
+  Constellation,
+  Drive,
+  GroupShape,
+  Mechanism,
+  Metal,
+  Part,
+  StarShape,
+  StarTone,
+  Train,
+  WheelShape,
 } from "./astral.ts";
 
 const wheel = (
@@ -62,12 +60,6 @@ const tick = (ratio: number, every = 1, train: Train = "main"): Drive => ({
 });
 
 const GROUP: GroupShape = { kind: "group" };
-
-const polar = (r: number, angle: number, z = 0): Vec3 => [
-  r * Math.cos(angle),
-  r * Math.sin(angle),
-  z,
-];
 
 /**
  * Constellation figures, a unit across with y up: each star x y and its
