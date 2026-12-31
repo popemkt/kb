@@ -755,7 +755,8 @@ type PropValue =
     the source’s text, fields, order and nesting, keeping its id. One whose
     source went away, as when its tag is taken off, goes through ordinary
     removal. A row the person added or changed keeps its
-    place and its ancestors.
+    place and its ancestors. Those headings still receive new children,
+    and an untouched heading can still follow its own text and field changes.
     The note remembers source and copy ids in `sys.f.tags.supplied`, even
     when a person deleted the copy. That row stays gone. Each copy's
     `sys.f.tags.source` records the content and placement last supplied,
