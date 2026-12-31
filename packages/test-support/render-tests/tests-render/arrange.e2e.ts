@@ -1,5 +1,5 @@
-import type { Page, APIRequestContext } from "playwright/test";
-import { glided } from "./arrange-page.ts";
+import type { APIRequestContext, Locator, Page } from "playwright/test";
+import { carry, glided, namesIn, partOf, placeAt, toPlace } from "./arrange-page.ts";
 import { Fingers } from "./fingers.ts";
 import { expect, test } from "./harness-test.ts";
 
@@ -21,11 +21,11 @@ for (const phone of [false, true]) {
         await expect(command).toBeVisible({ timeout: 3000 });
       }
       await command.click();
-      const mode = page.getByRole("region", { name: "Row layout" });
+      const mode = page.getByRole("region", { name: "Arrange rows" });
       await expect(mode).toBeVisible();
       await expect(page).toHaveURL(path);
       await expect(row).toBeVisible();
-      await expect(mode.getByRole("button", { name: "On the page" })).toHaveAttribute(
+      await expect(mode.getByRole("button", { name: "Every row" })).toHaveAttribute(
         "aria-pressed",
         "true",
       );
@@ -59,7 +59,7 @@ test("Settings returns to the last page and the words stay still until Done @web
     .first();
   if (await expand.count()) await expand.click();
   await card.getByRole("button", { name: "Arrange rows" }).click();
-  const mode = page.getByRole("region", { name: "Row layout" });
+  const mode = page.getByRole("region", { name: "Arrange rows" });
   await expect(mode).toBeVisible();
   await expect(page).toHaveURL(path);
   const box = await content.boundingBox();
@@ -72,7 +72,7 @@ test("Settings returns to the last page and the words stay still until Done @web
   await expect(content.locator("[contenteditable=true]")).toBeFocused();
 });
 
-test("dragging a part on a locked row previews the other rows, Escape restores them and a drop writes once @webkit", async ({
+test("a drag on the example row previews every row, Escape restores them and a drop writes once @webkit", async ({
   page,
   request,
   harness,
@@ -101,14 +101,20 @@ test("dragging a part on a locked row previews the other rows, Escape restores t
   await expect(undo).toBeDisabled();
   const where = () =>
     pill("trip").evaluate((el) => el.closest("[data-row-place]")?.getAttribute("data-row-place"));
+  const locked = page.locator('[data-node-id="locked"] [data-row-part="outline.tags"]').first();
+  // The rows show the result and are nothing to pick up.
+  const box = await pill("trip").boundingBox();
+  if (!box) throw Error("Missing tag");
+  await page.mouse.move(box.x + 4, box.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(box.x - 200, box.y + 4, { steps: 3 });
+  await expect(page.locator("[data-drag-label]")).toHaveCount(0);
+  await page.mouse.up();
   const move = async () => {
-    await pill("locked").hover();
-    await page.mouse.down();
-    await page.mouse.move(400, 330, { steps: 3 });
-    await expect(page.locator("[data-drag-label]")).toContainText("Tags");
-    const target = page.locator('[data-drop="after"]').first();
-    await target.hover({ force: true });
+    await carry(page, "outline.tags", "after");
+    await expect(page.locator("[data-drag-label]")).toHaveText("TagsAfter");
     await expect.poll(where).toBe("after");
+    await expect(locked).toHaveAttribute("data-row-place", "after");
     await expect(undo).toBeDisabled();
   };
   await move();
@@ -130,22 +136,18 @@ test("one saved rank moves just that part between two neighbours", async ({ page
   await page.locator("[data-zoomed-root-header]").first().hover();
   await page.getByRole("button", { name: "Show view toolbar" }).first().click();
   await page.getByRole("button", { name: "Arrange rows" }).click();
-  const slots = page.getByRole("button", { name: "With slots" });
-  await slots.click();
-  const zone = page.locator('[data-row-destination="end"]');
-  const labels = zone.locator("[data-row-part]");
+  const labels = placeAt(page, "end").locator("[data-row-part]");
   const old = ["Padlock", "Edit query", "View options"];
   const changed = ["Padlock", "View options", "Edit query"];
-  await expect(labels).toHaveText(old);
+  await expect.poll(() => namesIn(labels)).toEqual(old);
   await labels.last().dragTo(labels.nth(1), { targetPosition: { x: 2, y: 6 } });
-  await expect(labels).toHaveText(changed);
+  await expect.poll(() => namesIn(labels)).toEqual(changed);
   await page.getByRole("button", { name: "Done" }).click();
   await page.reload();
   await page.locator("[data-zoomed-root-header]").first().hover();
   await page.getByRole("button", { name: "Show view toolbar" }).first().click();
   await page.getByRole("button", { name: "Arrange rows" }).click();
-  await slots.click();
-  await expect(labels).toHaveText(changed);
+  await expect.poll(() => namesIn(labels)).toEqual(changed);
 });
 
 test("a place that shows two keeps the padlock first, for a drag and for the keyboard", async ({
@@ -155,24 +157,23 @@ test("a place that shows two keeps the padlock first, for a drag and for the key
   await page.locator("[data-zoomed-root-header]").first().hover();
   await page.getByRole("button", { name: "Show view toolbar" }).first().click();
   await page.getByRole("button", { name: "Arrange rows" }).click();
-  await page.getByRole("button", { name: "With slots" }).click();
   const editor = page.locator("[data-arrange]");
   const labels = editor.locator('[data-row-destination="end"] [data-row-part]');
-  await expect(labels).toHaveText(["Padlock", "Edit query", "View options"]);
+  await expect.poll(() => namesIn(labels)).toEqual(["Padlock", "Edit query", "View options"]);
   // Pressing what is chosen already is not a change.
   await editor.getByRole("button", { name: "End options" }).click();
   await editor.getByRole("button", { name: "Two, then …" }).click();
   await expect(editor.getByRole("button", { name: "Undo" })).toBeDisabled();
   await page.keyboard.press("Escape");
   await labels.last().dragTo(labels.first(), { targetPosition: { x: 2, y: 1 } });
-  await expect(labels).toHaveText(["Padlock", "View options", "Edit query"]);
+  await expect.poll(() => namesIn(labels)).toEqual(["Padlock", "View options", "Edit query"]);
   await glided(page);
   await labels.nth(1).focus();
   await page.keyboard.press("Enter");
   const order = editor.getByRole("combobox", { name: "Order" });
   await expect(order.locator("option")).toHaveText(["After Padlock", "After Edit query"]);
   await order.selectOption("After Edit query");
-  await expect(labels).toHaveText(["Padlock", "Edit query", "View options"]);
+  await expect.poll(() => namesIn(labels)).toEqual(["Padlock", "Edit query", "View options"]);
 });
 
 async function longPage(page: Page, request: APIRequestContext) {
@@ -197,25 +198,18 @@ async function longPage(page: Page, request: APIRequestContext) {
   return tags;
 }
 
-test("a pointer over 400 rows redraws only the visible placements it changes", async ({
+test("a drag over a page of 400 rows redraws only those near the screen", async ({
   page,
   request,
 }) => {
   const tags = await longPage(page, request);
   const first = tags.first();
-  await first.hover();
+  const boxes = await Promise.all(
+    (["after", "before"] as const).map((place) => placeAt(page, place).boundingBox()),
+  );
+  await partOf(page, "outline.tags").hover();
   await page.mouse.down();
-  const result = await first.evaluate(async (el) => {
-    const row = el.closest("[data-row-line]");
-    const box = row?.querySelector(".kb-text-row")?.getBoundingClientRect();
-    const words = row?.querySelector(".kb-text-row");
-    if (!box || !words) throw new Error("No row");
-    let measured = 0;
-    const read = words.getBoundingClientRect.bind(words);
-    words.getBoundingClientRect = () => {
-      measured++;
-      return read();
-    };
+  const result = await page.evaluate(async (wells) => {
     // However long the page, a change looks only at the rows near the screen.
     let lines = 0;
     for (const line of document.querySelectorAll("[data-row-line]")) {
@@ -225,9 +219,11 @@ test("a pointer over 400 rows redraws only the visible placements it changes", a
         return look();
       };
     }
+    const outline = document.querySelector("[data-outline-page]");
+    if (!outline) throw new Error("No page");
     let repeated = 0;
     let writes = 0;
-    const visited = new Set<string>();
+    const visited = new Set<string | null | undefined>();
     const frames: number[] = [];
     const touched = new Set<Element>();
     const observer = new MutationObserver((changes) => {
@@ -240,39 +236,35 @@ test("a pointer over 400 rows redraws only the visible placements it changes", a
         }
       }
     });
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(outline, { childList: true, subtree: true });
     let last = await new Promise<number>((done) => requestAnimationFrame(done));
     for (let i = 0; i < 32; i++) {
-      const before = measured;
+      const well = wells[i % 4 < 2 ? 0 : 1];
+      if (!well) throw new Error("No place");
       writes = 0;
-      // The first move measures the page once.
+      // The first move measures the places once.
       if (i === 1) lines = 0;
       window.dispatchEvent(
         new PointerEvent("pointermove", {
           pointerType: "mouse",
           isPrimary: true,
           pointerId: 1,
-          clientX: box.left + (i % 4 < 2 ? 0 : box.width / 2) + (i % 2),
-          clientY: box.top + 10,
+          clientX: well.x + well.width - 3 + (i % 2),
+          clientY: well.y + 12,
         }),
       );
       const end = await new Promise<number>((done) => requestAnimationFrame(done));
       if (i % 2 === 1) {
-        repeated += measured - before + writes;
+        repeated += writes;
         visited.add(
-          row?.querySelector('[data-row-part="outline.tags"]')?.getAttribute("data-row-place") ??
-            "",
+          outline.querySelector('[data-row-part="outline.tags"]')?.getAttribute("data-row-place"),
         );
       }
       frames.push(end - last);
       last = end;
     }
     observer.disconnect();
-    const faint = [...document.querySelectorAll('[data-row-part="outline.tags"]')].filter(
-      (part) => getComputedStyle(part).opacity !== "1",
-    );
     return {
-      faint: faint.length,
       lines: lines / 15,
       changed: touched.size,
       repeated,
@@ -280,20 +272,22 @@ test("a pointer over 400 rows redraws only the visible placements it changes", a
       median: frames.toSorted((a, b) => a - b)[16],
       worst: Math.max(...frames),
     };
-  });
+  }, boxes);
   console.info("400 row drag", result);
-  expect(result.visited).toEqual(["before", "after"]);
+  expect(result.visited).toEqual(["after", "before"]);
   expect(result.repeated).toBe(0);
-  expect(result.lines).toBeLessThan(250);
-  expect(result.faint).toBeGreaterThan(10);
-  expect(result.faint).toBeLessThan(65);
+  expect(result.lines).toBeLessThan(300);
   // One browser alone on an idle machine. Shared runners check work counts.
   if (process.env.KB_ARRANGE_PERF === "1") expect(result.worst).toBeLessThan(50);
   expect(result.changed).toBeGreaterThan(1);
   expect(result.changed).toBeLessThan(65);
-  await expect(first).toHaveAttribute("data-row-place", "after");
+  await expect(first).toHaveAttribute("data-row-place", "before");
+  // Rows that come into view follow too.
+  await page.mouse.wheel(0, 6000);
+  await expect(tags.nth(250)).toHaveAttribute("data-row-place", "before");
   await page.keyboard.press("Escape");
   await page.mouse.up();
+  await expect(tags.nth(250)).toHaveAttribute("data-row-place", "right");
   await expect(first).toHaveAttribute("data-row-place", "right");
 });
 
@@ -316,19 +310,14 @@ test("parts glide to where a drag, a drop and Undo put them, and hold still when
   await root.evaluate((el) => el.style.setProperty("--motion-duration-quick", "600s"));
   const rows = page.locator("[data-outline-page] [data-row-line]");
   const tags = rows.locator('[data-row-part="outline.tags"]');
-  const words = await rows.nth(3).locator(".kb-text-row").boundingBox();
-  if (!words) throw Error("Missing row");
   const top = () => rows.last().evaluate((el) => el.getBoundingClientRect().top);
   const before = await top();
-  await tags.nth(3).hover();
-  await page.mouse.down();
-  await page.mouse.move(words.x + 100, words.y + 11);
+  await carry(page, "outline.tags", "after");
   await expect(tags.first()).toHaveAttribute("data-row-place", "after");
   // Every row's tags, and not the words, which stay where they are.
   expect(await gliding(page)).toEqual(Array.from({ length: 9 }, () => "outline.tags"));
-  await page.mouse.move(words.x + 60, words.y + words.height - 1);
-  await expect(page.locator("[data-drag-label]")).toContainText("under the words");
-  expect(await top()).toBe(before);
+  await toPlace(page, "under");
+  await expect(page.locator("[data-drag-label]")).toHaveText("TagsUnder");
   await page.mouse.up();
   await expect(tags.first()).toHaveAttribute("data-row-place", "under");
   // The rows below make room on the way there, not in one step.
@@ -353,8 +342,6 @@ test("Done puts everything in its place at once, also in the middle of a drag", 
     .evaluate((el) => el.style.setProperty("--motion-duration-quick", "600s"));
   const rows = page.locator("[data-outline-page] [data-row-line]");
   const tags = rows.locator('[data-row-part="outline.tags"]');
-  const words = await rows.nth(3).locator(".kb-text-row").boundingBox();
-  if (!words) throw Error("Missing row");
   const done = page.locator("[data-arrange]").getByRole("button", { name: "Done" });
   // Held on to, since the document forgets those of what is no longer on it.
   const glides = () =>
@@ -374,9 +361,8 @@ test("Done puts everything in its place at once, also in the middle of a drag", 
     await page.keyboard.press("Enter");
     await expect(done).toBeVisible();
   };
-  await tags.nth(3).hover();
-  await page.mouse.down();
-  await page.mouse.move(words.x + 100, words.y + 11);
+  await carry(page, "outline.tags", "after");
+  await expect(tags.first()).toHaveAttribute("data-row-place", "after");
   expect(await gliding(page)).toContain("outline.tags");
   const parts = await glides();
   await done.evaluate((el: HTMLElement) => el.click());
@@ -384,179 +370,200 @@ test("Done puts everything in its place at once, also in the middle of a drag", 
   await page.mouse.up();
   expect(await parts.evaluate((all) => all.filter((a) => a.playState !== "idle").length)).toBe(0);
   await arrange();
-  await tags.nth(3).hover();
-  await page.mouse.down();
-  await page.mouse.move(words.x + 60, words.y + words.height - 1);
+  await carry(page, "outline.tags", "under");
   await page.mouse.up();
+  await expect(tags.first()).toHaveAttribute("data-row-place", "under");
   expect(await gliding(page)).toContain("row");
   await done.click();
   await expect(done).toBeHidden();
   expect(await gliding(page)).toEqual([]);
 });
 
-test("a row's own words stay with it when the pointer goes on to another row", async ({
+test("the part shows where it lands and the label says so, clear of the pointer", async ({
   page,
   request,
 }) => {
-  await makeTrips(page, request);
-  for (const [id, text] of [
-    ["one", "The first"],
-    ["two", "The second"],
-  ] as const) {
-    const input = {
-      id: "described-" + id,
-      text: "Described " + id,
-      parent: new URL(page.url()).pathname.split("/").at(-1),
-      props: [{ field: "sys.f.description", value: { t: "str", v: text } }],
-    };
-    const receipt = await (
-      await request.post("/api/action", { data: { id: "node.add", input } })
-    ).json();
-    expect(receipt.status, receipt.message).toBe("succeeded");
-  }
-  const row = (text: string) =>
-    page.locator("[data-outline-page] [data-row-line]").filter({ hasText: "Described " + text });
-  const part = (text: string) => row(text).locator('[data-row-part="outline.description"]');
-  await expect(part("two")).toHaveText("The second");
-  await part("one").scrollIntoViewIfNeeded();
-  const home = await part("one").boundingBox();
-  const one = await row("one").locator(".kb-text-row").first().boundingBox();
-  const two = await row("two").locator(".kb-text-row").first().boundingBox();
-  if (!home || !one || !two) throw Error("Missing row");
-  await part("one").hover();
-  await page.mouse.down();
-  await page.mouse.move(one.x + 20, one.y + one.height + 6);
-  await expect(page.locator("[data-drag-label]")).toContainText("under the words");
-  await page.mouse.move(two.x + 20, two.y + two.height + 6);
-  await expect(page.locator("[data-drag-label]")).toContainText("under the words");
-  await glided(page);
-  const after = await part("one").boundingBox();
-  expect(Math.abs((after?.y ?? 0) - home.y)).toBeLessThan(6);
-  await page.keyboard.press("Escape");
-  await page.mouse.up();
-});
-
-test("the edges of parts on two rows keep clear of each other", async ({ page, request }) => {
-  await makeTrips(page, request);
-  const edges = await page
-    .locator('[data-outline-page] [data-row-part="outline.tags"]')
-    .evaluateAll((all) =>
-      all.map((el) => {
-        const { top, bottom } = el.getBoundingClientRect();
-        const edge = getComputedStyle(el, "::after");
-        return [top + parseFloat(edge.top), bottom - parseFloat(edge.bottom)] as const;
-      }),
-    );
-  expect(edges.length).toBeGreaterThan(2);
-  for (const [n, [top]] of edges.entries()) {
-    const above = edges[n - 1];
-    if (above) expect(top).toBeGreaterThanOrEqual(above[1]);
-  }
-});
-
-test("under the words and on its own line are two places to aim at", async ({ page, request }) => {
   await makeTrips(page, request);
   const editor = page.locator("[data-arrange]");
-  await editor.getByRole("button", { name: "With slots" }).click();
-  const words = await page
-    .locator("[data-outline-page] [data-row-line]")
-    .nth(2)
-    .locator(".kb-text-row")
-    .boundingBox();
-  if (!words) throw Error("Missing row");
-  await editor.locator('[data-slots] [data-row-part="outline.fields"]').hover();
-  await page.mouse.down();
   const label = page.locator("[data-drag-label]");
-  const y = words.y + words.height - 1;
-  await page.mouse.move(words.x + 30, y);
-  await expect(label).toContainText("Under");
-  await page.mouse.move(words.x + 110, y);
-  await expect(label).toContainText("Below");
-  const under = await page.locator('[data-drop="under"]').boundingBox();
-  const below = await page.locator('[data-drop="below"]').boundingBox();
-  if (!under || !below) throw Error("Missing mark");
-  expect(below.x).toBeGreaterThan(under.x + under.width);
-  await page.mouse.up();
+  const well = await placeAt(page, "under").boundingBox();
+  if (!well) throw Error("Missing place");
+  await carry(page, "outline.tags", "under");
+  await expect(label).toHaveText("TagsUnder");
+  await expect(placeAt(page, "under").locator('[data-row-part="outline.tags"]')).toBeVisible();
+  const said = await label.boundingBox();
+  expect(said?.x).toBeGreaterThan(well.x + well.width / 2);
+  // The editor holds the pointer, so its cursor shows wherever the pointer goes.
+  expect(
+    await editor.evaluate((el) =>
+      [...el.querySelectorAll<HTMLElement>("*")].some((e) => e.style.cursor === "grabbing"),
+    ),
+  ).toBe(true);
+  await toPlace(page, "below");
+  // Tags fit nowhere near there, so the closest place that takes them stays.
+  await expect(label).toHaveText("TagsUnder");
+  await toPlace(page, "out");
+  await expect(label).toHaveText("Tagsoff the row");
   await expect(
-    editor.locator('[data-row-destination="below"] [data-row-part="outline.fields"]'),
-  ).toBeVisible();
+    page.locator("[data-example]").locator('[data-row-part="outline.tags"]'),
+  ).toHaveCount(0);
+  // Away from the example row and the list nothing is meant.
+  await page.mouse.move(640, 800);
+  await expect(label).toHaveText("Tagsstays where it was");
+  await expect(placeAt(page, "right").locator('[data-row-part="outline.tags"]')).toBeVisible();
+  await page.mouse.up();
+  await expect(label).toHaveCount(0);
+  await expect(editor.getByRole("button", { name: "Undo" })).toBeDisabled();
 });
 
-test("a mark stands where the part lands and the label says so, clear of it", async ({
+test("arrow keys carry a part along the row, and back from the list off it", async ({
   page,
   request,
 }) => {
   await makeTrips(page, request);
-  const row = page.locator("[data-outline-page] [data-row-line]").nth(2);
-  const tags = row.locator('[data-row-part="outline.tags"]');
-  const words = await row.locator(".kb-text-row").boundingBox();
-  if (!words) throw Error("Missing row");
-  await tags.hover();
-  await page.mouse.down();
-  await page.mouse.move(words.x + 100, words.y + 11);
-  const label = page.locator("[data-drag-label]");
-  await expect(label).toHaveText("Tagsright after the words");
-  // The bar holds the pointer, so its cursor shows over the rows too.
-  const bar = page.locator("[data-arrange] > div").first();
-  await expect(bar).toHaveCSS("cursor", "grabbing");
-  expect(await bar.evaluate((el) => el.matches(":hover"))).toBe(true);
-  await glided(page);
-  const mark = await page.locator('[data-drop="after"]').boundingBox();
-  const landed = await tags.boundingBox();
-  const said = await label.boundingBox();
-  if (!mark || !landed || !said) throw Error("Missing mark");
-  expect(Math.abs(landed.x - mark.x)).toBeLessThan(8);
-  expect(said.y).toBeGreaterThan(words.y + 11);
-  expect(said.x).toBeGreaterThan(words.x + 100);
-  await page.mouse.move(words.x + words.width - 4, words.y + 11);
-  await expect(label).toHaveText("Tagson the right");
-  await glided(page);
-  const right = await page.locator('[data-drop="right"]').boundingBox();
-  const there = await tags.boundingBox();
-  if (!right || !there) throw Error("Missing mark");
-  expect(Math.abs(there.x + there.width - right.x)).toBeLessThan(4);
-  await page.keyboard.press("Escape");
-  await expect(label).toBeHidden();
-  await expect(bar).not.toHaveCSS("cursor", "grabbing");
-  await page.mouse.up();
+  const tags = partOf(page, "outline.tags");
+  await tags.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(tags).toHaveAttribute("data-row-place", "after");
+  await expect(tags).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(tags).toHaveAttribute("data-row-place", "right");
+  const edited = placeAt(page, "out").getByRole("button", { name: "Last edited" });
+  await edited.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(partOf(page, "outline.edited")).toHaveAttribute("data-row-place", "after");
+  await expect(partOf(page, "outline.edited")).toBeFocused();
 });
 
-test.describe("picking up a real row part", () => {
+test("two tags take one move and one Undo, and each keeps a rule of its own", async ({
+  page,
+  request,
+}) => {
+  await makeTrips(page, request);
+  const act = async (id: string, input: Record<string, unknown>) => {
+    const receipt = await (await request.post("/api/action", { data: { id, input } })).json();
+    expect(receipt.status, receipt.message).toBe("succeeded");
+  };
+  await act("tag.define", { id: "stop.tag", name: "Halt" });
+  await act("node.add", { id: "halt", text: "A halt", parent: "trips", tags: ["stop.tag"] });
+  await act("node.add", { id: "plain", text: "Plain", parent: "trips" });
+  const editor = page.locator("[data-arrange]");
+  const placeOn = (id: string) =>
+    page.locator('[data-outline-page] [data-node-id="' + id + '"] [data-row-part="outline.tags"]');
+  await expect(placeOn("halt")).toBeVisible();
+  await editor.getByRole("button", { name: "Tags to arrange" }).click();
+  const picker = page.getByRole("dialog", { name: "Tags to arrange" });
+  await picker.getByRole("option", { name: "Walk" }).click();
+  await picker.getByRole("option", { name: "Halt" }).click();
+  await page.keyboard.press("Escape");
+  await expect(editor.getByRole("button", { name: "#Walk, #Halt" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(editor.getByRole("status")).toContainText("Only rows tagged #Walk or #Halt change.");
+  const plain = page.locator('[data-outline-page] [data-node-id="plain"] [data-row-line]').first();
+  await expect(plain).toHaveCSS("opacity", "0.4");
+  await carry(page, "outline.tags", "under");
+  await page.mouse.up();
+  const undo = editor.getByRole("button", { name: "Undo" });
+  await expect(undo).toBeEnabled();
+  await expect(placeOn("halt")).toHaveAttribute("data-row-place", "under");
+  await expect(placeOn("trip0")).toHaveAttribute("data-row-place", "under");
+  await expect(partOf(page, "outline.tags").locator("[data-row-difference]")).toBeVisible();
+  const rules = async (id: string) => {
+    const receipt = await (
+      await request.post("/api/action", { data: { id: "node.get", input: { id } } })
+    ).json();
+    return JSON.stringify(receipt.output.node.props["sys.f.outline.layout"]);
+  };
+  const [walk, halt] = [await rules("trip.tag"), await rules("stop.tag")];
+  expect(walk).toBeTruthy();
+  expect(halt).toBeTruthy();
+  expect(walk).not.toBe(halt);
+  // Only one of them is taken elsewhere: now they differ, and the editor says so.
+  await editor.getByRole("button", { name: "#Walk, #Halt" }).click();
+  await picker.getByRole("option", { name: "Walk" }).click();
+  await page.keyboard.press("Escape");
+  await carry(page, "outline.tags", "after");
+  await page.mouse.up();
+  await expect(placeOn("halt")).toHaveAttribute("data-row-place", "after");
+  await expect(placeOn("trip0")).toHaveAttribute("data-row-place", "under");
+  await editor.getByRole("button", { name: "#Halt" }).click();
+  await picker.getByRole("option", { name: "Walk" }).click();
+  await page.keyboard.press("Escape");
+  await expect(editor.getByRole("status")).toContainText("These tags differ now.");
+  await undo.click();
+  await expect(placeOn("halt")).toHaveAttribute("data-row-place", "under");
+  await undo.click();
+  await expect(placeOn("halt")).toHaveAttribute("data-row-place", "right");
+  await expect(placeOn("trip0")).toHaveAttribute("data-row-place", "right");
+  await expect(undo).toBeDisabled();
+});
+
+test("a row's menu arranges every row or the rows with its tags", async ({ page, request }) => {
+  await makeTrips(page, request);
+  const editor = page.locator("[data-arrange]");
+  await editor.getByRole("button", { name: "Done" }).click();
+  const bullet = page.locator('[data-node-id="trip0"] .bullet-container').first();
+  await bullet.click({ button: "right" });
+  await page.getByRole("option", { name: "Arrange #Walk rows" }).click();
+  await expect(editor.getByRole("button", { name: "#Walk" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await editor.getByRole("button", { name: "Done" }).click();
+  await bullet.click({ button: "right" });
+  await page.getByRole("option", { name: "Arrange rows", exact: true }).click();
+  await expect(editor.getByRole("button", { name: "Every row" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
+test("fields come with a picked tag or a search, not with the page", async ({ page, request }) => {
+  const act = async (id: string, input: Record<string, unknown>) => {
+    const receipt = await (await request.post("/api/action", { data: { id, input } })).json();
+    expect(receipt.status, receipt.message).toBe("succeeded");
+  };
+  await act("field.define", { id: "fare", name: "Fare" });
+  await makeTrips(page, request, ["fare"]);
+  const off = placeAt(page, "out");
+  await expect(off.getByRole("button", { name: "Last edited" })).toBeVisible();
+  await expect(off.getByRole("button", { name: "Fare" })).toHaveCount(0);
+  await off.getByRole("searchbox", { name: "Find a part or field" }).fill("fare");
+  await expect(off.getByRole("button", { name: "Fare" })).toBeVisible();
+  await expect(off.getByRole("button", { name: "Last edited" })).toHaveCount(0);
+  await off.getByRole("searchbox").fill("");
+  const editor = page.locator("[data-arrange]");
+  await editor.getByRole("button", { name: "Tags to arrange" }).click();
+  await page.getByRole("option", { name: "Walk" }).click();
+  await page.keyboard.press("Escape");
+  await expect(off.getByRole("button", { name: "Fare" })).toBeVisible();
+});
+
+test.describe("a finger", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
-  test("lifting a finger saves even when the preview has replaced the original element", async ({
+  test("holds a part to carry it and saves as it lifts, whatever another finger does", async ({
     page,
     request,
   }) => {
-    for (const [id, input] of [
-      ["tag.define", { id: "walk.t", name: "Walk" }],
-      ["node.add", { id: "coast", text: "Along the coast", tags: ["walk.t"], position: 0 }],
-    ] as const) {
-      const receipt = await (await request.post("/api/action", { data: { id, input } })).json();
-      expect(receipt.status).toBe("succeeded");
-    }
-    await page.goto("/");
-    await expect(page.locator('[data-node-id="coast"] [data-tag-chip]').first()).toBeVisible();
-    await page.keyboard.press("ControlOrMeta+k");
-    await page.getByRole("combobox", { name: "Search and open" }).fill("row layout");
-    await page.getByRole("option", { name: /Arrange rows/ }).click();
-    const tags = page.locator(
-      '[data-node-row][data-node-id="coast"] [data-row-part="outline.tags"]',
-    );
-    await expect(tags).toHaveAttribute("data-row-place", "right");
+    await makeTrips(page, request);
     const mode = page.locator("[data-arrange]");
+    const tags = page.locator('[data-outline-page] [data-row-part="outline.tags"]').first();
     const undo = mode.getByRole("button", { name: "Undo", exact: true });
+    const label = page.locator("[data-drag-label]");
     const finger = await Fingers.on(page);
-    const start = await tags.boundingBox();
+    const start = await partOf(page, "outline.tags").boundingBox();
     if (!start) throw new Error("Missing tags");
     await finger.touch({ x: start.x + 8, y: start.y + 8 });
-    await expect(mode.locator("[data-drag-label]")).toContainText("Tags");
-    const after = await mode.locator('[data-drop="after"]').first().boundingBox();
-    if (!after) throw new Error("Missing marker");
-    await finger.touch({ x: after.x + 1, y: after.y + 10 });
-    await expect(tags).toHaveAttribute("data-row-place", "after");
+    await expect(label).toContainText("Tags");
+    const under = await placeAt(page, "under").boundingBox();
+    if (!under) throw new Error("Missing place");
+    const held = { x: under.x + 30, y: under.y + 10 };
+    await finger.touch(held);
+    await expect(tags).toHaveAttribute("data-row-place", "under");
     await expect(undo).toBeDisabled();
-    const held = { x: after.x + 1, y: after.y + 10 };
-    await finger.touch(held, { x: 12, y: 500 });
+    await finger.touch(held, { x: 12, y: 700 });
     await page.evaluate(() =>
       window.dispatchEvent(
         new PointerEvent("pointerup", { pointerType: "touch", pointerId: 700, isPrimary: false }),
@@ -565,38 +572,39 @@ test.describe("picking up a real row part", () => {
     await finger.touch(held);
     await page.evaluate(() => new Promise(requestAnimationFrame));
     await expect(undo).toBeDisabled();
-    await expect(mode.locator("[data-drag-label]")).toBeVisible();
+    await expect(label).toBeVisible();
     await finger.lift();
-    await expect(mode.locator("[data-drag-label]")).toHaveCount(0);
+    await expect(label).toHaveCount(0);
     await expect(undo).toBeEnabled();
-    await expect(tags).toHaveAttribute("data-row-place", "after");
+    await expect(tags).toHaveAttribute("data-row-place", "under");
     await undo.tap();
     await expect(tags).toHaveAttribute("data-row-place", "right");
     await expect(undo).toBeDisabled();
   });
 });
 
-test("one Tab stop among the rows and back from options @webkit", async ({ page, request }) => {
+test("options open from the keyboard and give the focus back, and the page has no stop @webkit", async ({
+  page,
+  request,
+}) => {
   await makeTrips(page, request);
-  const row = page.locator('[data-node-id="trip0"] [data-row-part="outline.tags"]').first();
-  await row.focus();
+  const tags = partOf(page, "outline.tags");
+  await tags.focus();
   await page.keyboard.press("Enter");
   const options = page.locator("[data-layout-options]");
   await expect(options).toBeVisible();
   await expect(options.locator(":focus")).toHaveCount(1);
   await page.keyboard.press("Escape");
-  await expect(row).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
-  await expect(page.locator("[data-arrange] :focus")).toHaveCount(1);
-  await page.keyboard.press("Tab");
-  await expect(row).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(page.locator("[data-outline-page] :focus")).toHaveCount(0);
+  await expect(options).toHaveCount(0);
+  await expect(tags).toBeFocused();
+  await expect(page.locator("[data-outline-page]")).toHaveAttribute("inert", "");
 });
 
-async function makeTrips(page: Page, request: APIRequestContext) {
+const height = async (of: Locator) => (await of.boundingBox())?.height;
+
+async function makeTrips(page: Page, request: APIRequestContext, fields: string[] = []) {
   for (const [id, input] of [
-    ["tag.define", { id: "trip.tag", name: "Walk" }],
+    ["tag.define", { id: "trip.tag", name: "Walk", fields }],
     ["node.add", { id: "trips", text: "Weekend" }],
     ...Array.from({ length: 9 }, (_, i) => [
       "node.add",
@@ -612,181 +620,93 @@ async function makeTrips(page: Page, request: APIRequestContext) {
   await page.getByRole("combobox", { name: "Search and open" }).fill("row layout");
   await page.getByRole("option", { name: /Arrange rows/ }).click();
   await expect(page.locator("[data-outline-page] [data-row-part='outline.tags']")).toHaveCount(9);
+  await expect(page.locator("[data-example]")).toBeVisible();
 }
 
-for (const touch of [false, true]) {
-  test.describe(touch ? "on glass" : "with a mouse", () => {
-    test.use({
-      viewport: touch ? { width: 390, height: 844 } : { width: 1360, height: 900 },
-      hasTouch: touch,
-    });
-    test(
-      "the page holds still over Under and previews it only at the pointer" +
-        (touch ? "" : " @webkit"),
-      async ({ page, request }) => {
-        await makeTrips(page, request);
-        const rows = page.locator("[data-outline-page] [data-row-line]");
-        const positions = () =>
-          rows.evaluateAll((items) => items.map((r) => r.getBoundingClientRect().top));
-        const tags = rows.locator('[data-row-part="outline.tags"]');
-        const original = await positions();
-        const source = await tags.last().boundingBox();
-        const target = await rows.first().locator(".kb-text-row").boundingBox();
-        if (!source || !target) throw Error("Missing row");
-        const finger = touch ? await Fingers.on(page) : undefined;
-        if (finger) await finger.touch({ x: source.x + 4, y: source.y + 5 });
-        else {
-          await tags.last().hover();
-          await page.mouse.down();
-        }
-        const go = async (x: number, y: number) => {
-          if (finger) await finger.touch({ x, y });
-          else await page.mouse.move(x, y);
-          await page.evaluate(() => new Promise(requestAnimationFrame));
-          expect(await positions()).toEqual(original);
-        };
-        if (finger) await expect(page.locator("[data-drag-label]")).toBeVisible();
-        for (const top of original.toReversed().slice(1)) {
-          await go(target.x + 7, top + target.height - 1);
-          await expect(
-            rows.locator('[data-row-place="under"][data-row-part="outline.tags"]'),
-          ).toHaveCount(1);
-        }
-        await go(target.x + target.width / 2, target.y + 11);
-        await expect(
-          rows.locator('[data-row-place="after"][data-row-part="outline.tags"]'),
-        ).toHaveCount(9);
-        if (finger) await finger.lift();
-        else await page.mouse.up();
-        await expect(
-          page.locator("[data-arrange]").getByRole("button", { name: "Undo" }),
-        ).toBeEnabled();
-        await expect(tags.first()).toHaveAttribute("data-row-place", "after");
-      },
-    );
-  });
-}
-
-test("Last edited travels from off the row to Right without moving the rows @webkit", async ({
+test("Last edited goes from off the row to the right gutter, outside the row @webkit", async ({
   page,
   request,
 }) => {
   await page.setViewportSize({ width: 1360, height: 900 });
   await makeTrips(page, request);
-  await page.getByRole("button", { name: "With slots" }).click();
   const rows = page.locator("[data-outline-page] [data-row-line]");
   const tops = () => rows.evaluateAll((items) => items.map((el) => el.getBoundingClientRect().top));
-  const dock = page.locator('[data-row-destination="out"]');
-  const edited = dock.getByRole("button", { name: "Last edited", exact: true });
-  await edited.hover();
-  const a = await edited.boundingBox();
-  const b = await rows.first().locator("[data-tag-chip]").first().boundingBox();
-  if (!a || !b) throw Error("Missing drag target");
   const original = await tops();
-  await page.mouse.down();
-  for (let i = 1; i <= 44; i++) {
-    const x = a.x + a.width / 2;
-    const y = a.y + a.height / 2;
-    await page.mouse.move(
-      x + ((b.x + b.width / 2 - x) * i) / 44,
-      y + ((b.y + b.height / 2 - y) * i) / 44,
-    );
-    await page.evaluate(() => new Promise(requestAnimationFrame));
-    expect(await tops()).toEqual(original);
-  }
-  const placed = rows.locator('[data-row-part="outline.edited"][data-row-place="right"]');
+  await carry(page, "outline.edited", "rightGutter");
+  const placed = rows.locator('[data-row-part="outline.edited"][data-row-place="rightGutter"]');
   await expect(placed).toHaveCount(original.length);
   await page.mouse.up();
-  await expect(dock.getByRole("button", { name: "Last edited", exact: true })).toHaveCount(0);
-  await page.mouse.move(5, 5);
-  await expect(placed).toHaveCount(original.length);
-  await expect(placed.last()).toBeVisible();
+  await expect(
+    placeAt(page, "out").getByRole("button", { name: "Last edited", exact: true }),
+  ).toHaveCount(0);
+  await glided(page);
+  expect(await tops()).toEqual(original);
+  const row = await rows.first().boundingBox();
+  const date = await placed.first().boundingBox();
+  if (!row || !date) throw Error("Missing row");
+  expect(date.x).toBeGreaterThanOrEqual(row.x + row.width);
+  // It waits for the pointer, so while arranging it shows faint.
   const opacity = await placed.last().evaluate((el) => Number(getComputedStyle(el).opacity));
   expect(opacity).toBeGreaterThan(0);
   expect(opacity).toBeLessThan(1);
-  await placed.last().click();
-  await expect(page.locator("[data-layout-options]")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.locator('[data-row-destination="right"]')).toContainText("Last edited");
   await page.getByRole("button", { name: "Done" }).click();
   await page.mouse.move(5, 5);
   const time = rows.last().locator('[data-reveal="node"]:has(time)');
   await expect(time).toHaveCSS("opacity", "0");
   await rows.last().hover();
   await expect(time).toHaveCSS("opacity", "1");
+  // With no room beside the row, it is the last thing on it.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const [narrow, inside] = [await rows.first().boundingBox(), await placedOn(page).boundingBox()];
+  if (!narrow || !inside) throw Error("Missing row");
+  expect(inside.x + inside.width).toBeLessThanOrEqual(narrow.x + narrow.width + 1);
 });
 
-test.describe("the outline during a drag", () => {
+const placedOn = (page: Page) => page.locator("[data-right-gutter]").first();
+
+test("a description after the words is one line, cut where the row ends @webkit", async ({
+  page,
+  request,
+}) => {
+  await makeTrips(page, request);
+  const text = "Take the high path past the lighthouse. ".repeat(6).trim();
+  const input = {
+    id: "described",
+    text: "Described",
+    parent: "trips",
+    tags: ["trip.tag"],
+    props: [{ field: "sys.f.description", value: { t: "str", v: text } }],
+  };
+  const receipt = await (
+    await request.post("/api/action", { data: { id: "node.add", input } })
+  ).json();
+  expect(receipt.status, receipt.message).toBe("succeeded");
+  const row = page
+    .locator('[data-outline-page] [data-node-id="described"] [data-row-line]')
+    .first();
+  const plain = page.locator('[data-outline-page] [data-node-id="trip0"] [data-row-line]').first();
+  await expect(row).toBeVisible();
+  await carry(page, "outline.description", "after");
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Done" }).click();
+  const description = row.locator(".kb-description");
+  await expect(description).toHaveAttribute("title", text);
+  await expect.poll(() => height(row)).toBe(await height(plain));
+  const cut = description.locator(".kb-text");
+  expect(await cut.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  const [end, chip] = [
+    await description.boundingBox(),
+    await row.locator("[data-tag-chip]").boundingBox(),
+  ];
+  if (!end || !chip) throw Error("Missing part");
+  expect(end.x + end.width).toBeLessThanOrEqual(chip.x);
+  // To write in it, all of it opens.
+  await description.locator("[data-value-slot]").click();
+  await expect.poll(async () => (await description.boundingBox())?.height).toBeGreaterThan(40);
+});
+
+test.describe("on a wide screen", () => {
   test.use({ viewport: { width: 1360, height: 900 } });
-  for (const distance of [13, 637]) {
-    test(
-      "the same gap after scrolling " + distance + " pixels before or during pickup @webkit",
-      async ({ page, request }) => {
-        const tags = await longPage(page, request);
-        const row = page.locator("[data-row-line]").nth(distance === 13 ? 6 : 30);
-        const box = await row.locator(".kb-text-row").boundingBox();
-        if (!box) throw Error("Missing row");
-        const x = box.x + box.width / 2;
-        const y = box.y + 12 - distance;
-        const trip = tags.nth(distance === 13 ? 6 : 30);
-        for (const when of ["during", "before"]) {
-          const source = tags.nth(when === "before" && distance > 13 ? 28 : 0);
-          await source.hover();
-          await page.mouse.down();
-          await page.mouse.move(x, y);
-          if (when === "during") {
-            await page.mouse.wheel(0, distance);
-            await expect.poll(async () => (await row.boundingBox())?.y).toBe(y - 12);
-          }
-          const mark = page.locator('[data-drop="after"]').first();
-          const away = () =>
-            mark.evaluate((el, at) => {
-              const { top, height } = el.getBoundingClientRect();
-              return Math.abs(top + height / 2 - at);
-            }, y);
-          await expect.poll(away).toBeLessThan(1);
-          await expect(trip).toHaveAttribute("data-row-place", "after");
-          await page.mouse.up();
-          const undo = page.locator("[data-arrange]").getByRole("button", { name: "Undo" });
-          await expect(undo).toBeEnabled();
-          await expect(trip).toHaveAttribute("data-row-place", "after");
-          await undo.click();
-          await expect(trip).toHaveAttribute("data-row-place", "right");
-          await glided(page);
-        }
-      },
-    );
-  }
-
-  test("holding a part by either edge scrolls the outline until Escape @webkit", async ({
-    page,
-    request,
-  }) => {
-    const tags = await longPage(page, request);
-    // The dock previews removing Tags from every visible row.
-    const firstRow = page.locator("[data-row-line]").first();
-    const y = () => firstRow.evaluate((row) => row.getBoundingClientRect().y);
-    const start = await y();
-    await tags.first().hover();
-    await page.mouse.down();
-    await page.mouse.move(810, 898);
-    await expect.poll(y).toBeLessThan(start - 160);
-    await page.mouse.move(810, 47);
-    await expect.poll(y).toBe(start);
-    await page.mouse.move(810, 898);
-    await expect.poll(y).toBeLessThan(start - 100);
-    await page.keyboard.press("Escape");
-    await page.mouse.up();
-    const end = await y();
-    await page.evaluate(
-      () =>
-        new Promise<void>((done) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => done())),
-        ),
-    );
-    expect(await y()).toBe(end);
-  });
-
   test("After keeps both the text and the rows still for a child count @webkit", async ({
     page,
     request,
@@ -815,11 +735,7 @@ test.describe("the outline during a drag", () => {
     await page.keyboard.press("ControlOrMeta+k");
     await page.getByRole("combobox", { name: "Search and open" }).fill("row layout");
     await page.getByRole("option", { name: /Arrange rows/ }).click();
-    await page.getByRole("button", { name: "With slots" }).click();
-    const count = page
-      .locator("[data-arrange]")
-      .getByRole("button", { name: "Number of rows inside" });
-    await count.hover();
+    await expect(page.locator("[data-example]")).toBeVisible();
     const rows = page.locator("[data-outline-page] [data-row-line]");
     const tops = () =>
       rows.evaluateAll((items) =>
@@ -830,10 +746,7 @@ test.describe("the outline during a drag", () => {
         ]),
       );
     const start = await tops();
-    const b = await rows.first().locator(".kb-text-row").boundingBox();
-    if (!b) throw Error("Missing words");
-    await page.mouse.down();
-    await page.mouse.move(b.x + b.width / 2, b.y + 12);
+    await carry(page, "outline.count", "after");
     await expect(
       rows.locator('[data-row-part="outline.count"][data-row-place="after"]'),
     ).toBeVisible();
@@ -842,65 +755,4 @@ test.describe("the outline during a drag", () => {
     await page.mouse.up();
     expect(await tops()).toEqual(start);
   });
-});
-
-test.describe("two fingers", () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
-  test("a second finger scrolls without dropping the part held by the first", async ({
-    page,
-    request,
-  }) => {
-    const tags = await longPage(page, request);
-    const finger = await Fingers.on(page);
-    const box = await tags.first().boundingBox();
-    if (!box) throw Error("Missing tag");
-    const held = { x: box.x + 8, y: box.y + 9 };
-    await finger.touch(held);
-    const label = page.locator("[data-drag-label]");
-    await expect(label).toBeVisible();
-    const second = { x: 55, y: 660 };
-    await finger.touch(held, second);
-    await finger.slide([held, second], [held, { x: 55, y: 564 }]);
-    await expect.poll(async () => (await tags.first().boundingBox())?.y).toBeLessThan(box.y - 70);
-    await expect(label).toBeVisible();
-    const next = await tags.nth(4).boundingBox();
-    if (!next) throw Error("Missing next tag");
-    expect(Math.abs(next.y - box.y)).toBeLessThan(2);
-    await page.keyboard.press("Escape");
-    await finger.lift();
-    await expect(
-      page.locator("[data-arrange]").getByRole("button", { name: "Undo" }),
-    ).toBeDisabled();
-  });
-});
-
-test("the dock follows the page when the sidebar moves @webkit", async ({ page, request }) => {
-  await page.setViewportSize({ width: 1360, height: 900 });
-  await makeTrips(page, request);
-  const bar = page.locator("[data-arrange] > div").first();
-  const dock = page.locator('[data-row-destination="out"] > div');
-  const aligned = async () => {
-    const b = await bar.boundingBox();
-    if (!b) throw Error("Missing bar");
-    await expect
-      .poll(async () => {
-        const rect = await dock.boundingBox();
-        return [rect?.x, rect?.width];
-      })
-      .toEqual([b.x, b.width]);
-    return b.x;
-  };
-  const open = await aligned();
-  await page.getByRole("button", { name: "Collapse sidebar", exact: true }).first().click();
-  await expect.poll(async () => (await bar.boundingBox())?.x).toBeLessThan(open);
-  await expect(
-    page.getByRole("button", { name: "Expand sidebar", exact: true }).first(),
-  ).toBeVisible();
-  await expect
-    .poll(async () => {
-      const b = await bar.boundingBox();
-      const d = await dock.boundingBox();
-      return b && d && b.x === d.x && b.width === d.width && Math.abs(2 * b.x + b.width - 1360) < 2;
-    })
-    .toBe(true);
 });

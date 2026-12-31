@@ -114,14 +114,14 @@ function CreateStrip({ parentId }: { readonly parentId: string }) {
 }
 
 /** While arranging a definition, show the rows that use it above
- * the definition's own settings, where the dock cannot cover them. */
-function sectionsOf(root: OutlineNode, target?: string) {
+ * the definition's own settings. */
+function sectionsOf(root: OutlineNode, arranging: boolean) {
   const kind = schemaZoomKind(root);
   // Tag contributions (including Template) follow the fields in SchemaSection.
   const contributions = kind !== "tag" && <NodeSections nodeId={root.id} />;
   if (!kind) return { contributions };
-  const instances = <SchemaSection nodeId={root.id} kind={kind} />;
-  return root.id === target
+  const instances = <SchemaSection nodeId={root.id} kind={kind} arranging={arranging} />;
+  return arranging
     ? { first: <LazyPart>{instances}</LazyPart>, contributions }
     : { after: instances, contributions };
 }
@@ -148,7 +148,7 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
     return () => setOutlineHost(host, null);
   }, [host, rootProp, slotChain, open]);
   const leads = useLeadsOutlines();
-  const { active, target, preview } = useLayoutPage(host);
+  const { active, session } = useLayoutPage(host);
 
   if (!root) {
     return (
@@ -163,18 +163,19 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
     );
   }
 
-  const sections = sectionsOf(root, target);
+  const sections = sectionsOf(root, session !== null);
   const rootRows = <RootRows root={root} view={rootView?.key ?? null} />;
 
   return (
-    <div className="outline-editor px-2 has-[[data-arrange]]:@container">
-      {target !== undefined && <LayoutEditor nodeId={target} onClose={endLayout} />}
-      <PreviewContext.Provider value={preview}>
-        {/* Keep the full line box when After turns the words into inline text. */}
+    <div className="outline-editor px-2">
+      {session && <LayoutEditor field={session.field} tags={session.tags} onClose={endLayout} />}
+      <PreviewContext.Provider value={session}>
+        {/* While arranging, the rows only show the result. The example row is what
+            changes it. Words turned inline by After keep their full line box, so they stay still. */}
         <div
           data-outline-page=""
-          inert={target !== undefined && !preview}
-          className="peer-data-[arrange]:pb-52 peer-data-[arrange]:[&_.kb-text-row.inline]:inline-block peer-data-[arrange]:[&_.kb-text-row.inline]:align-top peer-data-[width=phone]:mx-auto peer-data-[width=phone]:max-w-sm"
+          inert={session !== null}
+          className="peer-data-[arrange]:[&_.kb-text-row.inline]:inline-block peer-data-[arrange]:[&_.kb-text-row.inline]:align-top peer-data-[width=phone]:@container peer-data-[width=phone]:mx-auto peer-data-[width=phone]:max-w-sm"
         >
           {sections.first}
           {rootNodeId !== WORKSPACE_ROOT_ID ? (

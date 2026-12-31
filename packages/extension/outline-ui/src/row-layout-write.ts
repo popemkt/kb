@@ -6,7 +6,6 @@ import {
   familyId,
   type PlacementChange,
   type RowLayout,
-  type SlotOptions,
   type Placement,
   type Place,
 } from "./row-layout";
@@ -58,14 +57,28 @@ function writePart(writes: PageWrites, owner: string, part: Placement, ...change
   );
 }
 
-export function setPartOption(owner: string, part: Placement, change: Change) {
-  return layoutWrites().together((writes) => writePart(writes, owner, part, change));
-}
+/** Every owner arranged together keeps a rule of its own, and one Undo takes all of them back. */
+type Owners = readonly RowLayout[];
 
-export function saveMove(layout: RowLayout, change: PlacementChange) {
+export function setPartOption(owners: Owners, id: string, change: Change) {
   return layoutWrites().together((writes) =>
     Promise.all(
-      layout.placements.flatMap((part) => {
+      owners.flatMap(({ target, placements }) => {
+        const part = placements.find((p) => p.id === id);
+        return part ? writePart(writes, target, part, change) : [];
+      }),
+    ),
+  );
+}
+
+export function saveMoves(owners: Owners, changes: readonly PlacementChange[]) {
+  const moved = changes.flatMap((change) => {
+    const parts = owners.find(({ target }) => target === change.target)?.placements ?? [];
+    return parts.map((part) => ({ change, part }));
+  });
+  return layoutWrites().together((writes) =>
+    Promise.all(
+      moved.flatMap(({ change, part }) => {
         const rank = change.ranks.get(part.id);
         if (rank === undefined) return [];
         return writePart(
@@ -80,24 +93,38 @@ export function saveMove(layout: RowLayout, change: PlacementChange) {
   );
 }
 
-export function setLimit(
-  owner: string,
-  place: Place,
-  limit: SlotOptions | undefined,
-  two: boolean,
-) {
+export function setLimit(owners: Owners, place: Place, two: boolean) {
   return layoutWrites().together((writes) =>
-    writeRule(
-      writes,
-      owner,
-      limit?.id,
-      fields.places[place],
-      [fields.place, option(fields.place, place)],
-      [fields.limit, { t: "bool", v: two }],
+    Promise.all(
+      owners.map(({ target, slots }) =>
+        writeRule(
+          writes,
+          target,
+          slots.get(place)?.id,
+          fields.places[place],
+          [fields.place, option(fields.place, place)],
+          [fields.limit, { t: "bool", v: two }],
+        ),
+      ),
     ),
   );
 }
 
-export function inherit(owner: string, id: string) {
-  return layoutWrites().removeProp(owner, fields.rows, { t: "ref", v: id });
+type RuleOf = (layout: RowLayout) => string | undefined;
+
+export function hasOwn(owners: Owners, ruleOf: RuleOf) {
+  return owners.some((layout) => layout.target !== familyId && ruleOf(layout) !== undefined);
+}
+
+/** Let go of the owners' own choice, so that what they inherit shows again. */
+export function inherit(owners: Owners, ruleOf: RuleOf) {
+  return layoutWrites().together((writes) =>
+    Promise.all(
+      owners.flatMap((layout) => {
+        const id = ruleOf(layout);
+        if (id === undefined) return [];
+        return writes.removeProp(layout.target, fields.rows, { t: "ref", v: id });
+      }),
+    ),
+  );
 }

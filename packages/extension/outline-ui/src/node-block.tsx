@@ -42,7 +42,7 @@ import { openReferencesOf, opensInPlace } from "./open-references";
 import { ViewToolbar } from "./view-toolbar";
 import { useToolbarState } from "./view-toolbar-shown";
 
-import { PreviewContext } from "./layout-preview";
+import { PreviewContext, useSpared } from "./layout-preview";
 interface NodeBlockProps {
   /** A projection can hold the row open without changing the node's expansion. */
   readonly expanded?: boolean;
@@ -170,7 +170,8 @@ export const NodeBlock = memo(function NodeBlock({
   const toolbar = useToolbarState(shownId, frameView);
   const { opening, rowView, draw, check, showByField, separate } = useRowPlan(shown, schema);
 
-  const preview = useContext(PreviewContext);
+  const arranging = useContext(PreviewContext) !== null;
+  const spared = useSpared(shown, schema);
   const description = useDescriptionShown(shownId, instanceKey);
   if (!node || !shown) return null;
 
@@ -188,7 +189,7 @@ export const NodeBlock = memo(function NodeBlock({
 
   const row = {
     ...description,
-    handle: preview?.handle,
+    arranging,
     fields: fieldGroups(chrome.fields, separate),
     node,
     shown,
@@ -210,7 +211,10 @@ export const NodeBlock = memo(function NodeBlock({
       data-node-id={nodeId}
       data-instance-key={instanceKey}
     >
-      <div data-row-line className="group/node relative">
+      <div
+        data-row-line
+        className={cn("group/node relative transition-opacity", spared && "opacity-40")}
+      >
         <div
           className="relative flex min-w-0 [&>.node-row]:min-w-0 [&>.node-row]:flex-1"
           onClickCapture={handleShiftClick}
@@ -285,7 +289,16 @@ export const NodeBlock = memo(function NodeBlock({
                     subtitle={draw("under", row, pieces)}
                     content={words(trailing, draw("after", row, pieces))}
                   />
-                  {rightGutter !== null && <div className="shrink-0">{rightGutter}</div>}
+                  {rightGutter !== null && (
+                    // Outside the row, as the left one is, where the pane leaves room for it.
+                    // A padlock alone in End is there first.
+                    <div
+                      data-right-gutter=""
+                      className="flex min-h-(--kb-text-line) shrink-0 items-center self-start @4xl:absolute @4xl:top-0 @4xl:left-full @4xl:ml-1 @4xl:[[data-row-line]:has([data-beside])_&]:ml-8"
+                    >
+                      {rightGutter}
+                    </div>
+                  )}
                 </>
               );
             }}

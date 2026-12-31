@@ -1,4 +1,4 @@
-import { placeOf, putIn } from "./arrange-page.ts";
+import { held, namesIn, partOf, placeAt, placeOf, putIn } from "./arrange-page.ts";
 import { expect, test, uncaughtOn } from "./harness-test.ts";
 import type { APIRequestContext, Locator, Page } from "playwright/test";
 
@@ -16,9 +16,8 @@ async function openFromCard(page: Page) {
   if (await expand.count()) await expand.click();
   await expect(card.getByText("show child counts", { exact: true })).toHaveCount(0);
   await card.getByRole("button", { name: "Arrange rows" }).click({ timeout: 5000 });
-  const mode = page.getByRole("region", { name: "Row layout" });
+  const mode = page.getByRole("region", { name: "Arrange rows" });
   await expect(mode).toBeVisible();
-  await mode.getByRole("button", { name: "With slots" }).click();
   return mode;
 }
 
@@ -39,27 +38,23 @@ test("place and undo on the Outline card", async ({ page, request }, info) => {
   await page.screenshot({ path: info.outputPath("editor.png") });
   const tags = mode.getByRole("button", { name: "Tags", exact: true });
   const target = (place: string) => mode.locator('[data-row-destination="' + place + '"]');
-  await expect(target("right")).toContainText("Tags");
+  await expect(held(target("right"), "Tags")).toHaveCount(1);
   const lock = mode.getByRole("button", { name: "Padlock" });
   await lock.dragTo(target("out"));
-  await expect(mode.getByRole("status")).toContainText("Padlock fits in");
-  await expect(target("end")).toContainText("Padlock");
+  await expect(held(target("end"), "Padlock")).toHaveCount(1);
   await tags.focus();
   await page.keyboard.press("Enter");
-  await expect(tags).toBeFocused();
-  await page.keyboard.press("Tab");
   await expect(mode.locator("[data-layout-options] :focus")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(tags).toBeFocused();
-  await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowRight");
-  await expect(target("under")).toContainText("Tags");
+  await expect(held(target("under"), "Tags")).toHaveCount(1);
   await expect(tags).toBeFocused();
   await expect(mode.getByRole("status")).toContainText("Tags moved to Under");
   await mode.getByRole("button", { name: "Undo" }).click();
-  await expect(target("right")).toContainText("Tags");
+  await expect(held(target("right"), "Tags")).toHaveCount(1);
   await tags.dragTo(target("under"));
-  await expect(target("under")).toContainText("Tags");
+  await expect(held(target("under"), "Tags")).toHaveCount(1);
   await mode.getByRole("button", { name: "Phone", exact: true }).click();
   await expect(mode).toHaveAttribute("data-width", "phone");
   expect((await page.locator("[data-outline-page]").boundingBox())?.width).toBeLessThanOrEqual(390);
@@ -84,11 +79,10 @@ test.describe("the Outline card on a phone", () => {
     await choose("Padlock").tap();
     await expect(choose("Take off the row")).toHaveCount(0);
     await putIn(mode, "Before");
-    await expect(mode.locator('[data-row-destination="before"]')).toContainText("Padlock");
+    await expect(held(mode.locator('[data-row-destination="before"]'), "Padlock")).toHaveCount(1);
     await choose("Before options").tap();
     await choose("Two, then …").tap();
     await expect(choose("Two, then …")).toHaveAttribute("aria-pressed", "true");
-    await expect(choose("Before options")).toContainText("2 …");
     await page.screenshot({ path: info.outputPath("phone.png") });
     expect(await mode.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
     await choose("Undo").tap();
@@ -159,20 +153,19 @@ test("a lock keeps the tag edge and one-line parts share the same baseline and h
   await expect(pick("Restore")).toHaveCount(0);
   await expect(pick("Delete for good")).toHaveCount(0);
   const top = () =>
-    mode.getByText("The words", { exact: true }).evaluate((el) => el.getBoundingClientRect().top);
+    mode.getByText("Example row", { exact: true }).evaluate((el) => el.getBoundingClientRect().top);
   const before = await top();
   await pick("Padlock").dragTo(mode.locator('[data-row-destination="out"]'));
-  await expect(mode.getByRole("status")).toContainText("Padlock fits in");
   expect(await top()).toBeCloseTo(before);
   await pick("Tags").click();
   expect(await top()).toBeCloseTo(before);
   await putIn(mode, "After");
-  await expect(mode.locator('[data-row-destination="after"]')).toContainText("Tags");
+  await expect(held(mode.locator('[data-row-destination="after"]'), "Tags")).toHaveCount(1);
   await pick("Number of rows inside").click();
   await putIn(mode, "Right");
-  await expect(mode.locator('[data-row-destination="right"]')).toContainText(
-    "Number of rows inside",
-  );
+  await expect(
+    held(mode.locator('[data-row-destination="right"]'), "Number of rows inside"),
+  ).toHaveCount(1);
   await page.screenshot({ path: info.outputPath("after-settings.png") });
   await pick("Done").click();
   await page.goto("/node/trip");
@@ -200,7 +193,7 @@ test("a lock keeps the tag edge and one-line parts share the same baseline and h
   const editor = await arrange(page);
   await pick("Padlock").click();
   await putIn(mode, "Before");
-  await expect(editor.locator('[data-row-destination="before"]')).toContainText("Padlock");
+  await expect(held(editor.locator('[data-row-destination="before"]'), "Padlock")).toHaveCount(1);
   await pick("Done").click();
   await page.goto("/node/trip");
   await row("locked").hover();
@@ -272,7 +265,6 @@ test("the palette and the page can only change the open layout @webkit", async (
   await expect(page.locator('[data-picker-id="sys.cmd.add-node"]')).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.locator("[data-create-child-zone]")).toHaveCount(0);
-  await pick("With slots").click();
   await pick("Tags").click();
   await putIn(mode, "Under");
   await expect(pick("Undo")).toBeEnabled();
@@ -306,15 +298,16 @@ for (const way of ["palette", "toolbar"]) {
         .click();
     }
     const mode = page.locator("[data-arrange]");
-    await expect(mode).toHaveAccessibleName("Rows tagged Walk");
-    await mode.getByRole("button", { name: "With slots" }).click();
+    await expect(mode.getByRole("button", { name: "#Walk" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await mode.getByRole("button", { name: "Tags", exact: true }).click();
     await putIn(mode, "Under");
-    await expect(mode.locator('[data-row-destination="under"]')).toContainText("Tags");
+    await expect(held(mode.locator('[data-row-destination="under"]'), "Tags")).toHaveCount(1);
     await page.reload();
     await page.getByRole("button", { name: "Arrange rows", exact: true }).first().click();
-    await mode.getByRole("button", { name: "With slots" }).click();
-    await expect(mode.locator('[data-row-destination="under"]')).toContainText("Tags");
+    await expect(held(mode.locator('[data-row-destination="under"]'), "Tags")).toHaveCount(1);
   });
 }
 
@@ -373,27 +366,27 @@ test("layout Undo leaves earlier changes alone, including after reopening @webki
   await tags.click();
   await expect(undo).toBeDisabled();
   await tags.dragTo(under);
-  await expect(under).toContainText("Tags");
+  await expect(held(under, "Tags")).toHaveCount(1);
   await expect(undo).toBeEnabled();
   await undo.click();
-  await expect(under).not.toContainText("Tags");
+  await expect(held(under, "Tags")).toHaveCount(0);
   await expect(undo).toBeDisabled();
   await page.keyboard.press("ControlOrMeta+z");
   await page.keyboard.press("ControlOrMeta+Shift+z");
-  await expect(under).toContainText("Tags");
+  await expect(held(under, "Tags")).toHaveCount(1);
   await expect(undo).toBeEnabled();
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(under).not.toContainText("Tags");
+  await expect(held(under, "Tags")).toHaveCount(0);
   await expect(undo).toBeDisabled();
   await tags.dragTo(under);
-  await expect(under).toContainText("Tags");
+  await expect(held(under, "Tags")).toHaveCount(1);
   await done.click();
   await page.getByRole("button", { name: /^Settings/ }).click();
   await page.locator('[data-settings-part-link="extensions"]').click();
   await openFromCard(page);
   await expect(undo).toBeDisabled();
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(under).toContainText("Tags");
+  await expect(held(under, "Tags")).toHaveCount(1);
   await done.click();
   await page.goto("/");
   await expect(check).toBeChecked();
@@ -435,11 +428,10 @@ test.describe("a phone gutter", () => {
     await perform(request, "node.lock", { id: "g.parent", parts: ["node"] }, harness.url);
     const mode = await arrange(page);
     const pick = (name: string) => mode.getByRole("button", { name, exact: true });
-    await pick("Not on the row").click();
     for (const name of ["Number of rows inside", "Checkbox", "Padlock"]) {
       await pick(name).click();
       await putIn(mode, "Left gutter");
-      await expect(mode.locator('[data-row-destination="gutter"]')).toContainText(name);
+      await expect(held(mode.locator('[data-row-destination="gutter"]'), name)).toHaveCount(1);
     }
     for (const limit of ["Two, then …", "Show all"]) {
       await pick("Left gutter options").click();
@@ -535,7 +527,7 @@ test("Add description opens its editor even when left out", async ({ page, reque
   for (const name of ["Tags", "Last edited"]) {
     await pick(name).click();
     await putIn(mode, "Under");
-    await expect(mode.locator('[data-row-destination="under"]')).toContainText(name);
+    await expect(held(mode.locator('[data-row-destination="under"]'), name)).toHaveCount(1);
     await pick(name).click();
     await expect(pick("On pointing")).toHaveCount(0);
     if (name === "Tags") await page.keyboard.press("Escape");
@@ -559,7 +551,7 @@ test("Add description opens its editor even when left out", async ({ page, reque
   await arrange(page);
   await pick("Description").click();
   await pick("Take off the row").click();
-  await expect(mode.locator('[data-row-destination="out"]')).toContainText("Description");
+  await expect(held(mode.locator('[data-row-destination="out"]'), "Description")).toHaveCount(1);
   await pick("Done").click();
   await expect.poll(() => layoutChildren(request)).toHaveLength(original.length + 4);
   await page.goto("/");
@@ -616,14 +608,16 @@ test("dropping between tied parts and repairing their ranks is one undo step", a
   const mode = await arrange(page);
   const slot = mode.locator('[data-row-destination="end"] [data-row-part]');
   const original = ["Padlock", "Edit query", "View options"];
-  await expect(slot).toHaveText(original);
+  await expect.poll(() => namesIn(slot)).toEqual(original);
   await mode
     .getByRole("button", { name: "Checkbox", exact: true })
     .dragTo(slot.last(), { targetPosition: { x: 2, y: 1 } });
-  await expect(slot).toHaveText(["Padlock", "Edit query", "Checkbox", "View options"]);
+  await expect
+    .poll(() => namesIn(slot))
+    .toEqual(["Padlock", "Edit query", "Checkbox", "View options"]);
   const undo = mode.getByRole("button", { name: "Undo" });
   await undo.click();
-  await expect(slot).toHaveText(original);
+  await expect.poll(() => namesIn(slot)).toEqual(original);
   await expect(undo).toBeDisabled();
 });
 
@@ -647,8 +641,7 @@ test("a tag changes its own rows and can take back one difference", async ({
   const open = async () => {
     await page.goto("/node/trip.walk");
     await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
-    await page.getByRole("button", { name: "With slots" }).click();
-    return page.getByRole("region", { name: "Rows tagged Walk" });
+    return page.getByRole("region", { name: "Arrange rows" });
   };
   const original = await layoutChildren(request);
   const mode = await open();
@@ -660,12 +653,14 @@ test("a tag changes its own rows and can take back one difference", async ({
   await expect(page.locator("[data-instances-of]").getByText("Bus", { exact: true })).toHaveCount(
     0,
   );
-  const swatch = mode.getByRole("button", { name: /^Set color/ }).first();
+  const swatch = page.getByRole("button", { name: /^Set color/ }).first();
+  await pick("#Walk").click();
   await swatch.click();
   await expect(swatch).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
   await pick("Tags").click();
   await putIn(mode, "Under");
-  await expect(target("under")).toContainText("Tags");
+  await expect(held(target("under"), "Tags")).toHaveCount(1);
   await pick("End options").click();
   await pick("Show all").click();
   await expect(pick("Show all")).toHaveAttribute("aria-pressed", "true");
@@ -682,20 +677,19 @@ test("a tag changes its own rows and can take back one difference", async ({
   expect(await place("trip.bus")).toBe("right");
   await open();
   await pick("Tags").click();
-  await pick("Same as everywhere").click();
-  await expect(target("right")).toContainText("Tags");
-  await expect(pick("Same as everywhere")).toHaveCount(0);
+  await pick("Same as every row").click();
+  await expect(held(target("right"), "Tags")).toHaveCount(1);
+  await expect(pick("Same as every row")).toHaveCount(0);
   await expect.poll(() => layoutChildren(request)).toHaveLength(original.length + 2);
   await pick("Undo").click();
-  await expect(target("under")).toContainText("Tags");
+  await expect(held(target("under"), "Tags")).toHaveCount(1);
   await pick("End options").click();
   await expect(pick("Show all")).toHaveAttribute("aria-pressed", "true");
-  await pick("Same as everywhere").click();
+  await pick("Same as every row").click();
   await expect(pick("Two, then …")).toHaveAttribute("aria-pressed", "true");
-  await expect(swatch).toHaveAttribute("aria-pressed", "true");
   await pick("Tags").click();
-  await pick("Same as everywhere").click();
-  await expect(target("right")).toContainText("Tags");
+  await pick("Same as every row").click();
+  await expect(held(target("right"), "Tags")).toHaveCount(1);
   await expect.poll(() => layoutChildren(request)).toHaveLength(original.length + 2);
 });
 
@@ -714,7 +708,6 @@ test("a child tag names its inherited reset, wraps a long heading and preserves 
   const open = async (id: string) => {
     await page.goto("/node/" + id);
     await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
-    await page.getByRole("button", { name: "With slots" }).click();
     const mode = page.locator("[data-arrange]");
     await expect(mode).toBeVisible();
     await mode.getByRole("button", { name: "Tags", exact: true }).click();
@@ -722,8 +715,7 @@ test("a child tag names its inherited reset, wraps a long heading and preserves 
   };
   const before = await layoutChildren(request);
   const mode = await open("child.tag");
-  await expect(mode).toHaveAccessibleName("Rows tagged " + longName);
-  await expect(mode).toContainText("No row on this page");
+  await expect(mode.getByRole("button", { name: "#" + longName })).toBeVisible();
   expect(await mode.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   const pick = (name: string) => mode.getByRole("button", { name, exact: true });
   await putIn(mode, "After");
@@ -756,8 +748,8 @@ test("a child tag names its inherited reset, wraps a long heading and preserves 
   await open("base");
   await expect(pick("Always")).toHaveAttribute("aria-pressed", "true");
   await expect(placeOf(mode)).toHaveValue("after");
-  await pick("Same as everywhere").click();
-  await expect(pick("Same as everywhere")).toHaveCount(0);
+  await pick("Same as every row").click();
+  await expect(pick("Same as every row")).toHaveCount(0);
   expect(await layoutChildren(request)).toContain(id);
 });
 
@@ -802,7 +794,7 @@ test("Name and Clear keep the slot order on the field after reload @webkit", asy
     )
     .first();
   const order = async () => {
-    await expect(slot.locator("[data-row-part]")).toHaveText(["Name", "Clear"]);
+    await expect.poll(() => namesIn(slot.locator("[data-row-part]"))).toEqual(["Name", "Clear"]);
     await expect(
       instance.locator('[data-row-part="line.name"],[data-row-part="line.clear"]'),
     ).toHaveCount(2);
@@ -850,21 +842,18 @@ test("a field keeps independent line and row drawings and a tag can move only th
   await expect.poll(shown).toBe("when filled");
   await expect(preview).toContainText("18 euros");
   await expect(preview.locator("[data-field-name]")).toHaveText("Fare");
-  // The real example must be usable above the dock when the editor opens.
-  await expect
-    .poll(async () => {
-      const box = await preview.boundingBox();
-      const dock = await mode.locator('[data-row-destination="out"]').boundingBox();
-      return !!box && !!dock && box.y > 0 && box.y + box.height <= dock.y;
-    })
-    .toBe(true);
+  // A row with the field is in view under the editor as it opens.
+  await expect(preview).toBeInViewport({ ratio: 1 });
+  expect((await preview.boundingBox())?.y).toBeGreaterThan(
+    await mode.evaluate((el) => el.getBoundingClientRect().bottom),
+  );
   const realName = preview.locator('[data-row-part="line.name"]');
   await expect(realName).toBeVisible();
-  await realName.dragTo(mode.locator('[data-row-destination="end"]'));
+  await partOf(page, "line.name").dragTo(placeAt(page, "end"));
   await expect(realName).toHaveAttribute("data-row-place", "end");
   await pick("Undo").click();
   await expect(realName).toHaveAttribute("data-row-place", "before");
-  await realName.focus();
+  await partOf(page, "line.name").focus();
   await page.keyboard.press("Enter");
   await pick("Take off the row").click();
   await expect(preview.locator("[data-field-name]")).toHaveCount(0);
@@ -899,7 +888,6 @@ test("a field keeps independent line and row drawings and a tag can move only th
   await expect(inRow("cab")).toContainText("13 euros");
   await page.goto("/node/travel.t");
   await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
-  await page.getByRole("button", { name: "With slots" }).click();
   await pick("Fare").click();
   await expect.poll(shown).toBe("when filled");
   await expect(placeOf(mode)).toHaveValue("after");
@@ -913,9 +901,8 @@ test("a field keeps independent line and row drawings and a tag can move only th
   await expect(inRow("cab")).toContainText("13 euros");
   await page.goto("/node/travel.t");
   await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
-  await page.getByRole("button", { name: "With slots" }).click();
   await pick("Fare").click();
-  await pick("Same as everywhere").click();
+  await pick("Same as every row").click();
   await expect(placeOf(mode)).toHaveValue("after");
   await expect(pick("Fare").locator("[data-row-difference]")).toHaveCount(0);
   await pick("On pointing").click();
@@ -1274,7 +1261,6 @@ test("thirty values wrap as whole fields and an unbroken field name fits its edi
   }
   await page.goto("/node/price.tag");
   await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
-  await page.getByRole("button", { name: "With slots" }).click();
   const mode = page.locator("[data-arrange]");
   const part = mode.getByRole("button", { name: longName, exact: true });
   await part.click();
@@ -1296,7 +1282,7 @@ const touch = async (element: Locator, name: string) => {
 
 test.describe("a short hold on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
-  test("a swipe can scroll, a hold picks up, and a refused slot has no insertion line @webkit", async ({
+  test("a swipe can scroll, a hold picks up, and a place that refuses it is never the target @webkit", async ({
     page,
   }) => {
     const mode = await arrange(page);
@@ -1311,56 +1297,16 @@ test.describe("a short hold on a phone", () => {
     await touch(tags, "pointerdown");
     await expect(label).toContainText("Tags");
     await touch(mode.locator('[data-row-destination="end"]'), "pointermove");
-    await expect(mode.locator("[data-drop]")).toHaveCount(0);
+    await expect(label).not.toContainText("End");
     await touch(destination, "pointermove");
-    await expect(mode.locator('[data-drop="before"]').first()).toBeVisible();
+    await expect(label).toHaveText("TagsBefore");
     await touch(destination, "pointerup");
     await expect(tags).toHaveAttribute("data-row-place", "before");
     await expect(label).toHaveCount(0);
   });
 });
 
-test("previewing a field from the dock leaves each line at its original height @webkit", async ({
-  page,
-  request,
-}) => {
-  const add = await fieldRows(request);
-  for (const id of ["bus", "train", "boat"])
-    await add(id, id, [
-      optionOf("sys.f.type", "travel.t"),
-      { field: "travel.Fare", value: { t: "str", v: "18 euros" } },
-    ]);
-  const mode = await arrange(page);
-  await mode.getByRole("button", { name: "On the page", exact: true }).click();
-  const fare = mode.getByRole("button", { name: "Fare", exact: true });
-  await fare.hover();
-  const rows = page.locator("[data-outline-page] [data-row-line]");
-  const bounds = () =>
-    rows.evaluateAll((items) =>
-      items.map((item) => {
-        const { top, height } = item.getBoundingClientRect();
-        return [top, height];
-      }),
-    );
-  const target = await page
-    .locator('[data-node-row][data-node-id="boat"] .kb-text-row')
-    .first()
-    .boundingBox();
-  if (!target) throw Error("Missing boat");
-  const original = await bounds();
-  await page.mouse.down();
-  await page.mouse.move(target.x + target.width / 4, target.y + 11);
-  await expect(
-    rows.locator('[data-row-part="outline.fields.travel.Fare"][data-row-place="after"]'),
-  ).toHaveCount(3);
-  expect(await bounds()).toEqual(original);
-  await page.keyboard.press("Escape");
-  await page.mouse.up();
-  await expect(fare).toBeVisible();
-  expect(await bounds()).toEqual(original);
-});
-
-test("the dock finds fields by tag, puts this page first and keeps a field taken off @webkit", async ({
+test("the dock finds fields by tag and keeps a field taken off @webkit", async ({
   page,
   request,
 }) => {
@@ -1385,9 +1331,6 @@ test("the dock finds fields by tag, puts this page first and keeps a field taken
   const mode = await arrange(page);
   const dock = mode.getByRole("region", { name: "Not on the row" });
   const fare = dock.getByRole("button", { name: "Fare", exact: true });
-  await dock.getByRole("button", { name: "Filter by Fields", exact: true }).click();
-  await expect(dock.locator("[data-row-part]").first()).toContainText("Fare");
-  await expect(fare).toContainText("Trip");
   const find = dock.getByRole("searchbox");
   await find.fill("Time");
   const times = dock.getByRole("button", { name: "Time", exact: true });
@@ -1403,7 +1346,8 @@ test("the dock finds fields by tag, puts this page first and keeps a field taken
   const row = page.locator('[data-node-row][data-node-id="train"]');
   await expect(row).toContainText("18 euros");
   await expect(fare).toHaveCount(0);
-  await row.locator('[data-row-part="outline.fields.travel.Fare"]').click();
+  await expect(row.locator('[data-row-part="outline.fields.travel.Fare"]')).toBeVisible();
+  await partOf(page, "outline.fields.travel.Fare").click();
   await mode.getByRole("button", { name: "Take off the row" }).click();
   await expect(fare).toBeVisible();
   await expect(row).not.toContainText("18 euros");
@@ -1411,43 +1355,12 @@ test("the dock finds fields by tag, puts this page first and keeps a field taken
   await expect(row).toContainText("18 euros");
 });
 
-test.describe("the dock on a phone", () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
-  test("the sheet opens over the page and offers the same actions @webkit", async ({ page }) => {
-    const mode = await arrange(page);
-    await mode.getByRole("button", { name: "On the page" }).tap();
-    const dock = mode.getByRole("region", { name: "Not on the row" });
-    const toggle = dock.getByRole("button", { name: "Not on the row" });
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await toggle.tap();
-    await dock.getByRole("button", { name: "Filter by Info", exact: true }).tap();
-    await dock.getByRole("searchbox").fill("outline");
-    await dock.getByRole("button", { name: "Last edited" }).tap();
-    await putIn(mode, "Under");
-    await expect(dock).not.toContainText("Last edited");
-    await toggle.tap();
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(mode.getByRole("button", { name: "Done", exact: true })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-      390,
-    );
-  });
-});
-
-test("a tag with no examples still exposes every slot and the dock @webkit", async ({
-  page,
-  request,
-}) => {
+test("a tag on no row can be arranged all the same @webkit", async ({ page, request }) => {
   await perform(request, "tag.define", { id: "empty.t", name: "Empty" });
   await page.goto("/node/empty.t");
   await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
   const mode = page.locator("[data-arrange]");
-  await expect(mode.getByRole("button", { name: "With slots" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await expect(mode.getByRole("status")).toContainText("No row on this page");
   await mode.getByRole("button", { name: "Last edited" }).click();
   await putIn(mode, "Under");
-  await expect(mode.locator('[data-row-destination="under"]')).toContainText("Last edited");
+  await expect(held(placeAt(page, "under"), "Last edited")).toHaveCount(1);
 });

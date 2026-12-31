@@ -1611,7 +1611,7 @@ theme paints the same record (Graph → The themes), so the two cannot drift.
 
 **A collapsed parent's halo says it is closed; its count is a setting.**
 The halo stays on every collapsed bullet that opens. In **Settings → Extensions →
-Outline → Arrange rows**, “Number of rows inside” starts in Left out. If the
+Outline → Arrange rows**, “Number of rows inside” starts under Not on the row. If the
 old `sys.f.outline.child-counts` setting was on, it starts in Left gutter.
 A placement in the layout takes precedence. Only the outline asks the
 bullet for a count (`countChildren`), since its rows open in place.
@@ -1625,63 +1625,73 @@ stays first in a limited place and cannot be left out. The bullet and the
 words are fixed. A missing part leaves no space and its rule survives.
 The editor writes the rule and its reference in one undoable change.
 
-**Arrange rows** in ⌘K or the page’s view toolbar opens on that page.
-Settings and Atlas return to the last outline or Home. The bar holds two
-joined controls, the view (**On the page**, or **With slots** above the
-same rows) and the width of the slots, then the page's name, Undo and
-Done. The slots are dashed boxes in the order of a row, each under its
-quiet name. A slot owns its options. An empty page starts with the slots
-open. While arranging, notes stay read-only. Each change takes effect at once.
-The bar, keyboard and command palette all step the open layout's history.
-Writes already underway elsewhere still complete in their own history.
-Done keeps the layout and resumes the note history, including those writes.
-On a tag page each entry point arranges the rows tagged with that tag.
-Parts set to **On pointing** stay visible and dimmed while arranging.
-Done restores their usual behavior. During a drag the wheel, a second
-finger or a hold at the edge scrolls the outline. The drop follows the
-row under the pointer as the page scrolls.
+**Arrange rows** is in a row's menu, in ⌘K and in the page's view toolbar,
+and opens over the page it is asked from. On a tagged row the menu also has
+**Arrange #Tag rows**, for that row's tags. Settings and Atlas return to the
+last outline or Home. A tag's page opens it for that tag.
 
-A part has a dashed outline and no handle of its own, so arranging adds
-nothing to a row's width. Press a part for its options, or drag it on a row
-or between slots. On a touchscreen, hold briefly to pick it up. A thin mark
-stands at each place of the nearest row where the part can land, at least
-14px from the next. The one it lands on is solid. A label beside the
-pointer names the part and says where it lands in words. The rows in view
-show an inline move together, and keep their positions and heights
-throughout the drag. Under and Below preview on a small card over the row
-under the pointer. Dropping applies the move to all matching rows. Escape
-cancels it.
+**One example row holds the parts.** The editor stands above the page's
+rows, and stays there while they scroll on a window tall enough for both.
+It draws one row that nobody owns, with every place around its words, each
+under its quiet name, and a sample of what each part looks like. Only there
+is a part taken and put down, so a drag never picks up a real row's
+description or value. The page's own rows follow it, at full size, and are
+read-only until Done. The gutters stand outside the row, and Right, Under
+and Below end where the row ends. A narrow editor puts Right, End and the
+right gutter on a second line. **Desktop** and **Phone** set the editor's
+own width.
+
+Drag a part to a place, or press it for its options. On a touchscreen, hold
+briefly to pick it up. The places that can take it are tinted and the others
+fade. A label beside the pointer names the part and says where it lands. The
+example and the rows near the screen show the result together. Away from the
+example the part stays where it was, and Escape puts it back. A place wraps
+when it holds more than fits. The places are measured once per drag, without
+the part, so what is aimed at stays put while the example shows the result.
+
+A place's name opens its options: show all, or two and then “…”. In the
+example the parts behind “…” stay visible and faint. Parts set to **On
+pointing** stay visible and dimmed on the page while arranging.
+
+Each change takes effect at once and is one step of Undo. The bar, keyboard
+and command palette all step the open layout's history. Writes already
+underway elsewhere still complete in their own history. Done keeps the layout
+and resumes the note history, including those writes.
 
 **What moves, glides.** `Glide` compares where the rows, their words and
 their parts were seen before a change of the layout with where they are
 after it, and slides each across the difference in kb's quick time. It does
 this for a drag, a drop, a choice and Undo alike, and a new change starts
-from where things are seen at that moment. A drop writes in the frame that
-clears its preview, so nothing jumps back in between. Reduced motion places
-everything at once. A drag changes one style rule and the rows in view,
-whatever the number of rows, and the bar holds the pointer to show the
-grabbing cursor. A glide measures only the rows within a screen of this one,
-and Done ends it.
+from where things are seen at that moment. The preview stays until the saved
+layout says the same, so nothing jumps back in between. Reduced motion places
+everything at once. A drag redraws only the rows within a screen of this
+one, whatever the number of rows.
 
-Tab visits the rows once, at the last part used. The arrow keys move the
-focused part and Enter opens its options. There **Place** and **Order** do
-what a drag does. Escape returns to the part.
-With no matching row, the slots still work.
+Tab visits the parts and the places' names. The left and right arrows move
+the focused part to the next place that takes it, and Enter opens its
+options, where **Place** and **Order** do what a drag does. Escape returns to
+the part.
 
-**Not on the row** sits at the bottom of the window, on the page's own
-ground, and opens as a sheet on a phone. Its joined control filters by kind.
-Each part has its icon, its name and the plugin or tag it comes from. It
-lists omitted parts and offers individual fields from the tags
-on this page. Search by part, plugin or tag to find the others. Taking a
-field off the row puts it back in this list.
+**Not on the row** is the list below the example, of what is left out. Drag
+from it, or to it. For every row it holds the outline's and the plugins'
+parts, whatever the page shows. A tag's fields join it once that tag is
+chosen, and its search finds any part or field by its name, plugin or tag.
 
-**Rows of one tag.** On a tag's page, **Arrange rows** edits its own
-differences and its colour. Read each choice independently, following the
+**A description after the words** is one line. It takes what the row has
+left and ends in “…”, with the whole text in a tooltip, and opens in full to
+be written in. Under the row it wraps.
+
+**Rows of some tags.** The bar says which rows change: **Every row**, or
+those with any of the ticked tags. Rows without one fade. A move writes to
+each ticked tag in one undo step. If the tags differ, the editor says so and
+only what is moved becomes the same. With one tag, its colour is there too.
+Read each choice independently, following the
 first tag and the tags it extends, then the next tag and its ancestors
 (`kindsOf`), then the outline family. A tag links only the rules it changes
 in the same layout field. Editing a rule linked from another owner copies
 its layout choices and replaces this owner's link in the same undo step.
-**Same as everywhere** removes only this owner's link. The rule remains
+**Same as every row**, or **Use inherited settings** when a tag extends
+another, removes only this owner's link. The rule remains
 available and inherited choices apply again. A dot marks each part with
 a local choice. A tag's template fields start with Fields and can move
 individually. Their show setting follows the same inheritance order and
@@ -1944,8 +1954,8 @@ one, in three places, and in each it is the same value of the same field:
   field's description is how a person tells two like-named ones apart
   there.
 
-It is content on a row and a page, so it wraps where a row's text wraps
-([Long text](#long-text)); in a picker or a result it is a pointer's hint,
+It is content on a row and a page, so under a row's text it wraps where that
+wraps ([Long text](#long-text)), and moved after the words it is one line; in a picker or a result it is a pointer's hint,
 clamped to one line, its whole text in a tooltip. It is set a step smaller
 than the row's text (the `meta` step: the `.kb-description` role sets the
 text role it holds at that step) and in a text value's

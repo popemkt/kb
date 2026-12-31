@@ -94,7 +94,7 @@ describe("row layout data", () => {
       (id) => [family, ...tied].find((n) => n.id === id),
       [],
       familyId,
-      move,
+      [move],
     );
     expect(shownIn(preview, "after").map((p) => p.id)).toEqual(["a", "c", "b"]);
   });

@@ -18,7 +18,6 @@ import {
   usePane,
 } from "@kb/ui-sdk";
 import { NodeBlock } from "./node-block";
-import { useLayoutSession } from "./row-layout-session";
 import { LinkedRow } from "./linked-row";
 import { instancesQuery } from "./listed-query";
 import { OpenAsQuery } from "./row-action-button";
@@ -34,12 +33,14 @@ const INSTANCES_SHOWN = 50;
 export function SchemaSection({
   nodeId,
   kind,
+  arranging,
 }: {
   readonly nodeId: string;
+  /** The rows are drawn in full, for the layout editor above them. */
+  readonly arranging: boolean;
   readonly kind: "tag" | "field";
 }) {
   const schema = usePageGraph(schemaOf);
-  const arranging = useLayoutSession((session) => session?.target === nodeId);
   const parentKey = projectedRowKey(`instances:${usePane()}`, nodeId);
   const { value, settled, failure } = useAnsweredPart(
     nodeId,

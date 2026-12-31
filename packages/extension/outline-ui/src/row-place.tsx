@@ -225,6 +225,7 @@ export function RowPlace({ parts, limited, place, header = false }: PlaceProps) 
   const more = rest.length > 0 ? <More parts={rest} /> : null;
   return (
     <span
+      data-beside={beside || undefined}
       className={cn(
         "shrink-0 gap-1 select-none",
         onOwnLine(place) ? "flex w-full items-start" : "inline-flex items-center",

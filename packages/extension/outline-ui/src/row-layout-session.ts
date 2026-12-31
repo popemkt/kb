@@ -11,13 +11,16 @@ import {
   usePaneFocused,
 } from "@kb/ui-sdk";
 import { outlineHostOf, focusedOutlineHost, outlineOnScreen } from "./outline-hosts";
-import { familyId } from "./row-layout";
-import type { Preview } from "./layout-preview";
+import { previewIn, type Preview } from "./layout-preview";
+
 interface Session {
-  preview?: Preview;
+  readonly preview: Preview;
   edit: ReturnType<PageWrites["beginEdit"]>;
   host: string;
-  target: string;
+  /** The field whose value is arranged, when it is not a row. */
+  readonly field: string | undefined;
+  /** The tags whose rows are arranged together, or none for every row. */
+  readonly tags: readonly string[];
   path: string;
 }
 
@@ -30,23 +33,37 @@ export function layoutWrites() {
   return session.edit.writes;
 }
 
-function pageTarget(host: string) {
-  const graph = browserHost().graph.state();
-  const id = outlineHostOf(host)?.root ?? graph.rootNodeId;
-  return schemaZoomKind(schemaOf(graph).get(id)) === "tag" ? id : familyId;
+const kindOf = (id: string) => schemaZoomKind(schemaOf(browserHost().graph.state()).get(id));
+
+function pageTags(host: string) {
+  const id = outlineHostOf(host)?.root ?? browserHost().graph.state().rootNodeId;
+  return kindOf(id) === "tag" ? [id] : [];
 }
 
-export function startLayout(target?: string) {
+/** Arrange every row, a field's value, or the rows of some tags. With
+ * nothing said, a tag's own page arranges the rows of that tag. */
+export function startLayout(target?: string | readonly string[]) {
   if (useLayoutSession.getState()) return;
   const host = focusedOutlineHost();
   if (!outlineOnScreen(host)) navigate(lastOutline);
   const focused = focusedOutlineHost();
   useLayoutSession.setState({
     host: focused,
-    target: target ?? pageTarget(focused),
+    preview: previewIn(),
+    field: typeof target === "string" && kindOf(target) === "field" ? target : undefined,
+    tags: tagsOf(target) ?? pageTags(focused),
     path: getPath(),
     edit: browserHost().writes.beginEdit(),
   });
+}
+
+function tagsOf(target?: string | readonly string[]) {
+  if (typeof target !== "string") return target;
+  return kindOf(target) === "tag" ? [target] : [];
+}
+
+export function arrangeTags(tags: readonly string[]) {
+  useLayoutSession.setState({ tags });
 }
 
 export function endLayout() {
@@ -69,6 +86,5 @@ export function useLayoutPage(host: string) {
     },
     [host, path],
   );
-  const local = session?.host === host ? session : null;
-  return { active: session !== null, target: local?.target, preview: local?.preview ?? null };
+  return { active: session !== null, session: session?.host === host ? session : null };
 }

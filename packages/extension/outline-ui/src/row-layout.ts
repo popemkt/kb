@@ -12,8 +12,8 @@ import {
 } from "@kb/model";
 import { OUTLINE_IDS } from "@kb/outline";
 import type { Contribution } from "@kb/plugin";
-import type { OutlineNode, SchemaIndex } from "@kb/ui-sdk";
-import type { ComponentType } from "react";
+import type { OutlineNode, SchemaIndex, TagBadge } from "@kb/ui-sdk";
+import type { ComponentType, ReactNode } from "react";
 
 export const familyId = extensionNodeId("outline");
 export const layoutFields = OUTLINE_IDS.layout;
@@ -70,11 +70,21 @@ function current(plan: Resolved<unknown>, schema: SchemaIndex) {
   return true;
 }
 
+/** What the example row stands for. */
+export interface Example {
+  readonly name: string;
+  readonly tags: readonly TagBadge[];
+  /** The fields that still travel together, by name. */
+  readonly fields: readonly string[];
+}
+
 export interface LayoutPart {
   readonly kind?: "info" | "button" | "field";
   readonly label: string;
   /** What its button shows, to know it by in a list. */
   readonly icon?: ComponentType<{ readonly size?: number }>;
+  /** What it looks like on the example row. Its icon or its name, when it has none. */
+  readonly sample?: (example: Example) => ReactNode;
   readonly required?: boolean;
   readonly when?: When;
   readonly startsOut?: (family: OutlineNode | undefined) => boolean;
@@ -173,12 +183,7 @@ function defaultPlace(
   return field ?? parent?.place ?? (part.startsOut?.(family) === true ? "out" : part.places[0]);
 }
 
-function previewChange(
-  layers: ReturnType<typeof rulesOf>[],
-  owners: string[],
-  change: PlacementChange,
-) {
-  const layer = layers[owners.indexOf(change.target)];
+function previewChange(layer: ReturnType<typeof rulesOf> | undefined, change: PlacementChange) {
   if (!layer) return;
   for (const [id, rank] of change.ranks) {
     const previous = layer.parts.get(id);
@@ -213,12 +218,13 @@ export function layoutOf<P extends LayoutPart>(
   lookup: Lookup,
   tags: readonly string[] = [],
   source = familyId,
-  change?: PlacementChange,
+  changes: readonly PlacementChange[] = [],
 ) {
   const family = lookup(source);
   const defaults = rulesOf(family, lookup);
   const layers = [...tags.map((tag) => rulesOf(lookup(tag), lookup)), defaults];
-  if (change) previewChange(layers, [...tags, source], change);
+  const owners = [...tags, source];
+  for (const change of changes) previewChange(layers[owners.indexOf(change.target)], change);
   const own = layers[0] ?? defaults;
   const slots = new Map<Place, SlotOptions>();
   for (const place of destinations) {
@@ -283,16 +289,6 @@ export function layoutOf<P extends LayoutPart>(
     placements: placements.some((p) => p.rank !== undefined)
       ? placements.toSorted(compareRootOrder)
       : placements,
-    applies: (move: PlacementChange) => {
-      const index = move.target === source ? tags.length : tags.indexOf(move.target);
-      const part = groups.get(move.id);
-      if (!part || index < 0) return false;
-      for (const layer of layers.slice(0, index)) {
-        const place = layer.parts.get(move.id)?.place;
-        if (place && fits(part.value, place)) return false;
-      }
-      return true;
-    },
     slots,
     separate,
     showByField,
@@ -361,6 +357,23 @@ export function moveTo(
   return { target: layout.target, id: part.id, place, ranks };
 }
 
+/** The same move for each owner that is being arranged. Each keeps its own
+ * order, so a neighbour one of them has elsewhere means the end of the place. */
+export function moveIn(
+  owners: readonly RowLayout[],
+  id: string,
+  place: Destination,
+  before?: string | null,
+) {
+  const changes = owners.flatMap((layout) => {
+    const part = layout.placements.find((p) => p.id === id);
+    if (!part) return [];
+    const there = shownIn(layout, place).some((p) => p.id === before);
+    return moveTo(layout, part, place, there || before === undefined ? before : null) ?? [];
+  });
+  return changes.length > 0 ? changes : undefined;
+}
+
 /** A value left out of a list is still available on its page. A title has
  * neither gutter, so the provider's first fitting place takes their parts. */
 function titlePlace(value: LayoutPart, place: Destination, moved: boolean): Destination {
@@ -374,3 +387,10 @@ function titlePlace(value: LayoutPart, place: Destination, moved: boolean): Dest
 }
 
 export type RowLayout<P extends LayoutPart = LayoutPart> = ReturnType<typeof layoutOf<P>>;
+
+/** The next place along the row that takes the part, for the arrow keys. */
+export function placeBeside(part: Placement, step: 1 | -1) {
+  const takes = destinations.filter((place) => place !== "out" && fits(part.value, place));
+  const at = takes.indexOf(part.place);
+  return at < 0 ? takes[0] : takes[at + step];
+}

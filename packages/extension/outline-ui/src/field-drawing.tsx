@@ -1,5 +1,7 @@
+import { Arranged } from "./layout-arranged";
 import { PreviewContext, usePreview } from "./layout-preview";
 import { Fragment, createContext, useContext, type ReactNode } from "react";
+import { TextTIcon, XIcon } from "@phosphor-icons/react";
 import type { Contribution } from "@kb/plugin";
 import { Reveal, type FieldRow, type SchemaIndex } from "@kb/ui-sdk";
 import {
@@ -31,12 +33,25 @@ function parts(form: Form): Contribution<FieldPart>[] {
     value,
   });
   return [
-    part({ piece: "icon", label: "Icon", places: ["before", "end"], startsOut }),
-    part({ piece: "name", label: "Name", places: ["before", "end"], startsOut }),
+    part({
+      piece: "icon",
+      label: "Icon",
+      icon: TextTIcon,
+      places: ["before", "end"],
+      startsOut,
+    }),
+    part({
+      piece: "name",
+      label: "Name",
+      places: ["before", "end"],
+      startsOut,
+      sample: ({ name }) => name,
+    }),
     part({
       piece: "clear",
       kind: "button",
       label: "Clear",
+      icon: XIcon,
       places: ["end"],
       when: "point",
       startsOut,
@@ -46,8 +61,13 @@ function parts(form: Form): Contribution<FieldPart>[] {
 
 const layouts = new WeakMap<object, Map<string, Resolved<ReturnType<typeof fieldLayout>>>>();
 const forms = { line: parts("line"), row: parts("row") };
-export function fieldLayout(fieldId: string, form: Form, lookup: Lookup, change?: PlacementChange) {
-  return layoutOf(forms[form], lookup, [], fieldId, change);
+export function fieldLayout(
+  fieldId: string,
+  form: Form,
+  lookup: Lookup,
+  changes?: readonly PlacementChange[],
+) {
+  return layoutOf(forms[form], lookup, [], fieldId, changes);
 }
 
 function shown(content: ReactNode, when: When) {
@@ -70,19 +90,19 @@ export function useFieldDrawing(
   clearButton: ReactNode,
 ) {
   const form = useContext(FieldForm);
-  const preview = useContext(PreviewContext);
-  const change = usePreview(nodeId, (move) => move.target === fieldId);
-  const handle = preview?.target === fieldId ? preview.handle : undefined;
+  const arranging = useContext(PreviewContext)?.field === fieldId;
+  const preview = usePreview(nodeId);
+  const changes = preview?.some(({ target }) => target === fieldId) === true ? preview : undefined;
   if (form === null) return null;
   const field = schema.get(fieldId);
-  if (!field || (form === "line" && !handle && !field.props[layoutFields.rows])) return null;
+  if (!field || (form === "line" && !arranging && !field.props[layoutFields.rows])) return null;
   let cache = layouts.get(field);
   if (!cache) {
     cache = new Map();
     layouts.set(field, cache);
   }
-  const { placements } = change
-    ? fieldLayout(fieldId, form, (id) => schema.get(id), change)
+  const { placements } = changes
+    ? fieldLayout(fieldId, form, (id) => schema.get(id), changes)
     : planIn(cache, form, schema, (lookup) => fieldLayout(fieldId, form, lookup));
   const clear = placements.find((p) => p.value.piece === "clear");
   const control = clear?.place === "end" ? clear.when : "out";
@@ -98,9 +118,11 @@ export function useFieldDrawing(
         if (part === null || part === undefined) return [];
         return [
           <Fragment key={id}>
-            {handle
-              ? handle(nodeId, { id, place, quiet: when === "point" }, part)
-              : shown(part, when)}
+            {arranging ? (
+              <Arranged part={{ id, quiet: when === "point", content: part }} place={place} />
+            ) : (
+              shown(part, when)
+            )}
           </Fragment>,
         ];
       });

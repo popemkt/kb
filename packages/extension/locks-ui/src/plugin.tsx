@@ -95,6 +95,7 @@ const row = definePlugin({
         value: rowPart({
           savedId: "outline.lock",
           label: "Padlock",
+          icon: LockSimpleIcon,
           required: true,
           when: "point",
           places: ["end", "gutter", "before", "after", "rightGutter"],

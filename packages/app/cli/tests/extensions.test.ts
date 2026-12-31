@@ -354,9 +354,10 @@ describe("kb ext list", () => {
         { family: "locks", kind: "permission" },
         { family: "days", kind: "validation" },
         { family: "canvas", kind: "validation" },
+        { family: "outline", kind: "validation" },
       ]),
     );
-    expect(output.checks).toHaveLength(4);
+    expect(output.checks).toHaveLength(5);
 
     resetRegistryCache();
     const human = await runCli(["--root", root, "ext", "list"]);

@@ -20,7 +20,7 @@ export function stopGliding() {
 /** The lines of the rows within a screen of this one, however many there are.
  * They follow each other down the page. Where some do not, as beside each
  * other in columns, one may be missed, and is then in its new place at once. */
-function linesNear(page: Element | null | undefined) {
+function linesNear(page: Element | null) {
   const lines = [...(page?.querySelectorAll<HTMLElement>("[data-row-line]") ?? [])];
   let from = 0;
   let to = lines.length;
@@ -39,6 +39,17 @@ function linesNear(page: Element | null | undefined) {
   return found;
 }
 
+/** The page's own node and those of the rows within a screen of this one. */
+export function rowsNear(page: Element | null) {
+  const title = page?.querySelector<HTMLElement>("[data-zoomed-root-header]");
+  return [
+    title?.dataset.frameId,
+    ...linesNear(page).map(
+      ({ el }) => el.closest<HTMLElement>("[data-node-block]")?.dataset.nodeId,
+    ),
+  ];
+}
+
 /** The rows near the screen, their words and their parts, each under a name
  * that stays when a part is drawn anew in another place. */
 function whereabouts() {
@@ -46,10 +57,10 @@ function whereabouts() {
   const add = (key: string, el: HTMLElement, row?: string, box = el.getBoundingClientRect()) => {
     if (!found.has(key)) found.set(key, { el, box, row });
   };
-  const bar = document.querySelector("[data-arrange]");
-  for (const chip of bar?.querySelectorAll<HTMLElement>("[data-slots] [data-row-part]") ?? [])
-    add("slots/" + chip.dataset.rowPart, chip);
-  for (const { el: line, box } of linesNear(bar?.nextElementSibling)) {
+  const editor = document.querySelector("[data-arrange]");
+  for (const el of editor?.querySelectorAll<HTMLElement>("[data-row-part], [data-glides]") ?? [])
+    add("example/" + (el.dataset.rowPart ?? el.dataset.glides), el);
+  for (const { el: line, box } of linesNear(editor?.nextElementSibling ?? null)) {
     const row = line.parentElement?.dataset.instanceKey;
     if (row === undefined) continue;
     add(row, line, undefined, box);
@@ -92,9 +103,8 @@ function slide(before: ReadonlyMap<string, Mover>) {
 }
 
 interface Watched {
+  /** The example's layout, with the change in the hand. */
   readonly layout: RowLayout;
-  /** The place a part is held over. */
-  readonly over: string | undefined;
 }
 
 /** What of a layout moves the page. An answer from the store that changes none of it moves nothing. */
@@ -111,8 +121,7 @@ const drawn = ({ placements, slots }: RowLayout) =>
  */
 export class Glide extends Component<Watched> {
   override getSnapshotBeforeUpdate(previous: Watched) {
-    const { layout, over } = this.props;
-    if (previous.over === over && drawn(previous.layout) === drawn(layout)) return null;
+    if (drawn(previous.layout) === drawn(this.props.layout)) return null;
     // Where things are seen: one still on its way starts again from there.
     const before = prefersReducedMotion() ? null : whereabouts();
     stopGliding();

@@ -4,7 +4,6 @@ import { CaretRightIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import {
   destinations,
-  familyId,
   fits,
   layoutFields,
   positions,
@@ -17,7 +16,7 @@ import {
   type RowLayout,
 } from "./row-layout";
 import { layoutWrites } from "./row-layout-session";
-import { inherit, setPartOption, setLimit } from "./row-layout-write";
+import { hasOwn, inherit, setPartOption, setLimit } from "./row-layout-write";
 
 const { places } = layoutFields;
 
@@ -40,17 +39,26 @@ function Title({ name, note }: { readonly name: string; readonly note: string })
   );
 }
 
+type Owners = readonly RowLayout[];
+const NONE: Owners = [];
 const note = "text-meta text-muted-foreground";
 const SELECT = "h-7 max-w-40 rounded-md border border-border px-2";
 
-function Inherit({ owner, id }: { readonly owner: string; readonly id: string | undefined }) {
+function Inherit({
+  owners,
+  ruleOf,
+}: {
+  readonly owners: Owners;
+  readonly ruleOf: Parameters<typeof inherit>[1];
+}) {
   const { schema } = useGraphRead();
-  if (owner === familyId || id === undefined) return null;
+  if (!hasOwn(owners, ruleOf)) return null;
+  const extended = owners.some(
+    ({ target }) => tagAncestors(target, (id) => schema.get(id)).length > 1,
+  );
   return (
-    <Button variant="ghost" onClick={() => void inherit(owner, id)}>
-      {tagAncestors(owner, (key) => schema.get(key)).length > 1
-        ? "Use inherited settings"
-        : "Same as everywhere"}
+    <Button onClick={() => void inherit(owners, ruleOf)}>
+      {extended ? "Use inherited settings" : "Same as every row"}
     </Button>
   );
 }
@@ -59,11 +67,11 @@ function Inherit({ owner, id }: { readonly owner: string; readonly id: string | 
 export function FieldShow({
   id,
   part,
-  owner,
+  owners = NONE,
 }: {
   readonly id: string;
   readonly part?: Placement;
-  readonly owner: string;
+  readonly owners?: Owners;
 }) {
   const { schema } = useGraphRead();
   const field = SYSTEM_IDS.showField;
@@ -84,7 +92,7 @@ export function FieldShow({
         value={options.find(({ value }) => show(value) === current)?.value ?? ""}
         onChange={(option) => {
           if (show(option) === current) return;
-          if (part) void setPartOption(owner, part, [field, { t: "ref", v: option }]);
+          if (part) void setPartOption(owners, part.id, [field, { t: "ref", v: option }]);
           else void layoutWrites().replaceField(id, field, [{ t: "ref", v: option }]);
         }}
       />
@@ -94,15 +102,16 @@ export function FieldShow({
 
 export function SlotOptions({
   layout,
+  owners,
   place,
 }: {
   readonly layout: RowLayout;
+  readonly owners: Owners;
   readonly place: Place;
 }) {
-  const limit = layout.slots.get(place);
   return (
     <>
-      <Title name={places[place]} note="slot" />
+      <Title name={places[place]} note="place" />
       <Line label="Show">
         <Segmented
           label="Show"
@@ -110,12 +119,12 @@ export function SlotOptions({
             { id: "all", label: "All", name: "Show all" },
             { id: "two", label: "Two, then …" },
           ]}
-          value={limit?.two === true ? "two" : "all"}
-          onChange={(shown) => void setLimit(layout.target, place, limit, shown === "two")}
+          value={layout.slots.get(place)?.two === true ? "two" : "all"}
+          onChange={(shown) => void setLimit(owners, place, shown === "two")}
         />
       </Line>
       <span className={note}>Counts what a row really has, in this order.</span>
-      <Inherit owner={layout.target} id={limit?.id} />
+      <Inherit owners={owners} ruleOf={({ slots }) => slots.get(place)?.id} />
     </>
   );
 }
@@ -155,6 +164,7 @@ function Order({
 
 export function PartOptions({
   layout,
+  owners,
   field,
   part,
   source,
@@ -162,6 +172,7 @@ export function PartOptions({
   openSlot,
 }: {
   readonly layout: RowLayout;
+  readonly owners: Owners;
   readonly field: boolean;
   readonly part: Placement;
   readonly source: string;
@@ -180,7 +191,7 @@ export function PartOptions({
             options={times.map((when) => ({ id: when, label: layoutFields.times[when] }))}
             value={part.when}
             onChange={(when) =>
-              void setPartOption(layout.target, part, [
+              void setPartOption(owners, part.id, [
                 layoutFields.when,
                 refOption(layoutFields.when, when),
               ])
@@ -188,9 +199,7 @@ export function PartOptions({
           />
         </Line>
       )}
-      {value.fieldId !== undefined && (
-        <FieldShow id={value.fieldId} owner={layout.target} part={part} />
-      )}
+      {value.fieldId !== undefined && <FieldShow id={value.fieldId} owners={owners} part={part} />}
       <Line label="Place">
         <EnumSelect
           label="Place"
@@ -214,14 +223,19 @@ export function PartOptions({
           {off ? "Put on the row" : "Take off the row"}
         </Button>
       )}
-      {!field && <Inherit owner={layout.target} id={part.rule?.id} />}
+      {!field && (
+        <Inherit
+          owners={owners}
+          ruleOf={({ placements }) => placements.find((p) => p.id === part.id)?.rule?.id}
+        />
+      )}
       {!field && !off && (
         <button
           type="button"
           className="-mb-1 flex items-center justify-between border-t border-border pt-2 pb-1 text-muted-foreground hover:text-foreground pointer-coarse:min-h-10"
           onClick={() => openSlot(place)}
         >
-          Slot options
+          Options for {places[place]}
           <CaretRightIcon size={12} aria-hidden />
         </button>
       )}

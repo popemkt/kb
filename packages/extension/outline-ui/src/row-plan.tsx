@@ -49,7 +49,8 @@ import { RowPlace, type DrawnPart, CountingPlace } from "./row-place";
 import { installedPart, type ButtonFor, type OfferedPart } from "./installed-part";
 import { OnScreen, RowDrawing } from "./row-drawing";
 import { rowCheckOf, type RowCheckState } from "./row-check-state";
-import { type Preview, usePreview } from "./layout-preview";
+import { Arranged } from "./layout-arranged";
+import { usePreview } from "./layout-preview";
 import { rowOpening } from "./row-opening";
 
 /** A field has one destination. Keep unsplit fields together in their
@@ -90,7 +91,7 @@ interface Row {
   readonly fields: ReturnType<typeof fieldGroups>;
   readonly described: boolean;
   readonly editing: string | null;
-  readonly handle?: Preview["handle"] | undefined;
+  readonly arranging?: boolean;
   readonly title?: { quiet: boolean };
   readonly view: FrameViewKey | null;
   readonly toolbar: ToolbarShown;
@@ -132,7 +133,7 @@ export function rowLayout(
   lookup: Lookup,
   tags: readonly string[],
   fields: readonly string[] = templateFieldsOf(tags, lookup),
-  change?: PlacementChange,
+  changes?: readonly PlacementChange[],
 ) {
   const entries = parts.flatMap((entry) => {
     const { value } = entry;
@@ -150,7 +151,7 @@ export function rowLayout(
     };
     return [accepted, ...(part.members?.(accepted, fields, lookup) ?? [])];
   });
-  return layoutOf(entries, lookup, tags, undefined, change);
+  return layoutOf(entries, lookup, tags, undefined, changes);
 }
 
 /** Decide whether there is anything to place before reserving a column.
@@ -220,15 +221,8 @@ function arrange({ placements, slots }: RowLayout<RowPart>) {
       if (!part) continue;
       if (part.component && !limited) part.content = <OnScreen>{part.content}</OnScreen>;
       drawn.push(
-        row.handle
-          ? {
-              ...part,
-              content: row.handle(
-                row.node.id,
-                { id: part.id, place, quiet: part.quiet },
-                part.content,
-              ),
-            }
+        row.arranging === true
+          ? { ...part, content: <Arranged part={part} place={place} /> }
           : part,
       );
     }
@@ -259,7 +253,7 @@ function planFor(
   parts: readonly Contribution<OfferedPart>[],
   node: OutlineNode | undefined,
   lookup: Lookup,
-  change?: PlacementChange,
+  changes?: readonly PlacementChange[],
 ) {
   const catalog = browserHost().viewCatalog();
   const views = readViews();
@@ -268,12 +262,11 @@ function planFor(
   const fields = templateFieldsOf(tags, lookup);
   const members = new Set(fields);
   function drawing(ids: readonly string[], read: Lookup) {
-    const layout = rowLayout(parts, read, tags, ids, change);
+    const layout = rowLayout(parts, read, tags, ids, changes);
     const omitted = layout.placements.filter(
       ({ place, value }) => place === "out" && value.button !== undefined,
     );
     return {
-      applies: layout.applies,
       draw: arrange(layout),
       omitted,
       separate: layout.separate,
@@ -307,7 +300,7 @@ type Plan = ReturnType<typeof planFor>;
 
 // A point reader gives every row the same array until the kernel changes.
 const plans = new WeakMap<
-  readonly Contribution<OfferedPart>[] | PlacementChange,
+  readonly Contribution<OfferedPart>[] | readonly PlacementChange[],
   Map<string, Resolved<Plan>>
 >();
 
@@ -315,9 +308,9 @@ function planOf(
   parts: readonly Contribution<OfferedPart>[],
   node: OutlineNode | undefined,
   schema: SchemaIndex,
-  change?: PlacementChange,
+  changes?: readonly PlacementChange[],
 ) {
-  const identity = change ?? parts;
+  const identity = changes ?? parts;
   let cache = plans.get(identity);
   if (!cache) {
     cache = new Map();
@@ -325,7 +318,7 @@ function planOf(
   }
   // The first tag that provides a view wins, so the order is significant.
   const key = JSON.stringify(typeRefsOf(node));
-  return planIn(cache, key, schema, (lookup) => planFor(parts, node, lookup, change));
+  return planIn(cache, key, schema, (lookup) => planFor(parts, node, lookup, changes));
 }
 
 /** The same button and target the row would offer in its starting place.
@@ -373,14 +366,14 @@ export function omittedButtons({
 export function useRowPlan(node: OutlineNode | undefined, schema: SchemaIndex) {
   const parts = useSyncExternalStore(subscribeUiKernel, readParts, readParts);
   const base = useMemo(() => planOf(parts, node, schema), [node, schema, parts]);
-  const change = usePreview(node?.id ?? "", (move) => base.drawingFor(node, schema).applies(move));
+  const changes = usePreview(node?.id ?? "");
   return useMemo(() => {
-    const plan = change ? planOf(parts, node, schema, change) : base;
+    const plan = changes ? planOf(parts, node, schema, changes) : base;
     return {
       ...plan.drawingFor(node, schema),
       check: node ? rowCheckOf(node, schema, plan.check) : null,
       rowView: plan.rowView,
       opening: rowOpening(node, plan.opening, plan.template),
     };
-  }, [node, schema, parts, change, base]);
+  }, [node, schema, parts, changes, base]);
 }
