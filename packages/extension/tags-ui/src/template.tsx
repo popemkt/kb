@@ -1,3 +1,4 @@
+import type { Preview } from "./preview";
 import { create } from "zustand";
 import { ArrowClockwiseIcon, PlusIcon } from "@phosphor-icons/react";
 import { SYSTEM_IDS, isUnder, kindsOf } from "@kb/model";
@@ -47,56 +48,18 @@ export function openTemplate(tag: string) {
   });
 }
 
-const count = (n: number, noun: string) => n + " " + noun + (n === 1 ? "" : "s");
-
-export const usePreview = create<{ question: string; apply: null | (() => Promise<void>) } | null>(
-  () => null,
-);
-
-export function question({
-  added,
-  changed,
-  removed,
-  affected,
-  blocked,
-}: ReturnType<typeof TemplateChanges.parse>) {
-  const list = new Intl.ListFormat("en-GB");
-  if (blocked)
-    return (
-      "No notes will change. The update is blocked on " +
-      list.format(blocked.map(({ text, id }) => text.trim() || id)) +
-      "."
-    );
-  const actions: string[] = [];
-  function include(verb: string, n: number) {
-    if (n) actions.push(verb + " " + (actions.length ? n : count(n, "row")));
-  }
-  include("add", added);
-  include("change", changed);
-  include("delete", removed);
-  const prep = actions.length > 1 || changed > 0 ? "in" : added ? "to" : "from";
-  const words = list.format(actions);
-  return (
-    words.charAt(0).toUpperCase() +
-    words.slice(1) +
-    " " +
-    prep +
-    " " +
-    count(affected, "node") +
-    "?"
-  );
-}
+export const usePreview = create<Preview | null>(() => null);
 
 export function update(writes: PageWrites, scope: { tag: string } | { node: string }) {
   return act(async () => {
     const expected = TemplateChanges.parse(await call("preview", scope));
-    if (!expected.affected) {
+    if (!expected.affected && !expected.blocked) {
       toast("Already up to date.", "info");
       return;
     }
     usePreview.setState({
-      question: question(expected),
-      apply: expected.blocked
+      expected,
+      apply: !expected.affected
         ? null
         : () =>
             act(async () => {

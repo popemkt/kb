@@ -576,6 +576,9 @@ describe("locks on the browser page", () => {
       const dialog = dom.window.document.querySelector('[role="dialog"]');
       expect(dialog?.textContent).toContain("Kitty keeps this row.");
       expect(dialog?.textContent).toContain("#expense");
+      expect(dialog?.textContent).toContain(
+        "Protected: its text, tags and place, its fields and the value of amount.",
+      );
       if (offer !== null) expect(dialog?.textContent).toContain(offer);
       else expect(dialog?.textContent).not.toMatch(/Edit in|See Kitty/);
       await act(async () => dialog?.querySelector("button")?.click());

@@ -27,13 +27,15 @@ function mark(id: string, field?: string) {
     <button
       type="button"
       data-read-only="true"
+      data-lock-for={id}
+      data-lock-field={field}
       aria-label={field !== undefined ? "Why this value is locked" : "Why this row is locked"}
       aria-haspopup="dialog"
       className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-mark-foreground hover:bg-foreground/[0.06]"
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => {
         event.stopPropagation();
-        open(id, field);
+        open(id, field, event.currentTarget);
       }}
     >
       <LockSimpleIcon size={12} weight="bold" />

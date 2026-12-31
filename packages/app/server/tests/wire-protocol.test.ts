@@ -218,11 +218,11 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // extra template rows the page could not undo together.
 // Neither page calls views.migrate. Both discover migrations through
 // migration.list, and the remaining actions keep their wire shapes.
-// A template preview may name blocked notes. Older pages read just the counts,
-// and the gate still rejects an update that would change a protected note.
+// Template counts can include a list of skipped notes. Older pages omit it,
+// so a partial update they did not see is refused at confirmation.
 const RECORDED = {
   protocol: 21,
-  fingerprint: "7ac9095cb69a02d6835b3562e225682fe0d879a22ff8b5f9de89bb81fb5e6130",
+  fingerprint: "9f4510bdca6e18ee21a1cf4af8802743d333f96bbfd2675029e7c3cae56f9ad1",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

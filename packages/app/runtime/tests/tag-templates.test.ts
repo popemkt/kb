@@ -496,29 +496,73 @@ for (const backend of STORE_BACKENDS)
       );
     }, 45000);
 
-    test("the preview names every blocked note before a whole-tag update", async () => {
+    test("the preview leaves locked notes alone and applies just the other changes", async () => {
       const { ok, call, define, add, page, preview, texts } = await store(backend);
       const tag = await define("Meeting");
       const first = await add("Standup", null, [tag]);
-      const second = await add("Retro", null, [tag]);
       const free = await add("Review", null, [tag]);
+      const second = await add("Retro", null, [tag]);
       await add("Agenda", await page(tag));
       for (const id of [first, second]) await ok("node.lock", { id, parts: ["children"] });
-      const expected = { ...nothing, added: 3, affected: 3 };
-      expect(await preview({ tag })).toEqual({
-        ...expected,
-        blocked: [
-          { id: first, text: "Standup" },
-          { id: second, text: "Retro" },
-        ],
-      });
-      expect((await call("ext.tags.update", { tag, expected })).status).toBe("failed");
+      const blocked = [
+        { id: first, text: "Standup" },
+        { id: second, text: "Retro" },
+      ];
+      const expected = await preview({ tag });
+      expect(expected).toEqual({ ...nothing, added: 1, affected: 1, blocked });
+      expect(await preview({ node: first })).toEqual({ ...nothing, blocked: blocked.slice(0, 1) });
       for (const id of [first, second, free]) expect(texts(id)).toEqual([]);
-      expect(await preview({ node: free })).toEqual({ ...nothing, added: 1, affected: 1 });
-      for (const id of [first, second]) await ok("node.unlock", { id });
-      expect(await preview({ tag })).toEqual(expected);
       await ok("ext.tags.update", { tag, expected });
+      expect(texts(free)).toEqual(["Agenda"]);
+      expect(await preview({ tag })).toEqual({ ...nothing, blocked });
+      for (const id of [first, second]) {
+        expect(texts(id)).toEqual([]);
+        await ok("node.unlock", { id });
+      }
+      const both = await preview({ tag });
+      expect(both).toEqual({ ...nothing, added: 2, affected: 2 });
+      await ok("node.lock", { id: first, parts: ["children"] });
+      expect((await call("ext.tags.update", { tag, expected: both })).status).toBe("failed");
+      const stale = await preview({ tag });
+      await ok("node.unlock", { id: first });
+      await ok("node.lock", { id: second, parts: ["children"] });
+      expect((await call("ext.tags.update", { tag, expected: stale })).status).toBe("failed");
+      for (const id of [first, second]) expect(texts(id)).toEqual([]);
+      await ok("node.unlock", { id: second });
+      await ok("ext.tags.update", { tag, expected: both });
       for (const id of [first, second, free]) expect(texts(id)).toEqual(["Agenda"]);
+    });
+
+    test("a skipped removal leaves no copy in the shared Trash list", async () => {
+      const { ctx, ok, define, add, page, children, update } = await store(backend);
+      expect(
+        await invoke(ctx, {
+          id: "node.update",
+          actor: "human",
+          approved: true,
+          input: {
+            id: extensionNodeId("core"),
+            setProps: [{ field: SYSTEM_IDS.trashEnabledField, value: { t: "bool", v: true } }],
+          },
+        }),
+      ).toMatchObject({ status: "succeeded" });
+      const tag = await define("Meeting");
+      const source = await add("Agenda", await page(tag));
+      const first = await add("Retro", null, [tag]);
+      const second = await add("Review", null, [tag]);
+      const kept = present(children(first)[0], "first copy").id;
+      const dropped = present(children(second)[0], "second copy").id;
+      await ok("node.delete", { id: source });
+      await ok("node.lock", { id: first, parts: ["children"] });
+      expect(await update({ tag })).toEqual({
+        ...nothing,
+        affected: 1,
+        removed: 1,
+        blocked: [{ id: first, text: "Retro" }],
+      });
+      expect(children(first).map((child) => child.id)).toEqual([kept]);
+      expect(ctx.index.trashed.has(kept)).toBe(false);
+      expect(ctx.index.trashed.has(dropped)).toBe(true);
     });
 
     test("the preview waits for Update, skips edited or deleted copies and reconciles missing source rows", async () => {

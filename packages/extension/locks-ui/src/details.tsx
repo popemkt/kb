@@ -42,13 +42,24 @@ async function offered(rule: LockRule) {
 }
 
 function coverage(rule: LockRule, label: (id: string) => string) {
-  const parts = {
-    node: "text, tags and position",
-    children: "the list directly under this row",
-    fields: "which fields it has",
-    values: rule.fields.length ? rule.fields.map(label).join(", ") : "all field values",
-  };
-  return rule.parts.map((part) => parts[part]).join(" · ");
+  const list = new Intl.ListFormat("en-GB");
+  const protects = rule.parts;
+  const parts = [];
+  if (protects.includes("node")) parts.push("its text, tags and place");
+  const fields = protects.includes("fields");
+  if (fields) parts.push("its fields");
+  if (protects.includes("values")) {
+    const names = rule.fields.map(label);
+    parts.push(
+      names.length
+        ? (names.length === 1 ? "the value of " : "the values of ") + list.format(names)
+        : fields
+          ? "their values"
+          : "its field values",
+    );
+  }
+  if (protects.includes("children")) parts.push("the list directly under it");
+  return "Protected: " + list.format(parts) + ".";
 }
 
 function explanation({ id, field }: Target, rule: LockRule, get: SchemaIndex["get"]) {
@@ -86,6 +97,12 @@ export default function Details({ target, close }: { target: Target; close: () =
   if (!reason) return null;
   const label = (key: string) => schema.get(key)?.text.trim() ?? key;
   const host = browserHost();
+  // A menu or a key can open the details without a press on the button.
+  const anchor =
+    target.button ??
+    [...document.querySelectorAll<HTMLElement>("[data-lock-for]")].find(
+      (button) => button.dataset["lockFor"] === id && button.dataset["lockField"] === field,
+    );
   const action = (run: () => void) => () => {
     close();
     run();
@@ -95,12 +112,13 @@ export default function Details({ target, close }: { target: Target; close: () =
   const more = hand && rule.parts.includes("node") && !rule.parts.includes("children");
   if (unavailable === "unreadable")
     return (
-      <Dialog title="Update kb" onClose={close}>
+      <Dialog anchor={anchor} title="Update kb" onClose={close}>
         {heading(reason)}
       </Dialog>
     );
   return (
     <Dialog
+      anchor={anchor}
       title={heading(reason)}
       onClose={close}
       className="sm:max-w-sm"

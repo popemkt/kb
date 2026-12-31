@@ -1,5 +1,6 @@
 import { expect, test, uncaughtOn } from "./harness-test.ts";
 
+const right = (element: Element) => element.getBoundingClientRect().right;
 const ref = (field: string, v: string) => ({ field, value: { t: "ref", v } });
 for (const phone of [false, true]) {
   test.describe(phone ? "Touch" : "Keyboard", () => {
@@ -44,14 +45,35 @@ for (const phone of [false, true]) {
       await expect(why).not.toHaveAttribute("title");
       if (phone) {
         await row.getByText("Dinner by the river").tap();
+        expect.soft(await why.evaluate(right)).toBeLessThanOrEqual(await row.evaluate(right));
         await why.tap();
       } else {
         await why.focus();
         await why.press("Enter");
       }
       await expect(more).toBeVisible();
+      await expect(why).toHaveAttribute("aria-expanded", "true");
+      await expect(why.locator("..")).toHaveCSS("opacity", "1");
+      if (!phone) {
+        await expect(dialog).not.toHaveAttribute("aria-modal", "true");
+        const button = await why.boundingBox();
+        const panel = await dialog.boundingBox();
+        if (!button || !panel) throw new Error("Missing anchor or panel");
+        expect(Math.abs(panel.y - button.y - button.height)).toBeLessThan(10);
+        expect(panel.x).toBeLessThanOrEqual(button.x + button.width);
+        expect(panel.x + panel.width).toBeGreaterThanOrEqual(button.x);
+      }
+      await expect(dialog.locator(":focus")).toHaveCount(1);
+      await expect(dialog).toContainText(
+        "Protected: its text, tags and place, its fields and their values.",
+      );
       await expect(dialog).toContainText("Each row can still be edited.");
-      await page.screenshot({ path: info.outputPath("hand.png") });
+      await page.screenshot({ path: info.outputPath("hand.png"), animations: "disabled" });
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(why).toBeFocused();
+      await expect(why).not.toHaveAttribute("aria-expanded", "true");
+      await why.press("Enter");
       await more.click();
       await expect(dialog).toBeHidden();
       await page.goto("/node/bill");
@@ -63,7 +85,9 @@ for (const phone of [false, true]) {
         await why.focus();
         await why.press("Space");
       }
-      await expect(dialog).toContainText("the list directly under this row");
+      await expect(dialog).toContainText(
+        "its fields, their values and the list directly under it.",
+      );
       await expect(more).toHaveCount(0);
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
@@ -80,6 +104,9 @@ for (const phone of [false, true]) {
         await value.press("Enter");
       }
       await expect(dialog).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(value).toBeFocused();
+      await value.press("Enter");
       await dialog.getByRole("button", { name: "Unlock" }).click();
       await expect(why).toHaveCount(0);
       await expect(value).toHaveCount(0);

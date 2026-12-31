@@ -125,26 +125,35 @@ describe("templates on the page", () => {
     const buttons = [...section.querySelectorAll("button")];
     expect(buttons.map((button) => button.textContent)).toEqual(["Open template", "Update"]);
     const update = present(buttons[1], "update");
-    await act(async () => update.click());
+    await act(async () => {
+      update.click();
+      await vi.dynamicImportSettled();
+    });
     expect(container.querySelector('[role="dialog"]')?.textContent).toContain(
       "Add 2 rows, change 1 and delete 1 in 12 nodes?",
     );
     await act(async () => dialogButton("Cancel").click());
     expect(write).not.toHaveBeenCalled();
     expect(invoke.mock.calls).toEqual([["ext.tags.preview", { tag }]]);
-    await act(async () => update.click());
+    await act(async () => {
+      update.click();
+      await vi.dynamicImportSettled();
+    });
     await act(async () => dialogButton("Update").click());
     expect(write).toHaveBeenLastCalledWith("ext.tags.update", { tag, expected: counts });
   });
 
-  it("names the blocked notes instead of offering a whole-tag update", async () => {
-    actions({
+  it.each([12, 0])("names the locked notes with %i others to update", async (affected) => {
+    const expected = {
       ...counts,
+      affected,
       blocked: [
-        { id: "a", text: "Standup" },
         { id: "b", text: "Retro" },
+        { id: "a", text: "Standup" },
       ],
-    });
+    };
+    actions(expected);
+    const write = vi.spyOn(browserHost().writes, "writeAction").mockResolvedValue(true);
     await show(tag);
     await until(() => container.querySelector('[data-node-section="tags.template"]') !== null);
     const update = present(
@@ -153,14 +162,27 @@ describe("templates on the page", () => {
       )[1],
       "update",
     );
-    await act(async () => update.click());
+    await act(async () => {
+      update.click();
+      await vi.dynamicImportSettled();
+    });
     const dialog = present(container.querySelector('[role="dialog"]'), "preview");
-    expect(dialog.textContent).toContain("Standup");
-    expect(dialog.textContent).toContain("Retro");
-    expect(
-      [...dialog.querySelectorAll("button")].some((button) => button.textContent === "Update"),
-    ).toBe(false);
-    await act(async () => dialogButton("Close").click());
+    if (affected) {
+      expect(dialog.textContent).toContain(
+        "12 notes will change. Retro and Standup are locked and stay as they are.",
+      );
+      await act(async () => dialogButton("Update").click());
+      expect(write).toHaveBeenCalledWith("ext.tags.update", { tag, expected });
+    } else {
+      expect(dialog.textContent).toContain(
+        "Retro and Standup are locked, so there is nothing to update.",
+      );
+      expect(
+        [...dialog.querySelectorAll("button")].some((button) => button.textContent === "Update"),
+      ).toBe(false);
+      await act(async () => dialogButton("Close").click());
+      expect(write).not.toHaveBeenCalled();
+    }
   });
 
   it("edits the template in the regular outline", async () => {
@@ -189,7 +211,10 @@ describe("templates on the page", () => {
       menu("note").find((item) => item.label === "Update from template"),
       "update",
     );
-    await act(async () => update.run());
+    await act(async () => {
+      await update.run();
+      await vi.dynamicImportSettled();
+    });
     await act(async () => dialogButton("Update").click());
     expect(invoke).toHaveBeenCalledWith("ext.tags.preview", { node: "note" });
     expect(write).toHaveBeenLastCalledWith("ext.tags.update", { node: "note", expected: counts });

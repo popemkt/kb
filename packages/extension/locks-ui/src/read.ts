@@ -6,6 +6,7 @@ import { browserHost } from "@kb/ui-sdk";
 export interface Target {
   id: string;
   field: string | undefined;
+  button?: HTMLElement | undefined;
 }
 export function heading({ holderState, by, holder, part, id }: LockRefusal) {
   if (holderState === "unreadable") return unreadableLockMessage(id);
@@ -20,8 +21,13 @@ export function kept(id: string, field?: string) {
 export const useTarget = create<Target | null>(() => null);
 export const close = () => useTarget.setState(null);
 
-export function open(id: string, field?: string) {
+export function open(id: string, field?: string, button?: HTMLElement) {
   if (!kept(id, field)) return false;
-  useTarget.setState({ id, field }, true);
+  if (button && useTarget.getState()?.button === button) {
+    close();
+    return true;
+  }
+  button?.focus({ preventScroll: true });
+  useTarget.setState({ id, field, button }, true);
   return true;
 }
