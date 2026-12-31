@@ -128,3 +128,11 @@ export function inherit(owners: Owners, ruleOf: RuleOf) {
     ),
   );
 }
+
+/** Let go of every choice these owners made, so that they start again from
+ * what they inherit. The rules themselves stay in the store. */
+export function resetLayout(targets: readonly string[]) {
+  return layoutWrites().together((writes) =>
+    Promise.all(targets.map((target) => writes.replaceField(target, fields.rows, []))),
+  );
+}

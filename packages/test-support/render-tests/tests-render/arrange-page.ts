@@ -17,6 +17,13 @@ export const glided = (page: Page) =>
     await Promise.allSettled(moving.map((animation) => animation.finished));
   });
 
+/** Open Arrange rows from ⌘K. */
+export async function openArrange(page: Page) {
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("combobox", { name: "Search and open" }).fill("arrange rows");
+  await page.getByRole("option", { name: /Arrange rows/ }).click();
+}
+
 /** A place of the example row, or "out" for the list of what is off it. */
 export const placeAt = (page: Page, place: string) =>
   page.locator('[data-arrange] [data-row-destination="' + place + '"]');

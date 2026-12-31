@@ -1625,8 +1625,8 @@ stays first in a limited place and cannot be left out. The bullet and the
 words are fixed. A missing part leaves no space and its rule survives.
 The editor writes the rule and its reference in one undoable change.
 
-**Arrange rows** is in a row's menu, in ⌘K and in the page's view toolbar,
-and opens over the page it is asked from. On a tagged row the menu also has
+**Arrange rows** is in a row's menu and in ⌘K, and opens over the page it is
+asked from. On a tagged row the menu also has
 **Arrange #Tag rows**, for that row's tags. Settings and Atlas return to the
 last outline or Home. A tag's page opens it for that tag.
 
@@ -1657,6 +1657,11 @@ Each change takes effect at once and is one step of Undo. The bar, keyboard
 and command palette all step the open layout's history. Writes already
 underway elsewhere still complete in their own history. Done keeps the layout
 and resumes the note history, including those writes.
+
+**Reset** is in the bar once the layout sets anything of its own. It lets go
+of every rule of what is arranged (every row, the ticked tags or the field) in
+one step of Undo, so the inherited layout applies again. The rules stay in the
+store. The bar also says when the layout last changed.
 
 **What moves, glides.** `Glide` compares where the rows, their words and
 their parts were seen before a change of the layout with where they are

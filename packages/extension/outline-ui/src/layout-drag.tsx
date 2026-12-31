@@ -53,6 +53,7 @@ function pickup(editor: HTMLElement, { layout }: Hand, part: Placement) {
   // Its own place closes up without it, by as much as the part is wide. Half of
   // that keeps it where it was until the pointer really passes a neighbour.
   const half = (own?.getBoundingClientRect().width ?? 0) / 2;
+  const home = own?.closest("[data-row-destination]")?.getBoundingClientRect();
   if (own) own.style.display = "none";
   const { top, right, bottom, left } = example.getBoundingClientRect();
   const wells = [...example.querySelectorAll<HTMLElement>("[data-row-destination]")].flatMap(
@@ -69,7 +70,12 @@ function pickup(editor: HTMLElement, { layout }: Hand, part: Placement) {
         before: before?.id ?? null,
         box: before && at.get(before.id),
       }));
-      return [{ place, gaps, box: well.getBoundingClientRect() }];
+      const box = well.getBoundingClientRect();
+      if (!home || place !== part.place) return [{ place, gaps, box }];
+      // Its own place still reaches as far as it did with the part, and comes
+      // before a neighbour that has moved up into that room.
+      const [from, to] = [Math.min(box.left, home.left), Math.max(box.right, home.right)];
+      return [{ place, gaps, box: new DOMRect(from, box.top, to - from, box.height) }];
     },
   );
   own?.style.removeProperty("display");
@@ -83,7 +89,10 @@ function pickup(editor: HTMLElement, { layout }: Hand, part: Placement) {
     if (x < left - REACH || x > right + REACH) return undefined;
     const away = ({ box }: (typeof wells)[number]) =>
       Math.max(box.left - x, 0, x - box.right) + STEEP * Math.max(box.top - y, 0, y - box.bottom);
-    const [well] = wells.toSorted((a, b) => away(a) - away(b));
+    const [well] = wells.toSorted(
+      (a, b) =>
+        away(a) - away(b) || Number(b.place === part.place) - Number(a.place === part.place),
+    );
     if (!well) return undefined;
     const boxes = well.gaps.flatMap((gap) => gap.box ?? []);
     const line = Math.max(
