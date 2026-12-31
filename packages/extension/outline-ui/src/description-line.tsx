@@ -22,7 +22,7 @@ import {
   type FieldHandle,
   type PropValue,
 } from "@kb/ui-sdk";
-import { backToRow, selectRow } from "./back-to-row";
+import { backToRow } from "./back-to-row";
 import { doneDescribing, useDescribing, useDescriptionShown } from "./description-state";
 import { useOutlineHost } from "./outline-host";
 import { releaseOutlineKeyboard } from "./outline.store";
@@ -38,18 +38,11 @@ const FIELD = SYSTEM_IDS.descriptionField;
  * selected. With nothing after it (a page with no fields and no rows), on is
  * back to the row, so the keyboard is never left on nothing.
  */
-function leave(
-  rowId: string,
-  instanceKey: string,
-  host: string,
-  from: Element | null,
-  way: "up" | "down" | "back",
-) {
+function leave(rowId: string, instanceKey: string, host: string, way: "up" | "down" | "back") {
   doneDescribing(instanceKey);
   if (way === "down" && enterFields(instanceKey, "first")) return;
   const next = way === "down" ? rowAfter(instanceKey, rowId, host) : null;
-  if (next === null) backToRow(from, rowId, instanceKey);
-  else selectRow(next);
+  backToRow(next ?? { nodeId: rowId, instanceKey });
 }
 
 export function DescriptionLine({
@@ -105,7 +98,7 @@ export function DescriptionLine({
     openPicker: () => undefined,
     addSlot: () => undefined,
     addValue: () => undefined,
-    leave: (way) => leave(rowId, instanceKey, host, line.current, way),
+    leave: (way) => leave(rowId, instanceKey, host, way),
     claimKeyboard: () => releaseOutlineKeyboard(rowId),
     // The line holds one value: a written description is its one slot, at rest.
     focusSlot: () => {

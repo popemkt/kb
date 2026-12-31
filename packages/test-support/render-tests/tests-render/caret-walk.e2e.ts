@@ -158,3 +158,95 @@ test("a press on a value opens it without lighting it up first", async ({ page }
   await expect(value).toBeFocused();
   expect(await ground()).not.toBe(rest);
 });
+
+test("a number that cannot be kept stays under the caret, its stored value untouched", async ({
+  page,
+  request,
+}) => {
+  await add(request, "cw.n", "count", null, {
+    "sys.f.type": ref("sys.field"),
+    [SYSTEM_IDS.fieldTypeField]: fieldTypeValue("number"),
+  });
+  await add(request, "cw.c", "charlie", PAGE, { "cw.n": { t: "num", v: 17 } });
+  await add(request, "cw.d", "delta");
+  await row(page, "cw.c").locator(".bullet-container").click();
+  await page.getByText("17", { exact: true }).click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.type("x");
+  await page.keyboard.press("ArrowDown");
+  expect(await held(page)).toBe("caret 1x7");
+  await page.keyboard.press("Backspace");
+  expect(await held(page)).toBe("caret 17");
+  await page.keyboard.press("ArrowDown");
+  expect(await held(page)).toBe("caret delta");
+  await expect(page.getByText("17", { exact: true })).toBeVisible();
+});
+
+test("at the page's last text the browser takes the caret to the line's end", async ({
+  page,
+  request,
+}) => {
+  await add(request, "cw.c", "charlie", PAGE, {
+    [SYSTEM_IDS.descriptionField]: str("the last words"),
+  });
+  await page.getByText("the last words").click();
+  await page.keyboard.press("Home");
+  const start = await caret(page);
+  await page.keyboard.press("ArrowDown");
+  expect(await held(page)).toBe("caret the l");
+  // A line's end by ↓ is the Mac's own; elsewhere the caret stays where it is.
+  if (process.platform === "darwin") expect((await caret(page)).x).toBeGreaterThan(start.x + 40);
+});
+
+test("a window of another width starts the column anew", async ({ page, request }) => {
+  for (const name of ["one", "two", "three"])
+    await add(request, `cw.same.${name}`, "the very same words");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await row(page, "cw.same.one").locator(".kb-text-row").first().click();
+  await page.keyboard.press("Home");
+  for (let step = 0; step < 8; step += 1) await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowDown");
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const second = await caret(page);
+  await page.keyboard.press("ArrowDown");
+  expect(Math.abs((await caret(page)).x - second.x)).toBeLessThan(2);
+});
+
+for (const [name, view] of [
+  ["a table", "sys.view.outline.table"],
+  ["cards", "sys.view.outline.cards"],
+] as const)
+  test(`the arrows go through ${name} as through rows`, async ({ page, request }) => {
+    await add(request, "cw.view", "", null, {
+      "sys.f.view": ref(view),
+      "sys.f.view.display": ref("cw.a-note"),
+    });
+    await add(request, "cw.frame", "Frame", null, { "sys.f.views": ref("cw.view") });
+    const long =
+      "second note, of so many words that its cell has to wrap them, twice or more often";
+    for (const [id, note] of [
+      ["1 one", "first note"],
+      ["2 two", long.repeat(3)],
+      ["3 three", "third note"],
+    ] as const)
+      await add(request, `cw.${id[0]}`, id, "cw.frame", { "cw.a-note": str(note) });
+    await page.goto("/node/cw.frame");
+
+    await row(page, "cw.2").locator(".kb-text-row").first().click();
+    await page.keyboard.press("Escape");
+    expect(await walk(page, "ArrowDown", 1)).toEqual(["value secon"]);
+    expect(await walk(page, "ArrowUp", 3)).toEqual(["row 2 two", "value first", "row 1 one"]);
+
+    await page.keyboard.press("Enter");
+    if (name === "cards") {
+      const texts = ["caret first", "caret 2 two", "caret secon"];
+      expect(await walk(page, "ArrowDown", 3)).toEqual(texts);
+      return;
+    }
+    expect(await walk(page, "ArrowDown", 2)).toEqual(["caret 2 two", "caret 3 thr"]);
+    await page.getByText("first note").click();
+    expect(await walk(page, "ArrowDown", 1)).toEqual(["caret secon"]);
+    while ((await held(page)) === "caret secon") await page.keyboard.press("ArrowDown");
+    expect(await held(page)).toBe("caret third");
+  });

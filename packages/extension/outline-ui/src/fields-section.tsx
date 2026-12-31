@@ -31,7 +31,7 @@ import {
   type ValueKindSpec,
   nodeOfInstance,
 } from "@kb/ui-sdk";
-import { backToRow, selectRow } from "./back-to-row";
+import { backToRow } from "./back-to-row";
 import { useOutlineHost } from "./outline-host";
 import { releaseOutlineKeyboard } from "./outline.store";
 import { sectionLineBeside, stepOnto } from "./section-lines";
@@ -361,12 +361,12 @@ function leaveFields(
 ): void {
   if (instanceKey === undefined) return;
   if (way !== "down") {
-    backToRow(document.activeElement, nodeId, instanceKey);
+    backToRow({ nodeId, instanceKey });
     return;
   }
   const next = rowAfter(instanceKey, nodeId, host);
   const below = sectionLineBeside(instanceKey, 1);
-  if (next !== null) selectRow(next);
+  if (next !== null) backToRow(next);
   else if (below !== null) stepOnto(below);
 }
 

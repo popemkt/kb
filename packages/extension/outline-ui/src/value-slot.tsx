@@ -373,10 +373,15 @@ function useSlotIntents({
     if (slot === null || row === null) return () => landings().moveOn(step);
     return caretBeside(row, host, slot, step);
   };
-  const caretOn = (step: -1 | 1) => {
+  /** With no text there, the key is the browser's; refused, the words stay under the caret to put right. */
+  const caretOn = (e: React.KeyboardEvent, step: -1 | 1) => {
     const arrive = beside(step);
+    if (arrive === null) return;
+    e.preventDefault();
+    const refusal = handle.current?.refusal?.() ?? null;
     const { x } = lines();
-    if (arrive !== null) commitThen(() => arrive(x));
+    if (refusal === null) commitThen(() => arrive(x));
+    else setRejected(refusal);
   };
 
   /** `contain` only keeps the key in. */
@@ -402,8 +407,8 @@ function useSlotIntents({
       const { moveOn } = landings();
       commitThen(() => moveOn(1));
     },
-    caretUp: () => caretOn(-1),
-    caretDown: () => caretOn(1),
+    caretUp: (e) => caretOn(e, -1),
+    caretDown: (e) => caretOn(e, 1),
     cancel: () => {
       setRejected(null);
       cancelThen(landings().stay());
@@ -422,6 +427,14 @@ function useSlotIntents({
     contain: () => undefined,
   };
 }
+
+/** What a key means that the browser may act on too: its step says, or lets it. */
+const MAY_BE_NATIVE: ReadonlySet<ValueSlotIntent> = new Set([
+  "contain",
+  "cancel",
+  "caretUp",
+  "caretDown",
+]);
 
 /** Whether a press on a toggle's slot is on its box, which flips it: one beside it only lands on the value. */
 const pressesBox = (target: EventTarget): boolean =>
@@ -556,7 +569,7 @@ function useSlotGestures(args: SlotArgs) {
       // A key the slot takes is its own: the outline behind it must not also
       // act on it.
       e.stopPropagation();
-      if (intent !== "contain" && intent !== "cancel") e.preventDefault();
+      if (!MAY_BE_NATIVE.has(intent)) e.preventDefault();
       apply[intent](e);
     },
   };

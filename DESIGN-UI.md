@@ -2952,7 +2952,8 @@ Delete takes the value out; Escape hands the keyboard back to the row,
 selected. While a caret editor is open: Enter commits (Shift+Enter is a line
 break in text), Escape reverts and leaves the value focused, Tab
 commits and moves on, by the same rule, an arrow off the text's first or last
-line commits and takes the caret on to the next text (Two keymaps, one row),
+line commits and takes the caret on to the next text (Two keymaps, one row;
+words the value cannot keep stay under the caret, marked, to put right),
 and Backspace in an emptied value takes it out and opens the one before. A picker and the date
 editor keep their own keys, but for Tab: it closes a picker and goes on. The
 chord tables are `outline-ui/src/value-slot-keymap.ts`.

@@ -48,7 +48,7 @@ export function RowCheck({
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;
         e.preventDefault();
-        backToRow(e.currentTarget, nodeId, instanceKey);
+        backToRow({ nodeId, instanceKey });
       }}
     >
       <CheckMark checked={checked} />

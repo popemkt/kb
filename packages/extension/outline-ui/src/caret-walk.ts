@@ -32,21 +32,21 @@ interface Stop {
 /** The column a walk by ↑ and ↓ began in, while it goes on. */
 let column: number | null = null;
 
-/** Any other key, or a press, ends the walk. */
+const ENDS_WALK = ["keydown", "pointerdown", "resize"] as const;
+
+/** Any other key, a press, or a window of another width ends the walk. */
 function endWalk(event: Event): void {
   if (event instanceof KeyboardEvent && (event.key === "ArrowUp" || event.key === "ArrowDown"))
     return;
   column = null;
-  window.removeEventListener("keydown", endWalk, true);
-  window.removeEventListener("pointerdown", endWalk, true);
+  for (const name of ENDS_WALK) window.removeEventListener(name, endWalk, true);
 }
 
 /** `x`, or the column the walk began in: a short or a set-in text on the way does not move it. */
 function columnFrom(x: number | null): number | null {
   if (x === null || column !== null) return column;
   column = x;
-  window.addEventListener("keydown", endWalk, true);
-  window.addEventListener("pointerdown", endWalk, true);
+  for (const name of ENDS_WALK) window.addEventListener(name, endWalk, true);
   return x;
 }
 
@@ -83,12 +83,13 @@ function wordsOf(instanceKey: string): Element | null {
     : row.querySelector(".kb-text-row:not([data-value-slot] *)");
 }
 
-/** Whether `slot` is drawn on a line of a row's words, whose box is `words`. */
+/** Whether `slot` is drawn beside a row's words, whose box is `words`: it may wrap to more lines than they do. */
 function isBeside(slot: Element, words: DOMRect | undefined): boolean {
   if (words === undefined || words.height === 0) return false;
-  const { top, height } = slot.getBoundingClientRect();
-  const middle = top + height / 2;
-  return middle >= words.top && middle <= words.bottom;
+  const { top, bottom } = slot.getBoundingClientRect();
+  // Two boxes one under the other may touch.
+  const touch = 4;
+  return top < words.bottom - touch && bottom > words.top + touch;
 }
 
 const fieldOf = (slot: Element) =>
