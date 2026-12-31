@@ -154,6 +154,16 @@ function copyId(nodes: NodeGraph, owner: NodeId, key: string) {
   return id;
 }
 
+/** Only whole groups can move or go. Find personal descendants while
+ * every row still has its original parent. */
+function keepGroups(nodes: NodeGraph, free: Set<NodeId>) {
+  for (const id of free) {
+    if (present(nodes.get(id), "an untouched row").children.every((child) => free.has(child)))
+      continue;
+    for (const kept of walkUp(id, (key) => nodes.parentOf(key))) if (!free.delete(kept)) break;
+  }
+}
+
 function classify(
   nodes: NodeGraph,
   node: KbNode,
@@ -176,7 +186,8 @@ function classify(
     if (!desired.has(key) && canRemove(copy.tag)) discard.add(copy.id);
   }
 
-  return { clean, discard, keys };
+  keepGroups(nodes, clean);
+  return { clean, discard: discard.intersection(clean), keys };
 }
 
 function updateCopy(nodes: NodeGraph, id: NodeId, above: NodeId, source: KbNode, at: string) {
@@ -208,26 +219,30 @@ function updateCopy(nodes: NodeGraph, id: NodeId, above: NodeId, source: KbNode,
 
 /** Keep the person's rows in their slots. Refill only the slots of copies
  * still under this parent, inserting newcomers before the next such copy. */
-function place(nodes: NodeGraph, parent: NodeId, wanted: NodeId[], at: string) {
+function place(nodes: NodeGraph, parent: NodeId, wanted: NodeId[], fixed: Set<NodeId>, at: string) {
   const group = present(nodes.get(parent), "a destination");
-  const movable = new Set(wanted);
+  const listed = new Set(wanted);
   const here = new Set(group.children);
   const moving = new Map<NodeId, number>();
   let next = 0;
   let position = 0;
   const kept = group.children.filter((child) => {
-    if (!movable.has(child)) {
+    if (!listed.has(child)) {
       position++;
       return true;
     }
+    // Other tags keep their own order even if their templates have changed.
+    const anchor = fixed.has(child);
     while (next < wanted.length) {
-      const id = present(wanted[next++], "a returning copy");
-      if (id === child) {
+      const id = present(wanted[next], "a returning copy");
+      if (!anchor && fixed.has(id)) break;
+      next++;
+      if (id === child || fixed.has(id)) {
         position++;
         return true;
       }
       moving.set(id, position++);
-      if (here.has(id)) break;
+      if (!anchor && here.has(id)) break;
     }
     return false;
   });
@@ -290,15 +305,11 @@ export function templatePlan(
   const changed = new Set<NodeId>();
   const fresh = new Set<NodeId>();
   const groups = new Map<NodeId, NodeId[]>();
+  const fixed = new Set<NodeId>();
   for (const [key, source] of desired) supply(key, source);
   function supply(key: string, source: Source) {
     const copy = copies.get(key);
-    if (copy) {
-      if (!clean.has(copy.id)) return;
-      if (!order.includes(copy.tag)) copy.tag = source.tag;
-      else if (!active.has(source.tag)) return;
-    } else if (!add.has(source.tag)) return;
-
+    if (copy ? !clean.has(copy.id) : !add.has(source.tag)) return;
     const above = source.parent === null ? node.id : copies.get(source.parent)?.id;
     if (
       above === undefined ||
@@ -312,7 +323,11 @@ export function templatePlan(
       fresh.add(id);
       keys.set(id, key);
       copies.set(key, { id, tag: source.tag, from: source.row.id });
+    } else if (!active.has(source.tag) && order.includes(copy.tag) && !active.has(copy.tag)) {
+      if (nodes.parentOf(id) !== above) return;
+      fixed.add(id);
     } else {
+      copy.tag = source.tag;
       const edit = updateCopy(nodes, id, above, source.row, at);
       if (edit.changed) changed.add(id);
       if (edit.was !== above) written.add(edit.was);
@@ -326,11 +341,7 @@ export function templatePlan(
   function removeRows() {
     // A changed or handwritten descendant keeps its ancestors. Their untouched
     // siblings can still go. Only roots of wholly disposable trees are removed.
-    for (const id of discard) {
-      if (present(nodes.get(id), "an untouched row").children.every((child) => discard.has(child)))
-        continue;
-      for (const kept of walkUp(id, (key) => nodes.parentOf(key))) if (!discard.delete(kept)) break;
-    }
+    keepGroups(nodes, discard);
     for (const id of discard) {
       copies.delete(present(keys.get(id), "a marked row"));
       written.delete(id);
@@ -343,7 +354,7 @@ export function templatePlan(
   }
   if (!nodes.has(node.id)) nodes.put(node);
   for (const [parentId, wanted] of groups) {
-    for (const id of place(nodes, parentId, wanted, at)) {
+    for (const id of place(nodes, parentId, wanted, fixed, at)) {
       written.add(parentId);
       if (!fresh.has(id)) changed.add(id);
     }
