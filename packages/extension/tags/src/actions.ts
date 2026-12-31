@@ -178,6 +178,8 @@ function updates(stored: StoredGraph, { tag, node }: Scope, at: string, rules: G
       deletes.add(id);
     }
   }
+  // The replica and the store can visit the same notes in different orders.
+  total.blocked?.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return { upserts: [...written.values()], deletes: [...deletes], answer: total };
 }
 const preview = Effect.fn("ext.tags.preview")(function* (

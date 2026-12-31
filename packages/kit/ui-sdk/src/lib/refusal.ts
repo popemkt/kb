@@ -24,7 +24,7 @@ import { FROM_SOURCE, keptByReason } from "./contextual-ref";
 
 /** A permission family explains its decision at the write and beside the affected content. */
 export const WriteHelp = Service<{
-  mark(id: string, field?: string): ReactNode;
+  mark(row: string, field?: string, reason?: string | null): ReactNode;
   open(id: string, field?: string): boolean;
   words(refusal: WriteRefusal): string | undefined;
 }>()("ui.write-help");

@@ -388,7 +388,7 @@ export function ZoomedRootHeader({
   };
   const pieces = {
     count: shown.children.length,
-    notice: writeHelp()?.mark(shown.id),
+    notice: writeHelp()?.mark(node.id, undefined, reason),
     pills: shown.tags.length === 0 ? null : <TagChipGroup node={shown} />,
   };
   const configurable = typeRefsOf(shown).some(

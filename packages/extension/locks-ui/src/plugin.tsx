@@ -1,7 +1,7 @@
 import { rowPart } from "@kb/views";
 import { Effect } from "effect";
 import type { ReactNode } from "react";
-import { LockSimpleIcon } from "@phosphor-icons/react";
+import { InfoIcon, LockSimpleIcon } from "@phosphor-icons/react";
 import { familyTags } from "@kb/contracts";
 import { isSysPrefixed } from "@kb/model";
 import { definePlugin } from "@kb/plugin";
@@ -18,27 +18,33 @@ import {
   type NodeCommand,
 } from "@kb/ui-sdk";
 
-import { close, heading, kept, open } from "./read";
+import { close, heading, show, targetOf } from "./read";
 import { Surface } from "./surface";
 
-function mark(id: string, field?: string) {
-  if (!kept(id, field)) return null;
+function mark(row: string, field?: string, reason?: string | null) {
+  const target = targetOf(row, field, reason);
+  if (!target) return null;
+  const Icon = target.reason !== undefined ? InfoIcon : LockSimpleIcon;
   const button = (
     <button
       type="button"
       data-read-only="true"
-      data-lock-for={id}
+      data-lock-for={target.id}
+      data-lock-row={row}
       data-lock-field={field}
-      aria-label={field !== undefined ? "Why this value is locked" : "Why this row is locked"}
+      aria-label={
+        target.reason ??
+        (field !== undefined ? "Why this value is locked" : "Why this row is locked")
+      }
       aria-haspopup="dialog"
       className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-mark-foreground hover:bg-foreground/[0.06]"
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => {
         event.stopPropagation();
-        open(id, field, event.currentTarget);
+        show(target, event.currentTarget);
       }}
     >
-      <LockSimpleIcon size={12} weight="bold" />
+      <Icon size={12} weight="bold" />
     </button>
   );
   return field !== undefined ? (
@@ -55,9 +61,10 @@ const lock: NodeCommand = {
   id: "lock",
   menu: nodeMenu("make", 60),
   chrome: () => ({ label: "Lock", icon: <LockSimpleIcon size={14} /> }),
-  when: ({ target: { nodeId: id } }) => {
+  when: ({ target: { nodeId } }) => {
     const host = browserHost();
-    if (id === null || isSysPrefixed(id) || host.graph.state().index?.isVirtual(id) === true)
+    const id = nodeId === null ? undefined : host.schema().shownIdOf(nodeId);
+    if (id === undefined || isSysPrefixed(id) || host.graph.state().index?.isVirtual(id) === true)
       return false;
     const schema = host.schema();
     if (!schema.has(id) || schema.trashRootOf(id) !== undefined) return false;
@@ -68,8 +75,10 @@ const lock: NodeCommand = {
     );
   },
   run: (ctx) =>
-    nodeAction(ctx, async (id, writes) => {
-      if (await writes.writeAction("node.lock", { id, parts: byHand })) open(id);
+    nodeAction(ctx, async (row, writes) => {
+      const id = browserHost().schema().shownIdOf(row);
+      if (id !== undefined && (await writes.writeAction("node.lock", { id, parts: byHand })))
+        show(targetOf(row));
     }),
 };
 
@@ -104,7 +113,7 @@ export const locksUiPlugin = definePlugin({
       yield* ctx.plugin(locksPlugin);
       yield* ctx.provide(WriteHelp, {
         mark,
-        open,
+        open: (id, field) => show(targetOf(id, field)),
         words: (reason) => (reason.rule === "kept" ? heading(reason) : undefined),
       });
       yield* ctx.contribute(CommandPoint, { id: lock.id, value: lock });

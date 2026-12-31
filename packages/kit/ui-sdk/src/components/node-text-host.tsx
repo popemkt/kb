@@ -605,7 +605,7 @@ export function NodeTextHost({
   );
 
   const { attrs, said } = refStateLook(worn, shown);
-  const notice = isActive ? null : (writeHelp()?.mark(targetId) ?? null);
+  const notice = editing ? null : (writeHelp()?.mark(nodeId, undefined, readOnlyReason) ?? null);
   const pills =
     tags.length === 0 ? null : (
       <BoundNodeTagChips

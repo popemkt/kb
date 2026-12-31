@@ -597,6 +597,48 @@ describe("locks on the browser page", () => {
       parts: expect.arrayContaining(["node", "fields", "values"]),
     });
   });
+  it("names the holder of a reference’s place while the note stays editable", async () => {
+    hydrateLocks([
+      wire("list", "My list", placedLock(["children"]), ["here"]),
+      wire("here", "", { [SYSTEM_IDS.refTargetField]: [{ t: "ref", v: "n.exp-child" }] }),
+    ]);
+    const host = browserHost();
+    const here = host.schema().get("here");
+    expect(rowTextReadOnlyReason("here", here, host.schema(), () => false)).toBeNull();
+    vi.spyOn(host, "invoke").mockResolvedValue({
+      status: "succeeded",
+      id: "kb.manifest",
+      output: { extensions: [] },
+    });
+    await act(async () => root.render(createElement(Overlays)));
+    await act(async () => {
+      expect(writeHelp()?.open("here")).toBe(true);
+      await vi.dynamicImportSettled();
+    });
+    const dialog = dom.window.document.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain("Kitty keeps this reference in place.");
+    expect(dialog?.textContent).not.toContain("its text");
+    await act(async () => dialog?.querySelector("button")?.click());
+  });
+
+  it("locks the note shown by a reference, and offers no lock on a missing target", async () => {
+    const link = (id: string, target: string) =>
+      wire(id, "", { [SYSTEM_IDS.refTargetField]: [{ t: "ref", v: target }] });
+    hydrateLocks([
+      link("here", "n.exp-child"),
+      link("gone", "missing"),
+      link("there", "n.exp-child"),
+    ]);
+    const choice = (id: string) =>
+      listNodeCommands(commandContext(id)).find((c) => c.label === "Lock");
+    await present(choice("here"), "Lock").run();
+    expect(outlineNodes().get("here")?.props[LOCK_IDS.lockField]).toBeUndefined();
+    expect(outlineNodes().get("n.exp-child")?.props[LOCK_IDS.lockField]).toHaveLength(1);
+    for (const id of ["here", "there", "n.exp-child", "gone"]) expect(choice(id)).toBeUndefined();
+    await mutations.undo();
+    expect(choice("there")).toBeDefined();
+  });
+
   it("offers Lock in the node menu and writes it through page history", async () => {
     const id = "n.exp-child";
     const read = () => outlineNodes().get(id)?.props[LOCK_IDS.lockField];

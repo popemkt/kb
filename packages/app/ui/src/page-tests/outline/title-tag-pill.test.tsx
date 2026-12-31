@@ -252,6 +252,10 @@ describe("shared tag pills across surfaces", () => {
     await act(async () => useGraphStore.getState().zoomTo("n.stuff"));
     expect(container.querySelector("[data-zoomed-root-header] [data-tag-remove]")).toBeNull();
     expect(container.querySelector('[data-node-id="n.child"] [data-tag-remove]')).toBeNull();
+    for (const at of ["[data-zoomed-root-header]", '[data-node-id="n.child"]'])
+      expect(q(at + " [data-read-only]").getAttribute("aria-label")).toContain(
+        "Read from its source file",
+      );
   });
 
   it("wires cards pills for Shift-click navigation, removal, and lock gating", async () => {

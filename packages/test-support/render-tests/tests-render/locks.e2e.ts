@@ -1,27 +1,91 @@
+import type { APIRequestContext } from "playwright/test";
 import { expect, test, uncaughtOn } from "./harness-test.ts";
 
 const right = (element: Element) => element.getBoundingClientRect().right;
 const ref = (field: string, v: string) => ({ field, value: { t: "ref", v } });
+const actions =
+  (request: APIRequestContext, origin: string) =>
+  async (id: string, input: Record<string, unknown>) => {
+    const response = await request.post("/api/action", {
+      data: { id, input },
+      headers: { Origin: origin },
+    });
+    const result = await response.json();
+    expect(result.status, result.message).toBe("succeeded");
+    return result.output;
+  };
 for (const phone of [false, true]) {
   test.describe(phone ? "Touch" : "Keyboard", () => {
     test.use(
       phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, colorScheme: "dark" } : {},
     );
+    test("Lock from a reference follows its note, returns focus and leaves the reference free @webkit", async ({
+      page,
+      request,
+      harness,
+    }) => {
+      const call = actions(request, harness.url);
+      await call("node.add", { id: "box", text: "Trip" });
+      await call("node.add", { id: "note", text: "Buy tickets", parent: "box" });
+      for (const id of ["here", "there"])
+        await call("node.add", {
+          id,
+          text: "",
+          parent: "box",
+          props: [ref("sys.f.ref.target", "note")],
+        });
+      await page.goto("/node/box");
+      const row = (id: string) =>
+        page.locator('[data-node-row][data-node-id="' + id + '"]').first();
+      const why = row("here").getByRole("button", { name: "Why this row is locked" });
+      await row("here").getByText("Buy tickets").click();
+      await page.keyboard.press("ControlOrMeta+k");
+      await page.getByRole("option", { name: "Lock", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Locked by hand." });
+      await expect(dialog).toContainText("Locks the note itself, everywhere it shows");
+      await expect(dialog).not.toContainText("place");
+      await expect(why).toHaveAttribute("aria-expanded", "true");
+      await page.keyboard.press("Escape");
+      await expect(why).toBeFocused();
+      expect((await call("node.get", { id: "here" })).node.props["sys.f.lock"]).toBeUndefined();
+      await page.reload();
+      for (const id of ["here", "there", "note"])
+        await expect(row(id).locator('[data-lock-for="note"]')).toBeAttached();
+      await row("here").getByText("Buy tickets").click();
+      await page.keyboard.type("!");
+      expect((await call("node.get", { id: "note" })).node.text).toBe("Buy tickets");
+      if (!(await dialog.isVisible())) await why.press("Enter");
+      await dialog.getByRole("button", { name: "Unlock" }).click();
+      await expect(page.locator("[data-lock-for=note]")).toHaveCount(0);
+      await expect
+        .poll(async () => (await call("node.get", { id: "note" })).node.props["sys.f.lock"])
+        .toBeUndefined();
+    });
+
+    test("locking elsewhere while the caret is active exposes the padlock @webkit", async ({
+      page,
+      request,
+      harness,
+    }) => {
+      const call = actions(request, harness.url);
+      await call("node.add", { id: "box", text: "Plan" });
+      await call("node.add", { id: "note", text: "Walk", parent: "box" });
+      await page.goto("/node/box");
+      const row = page.locator('[data-node-row][data-node-id="note"]').first();
+      await row.getByText("Walk").click();
+      await expect(row.getByRole("textbox")).toBeFocused();
+      await call("node.lock", { id: "note", parts: ["node", "fields", "values"] });
+      await expect(row.getByRole("textbox")).toHaveCount(0);
+      await expect(row.locator("[data-lock-for=note]")).toBeAttached();
+    });
+
     test("row, field and title open the same protection details", async ({
       page,
       request,
       harness,
     }, info) => {
       const errors = uncaughtOn(page);
-      const call = async (id: string, input: Record<string, unknown>) => {
-        const response = await request.post("/api/action", {
-          data: { id, input },
-          headers: { Origin: harness.url },
-        });
-        const result = await response.json();
-        expect(result.status, result.message).toBe("succeeded");
-        return result.output;
-      };
+      const call = actions(request, harness.url);
       await call("node.add", {
         id: "fare",
         text: "Amount",
@@ -116,3 +180,29 @@ for (const phone of [false, true]) {
     });
   });
 }
+
+test("a deleted target keeps its reason on the row and title", async ({
+  page,
+  request,
+  harness,
+}) => {
+  const call = actions(request, harness.url);
+  await call("node.add", { id: "box", text: "Plan" });
+  await call("node.add", { id: "note", text: "Walk" });
+  await call("node.add", {
+    id: "here",
+    parent: "box",
+    text: "",
+    props: [ref("sys.f.ref.target", "note")],
+  });
+  await call("node.delete", { id: "note" });
+  const why = page.getByRole("button", { name: "What this points at was deleted" });
+  for (const id of ["box", "here"]) {
+    await page.goto("/node/" + id);
+    await expect(why.first()).toBeAttached();
+    await why.first().press("Enter");
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("What this points at was deleted");
+    await page.keyboard.press("Escape");
+  }
+});

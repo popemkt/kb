@@ -496,6 +496,22 @@ for (const backend of STORE_BACKENDS)
       );
     }, 45000);
 
+    test("a page and a store with different row orders agree which notes to leave alone", async () => {
+      const { ok, define, add, page, preview, texts } = await store(backend);
+      const tag = await define("Meeting");
+      for (const id of ["zulu", "alpha", "open"])
+        await ok("node.add", { id, text: id, tags: [tag] });
+      await add("Agenda", await page(tag));
+      for (const id of ["zulu", "alpha"]) await ok("node.lock", { id, parts: ["children"] });
+      const blocked = ["alpha", "zulu"].map((id) => ({ id, text: id }));
+      const expected = { ...nothing, added: 1, affected: 1, blocked };
+      expect(await preview({ tag })).toEqual(expected);
+      await ok("ext.tags.update", { tag, expected });
+      expect(texts("open")).toEqual(["Agenda"]);
+      expect(texts("alpha")).toEqual([]);
+      expect(texts("zulu")).toEqual([]);
+    });
+
     test("the preview leaves locked notes alone and applies just the other changes", async () => {
       const { ok, call, define, add, page, preview, texts } = await store(backend);
       const tag = await define("Meeting");

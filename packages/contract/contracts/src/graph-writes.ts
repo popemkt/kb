@@ -72,7 +72,7 @@ interface PermissionCheck {
   readonly gesture: (
     gesture: Gesture,
     nodeOf: (id: NodeId) => KbNode | undefined,
-  ) => { readonly by: string; readonly edit?: string } | null;
+  ) => { readonly id: NodeId; readonly by: string; readonly edit?: string } | null;
   readonly decide: (write: CheckedWrite) => CheckRefusal | null;
 }
 export type WriteCheck = PermissionCheck | ValidationCheck;

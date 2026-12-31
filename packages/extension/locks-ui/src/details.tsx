@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { availableIn, decidedActions, ExtensionRowSchema, PAGE_WIRE } from "@kb/contracts";
-import { extensionNameOf } from "@kb/model";
+import { type LockRefusal, extensionNameOf } from "@kb/model";
 import { LOCK_PEOPLE, lockRefusalFor, pageLocks, type LockRule } from "@kb/locks";
 import {
   browserHost,
@@ -41,11 +41,12 @@ async function offered(rule: LockRule) {
   return undefined;
 }
 
-function coverage(rule: LockRule, label: (id: string) => string) {
+function coverage(rule: LockRule, label: (id: string) => string, reference: boolean) {
   const list = new Intl.ListFormat("en-GB");
   const protects = rule.parts;
   const parts = [];
-  if (protects.includes("node")) parts.push("its text, tags and place");
+  if (protects.includes("node"))
+    parts.push(reference ? "its text and tags" : "its text, tags and place");
   const fields = protects.includes("fields");
   if (fields) parts.push("its fields");
   if (protects.includes("values")) {
@@ -68,22 +69,21 @@ function explanation({ id, field }: Target, rule: LockRule, get: SchemaIndex["ge
     : lockRefusalFor(id, rule, "value", get, { field });
 }
 
-export default function Details({ target, close }: { target: Target; close: () => void }) {
-  const schema = usePageGraph(schemaOf);
-  const { id, field } = target;
-  const rules = pageLocks(schema.get, id, field);
-  const rule = rules[0];
-  const reason = rule && explanation(target, rule, schema.get);
+function useOffer(
+  rule: LockRule | undefined,
+  target: Target,
+  unavailable: string | undefined,
+  close: () => void,
+) {
   const [answer, setAnswer] = useState<{
     rule: LockRule;
     action: "settings" | "edit" | undefined;
   }>();
   const offer = answer?.rule === rule ? answer?.action : undefined;
-  const hand = rule?.holder === LOCK_PEOPLE;
-  const unavailable = reason?.holderState;
   useEffect(() => {
+    if (target.reason !== undefined) return undefined;
     if (!rule) return close();
-    if (hand || unavailable) return undefined;
+    if (rule.holder === LOCK_PEOPLE || unavailable !== undefined) return undefined;
     let active = true;
     void offered(rule)
       .catch(() => undefined)
@@ -93,23 +93,81 @@ export default function Details({ target, close }: { target: Target; close: () =
     return () => {
       active = false;
     };
-  }, [rule, hand, unavailable, close]);
-  if (!reason) return null;
+  }, [rule, unavailable, close, target.reason]);
+  return offer;
+}
+
+function protection(
+  target: Target,
+  rules: readonly LockRule[],
+  { by, holder }: LockRefusal,
+  offline: boolean,
+  schema: SchemaIndex,
+) {
+  const reference = target.row !== target.id && schema.shownIdOf(target.row) === target.id;
+  const placementOnly = target.place !== undefined && !reference;
   const label = (key: string) => schema.get(key)?.text.trim() ?? key;
-  const host = browserHost();
-  // A menu or a key can open the details without a press on the button.
-  const anchor =
-    target.button ??
-    [...document.querySelectorAll<HTMLElement>("[data-lock-for]")].find(
-      (button) => button.dataset["lockFor"] === id && button.dataset["lockField"] === field,
+  const hand = holder === LOCK_PEOPLE;
+  return (
+    <>
+      {reference && <p>Locks the note itself, everywhere it shows.</p>}
+      {target.place !== undefined && (
+        <p>
+          {target.place === LOCK_PEOPLE
+            ? "This reference is locked in place."
+            : target.place + " keeps this reference in place."}
+        </p>
+      )}
+      {!placementOnly && (
+        <p>
+          {hand
+            ? "Nobody can change or delete it by accident, you included."
+            : offline
+              ? `${by} is not running. Its data stays protected.`
+              : `Only ${by} can change what it keeps.`}
+        </p>
+      )}
+      {!placementOnly &&
+        rules.map((part) => (
+          <p className="text-muted-foreground" key={part.holder + part.target}>
+            {part.source === "tag" && `#${label(part.target)} · `}
+            {part.holder !== holder && `${label(part.holder)} · `}
+            {coverage(part, label, reference)}
+          </p>
+        ))}
+    </>
+  );
+}
+
+export default function Details({ target, close }: { target: Target; close: () => void }) {
+  const schema = usePageGraph(schemaOf);
+  const { id, field } = target;
+  const rules = pageLocks(schema.get, id, field);
+  const rule = rules[0];
+  const reason = rule && explanation(target, rule, schema.get);
+  const hand = rule?.holder === LOCK_PEOPLE;
+  const unavailable = reason?.holderState;
+  const offer = useOffer(rule, target, unavailable, close);
+  if (target.reason !== undefined)
+    return (
+      <Dialog anchor={target.button} title="Read only" onClose={close}>
+        {target.reason}
+      </Dialog>
     );
+  if (!reason) return null;
+  const host = browserHost();
+  const anchor = target.button;
   const action = (run: () => void) => () => {
     close();
     run();
   };
   const offline = unavailable !== undefined || offer === "settings";
   const { edit } = rule;
-  const more = hand && rule.parts.includes("node") && !rule.parts.includes("children");
+  const more =
+    hand &&
+    schema.shownIdOf(target.row) === id &&
+    rule.parts.includes("node") &&
+    !rule.parts.includes("children");
   if (unavailable === "unreadable")
     return (
       <Dialog anchor={anchor} title="Update kb" onClose={close}>
@@ -146,20 +204,7 @@ export default function Details({ target, close }: { target: Target; close: () =
       }
     >
       <div className="grid gap-2 text-label">
-        <p>
-          {hand
-            ? "Nobody can change or delete it by accident, you included."
-            : offline
-              ? `${reason.by} is not running. Its data stays protected.`
-              : `Only ${reason.by} can change what it keeps.`}
-        </p>
-        {rules.map((part) => (
-          <p className="text-muted-foreground" key={part.holder + part.target}>
-            {part.source === "tag" && `#${label(part.target)} · `}
-            {part.holder !== rule.holder && `${label(part.holder)} · `}
-            {coverage(part, label)}
-          </p>
-        ))}
+        {protection(target, rules, reason, offline, schema)}
         {more && (
           <>
             <Button
