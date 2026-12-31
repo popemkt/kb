@@ -7,10 +7,9 @@
  * fields on its node. Core names no editor; the outline provides its own
  * while it is loaded, and with none provided a field draws nothing.
  */
-import { Fragment, createElement, type ComponentType } from "react";
+import { createElement, type ComponentType } from "react";
 import { Service, Role, type PluginContext } from "@kb/plugin";
 import { parseTypedValue, type FieldType, type ParsedValue } from "@kb/model";
-import { ManagedNote } from "../components/managed-field";
 import { useFieldWrite } from "./field-write";
 import { browserHost } from "../host";
 import { resolveFieldTypeById } from "./field-type";
@@ -71,7 +70,7 @@ export function provideFieldEditor(ctx: PluginContext, Component: ComponentType<
     const { schema } = context;
     const fieldType = resolveFieldTypeById(fieldId, schema);
     // The row is the family's; a managed field's note is the page's, under it.
-    const { readOnly, managed } = useFieldWrite(nodeId, fieldId, schema, valueOnly);
+    const { readOnly, withNote } = useFieldWrite(nodeId, fieldId, schema, valueOnly);
     const row = createElement(Component, {
       nodeId,
       fieldId,
@@ -85,9 +84,7 @@ export function provideFieldEditor(ctx: PluginContext, Component: ComponentType<
         browserHost().writes.updateProp(nodeId, fieldId, value, previous),
       remove: (value) => browserHost().writes.removeProp(nodeId, fieldId, value),
     });
-    return managed === null
-      ? row
-      : createElement(Fragment, null, row, createElement(ManagedNote, { managed }));
+    return withNote(row);
   }
   return ctx.provide(FieldEditorService, Editor);
 }

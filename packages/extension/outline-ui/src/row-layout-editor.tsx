@@ -362,7 +362,9 @@ function Options({
         <FieldShow id={part.value.fieldId} owner={layout.target} part={part} />
       )}
       {part.value.required === true && (
-        <span className="text-caption text-muted-foreground">The padlock always has a place.</span>
+        <span className="text-caption text-muted-foreground">
+          {part.value.label} always has a place.
+        </span>
       )}
     </div>
   );

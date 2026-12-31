@@ -1190,7 +1190,7 @@ function snapshotOf(nodeOf: FullNodeOf): LockSnapshot {
   return read;
 }
 
-function pageLocks(nodeOf: FullNodeOf, id: string, field?: string): readonly LockRule[] {
+export function pageLocks(nodeOf: FullNodeOf, id: string, field?: string): readonly LockRule[] {
   const snapshot = snapshotOf(nodeOf);
   const rules = cachedBeforeLocks(nodeOf(id), snapshot);
   if (field === undefined) return rules;

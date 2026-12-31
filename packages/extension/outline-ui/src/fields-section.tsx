@@ -18,7 +18,6 @@ import {
   refCreationOf,
   refStateIn,
   refSearchOf,
-  ManagedNote,
   type PropValue,
   Reveal,
   resolveFieldTypeById,
@@ -634,7 +633,7 @@ export function NodeField({
   const fieldType = resolveFieldTypeById(fieldId, context.schema);
   const { icon } = useSlotKind(fieldType, fieldId, context.schema);
   const fieldNode = context.schema.get(fieldId);
-  const { readOnly, managed } = useFieldWrite(nodeId, fieldId, context.schema, valueOnly);
+  const { readOnly, withNote } = useFieldWrite(nodeId, fieldId, context.schema, valueOnly);
   // An option field whose kind previews at card size is chosen by sight: its
   // options laid out at once (DESIGN-UI.md → Field values → option galleries).
   const card = useOptionPreview(fieldId, "card");
@@ -678,24 +677,25 @@ export function NodeField({
       mismatch={values.some((v) => isValueMismatch(fieldType, v))}
       onFollow={follow}
     >
-      {fieldId === layoutFields.rows ? (
-        <LayoutButton nodeId={nodeId} />
-      ) : gallery ? (
-        <LazyPart fallback={stack}>
-          <OptionGallery
-            nodeId={nodeId}
-            fieldId={fieldId}
-            label={label}
-            values={values}
-            context={context}
-            readOnly={readOnly}
-            card={card}
-          />
-        </LazyPart>
-      ) : (
-        stack
+      {withNote(
+        fieldId === layoutFields.rows ? (
+          <LayoutButton nodeId={nodeId} />
+        ) : gallery ? (
+          <LazyPart fallback={stack}>
+            <OptionGallery
+              nodeId={nodeId}
+              fieldId={fieldId}
+              label={label}
+              values={values}
+              context={context}
+              readOnly={readOnly}
+              card={card}
+            />
+          </LazyPart>
+        ) : (
+          stack
+        ),
       )}
-      {managed !== null && <ManagedNote managed={managed} />}
     </FieldRow>
   );
 }

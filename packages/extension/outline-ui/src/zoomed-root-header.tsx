@@ -3,6 +3,7 @@ import { LayoutButton } from "./row-layout-button";
 import { useCallback, useEffect, useRef } from "react";
 import {
   asInstance,
+  writeHelp,
   cn,
   focusPage,
   insertLineBreak,
@@ -34,7 +35,6 @@ import {
   keyChordEvent,
 } from "@kb/ui-sdk";
 import { SELECTION_CONTEXT_ID } from "@kb/outline";
-import { LockSimpleIcon } from "@phosphor-icons/react";
 import { localIdOf, projectsRows, type FrameViewKey } from "@kb/views";
 import { usePageFields } from "./row-plan";
 import { useDescriptionShown } from "./description-state";
@@ -103,7 +103,7 @@ function EditableTitle({
     if (selected) restingTitle.current?.focus({ preventScroll: true });
   }, [selected]);
 
-  if (readOnlyReason !== null) return <ReadOnlyTitle title={title} reason={readOnlyReason} />;
+  if (readOnlyReason !== null) return <ReadOnlyTitle title={title} />;
 
   if (editing) {
     return (
@@ -172,13 +172,12 @@ function EditableTitle({
 }
 
 /** A title the row rule refuses to write: drawn as the page's, followed but not edited. */
-function ReadOnlyTitle({ title, reason }: { title: string; reason: string }) {
+function ReadOnlyTitle({ title }: { title: string }) {
   const schema = usePageGraph(schemaOf);
   const follow = useFollow();
   return (
     <h1
-      title={reason}
-      className={cn(TITLE_CLASS, "text-muted-foreground")}
+      className={TITLE_CLASS}
       data-zoom-title-readonly="true"
       onClick={(e) => routePointerClick(e, follow)}
     >
@@ -389,12 +388,7 @@ export function ZoomedRootHeader({
   };
   const pieces = {
     count: shown.children.length,
-    padlock:
-      reason === null ? null : (
-        <span data-read-only title={reason} className="text-mark-foreground">
-          <LockSimpleIcon size={12} weight="bold" />
-        </span>
-      ),
+    notice: writeHelp()?.mark(shown.id),
     pills: shown.tags.length === 0 ? null : <TagChipGroup node={shown} />,
   };
   const configurable = typeRefsOf(shown).some(
