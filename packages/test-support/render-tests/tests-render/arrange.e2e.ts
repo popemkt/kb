@@ -486,7 +486,9 @@ test.describe("the outline during a drag", () => {
     request,
   }) => {
     const tags = await longPage(page, request);
-    const y = async () => (await tags.first().boundingBox())?.y ?? 0;
+    // The dock previews removing Tags from every visible row.
+    const firstRow = page.locator("[data-row-line]").first();
+    const y = () => firstRow.evaluate((row) => row.getBoundingClientRect().y);
     const start = await y();
     await tags.first().hover();
     await page.mouse.down();
