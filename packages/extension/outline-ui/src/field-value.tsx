@@ -8,7 +8,6 @@ import {
   INLINE_TEXT_CLASSES,
   InlineMarkdown,
   insertLineBreak,
-  composingAfter,
   isCompositionKey,
   KB_REF_ID_ATTR,
   KB_TEXT_CLASS,
@@ -48,7 +47,7 @@ import {
   HANGING_GLYPH,
   useRowTab,
 } from "@kb/ui-sdk";
-import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { RefState } from "@kb/model";
 import { WarningIcon } from "@phosphor-icons/react";
 import { FieldPicker } from "./field-picker";
@@ -56,6 +55,7 @@ import { dayFormat, instantFormat, type CalendarFormat } from "./date-display";
 import { formatNumber } from "./number-format";
 import { urlLabel } from "./url-label";
 import { DateEditor } from "./date-editor";
+import { SlotComposing } from "./slot-composing";
 import { useValueAnchor } from "./value-anchor";
 
 const editableClass = cn("flex-1 outline-none rounded-sm px-1", KB_TEXT_CLASS);
@@ -366,7 +366,7 @@ function CaretEditor({
   onFinish: () => void;
   onPaste: (e: React.ClipboardEvent<HTMLDivElement>) => void;
 }) {
-  const composing = useRef(false);
+  const composing = useContext(SlotComposing);
   const { typed, history, take, lay } = useDraft(editRef, draft, refs);
   const triggers = useTextTriggers({
     editing: refs !== null,
@@ -408,22 +408,13 @@ function CaretEditor({
         role="textbox"
         data-editable-text="true"
         data-placeholder={placeholder}
-        onInput={(e) => {
-          composing.current = composingAfter(e.nativeEvent, composing.current);
-          read();
-        }}
+        onInput={read}
         onKeyDown={(e) => {
           if (isCompositionKey(e.nativeEvent, composing.current)) return;
           // A step's keys, and an open picker's, are its own: the slot must not also commit or leave.
           if (history.keyDown(e) || triggers.keyDown(e)) e.stopPropagation();
         }}
-        onCompositionStart={() => {
-          composing.current = true;
-        }}
-        onCompositionEnd={() => {
-          composing.current = false;
-          read();
-        }}
+        onCompositionEnd={read}
         onBlur={onFinish}
         onPaste={onPaste}
       />

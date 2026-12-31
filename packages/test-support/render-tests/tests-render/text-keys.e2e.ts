@@ -353,3 +353,33 @@ test("a word being composed is never taken for a command, nor drawn over @webkit
   await text.dispatchEvent("compositionend");
   await expect(text.locator("strong")).toHaveText("cà");
 });
+
+test("a value and its slot agree on whether a word is being composed @webkit", async ({
+  page,
+  request,
+}) => {
+  await writing(page, request);
+  await act(request, "field.define", { id: "keys.note", name: "note" });
+  await act(request, "node.update", {
+    id: "keys.day",
+    setProps: [{ field: "keys.note", value: { t: "str", v: "calm" } }],
+  });
+  await page.getByText("calm").tap();
+  const value = page.locator('[data-editable-text][contenteditable="true"]');
+  await expect(value).toBeFocused();
+  const typed = (inputType: string, isComposing: boolean) =>
+    value.evaluate(
+      (el, init) => void el.dispatchEvent(new InputEvent("input", { bubbles: true, ...init })),
+      { inputType, isComposing },
+    );
+  await typed("insertCompositionText", true);
+  await page.keyboard.press("Enter");
+  await expect(value, "Enter is the word's").toBeFocused();
+  await expect(value).toHaveText("calm");
+
+  // Plain typing says the word is over, whatever else was heard: Enter goes on to a next value.
+  await typed("insertText", false);
+  await page.keyboard.press("Enter");
+  await expect(value).toHaveText("");
+  await expect(page.getByText("calm")).toBeVisible();
+});
