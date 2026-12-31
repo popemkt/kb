@@ -3,7 +3,7 @@ import type { PlacementChange, Place } from "./row-layout";
 
 export type Preview = {
   readonly target: string;
-  readonly handle: (id: string, place: Place, content: ReactNode) => ReactNode;
+  readonly handle: (id: string, place: Place, content: ReactNode, quiet: boolean) => ReactNode;
 
   readonly subscribe: (refresh: () => void) => () => void;
   readonly read: (id: string) => PlacementChange | undefined;

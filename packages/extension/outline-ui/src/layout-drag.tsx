@@ -1,3 +1,4 @@
+import { scrollAtEdge, scrollerOf } from "./drag-scroll";
 import { tabStopsIn } from "@kb/ui-sdk";
 import { type ReactNode, useRef, useEffectEvent, useLayoutEffect, useState } from "react";
 import {
@@ -71,33 +72,63 @@ function targets(row: HTMLElement, part: Placement): Target[] {
   return result;
 }
 
-/** The rows are the targets as they stood at pickup. Read them together,
- * then keep each line's space until a drop or cancellation. */
-function pickup(page: HTMLElement, part: Placement) {
-  const lines = [...page.querySelectorAll<HTMLElement>("[data-row-line]")]
-    .map((el) => ({
-      el,
-      height: el.style.height,
-      box: el.getBoundingClientRect(),
-    }))
-    .filter(({ box }) => box.bottom >= 0 && box.top <= window.innerHeight);
-  const rows = lines.flatMap(({ el }) => {
-    const boxes =
-      "piece" in part.value ? [...el.querySelectorAll<HTMLElement>("[data-field-row]")] : [el];
-    const id = el.closest<HTMLElement>("[data-node-block]")?.dataset.nodeId;
-    return boxes.map((box) => ({
-      id,
-      box: box.getBoundingClientRect(),
-      marks: targets(box, part),
-    }));
+function measureLine(el: HTMLElement, part: Placement, offset: number) {
+  const boxes =
+    "piece" in part.value ? [...el.querySelectorAll<HTMLElement>("[data-field-row]")] : [el];
+  const id = el.closest<HTMLElement>("[data-node-block]")?.dataset.nodeId;
+  return boxes.map((box) => {
+    const { top, bottom, left, right } = box.getBoundingClientRect();
+    const marks = targets(box, part).map((mark) => ({ ...mark, y: mark.y + offset }));
+    return { id, top: top + offset, bottom: bottom + offset, left, right, marks };
   });
-  for (const { el, box } of lines) el.style.height = box.height + "px";
+}
+
+/** Keep the original gaps in the outline's coordinates. Measure a line
+ * only on entry, before the first preview can change it. */
+function pickup(page: HTMLElement, part: Placement, pointer: () => Point, redraw: () => void) {
+  const scroller = scrollerOf(page);
+  const scroll = () => scroller?.scrollTop ?? 0;
+  const start = scroll();
+  const lines = [...page.querySelectorAll<HTMLElement>("[data-row-line]")].map((el) => ({
+    el,
+    height: el.style.height,
+    box: el.getBoundingClientRect(),
+  }));
+  const saved = new Map<HTMLElement, ReturnType<typeof measureLine>>();
+  let ids = new Set<string | undefined>();
+  let offset = 0;
+  function visible() {
+    const active = lines.filter(
+      ({ box }) => box.bottom >= offset && box.top <= window.innerHeight + offset,
+    );
+    const fresh = active.filter(({ el }) => !saved.has(el));
+    for (const { el } of fresh) saved.set(el, measureLine(el, part, offset));
+    for (const { el, box } of fresh) el.style.height = box.height + "px";
+    const rows = active.flatMap(({ el }) => saved.get(el) ?? []);
+    ids = new Set(rows.map((r) => r.id));
+    return rows;
+  }
+  let rows = visible();
+  const stop = scrollAtEdge(scroller, () => pointer().clientY, { speed: 4 });
+  window.addEventListener("scroll", redraw, true);
   return {
-    ids: new Set(rows.map((r) => r.id)),
+    scrollBy(delta: number) {
+      if (scroller) scroller.scrollTop += delta;
+    },
+    get ids() {
+      return ids;
+    },
     release() {
-      for (const { el, height } of lines) el.style.height = height;
+      stop?.();
+      window.removeEventListener("scroll", redraw, true);
+      for (const { el, height } of lines) if (saved.has(el)) el.style.height = height;
     },
     at(e: Point) {
+      const dy = scroll() - start;
+      if (dy !== offset) {
+        offset = dy;
+        rows = visible();
+      }
       const zone = within(
         document.elementFromPoint(e.clientX, e.clientY),
         "[data-row-destination]",
@@ -107,14 +138,13 @@ function pickup(page: HTMLElement, part: Placement) {
         const b = zone.getBoundingClientRect();
         return aim(e, part, gaps(zone, dest, part.id, b.left + 8, b.bottom - 16));
       }
+      const x = e.clientX;
+      const y = e.clientY + dy;
       const row = rows.find(
-        ({ box }) =>
-          e.clientY >= box.top &&
-          e.clientY < box.bottom &&
-          e.clientX >= box.left - 40 &&
-          e.clientX <= box.right + 40,
+        (r) => y >= r.top && y < r.bottom && x >= r.left - 40 && x <= r.right + 40,
       );
-      return aim(e, part, row?.marks ?? [], row?.id);
+      const marks = row?.marks.map((mark) => ({ ...mark, y: mark.y - dy })) ?? [];
+      return aim(e, part, marks, row?.id);
     },
   };
 }
@@ -163,12 +193,30 @@ function hold(
   part: HTMLElement,
   bar: HTMLElement,
   start: (event: PointerEvent) => void,
+  pan: (dy: number) => void,
 ) {
   let held = false;
+  let second: Touch | undefined;
   function preventScroll(event: TouchEvent) {
     if (held) event.preventDefault();
   }
+  // Let another finger move the outline without handing the gesture to
+  // the browser, which would cancel the pointer holding the part.
+  function panWithSecondFinger(event: TouchEvent) {
+    if (!held || event.touches.length < 2) return;
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    if (event.type === "touchstart") {
+      second = touch;
+    } else if (second?.identifier === touch.identifier) {
+      event.preventDefault();
+      pan(second.clientY - touch.clientY);
+      second = touch;
+    }
+  }
   part.addEventListener("touchmove", preventScroll, { capture: true, passive: false });
+  window.addEventListener("touchstart", panWithSecondFinger, true);
+  window.addEventListener("touchmove", panWithSecondFinger, { capture: true, passive: false });
   const timer = window.setTimeout(() => {
     held = true;
     if (e.target instanceof window.Element && e.target.hasPointerCapture(e.pointerId))
@@ -178,6 +226,8 @@ function hold(
   return () => {
     clearTimeout(timer);
     part.removeEventListener("touchmove", preventScroll, true);
+    window.removeEventListener("touchstart", panWithSecondFinger, true);
+    window.removeEventListener("touchmove", panWithSecondFinger, true);
   };
 }
 
@@ -208,15 +258,21 @@ export function useDrag(
     let live: Drag | null = null;
     let releaseHold: (() => void) | undefined;
     let carried = false;
-    function hover(e: PointerEvent) {
+    let change: PlacementChange | undefined;
+
+    function hover(e: Point) {
       if (!pressed) return;
       const { part } = pressed;
       carried = true;
-      picked ??= pickup(page, part);
+      const pointer = () => live?.point ?? e;
+      picked ??= pickup(page, part, pointer, () => hover(pointer()));
+      const visible = picked.ids;
       const { marks, hit, row } = picked.at(e);
       const own = hit !== undefined && onOwnLine(hit.place);
-      if (newTarget(live, hit, row))
-        preview.show(changeFor(parts(), part, hit), picked.ids, own ? { hit, row } : undefined);
+      const moved = newTarget(live, hit, row) || (own && hit.y !== live?.hit?.y);
+      if (moved) change = changeFor(parts(), part, hit);
+      if (moved || visible !== picked.ids)
+        preview.show(change, picked.ids, own ? { hit, row } : undefined);
       live = { marks, part, point: e, hit, row };
       show(live);
     }
@@ -227,7 +283,8 @@ export function useDrag(
       const part = partAt(el);
       if (!el || !part || root?.contains(el) !== true) return;
       pressed = { part, start: e };
-      if (e.pointerType === "touch" && bar) releaseHold = hold(e, el, bar, hover);
+      if (e.pointerType === "touch" && bar)
+        releaseHold = hold(e, el, bar, hover, (dy) => picked?.scrollBy(dy));
     }
     function cancel() {
       releaseHold?.();
@@ -255,9 +312,9 @@ export function useDrag(
     function release(e: PointerEvent) {
       if (e.pointerId !== pressed?.start.pointerId) return;
       const done = live;
+      const hit = e.type === "pointerup" ? picked?.at(e).hit : undefined;
       cancel();
-      if (e.type === "pointerup" && done?.hit)
-        apply(done.part, done.hit.place, done.hit.before ?? null);
+      if (done && hit) apply(done.part, hit.place, hit.before ?? null);
     }
     function click(e: MouseEvent) {
       const el = within(e.target, item);
@@ -303,13 +360,14 @@ function previewIn(parts: () => RowLayout) {
   const listeners = new Set<() => void>();
   return {
     target: parts().target,
-    handle(id: string, place: Place, content: ReactNode) {
+    handle(id: string, place: Place, content: ReactNode, quiet: boolean) {
       const part = parts().placements.find((p) => p.id === id);
       if (!part || part.value.fixed === true) return content;
       return (
         <span
           role="button"
           tabIndex={-1}
+          data-quiet={quiet || undefined}
           style={
             overlay && move?.id === id && place === move.place
               ? {
@@ -325,7 +383,7 @@ function previewIn(parts: () => RowLayout) {
           aria-label={part.value.label}
           data-row-part={id}
           data-row-place={place}
-          className="inline-flex max-w-full cursor-grab select-none items-center rounded-sm hover:bg-primary/10"
+          className="inline-flex max-w-full cursor-grab select-none items-center rounded-sm data-quiet:opacity-60 hover:bg-primary/10"
         >
           <span className="contents pointer-events-none" inert>
             {content}

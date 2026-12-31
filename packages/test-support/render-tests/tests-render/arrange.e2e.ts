@@ -147,10 +147,7 @@ test("one saved rank moves just that part between two neighbours", async ({ page
   await expect(labels).toHaveText(changed);
 });
 
-test("a pointer over 400 rows redraws only the visible placements it changes", async ({
-  page,
-  request,
-}) => {
+async function longPage(page: Page, request: APIRequestContext) {
   const act = async (id: string, input: Record<string, unknown>) => {
     const receipt = await (await request.post("/api/action", { data: { id, input } })).json();
     expect(receipt.status, receipt.message).toBe("succeeded");
@@ -169,6 +166,14 @@ test("a pointer over 400 rows redraws only the visible placements it changes", a
   await page.keyboard.press("Enter");
   const tags = rows.locator('[data-row-part="outline.tags"]');
   await expect(tags).toHaveCount(400);
+  return tags;
+}
+
+test("a pointer over 400 rows redraws only the visible placements it changes", async ({
+  page,
+  request,
+}) => {
+  const tags = await longPage(page, request);
   const first = tags.first();
   await first.hover();
   await page.mouse.down();
@@ -422,8 +427,167 @@ test("Last edited travels from off the row to Right without moving the rows @web
   await expect(placed).toHaveCount(original.length);
   await page.mouse.up();
   await expect(dock.getByRole("button", { name: "Last edited", exact: true })).toHaveCount(0);
-  await expect(placed.first()).toBeVisible();
+  await page.mouse.move(5, 5);
+  await expect(placed).toHaveCount(original.length);
+  await expect(placed.last()).toBeVisible();
+  const opacity = await placed.last().evaluate((el) => Number(getComputedStyle(el).opacity));
+  expect(opacity).toBeGreaterThan(0);
+  expect(opacity).toBeLessThan(1);
+  await placed.last().click();
+  await expect(page.locator("[data-layout-options]")).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(page.locator('[data-row-destination="right"]')).toContainText("Last edited");
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.mouse.move(5, 5);
+  const time = rows.last().locator('[data-reveal="node"]:has(time)');
+  await expect(time).toHaveCSS("opacity", "0");
+  await rows.last().hover();
+  await expect(time).toHaveCSS("opacity", "1");
+});
+
+test.describe("the outline during a drag", () => {
+  test.use({ viewport: { width: 1360, height: 900 } });
+  for (const distance of [13, 637]) {
+    test(
+      "the same gap after scrolling " + distance + " pixels before or during pickup @webkit",
+      async ({ page, request }) => {
+        const tags = await longPage(page, request);
+        const row = page.locator("[data-row-line]").nth(distance === 13 ? 6 : 30);
+        const box = await row.locator(".kb-text-row").boundingBox();
+        if (!box) throw Error("Missing row");
+        const x = box.x + box.width / 2;
+        const y = box.y + 12 - distance;
+        const trip = tags.nth(distance === 13 ? 6 : 30);
+        for (const when of ["during", "before"]) {
+          const source = tags.nth(when === "before" && distance > 13 ? 28 : 0);
+          await source.hover();
+          await page.mouse.down();
+          await page.mouse.move(x, y);
+          if (when === "during") {
+            await page.mouse.wheel(0, distance);
+            await expect.poll(async () => (await row.boundingBox())?.y).toBe(y - 12);
+          }
+          const mark = page.locator('[data-drop="after"]').first();
+          await expect.poll(async () => (await mark.boundingBox())?.y).toBe(y - 10);
+          await expect(trip).toHaveAttribute("data-row-place", "after");
+          await page.mouse.up();
+          const undo = page.locator("[data-arrange]").getByRole("button", { name: "Undo" });
+          await expect(undo).toBeEnabled();
+          await expect(trip).toHaveAttribute("data-row-place", "after");
+          await undo.click();
+          await expect(trip).toHaveAttribute("data-row-place", "right");
+        }
+      },
+    );
+  }
+
+  test("holding a part by either edge scrolls the outline until Escape @webkit", async ({
+    page,
+    request,
+  }) => {
+    const tags = await longPage(page, request);
+    const y = async () => (await tags.first().boundingBox())?.y ?? 0;
+    const start = await y();
+    await tags.first().hover();
+    await page.mouse.down();
+    await page.mouse.move(810, 898);
+    await expect.poll(y).toBeLessThan(start - 160);
+    await page.mouse.move(810, 47);
+    await expect.poll(y).toBe(start);
+    await page.mouse.move(810, 898);
+    await expect.poll(y).toBeLessThan(start - 100);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    const end = await y();
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => done())),
+        ),
+    );
+    expect(await y()).toBe(end);
+  });
+
+  test("After keeps both the text and the rows still for a child count @webkit", async ({
+    page,
+    request,
+  }) => {
+    const add = async (id: string, text: string, parent?: string) => {
+      const data = { id: "node.add", input: { id, text, parent } };
+      const result = await (await request.post("/api/action", { data })).json();
+      expect(result.status, result.message).toBe("succeeded");
+    };
+    await add("bay", "Weekend on the bay");
+    await add(
+      "intro",
+      "The first boat leaves at eight. Bring a second layer for the return trip.",
+      "bay",
+    );
+    await add("bag", "Pack the day bag", "bay");
+    await add("child", "Bottle", "bag");
+    await add("tickets", "Collect the ferry tickets", "bay");
+    await page.goto("/node/bay");
+    await expect(page.locator('[data-node-id="bag"]').first()).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("combobox", { name: "Search and open" }).fill("row layout");
+    await page.getByRole("option", { name: /Arrange rows/ }).click();
+    await page.getByRole("button", { name: "With slots" }).click();
+    const count = page
+      .locator("[data-arrange]")
+      .getByRole("button", { name: "Number of rows inside" });
+    await count.hover();
+    const rows = page.locator("[data-outline-page] [data-row-line]");
+    const tops = () =>
+      rows.evaluateAll((items) =>
+        items.map((el) => [
+          el.getBoundingClientRect().y,
+          el.getBoundingClientRect().height,
+          el.querySelector(".kb-text-row")?.getBoundingClientRect().y,
+        ]),
+      );
+    const start = await tops();
+    const b = await rows.first().locator(".kb-text-row").boundingBox();
+    if (!b) throw Error("Missing words");
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2, b.y + 12);
+    await expect(
+      rows.locator('[data-row-part="outline.count"][data-row-place="after"]'),
+    ).toBeVisible();
+    expect(await tops()).toEqual(start);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    expect(await tops()).toEqual(start);
+  });
+});
+
+test.describe("two fingers", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  test("a second finger scrolls without dropping the part held by the first", async ({
+    page,
+    request,
+  }) => {
+    const tags = await longPage(page, request);
+    const finger = await Fingers.on(page);
+    const box = await tags.first().boundingBox();
+    if (!box) throw Error("Missing tag");
+    const held = { x: box.x + 8, y: box.y + 9 };
+    await finger.touch(held);
+    const label = page.locator("[data-drag-label]");
+    await expect(label).toBeVisible();
+    const second = { x: 55, y: 660 };
+    await finger.touch(held, second);
+    await finger.slide([held, second], [held, { x: 55, y: 564 }]);
+    await expect.poll(async () => (await tags.first().boundingBox())?.y).toBeLessThan(box.y - 70);
+    await expect(label).toBeVisible();
+    const next = await tags.nth(4).boundingBox();
+    if (!next) throw Error("Missing next tag");
+    expect(Math.abs(next.y - box.y)).toBeLessThan(2);
+    await page.keyboard.press("Escape");
+    await finger.lift();
+    await expect(
+      page.locator("[data-arrange]").getByRole("button", { name: "Undo" }),
+    ).toBeDisabled();
+  });
 });
 
 test("the dock follows the page when the sidebar moves @webkit", async ({ page, request }) => {

@@ -1,5 +1,6 @@
+import { PreviewContext } from "./layout-preview";
 import { DotsThreeIcon } from "@phosphor-icons/react";
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useSeen } from "./use-seen";
 import { onOwnLine, type Place } from "./row-layout";
 import { createPortal } from "react-dom";
@@ -212,6 +213,7 @@ export function CountingPlace({ parts, ...place }: PlaceProps) {
 /** The padlock keeps the first place. Two parts stay beside the words,
  * and the others keep their own controls inside the popover. */
 export function RowPlace({ parts, limited, place, header = false }: PlaceProps) {
+  const arranging = useContext(PreviewContext) !== null;
   const end = place === "end";
   const ranked = parts.some((part) => part.rank !== undefined);
   const ordered = limited
@@ -239,12 +241,12 @@ export function RowPlace({ parts, limited, place, header = false }: PlaceProps) 
       onClick={(event) => event.stopPropagation()}
     >
       {visible.map(({ id, content, quiet, required, mark }) => (
-        <OnPoint mark={mark} key={id} quiet={quiet} header={header} eager={required}>
+        <OnPoint mark={mark} key={id} quiet={quiet && !arranging} header={header} eager={required}>
           {content}
         </OnPoint>
       ))}
       {more && (
-        <OnPoint header={header} quiet={rest.every((part) => part.quiet)}>
+        <OnPoint header={header} quiet={!arranging && rest.every((part) => part.quiet)}>
           {more}
         </OnPoint>
       )}
