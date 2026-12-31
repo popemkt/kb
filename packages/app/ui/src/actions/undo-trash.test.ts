@@ -101,6 +101,39 @@ function open(trashOn: boolean) {
 
 const toTrash = (...ids: string[]) => mutations.moveNodes(ids, { parent: trash });
 
+describe.each([false, true])("automatic removal with Trash %s", (enabled) => {
+  it.each(["text", "child", "field"])(
+    "redo keeps a restored blank given a %s by a peer",
+    async (what) => {
+      open(enabled);
+      const id = "n.blank";
+      await invokeLocal({ id: "node.add", input: { id, text: "", parent: "n.a" } });
+      await mutations.setNodeText("n.b", "later");
+      await dropEmptyRow(id, []);
+      expect(nodeOf(id)).toBeUndefined();
+      expect(await mutations.undo()).toBe(true);
+      expect(nodeOf(id)?.text).toBe("");
+      if (what === "child") {
+        await invokeLocal({ id: "node.add", input: { id: "n.peer", text: "PEER", parent: id } });
+      } else {
+        const setProps = [{ field: NOTE, value: { t: "str", v: "PEER" } }];
+        await invokeLocal({
+          id: "node.update",
+          input: what === "field" ? { id, setProps } : { id, text: "PEER" },
+        });
+      }
+      const peer = graph();
+      expect(JSON.stringify(peer)).toContain("PEER");
+      expect(await mutations.redo()).toBe(true);
+      expect(nodeOf("n.b")?.text).toBe("later");
+      expect(parentOf(id)).toBe("n.a");
+      expect(await mutations.undo()).toBe(true);
+      expect(graph()).toEqual(peer);
+      expect(told).toEqual([]);
+    },
+  );
+});
+
 describe("undoing a move into Trash", () => {
   beforeEach(() => open(false));
 

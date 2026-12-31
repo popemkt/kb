@@ -264,6 +264,22 @@ describe("⌘Z while a row is edited", () => {
     },
   );
 
+  it("undoes two Enters at once and restores the original caret", async () => {
+    await edit("n.root-b", textOf("n.root-b").length);
+    const before = { graph: graph(), caret: caret() };
+    await press({ key: "Enter" });
+    await vi.waitFor(() => expect(caret().row).not.toBe("n.root-b"));
+    await press({ key: "Enter" });
+    await vi.waitFor(() => expect(caret().at).not.toBeNull());
+    const after = { graph: graph(), caret: caret() };
+    await undo();
+    await vi.waitFor(() => expect(graph()).toEqual(before.graph));
+    expect(caret()).toEqual(before.caret);
+    await redo();
+    await vi.waitFor(() => expect(graph()).toEqual(after.graph));
+    expect(caret()).toEqual(after.caret);
+  });
+
   it("goes back through every row typed since the first was opened, and forward again", async () => {
     const before = graph();
     await edit("n.root-b", textOf("n.root-b").length);

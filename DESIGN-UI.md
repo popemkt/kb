@@ -1418,8 +1418,9 @@ after another.
 A step is written through the same local invocation and push lane as any
 write. The server keeps **no** undo journal. Leaving an empty row completes
 the last edit. Undo puts the row back first, so each older edit finds the
-outline it was made in. Redo removes the row again. Restoring the caret
-does not count as leaving a row. If the person leaves a restored blank,
+outline it was made in. A child moved back under that row is visible.
+Redo removes the row again only if it is [still empty at commit](DESIGN.md#removal).
+Restoring the caret does not count as leaving a row. If the person leaves a restored blank,
 it goes again with the preceding edit and starts a new history from there.
 Making a blank and leaving it straight away has no effect to undo.
 What the commit derived for itself is no part of a step: undoing the delete

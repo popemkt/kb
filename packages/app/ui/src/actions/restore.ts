@@ -27,6 +27,7 @@ import {
 } from "@kb/model";
 import { isSeedChoiceId } from "@kb/seed";
 import type { PropValue } from "@kb/ui-sdk";
+import { pruneRow } from "@/actions/plan";
 import type { HistoryDirection } from "@/lib/history-action";
 
 const saysSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -65,20 +66,29 @@ function propEdits(
   };
 }
 
-/** Undoing a creation and redoing automatic cleanup both leave later edits in Trash. */
-function deletion(
-  { id, text, props }: WireNode,
-  press: HistoryDirection,
-  pruned?: ReadonlySet<string>,
-): ActionRequest {
+/** A text goes back only over the text the edit left. */
+const textEdit = (from: WireNode, to: WireNode) =>
+  from.text === to.text ? {} : { text: to.text, expectedText: from.text };
+
+/** A split may have moved the words elsewhere before the empty row went.
+ * Replay that edit first, then ask whether its row is still empty. */
+function deletion(node: WireNode, press: HistoryDirection, empty?: WireNode): ActionRequest[] {
+  const { id } = node;
+  const { text, props } = empty ?? node;
   const made: Made = {
     text,
     props: Object.entries(props).flatMap(([field, values]) =>
       values.map((value) => ({ field, value })),
     ),
   };
-  const discard = press === "undo" || pruned?.has(id) === true;
-  return { id: "node.delete", input: discard ? { id, made } : { id } };
+  if (empty === undefined) {
+    return [{ id: "node.delete", input: press === "undo" ? { id, made } : { id } }];
+  }
+  const edit = { ...textEdit(node, empty), ...propEdits(node, empty, COMMIT_FIELDS) };
+  const actions: ActionRequest[] = [];
+  if (Object.keys(edit).length > 0) actions.push({ id: "node.update", input: { id, ...edit } });
+  actions.push(pruneRow(id, made));
+  return actions;
 }
 
 /**
@@ -148,6 +158,7 @@ interface Placement {
  * that sibling group. Restoring by position is how history puts a node back;
  * the rank it implies is the server's to derive, like any other placement.
  * Each group is read once, and shared by what is placed in it.
+ * GAP [[01MAP90YHHYEYJP51P76BY3HHJ]] A peer removing a sibling can move that index.
  */
 function placements(graph: NodeGraph): (id: string) => Placement {
   const groups = new Map<
@@ -280,10 +291,11 @@ export function restoreInvocations(
   from: WireNode[],
   to: WireNode[],
   press: HistoryDirection,
-  pruned?: ReadonlySet<string>,
+  pruned?: ReadonlyMap<string, WireNode>,
 ): ActionRequest[] {
   const fromById = new Map(from.map((node) => [node.id, node]));
   const toById = new Map(to.map((node) => [node.id, node]));
+  const leftEmpty = (node: WireNode) => pruned?.get(node.id);
   const isMissing = (id: string | null): boolean =>
     id !== null && toById.has(id) && !fromById.has(id);
   const removed = from.filter((node) => !toById.has(node.id) && !isSeedChoiceId(node.id));
@@ -306,7 +318,8 @@ export function restoreInvocations(
   // what stays steps out first; its own place is given to it below.
   for (const child of removed.flatMap((node) => node.children))
     if (toById.has(child)) update(child, { parent: null });
-  for (const node of inDeleteOrder(removed, written)) actions.push(deletion(node, press, pruned));
+  for (const node of inDeleteOrder(removed, written))
+    actions.push(...deletion(node, press, leftEmpty(node)));
 
   const placementIn = placements(toGraph);
   const missing = to.filter((node) => !fromById.has(node.id));
@@ -327,7 +340,8 @@ export function restoreInvocations(
         nodes.push(child);
       }
     }
-    actions.push({ id: "node.putBack", input: { nodes, ...place } });
+    const condition = leftEmpty(node) === undefined ? {} : { when: "absent" };
+    actions.push({ id: "node.putBack", input: { nodes, ...place, ...condition } });
   }
   // One node.update for a node that had nothing to let go of first, which
   // removes before it adds, like every other replacement. Unlock before the
@@ -415,10 +429,10 @@ function editsBetween(
         ...(crossed(target.id) ? COMMIT_FIELDS : ALWAYS_LEFT_COMMIT_FIELDS),
         ...lockReplay.left,
       ]);
-      // A text is given back over the text the write left, never over one written since.
-      const text =
-        current.text === target.text ? {} : { text: target.text, expectedText: current.text };
-      const sheds = { ...text, ...(unsetProps === undefined ? {} : { unsetProps }) };
+      const sheds = {
+        ...textEdit(current, target),
+        ...(unsetProps === undefined ? {} : { unsetProps }),
+      };
       const gains = setProps === undefined ? {} : { setProps };
       return placement === null &&
         lockReplay.actions.length === 0 &&

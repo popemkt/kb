@@ -75,9 +75,10 @@ function answersOver(index: RemoteIndex): QueryAnswers {
  * history reads where the person was and the caret went (`PageEntry`).
  */
 export interface UndoEntry extends PageEntry {
+  from?: PageEntry["from"];
   inverse: readonly ActionRequest[];
-  /** Rows pruned as part of this step. A redo removes them as made, even with Trash on. */
-  pruned?: Set<string>;
+  /** The blank each edit left, just before cleanup. Redo replays the edit before testing it. */
+  pruned?: Map<string, WireNode>;
   /**
    * It was refused when it was last tried, and the person was told. It keeps
    * its place and is tried again, since what refused it may be taken back by

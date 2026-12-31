@@ -67,6 +67,7 @@ import {
   planToggleChecks,
   planTogglePins,
   planUnsetProp,
+  pruneRow,
   planUpdateText,
   type BlockStays,
   type Brought,
@@ -175,7 +176,7 @@ function inverseOf(
     pruned,
   }: {
     drafts?: ReadonlyMap<string, string> | undefined;
-    pruned?: ReadonlySet<string> | undefined;
+    pruned?: ReadonlyMap<string, WireNode> | undefined;
   } = {},
 ): ActionRequest[] {
   return commits.toReversed().flatMap(({ before, after }) => {
@@ -243,6 +244,15 @@ function stepHistory(direction: HistoryDirection): Promise<boolean> {
   return step;
 }
 
+/** A restored parent starts collapsed. Reveal its children as an indent does. */
+function revealRestoredChildren({ pruned }: UndoEntry): void {
+  if (pruned === undefined) return;
+  for (const id of pruned.keys()) {
+    const child = indexed(id)?.children[0];
+    if (child !== undefined) editor().expandAncestors(child);
+  }
+}
+
 /**
  * Write the inverse of the first of the press's steps that can be taken,
  * through the same actions. What that wrote is what the way back takes back,
@@ -293,6 +303,7 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
     });
     step.inverse = back;
     step.refused = undefined;
+    if (direction === "undo") revealRestoredChildren(step);
     if (step !== entry) {
       stepOver(direction, step);
       if (entry !== null) stepBack(direction, entry, found);
@@ -762,39 +773,60 @@ export function dropEmptyRow(
   if (paste !== undefined && !store.undoStack.includes(paste)) return Promise.resolve();
   if (paste === undefined) store.joinTyping(null);
   const { undoStack, redoStack } = useGraphStore.getState();
-  const step = paste ?? undoStack.findLast((entry) => !isSpent(entry));
+  const steps = paste === undefined ? undoStack.filter((entry) => !isSpent(entry)) : [paste];
   // Leaving a blank restored by Undo starts a new edit. A press made
   // immediately afterwards waits for the local deletion, never the network.
   if (paste === undefined && redoStack.length > 0) useGraphStore.setState({ redoStack: [] });
-  const local = prune(id, made, step);
+  const local = prune(row, made, steps);
   stepping = Promise.all([stepping, local]).catch(() => undefined);
   return local;
 }
 
-async function prune(
-  id: string,
-  made: Pick<HeldFromStart, "props">,
-  step?: UndoEntry,
-): Promise<void> {
-  const gone = await writeHere({ id: "node.delete", input: { id, made } }, { words: () => null });
-  if (gone.receipt.status === "failed" || step === undefined) return;
-  const restore = inverseOf(gone.commits ?? [], "undo");
-  if (restore.length === 0) return;
-  const before = step.inverse;
-  const [only] = before;
-  // Making a blank and leaving it immediately has no effect to undo.
-  const cancels =
-    before.length === 1 &&
+/** Whether the whole edit made just this one row. */
+function created(step: UndoEntry, id: string): boolean {
+  const [only] = step.inverse;
+  return (
+    step.inverse.length === 1 &&
     only?.id === "node.delete" &&
     typeof only.input === "object" &&
     only.input !== null &&
     "id" in only.input &&
-    only.input.id === id;
+    only.input.id === id
+  );
+}
+
+async function prune(
+  row: WireNode,
+  made: Pick<HeldFromStart, "props">,
+  steps: readonly UndoEntry[],
+): Promise<void> {
+  const { id } = row;
+  const gone = await writeHere(pruneRow(id, made), { words: () => null });
+  const last = steps.at(-1);
+  if (gone.receipt.status === "failed" || last === undefined) return;
+  const restore = inverseOf(gone.commits ?? [], "undo", { pruned: new Map([[id, row]]) });
+  if (restore.length === 0) return;
+  // The next Enter can already have made a replacement. The first blank
+  // cancels its own creation and the new one inherits where the caret began.
+  const prior = steps.at(-2);
+  const step =
+    last.from?.nodeId === id &&
+    last.to !== undefined &&
+    created(last, last.to.nodeId) &&
+    prior !== undefined &&
+    created(prior, id)
+      ? prior
+      : last;
+  const from = last.from;
+  if (step !== last) last.from = step.from;
+  const before = step.inverse;
+  const cancels = created(step, id);
   step.inverse = cancels ? [] : [...restore, ...before];
-  const pruned = (step.pruned ??= new Set());
-  pruned.add(id);
+  const pruned = (step.pruned ??= new Map());
+  pruned.set(id, row);
   void gone.settled.then((receipt) => {
     if (receipt.status !== "failed") return;
+    if (step !== last) last.from = from;
     pruned.delete(id);
     step.inverse = cancels ? before : step.inverse.filter((action) => !restore.includes(action));
   });
