@@ -150,6 +150,7 @@ describe("a field holds a reference once", () => {
       fc.property(fc.array(fc.array(entryArb, { maxLength: 4 }), { maxLength: 6 }), (writes) => {
         const g = graph();
         const { node: made } = planNodeAdd(g, { text: "n", props: writes[0] ?? [] }, "n", AT, {
+          ownFields: [],
           onTagged: [],
         });
         let props = made.props;
@@ -174,7 +175,7 @@ describe("a field holds a reference once", () => {
       },
       "n",
       AT,
-      { onTagged: [] },
+      { ownFields: [], onTagged: [] },
     );
     expect(made.props[SYSTEM_IDS.typeField]).toEqual([ref("t.job")]);
   });

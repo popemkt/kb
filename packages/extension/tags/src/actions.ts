@@ -28,7 +28,13 @@ const openInput = z.object({
   id: z.string().optional(),
 });
 
-function template(stored: StoredGraph, input: z.infer<typeof openInput>, id: string, at: string) {
+function template(
+  stored: StoredGraph,
+  input: z.infer<typeof openInput>,
+  id: string,
+  at: string,
+  ownFields: readonly NodeId[],
+) {
   const { tag, from } = input;
   if (!isA(stored.get(tag), SYSTEM_IDS.tag, (key) => stored.get(key)))
     throw new ResolveError("invalid_input", "Choose a tag to open its template.");
@@ -70,7 +76,7 @@ function template(stored: StoredGraph, input: z.infer<typeof openInput>, id: str
         nodes.put({ ...row, props, updatedAt: at });
         written.push(key);
       }
-      const copy = copiedRow(row, next, at);
+      const copy = copiedRow(row, next, at, ownFields);
       copy.children = row.children.map((child) => present(ids.get(child), "a copied child"));
       nodes.put(copy);
       written.push(next);
@@ -92,7 +98,9 @@ const open = Effect.fn("ext.tags.template")(function* (
   const page = pageId(input.tag);
   const id = input.from === undefined ? page : (input.id ?? (yield* freshId));
   const at = yield* currentIso;
-  yield* (yield* GraphWrites).commit((stored) => syncDomain(() => template(stored, input, id, at)));
+  yield* (yield* GraphWrites).commit((stored, rules) =>
+    syncDomain(() => template(stored, input, id, at, rules.ownFields)),
+  );
   return { page, id };
 });
 
@@ -108,7 +116,12 @@ const updateInput = z.object({ ...scope, expected: summary });
 type Scope = z.infer<typeof previewInput>;
 type Summary = z.infer<typeof summary>;
 
-function updates(stored: StoredGraph, { tag, node }: Scope, at: string) {
+function updates(
+  stored: StoredGraph,
+  { tag, node }: Scope,
+  at: string,
+  ownFields: readonly NodeId[],
+) {
   if ((tag === undefined) === (node === undefined))
     throw new ResolveError("invalid_input", "Choose one tag or one note.");
   const one = node === undefined ? undefined : stored.get(node);
@@ -123,7 +136,7 @@ function updates(stored: StoredGraph, { tag, node }: Scope, at: string) {
     if (tag !== undefined && !isA(row, tag, (key) => stored.get(key))) continue;
     if (trashRootOf(nodes, row.id) !== undefined || isUnder(nodes, row.id, TAG_IDS.templates))
       continue;
-    const change = templatePlan(nodes, row, nodes.parentOf(row.id), { update: tag }, at);
+    const change = templatePlan(nodes, row, nodes.parentOf(row.id), { update: tag, ownFields }, at);
     const { added, changed, removed } = change.count;
     if (!added && !changed && !removed) continue;
     total.affected++;
@@ -139,17 +152,17 @@ function updates(stored: StoredGraph, { tag, node }: Scope, at: string) {
 const preview = Effect.fn("ext.tags.preview")(function* (
   input: Scope,
 ): Effect.fn.Return<Summary, DomainError, KbCtx> {
-  const { index } = yield* KbCtx;
+  const { index, rules } = yield* KbCtx;
   const at = yield* currentIso;
-  return yield* syncDomain(() => updates(index.stored, input, at).answer);
+  return yield* syncDomain(() => updates(index.stored, input, at, rules.ownFields).answer);
 });
 const update = Effect.fn("ext.tags.update")(function* (
   input: z.infer<typeof updateInput>,
 ): Effect.fn.Return<Summary, DomainError, GraphWrites> {
   const at = yield* currentIso;
   const result = yield* (yield* GraphWrites).commit(
-    Effect.fnUntraced(function* (stored) {
-      const plan = yield* syncDomain(() => updates(stored, input, at));
+    Effect.fnUntraced(function* (stored, rules) {
+      const plan = yield* syncDomain(() => updates(stored, input, at, rules.ownFields));
       if (canonicalJson(plan.answer) !== canonicalJson(input.expected))
         return yield* domainError("conflict", "The changes have moved. Preview the update again.");
       return plan.answer.affected ? plan : null;

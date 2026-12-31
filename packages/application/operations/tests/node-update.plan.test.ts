@@ -26,7 +26,7 @@ function askedBy(input: Parameters<typeof planNodeUpdate>[1]) {
   const places = spyOn(state, "parentOf");
   const names = spyOn(state, "typedNamed");
   const planned = Effect.runSync(
-    planNodeUpdate(state, input, AT, (id) => state.get(id), { onTagged: [] }),
+    planNodeUpdate(state, input, AT, (id) => state.get(id), { ownFields: [], onTagged: [] }),
   );
   return { planned, places: places.mock.calls.length, names: names.mock.calls.length };
 }

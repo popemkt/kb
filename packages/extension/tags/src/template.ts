@@ -83,12 +83,29 @@ const internal = new Set([
   TAG_IDS.applied,
   TAG_IDS.copy,
 ]);
-function contents(row: KbNode) {
-  return Object.fromEntries(Object.entries(row.props).filter(([field]) => !internal.has(field)));
+// A copy omits owned fields. Its signature includes local changes such as a lock placed on it.
+function contents(row: KbNode, ownFields: readonly NodeId[] = []) {
+  return Object.fromEntries(
+    Object.entries(row.props).filter(
+      ([field]) => !internal.has(field) && !ownFields.includes(field),
+    ),
+  );
 }
 
-export function copiedRow(row: KbNode, id: NodeId, at: string): KbNode {
-  return { id, text: row.text, props: contents(row), children: [], createdAt: at, updatedAt: at };
+export function copiedRow(
+  row: KbNode,
+  id: NodeId,
+  at: string,
+  ownFields: readonly NodeId[],
+): KbNode {
+  return {
+    id,
+    text: row.text,
+    props: contents(row, ownFields),
+    children: [],
+    createdAt: at,
+    updatedAt: at,
+  };
 }
 
 // The instance remembers deleted rows as well. No strong reference keeps
@@ -196,9 +213,9 @@ function classify(
   return { clean, movable, discard, keys };
 }
 
-function updateCopy(nodes: NodeGraph, id: NodeId, source: KbNode, at: string) {
-  const current = present(nodes.get(id), "the marked row");
-  const props = contents(source);
+function updateCopy(nodes: NodeGraph, source: KbNode) {
+  const current = present(nodes.get(source.id), "the marked row");
+  const { props } = source;
   const changed =
     current.text !== source.text || canonicalJson(contents(current)) !== canonicalJson(props);
   if (changed) {
@@ -207,7 +224,7 @@ function updateCopy(nodes: NodeGraph, id: NodeId, source: KbNode, at: string) {
       ...current,
       text: source.text,
       props: { ...props, ...Object.fromEntries(retained) },
-      updatedAt: at,
+      updatedAt: source.updatedAt,
     });
   }
   return changed;
@@ -273,7 +290,9 @@ export function templatePlan(
   nodes: NodeGraph,
   node: KbNode,
   parent: NodeId | undefined,
-  mode: { before: KbNode | undefined } | { update: NodeId | undefined },
+  mode: ({ before: KbNode | undefined } | { update: NodeId | undefined }) & {
+    ownFields: readonly NodeId[];
+  },
   at: string,
 ) {
   const count: Changes = { added: 0, changed: 0, removed: 0 };
@@ -309,8 +328,9 @@ export function templatePlan(
     const above = source.parent === null ? node.id : copies.get(source.parent)?.id;
     if (above === undefined || (above !== node.id && !keys.has(above))) return;
     const id = copy?.id ?? copyId(nodes, node.id, key);
+    const incoming = copiedRow(source.row, id, at, mode.ownFields);
     if (!copy) {
-      nodes.put(copiedRow(source.row, id, at));
+      nodes.put(incoming);
       clean.add(id);
       fresh.add(id);
       keys.set(id, key);
@@ -320,7 +340,7 @@ export function templatePlan(
       fixed.add(id);
     } else {
       copy.tag = source.tag;
-      if (updateCopy(nodes, id, source.row, at)) changed.add(id);
+      if (updateCopy(nodes, incoming)) changed.add(id);
       if (!movable.has(id)) return;
       // Free survivors before deciding which old headings can go.
       const was = present(nodes.parentOf(id), "the former parent");

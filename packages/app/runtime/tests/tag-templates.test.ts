@@ -12,6 +12,7 @@ import {
   SYSTEM_IDS,
   typeRefsOf,
 } from "@kb/model";
+import { LOCK_IDS } from "@kb/locks";
 import { DAYS_IDS } from "@kb/days";
 import {
   bunFileSystemLayer,
@@ -59,6 +60,46 @@ async function store(backend: StoreBackend) {
 
 for (const backend of STORE_BACKENDS)
   describe("tag templates on " + backend, () => {
+    for (const path of ["new note", "existing note", "Update from template", "from"] as const)
+      test(`a locked template row supplies editable content through ${path}`, async () => {
+        const { ok, define, add, page, children, node, update, preview } = await store(backend);
+        const tag = await define("Meeting");
+        const source = await add("Agenda", await page(tag));
+        const before = path === "Update from template";
+        const note = await add("Standup", null, before ? [tag] : []);
+        if (before) await ok("node.update", { id: source, text: "New agenda" });
+        await ok("node.lock", { id: source, parts: ["node", "fields", "values", "children"] });
+        let parent = note;
+        if (path === "new note") parent = await add("Retro", null, [tag]);
+        else if (path === "from") parent = await page(await define("Review"), source);
+        else if (path === "existing note")
+          await ok("node.update", { id: note, setProps: [tagValue(tag)] });
+        else {
+          expect(await update({ node: note })).toEqual({ ...nothing, changed: 1, affected: 1 });
+          expect(await preview({ node: note })).toEqual(nothing);
+        }
+        const copied = children(parent);
+        expect(copied.map((row) => row.text)).toEqual([node(source).text]);
+        const row = present(copied[0], "one copy");
+        expect(row.props[LOCK_IDS.lockField]).toBeUndefined();
+        await ok("node.update", { id: row.id, text: "Personal" });
+        expect(node(row.id).text).toBe("Personal");
+        expect(node(source).props[LOCK_IDS.lockField]).toHaveLength(1);
+      });
+
+    test("a lock placed on a copy keeps that copy personal on refresh", async () => {
+      const { ok, define, page, add, children, node, update } = await store(backend);
+      const tag = await define("Meeting");
+      const source = await add("Agenda", await page(tag));
+      const note = await add("Retro", null, [tag]);
+      const copy = present(children(note)[0], "a copy");
+      await ok("node.lock", { id: copy.id, parts: ["node"] });
+      await ok("node.update", { id: source, text: "New agenda" });
+      expect(await update({ node: note })).toEqual(nothing);
+      expect(node(copy.id).text).toBe("Agenda");
+      expect(node(copy.id).props[LOCK_IDS.lockField]).toHaveLength(1);
+    });
+
     test("ordinary source rows keep tags but stay out of shown queries and search, copies appear once and links share a target", async () => {
       const { ctx, ok, define, page, add, node, children, texts } = await store(backend);
       const base = await define("base");

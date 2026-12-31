@@ -141,7 +141,6 @@ export interface GraphRules extends TagRules {
     readonly family: Pick<ExtensionDeclaration, "name" | "optional" | "required">;
   })[];
   readonly merges: readonly FieldMerge[];
-  readonly ownFields: readonly NodeId[];
   readonly held: readonly (HeldData & { readonly name: string })[];
   readonly onOpen: readonly (OpenStep & { readonly name: string })[];
 }
