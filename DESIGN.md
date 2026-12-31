@@ -1263,7 +1263,8 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     the fields omitted from outline exports, their three-way merges and
     the data held for each extension. Their open steps convert old data
     before retirement and apply manifests after seeding, in one commit.
-    A merge that throws stops the merge driver with a conflict.
+    Only one merge rule may claim a field. Returning a field the rule
+    did not claim throws. A throw stops the merge driver with a conflict.
     Each check reads the final nodes through the transaction overlay the
     store validates (deletes first, upserts last). An upkeep grant preserves
     the running action's name for any ordinary write in that scope, including

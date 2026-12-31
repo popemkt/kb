@@ -187,6 +187,14 @@ export interface FieldMerge {
     conflict: (reason: MergeConflictReason) => void,
   ) => Props;
 }
+
+function assignOwned(target: Props, ownFields: readonly NodeId[], fields: Props) {
+  for (const [field, values] of Object.entries(fields)) {
+    if (!ownFields.includes(field)) throw new Error("Merge returned unclaimed field " + field);
+    target[field] = values;
+  }
+}
+
 function withoutOwned(content: Content, fields: readonly NodeId[]): Content {
   if (!fields.some((field) => field in content.props)) return content;
   const props = { ...content.props };
@@ -279,13 +287,12 @@ class NodeMerge {
         ? chosen
         : { ...chosen, props: { ...chosen.props } };
     if (content !== chosen) {
-      for (const part of this.merges)
-        Object.assign(
-          content.props,
-          part.merge(id, before?.content, ours.content, theirs.content, (reason) =>
-            this.conflicts.add(id, reason),
-          ),
+      for (const part of this.merges) {
+        const fields = part.merge(id, before?.content, ours.content, theirs.content, (reason) =>
+          this.conflicts.add(id, reason),
         );
+        assignOwned(content.props, part.ownFields, fields);
+      }
     }
     const later = theirs.updatedAt > ours.updatedAt ? theirs : ours;
 
