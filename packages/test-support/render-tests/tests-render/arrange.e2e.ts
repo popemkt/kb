@@ -171,13 +171,9 @@ test("a place that shows two keeps the padlock first, for a drag and for the key
 });
 
 async function longPage(page: Page, request: APIRequestContext) {
-  const act = async (id: string, input: Record<string, unknown>) => {
-    const receipt = await (await request.post("/api/action", { data: { id, input } })).json();
-    expect(receipt.status, receipt.message).toBe("succeeded");
-  };
-  await act("tag.define", { id: "speed.tag", name: "Trip" });
-  await act("node.add", { id: "speed", text: "Trips" });
-  await act("node.addTree", {
+  await act(request, "tag.define", { id: "speed.tag", name: "Trip" });
+  await act(request, "node.add", { id: "speed", text: "Trips" });
+  await act(request, "node.addTree", {
     parent: "speed",
     outline: Array.from({ length: 400 }, (_, n) => "- Trip " + String(n) + " #Trip").join("\n"),
   });
@@ -526,13 +522,14 @@ test("two tags take one move and one Undo, and each keeps a rule of its own", as
   request,
 }) => {
   await makeTrips(page, request);
-  const act = async (id: string, input: Record<string, unknown>) => {
-    const receipt = await (await request.post("/api/action", { data: { id, input } })).json();
-    expect(receipt.status, receipt.message).toBe("succeeded");
-  };
-  await act("tag.define", { id: "stop.tag", name: "Halt" });
-  await act("node.add", { id: "halt", text: "A halt", parent: "trips", tags: ["stop.tag"] });
-  await act("node.add", { id: "plain", text: "Plain", parent: "trips" });
+  await act(request, "tag.define", { id: "stop.tag", name: "Halt" });
+  await act(request, "node.add", {
+    id: "halt",
+    text: "A halt",
+    parent: "trips",
+    tags: ["stop.tag"],
+  });
+  await act(request, "node.add", { id: "plain", text: "Plain", parent: "trips" });
   const editor = page.locator("[data-arrange]");
   const placeOn = (id: string) =>
     page.locator('[data-outline-page] [data-node-id="' + id + '"] [data-row-part="outline.tags"]');
@@ -607,11 +604,7 @@ test("a row's menu arranges every row or the rows with its tags", async ({ page,
 });
 
 test("fields come with a picked tag or a search, not with the page", async ({ page, request }) => {
-  const act = async (id: string, input: Record<string, unknown>) => {
-    const receipt = await (await request.post("/api/action", { data: { id, input } })).json();
-    expect(receipt.status, receipt.message).toBe("succeeded");
-  };
-  await act("field.define", { id: "fare", name: "Fare" });
+  await act(request, "field.define", { id: "fare", name: "Fare" });
   await makeTrips(page, request, ["fare"]);
   const off = placeAt(page, "out");
   await expect(off.getByRole("button", { name: "Last edited" })).toBeVisible();
@@ -687,6 +680,11 @@ test("options open from the keyboard and give the focus back, and the page has n
 });
 
 const height = async (of: Locator) => (await of.boundingBox())?.height;
+
+async function act(request: APIRequestContext, id: string, input: Record<string, unknown>) {
+  const receipt = await (await request.post("/api/action", { data: { id, input } })).json();
+  expect(receipt.status, receipt.message).toBe("succeeded");
+}
 
 async function makeTrips(page: Page, request: APIRequestContext, fields: string[] = []) {
   for (const [id, input] of [
@@ -854,4 +852,221 @@ test.describe("on a wide screen", () => {
     await page.mouse.up();
     expect(await tops()).toEqual(start);
   });
+});
+
+test("a field is arranged from the switch, from its part and from a row's menu", async ({
+  page,
+  request,
+  harness,
+}) => {
+  await act(request, "field.define", { id: "fare", name: "Fare" });
+  await act(request, "field.define", { id: "seat", name: "Seat" });
+  await act(request, "field.define", { id: "gate", name: "Gate" });
+  await makeTrips(page, request, ["fare"]);
+  await act(request, "node.update", {
+    id: "trip1",
+    setProps: ["seat", "gate"].map((field) => ({ field, value: { t: "str", v: "12A" } })),
+  });
+  // One no one may write is offered nowhere.
+  const lock = { id: "gate", parts: ["node", "fields", "values"] };
+  await request.post("/api/action", {
+    data: { id: "node.lock", input: lock },
+    headers: { Origin: harness.url },
+  });
+  const editor = page.locator("[data-arrange]");
+  const scope = editor.getByRole("group", { name: "What to arrange" });
+  const on = (name: string) => scope.getByRole("button", { name, pressed: true });
+
+  await scope.getByRole("button", { name: "Field to arrange" }).click();
+  await expect(page.getByRole("option")).toHaveText(["Fare", "Seat"]);
+  await page.getByRole("searchbox", { name: "Find a field" }).fill("sea");
+  await page.keyboard.press("Enter");
+  await expect(on("Seat")).toBeFocused();
+  await expect(editor.getByText("On its own line")).toBeVisible();
+  await expect(placeAt(page, "out")).toContainText("Drag a part here to leave it out.");
+  await scope.getByRole("button", { name: "Tags to arrange" }).click();
+  await page.getByRole("option", { name: "Walk" }).click();
+  await page.keyboard.press("Escape");
+  await expect(on("#Walk")).toBeVisible();
+  await expect(scope.getByRole("button", { pressed: true })).toHaveCount(1);
+
+  await placeAt(page, "out").getByRole("button", { name: "Fare" }).click();
+  await page.getByRole("button", { name: "Arrange Fare itself" }).click();
+  await expect(on("Fare")).toBeVisible();
+  await scope.getByRole("button", { name: "Every row" }).click();
+  await expect(on("Every row")).toBeVisible();
+  await editor.getByRole("button", { name: "Done" }).click();
+
+  const bullet = page.locator('[data-node-id="trip0"] .bullet-container').first();
+  await bullet.click({ button: "right" });
+  await page.getByRole("option", { name: "Arrange Fare" }).click();
+  await expect(on("Fare")).toBeVisible();
+  await editor.getByRole("button", { name: "Done" }).click();
+  // A row with more than one asks which.
+  await page.locator('[data-node-id="trip1"] .bullet-container').first().click({ button: "right" });
+  await page.getByRole("option", { name: "Arrange a field…" }).click();
+  await expect(page.getByRole("option")).toHaveText(["Fare", "Seat"]);
+  await page.getByRole("option", { name: "Seat" }).click();
+  await expect(on("Seat")).toBeVisible();
+});
+
+test("the switch says what Undo and Redo change, and one of its lists is open at a time", async ({
+  page,
+  request,
+}) => {
+  await act(request, "field.define", { id: "fare", name: "Fare" });
+  await makeTrips(page, request, ["fare"]);
+  const editor = page.locator("[data-arrange]");
+  const scope = editor.getByRole("group", { name: "What to arrange" });
+  const on = (name: string) => scope.getByRole("button", { name, pressed: true });
+
+  await scope.getByRole("button", { name: "Tags to arrange" }).press("Enter");
+  await page.getByRole("option", { name: "Walk" }).click();
+  await scope.getByRole("button", { name: "Field to arrange" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(page.getByRole("dialog", { name: "Field to arrange" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Not drawn for this tag, so not in the menu of a row with it either.
+  await placeAt(page, "out").getByRole("button", { name: "Fare" }).click();
+  await page.getByRole("combobox", { name: "Show field" }).selectOption({ label: "never" });
+  await page.getByRole("button", { name: "Arrange Fare itself" }).click();
+  await expect(on("Fare")).toBeVisible();
+  await editor.getByRole("button", { name: "On the row" }).click();
+  const undo = editor.getByRole("button", { name: "Undo", exact: true });
+  await undo.click();
+  await expect(on("Fare")).toBeVisible();
+  await undo.click();
+  await expect(on("#Walk")).toBeVisible();
+  await expect(undo).toBeDisabled();
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(on("Fare")).toBeVisible();
+  await editor.getByRole("button", { name: "Done" }).click();
+  await page.locator('[data-node-id="trip0"] .bullet-container').first().click({ button: "right" });
+  await expect(page.getByRole("option", { name: "Arrange #Walk rows" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Arrange Fare" })).toHaveCount(0);
+});
+
+test("the switch follows a step that was taken, to what was arranged as it was made", async ({
+  page,
+  request,
+  harness,
+}) => {
+  await act(request, "field.define", { id: "fare", name: "Fare" });
+  await makeTrips(page, request, ["fare"]);
+  const editor = page.locator("[data-arrange]");
+  const scope = editor.getByRole("group", { name: "What to arrange" });
+  const on = (name: string) => scope.getByRole("button", { name, pressed: true });
+  const undo = editor.getByRole("button", { name: "Undo", exact: true });
+  await scope.getByRole("button", { name: "Tags to arrange" }).click();
+  await page.getByRole("option", { name: "Walk" }).click();
+  await page.keyboard.press("Escape");
+
+  // Switched in the same moment as the choice, before it is written.
+  await placeAt(page, "out").getByRole("button", { name: "Fare" }).click();
+  await page.getByRole("combobox", { name: "Show field" }).evaluate((select: HTMLSelectElement) => {
+    select.value = "sys.show.never";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    const switched = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Arrange Fare itself",
+    );
+    switched?.click();
+  });
+  await expect(on("Fare")).toBeVisible();
+  await undo.click();
+  await expect(on("#Walk")).toBeVisible();
+
+  // An answer that comes once the person has gone on leaves them where they are.
+  await carry(page, "outline.tags", "after");
+  await page.mouse.up();
+  await scope.getByRole("button", { name: "Field to arrange" }).click();
+  await page.getByRole("option", { name: "Fare" }).click();
+  await expect(on("Fare")).toBeVisible();
+  const answer = Promise.withResolvers<void>();
+  await page.route("**/api/action", async (route) => {
+    const response = await route.fetch();
+    await answer.promise;
+    await route.fulfill({ response });
+  });
+  await undo.click();
+  await editor.getByRole("button", { name: "Name", exact: true }).hover({ timeout: 5000 });
+  await page.mouse.down();
+  await toPlace(page, "end");
+  answer.resolve();
+  await page.unrouteAll({ behavior: "wait" });
+  await page.mouse.up();
+  await expect(on("Fare")).toBeVisible();
+  await undo.click();
+  await scope.getByRole("button", { name: "Tags to arrange" }).click();
+  await page.getByRole("option", { name: "Walk" }).click();
+  await page.keyboard.press("Escape");
+  await expect(partOf(page, "outline.tags")).not.toHaveAttribute("data-row-place", "after");
+
+  // Nor does it reach into the editor opened next.
+  await carry(page, "outline.tags", "after");
+  await page.mouse.up();
+  const late = Promise.withResolvers<void>();
+  await expect(partOf(page, "outline.tags")).toHaveAttribute("data-row-place", "after");
+  await page.waitForLoadState("networkidle");
+  await page.route("**/api/action", async (route) => {
+    const response = await route.fetch();
+    await late.promise;
+    await route.fulfill({ response });
+  });
+  await undo.click();
+  await editor.getByRole("button", { name: "Done" }).click();
+  await openArrange(page);
+  await expect(on("Every row")).toBeVisible();
+  late.resolve();
+  await page.unrouteAll({ behavior: "wait" });
+  await expect(on("Every row")).toBeVisible();
+  await scope.getByRole("button", { name: "Tags to arrange" }).click();
+  await page.getByRole("option", { name: "Walk" }).click();
+  await page.keyboard.press("Escape");
+
+  // A press in the same moment as Undo is a newer one too, before anything is written.
+  await carry(page, "outline.tags", "after");
+  await page.mouse.up();
+  await scope.getByRole("button", { name: "Field to arrange" }).click();
+  await page.getByRole("option", { name: "Fare" }).click();
+  await expect(on("Fare")).toBeVisible();
+  await editor.evaluate((el) => {
+    for (const name of ["Undo", "Every row"]) {
+      const button = [...el.querySelectorAll("button")].find((b) => b.textContent === name);
+      button?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }));
+      button?.click();
+    }
+  });
+  await expect(on("Every row")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await expect(on("Every row")).toBeVisible();
+  await scope.getByRole("button", { name: "Tags to arrange" }).click();
+  await page.getByRole("option", { name: "Walk" }).click();
+  await page.keyboard.press("Escape");
+
+  // A step that is refused changes nothing, so the switch stays.
+  await carry(page, "outline.tags", "after");
+  await page.mouse.up();
+  await expect(partOf(page, "outline.tags")).toHaveAttribute("data-row-place", "after");
+  await scope.getByRole("button", { name: "Field to arrange" }).click();
+  await page.getByRole("option", { name: "Fare" }).click();
+  await expect(on("Fare")).toBeVisible();
+  const input = { id: "trip.tag", parts: ["values"], fields: ["sys.f.outline.layout"] };
+  const locked = await request.post("/api/action", {
+    data: { id: "node.lock", input },
+    headers: { Origin: harness.url },
+  });
+  expect((await locked.json()).status).toBe("succeeded");
+  await undo.click();
+  await expect(page.getByText(/Could not undo/)).toBeVisible();
+  await expect(on("Fare")).toBeVisible();
+
+  // Nor does a page of a tag that is locked open the editor on it.
+  await editor.getByRole("button", { name: "Done" }).click();
+  await page.goto("/node/trip.tag");
+  await expect(page.locator("[data-node-row]").first()).toBeVisible();
+  await openArrange(page);
+  await expect(on("Every row")).toBeVisible();
 });

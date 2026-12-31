@@ -1640,8 +1640,20 @@ The editor writes the rule and its reference in one undoable change.
 
 **Arrange rows** is in a row's menu and in ⌘K, and opens over the page it is
 asked from. On a tagged row the menu also has
-**Arrange #Tag rows**, for that row's tags. Settings and Atlas return to the
-last outline or Home. A tag's page opens it for that tag.
+**Arrange #Tag rows**, for that row's tags, and **Arrange _Field_**, for a
+field it draws (**Arrange a field…** asks which of several). Settings and Atlas
+return to the last outline or Home. A tag's page opens it for that tag, and a
+field's page for that field.
+
+**One editor, one switch.** The bar says what a change is for: **Every row**,
+**Tags** or **Field**. A tag or a field is picked there by name, with the glyph
+and the colour it has everywhere, and the side then says its name. The rest
+stays as it is: the example, what is left out, Reset, Undo and Done. The
+options of a field's part on a row go on to the field itself (**Arrange Fare
+itself**). What no one may write is not offered: kb's own
+fields, and one that is locked. Undo and
+Redo put the switch on what the step they take was made for, so what changes is
+always what it says.
 
 **One example row holds the parts.** The editor stands above the page's
 rows, and stays there while they scroll on a window tall enough for both.
@@ -1700,8 +1712,7 @@ chosen, and its search finds any part or field by its name, plugin or tag.
 left and ends in “…”, with the whole text in a tooltip, and opens in full to
 be written in. Under the row it wraps.
 
-**Rows of some tags.** The bar says which rows change: **Every row**, or
-those with any of the ticked tags. A tag is named in its own colour, here and as the source of a field. Rows without one fade. A move writes to
+**Rows of some tags.** Those with any of the ticked tags change. A tag is named in its own colour, here and as the source of a field. Rows without one fade. A move writes to
 each ticked tag in one undo step. If the tags differ, the editor says so and
 only what is changed becomes the same. With one tag, its colour is there too.
 Read each choice independently, following the
@@ -1716,8 +1727,8 @@ a local choice. A tag's template fields start with Fields and can move
 individually. Their show setting follows the same inheritance order and
 otherwise comes from each field's own `sys.f.show`.
 
-**A field's two drawings.** On the field's page, **Arrange field** edits the
-same show setting. Choosing **On the row** puts this field after the words,
+**A field's two drawings.** Arranging a field edits the same show setting as
+its page. Choosing **On the row** puts this field after the words,
 even on a row where someone added it by hand. **On its own line** places
 it below. The field stores that choice in `sys.f.outline.place`. A tag’s
 choice for this field wins. **Same as everywhere** clears the field’s choice

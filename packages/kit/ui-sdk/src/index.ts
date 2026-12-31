@@ -427,6 +427,7 @@ export {
   type MovePlace,
   type AddedTree,
   type DocumentWrite,
+  type EditShowing,
   type PageWrites,
   RUN_PAUSE_MS,
   type TakenRow,

@@ -1,0 +1,6 @@
+{
+  "reason": "An editor that borrows the page's writes says what it shows as each begins, so Undo and Redo bring that back (`PageWrites.beginEdit`): @kb/ui-sdk exports EditShowing, which the page's history keeps on an entry and the outline's Arrange rows answers.",
+  "raise": {
+    "surface": { "@kb/ui-sdk": 1 }
+  }
+}

@@ -57,7 +57,7 @@ import {
   type PlacementChange,
   type RowLayout,
 } from "./row-layout";
-import { layoutWrites } from "./row-layout-session";
+import { layoutWrites, pressed } from "./row-layout-session";
 import { resetLayout, saveMoves } from "./row-layout-write";
 import { RowPartPoint, rowLayout } from "./row-plan";
 import { TagNames, type Source } from "./tag-names";
@@ -361,11 +361,7 @@ function EditorBar({
   };
   return (
     <div className="flex flex-wrap items-center gap-2 py-2">
-      {field === undefined ? (
-        <Scope tags={tags} />
-      ) : (
-        <b className="min-w-0 truncate text-ui font-semibold">{schema.get(field)?.text}</b>
-      )}
+      <Scope field={field} tags={tags} />
       <time
         dateTime={changed}
         className="min-w-0 flex-1 truncate text-right text-meta text-muted-foreground max-sm:hidden"
@@ -383,25 +379,27 @@ function EditorBar({
         value={phone ? "phone" : "desktop"}
         onChange={(width) => setPhone(width === "phone")}
       />
-      {/* Its room is kept, so the page stays where it is when it comes. */}
-      <Button
-        variant="ghost"
-        className={cn("max-sm:ml-auto", changed === undefined && "invisible")}
-        title={
-          tags.length === 0 && field === undefined
-            ? "Put every part back where kb has it"
-            : "Let go of everything set only here"
-        }
-        onClick={() => void reset()}
-      >
-        Reset
-      </Button>
-      <Button ref={undoButton} disabled={!undo} onClick={undo}>
-        Undo
-      </Button>
-      <Button variant="primary" onClick={onClose}>
-        Done
-      </Button>
+      <div className="ml-auto flex items-center gap-2">
+        {/* Its room is kept, so the page stays where it is when it comes. */}
+        <Button
+          variant="ghost"
+          className={cn(changed === undefined && "invisible")}
+          title={
+            tags.length === 0 && field === undefined
+              ? "Put every part back where kb has it"
+              : "Let go of everything set only here"
+          }
+          onClick={() => void reset()}
+        >
+          Reset
+        </Button>
+        <Button ref={undoButton} disabled={!undo} onClick={undo}>
+          Undo
+        </Button>
+        <Button variant="primary" onClick={onClose}>
+          Done
+        </Button>
+      </div>
     </div>
   );
 }
@@ -462,6 +460,8 @@ export default function LayoutEditor({
       ref={bar}
       aria-label={field === undefined ? "Arrange rows" : "Arrange field"}
       data-arrange=""
+      onPointerDownCapture={pressed}
+      onKeyDownCapture={pressed}
       data-width={phone ? "phone" : "desktop"}
       // The page follows below while the editor stays, where the window has room for both.
       className="peer z-20 bg-background pb-2 [@media(min-height:44rem)]:sticky [@media(min-height:44rem)]:top-0"

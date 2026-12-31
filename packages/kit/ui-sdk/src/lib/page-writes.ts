@@ -103,10 +103,19 @@ export interface DocumentWrite {
   };
 }
 
+/** What an editor shows of its own as the page writes for it, for Undo and Redo to bring back. */
+export interface EditShowing {
+  /** Note what is shown now. Asked as a write begins, and as an undo or a redo is pressed. */
+  readonly mark: () => number;
+  /** A write begun at `made` was taken back or made again, by a press at `asked`. */
+  readonly show: (made: number, asked: number) => void;
+}
+
 export interface PageWrites {
   /** Lend writes to one editor. All page undo and redo commands now step
-   * that handle's history. Closing it resumes the page's earlier history. */
-  readonly beginEdit: () => { writes: PageWrites; close: () => void };
+   * that handle's history. Closing it resumes the page's earlier history.
+   * An editor that shows one thing at a time says which with `showing`. */
+  readonly beginEdit: (showing?: EditShowing) => { writes: PageWrites; close: () => void };
   readonly inEdit: () => boolean;
   /** Run a local family write as one undo step. Reads and server-only actions return false without sending. */
   readonly writeAction: (id: string, input: unknown) => Promise<boolean>;

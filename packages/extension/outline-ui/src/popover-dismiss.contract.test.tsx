@@ -32,7 +32,7 @@ dismissContract({
   "packages/extension/outline-ui/src/layout-scope.tsx": (host) =>
     renderPopover(
       host,
-      <Scope tags={[]} />,
+      <Scope field={undefined} tags={[]} />,
       () => document.querySelector('[role="dialog"][aria-label="Tags to arrange"]'),
       () => document.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]'),
     ),

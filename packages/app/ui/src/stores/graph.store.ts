@@ -25,6 +25,7 @@ import {
   subscribeUiKernel,
   type GraphChange,
   EMPTY_PROJECTION,
+  type EditShowing,
   type PageEntry,
   type PageGraphState,
   type PageProjection,
@@ -80,6 +81,8 @@ function answersOver(index: RemoteIndex): QueryAnswers {
 export interface UndoEntry extends PageEntry {
   readonly edit?: symbol | undefined;
   from?: PageEntry["from"];
+  /** What its editor showed as the write began (`EditShowing`). */
+  readonly shown?: { readonly at: number; readonly by: EditShowing } | undefined;
   inverse: readonly ActionRequest[];
   /** The blank each edit left, just before cleanup. Redo replays the edit before testing it. */
   pruned?: Map<string, WireNode>;

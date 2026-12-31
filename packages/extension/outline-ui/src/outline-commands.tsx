@@ -43,7 +43,8 @@ import {
   type CommandContext,
   type TagOpening,
 } from "@kb/ui-sdk";
-import { startLayout } from "./row-layout-session";
+import { arrangeableFields } from "./outline-steps";
+import { canArrange, startLayout } from "./row-layout-session";
 import { openCopyAs } from "./copy-as-state";
 import { describe } from "./description-state";
 import { outlineNodes, useOutlineStore } from "./outline.store";
@@ -120,11 +121,21 @@ function displayCommand(option: DisplayOption): Command {
   };
 }
 
-/** The tags of the row the command is on, those that are still there. */
+/** The tags of the row the command is on that can be arranged. */
 function targetTags(ctx: CommandContext) {
   const row = ctx.target.nodeId === null ? undefined : ctx.outline.nodes.get(ctx.target.nodeId);
   if (row === undefined) return [];
-  return shownNode(row, browserHost().schema()).tags.filter(({ state }) => state === "live");
+  const schema = browserHost().schema();
+  return shownNode(row, schema).tags.filter(
+    ({ id, state }) => state === "live" && canArrange(id, schema),
+  );
+}
+
+/** The fields of the row the command is on that can be arranged. */
+function targetFields(ctx: CommandContext) {
+  const row = ctx.target.nodeId === null ? undefined : ctx.outline.nodes.get(ctx.target.nodeId);
+  const schema = browserHost().schema();
+  return row === undefined ? [] : arrangeableFields(shownNode(row, schema), schema);
 }
 
 /** Whether the menu's node has its view toolbar on the page. */
@@ -177,6 +188,24 @@ export const OUTLINE_COMMANDS: readonly Command[] = [
       const tags = targetTags(ctx).map(({ id }) => id);
       ctx.palette.close();
       startLayout(tags);
+    },
+  },
+  {
+    id: "outline.arrange-row-field",
+    menu: nodeMenu("view", 34),
+    chrome: (ctx) => {
+      const [only, more] = targetFields(ctx);
+      return {
+        label: more === undefined ? `Arrange ${only?.fieldName}` : "Arrange a field…",
+        icon: <SquaresFourIcon size={14} />,
+      };
+    },
+    when: (ctx) => targetFields(ctx).length > 0,
+    run: (ctx) => {
+      const [only, more] = targetFields(ctx);
+      if (more !== undefined) return ctx.palette.openStep("outline.arrange-field");
+      ctx.palette.close();
+      startLayout(only?.fieldId);
     },
   },
   {

@@ -15,9 +15,11 @@ import {
   LinkSimpleIcon,
   PencilSimpleLineIcon,
   PlusIcon,
+  SquaresFourIcon,
   TextTIcon,
 } from "@phosphor-icons/react";
 import type { ContributionEntry } from "@kb/plugin";
+import type { ReactNode } from "react";
 import {
   asOneWrite,
   browserHost,
@@ -42,6 +44,8 @@ import {
   referenceCandidates,
 } from "@kb/ui-sdk";
 import { outlineNodes, useOutlineStore } from "./outline.store";
+import { canArrange, startLayout } from "./row-layout-session";
+import { drawnFields } from "./row-plan";
 import { moveRows } from "./row-moves";
 import { expandReference, removeReference } from "./reference-steps";
 import {
@@ -77,19 +81,27 @@ function byName(schema: SchemaIndex, nodes: readonly OutlineNode[]): PickerCandi
 export const kindCandidates = (schema: SchemaIndex, kind: string): PickerCandidate[] =>
   byName(schema, rowsOfKind(schema, kind));
 
+/** The glyph a tag or a field is picked by: a tag's # in the tag's colour, a field's by its type. */
+export function schemaMark(schema: SchemaIndex, id: string): ReactNode {
+  const node = schema.get(id);
+  const color = node?.tagColor;
+  const type = () => fieldTypeOf(node?.props, (typed) => schema.get(typed));
+  const Glyph = color === undefined ? fieldGlyphOf(type(), id) : HashIcon;
+  return <Glyph size={12} className="text-mark-foreground" style={{ color }} aria-hidden />;
+}
+
+/** The tags or the fields by name, each with its glyph. */
+export const markedCandidates = (schema: SchemaIndex, scope: "tag" | "field"): PickerCandidate[] =>
+  kindCandidates(schema, SYSTEM_IDS[scope]).map((candidate) => ({
+    ...candidate,
+    glyph: schemaMark(schema, candidate.id),
+  }));
+
 function schemaCandidates(schema: SchemaIndex, scope: "tag" | "field"): PickerCandidate[] {
-  const nodeOf = (id: string) => schema.get(id);
   const uses = scope === "tag" ? refUses(schema, SYSTEM_IDS.typeField) : fieldUses(schema);
-  const candidates = kindCandidates(schema, SYSTEM_IDS[scope]).map((candidate) => {
-    const { id } = candidate;
-    const count = uses.get(id) ?? 0;
-    const Glyph =
-      scope === "tag" ? HashIcon : fieldGlyphOf(fieldTypeOf(nodeOf(id)?.props, nodeOf), id);
-    return {
-      ...candidate,
-      glyph: <Glyph size={12} className="text-mark-foreground" aria-hidden />,
-      note: count === 1 ? "1 node" : `${count} nodes`,
-    };
+  const candidates = markedCandidates(schema, scope).map((candidate) => {
+    const count = uses.get(candidate.id) ?? 0;
+    return { ...candidate, note: count === 1 ? "1 node" : `${count} nodes` };
   });
   return orderCandidates(candidates, {
     recent: recentPicks(scope),
@@ -334,6 +346,27 @@ const moveLeavingReference = moveStep(
   "enter",
 );
 
+/** The fields `node`'s row draws, or offers as chips, that can be arranged. */
+export const arrangeableFields = (node: OutlineNode, schema: SchemaIndex) =>
+  drawnFields(node, schema).filter(({ fieldId }) => canArrange(fieldId, schema));
+
+/** Which of the row's fields to arrange, where it draws more than one. */
+const arrangeField: PaletteStep = {
+  label: "Arrange a field",
+  placeholder: "Search this row's fields...",
+  icon: <SquaresFourIcon size={12} />,
+  candidates: (graph) => {
+    const schema = schemaOf(graph);
+    const row = graph.anchorId === null ? undefined : graph.nodes.get(graph.anchorId);
+    if (row === undefined) return [];
+    const own = new Set(
+      arrangeableFields(shownNode(row, schema), schema).map(({ fieldId }) => fieldId),
+    );
+    return markedCandidates(schema, "field").filter(({ id }) => own.has(id));
+  },
+  commit: ({ pickedId }) => Promise.resolve(startLayout(pickedId)),
+};
+
 /**
  * The outline's steps. Each is opened by its id in the outline's namespace,
  * `outline.add-tag` and so on, as any contribution is named.
@@ -343,6 +376,7 @@ export const OUTLINE_STEPS: readonly ContributionEntry<PaletteStep>[] = [
   { id: "remove-tag", value: removeTag },
   { id: "add-field", value: addField },
   { id: "set-field", value: setField },
+  { id: "arrange-field", value: arrangeField },
   { id: "add-value", value: addValue },
   { id: "add-ref", value: addRef },
   { id: "move-to", value: moveTo },
