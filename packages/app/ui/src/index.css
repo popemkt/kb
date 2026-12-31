@@ -128,6 +128,16 @@
  * visible through both handoffs. */
 @custom-variant in-use (&:is(:active, :has([data-editing], [aria-expanded="true"])));
 
+/* A field beside the words needs room for its editor as soon as it opens. */
+@utility kb-inline-field {
+  @apply max-w-full flex-none [--kb-field-label:auto] focus-within:min-w-[min(100%,8rem)] [&_.kb-text-row]:pl-0;
+}
+
+/* An empty field occupies no space until its row reveals it. */
+@utility kb-empty-field {
+  @apply in-use:flex group-hover/node:flex group-focus-within/node:flex group-hover/header:flex group-focus-within/header:flex;
+}
+
 /* The two states of an action its box shows on hover or focus: not to be seen
  * and not to be pressed, or both. One utility each, so no site can take the
  * one without the other. `Reveal` (`@kb/ui-sdk`) is their one user. */

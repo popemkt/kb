@@ -56,6 +56,12 @@ interface RevealProps extends HTMLAttributes<HTMLSpanElement> {
   readonly children: ReactNode;
 }
 
+/** On touch the box's focus may be all that shows the pressed control.
+ * Keep it until the click can open the editor or act on the row. */
+function keepTouchFocus(e: MouseEvent): void {
+  if (nothingHovers()) e.preventDefault();
+}
+
 /**
  * Actions their box shows while it is hovered or holds focus, and while
  * an editor or expanded control inside is open. Hidden, it
@@ -64,13 +70,9 @@ interface RevealProps extends HTMLAttributes<HTMLSpanElement> {
  * icon button in it is a finger wide to a finger (`kb-finger-targets`).
  */
 export function Reveal({ by, touch, className, children, ...rest }: RevealProps) {
-  // Where the box's focus is all that shows it, pressing it must not take that focus away first.
-  const keepFocus = (e: MouseEvent) => {
-    if (touch === "focus" && nothingHovers()) e.preventDefault();
-  };
   return (
     <span
-      onMouseDown={keepFocus}
+      onMouseDown={touch === "focus" ? keepTouchFocus : undefined}
       {...rest}
       className={cn(
         "inline-flex items-center kb-finger-targets transition-opacity duration-100",
@@ -83,6 +85,8 @@ export function Reveal({ by, touch, className, children, ...rest }: RevealProps)
     </span>
   );
 }
+
+Reveal.keepTouchFocus = keepTouchFocus;
 
 /**
  * A row's actions, laid over the right end of its first line, or of the part
