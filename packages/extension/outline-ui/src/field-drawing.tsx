@@ -1,4 +1,5 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { PreviewContext, usePreview } from "./layout-preview";
+import { Fragment, createContext, useContext, type ReactNode } from "react";
 import type { Contribution } from "@kb/plugin";
 import { Reveal, type FieldRow, type SchemaIndex } from "@kb/ui-sdk";
 import {
@@ -8,6 +9,8 @@ import {
   layoutFields,
   type LayoutPart,
   type Lookup,
+  type PlacementChange,
+  type Placement,
   type When,
 } from "./row-layout";
 
@@ -17,7 +20,8 @@ interface FieldPart extends LayoutPart {
   readonly piece: Piece;
 }
 export const FieldForm = createContext<Form | null>(null);
-export const ClearValue = createContext<When | "out">("point");
+type Clear = When | "out" | Placement;
+export const ClearValue = createContext<Clear>("point");
 
 function parts(form: Form): Contribution<FieldPart>[] {
   const startsOut = () => form === "row";
@@ -36,8 +40,8 @@ function parts(form: Form): Contribution<FieldPart>[] {
 
 const layouts = new WeakMap<object, Map<string, Resolved<ReturnType<typeof fieldLayout>>>>();
 const forms = { line: parts("line"), row: parts("row") };
-export function fieldLayout(fieldId: string, form: Form, lookup: Lookup) {
-  return layoutOf(forms[form], lookup, [], fieldId);
+export function fieldLayout(fieldId: string, form: Form, lookup: Lookup, change?: PlacementChange) {
+  return layoutOf(forms[form], lookup, [], fieldId, change);
 }
 
 function shown(content: ReactNode, when: When) {
@@ -52,41 +56,54 @@ function shown(content: ReactNode, when: When) {
 
 /** A field keeps its own value editor and clear operation in both forms.
  * Outside the outline and on an unchanged field line, keep the shared row. */
-export function useFieldDrawing(fieldId: string, schema: SchemaIndex, label: string) {
+export function useFieldDrawing(
+  nodeId: string,
+  fieldId: string,
+  schema: SchemaIndex,
+  label: string,
+) {
   const form = useContext(FieldForm);
+  const preview = useContext(PreviewContext);
+  const change = usePreview(nodeId, (move) => move.target === fieldId);
+  const handle = preview?.target === fieldId ? preview.handle : undefined;
   if (form === null) return null;
   const field = schema.get(fieldId);
-  if (!field || (form === "line" && !field.props[layoutFields.rows])) return null;
+  if (!field || (form === "line" && !handle && !field.props[layoutFields.rows])) return null;
   let cache = layouts.get(field);
   if (!cache) {
     cache = new Map();
     layouts.set(field, cache);
   }
-  const { placements } = planIn(cache, form, schema, (lookup) =>
-    fieldLayout(fieldId, form, lookup),
-  );
+  const { placements } = change
+    ? fieldLayout(fieldId, form, (id) => schema.get(id), change)
+    : planIn(cache, form, schema, (lookup) => fieldLayout(fieldId, form, lookup));
   const clear = placements.find((p) => p.value.piece === "clear");
+  const control = clear && clear.place !== "out" ? (handle ? clear : clear.when) : "out";
   const arrange: NonNullable<Parameters<typeof FieldRow>[0]["arrange"]> = ({
     icon,
     name,
     value,
   }) => {
-    const at = (piece: Piece, place: "before" | "end", content: ReactNode) => {
-      const part = placements.find((p) => p.value.piece === piece && p.place === place);
-      return part ? shown(content, part.when) : null;
-    };
-    const first = at("icon", "before", icon);
+    const at = (place: "before" | "end") =>
+      placements.flatMap(({ id, value: { piece }, place: where, when }) => {
+        if (place !== where || piece === "clear") return [];
+        const part = piece === "icon" ? icon : name;
+        return [
+          <Fragment key={id}>{handle ? handle(id, place, part) : shown(part, when)}</Fragment>,
+        ];
+      });
+    const before = at("before");
+    const glyph =
+      form === "line" && placements.find((p) => p.place === "before")?.value.piece === "icon"
+        ? before.shift()
+        : null;
     return {
-      glyph: form === "line" ? first : null,
+      glyph,
       text: (
         <>
-          {form === "row" && first}
-          {at("name", "before", name)}
-          <ClearValue.Provider value={clear && clear.place !== "out" ? clear.when : "out"}>
-            {value}
-          </ClearValue.Provider>
-          {at("icon", "end", icon)}
-          {at("name", "end", name)}
+          {before}
+          <ClearValue.Provider value={control}>{value}</ClearValue.Provider>
+          {at("end")}
         </>
       ),
     };

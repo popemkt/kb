@@ -73,7 +73,10 @@ function aim(e: Point, part: Placement) {
   const at = document.elementFromPoint(e.clientX, e.clientY);
   const zone = within(at, "[data-row-destination]");
   const dest = zone?.dataset.rowDestination;
-  const line = within(at, "[data-row-line]");
+  const line =
+    within(at, "[data-field-row]") && "piece" in part.value
+      ? within(at, "[data-field-row]")
+      : within(at, "[data-row-line]");
   let marks: Target[] = [];
   if (zone && dest !== undefined && isDestination(dest)) {
     const b = zone.getBoundingClientRect();
@@ -84,7 +87,7 @@ function aim(e: Point, part: Placement) {
       ? Math.abs(e.clientY - y) * 60 + 5
       : Math.abs(e.clientX - x) + Math.abs(e.clientY - y) * 35;
   const hit = marks.toSorted((a, b) => distance(a) - distance(b))[0];
-  return { marks, hit };
+  return { marks: hit && !fits(part.value, hit.place) ? [] : marks, hit };
 }
 
 export interface Drag {
@@ -229,6 +232,7 @@ function previewIn(page: HTMLElement, parts: () => RowLayout) {
     refresh();
   });
   return {
+    target: parts().target,
     handle(id: string, place: Place, content: ReactNode) {
       const part = parts().placements.find((p) => p.id === id);
       if (!part || part.value.fixed === true) return content;

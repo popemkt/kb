@@ -863,6 +863,22 @@ export declare function onAction(
   hooks: Omit<ActionInterceptor, "match">,
   id?: string,
 ): effect.Effect.Effect<void, PluginError>;
+/** A notification with a stable key within its contributor. */
+export interface Notice {
+  readonly key: string;
+  readonly title: string;
+  readonly at: number;
+  readonly node: string;
+}
+export interface NoticeWindow {
+  readonly from: number;
+  readonly to: number;
+}
+export type NoticeReader = (
+  nodes: ReadonlyMap<string, NodeLike>,
+  window: NoticeWindow,
+) => readonly Notice[];
+export declare const NotificationPoint: PointKey<NoticeReader>;
 /** Matching local commits, delivered after the outer invocation settles; no page-kernel reactions. */
 export declare const TxAfterPoint: PointKey<TxReaction>;
 /**
@@ -958,3 +974,10 @@ export declare const BACKDROP_OPTIONS: DeclaredOptions;
 export declare const BACKDROP_VARIANT_OPTIONS: DeclaredOptions;
 /** The variants of `backdrops` as options of {@link BACKDROP_VARIANT_OPTIONS}, each choosing its backdrop. */
 export declare function backdropVariantOptions(backdrops: readonly SeedBackdrop[]): SeedOption[];
+
+export interface PushTransport {
+  readonly subscribe: (device: string, endpoint: string) => effect.Effect.Effect<boolean>;
+  readonly wake: (devices: readonly string[]) => effect.Effect.Effect<void>;
+}
+export type PushProvider = (root: string) => effect.Effect.Effect<PushTransport | undefined>;
+export declare const NotificationPushService: ServiceKey<PushProvider>;

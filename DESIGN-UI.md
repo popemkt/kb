@@ -2952,6 +2952,10 @@ a line to draw. Debug fields draw every field as a row, and no line.
   Escape leaves it. The calendar is part of the value being edited, not a
   popover over it, so it opens and closes with the edit: Escape puts the
   date back, and a press elsewhere keeps the one typed.
+- **instant** shares the date editor. Type a phrase with a clock time
+  (`tomorrow 15:00`) or pick the day and time, then confirm. The label
+  shows both in the current time zone (Fri, Jan 15, 15:00). See
+  [Field types](DESIGN.md#field-types) for clock changes and storage.
 - **checkbox** is a checkbox, not a switch. kb draws one box
   (`CheckMark`), its edge an ink of 3:1, and the browser's is never shown: a
   setting that is on or off, in a dialog or a panel, is `@kb/ui-sdk`'s

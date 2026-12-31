@@ -321,7 +321,7 @@ function Options({
         <Button
           variant="ghost"
           onClick={() => {
-            if (part.place !== "out") choose({ place: part.place });
+            if (part.place !== "out") choose({ place: part.place, anchor: selection.anchor });
           }}
         >
           {places[part.place]} slot options
@@ -576,9 +576,13 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
     }).then(() => {
       if (!movingWithKeys) return;
       announce(part.value.label + " moved to " + places[place] + ".");
-      requestAnimationFrame(() =>
-        origin.querySelector<HTMLElement>('[data-row-part="' + CSS.escape(part.id) + '"]')?.focus(),
-      );
+      requestAnimationFrame(() => {
+        const selector = '[data-row-part="' + CSS.escape(part.id) + '"]';
+        (
+          origin.querySelector<HTMLElement>(selector) ??
+          document.querySelector<HTMLElement>(selector)
+        )?.focus();
+      });
     });
   };
 

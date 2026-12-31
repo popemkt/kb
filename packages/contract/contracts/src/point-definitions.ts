@@ -1,3 +1,5 @@
+import { Predicate } from "effect";
+import type { NoticeReader } from "./notifications.ts";
 import { z } from "zod";
 import { TxReactionSchema } from "./tx-match.ts";
 /** Shared host point metadata, consumed by the keys in every host. */
@@ -68,6 +70,22 @@ export const CORE_POINT_DEFINITIONS = {
       kernel: "page",
       tier: "T3",
       nameBy: "label",
+    },
+  },
+  notifications: {
+    name: "kb.notifications",
+    spec: {
+      about: {
+        title: "Notifications",
+        noun: "notification readers",
+        summary: "Tell people about a node at a particular time.",
+        at: "run",
+      },
+      contract: z.custom<NoticeReader>(Predicate.isFunction),
+      cardinality: "list",
+      combine: "earliest in the requested window across independent readers",
+      kernel: "registry",
+      tier: "T3",
     },
   },
   txAfter: {

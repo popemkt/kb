@@ -874,7 +874,16 @@ export interface FieldRowProps {
   readonly label: string;
   readonly values: PropValue[];
   readonly valueOnly?: boolean;
-  readonly fieldType: "text" | "number" | "date" | "time" | "url" | "checkbox" | "ref" | "secret";
+  readonly fieldType:
+    | "text"
+    | "number"
+    | "date"
+    | "time"
+    | "instant"
+    | "url"
+    | "checkbox"
+    | "ref"
+    | "secret";
   readonly readOnly: boolean;
   readonly parse: (text: string) => { ok: true; value: PropValue } | { ok: false; reason: string };
   readonly update: (value: PropValue, previous?: PropValue) => Promise<void>;

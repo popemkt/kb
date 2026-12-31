@@ -18,6 +18,7 @@ import app.kb.capture.shell.ShellActivity
 
 /** What the app notifies about, each a channel the person can silence in Android's settings. */
 enum class Channel(val id: String, @StringRes val label: Int, @StringRes val about: Int, val importance: Int) {
+    Reminders("reminders", R.string.channel_reminders, R.string.channel_reminders_description, NotificationManager.IMPORTANCE_HIGH),
     Delivery("delivery", R.string.channel_delivery, R.string.channel_delivery_description, NotificationManager.IMPORTANCE_DEFAULT),
     Updates("updates", R.string.channel_updates, R.string.channel_updates_description, NotificationManager.IMPORTANCE_LOW),
 }

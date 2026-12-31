@@ -10,6 +10,7 @@ import { viewCatalogOf } from "@kb/views";
 import {
   ActionCatalog,
   BundledMarketplaces,
+  NotificationPush,
   CaptureTarget,
   CurrentInterception,
   ExtensionCatalog,
@@ -173,6 +174,7 @@ const registryServices = Effect.fnUntraced(function* (
     Context.add(SessionSeed, sessionSeed(ctx)),
     Context.add(TemplateRegistry, registry.templates),
     Context.add(ViewCatalog, familyViews(kernels)),
+    Context.add(NotificationPush.current, NotificationPush.forStore(registry.kernel, ctx.root)),
     Context.add(CaptureTarget, kernelCaptureTarget(registry.kernel)),
     Context.add(ExtensionCatalog, [...registry.families, ...(yield* hostedRows)]),
     Context.add(ExtensionFailures, registry.failures),

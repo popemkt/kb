@@ -13,7 +13,8 @@
 #   4. go offline, share a text, come back online and let the background
 #      worker deliver it with the app closed;
 #   5. compare what the store holds with what was shared: every text as
-#      typed, the link and its title, and one receipt per share.
+#      typed, the link and its title, and one receipt per share;
+#   6. let an exact reminder ring with the host stopped.
 #
 # What it cannot reach from outside the app (a kill between the file copy
 # and the publish) is the JVM tests' (apps/android/README.md → Code). An
@@ -170,7 +171,13 @@ done
 
 say "building and installing the debug APK"
 gradle -q -p "$root/apps/android" assembleDebug
-a install -r -g "$apk" >/dev/null
+a install "$apk" >/dev/null
+sdk=$(a shell getprop ro.build.version.sdk | tr -d '\r')
+if [ "$sdk" -ge 33 ]; then
+  a shell dumpsys package "$package" | grep -q 'android.permission.USE_EXACT_ALARM: granted=true' ||
+    fail "Android did not grant exact alarms at install"
+  say "exact alarms granted before first launch on API $sdk"
+fi
 # The phone reaches the host's loopback through adb, as http://127.0.0.1.
 a reverse "tcp:$port" "tcp:$port" >/dev/null
 
@@ -217,6 +224,10 @@ title='Smoke article'
 # 1. Shared before any pairing, then the app is killed with both pending.
 say "1. share before pairing, then kill the app"
 link kb://stores
+if [ "$sdk" -ge 33 ]; then
+  # Only the ordinary notification prompt. Exact alarms require no interaction.
+  tap 'resource-id="com.android.permissioncontroller:id/permission_allow_button"'
+fi
 shot 01-stores-unpaired
 share -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'$text1'"
 shot 02-shared-text-toast
@@ -297,5 +308,24 @@ nth() { sed -n "$1p" "$out/receipts.jsonl" | jq -r "$2"; }
 grep -qF "$url" "$out/link.json" || fail "the link's node has no $url"
 [ "$(nth 3 .text)" = "$text3" ] || fail "the text to the sleeping host arrived as: $(nth 3 .text)"
 [ "$(nth 4 .text)" = "$text2" ] || fail "the offline text arrived as: $(nth 4 .text)"
+
+# An exact alarm fires from the device cache with the host stopped.
+say "6. fetch a reminder and stop its host before it rings"
+at=$(bun -e 'console.log(new Date(Date.now() + 45000).toISOString())')
+"$kb" --root "$store" add Dentist --prop "sys.f.remindAt=$at" >/dev/null
+a shell input keyevent KEYCODE_HOME
+link kb://stores
+armed() {
+  a shell dumpsys alarm | grep -F -A 6 "$package/.notifications.Alarm" >"$out/reminder-alarm.log"
+  grep -q 'window=0' "$out/reminder-alarm.log"
+}
+await 25 armed || fail "the phone never armed an exact reminder"
+host_down
+a shell input keyevent KEYCODE_HOME
+rang() { a shell dumpsys notification --noredact | grep -q 'android.title=.*Dentist'; }
+await 70 rang || fail "the offline alarm never rang"
+a shell cmd statusbar expand-notifications
+sleep 2
+shot 11-offline-reminder
 
 say "ok: 4 shares delivered as shared, one receipt each; evidence in $out/shots"

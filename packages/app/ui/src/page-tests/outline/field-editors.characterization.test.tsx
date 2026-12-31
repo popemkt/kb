@@ -49,6 +49,7 @@ const nodes: NodeMap = new Map([
 const FILLED: Record<FieldType, PropValue> = {
   text: { t: "str", v: "hello" },
   number: { t: "num", v: 42 },
+  instant: { t: "str", v: "2027-01-15T08:00:00Z" },
   time: { t: "str", v: "07:30" },
   date: { t: "str", v: "2026-03-04" },
   url: { t: "str", v: "https://example.com" },
@@ -98,6 +99,7 @@ const EDITOR_MARKER: Record<FieldType, string> = {
   text: 'data-editable-text="true"',
   number: 'data-editable-text="true"',
   url: 'data-editable-text="true"',
+  instant: 'data-value-slot="instant"',
   time: 'data-editable-text="true"',
   date: 'data-value-slot="date"',
   checkbox: 'aria-checked="true"',
@@ -108,7 +110,7 @@ const EDITOR_MARKER: Record<FieldType, string> = {
 describe("every declared type routes to one editor (display)", () => {
   it("covers all declared types", () => {
     expect([...FIELD_TYPES].toSorted()).toEqual(
-      ["checkbox", "date", "number", "ref", "secret", "text", "time", "url"].toSorted(),
+      ["checkbox", "date", "instant", "number", "ref", "secret", "text", "time", "url"].toSorted(),
     );
   });
 
@@ -181,6 +183,7 @@ describe("the empty slot of each type", () => {
     text: 'data-empty-placeholder="true"',
     number: 'data-empty-placeholder="true"',
     url: 'data-empty-placeholder="true"',
+    instant: 'data-empty-placeholder="true"',
     time: 'data-empty-placeholder="true"',
     date: 'data-empty-placeholder="true"',
     checkbox: 'aria-checked="false"',

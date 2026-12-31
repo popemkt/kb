@@ -1,3 +1,4 @@
+import { eventNotices } from "../src/notifications.ts";
 import { describe, expect, test } from "bun:test";
 import { isEmptyRow, type Made, SYSTEM_IDS, type NodeLike, type PropValue } from "@kb/model";
 import {
@@ -623,4 +624,41 @@ describe("repeat picker", () => {
       count: null,
     });
   });
+});
+
+test("event notices follow local clocks over DST and respect Google and all-day settings", () => {
+  const zone = "America/New_York";
+  const day = "2026-03-08";
+  const baseProps = { [F.starts]: [str(day)], [F.timezone]: [str(zone)] };
+  const graph = graphOf(
+    routineNode("series", { ...baseProps, [F.at]: [str("03:05")], [F.rrule]: [str("FREQ=DAILY")] }),
+    routineNode("day", baseProps),
+    routineNode("google", { ...baseProps, [F.at]: [str("08:00")], [F.calendar]: [ref("cal")] }),
+    { id: "cal", text: "", children: [], props: { [F.sync]: [ref(routineOption("sync", "on"))] } },
+  );
+  const read = () =>
+    eventNotices(graph, {
+      from: instantOf(day, "00:00", zone),
+      to: instantOf("2026-03-10", "00:00", zone),
+    });
+  expect(read().map((item) => item.at)).toEqual([
+    instantOf(day, "01:55", zone),
+    instantOf("2026-03-09", "02:55", zone),
+  ]);
+  graph.set("sys.extension.routines", {
+    id: "sys.extension.routines",
+    text: "",
+    children: [],
+    props: {
+      [F.notifyGoogle]: [{ t: "bool", v: true }],
+      [F.allDay]: [str("09:00")],
+      [F.lead]: [{ t: "num", v: 0 }],
+    },
+  });
+  expect(read().map((item) => item.at)).toEqual([
+    instantOf(day, "09:00", zone),
+    instantOf(day, "03:05", zone),
+    instantOf(day, "08:00", zone),
+    instantOf("2026-03-09", "03:05", zone),
+  ]);
 });

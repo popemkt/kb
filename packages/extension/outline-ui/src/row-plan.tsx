@@ -253,6 +253,7 @@ function planFor(
       ({ place, value }) => place === "out" && value.button !== undefined,
     );
     return {
+      applies: layout.applies,
       draw: arrange(layout),
       omitted,
       separate: layout.separate,
@@ -350,15 +351,16 @@ export function omittedButtons({
 }
 
 export function useRowPlan(node: OutlineNode | undefined, schema: SchemaIndex) {
-  const change = usePreview(node?.id ?? "");
   const parts = useSyncExternalStore(subscribeUiKernel, readParts, readParts);
+  const base = useMemo(() => planOf(parts, node, schema), [node, schema, parts]);
+  const change = usePreview(node?.id ?? "", (move) => base.drawingFor(node, schema).applies(move));
   return useMemo(() => {
-    const plan = planOf(parts, node, schema, change);
+    const plan = change ? planOf(parts, node, schema, change) : base;
     return {
       ...plan.drawingFor(node, schema),
       check: node ? rowCheckOf(node, schema, plan.check) : null,
       rowView: plan.rowView,
       opening: rowOpening(node, plan.opening, plan.template),
     };
-  }, [node, schema, parts, change]);
+  }, [node, schema, parts, change, base]);
 }

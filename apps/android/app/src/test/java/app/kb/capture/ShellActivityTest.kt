@@ -78,6 +78,9 @@ class ShellActivityTest {
         assertEquals(View.VISIBLE, shell.visibility)
         assertEquals(Routes.QUEUE, shadowOf(shell).lastLoadedUrl)
 
+        controller.newIntent(Intent(Intent.ACTION_VIEW, Uri.parse(Routes.notification("personal", "sys.tag"))))
+        assertEquals("$store/node/sys.tag", shadowOf(activity.storeView).lastLoadedUrl)
+
         controller.newIntent(Intent(Intent.ACTION_VIEW, Uri.parse("kb://open/n/01ABC")))
         assertEquals("$store/n/01ABC", shadowOf(activity.storeView).lastLoadedUrl)
 

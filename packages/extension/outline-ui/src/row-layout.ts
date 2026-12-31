@@ -251,6 +251,16 @@ export function layoutOf<P extends LayoutPart>(
     placements: placements.some((p) => p.rank !== undefined)
       ? placements.toSorted(compareRootOrder)
       : placements,
+    applies: (move: PlacementChange) => {
+      const index = move.target === source ? tags.length : tags.indexOf(move.target);
+      const part = groups.get(move.id);
+      if (!part || index < 0) return false;
+      for (const layer of layers.slice(0, index)) {
+        const place = layer.parts.get(move.id)?.place;
+        if (place && fits(part.value, place)) return false;
+      }
+      return true;
+    },
     slots,
     separate,
     showByField,

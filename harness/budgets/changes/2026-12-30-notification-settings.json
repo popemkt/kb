@@ -1,0 +1,4 @@
+{
+  "reason": "The notification point and ordinary seed fields for reminders and Events settings bring the eager page from its 2020351 byte allowance to 2021090 bytes.",
+  "raise": { "page-eager": { "bytes": 739 } }
+}

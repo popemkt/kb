@@ -106,10 +106,15 @@ describe("the view toolbar", () => {
   });
 
   /** The control and the toolbar's place, over the page as `settings` make it. */
+  // The view's settings load the first time the toolbar opens.
+  async function withSettings(change: () => void) {
+    await act(async () => change());
+    if (bar()) await act(() => vi.dynamicImportSettled());
+  }
   async function mount(settings?: Props) {
     useGraphStore.getState().hydrateFromWire(graph(settings), 1, "fixtures");
     const view = settings === undefined ? OutlineListView : CollectionTableView;
-    await act(async () =>
+    await withSettings(() =>
       root.render(
         <>
           <ViewControl frameId={FRAME} view={view} by={null} />
@@ -122,7 +127,7 @@ describe("the view toolbar", () => {
   const bar = () => container.querySelector<HTMLElement>('[role="toolbar"]');
   /** Press the button named `name`, the keyboard on it first, as a press puts it. */
   const press = (name: string) =>
-    act(async () => {
+    withSettings(() => {
       button(name).focus();
       button(name).click();
     });
@@ -186,7 +191,7 @@ describe("the view toolbar", () => {
 
   it("adds a filter by its field and value, says it, and takes it away", async () => {
     await mount({});
-    await act(async () => useUiStore.getState().showViewToolbar(FRAME, true));
+    await withSettings(() => useUiStore.getState().showViewToolbar(FRAME, true));
     await press("Filter");
     await pick("status");
     await pick("done");
@@ -215,7 +220,7 @@ describe("the view toolbar", () => {
 
   it("sorts up, then down, then not, by the same press", async () => {
     await mount({});
-    await act(async () => useUiStore.getState().showViewToolbar(FRAME, true));
+    await withSettings(() => useUiStore.getState().showViewToolbar(FRAME, true));
     await press("Sort");
     for (const dir of [["asc"], ["desc"], []]) {
       await pick("status");
@@ -225,7 +230,7 @@ describe("the view toolbar", () => {
 
   it("chooses a column's calculation in two steps of one menu", async () => {
     await mount({ [SYSTEM_IDS.viewDisplayField]: [{ t: "ref", v: STATUS }] });
-    await act(async () => useUiStore.getState().showViewToolbar(FRAME, true));
+    await withSettings(() => useUiStore.getState().showViewToolbar(FRAME, true));
     await press("Calculate");
     await pick("status");
     await pick("Count");
@@ -244,7 +249,7 @@ describe("the view toolbar", () => {
 
   it("draws each view and each setting by an icon no other has, and names it", async () => {
     await mount({});
-    await act(async () => useUiStore.getState().showViewToolbar(FRAME, true));
+    await withSettings(() => useUiStore.getState().showViewToolbar(FRAME, true));
     const views = [...present(bar(), "toolbar").querySelectorAll("[data-mode-button]")];
     expect(views.map((view) => view.getAttribute("aria-label"))).toEqual([
       "List",

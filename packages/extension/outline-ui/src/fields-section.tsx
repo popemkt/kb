@@ -1,3 +1,4 @@
+import { PreviewContext } from "./layout-preview";
 import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
 import { cardinalityOf, declaresOptionSet, type FieldType } from "@kb/model";
 import { PlusIcon, XIcon } from "@phosphor-icons/react";
@@ -496,7 +497,11 @@ function ValueItem({
   children: React.ReactNode;
 }) {
   const inline = layout === "inline";
-  const clear = useContext(ClearValue);
+  const control = useContext(ClearValue);
+  const preview = useContext(PreviewContext);
+  const clear = typeof control === "string" ? control : "always";
+  const draw = (button: React.ReactNode) =>
+    preview && typeof control === "object" ? preview.handle(control.id, "end", button) : button;
   return (
     <div
       className={cn("group/value flex min-w-0 items-start", inline && "max-w-full")}
@@ -511,22 +516,24 @@ function ValueItem({
       >
         {onRemove !== null &&
           clear !== "out" &&
-          (inline ? (
-            <ChipRemoveButton onRemove={onRemove} when={clear} />
-          ) : (
-            <Reveal by={clear === "always" ? null : "value"} touch="focus" className="h-6">
-              <IconButton
-                label="Remove this value"
-                icon={XIcon}
-                // The keyboard's remove is Backspace on the value; this is the pointer's.
-                tabIndex={-1}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onRemove();
-                }}
-              />
-            </Reveal>
-          ))}
+          draw(
+            inline ? (
+              <ChipRemoveButton onRemove={onRemove} when={clear} />
+            ) : (
+              <Reveal by={clear === "always" ? null : "value"} touch="focus" className="h-6">
+                <IconButton
+                  label="Remove this value"
+                  icon={XIcon}
+                  // The keyboard's remove is Backspace on the value; this is the pointer's.
+                  tabIndex={-1}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRemove();
+                  }}
+                />
+              </Reveal>
+            ),
+          )}
         {onAdd !== null && <AddValueButton onAdd={onAdd} />}
       </span>
     </div>
@@ -628,7 +635,7 @@ export function NodeField({
   instanceKey,
 }: NodeFieldProps) {
   const follow = useFollow();
-  const drawing = useFieldDrawing(fieldId, context.schema, label);
+  const drawing = useFieldDrawing(nodeId, fieldId, context.schema, label);
   const onRow = drawing?.form === "row";
   const opened = useContext(CloseOpenedField);
   const fieldType = resolveFieldTypeById(fieldId, context.schema);

@@ -633,7 +633,14 @@ test("a field keeps independent line and row drawings and a tag can move only th
   );
   await expect(preview).toContainText("18 euros");
   await expect(preview.locator("[data-field-name]")).toHaveText("Fare");
-  await pick("Name").click();
+  const realName = preview.locator('[data-row-part="line.name"]');
+  await expect(realName).toBeVisible();
+  await realName.dragTo(mode.locator('[data-row-destination="end"]'));
+  await expect(realName).toHaveAttribute("data-row-place", "end");
+  await pick("Undo").click();
+  await expect(realName).toHaveAttribute("data-row-place", "before");
+  await realName.focus();
+  await page.keyboard.press("Enter");
   await pick("Take off the row").click();
   await expect(preview.locator("[data-field-name]")).toHaveCount(0);
   await expect(preview.locator("[data-field-configure]")).toHaveCount(1);
@@ -642,10 +649,13 @@ test("a field keeps independent line and row drawings and a tag can move only th
   await pick("Name").click();
   await pick("End").click();
   await expect(preview.locator("[data-field-name]")).toHaveText("Fare");
-  await expect(preview.locator("[data-field-value-column] + [data-field-name]")).toHaveCount(1);
+  await expect(
+    preview.locator('[data-field-value-column] + [data-row-part="row.name"] [data-field-name]'),
+  ).toHaveCount(1);
   await pick("Clear").click();
   await pick("End").click();
   await expect(preview.locator("button[aria-label='Remove this value']")).toHaveCount(1);
+  await expect(preview.locator('[data-row-part="row.clear"]')).toBeVisible();
   await page.screenshot({ path: info.outputPath("field.png") });
   await pick("On its own line").click();
   await expect(preview.locator("[data-field-name]")).toHaveCount(0);
@@ -1051,4 +1061,42 @@ test("thirty values wrap as whole fields and an unbroken field name fits its edi
   await part.click();
   expect(await part.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   expect(await mode.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+});
+
+const touch = async (element: Locator, name: string) => {
+  const b = await element.boundingBox();
+  if (!b) throw new Error("Missing drag target");
+  await element.dispatchEvent(name, {
+    isPrimary: true,
+    pointerType: "touch",
+    button: 0,
+    clientX: b.x + 8,
+    clientY: b.y + 8,
+  });
+};
+
+test.describe("a short hold on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  test("a swipe can scroll, a hold picks up, and a refused slot has no insertion line @webkit", async ({
+    page,
+  }) => {
+    const mode = await arrange(page);
+    const tags = mode.locator('[data-row-part="outline.tags"]');
+    const destination = mode.locator('[data-row-destination="before"]');
+    const label = mode.locator("[data-drag-label]");
+    await touch(tags, "pointerdown");
+    await touch(destination, "pointermove");
+    await touch(destination, "pointerup");
+    await expect(label).toHaveCount(0);
+    await expect(tags).toHaveAttribute("data-row-place", "right");
+    await touch(tags, "pointerdown");
+    await expect(label).toHaveText("Tags");
+    await touch(mode.locator('[data-row-destination="end"]'), "pointermove");
+    await expect(mode.locator("[data-drop]")).toHaveCount(0);
+    await touch(destination, "pointermove");
+    await expect(mode.locator('[data-drop="before"]').first()).toBeVisible();
+    await touch(destination, "pointerup");
+    await expect(tags).toHaveAttribute("data-row-place", "before");
+    await expect(label).toHaveCount(0);
+  });
 });

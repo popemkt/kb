@@ -48,8 +48,8 @@ export const OUTLINE_IDS = {
    * where it is drawn (DESIGN-UI.md → Outline editor, "A node's description").
    */
   describeCommand: "sys.cmd.outline.describe",
-  /** "Copy as…": the node command, on ⌘K, the node menu and Mod-Shift-C. */
   arrangeCommand: "sys.cmd.outline.arrange-rows",
+  /** "Copy as…": the node command, on ⌘K, the node menu and Mod-Shift-C. */
   copyAsCommand: "sys.cmd.outline.copy-as",
   /**
    * The choice Copy as… opens on and writes, settings of the family's node:

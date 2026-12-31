@@ -1,3 +1,4 @@
+import { routinesExtension, routinesRegistryPlugin } from "@kb/routines";
 import { locationEntries } from "@kb/locations";
 import { daysRegistryPlugin } from "@kb/days";
 import type { KbNode } from "@kb/model";
@@ -15,7 +16,12 @@ import type { KbNode } from "@kb/model";
  * list, so a family that joins it is held to the same promises as the rest.
  */
 import { BUNDLED_FAMILIES } from "@kb/bundled";
-import { bundledPlugin, type ExtensionDeclaration, type ExtensionEntry } from "@kb/contracts";
+import {
+  bundledPlugin,
+  type LoadedExtension,
+  type ExtensionDeclaration,
+  type ExtensionEntry,
+} from "@kb/contracts";
 import type { Plugin } from "@kb/plugin";
 import { backdropsPlugin } from "@kb/backdrops";
 import { chartServerPlugin } from "@kb/chart-vega";
@@ -90,3 +96,13 @@ export const BUNDLED_EXTENSIONS: readonly ExtensionEntry[] = serverEntriesFor(BU
 export function registeredLocationPaths(nodes: readonly KbNode[]): readonly string[] {
   return locationEntries(nodes).flatMap((entry) => entry.paths);
 }
+
+/** Registry work of hosted families shares their switch. Their catalog rows belong to the host. */
+export const hostedRegistryEntries: readonly LoadedExtension[] = [
+  {
+    declaration: routinesExtension,
+    entry: bundledPlugin(routinesExtension, routinesRegistryPlugin),
+    source: "bundled",
+    origin: { kind: "bundled" },
+  },
+];

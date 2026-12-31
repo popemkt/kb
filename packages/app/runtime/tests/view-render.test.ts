@@ -9,13 +9,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { SYSTEM_IDS, present } from "@kb/model";
-import { ViewCatalog, viewDef, type KbContext, type ViewDef } from "@kb/contracts";
+import {
+  callerRefusal,
+  type DecidedEntry,
+  ViewCatalog,
+  viewDef,
+  type KbContext,
+  type ViewDef,
+} from "@kb/contracts";
 import { renderViewNodeEffect } from "@kb/operations";
 import { CodeView, codeExtension } from "@kb/code";
 import { viewCatalogOf, type ViewCatalogOf } from "@kb/views";
 import { kbRuntimeLayer } from "../src/layers.ts";
 import { openKb } from "../src/session.ts";
-import { invoke } from "../src/invoke.ts";
+import { IN_PROCESS_WIRE, invoke } from "../src/invoke.ts";
 
 const FRAME = "n.render-frame";
 const STATUS = "f.render-status";
@@ -299,16 +306,20 @@ describe("render.view by view node id", () => {
 
   test("a code view's page reaches no write: every write action is refused as its run calls it", async () => {
     const manifest = (await mustInvoke("kb.manifest", {})) as {
-      actions: { id: string; mode: { kind: string } }[];
+      actions: DecidedEntry[];
     };
-    const writes = manifest.actions.filter((a) => a.mode.kind !== "read").map((a) => a.id);
+    const entries = manifest.actions.filter((a) => a.mode.kind !== "read");
+    const writes = entries.map((a) => a.id);
     expect(writes.length).toBeGreaterThan(10);
-    // Each call names the frame wherever an action takes a node, so only being a write refuses it.
+    // Caller admission precedes the read-only check. Every write must hit the right refusal.
+    const reasons = Object.fromEntries(
+      entries.map((entry) => [entry.id, callerRefusal(entry, IN_PROCESS_WIRE) ?? "may only read"]),
+    );
     const code = [
       `const said = [];`,
-      `for (const id of ${JSON.stringify(writes)}) {`,
+      `for (const [id,reason] of Object.entries(${JSON.stringify(reasons)})) {`,
       `  try { await kb.invoke(id, { id: kb.subject, parent: kb.subject, canvasId: kb.subject, text: "x" }); said.push(id + ":ran"); }`,
-      `  catch (e) { said.push(id + ":" + e.code + ":" + /may only read/.test(e.message)); }`,
+      `  catch (e) { said.push(id + ":" + e.code + ":" + e.message.includes(reason)); }`,
       `}`,
       `kb.draw(["p", {}, said.join(" ")]);`,
     ].join("\n");
