@@ -198,6 +198,21 @@ export class DesktopConfig {
     return next;
   }
 
+  /** Device-local receipts keep an app restart from ringing for the same instant. */
+  deliveries(since: number): Map<string, number> {
+    const raw = readJson(join(this.dir, "deliveries.json"));
+    const kept = new Map<string, number>();
+    if (isRecord(raw))
+      for (const [key, at] of Object.entries(raw)) {
+        if (typeof at === "number" && at >= since) kept.set(key, at);
+      }
+    return kept;
+  }
+
+  saveDeliveries(items: ReadonlyMap<string, number>): void {
+    writeJson(join(this.dir, "deliveries.json"), Object.fromEntries(items));
+  }
+
   window(key: string): WindowMemory | undefined {
     return this.#windows.get(key);
   }

@@ -16,6 +16,7 @@ import {
   useFrameViews,
   useRowTab,
 } from "@kb/ui-sdk";
+import { RowsIcon } from "@phosphor-icons/react";
 import { OUTLINE_IDS } from "@kb/outline";
 import { localIdOf } from "@kb/views";
 import { useOutlineNode } from "./outline.store";
@@ -87,11 +88,11 @@ export function ViewToolbar({ frameId, rowIds, depth }: ToolbarFrame & { readonl
           type="button"
           className={cn(
             TOOLBAR_BUTTON,
-            "w-auto whitespace-nowrap px-2 text-caption pointer-coarse:w-auto",
+            "w-auto gap-1 whitespace-nowrap px-2 text-caption pointer-coarse:w-auto pointer-coarse:min-w-11",
           )}
           onClick={() => void browserHost().runCommand(OUTLINE_IDS.arrangeCommand, frameId)}
         >
-          Arrange rows
+          <RowsIcon size={14} aria-hidden /> Arrange rows
         </button>
       )}
       {view === null ? null : (

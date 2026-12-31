@@ -1,3 +1,4 @@
+import { pollNotifications } from "./notifications.ts";
 /**
  * The desktop app, shell-agnostic: one window per store showing that
  * store's own kb page, a quick-capture panel on a global hotkey, a menu
@@ -367,7 +368,7 @@ function lifecycle(ctx: Ctx) {
     yield* install;
     ctx.shell.restart();
   });
-  return { settle, quit, update };
+  return { settle, quit, update, quitSignal: Deferred.await(settled) };
 }
 
 type Windows = ReturnType<typeof storeWindows>;
@@ -478,6 +479,7 @@ function starting(
   w: Windows,
   c: Capture,
   settle: Effect.Effect<void>,
+  quitSignal: Effect.Effect<void>,
 ): Effect.Effect<void> {
   const { shell, config } = ctx;
   return Effect.gen(function* () {
@@ -510,6 +512,11 @@ function starting(
       { concurrency: "unbounded" },
     );
     if (!reopened.includes(true)) yield* w.showStores;
+    yield* pollNotifications(ctx).pipe(
+      Effect.repeat(Schedule.spaced("1 minute")),
+      Effect.raceFirst(quitSignal),
+      Effect.forkDetach,
+    );
   });
 }
 
@@ -535,7 +542,7 @@ function desktopApp(
   const l = lifecycle(ctx);
   drawMenu = menu(ctx, w, c, l);
   return {
-    start: starting(ctx, w, c, l.settle),
+    start: starting(ctx, w, c, l.settle, l.quitSignal),
     control: () => controlOf(ctx),
     openStore: w.openStore,
     openLink: w.openLink,

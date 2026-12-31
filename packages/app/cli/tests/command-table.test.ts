@@ -38,6 +38,7 @@ test("help, no command and an unknown one hold every command, as the table lists
   const every = await names("--help");
   expect(every).toEqual([
     "mcp",
+    "push",
     "ui",
     "init",
     "store",

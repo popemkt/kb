@@ -207,9 +207,12 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // Protocol 19: an earlier server ignores the empty-row condition on
 // node.delete and can delete a row a newer page expects it to keep.
 // Its inverse node.putBack can now require the row to be absent.
+// notifications.upcoming and notifications.subscribe are additive. Existing apps never request them.
+// Protocol 20: extension.settings may carry the instant field type. An older
+// page rejects that answer and would edit a reminder as unconstrained text.
 const RECORDED = {
-  protocol: 19,
-  fingerprint: "7717ca5b7316ab2d9abe8f2d0b806bde9b9d87aeef0cf4f2ea62690054d2fbc0",
+  protocol: 20,
+  fingerprint: "c352f193f9c40a9d6d22fba3d7222040fdd8d4efa026d80239abce3fbf8cab02",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

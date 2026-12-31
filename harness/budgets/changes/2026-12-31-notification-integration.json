@@ -1,0 +1,8 @@
+{
+  "reason": "After combining the four notification changes with #395, the CLI grew from 2679151 to 2687154 bytes and the eager page from 2041767 to 2045749. Return the unused part of the stack's allowance. The 214288-byte worker fits main's existing ceiling.",
+  "pr": "https://github.com/popemkt/kb/pull/371",
+  "raise": {
+    "cli-closure": { "bytes": -296 },
+    "page-eager": { "bytes": -1082, "worker": -10 }
+  }
+}

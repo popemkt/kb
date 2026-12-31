@@ -1,0 +1,4 @@
+{
+  "reason": "Separating the calendar's value format from its editing lifecycle adds 146 bytes to the eager page, measured at 2021236 bytes.",
+  "raise": { "page-eager": { "bytes": 146 } }
+}

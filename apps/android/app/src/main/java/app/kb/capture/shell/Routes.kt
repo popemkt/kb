@@ -100,11 +100,17 @@ object Routes {
      * prefilled when valid; `kb://open/<path>` opens `<path>` in the current
      * store's UI; `kb://stores` and anything else open Stores.
      */
-    fun forLink(link: String?, current: Pairing?, allowHttp: Boolean = false): String {
+    fun forLink(link: String?, current: Pairing?, allowHttp: Boolean = false, stores: List<Pairing> = listOfNotNull(current)): String {
         if (link == null) return current?.let(::home) ?: STORES
         val uri = runCatching { URI(link) }.getOrNull()
         if (uri?.scheme != "kb") return STORES
         return when (uri.host) {
+            "notification" -> {
+                val params = parseQuery(uri.rawQuery)
+                val store = stores.firstOrNull { it.key == params["store"] } ?: return STORES
+                val node = params["node"]?.takeUnless { it.isBlank() || it == "." || it == ".." } ?: return STORES
+                home(store) + "node/" + encode(node)
+            }
             "capture" -> CAPTURE
             "queue" -> QUEUE
             "pair" -> parsePairLink(link, allowHttp)?.let(::pair) ?: STORES
@@ -112,6 +118,8 @@ object Routes {
             else -> STORES
         }
     }
+
+    fun notification(store: String, node: String): String = "kb://notification?store=${encode(store)}&node=${encode(node)}"
 
     /** A store's UI, at its root. */
     fun home(store: Pairing): String = store.url.trimEnd('/') + "/"

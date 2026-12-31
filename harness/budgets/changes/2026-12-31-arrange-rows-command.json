@@ -1,0 +1,4 @@
+{
+  "reason": "The outline seed gives Arrange rows a command id and a searchable description in every store. Only this seed is in the CLI. The editor loads on demand in the browser.",
+  "raise": { "cli-closure": { "bytes": 228 } }
+}
