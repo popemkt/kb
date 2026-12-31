@@ -344,7 +344,9 @@ export function moveTo(
   place: Destination,
   before?: string | null,
 ): PlacementChange | undefined {
-  if (!fits(part.value, place) || (part.place === place && before === undefined)) return undefined;
+  // With Fields it has no place of its own, not even in the place Fields has.
+  const there = part.place === place && !part.grouped;
+  if (!fits(part.value, place) || (there && before === undefined)) return undefined;
   const gaps = positions(layout, part, place);
   const at =
     gaps.length === 1 ? 0 : gaps.findIndex((gap) => gap.before?.id === (before ?? undefined));
@@ -365,13 +367,34 @@ export function moveIn(
   place: Destination,
   before?: string | null,
 ) {
+  const partIn = (layout: RowLayout) => layout.placements.find((p) => p.id === id);
+  // The list of what is off the row also offers what travels with Fields.
+  // Putting that back is no wish to hide it, unless one owner shows it apart.
+  const listed = owners.map(partIn).every((p) => !p || p.grouped || p.place === "out");
+  if (place === "out" && listed) return undefined;
   const changes = owners.flatMap((layout) => {
-    const part = layout.placements.find((p) => p.id === id);
+    const part = partIn(layout);
     if (!part) return [];
     const there = shownIn(layout, place).some((p) => p.id === before);
     return moveTo(layout, part, place, there || before === undefined ? before : null) ?? [];
   });
   return changes.length > 0 ? changes : undefined;
+}
+
+/** Whether owners arranged together disagree about a part they have or a place's limit. */
+export function differ(owners: readonly RowLayout[]) {
+  const seen = new Map<string, string>();
+  const other = (key: string, now: string) => {
+    const before = seen.get(key);
+    seen.set(key, now);
+    return before !== undefined && before !== now;
+  };
+  return owners.some(
+    (layout) =>
+      layout.placements.some(({ id, place, grouped, when, show }) =>
+        other("part " + id, [place, grouped, when, show].join()),
+      ) || destinations.some((place) => other("place " + place, String(limitedAt(layout, place)))),
+  );
 }
 
 /** A value left out of a list is still available on its page. A title has

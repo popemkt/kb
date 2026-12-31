@@ -42,6 +42,7 @@ import { Scope } from "./layout-scope";
 import { useUndoRedoKeymap } from "./outline-host";
 import {
   destinations,
+  differ,
   fieldPlace,
   layoutFields,
   moveIn,
@@ -133,7 +134,8 @@ function fieldSources(schema: SchemaIndex) {
   return sources;
 }
 
-/** A field that still travels with Fields has no place of its own yet. */
+/** A field that still travels with Fields has no place of its own yet, so the
+ * list offers it. Only what is drawn says so: its owner has it with Fields. */
 function apart(layout: RowLayout): RowLayout {
   return {
     ...layout,
@@ -165,14 +167,13 @@ function useArrangement(field: string | undefined, tags: readonly string[]) {
     const ancestors = tags.map((tag) => tagAncestors(tag, lookup));
     const all = [...new Set(ancestors.flat())];
     const offered = tags.length > 0 ? templateFieldsOf(all, lookup) : [...templates.keys()];
-    const arrange = (changes?: readonly PlacementChange[]): RowLayout =>
+    const resolve = (changes?: readonly PlacementChange[]): RowLayout =>
       field === undefined
-        ? apart(rowLayout(entries, lookup, all, offered, changes))
+        ? rowLayout(entries, lookup, all, offered, changes)
         : fieldLayout(field, form, lookup, changes);
+    const arrange = (changes?: readonly PlacementChange[]) => apart(resolve(changes));
     const owners =
-      tags.length > 0
-        ? ancestors.map((own) => apart(rowLayout(entries, lookup, own)))
-        : [arrange()];
+      tags.length > 0 ? ancestors.map((own) => rowLayout(entries, lookup, own)) : [resolve()];
     const palette = tagPalette(browserHost().wireNodes());
     const example: Example = {
       name: field === undefined ? "" : (lookup(field)?.text ?? ""),
@@ -327,19 +328,6 @@ export function LayoutParts({
   );
 }
 
-/** Whether tags arranged together disagree about a part both have. */
-function differ(owners: readonly RowLayout[]) {
-  const seen = new Map<string, string>();
-  return owners.some(({ placements }) =>
-    placements.some(({ id, place, when, show }) => {
-      const now = [place, when, show].join();
-      const before = seen.get(id);
-      seen.set(id, now);
-      return before !== undefined && before !== now;
-    }),
-  );
-}
-
 export default function LayoutEditor({
   field,
   tags,
@@ -390,7 +378,7 @@ export default function LayoutEditor({
           names +
           " change. " +
           (differ(owners)
-            ? "These tags differ now. What you move becomes the same for all of them."
+            ? "These tags differ now. What you change becomes the same for all of them."
             : "A dot marks what differs from every row.");
   return (
     <section

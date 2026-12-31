@@ -60,7 +60,7 @@ function pickup(editor: HTMLElement, { layout }: Hand, part: Placement) {
   // that keeps it where it was until the pointer really passes a neighbour.
   const half = (own?.getBoundingClientRect().width ?? 0) / 2;
   if (own) own.style.display = "none";
-  const { top, bottom } = example.getBoundingClientRect();
+  const { top, right, bottom, left } = example.getBoundingClientRect();
   const wells = [...example.querySelectorAll<HTMLElement>("[data-row-destination]")].flatMap(
     (well) => {
       const place = well.dataset.rowDestination;
@@ -81,10 +81,12 @@ function pickup(editor: HTMLElement, { layout }: Hand, part: Placement) {
   own?.style.removeProperty("display");
   return ({ clientX: x, clientY }: Pointer): Spot | undefined => {
     const list = dock.getBoundingClientRect();
-    if (clientY >= list.top && clientY <= list.bottom) return { place: "out" };
+    const listed = x >= list.left && x <= list.right;
+    if (listed && clientY >= list.top && clientY <= list.bottom) return { place: "out" };
     // The page can scroll below, or take the editor along on a low window.
     const y = clientY + top - example.getBoundingClientRect().top;
     if (y < top - REACH || y > bottom + REACH) return undefined;
+    if (x < left - REACH || x > right + REACH) return undefined;
     const away = ({ box }: (typeof wells)[number]) =>
       Math.max(box.left - x, 0, x - box.right) + STEEP * Math.max(box.top - y, 0, y - box.bottom);
     const [well] = wells.toSorted((a, b) => away(a) - away(b));

@@ -6,6 +6,8 @@ import {
   familyId,
   layoutFields as f,
   layoutOf,
+  differ,
+  moveIn,
   moveTo,
   positions,
   shownIn,
@@ -266,5 +268,43 @@ describe("row layout data", () => {
     expect(ids("other")).toEqual([part.id, last.id, next.id]);
     rules.set("own", rule("own", rankAt(read("trip"), last.id)));
     expect(ids("trip")).toEqual([part.id, next.id, last.id]);
+  });
+
+  it("takes a field off every ticked tag, also where it still travels with Fields", () => {
+    const places = ["below", "after", "end"] as const;
+    const group = { ...part, id: "fields", value: { ...part.value, places } };
+    const fare = {
+      ...part,
+      id: "fare",
+      value: { ...part.value, places, group: group.id, fieldId: "fare" },
+    };
+    const nodes = new Map(
+      [
+        node("a", { [f.rows]: references("own", "all") }),
+        node("own", {
+          [f.part]: [{ t: "str", v: fare.id }],
+          [f.place]: [option(f.place, "after")],
+        }),
+        node("all", {
+          [f.place]: [option(f.place, "end")],
+          [f.limit]: [{ t: "bool", v: false }],
+        }),
+      ].map((n) => [n.id, n]),
+    );
+    const read = (tag: string, changes?: Parameters<typeof layoutOf>[4]) =>
+      layoutOf([group, fare], (id) => nodes.get(id), [tag], familyId, changes);
+    const owners = [read("a"), read("b")];
+    const off = present(moveIn(owners, fare.id, "out"), "move");
+    expect(off.map(({ target }) => target)).toEqual(["a", "b"]);
+    const placeOn = (tag: string) => read(tag, off).placements.find((p) => p.id === fare.id)?.place;
+    expect([placeOn("a"), placeOn("b")]).toEqual(["out", "out"]);
+    // Put back in the list it came from, it goes on travelling with Fields.
+    expect(moveIn([read("b"), read("c")], fare.id, "out")).toBeUndefined();
+    expect(moveIn([read("b")], fare.id, "below")).toHaveLength(1);
+    expect(differ(owners)).toBe(true);
+    expect(differ([read("b"), read("c")])).toBe(false);
+    // A limit alone is a difference too.
+    nodes.set("a", node("a", { [f.rows]: references("all") }));
+    expect(differ([read("a"), read("b")])).toBe(true);
   });
 });

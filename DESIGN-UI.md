@@ -1684,7 +1684,7 @@ be written in. Under the row it wraps.
 **Rows of some tags.** The bar says which rows change: **Every row**, or
 those with any of the ticked tags. Rows without one fade. A move writes to
 each ticked tag in one undo step. If the tags differ, the editor says so and
-only what is moved becomes the same. With one tag, its colour is there too.
+only what is changed becomes the same. With one tag, its colour is there too.
 Read each choice independently, following the
 first tag and the tags it extends, then the next tag and its ancestors
 (`kindsOf`), then the outline family. A tag links only the rules it changes

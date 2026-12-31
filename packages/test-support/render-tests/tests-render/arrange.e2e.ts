@@ -435,6 +435,24 @@ test("arrow keys carry a part along the row, and back from the list off it", asy
   await expect(partOf(page, "outline.edited")).toBeFocused();
 });
 
+test("a part let go beside the editor stays where it was", async ({ page, request }) => {
+  await makeTrips(page, request);
+  const editor = page.locator("[data-arrange]");
+  await editor.getByRole("button", { name: "Phone", exact: true }).click();
+  const tags = page.locator('[data-outline-page] [data-row-part="outline.tags"]').first();
+  for (const beside of [placeAt(page, "out"), page.locator("[data-example]")]) {
+    await carry(page, "outline.tags", "after");
+    await expect(tags).toHaveAttribute("data-row-place", "after");
+    const box = await beside.boundingBox();
+    if (!box) throw new Error("Missing box");
+    await page.mouse.move(box.x - 60, box.y + box.height / 2, { steps: 3 });
+    await expect(page.locator("[data-drag-label]")).toContainText("stays where it was");
+    await page.mouse.up();
+    await expect(tags).toHaveAttribute("data-row-place", "right");
+    await expect(editor.getByRole("button", { name: "Undo" })).toBeDisabled();
+  }
+});
+
 test("two tags take one move and one Undo, and each keeps a rule of its own", async ({
   page,
   request,
