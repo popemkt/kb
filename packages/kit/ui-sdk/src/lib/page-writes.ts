@@ -257,7 +257,7 @@ export interface PageWrites {
   /** Shift+Tab outdent a block, after its parent; the caret stays at its exact offset (spec §3.1). */
   readonly outdentNodes: (ids: readonly string[], cursor?: number) => Promise<void>;
   /**
-   * Whether row `id` has a place to go that way, by the plan of the write that
+   * Whether row `id` has a place to go that way, by the rule of the write that
    * would take it there, and no lock keeps the list it leaves or joins: what a
    * control that shows whether it can act asks first.
    */

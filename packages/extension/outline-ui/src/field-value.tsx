@@ -8,8 +8,8 @@ import {
   INLINE_TEXT_CLASSES,
   InlineMarkdown,
   insertLineBreak,
+  composingAfter,
   isCompositionKey,
-  isPlainInput,
   KB_REF_ID_ATTR,
   KB_TEXT_CLASS,
   NodeRow,
@@ -393,6 +393,7 @@ function CaretEditor({
     triggers,
     // A plain editor has no tree to lay a step into: the browser's own does there.
     ...(refs === null ? {} : { history }),
+    composing,
     read,
   });
 
@@ -408,11 +409,11 @@ function CaretEditor({
         data-editable-text="true"
         data-placeholder={placeholder}
         onInput={(e) => {
-          if (isPlainInput(e.nativeEvent)) composing.current = false;
+          composing.current = composingAfter(e.nativeEvent, composing.current);
           read();
         }}
         onKeyDown={(e) => {
-          if (isCompositionKey(e.nativeEvent)) return;
+          if (isCompositionKey(e.nativeEvent, composing.current)) return;
           // A step's keys, and an open picker's, are its own: the slot must not also commit or leave.
           if (history.keyDown(e) || triggers.keyDown(e)) e.stopPropagation();
         }}

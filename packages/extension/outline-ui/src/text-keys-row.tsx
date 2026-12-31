@@ -161,7 +161,9 @@ export function TextKeysRow({ text }: { readonly text: EditedText }): ReactNode 
   const picking = text.drop !== null;
   // A key acts on the text it was drawn for, and only while that is the one written in.
   const press = (key: Pick<TextKey, "press">) => {
-    if (text.element() !== null) key.press(edited);
+    if (text.element() === null) return;
+    text.settle();
+    key.press(edited);
   };
   return createPortal(
     <div

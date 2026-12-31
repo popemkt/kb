@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { keysPlace } from "../lib/edited-text";
+import { keysPlace, settleEdited } from "../lib/edited-text";
 import { usePickerKeys } from "../lib/use-picker";
 import type { PickerRow } from "../lib/picker";
 import {
@@ -44,6 +44,8 @@ export interface TextTriggers {
   readonly keyDown: (e: React.KeyboardEvent) => boolean;
   /** Typing resumed, or the caret was placed anew: a dismissed trigger may open again. */
   readonly resume: () => void;
+  /** The text was left with the focus (true), or has it again: it offers nothing meanwhile. */
+  readonly leave: (left: boolean) => void;
   /** Whether `opener`, typed here, would open one. */
   readonly opens: (opener: string) => boolean;
   /** Take the open one and its query out of the text; null while none is open. */
@@ -75,10 +77,11 @@ export function useTextTriggers({
   const triggers = useMemo(() => [refTrigger, ...own], [own]);
   /** The query Escape dismissed the picker at, or null. */
   const [dismissed, setDismissed] = useState<string | null>(null);
+  const [left, leave] = useState(false);
   const typed = useMemo(() => {
-    const at = editing ? openTriggerAt(triggers, text, cursor) : null;
+    const at = editing && !left ? openTriggerAt(triggers, text, cursor) : null;
     return at !== null && at.open.query === dismissed ? null : at;
-  }, [editing, triggers, text, cursor, dismissed]);
+  }, [editing, left, triggers, text, cursor, dismissed]);
   // Rows exist only while a trigger is typed: a closed text asks for none.
   const rows = useMemo(
     () => (typed === null ? [] : typed.trigger.rows(typed.open.query, nodes, nodeId, textNodeId)),
@@ -92,6 +95,7 @@ export function useTextTriggers({
   const pickRow = async (row: PickerRow | null) => {
     if (open === null || row === null || picking.current) return;
     picking.current = true;
+    settleEdited();
     try {
       await apply(open.trigger.pick(row, open.open), open.open);
     } finally {
@@ -129,6 +133,7 @@ export function useTextTriggers({
     open,
     keyDown: (e) => open !== null && picker.handleKeyDown(e),
     resume,
+    leave,
     opens,
     drop,
     list: shownFor && (

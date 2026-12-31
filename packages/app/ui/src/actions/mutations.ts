@@ -3,7 +3,6 @@ import { BUNDLED_RULES, pageActions } from "@kb/bundled";
  * Mutation action layer — optimistic local tx → POST /api/action.
  */
 import { ASSET_MAX_BYTES, personWriteRefusal } from "@kb/operations";
-import { Predicate } from "effect";
 import { ulid } from "ulid";
 import { z } from "zod";
 import * as kit from "@kb/ui-sdk";
@@ -58,6 +57,7 @@ import {
   planToggleChecks,
   planTogglePins,
   planUnsetProp,
+  wayFrom,
   pruneRow,
   planUpdateText,
   type BlockStays,
@@ -124,23 +124,6 @@ const BLOCK_STAYS: Readonly<Record<BlockStays["stays"], string>> = {
   "no-row-above": "The first row has no row above it to move under",
   "no-parent": "Top-level rows have no parent to move out of",
 };
-
-/** The plan of each way a row is arranged (`RowWay`), for one row. */
-const WAY_PLANS: Readonly<
-  Record<RowWay, (nodes: WireNode[], id: string) => PlannedMutation | BlockStays | null>
-> = {
-  in: (nodes, id) => planIndent(nodes, [id]),
-  out: (nodes, id) => planOutdent(nodes, [id]),
-  up: (nodes, id) => planMove(nodes, [id], "up"),
-  down: (nodes, id) => planMove(nodes, [id], "down"),
-};
-
-/** The node whose child list a plan of moves puts a row in; null where it stays in its own, or goes to the top level. */
-function joinedBy({ actions }: PlannedMutation): string | null {
-  const input = actions[0]?.input;
-  const into = Predicate.hasProperty(input, "parent") ? input.parent : null;
-  return Predicate.isString(into) ? into : null;
-}
 
 /**
  * Say why a block of several rows was not moved. A row on its own that
@@ -695,13 +678,13 @@ function treeStructureWrites({ inGesture, applyPlan }: WriteScope) {
     },
 
     mayMove(id: string, way: RowWay): boolean {
-      const plan = WAY_PLANS[way](wire(), id);
-      if (plan === null || "stays" in plan) return false;
       const { rules, schema } = browserHost();
-      const nodeOf = schema().get;
+      const rows = schema();
+      const nodeOf = rows.get;
+      const into = wayFrom(rows, id, way);
+      if (into === undefined) return false;
       const from = nodeOf(id)?.parentId ?? null;
       if (rules.gesture({ kind: "move", id, parentId: from }, nodeOf) !== null) return false;
-      const into = joinedBy(plan);
       const parent = into === null ? undefined : nodeOf(into);
       if (parent === undefined) return true;
       const change = {

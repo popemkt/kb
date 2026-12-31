@@ -48,13 +48,16 @@ export function keyHint(held: HeldModifiers, key = ""): string {
 export const commandKey = (key: string): string => keyHint({ mod: true }, key);
 
 /**
- * Whether what was typed (`input`) belongs to no composition. A text drawn
- * anew under one gets no `compositionend`, so a surface's own flag is let go
- * here too.
+ * Whether a composition is open after what was typed (`input`), where one
+ * `was` before it. A text drawn anew under one hears no `compositionstart`
+ * or `compositionend`, so what is typed says it too. Firefox writes the word
+ * a composition ended with once it is over: that opens none.
  */
-export const isPlainInput = (
+export const composingAfter = (
   event: Event & Partial<Pick<InputEvent, "isComposing" | "inputType">>,
-): boolean => event.isComposing !== true && event.inputType?.includes("Composition") !== true;
+  was: boolean,
+): boolean =>
+  event.isComposing === true || (was && event.inputType?.includes("Composition") === true);
 
 /** WebKit's keyCode for a key the IME handled. */
 const IME_KEY_CODE = 229;
