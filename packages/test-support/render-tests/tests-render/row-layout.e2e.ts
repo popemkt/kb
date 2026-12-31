@@ -3,6 +3,10 @@ import type { APIRequestContext, Locator, Page } from "playwright/test";
 
 async function arrange(page: Page) {
   await page.goto("/settings/extensions");
+  return openFromCard(page);
+}
+
+async function openFromCard(page: Page) {
   const card = page.getByTestId("extension-outline");
   const expand = card
     .locator("h3 button[aria-expanded=false], h4 button[aria-expanded=false]")
@@ -214,22 +218,72 @@ async function perform(
 
 const optionOf = (field: string, v: string) => ({ field, value: { t: "ref", v } });
 
+async function addCheckbox(request: APIRequestContext) {
+  const add = (id: string, props: unknown[]) =>
+    perform(request, "node.add", { id, text: id, position: 0, props });
+  await add("g.done", [
+    optionOf("sys.f.type", "sys.field"),
+    optionOf("sys.f.fieldType", "sys.ft.checkbox"),
+  ]);
+  await add("g.task", [
+    optionOf("sys.f.type", "sys.tag"),
+    optionOf("sys.f.fields", "g.done"),
+    optionOf("sys.f.tag.check", "g.done"),
+  ]);
+  await add("g.parent", [optionOf("sys.f.type", "g.task")]);
+}
+
+test("layout Undo leaves earlier changes alone, including after reopening @webkit", async ({
+  page,
+  request,
+}) => {
+  await addCheckbox(request);
+  await page.goto("/");
+  const check = page
+    .locator('[data-node-row][data-node-id="g.parent"]')
+    .getByRole("checkbox")
+    .first();
+  await check.click();
+  await expect(check).toBeChecked();
+  // Keep the page history alive on the way to Settings.
+  await page.getByRole("button", { name: /^Settings/ }).click();
+  await page.locator('[data-settings-part-link="extensions"]').click();
+  const dialog = await openFromCard(page);
+  const undo = dialog.getByRole("button", { name: "Undo" });
+  const done = dialog.getByRole("button", { name: "Done" });
+  const tags = dialog.getByRole("button", { name: "Tags", exact: true });
+  const under = dialog.locator('[data-row-destination="under"]');
+  await expect(undo).toBeDisabled();
+  await tags.click();
+  await expect(undo).toBeDisabled();
+  await tags.dragTo(under);
+  await expect(under).toContainText("Tags");
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expect(under).not.toContainText("Tags");
+  await expect(undo).toBeDisabled();
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(under).toContainText("Tags");
+  await expect(undo).toBeEnabled();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(under).not.toContainText("Tags");
+  await expect(undo).toBeDisabled();
+  await tags.dragTo(under);
+  await expect(under).toContainText("Tags");
+  await done.click();
+  await openFromCard(page);
+  await expect(undo).toBeDisabled();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(under).toContainText("Tags");
+  await done.click();
+  await page.goto("/");
+  await expect(check).toBeChecked();
+});
+
 test.describe("a phone gutter", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
-  test.beforeEach(async ({ request }) => {
-    const add = (id: string, props: unknown[]) =>
-      perform(request, "node.add", { id, text: id, position: 0, props });
-    await add("g.done", [
-      optionOf("sys.f.type", "sys.field"),
-      optionOf("sys.f.fieldType", "sys.ft.checkbox"),
-    ]);
-    await add("g.task", [
-      optionOf("sys.f.type", "sys.tag"),
-      optionOf("sys.f.fields", "g.done"),
-      optionOf("sys.f.tag.check", "g.done"),
-    ]);
-    await add("g.parent", [optionOf("sys.f.type", "g.task")]);
-  });
+  test.beforeEach(async ({ request }) => addCheckbox(request));
   for (const place of ["gutter", "rightGutter"]) {
     test(`a tap toggles a quiet checkbox in ${place} @webkit`, async ({ page, request }) => {
       await perform(request, "node.add", {
