@@ -223,6 +223,7 @@ describe("docs.materialize + docs.check", () => {
     const file = join(views, "extra.json");
     await writeFile(file, spec);
     const child = Bun.spawn([KB_SOURCE_BIN, "--root", root, "--json", "get", A_ID], {
+      env: { ...process.env },
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -231,7 +232,7 @@ describe("docs.materialize + docs.check", () => {
       new Response(child.stdout).text(),
       new Response(child.stderr).text(),
     ]);
-    expect(code).toBe(0);
+    expect(code, stderr || stdout).toBe(0);
     expect(JSON.parse(stdout)).toMatchObject({
       status: "succeeded",
       output: { node: { id: A_ID } },
