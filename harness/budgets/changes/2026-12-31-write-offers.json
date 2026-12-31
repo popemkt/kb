@@ -1,0 +1,4 @@
+{
+  "reason": "The outline, collections, calendar and page commands need the same permission answer before they offer a write. The kit shares the question and explanation, combines answers across a selection or a list of choices, and identifies what a checkbox, move, view setting or new row would change.",
+  "raise": { "surface": { "@kb/ui-sdk": 8 } }
+}

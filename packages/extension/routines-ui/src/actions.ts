@@ -15,7 +15,7 @@ import {
   type Place,
 } from "@kb/routines";
 import { toast } from "@kb/ui-sdk";
-import type { Spot } from "./drag";
+import { moveScopes, type Spot } from "./drag";
 import { elapsed, instantAfter, placeAt } from "./layout";
 import type { CalendarGraph } from "./model";
 import type { EditorTarget } from "./routine-editor";
@@ -55,6 +55,8 @@ export function useCalendarActions(model: CalendarGraph, zone: string) {
         ? { day: spot.day, at: entry.at }
         : placeAt(spot.day, minutes, zone, entry.zone);
     if (to.day === entry.day && to.at === entry.at) return;
+    const { one, series } = moveScopes(entry, to);
+    if (!one && !series) return;
     if (entry.series) setPending({ entry, to });
     else applyMove(entry, to, "series");
   };

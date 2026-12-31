@@ -6,6 +6,7 @@
  * shown. The add row in a day adds a row holding that day. Today is pinned, so no
  * test reads the wall clock.
  */
+import { lockRecords } from "@kb/bundled";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Window } from "happy-dom";
@@ -188,6 +189,36 @@ describe("a calendar over a date field", () => {
       );
     });
   }
+
+  it("keeps a protected date in place by drag and key and still moves its neighbour", async () => {
+    await show(
+      WEEK.map((n) =>
+        n.id === "a1"
+          ? {
+              ...n,
+              props: {
+                ...n.props,
+                [lockRecords.ids.lockField]: [
+                  {
+                    t: "str" as const,
+                    v: JSON.stringify({ holder: "person", parts: ["values"], fields: ["f.due"] }),
+                  },
+                ],
+              },
+            }
+          : n,
+      ),
+    );
+    const draggable = (id: string) =>
+      container.querySelector('[data-calendar-chip="' + id + '"]')?.getAttribute("draggable");
+    expect(draggable("a1")).toBe("false");
+    expect(draggable("a2")).toBe("true");
+    await pressOn("a1", "ArrowRight");
+    expect(dueOf("a1")).toEqual([day("2026-11-10")]);
+    expect(useGraphStore.getState().undoStack).toHaveLength(0);
+    await pressOn("a2", "ArrowRight");
+    expect(dueOf("a2")).toEqual([day("2026-11-15")]);
+  });
 
   it("moves a row a day on with ⌘⇧→, opening at its new day past the days shown", async () => {
     await show(WEEK);

@@ -14,7 +14,8 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import type { CalendarEntry } from "@kb/routines";
+import { may } from "@kb/ui-sdk";
+import { ROUTINE_FIELDS as F, type CalendarEntry, type Place } from "@kb/routines";
 import { minutesAt, SNAP_MINUTES } from "./layout";
 
 /** Where the pointer is over the calendar: a day, and the minute when over the time grid. */
@@ -59,6 +60,21 @@ export interface DragHandlers {
 
 /** How far a press travels, in pixels, before it is a drag. */
 const SLOP = 4;
+
+const writable = (id: string, field: string) => may({ kind: "value", id, field }) === true;
+/** A repeated event can move just once by writing its occurrence, or as a series. */
+export function moveScopes({ routine, occurrence, series, at, day }: CalendarEntry, to?: Place) {
+  const date = writable(routine, F.starts);
+  const time = at !== null && writable(routine, F.at);
+  return {
+    series: to ? (to.day === day || date) && (to.at === at || time) : date || time,
+    one:
+      series &&
+      (occurrence === null
+        ? may({ kind: "children", id: routine }) === true
+        : writable(occurrence, F.movedTo)),
+  };
+}
 
 /** The day cell and minute under the pointer, if it is over the calendar. */
 function spotAt(event: Pick<PointerEvent, "clientX" | "clientY" | "target">): Spot | null {
@@ -145,6 +161,10 @@ export function useCalendarDrag(handlers: DragHandlers) {
       if (!ours(next)) return;
       if (!press.travelled && Math.hypot(next.clientX - press.x, next.clientY - press.y) < SLOP)
         return;
+      if (!press.travelled && first.kind === "move") {
+        const { one, series } = moveScopes(first.entry);
+        if (!one && !series) return stop(false);
+      }
       press.travelled = true;
       press.drag = moved(press.drag, spotAt(next));
       setDrag(press.drag);

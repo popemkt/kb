@@ -28,6 +28,9 @@ import { Overlays } from "@/overlays";
 import {
   browserHost,
   writeHelp,
+  takesNewRows,
+  mayDropUnder,
+  may,
   NodeTextHost,
   rowTextReadOnlyReason,
   schemaOf,
@@ -37,7 +40,14 @@ import { outlineNodes, useOutlineStore } from "@kb/outline-ui";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import { mutations } from "@/actions/mutations";
 import { invokeLocal } from "@/session/runtime";
-import { commandTargetNodeId, listNodeCommands, viewTargetFrameId } from "@/lib/commands";
+import {
+  commandsFor,
+  runCommand,
+  offeredCommands,
+  commandTargetNodeId,
+  listNodeCommands,
+  viewTargetFrameId,
+} from "@/lib/commands";
 import { useDebugFieldsStore } from "@/stores/debug-fields.store";
 import { useGraphStore } from "@/stores/graph.store";
 import { pageCommandApi } from "@/stores/page-commands";
@@ -149,6 +159,7 @@ function commandContext(nodeId: string): CommandContext {
   };
 }
 
+const menu = (ctx: CommandContext) => new Set(listNodeCommands(ctx).map((c) => c.id));
 const toasts = () => useUiStore.getState().toasts.map((t) => t.text);
 
 describe("locks on the browser page", () => {
@@ -661,6 +672,121 @@ describe("locks on the browser page", () => {
     expect(padlock?.hasAttribute("title")).toBe(false);
     expect(padlock?.getAttribute("aria-label")).toBe("Why this row is locked");
     expect(container.querySelector('[aria-label^="Remove "]')).toBeNull();
+  });
+
+  it("lets a person fill an empty field from a tag while keeping its set of fields", () => {
+    expect(may({ kind: "value", id: "n.exp", field: FIELD_NOTE })).toBe(true);
+    expect(may({ kind: "value", id: "n.exp", field: FIELD_EXTRA })).toMatchObject({ id: "n.exp" });
+  });
+
+  it("checks the destination of an indent, including a menu key", async () => {
+    const open = vi.spyOn(present(writeHelp(), "permission help"), "open").mockReturnValue(true);
+    for (const locked of [true, false]) {
+      hydrateLocks([
+        wire("box", "Box", {}, ["list", "sibling"]),
+        wire("list", "List", locked ? placedLock(["children"]) : {}),
+        wire("sibling", "Beside it"),
+      ]);
+      const ctx = commandContext("sibling");
+      expect(menu(ctx).has("indent")).toBe(!locked);
+      await runCommand("indent", ctx);
+      expect(outlineNodes().get("sibling")?.parentId).toBe(locked ? "box" : "list");
+    }
+    expect(open).toHaveBeenCalledExactlyOnceWith("list", undefined);
+  });
+  it("protects the direct list and leaves its rows editable", async () => {
+    for (const locked of [true, false]) {
+      hydrateLocks([
+        wire("n.list", "My list", locked ? placedLock(["children"]) : {}, ["n.row"]),
+        wire("n.row", "My row"),
+      ]);
+      expect(takesNewRows("n.list")).toBe(!locked);
+      expect(mayDropUnder(browserHost().schema(), new Set(["n.exp-child"]), "n.list")).toBe(
+        !locked,
+      );
+      expect(takesNewRows("n.row")).toBe(true);
+      await mutations.updateNodeContent("n.row", "Mine");
+      expect(outlineNodes().get("n.row")?.text).toBe("Mine");
+    }
+  });
+  it("makes the same offer in the menu and by key, with and without permission on this row", async () => {
+    const id = "n.task";
+    const row = (locked: boolean) => {
+      hydrateLocks([
+        wire("n.box", "Box", {}, ["n.before", id]),
+        wire("n.before", "Before"),
+        seededField("f.done", "Done", "checkbox", AT, { one: true }),
+        wire("t.task", "Task", {
+          [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+          [SYSTEM_IDS.tagCheckField]: [{ t: "ref", v: "f.done" }],
+        }),
+        wire(id, "Look at [[n.before|Before]]", {
+          [SYSTEM_IDS.typeField]: [{ t: "ref", v: "t.task" }],
+          "f.done": [{ t: "bool", v: false }],
+          [FIELD_NOTE]: [{ t: "str", v: "draft" }],
+          ...(locked ? placedLock(["node", "fields", "values"]) : {}),
+        }),
+      ]);
+      return commandContext(id);
+    };
+    const changes = [
+      "add-tag",
+      "remove-tag",
+      "turn-query",
+      "turn-ref",
+      "remove-reference",
+      "add-field",
+      "add-value",
+      "set-field",
+      "make-supertag",
+      "indent",
+      "outdent",
+      "move-to",
+      "move-leaving-reference",
+      "toggle-check",
+      "delete",
+    ];
+    const reads = [
+      "search-all",
+      "open-beside",
+      "copy-node-id",
+      "toggle-pin",
+      "toggle-debug-fields",
+      "expand-reference",
+      "count-words",
+      "view-filter",
+    ];
+    const otherTargets = ["extend-tag", "open-as-workspace", "restore", "group-by", "sort-by"];
+    const context = row(true);
+    const all = commandsFor(context).flatMap(({ command, source }) =>
+      source.kind === "host" && command.menu.where === "node" && !Object.keys(source.input).length
+        ? [command.id]
+        : [],
+    );
+    expect(all.toSorted()).toEqual([...changes, ...reads, ...otherTargets].toSorted());
+    const open = vi.spyOn(present(writeHelp(), "permission help"), "open").mockReturnValue(true);
+    const pick = vi.spyOn(context.palette, "openStep");
+    const before = useGraphStore.getState().wireNodes;
+    const blocked = menu(context);
+    const run = vi.spyOn(context.writes, "toggleChecks");
+    for (const command of [...changes, SYSTEM_IDS.cmdToggleCheck]) {
+      expect(blocked.has(command), command).toBe(false);
+      open.mockClear();
+      await runCommand(command, context);
+      expect(open, command).toHaveBeenCalled();
+    }
+    expect(offeredCommands(context).has(SYSTEM_IDS.cmdToggleCheck)).toBe(false);
+    expect(useGraphStore.getState().wireNodes).toBe(before);
+    expect(run).not.toHaveBeenCalled();
+    expect(pick).not.toHaveBeenCalled();
+    const free = row(false);
+    const offered = menu(free);
+    for (const command of reads) expect(blocked.has(command), command).toBe(offered.has(command));
+    for (const command of changes) expect(offered.has(command), command).toBe(true);
+    expect(offeredCommands(free).has(SYSTEM_IDS.cmdToggleCheck)).toBe(true);
+    await runCommand(SYSTEM_IDS.cmdToggleCheck, free);
+    expect(run).toHaveBeenCalledWith([id]);
+    expect(outlineNodes().get(id)?.props["f.done"]).toEqual([{ t: "bool", v: true }]);
   });
 
   it("disables delete, untag, add-tag, add-field and move commands ahead of the write", () => {

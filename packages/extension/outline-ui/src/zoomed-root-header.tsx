@@ -436,7 +436,9 @@ export function ZoomedRootHeader({
               <EditableTitle
                 readOnlyReason={reason}
                 node={node}
-                onEnter={takesRows(node, view) ? () => void createFirstChild(node.id) : undefined}
+                onEnter={
+                  takesRows(node, view) !== false ? () => void createFirstChild(node.id) : undefined
+                }
               />
             </div>
             {onLine("after")}

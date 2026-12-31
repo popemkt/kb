@@ -636,8 +636,8 @@ export function NodeTextHost({
           after !== null && "leading-(--kb-text-line)",
         )}
         onClick={handleClick}
-        onDragOver={handleDragOver}
-        onDrop={handleDrop}
+        onDragOver={readOnly ? undefined : handleDragOver}
+        onDrop={readOnly ? undefined : handleDrop}
       >
         {/*
           Trailing chrome is a float, and a float can only displace line boxes

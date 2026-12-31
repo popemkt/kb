@@ -14,9 +14,12 @@ import {
   schemaOfGraph,
   syncUiPlugins,
 } from "@kb/ui-sdk";
-import { createElement } from "react";
+import { createElement, act } from "react";
+import { createRoot } from "react-dom/client";
+import { installDomGlobals } from "@kb/ui-test-kit";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { lockRecords } from "@kb/bundled";
 import { defaultViewIdOf, present, viewOptionOf, SYSTEM_IDS } from "@kb/model";
 import { mutations } from "@/actions/mutations";
 import { fixtureGraph } from "@/api/fixture-graph";
@@ -221,6 +224,50 @@ describe("W7.1 BoardCardsView + toolbar", () => {
     expect(html).toContain("node-row");
   });
 
+  it("offers dragging a card only when the grouping value can change", () => {
+    for (const locked of [true, false]) {
+      useGraphStore.getState().hydrateFromWire(
+        mockWire.map((n) =>
+          n.id === "c1" && locked
+            ? {
+                ...n,
+                props: {
+                  ...n.props,
+                  [lockRecords.ids.lockField]: [
+                    {
+                      t: "str" as const,
+                      v: JSON.stringify({
+                        holder: "person",
+                        parts: ["values"],
+                        fields: ["f_status"],
+                      }),
+                    },
+                  ],
+                },
+              }
+            : n,
+        ),
+        2,
+        "fixtures",
+      );
+      const html = renderToStaticMarkup(
+        createElement(BoardCardsView, {
+          frame: outlineFrameSubject(
+            { RowChildren: NoRowChildren, frameId: "frame1", isQuerySource: false, depth: 0 },
+            1,
+          ),
+          view: columnsView(),
+          nodes: outlineNodes(),
+          context: fieldContextOf(outlineSource()),
+          widthPref: "full",
+        }),
+      );
+
+      const card = html.match(/<div [^>]*data-view-card="true"[^>]*data-node-id="c1"[^>]*>/)?.[0];
+      expect(card).toContain('draggable="' + String(!locked) + '"');
+    }
+  });
+
   it("cards mode renders ungrouped CSS grid (no board columns)", () => {
     // The view is the frame's own, resolved the way its host resolves it.
     useGraphStore.getState().hydrateFromWire(withFrame1("cards", GROUPED), 3, "fixtures");
@@ -403,8 +450,6 @@ describe("a board's groups (DESIGN-UI.md → Groups)", () => {
 
   it("a header is the button that folds its group, written to the view node", async () => {
     const { Window } = await import("happy-dom");
-    const { createRoot } = await import("react-dom/client");
-    const { act } = await import("react");
     const win = new Window({ url: "https://kb.test/" });
     const g = globalThis as typeof globalThis & { window: Window; document: Document };
     const prev = { window: g.window, document: g.document, ResizeObserver: g.ResizeObserver };
@@ -454,10 +499,21 @@ describe("a board's groups (DESIGN-UI.md → Groups)", () => {
 
   it("the toolbar offers to hide empty groups, and hiding drops No status", async () => {
     useUiStore.setState({ viewToolbars: { frame1: true } });
-    const toolbar = renderToStaticMarkup(
-      createElement(ViewToolbar, { frameId: "frame1", depth: 0 }),
-    );
-    expect(toolbar).toMatch(/aria-label="Hide empty groups"[^>]*aria-pressed="false"/);
+    const dom = installDomGlobals();
+    const root = createRoot(document.body.appendChild(document.createElement("div")));
+    try {
+      await act(async () =>
+        root.render(createElement(ViewToolbar, { frameId: "frame1", depth: 0 })),
+      );
+      await vi.waitFor(() =>
+        expect(
+          document.querySelector('[aria-label="Hide empty groups"]')?.getAttribute("aria-pressed"),
+        ).toBe("false"),
+      );
+    } finally {
+      act(() => root.unmount());
+      dom.restore();
+    }
 
     // Every row holds a status, so "No status" is empty, and hiding drops it.
     const hiding = withFrame1("board", {

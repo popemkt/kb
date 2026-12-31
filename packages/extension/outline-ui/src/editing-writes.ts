@@ -9,6 +9,9 @@ import { heldUnder, planFrameRow } from "./frame-add";
 import { outlineNodes, outlineSource, useOutlineStore } from "./outline.store";
 import {
   browserHost,
+  declined,
+  may,
+  toggleOffer,
   frameViewOf,
   rowTextOf,
   shownNodeId,
@@ -31,6 +34,7 @@ function heldThere(
   instanceKey: string | undefined,
   text: string,
 ): HeldFromStart | null {
+  if (declined(may({ kind: "children", id: parentId }))) return null;
   const { instanceAt, frameViews } = useOutlineStore.getState();
   if (instanceKey !== undefined)
     return heldUnder(parentId, instanceAt(instanceKey)?.beside ?? [], text);
@@ -104,6 +108,7 @@ export async function mergeWithPrevious(id: string, instanceKey?: string): Promi
     instanceKey === undefined
       ? null
       : (useOutlineStore.getState().getPreviousVisibleInstance(instanceKey)?.nodeId ?? null);
+  if (previous !== null && declined(may({ kind: "text", id: previous }))) return;
   await browserHost().writes.mergeWithPrevious(id, previous);
 }
 
@@ -115,9 +120,10 @@ export async function mergeWithPrevious(id: string, instanceKey?: string): Promi
  */
 export function toggleRowChecks(nodeIds: readonly string[]): Promise<boolean> {
   const source = outlineSource();
-  return browserHost().writes.toggleChecks(
-    nodeIds.map((nodeId) => rowTextOf(source, nodeId).textNodeId),
-  );
+  const targets = nodeIds.map((id) => rowTextOf(source, id).textNodeId);
+  return declined(toggleOffer(targets).offer)
+    ? Promise.resolve(false)
+    : browserHost().writes.toggleChecks(targets);
 }
 
 /**

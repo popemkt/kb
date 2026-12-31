@@ -3,6 +3,7 @@ import { CaretDownIcon, CaretRightIcon } from "@phosphor-icons/react";
 import {
   EDGE_FADE_CLASS,
   fieldsSectionProps,
+  may,
   browserHost,
   Bullet,
   bulletClickIntent,
@@ -249,7 +250,11 @@ export function BoardCardsView({
                       RowText={RowText}
                       bulletPress={bulletPress}
                       Field={Field}
-                      draggable={!isQuerySource && groupFieldId !== null}
+                      draggable={
+                        !isQuerySource &&
+                        groupFieldId !== null &&
+                        may({ kind: "value", id: shownNodeId(child), field: groupFieldId }) === true
+                      }
                       onDragStart={handleCardDragStart}
                       onDragEnd={handleCardDragEnd}
                     />

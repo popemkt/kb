@@ -12,6 +12,8 @@
 import { createNodeBefore, mergeWithPrevious, splitRow, toggleRowChecks } from "./editing-writes";
 import {
   browserHost,
+  mayPlace,
+  declined,
   type CaretSpot,
   deleteNodes,
   insertLineBreak,
@@ -44,6 +46,7 @@ function caretIn(row: InstanceRef, end: "start" | "end"): CaretSpot {
  * caret in the row.
  */
 function deleteSubtree({ nodeId, instanceKey }: IntentOf<"deleteSubtree">): void {
+  if (declined(mayPlace("delete", [nodeId]))) return;
   const store = useOutlineStore.getState();
   const prev = store.getPreviousVisibleInstance(instanceKey);
   const next = store.getNextVisibleInstance(instanceKey);
@@ -56,6 +59,7 @@ function deleteSubtree({ nodeId, instanceKey }: IntentOf<"deleteSubtree">): void
  * refused delete leaves the caret in the row.
  */
 function deleteEmptyRow({ nodeId, instanceKey }: IntentOf<"deleteEmptyRow">): void {
+  if (declined(mayPlace("delete", [nodeId]))) return;
   const { getPreviousVisibleInstance, madeRows } = useOutlineStore.getState();
   const prev = getPreviousVisibleInstance(instanceKey);
   const caret = prev === null ? undefined : caretIn(prev, "end");
@@ -63,6 +67,7 @@ function deleteEmptyRow({ nodeId, instanceKey }: IntentOf<"deleteEmptyRow">): vo
 }
 
 function mergeNextIn({ nodeId, instanceKey, nextNodeId, caret }: IntentOf<"mergeNextIn">): void {
+  if (declined(mayPlace("delete", [nextNodeId]))) return;
   void browserHost()
     .writes.mergeNextIntoThis(nodeId, nextNodeId)
     .then(() => {
@@ -74,14 +79,26 @@ const EDITING_STEPS: EditingSteps = {
   claim: () => {},
   softBreak: (_intent, editable) => insertLineBreak(editable),
   split: ({ nodeId, instanceKey, cursor }) => void splitRow(nodeId, cursor, instanceKey),
-  indent: ({ nodeId, cursor }) => void browserHost().writes.indentNodes([nodeId], cursor),
-  outdent: ({ nodeId, cursor }) => void browserHost().writes.outdentNodes([nodeId], cursor),
+  indent: ({ nodeId, cursor }) => {
+    if (!declined(mayPlace("indent", [nodeId])))
+      void browserHost().writes.indentNodes([nodeId], cursor);
+  },
+  outdent: ({ nodeId, cursor }) => {
+    if (!declined(mayPlace("outdent", [nodeId])))
+      void browserHost().writes.outdentNodes([nodeId], cursor);
+  },
   deleteSubtree,
   deleteEmptyRow,
-  mergeIntoPrevious: ({ nodeId, instanceKey }) => void mergeWithPrevious(nodeId, instanceKey),
+  mergeIntoPrevious: ({ nodeId, instanceKey }) => {
+    if (!declined(mayPlace("delete", [nodeId]))) void mergeWithPrevious(nodeId, instanceKey);
+  },
   mergeNextIn,
-  moveUp: ({ nodeId }) => void browserHost().writes.moveNodesUp([nodeId]),
-  moveDown: ({ nodeId }) => void browserHost().writes.moveNodesDown([nodeId]),
+  moveUp: ({ nodeId }) => {
+    if (!declined(mayPlace("move", [nodeId]))) void browserHost().writes.moveNodesUp([nodeId]);
+  },
+  moveDown: ({ nodeId }) => {
+    if (!declined(mayPlace("move", [nodeId]))) void browserHost().writes.moveNodesDown([nodeId]);
+  },
   toggleCheck: ({ nodeId }) => void toggleRowChecks([nodeId]),
   toggleCollapse: ({ instanceKey }) => useOutlineStore.getState().toggleCollapse(instanceKey),
   expandSubtree: ({ instanceKey, host }) =>

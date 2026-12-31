@@ -116,3 +116,76 @@ for (const phone of [false, true]) {
     });
   });
 }
+
+test("a protected box, its keys and its list agree until Unlock", async ({
+  page,
+  request,
+  harness,
+}) => {
+  const call = async (id: string, input: Record<string, unknown>) => {
+    const response = await request.post("/api/action", {
+      data: { id, input },
+      headers: { Origin: harness.url },
+    });
+    const receipt = await response.json();
+    expect(receipt.status, receipt.message).toBe("succeeded");
+    return receipt.output;
+  };
+  await call("node.add", {
+    id: "done",
+    text: "Done",
+    props: [ref("sys.f.type", "sys.field"), ref("sys.f.fieldType", "sys.ft.checkbox")],
+  });
+  await call("node.add", {
+    id: "task",
+    text: "Task",
+    props: [
+      ref("sys.f.type", "sys.tag"),
+      ref("sys.f.fields", "done"),
+      ref("sys.f.tag.check", "done"),
+    ],
+  });
+  await call("node.add", { id: "plan", text: "Weekend" });
+  await call("node.add", {
+    id: "walk",
+    text: "Go for a walk",
+    parent: "plan",
+    props: [ref("sys.f.type", "task")],
+  });
+  await call("node.add", { id: "boots", text: "Get the boots", parent: "walk" });
+  await call("node.lock", { id: "walk", parts: ["node", "fields", "values", "children"] });
+  await page.goto("/node/plan");
+  const row = page.locator('[data-node-row][data-node-id="walk"]').first();
+  const box = row.locator("[data-row-check]");
+  await expect(box).toBeDisabled();
+  const dialog = page.getByRole("dialog", { name: "Locked by hand." });
+  for (const key of ["Enter", "ControlOrMeta+Enter", "Backspace"]) {
+    await row.getByText("Go for a walk").click();
+    await page.keyboard.press(key);
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(box).toHaveAttribute("aria-checked", "false");
+  }
+  await row.getByText("Go for a walk").click();
+  await page.keyboard.press("ControlOrMeta+k");
+  const menu = page.getByRole("dialog", { name: "Node commands" });
+  await expect(menu.getByRole("option", { name: "Copy node ID" })).toBeVisible();
+  await expect(menu.getByRole("option", { name: "Check", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.goto("/node/walk");
+  await expect(page.locator("[data-zoom-title-readonly]")).toBeVisible();
+  await expect(page.getByRole("button", { name: "New node", exact: true })).toHaveCount(0);
+  await page.getByText("Get the boots", { exact: true }).first().click();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Unlock" }).click();
+  await expect(page.locator("[data-zoom-title]")).toBeVisible();
+  await expect(page.getByRole("button", { name: "New node", exact: true })).toBeAttached();
+  await expect
+    .poll(async () => (await call("node.get", { id: "walk" })).node.props["sys.f.lock"])
+    .toBeUndefined();
+  await page.goto("/node/plan");
+  await expect(box).toBeEnabled();
+  await box.click();
+  await expect(box).toHaveAttribute("aria-checked", "true");
+});

@@ -11,6 +11,7 @@ import { CORE_POINT_DEFINITIONS } from "@kb/contracts";
 import { Effect } from "effect";
 import type { ReactNode } from "react";
 import { Point, PointName, definePlugin } from "@kb/plugin";
+import type { Offer } from "./gestures";
 import type { WireNode } from "@kb/contracts";
 import type { FrameViewKey, LayoutTree } from "@kb/views";
 import type { ThemePref, WidthPref } from "./theme";
@@ -204,8 +205,8 @@ export function nodeMenu(group: NodeMenuGroup, order: number): NodeCommand["menu
 
 interface CommandBase {
   readonly id: string;
-  /** Absent ⇒ always offered. */
-  readonly when?: (ctx: CommandContext) => boolean;
+  /** Absent or true offers the command. A permission refusal explains it on a key press. */
+  readonly when?: (ctx: CommandContext) => Offer;
   readonly run: (ctx: CommandContext) => void | Promise<void>;
 }
 

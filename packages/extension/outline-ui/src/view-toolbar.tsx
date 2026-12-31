@@ -6,10 +6,19 @@
  * closing it moves them back. The frame's view control (`view-control`)
  * opens and closes it, and so does ⌘K; Escape in it closes it.
  */
-import { browserHost, cn, indentStyle, useFrameView, useFrameViews, useRowTab } from "@kb/ui-sdk";
+import {
+  browserHost,
+  frameOffer,
+  deferred,
+  cn,
+  indentStyle,
+  useFrameView,
+  useFrameViews,
+  useRowTab,
+} from "@kb/ui-sdk";
 import { localIdOf } from "@kb/views";
 import { useOutlineNode } from "./outline.store";
-import { type ToolbarFrame, ViewToolbarSettings } from "./view-toolbar-settings";
+import type { ToolbarFrame } from "./view-toolbar-settings";
 import {
   TOOLBAR_BUTTON,
   useViewToolbarShown,
@@ -17,9 +26,14 @@ import {
   viewToolbarId,
 } from "./view-toolbar-shown";
 
+const ViewToolbarSettings = deferred(() =>
+  import("./view-toolbar-settings").then((m) => m.ViewToolbarSettings),
+);
+
 /** The views provided, in their picker's order: the one the rows are in now is pressed. */
 function Views({ frameId, shown }: { frameId: string; shown: string | null }) {
   const tab = useRowTab();
+  const writable = frameOffer(frameId) === true;
   return (
     <span className="flex items-center" role="group" aria-label="View">
       {useFrameViews().map(({ key, picker: { icon: Glyph } }) => {
@@ -32,6 +46,7 @@ function Views({ frameId, shown }: { frameId: string; shown: string | null }) {
             title={key.label}
             aria-label={key.label}
             aria-pressed={on}
+            disabled={!on && !writable}
             className={cn(TOOLBAR_BUTTON, on && "bg-foreground/[0.07] text-foreground")}
             data-mode-button={localIdOf(key)}
             onClick={() => {

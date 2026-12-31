@@ -72,7 +72,7 @@ interface PermissionCheck {
   readonly gesture: (
     gesture: Gesture,
     nodeOf: (id: NodeId) => KbNode | undefined,
-  ) => { readonly by: string; readonly edit?: string } | null;
+  ) => { readonly id: NodeId; readonly by: string; readonly field?: NodeId } | null;
   readonly decide: (write: CheckedWrite) => CheckRefusal | null;
 }
 export type WriteCheck = PermissionCheck | ValidationCheck;
@@ -80,7 +80,7 @@ export type WriteCheck = PermissionCheck | ValidationCheck;
 /** Preview a planned edit or a gesture against the commit’s permission checks. */
 export type Gesture =
   | { readonly kind: "change"; readonly id: NodeId; readonly change: JudgedWrite }
-  | { readonly kind: "text"; readonly id: NodeId }
+  | { readonly kind: "text" | "children"; readonly id: NodeId }
   | { readonly kind: "value"; readonly id: NodeId; readonly field: NodeId }
   | { readonly kind: "delete"; readonly id: NodeId; readonly parentId?: NodeId | null }
   | { readonly kind: "move"; readonly id: NodeId; readonly parentId?: NodeId | null }

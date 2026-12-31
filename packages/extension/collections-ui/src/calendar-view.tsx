@@ -32,7 +32,9 @@ import {
   titleOf,
 } from "@kb/calendar-kit";
 import {
+  may,
   browserHost,
+  shownNodeId,
   Button,
   cn,
   EDGE_FADE_CLASS,
@@ -571,7 +573,9 @@ function Chips({
       instanceKey={frame.rowKey(row.id)}
       RowText={frame.RowText}
       lines={lines}
-      draggable={movesBy !== null}
+      draggable={
+        movesBy !== null && may({ kind: "value", id: shownNodeId(row), field: movesBy }) === true
+      }
       onDragStart={drag.start}
       onDragEnd={drag.end}
     />
@@ -607,6 +611,7 @@ const CalendarChip = memo(function CalendarChip({
       data-calendar-chip={row.id}
       draggable={draggable && !isActive}
       onDragStart={(event) => {
+        if (!draggable || isActive) return;
         event.dataTransfer.setData("text/plain", row.id);
         event.dataTransfer.effectAllowed = "move";
         onDragStart(row.id);

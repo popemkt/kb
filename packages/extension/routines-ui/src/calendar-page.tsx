@@ -143,7 +143,7 @@ export function CalendarPage({ params }: { readonly params: CalendarParams }) {
       ) : null}
       {actions.pending === null ? null : (
         <ScopePrompt
-          entry={actions.pending.entry}
+          pending={actions.pending}
           onChoose={actions.choose}
           onCancel={actions.cancelMove}
         />

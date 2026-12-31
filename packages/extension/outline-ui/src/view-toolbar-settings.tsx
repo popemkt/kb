@@ -20,7 +20,7 @@ import {
   StackIcon,
   XIcon,
 } from "@phosphor-icons/react";
-import { fieldTypeOf } from "@kb/model";
+import { SYSTEM_IDS, fieldTypeOf } from "@kb/model";
 import {
   CALCULATION_LABELS,
   calculationSetting,
@@ -31,6 +31,7 @@ import {
 } from "@kb/views";
 import {
   browserHost,
+  frameOffer,
   ChoiceMenu,
   type ChoiceMenuProps,
   cn,
@@ -470,19 +471,32 @@ export function ViewToolbarSettings({
   frame: ToolbarFrame;
   params: FrameViewParams;
 }): ReactNode {
+  const writable = (field: string) => frameOffer(frame.frameId, field) === true;
   const { sort, groupFieldId, hideEmpty, dateFieldId, display, calc, pagesize, filters } = params;
   return (
     <>
-      {dateFieldId === undefined ? null : <DateSetting frame={frame} chosen={dateFieldId} />}
-      {groupFieldId === undefined ? null : <GroupSetting frame={frame} chosen={groupFieldId} />}
-      {hideEmpty === undefined ? null : <EmptyGroupsSetting frame={frame} hidden={hideEmpty} />}
-      {sort === undefined ? null : <SortSetting frame={frame} sort={sort} />}
-      {display === undefined ? null : <FieldsSetting frame={frame} display={display} />}
-      {calc === undefined ? null : (
+      {dateFieldId === undefined || !writable(SYSTEM_IDS.viewDateField) ? null : (
+        <DateSetting frame={frame} chosen={dateFieldId} />
+      )}
+      {groupFieldId === undefined || !writable(SYSTEM_IDS.viewGroupField) ? null : (
+        <GroupSetting frame={frame} chosen={groupFieldId} />
+      )}
+      {hideEmpty === undefined || !writable(SYSTEM_IDS.viewHideEmptyField) ? null : (
+        <EmptyGroupsSetting frame={frame} hidden={hideEmpty} />
+      )}
+      {sort === undefined || !writable(SYSTEM_IDS.viewSortField) ? null : (
+        <SortSetting frame={frame} sort={sort} />
+      )}
+      {display === undefined || !writable(SYSTEM_IDS.viewDisplayField) ? null : (
+        <FieldsSetting frame={frame} display={display} />
+      )}
+      {calc === undefined || !writable(SYSTEM_IDS.viewCalcField) ? null : (
         <CalcSetting frame={frame} calc={calc} display={display ?? []} />
       )}
-      {pagesize === undefined ? null : <PageSizeSetting frame={frame} pagesize={pagesize} />}
-      <FilterSetting frame={frame} filters={filters} />
+      {pagesize === undefined || !writable(SYSTEM_IDS.viewPagesizeField) ? null : (
+        <PageSizeSetting frame={frame} pagesize={pagesize} />
+      )}
+      {writable(SYSTEM_IDS.viewFilterField) && <FilterSetting frame={frame} filters={filters} />}
     </>
   );
 }

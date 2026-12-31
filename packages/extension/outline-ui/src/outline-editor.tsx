@@ -163,7 +163,7 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
 
           {rootRows}
 
-          {takesRows(root, rootView?.key ?? null) && <CreateStrip parentId={rootNodeId} />}
+          {takesRows(root, rootView?.key ?? null) === true && <CreateStrip parentId={rootNodeId} />}
           <PageSections>
             {/* One boundary, so what follows the rows appears once, in its place; it is this node's. */}
             <LazyPart key={rootNodeId}>

@@ -1195,7 +1195,15 @@ export function pageLocks(nodeOf: FullNodeOf, id: string, field?: string): reado
   const rules = cachedBeforeLocks(nodeOf(id), snapshot);
   if (field === undefined) return rules;
   const rule = valueLock(rules, snapshot.beforePolicy, field, PERSON_HOLDS);
-  return rule ? [rule] : [];
+  if (rule) return [rule];
+  const fields = rules.find((part) => part.parts.includes("fields"));
+  const node = nodeOf(id);
+  return fields &&
+    node &&
+    !IGNORED_LOCK_FIELDS.has(field) &&
+    !carriedFieldsOf(node, nodeOf).has(field)
+    ? [fields]
+    : [];
 }
 
 function gestureChange(write: JudgedWrite, nodeOf: FullNodeOf) {
@@ -1255,11 +1263,12 @@ export function lockGestureRefusal(
     case "change":
       return gestureChange(gesture.change, nodeOf);
     case "text":
+    case "children":
     case "value": {
       const field = gesture.kind === "value" ? gesture.field : undefined;
       const rules = pageLocks(nodeOf, gesture.id, field);
-      const rule =
-        field === undefined ? rules.find((part) => part.parts.includes("node")) : rules[0];
+      const part = gesture.kind === "children" ? "children" : "node";
+      const rule = field === undefined ? rules.find((r) => r.parts.includes(part)) : rules[0];
       return rule
         ? lockRefusalFor(
             gesture.id,

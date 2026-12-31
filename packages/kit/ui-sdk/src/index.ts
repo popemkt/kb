@@ -183,6 +183,7 @@ export { Bullet, BulletMark } from "./components/bullet";
 export { EdnEditor } from "./components/edn-editor";
 export { type EnumOption, EnumSelect } from "./components/enum-select";
 export { FieldRow } from "./components/field-row";
+export { may, frameOffer, forAll, forAny, declined, mayPlace, toggleOffer } from "./lib/gestures";
 export { useFieldWrite } from "./lib/field-write";
 export { Button } from "./components/button";
 export { Dialog } from "./components/dialog";
@@ -444,7 +445,7 @@ export {
   trashedOf,
 } from "./lib/schema";
 export { viewHostsIn } from "./lib/view-hosts";
-export { arrangesRow, mayDropUnder, outdentsRow, takesNewRows } from "./lib/takes-rows";
+export { arrangesRow, mayDropUnder, outdentsRow, rowOffer, takesNewRows } from "./lib/takes-rows";
 export {
   DEBUG_FIELDS_STORAGE_KEY,
   EXPANDED_STORAGE_KEY,

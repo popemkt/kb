@@ -32,6 +32,7 @@ import {
   browserHost,
   currentContributions,
   nodeAction,
+  may,
   nodeMenu,
   outlineHostOfPane,
   outlineInstanceKey,
@@ -76,20 +77,18 @@ function displaying(ctx: CommandContext, option: DisplayOption): boolean | null 
  * has one, and whether a person may write it there; null with no target.
  * A seeded node's is not, without force. GAP [[01M7ZP97P0FAAWC9NDQDWYAGK8]]
  */
-function targetDescription(ctx: CommandContext): { has: boolean; writable: boolean } | null {
+function targetDescription(ctx: CommandContext) {
   const row = ctx.target.nodeId === null ? undefined : ctx.outline.nodes.get(ctx.target.nodeId);
   if (row === undefined) return null;
   const schema = browserHost().schema();
   const node = shownNode(row, schema);
   const field = SYSTEM_IDS.descriptionField;
-  const nodeOf = schema.get;
   const has = descriptionOf(node) !== null;
   return {
     has,
     writable:
       isWritableField(node, field, schema.get(field)) &&
-      browserHost().rules.gesture({ kind: "value", id: node.id, field }, nodeOf) === null &&
-      (has || browserHost().rules.gesture({ kind: "addField", id: node.id }, nodeOf) === null),
+      may({ kind: "value", id: node.id, field }, schema.get),
   };
 }
 
@@ -191,7 +190,7 @@ export const OUTLINE_COMMANDS: readonly Command[] = [
       label: targetDescription(ctx)?.has === true ? "Edit description" : "Add description",
       icon: <NotePencilIcon size={14} />,
     }),
-    when: (ctx) => targetDescription(ctx)?.writable === true,
+    when: (ctx) => targetDescription(ctx)?.writable ?? false,
     run: (ctx) => {
       const nodeId = ctx.target.nodeId;
       ctx.palette.close();

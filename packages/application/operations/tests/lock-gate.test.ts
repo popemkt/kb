@@ -206,13 +206,14 @@ describe("permission checks", () => {
           check: {
             kind: "permission",
             decide: () => null,
-            gesture: (step, nodeOf) => (nodeOf(step.id) === note ? { by: "Sample" } : null),
+            gesture: (step, nodeOf) =>
+              nodeOf(step.id) === note ? { id: step.id, by: "Sample" } : null,
           },
         },
       },
     ]);
     const gesture: Gesture = { kind: "text", id: note.id };
-    expect(rules.gesture(gesture, () => note)).toEqual({ by: "Sample" });
+    expect(rules.gesture(gesture, () => note)).toEqual({ id: note.id, by: "Sample" });
     expect(rules.gesture(gesture, () => undefined)).toBeNull();
   });
 

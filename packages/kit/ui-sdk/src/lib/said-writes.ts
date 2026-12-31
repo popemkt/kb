@@ -18,6 +18,7 @@ import {
   trashProvenanceOf,
 } from "@kb/model";
 import { browserHost } from "../host";
+import { mayPlace } from "./gestures";
 import { capturePlace } from "./capture-target";
 import { asOneWrite } from "./command-point";
 import { nameIn } from "./contextual-ref";
@@ -74,14 +75,6 @@ function areEmpty(ids: readonly string[]): boolean {
   return ids.every((id) => keepsNothing(index.stored, id, { going, referrersOf }));
 }
 
-/** Whether a lock keeps one of `ids` where it is, from a person's `kind`; so it is with none. */
-function isKept(kind: "delete" | "move", ids: readonly string[], schema: SchemaIndex): boolean {
-  const nodeOf = schema.get;
-  const isHeld = (id: string) =>
-    browserHost().rules.gesture({ kind, id, parentId: nodeOf(id)?.parentId }, nodeOf) !== null;
-  return ids.length === 0 || ids.some(isHeld);
-}
-
 /**
  * What {@link deleteNodes} would do with `ids`: how a control that calls it is
  * named (DESIGN-UI.md → Trash), and whether what it deletes is gone with no
@@ -93,7 +86,7 @@ export function deleteOf(
   ids: readonly string[],
   schema: SchemaIndex,
 ): { readonly label: string; readonly final: boolean } | null {
-  if (isKept("delete", ids, schema)) return null;
+  if (mayPlace("delete", ids, schema) !== true) return null;
   if (ids.every((id) => schema.trashRootOf(id) !== undefined))
     return { label: "Delete for good", final: false };
   if (isTrashOn(schema) && !areEmpty(ids)) return { label: "Move to Trash", final: false };
@@ -109,8 +102,7 @@ export function restoreOf(
   ids: readonly string[],
   schema: SchemaIndex,
 ): { readonly label: string } | null {
-  const isRoot = (id: string) => schema.trashRootOf(id) === id;
-  return ids.every(isRoot) && !isKept("move", ids, schema) ? { label: "Restore" } : null;
+  return mayPlace("restore", ids, schema) === true ? { label: "Restore" } : null;
 }
 
 /**
