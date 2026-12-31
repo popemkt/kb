@@ -479,7 +479,7 @@ function useSlotGestures(args: SlotArgs) {
   const { mode, entry, rejected, handle, begin, end, ...ends } = useSlotEditing(args, element);
   const editing = entry !== null;
   const blank = spec.isBlank(shown);
-  const { composing, heard } = useSlotComposing();
+  const { composing, heard } = useSlotComposing(editing);
   const target = spec.follow(shown);
 
   useLayoutEffect(() => {
