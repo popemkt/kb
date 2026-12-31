@@ -1648,6 +1648,8 @@ example and the rows near the screen show the result together. Away from the
 example the part stays where it was, and Escape puts it back. A place wraps
 when it holds more than fits. The places are measured once per drag, without
 the part, so what is aimed at stays put while the example shows the result.
+Only while the part is drawn at home does its own place reach as far as it did
+with the part in it.
 
 A place's name opens its options: show all, or two and then “…”. In the
 example the parts behind “…” stay visible and faint. Parts set to **On
@@ -1661,7 +1663,7 @@ and resumes the note history, including those writes.
 **Reset** is in the bar once the layout sets anything of its own. It lets go
 of every rule of what is arranged (every row, the ticked tags or the field) in
 one step of Undo, so the inherited layout applies again. The rules stay in the
-store. The bar also says when the layout last changed.
+store. The bar also dates the newest choice the layout still holds.
 
 **What moves, glides.** `Glide` compares where the rows, their words and
 their parts were seen before a change of the layout with where they are

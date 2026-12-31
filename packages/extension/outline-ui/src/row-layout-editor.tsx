@@ -352,7 +352,7 @@ function EditorBar({
   const undoButton = useRef<HTMLButtonElement>(null);
   const changed = lastChange(targets, (id) => schema.get(id));
   const reset = async () => {
-    await resetLayout(targets);
+    if ((await resetLayout(targets)) === null) return;
     announce("Layout reset.");
     undoButton.current?.focus();
   };

@@ -387,7 +387,7 @@ export function moveIn(
   return changes.length > 0 ? changes : undefined;
 }
 
-/** When the layout these owners set themselves last changed. Undefined when they set nothing. */
+/** When the newest of the choices these owners hold was made. Undefined when they hold none. */
 export function lastChange(targets: readonly string[], lookup: Lookup) {
   return targets
     .flatMap((target) => refValuesOf(lookup(target), layoutFields.rows))

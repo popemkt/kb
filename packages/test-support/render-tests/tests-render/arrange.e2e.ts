@@ -447,6 +447,51 @@ test("a part let go beside the editor stays where it was", async ({ page, reques
   }
 });
 
+test("a part drawn elsewhere leaves its old place as wide as it is seen", async ({
+  page,
+  request,
+}) => {
+  await makeTrips(page, request);
+  await carry(page, "outline.view", "after");
+  await expect(partOf(page, "outline.view")).toHaveAttribute("data-row-place", "after");
+  // Right has moved up into the room the part left in End.
+  await toPlace(page, "right");
+  await expect(page.locator("[data-drag-label]")).toHaveText("View optionsRight");
+  await page.mouse.up();
+  await expect
+    .poll(() => namesIn(placeAt(page, "right").locator("[data-row-part]")))
+    .toContain("View options");
+});
+
+test("a Reset that is refused is not announced and leaves Undo alone", async ({
+  page,
+  request,
+  harness,
+}) => {
+  await makeTrips(page, request);
+  const editor = page.locator("[data-arrange]");
+  await editor.getByRole("button", { name: "Tags to arrange" }).click();
+  await page.getByRole("option", { name: "Walk" }).click();
+  await page.keyboard.press("Escape");
+  await carry(page, "outline.tags", "after");
+  await page.mouse.up();
+  const reset = editor.getByRole("button", { name: "Reset" });
+  await expect(reset).toBeVisible();
+  const input = { id: "trip.tag", parts: ["values"], fields: ["sys.f.outline.layout"] };
+  const locked = await request.post("/api/action", {
+    data: { id: "node.lock", input },
+    headers: { Origin: harness.url },
+  });
+  const receipt = await locked.json();
+  expect(receipt.status, receipt.message).toBe("succeeded");
+  const answer = page.waitForResponse((r) => r.url().endsWith("/api/action"));
+  await reset.click();
+  await answer;
+  await expect(partOf(page, "outline.tags")).toHaveAttribute("data-row-place", "after");
+  await expect(editor.getByText("Layout reset.")).toHaveCount(0);
+  await expect(editor.getByRole("button", { name: "Undo" })).not.toBeFocused();
+});
+
 test("Reset goes back to the default in one Undo step, and is there only for a change @webkit", async ({
   page,
   request,
