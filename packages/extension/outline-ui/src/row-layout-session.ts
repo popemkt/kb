@@ -39,5 +39,6 @@ export function useLayoutPage(host: string) {
     },
     [host, path],
   );
-  return session;
+  const local = session?.host === host ? session : null;
+  return { active: session !== null, target: local?.target, preview: local?.preview ?? null };
 }

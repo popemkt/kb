@@ -41,7 +41,8 @@ export {
   UNTITLED,
 } from "./display-text.ts";
 
-export { mergeNodeSets } from "./merge.ts";
+export { movedIn, sameIds } from "./kept-order.ts";
+export { changedBy, mergeNodeSets, type FieldMerge } from "./merge.ts";
 
 export { present } from "./present.ts";
 
@@ -69,6 +70,7 @@ export {
 export type { Cardinality, FieldType } from "./field-type.ts";
 export {
   conformsToType,
+  withValue,
   migrateDateValues,
   normalizeUrl,
   parseTypedValue,
@@ -91,41 +93,12 @@ export { formatSecretRef, parseSecretRef, secretRefLabel } from "./secret-ref.ts
 export type { SecretRef } from "./secret-ref.ts";
 export type { NodeOf } from "./system-write.ts";
 export { writeRefusalMessage, writeRefusalOf } from "./write-refusal.ts";
-export type { WriteRefusal } from "./write-refusal.ts";
 export {
-  LOCK_PARTS,
-  LOCK_PEOPLE,
-  declaredLocksOf,
-  encodeLockDeclaration,
-  encodeLockRelease,
-  encodePlacedLock,
-  lockDeclarationIssue,
-  schemaNamespaceIssue,
-  lockReleaseOf,
-  placedLocksOf,
-  unreadableLockOn,
-  joinDeclarations,
-  joinLocks,
-  type LockDeclaration,
-  type LockFieldDeclaration,
-  type LockPart,
-  type LockReleaseRecord,
-  type LockTagDeclaration,
-  type PlacedLockEntry,
-} from "./lock-record.ts";
-export {
-  fieldValueLockOf,
-  holderLockCoverage,
-  lockGestureRefusal,
-  lockHolderLabel,
-  lockRefusalFor,
-  lockTxRefusal,
-  locksOn,
-  nodeLockOf,
-  type HoldsLock,
-  type LockRule,
-} from "./lock.ts";
-export { convertLegacyLocks } from "./lock-legacy.ts";
+  unreadableLockMessage,
+  type LockRefusal,
+  type LockRefusalPart,
+  type WriteRefusal,
+} from "./write-refusal.ts";
 export {
   addDays,
   addMonths,
@@ -141,7 +114,9 @@ export {
   COMMIT_FIELDS,
   LIST_NAMES,
   MIGRATION_STATES,
-  LOCK_FIELDS,
+  CREATION_FIELDS,
+  isExtensionNodeId,
+  schemaNamespaceIssue,
   SYSTEM_IDS,
   clockSampler,
   currentIso,
@@ -230,7 +205,6 @@ export {
   keepsNothing,
   planPurge,
   planRemoval,
-  subtreesOf,
   type Keeps,
   type Removal,
 } from "./removal.ts";
@@ -250,7 +224,7 @@ export { closesCycle, type NodeLookup } from "./ref-chain.ts";
 export { IndexedNodes } from "./node-graph.ts";
 export { StoreState, type StoredGraph } from "./store-state.ts";
 export type { NodeGraph } from "./node-graph.ts";
-export { isUnder, walkUp } from "./forest.ts";
+export { isUnder, subtreesOf, walkUp } from "./forest.ts";
 export { compareRootOrder, rankBetween, rankForInsert, rankOf, siblingSlots } from "./order.ts";
 export { rankTx } from "./rank-tx.ts";
 export type { RankSlot, SiblingGroups, Slots } from "./order.ts";
@@ -259,7 +233,10 @@ export {
   planNodeAdd,
   planNodeMove,
   planNodePutBack,
+  editedProps,
   projectPropEdits,
+  type OnTagged,
+  type TagRules,
   type NodeAddPlanInput,
   type PropEdits,
   type PropEntry,
@@ -309,8 +286,8 @@ export {
   type DeclaredOptionSet,
   type SeedOption,
 } from "./declared-option.ts";
-export { nodesAfter } from "./tx-over.ts";
-export { applyTx, changedFields, diffTx, txIntegrityError, writesOf } from "./tx.ts";
+export { nodesAfter, TxOver } from "./tx-over.ts";
+export { applyTx, changedFields, fieldChanged, diffTx, txIntegrityError, writesOf } from "./tx.ts";
 export { seenError, seenOf, TEXT_CHANGED, type Seen } from "./seen.ts";
 export type { KbTx, StoreTx, NodeWrite } from "./tx.ts";
 export { recordedTx } from "./tx.ts";

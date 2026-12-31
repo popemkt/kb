@@ -33,15 +33,23 @@ function sameValues(
   return JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
 }
 
+export function fieldChanged(
+  before: Pick<KbNode, "props"> | undefined,
+  after: Pick<KbNode, "props"> | undefined,
+  field: NodeId,
+): boolean {
+  const a = own(before?.props, field);
+  const b = own(after?.props, field);
+  return a !== b && !sameValues(a, b);
+}
+
 /** The fields whose values differ between `before` and `after`. */
 export function changedFields(
   before: Pick<KbNode, "props"> | undefined,
   after: Pick<KbNode, "props"> | undefined,
 ): string[] {
   const fields = new Set([...Object.keys(before?.props ?? {}), ...Object.keys(after?.props ?? {})]);
-  return [...fields].filter(
-    (field) => !sameValues(own(before?.props, field), own(after?.props, field)),
-  );
+  return [...fields].filter((field) => fieldChanged(before, after, field));
 }
 
 /** Each node a transaction writes, against the state it will apply to. */

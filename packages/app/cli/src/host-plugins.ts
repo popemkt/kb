@@ -1,24 +1,112 @@
 /**
- * The extensions `kb ui` hosts: the sidebar agent, over the adapters this
- * host implements (Claude Code through its SDK, and any OpenAI-compatible
- * chat endpoint). This file is the CLI's composition root for extensions,
- * the one file of this package that may import an extension package
- * (`EXTENSION_ROOTS` in `harness/src/constraints.ts`); the server names none
- * (DESIGN.md → Plugin channels). Each is handed over with its declaration:
- * the server composes it while its store has it on (`familyOn`, the switch
- * every family has, written by `extension.switch`) and reports it in
- * `kb.manifest` beside the registry's, and the page offers the agent only
- * while it is reported on. They load on demand, so no other command pays
- * for the agent packages. A key a provider refers to is read from this
- * process's environment, the platform keychain or the sealed store
- * (`processSecrets`, the one store `readSecret` reads through too), and a
- * key routines' setup is handed is kept there.
+ * The CLI imports bundled families only here. A build without plugins
+ * leaves out their commands and examples together with the hosted entries.
+ * Only `kb ui` loads the agent adapters and calendar integrations.
  */
 import { Effect } from "effect";
+import {
+  lockAdoptDef,
+  lockAdoptPreviewDef,
+  lockReleaseDef,
+  lockReleasePreviewDef,
+} from "@kb/locks";
 import type { AccountConfig, CalendarBinding, SyncError } from "@kb/routines";
 import type { AgentAdapter } from "@kb/agent";
-import type { ExtensionEntry } from "@kb/contracts";
-import { childProcessEnv, processSecrets } from "@kb/runtime";
+import { familyOn, type ExtensionEntry } from "@kb/contracts";
+import {
+  bunFileSystemLayer,
+  childProcessEnv,
+  processSecrets,
+  resolveRootEffect,
+  storeSnapshot,
+} from "@kb/runtime";
+import type { Command } from "commander";
+import { kbAction, runPlanEffect } from "./command.ts";
+import { ontologiesExtension, LIST_ONTOLOGIES_QUERY, ONTOLOGY_IDS } from "@kb/ontologies";
+import type { KbNode } from "@kb/model";
+import { mapShown, type PlannedAction } from "./map.ts";
+import type { EXAMPLE_IDS } from "./example.ts";
+
+export const lockLifecycle = {
+  release: { preview: lockReleasePreviewDef, action: lockReleaseDef },
+  adopt: { preview: lockAdoptPreviewDef, action: lockAdoptDef },
+};
+
+/** Resolve one ontology's membership, optionally with provenance. */
+function mapOntologyMembers(opts: { id: string; reasons?: boolean }): PlannedAction {
+  return {
+    id: "ontology.members",
+    input: {
+      id: opts.id,
+      ...(opts.reasons === true ? { reasons: true } : {}),
+    },
+  };
+}
+
+export function exampleOntologies(
+  ids: typeof EXAMPLE_IDS,
+  mk: (id: string, text: string, props: KbNode["props"]) => KbNode,
+  typed: (tag: string) => KbNode["props"],
+): KbNode[] {
+  return [
+    /*
+     * Two ontologies, because inheritance and veto are the parts worth seeing.
+     * Work draws its members from two supertags plus one explicit pin; Active
+     * inherits all of that and then vetoes one member. `exclude` is absolute —
+     * it beats tag-, query-, extends- and closure-derived membership.
+     */
+    mk(ids.ontoWork, "Work", {
+      ...typed(ONTOLOGY_IDS.ontologyTag),
+      [ONTOLOGY_IDS.ontoIncludeField]: [
+        { t: "ref", v: ids.taskTag },
+        { t: "ref", v: ids.personTag },
+      ],
+      [ONTOLOGY_IDS.ontoMemberField]: [{ t: "ref", v: ids.note }],
+    }),
+    mk(ids.ontoActive, "Active work", {
+      ...typed(ONTOLOGY_IDS.ontologyTag),
+      [ONTOLOGY_IDS.ontoExtendsField]: [{ t: "ref", v: ids.ontoWork }],
+      [ONTOLOGY_IDS.ontoExcludeField]: [{ t: "ref", v: ids.task3 }],
+    }),
+  ];
+}
+
+/** Help reads only the raw switch. Without a store it lists the commands supplied by this build. */
+export function ontologyCommands(root?: string) {
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const nodes = yield* storeSnapshot(yield* resolveRootEffect({ root }));
+      return familyOn(
+        ontologiesExtension,
+        (id) => nodes.find((node) => node.id === id),
+        () => {},
+      );
+    }).pipe(
+      Effect.provide(bunFileSystemLayer),
+      Effect.orElseSucceed(() => true),
+    ),
+  ).then((on) => (on ? declareOntology : null));
+}
+
+function declareOntology(program: Command): void {
+  const ontology = program.command("ontology").description("Ontology operations (#ontology nodes)");
+  ontology
+    .command("list")
+    .description("List #ontology nodes")
+    .action(
+      kbAction((ctx, globals) => runPlanEffect(ctx, mapShown(LIST_ONTOLOGIES_QUERY), globals)),
+    );
+  ontology
+    .command("members")
+    .description("Resolve an ontology's members (tags + pins + query + extends)")
+    .argument("<id>", "ontology node id")
+    .option("--reasons", "include per-member provenance")
+    .action(
+      kbAction((ctx, globals, [id, opts]: [string, { reasons?: boolean }]) =>
+        runPlanEffect(ctx, mapOntologyMembers({ id, reasons: opts.reasons === true }), globals),
+      ),
+    );
+}
 
 /** The adapter for each of `AGENT_ADAPTERS`, running in `root`; the test holds it to every one. */
 export const hostAgentAdapters = Effect.fn("kb.cli.hostAgentAdapters")(function* (

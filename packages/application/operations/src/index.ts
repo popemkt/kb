@@ -70,22 +70,17 @@ export { procedureListDef, procedureStatusDef, procedureStepDef } from "./proced
 export { migrationListDef, migrationPlanDef } from "./migration.ts";
 export { storeBackupDef, storeBackupsDef, storeRestoreDef } from "./store-backup.ts";
 export { nodePurgeDef } from "./node-purge.ts";
-export { nodeRestoreDef, trashSettingsGuard } from "./trash.ts";
+export { nodeRestoreDef } from "./trash.ts";
 export { trashListDef } from "./trash-list.ts";
-export { nodeLockDef, nodeUnlockDef, lockApprovalGuards } from "./lock-actions.ts";
-export {
-  lockAdoptDef,
-  lockAdoptPreviewDef,
-  lockReleaseDef,
-  lockReleasePreviewDef,
-} from "./lock-release.ts";
+export { removeApproval } from "./extension-lifecycle.ts";
+export { deleteApproval } from "./extension-uninstall.ts";
 export { isomorphicActionsFor } from "./isomorphic-actions.ts";
 
 export { sandboxTrustDef } from "./trust.ts";
 
 export { reactionsFrom } from "./reactions.ts";
 export { MAX_REACTION_DEPTH } from "./commit-frame.ts";
-export { personWriteRefusal } from "./write-refusal.ts";
+export { graphRulesOf, personWriteRefusal } from "./write-refusal.ts";
 
 export { matchSpecificity } from "./action-match.ts";
 export { PAGE_CONTEXT_ID } from "./keyboard.ts";

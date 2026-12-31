@@ -15,11 +15,13 @@ import { Effect } from "effect";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { EffectStore } from "@kb/contracts";
+import { KbStore, type EffectStore } from "@kb/contracts";
+import { persistEffect } from "@kb/operations";
+import { openSession } from "./store-session.ts";
 import { bundledSeed } from "@kb/bundled";
-import { SYSTEM_IDS, type KbNode } from "@kb/model";
+import { SYSTEM_IDS, present, type KbNode } from "@kb/model";
 import { GraphIndex, derivedWith } from "@kb/query";
-import { writeOut } from "@kb/runtime";
+import { invoke, writeOut } from "@kb/runtime";
 import { benchmarkEnabled } from "./bench.ts";
 import type { StoreFactory } from "./store-contract.ts";
 
@@ -131,6 +133,41 @@ function measure(store: EffectStore): Promise<ReadonlyArray<readonly [string, nu
   );
 }
 
+// Time a real commit through both passes of the gate. The same note can
+// still be renamed after its children are locked. Leave setup out of both.
+const gateTimes = Effect.fn("benchmark.gate")(function* (root: string) {
+  const ctx = yield* Effect.acquireRelease(
+    openSession(root),
+    (session) => session.store.closeEffect,
+  );
+  const { id } = present(
+    ctx.nodes.find((n) => n.id.startsWith("01BENCH0")),
+    "benchmark note",
+  );
+  const rows: [string, number][] = [];
+  for (const locked of [false, true]) {
+    if (locked) {
+      const lock = yield* Effect.promise(() =>
+        invoke(ctx, { id: "node.lock", actor: "cli", input: { id, parts: ["children"] } }),
+      );
+      expect(lock.status).toBe("succeeded");
+    }
+    const note = present(ctx.index.stored.get(id), "benchmark note");
+    const times: number[] = [];
+    for (let i = 0; i < 24; i++) {
+      const tx = { upserts: [{ ...note, text: `edit ${i}` }], deletes: [] };
+      const started = performance.now();
+      yield* persistEffect(ctx, tx).pipe(Effect.provideService(KbStore, ctx.store));
+      if (i >= 3) times.push(elapsedSince(started));
+    }
+    rows.push([
+      `commit ${locked ? "with a children lock" : "without locks"} (median of 21)`,
+      present(times.toSorted((a, b) => a - b)[10], "median"),
+    ]);
+  }
+  return rows;
+});
+
 function runBenchmark(name: string, makeStore: StoreFactory): Promise<void> {
   return Effect.runPromise(
     Effect.scoped(
@@ -139,9 +176,14 @@ function runBenchmark(name: string, makeStore: StoreFactory): Promise<void> {
           Effect.promise(() => mkdtemp(join(tmpdir(), "kb-bench-"))),
           (dir) => Effect.promise(() => rm(dir, { recursive: true, force: true })),
         );
-        const rows = yield* Effect.promise(() => measure(makeStore(root)));
-        printTable(name, rows);
+        const store = makeStore(root);
+        const rows = yield* Effect.promise(() => measure(store)).pipe(
+          Effect.ensuring(store.closeEffect),
+        );
+        const gate = yield* gateTimes(root);
+        printTable(name, [...rows, ...gate]);
         expect(rows.length).toBe(6);
+        expect(gate).toHaveLength(2);
       }),
     ),
   );

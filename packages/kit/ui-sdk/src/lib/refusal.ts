@@ -14,7 +14,7 @@
  * extension's page.
  */
 import { Predicate } from "effect";
-import { writeRefusalOf, type NodeId, type WriteRefusal } from "@kb/model";
+import { unreadableLockMessage, writeRefusalOf, type NodeId, type WriteRefusal } from "@kb/model";
 import type { NodeIndex } from "@kb/query";
 import { BrowserHostService } from "../host";
 import { currentService } from "./plugins.ts";
@@ -50,7 +50,9 @@ export function personRefusal(refusal: WriteRefusal, names: RefusalNames): strin
   const owner = names.owner(refusal.id) ?? "kb";
   switch (refusal.rule) {
     case "kept":
-      return keptByReason(refusal.by);
+      return refusal.holderState === "unreadable"
+        ? unreadableLockMessage(refusal.id)
+        : keptByReason(refusal.by);
     case "virtual":
       return `${node} is read ${FROM_SOURCE}.`;
     case "trash":

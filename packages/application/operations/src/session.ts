@@ -3,11 +3,12 @@ import { seedRemovalNodes } from "@kb/seed";
 import { Clock, Effect, Option, Random, Result } from "effect";
 import {
   currentIso,
+  isDomainError,
   creationChangesOf,
   extensionNameOf,
   extensionNodeId,
   judgedWrite,
-  lockTxRefusal,
+  nodesAfter,
   provenancesOf,
   rankTx,
   SYSTEM_IDS,
@@ -22,6 +23,7 @@ import {
   type NodeId,
   type Provenances,
   type StoredGraph,
+  type TagRules,
   type StoreTx,
 } from "@kb/model";
 import {
@@ -35,7 +37,7 @@ import {
   writeLockEnd,
   type ActionInvocation,
   type KbContext,
-  type RunningCall,
+  type CheckedWrite,
   type StoreCommit,
   type StoreFingerprint,
   type TxRecord,
@@ -45,14 +47,18 @@ import {
   expectedBypassOf,
   forHostBypass,
   inspectFrame,
+  writeActor,
   withoutAuthority,
 } from "./acting-family.ts";
 import { CurrentCommitFrame, isRepeat } from "./commit-frame.ts";
 import { guardCommit, refusalOf } from "./interception.ts";
 import { scriptWriteRefusal } from "@kb/sandbox";
 import {
-  holdsFor,
-  lockControlRefusal,
+  actionDetail,
+  checkPermissions,
+  checkValidations,
+  storeRefusal,
+  switchRefusal,
   nonLockPersonWriteRefusal,
   trashRemovalRefusal,
 } from "./write-refusal.ts";
@@ -140,7 +146,7 @@ export const reloadEffect = Effect.fn("kb.reload")(function* (
  * regardless of `systemWrites`, unless private host code supplies a live
  * operation-specific {@link HostBypassGrant}.
  */
-type SystemWrites = "checked" | "forced" | "system";
+type SystemWrites = "checked" | "forced" | "system" | "bundled";
 
 export interface PersistOptions {
   readonly systemWrites?: SystemWrites;
@@ -182,7 +188,7 @@ export interface PersistOptions {
  * commit is conditional on the state the checks below read (the store's
  * conditional commit): a commit's integrity, system-write rule and guards
  * hold for the state it lands on, whoever else writes at the same time, and
- * a guard's "one node per key" is a promise across processes, not a hope.
+ * a check's "one node per key" is a promise across processes, not a hope.
  * For a transaction authored independently of the graph, the same write is checked and
  * committed again under the session retry policy (DESIGN.md → Storage). A
  * caller that names its own `expected` (a write planned from what it read)
@@ -218,11 +224,8 @@ export interface PersistOptions {
  * Inside a script's invocation, what the commit writes is bounded to the
  * script's subject (`scriptWriteRefusal`), so no action can write past it.
  *
- * Inside an invocation, the guards are asked again with what the commit
- * writes (`guardCommit`), and a refusal is made here, before the store is
- * touched, as a guard reads what is written (the governance family's
- * approval guard would refuse a write to an approval policy with no person
- * behind the call; it is not contributed for now).
+ * Validation checks run once per attempt after script reach. A plugin
+ * that still has a commit guard is asked next, for actions only.
  */
 export const persistEffect = Effect.fn("kb.persist")(function* (
   ctx: KbContext<NodeIndex>,
@@ -303,52 +306,56 @@ function graphRefusal(
  * caller's own Trash provenance edits apart from the commit's.
  */
 const makeCommitValidator = Effect.fnUntraced(function* (
-  call: RunningCall | null,
+  rules: KbContext["rules"],
   options: PersistOptions,
   authored: StoreTx,
-): Effect.fn.Return<(applied: StoreTx, base: StoredGraph) => DomainError | null> {
+): Effect.fn.Return<(applied: StoreTx, base: StoredGraph) => DomainError | CheckedWrite | null> {
   const readFrame = yield* captureLiveFrame;
   const catalog = Option.getOrUndefined(yield* Effect.serviceOption(ExtensionCatalog));
   const expectedGrant = expectedBypassOf(options);
-  const action = call === null ? {} : { action: call.invocation.id };
 
-  return (applied: StoreTx, base: StoredGraph): DomainError | null => {
-    const frame = readFrame();
-    const acting = frame.kind === "live" ? frame.state.holder : null;
+  return (applied: StoreTx, base: StoredGraph) => {
+    const live = readFrame();
+    const by = writeActor(live);
+    const action = actionDetail(by.action);
+    const missing = storeRefusal(rules, base);
+    if (missing) return missing;
     const judged = judgedWrite(applied, base);
     const trash = trashRemovalRefusal(judged);
     if (trash !== null) {
       return domainError("forbidden", writeRefusalMessage(trash), { ...trash, ...action });
     }
-    if (expectedGrant !== null && frame.kind === "live" && frame.state.grant === expectedGrant) {
+    if (expectedGrant !== null && live?.grant === expectedGrant) {
       return null;
     }
-    const lockWrite = frame.kind === "live" ? frame.state.lockWrite : null;
-    const uninstall = typeof lockWrite === "object" ? lockWrite : null;
+    if (options.systemWrites === "bundled" && live?.bundled !== true)
+      return domainError("forbidden", "Only a bundled action can make a system write.");
+    const uninstall = live?.removal;
     if (
       uninstall &&
-      (call?.invocation.id !== "extension.remove.delete" ||
+      (by.action !== "extension.remove.delete" ||
         judged.removes.length !== uninstall.removes.size ||
         judged.removes.some((id) => !uninstall.removes.has(id)))
     )
       return domainError("conflict", "The removal no longer matches the confirmed nodes.");
-    const holds = uninstall ? (holder: string) => holder === uninstall.holder : holdsFor(acting);
-    const canSwitch =
-      frame.kind === "live" &&
-      !frame.state.insideExtension &&
-      frame.state.provenance !== "automated";
-    const controlRefused = lockControlRefusal(judged, base, holds, lockWrite, canSwitch);
+    const canSwitch = live !== null && !live.insideExtension && live.provenance !== "automated";
+    const controlRefused = canSwitch ? null : switchRefusal(judged, (id) => base.get(id));
     if (controlRefused !== null) {
       return domainError("forbidden", controlRefused.message, {
         ...controlRefused.details,
         ...action,
       });
     }
-    const kept = lockTxRefusal(judged, (id) => base.get(id), holds, base, { authored, catalog });
-    if (kept !== null) {
-      return domainError("forbidden", writeRefusalMessage(kept), { ...kept, ...action });
-    }
-    return null;
+    const checked = {
+      before: base,
+      after: nodesAfter((id) => base.get(id), applied).get,
+      change: judged,
+      asked: authored,
+      by,
+      confirmed: live?.confirmed === true,
+      catalog,
+    };
+    return checkPermissions(rules, checked) ?? checked;
   };
 });
 
@@ -366,6 +373,22 @@ const creationContextOf = Effect.fnUntraced(function* (options: PersistOptions) 
       : { markedChanged: new Set(options.markedChanged) }),
   };
 });
+
+function withSeedChoices(index: NodeIndex, tx: StoreTx, options: PersistOptions, at: string) {
+  const { systemWrites } = options;
+  // GAP [[01M549TK1WP4E6T4QHNDRSDYQA]]: a direct client's index knows only bundled owners.
+  if (systemWrites === "system" || systemWrites === "bundled") return tx;
+  const choices = seedRemovalNodes(
+    tx,
+    (id) => index.getNode(id),
+    (id) =>
+      index.related(id, ":node/owner").length > 0 ||
+      (extensionNameOf(id) !== undefined &&
+        index.getNode(SYSTEM_IDS.extensionsRoot)?.children.includes(id) === true),
+    at,
+  );
+  return choices.length === 0 ? tx : { ...tx, upserts: [...tx.upserts, ...choices] };
+}
 
 /**
  * One attempt of {@link persistEffect}: catch up, finalize (seed choices +
@@ -392,20 +415,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   const { systemWrites = "checked" } = options;
   const action = call === null ? {} : { action: call.invocation.id };
   const at = yield* currentIso;
-  // GAP [[01M549TK1WP4E6T4QHNDRSDYQA]]: a direct client's index knows only bundled owners.
-  const choices =
-    systemWrites === "system"
-      ? []
-      : seedRemovalNodes(
-          tx,
-          (id) => ctx.index.getNode(id),
-          (id) =>
-            ctx.index.related(id, ":node/owner").length > 0 ||
-            (extensionNameOf(id) !== undefined &&
-              ctx.index.getNode(SYSTEM_IDS.extensionsRoot)?.children.includes(id) === true),
-          at,
-        );
-  const chosen = choices.length === 0 ? tx : { ...tx, upserts: [...tx.upserts, ...choices] };
+  const chosen = withSeedChoices(ctx.index, tx, options, at);
   const { stored } = ctx.index;
   const write =
     options.putsBack === "state"
@@ -415,9 +425,9 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
           creation: creationChangesOf(tx, stored, yield* creationContextOf(options)),
         });
   const finalized = rankTx(stored, write);
-  const validate = yield* makeCommitValidator(call, options, tx);
+  const validate = yield* makeCommitValidator(ctx.rules, options, tx);
   const gated = validate(finalized, stored);
-  if (gated !== null) return yield* gated;
+  if (isDomainError(gated)) return yield* gated;
   if (systemWrites === "checked") {
     const refused = nonLockPersonWriteRefusal(judgedWrite(tx, stored), ctx.index);
     if (refused !== null) {
@@ -432,6 +442,10 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
     if (outOfReach !== null) {
       return yield* domainError("forbidden", outOfReach.message, outOfReach.details);
     }
+  }
+  if (gated !== null) {
+    const invalid = checkValidations(ctx.rules, gated);
+    if (invalid) return yield* invalid;
   }
   if (call !== null) {
     const writes = writesOf(finalized, (id) => ctx.index.getNode(id));
@@ -455,7 +469,10 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
     write,
     { at, origin, ...callRecord(call?.invocation) },
     checkedOn,
-    validate,
+    (applied, base) => {
+      const judged = validate(applied, base);
+      return isDomainError(judged) ? judged : null;
+    },
   );
   // Once durable, reconciliation and receipt capture finish even if the caller is interrupted.
   yield* Effect.uninterruptible(
@@ -519,7 +536,7 @@ export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
   R = never,
 >(
   ctx: KbContext<NodeIndex>,
-  plan: (stored: StoredGraph) => Effect.Effect<W | null, E, R>,
+  plan: (stored: StoredGraph, rules: TagRules) => Effect.Effect<W | null, E, R>,
   options: PersistOptions = {},
 ): Effect.fn.Return<W | null, DomainError | E, KbStore | R> {
   const expectedGrant = expectedBypassOf(options);
@@ -529,7 +546,7 @@ export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
       const expected = seen.get(ctx);
       const { stored } = ctx.index;
       const { version } = stored;
-      const planned = yield* Effect.exit(plan(stored));
+      const planned = yield* Effect.exit(plan(stored, ctx.rules));
       if (ctx.index.stored !== stored || stored.version !== version)
         return Result.fail(
           domainError("conflict", "the graph changed while this write was planned from it"),

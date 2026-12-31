@@ -3,12 +3,11 @@ import { z } from "zod";
 import { SourceReader, extensionTree } from "@kb/extension-source";
 import {
   CodeTrust,
-  ExtensionLockStateSchema,
   ExtensionStorage,
   ExtensionCompiler,
   KbCtx,
+  personOnly,
   KbRoots,
-  LockCountsSchema,
   DEFAULT_EXTENSION_SCOPE,
   EXTENSION_RELOAD,
   ExtensionScopeSchema,
@@ -30,9 +29,8 @@ import {
   checkSelectionSnapshot,
   writeSelectionSnapshot,
 } from "./extension-locks.ts";
-import { requireLockCaller } from "./lock-actions.ts";
 import { changedFiles } from "./source-diff.ts";
-import { retainedLocks, extensionLockState } from "./lock-release.ts";
+import { heldState } from "./extensions.ts";
 
 const NamedScope = z.object({
   name: ExtensionNameSchema.optional(),
@@ -47,7 +45,7 @@ const Change = z.object({
   digest: z.string().optional(),
   trusted: z.boolean().optional(),
   review: z.string().optional(),
-  retained: LockCountsSchema.optional(),
+  retained: z.unknown().optional(),
 });
 export const extensionOutdatedDef = {
   id: "extension.outdated",
@@ -163,11 +161,11 @@ export const extensionUpdateEffect = Effect.fn("extension.update")(function* (
             ...(previous === undefined || previous.files === tree.files ? {} : { previous }),
           };
           extensions.set(name, next);
-          const retained = retainedLocks(
-            extensionNodeId(name),
-            ctx.index.stored,
-            manifest?.locks ?? {},
-          );
+          const retained = ctx.rules.held
+            .map((part) =>
+              part.retained(extensionNodeId(name), ctx.index.stored, manifest ?? undefined),
+            )
+            .find((data) => data !== undefined);
           updated.push({
             name,
             scope: group.before.scope,
@@ -198,17 +196,21 @@ export const extensionRemoveDef = {
     "Remove a scope's lock entry. Cached sources, trust, seeded nodes and protected data remain until explicitly released or collected.",
   mode: { kind: "write", outsideRoot: true } as const,
   inputSchema: z.object({ name: ExtensionNameSchema, scope: ExtensionScopeSchema.optional() }),
-  outputSchema: z.object({
-    name: z.string(),
-    scope: ExtensionScopeSchema,
-    uninstalled: z.boolean(),
-    locks: ExtensionLockStateSchema.optional(),
-  }),
+  outputSchema: z
+    .object({
+      name: z.string(),
+      scope: ExtensionScopeSchema,
+      uninstalled: z.boolean(),
+    })
+    .catchall(z.unknown()),
 } satisfies ActionDefinition;
 export const extensionRemoveEffect = Effect.fn("extension.remove")(function* (
-  input: z.infer<typeof extensionRemoveDef.inputSchema> & { readonly installation?: string },
+  input: z.infer<typeof extensionRemoveDef.inputSchema> & {
+    readonly installation?: string;
+    readonly remaining?: boolean;
+  },
 ) {
-  yield* requireLockCaller("remove");
+  yield* removeApproval.require;
   const storage = yield* ExtensionStorage;
   const ctx = yield* KbCtx;
   const { root } = ctx;
@@ -233,7 +235,7 @@ export const extensionRemoveEffect = Effect.fn("extension.remove")(function* (
     name: input.name,
     scope,
     uninstalled,
-    ...extensionLockState(ctx.index.stored, input.name),
+    ...heldState(ctx, input.name, undefined, input.remaining),
   };
 });
 
@@ -317,3 +319,5 @@ export const extensionGcEffect = Effect.fn("extension.gc")(function* () {
     }),
   );
 });
+
+export const removeApproval = personOnly("extension.remove", "uninstalling an extension");

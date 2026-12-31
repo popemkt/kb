@@ -241,10 +241,10 @@ function inWriteLock<A>(
         catch: (error) => {
           if (isDomainError(error)) return error;
           const message = error instanceof Error ? error.message : String(error);
-          const code = sqliteLockCode(error);
-          return code === null
+          const lockCode = sqliteLockCode(error);
+          return lockCode === null
             ? domainError("internal", `write ${path}: ${message}`, { path })
-            : domainError("conflict", `store busy: ${message}`, { path, code });
+            : domainError("conflict", `store busy: ${message}`, { path, code: lockCode });
         },
       }),
     stillBusy(path),
@@ -344,8 +344,8 @@ export function sqliteConnection(path: string, here?: boolean): SqliteConnection
         stillHere();
         refuse(db);
         // Keep WAL mode. If interrupted here, the next idle reader must still hold a lock.
-        const check = db.query<{ busy: number }, []>("PRAGMA wal_checkpoint(TRUNCATE)").get();
-        if (check?.busy !== 0) throw busy();
+        const checkpoint = db.query<{ busy: number }, []>("PRAGMA wal_checkpoint(TRUNCATE)").get();
+        if (checkpoint?.busy !== 0) throw busy();
         file.keepLog(db);
         stillHere();
         for (const owned of files) rmSync(owned, { force: true });

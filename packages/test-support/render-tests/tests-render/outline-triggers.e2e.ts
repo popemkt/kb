@@ -34,10 +34,15 @@ const held = async (request: APIRequestContext, id: string): Promise<Held> =>
 const under = async (request: APIRequestContext, id: string): Promise<string[]> =>
   (await held(request, id)).children.map((child) => child.id);
 
-/** Add a row under the fixture's root, and start editing it at its end. */
-async function editRow(page: Page, request: APIRequestContext, text: string): Promise<string> {
-  const { id } = await invoke<{ id: string }>(request, "node.add", { text, parent: ROOT });
-  await page.goto(`/node/${ROOT}`);
+/** Add a row to this page and start editing it at its end. */
+async function editRow(
+  page: Page,
+  request: APIRequestContext,
+  text: string,
+  parent = ROOT,
+): Promise<string> {
+  const { id } = await invoke<{ id: string }>(request, "node.add", { text, parent });
+  await page.goto(`/node/${parent}`);
   const row = page.locator(`[data-node-row="true"][data-node-id="${id}"]`);
   await row.scrollIntoViewIfNeeded();
   await row.locator(".node-content").click();
@@ -171,3 +176,118 @@ test("[[ makes a node by the name typed, under today, and one undo takes both ba
   await page.locator(`[data-node-id="${id}"] [data-kb-ref-id="${alice}"]`).first().click();
   await expect(page).toHaveURL(new RegExp(`/node/${alice}`, "u"));
 });
+
+// The same real wire serves a row's menu and the section on a tag.
+// An earlier edit must still be there after undoing the template write.
+for (const scope of ["note", "tag", "offer"]) {
+  test("one history step for a template write from " + scope, async ({ page, request }) => {
+    const tag = "tr.trip";
+    const note = "tr.note";
+    const other = "tr.other";
+    await invoke(request, "tag.define", { id: tag, name: "trip" });
+    for (const id of [note, other])
+      await invoke(request, "node.add", { id, text: id, parent: ROOT, tags: [tag] });
+    const { page: template } = await invoke<{ page: string }>(request, "ext.tags.template", {
+      tag,
+    });
+    if (scope === "offer") {
+      await invoke(request, "tag.define", { id: "tr.event", name: "event" });
+      await invoke(request, "node.update", {
+        id: note,
+        setProps: [{ field: "sys.f.type", value: ref("tr.event") }],
+      });
+      await invoke(request, "node.add", { id: "tr.reserve", text: "Reserve train", parent: note });
+    } else {
+      await invoke(request, "node.add", {
+        id: "tr.example",
+        text: "ZephyrDraftOnly",
+        parent: template,
+      });
+      await invoke(request, "node.add", { text: "Nested", parent: "tr.example" });
+    }
+    const edit = await editRow(
+      page,
+      request,
+      "Earlier",
+      scope === "tag" ? tag : scope === "offer" ? note : ROOT,
+    );
+    await page.keyboard.type(" edit");
+    await page.keyboard.press("Escape");
+    const words = async () => (await held(request, edit)).text;
+    await expect.poll(words).toBe("Earlier edit");
+
+    if (scope === "tag") {
+      await page
+        .locator('[data-node-section="tags.template"]')
+        .getByRole("button", { name: "Update", exact: true })
+        .click();
+    } else {
+      const target = scope === "offer" ? "tr.reserve" : note;
+      await page
+        .locator('#kb-main [data-node-row][data-node-id="' + target + '"] .bullet-container')
+        .first()
+        .click({ button: "right" });
+      const command = scope === "offer" ? "Add to a template" : "Update from template";
+      await page
+        .getByRole("dialog", { name: "Node commands" })
+        .getByRole("option", { name: command })
+        .click();
+      if (scope === "offer") await page.getByRole("option", { name: "#trip" }).click();
+    }
+    const release = Promise.withResolvers<void>();
+    if (scope === "note")
+      await page.route("**/api/action", async (route) => {
+        if (route.request().postData()?.includes('"ext.tags.update"') === true)
+          await release.promise;
+        await route.fallback();
+      });
+    if (scope !== "offer")
+      await page
+        .getByRole("dialog", { name: "Update from template" })
+        .getByRole("button", { name: "Update", exact: true })
+        .click();
+
+    const parents = scope === "offer" ? [template] : scope === "tag" ? [note, other] : [note];
+    const copies = async () => (await Promise.all(parents.map((id) => under(request, id)))).flat();
+    if (scope === "note") {
+      const copy = page.locator("#kb-main").getByText("ZephyrDraftOnly", { exact: true });
+      try {
+        await expect(copy).toBeVisible();
+        expect(await copies()).toEqual([]);
+        await page.keyboard.press("ControlOrMeta+z");
+        await expect(copy).toBeHidden();
+      } finally {
+        release.resolve();
+      }
+      await page.waitForResponse(
+        (response) => response.request().postData()?.includes('"history":"undo"') === true,
+      );
+      expect(await words()).toBe("Earlier edit");
+      expect(await copies()).toEqual([]);
+      await page.keyboard.press("ControlOrMeta+Shift+z");
+    }
+    await expect.poll(copies).toHaveLength(parents.length);
+    const supplied = await copies();
+    const descendants = () => Promise.all(supplied.map((id) => under(request, id)));
+    const nested = await descendants();
+    if (scope !== "offer") expect(nested.flat()).toHaveLength(parents.length);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(copies).toEqual([]);
+    expect(await words()).toBe("Earlier edit");
+    await page.keyboard.press("ControlOrMeta+Shift+z");
+    await expect.poll(copies).toEqual(supplied);
+    expect(await descendants()).toEqual(nested);
+    expect(await words()).toBe("Earlier edit");
+    if (scope === "offer") expect(await under(request, note)).toEqual(["tr.reserve", edit]);
+    if (scope === "tag") {
+      await page.goto("/");
+      await expect(page.locator('[data-node-id="render.fixture.root"]').first()).toBeVisible();
+      await page.keyboard.press("ControlOrMeta+k");
+      const search = page.getByRole("dialog", { name: "Search and open" });
+      await expect(search).toBeVisible();
+      await page.keyboard.type("ZephyrDraftOnly");
+      await expect(search.getByRole("option", { name: /ZephyrDraftOnly/ })).toHaveCount(2);
+    }
+    if (scope === "note") expect(await under(request, other)).toEqual([]);
+  });
+}

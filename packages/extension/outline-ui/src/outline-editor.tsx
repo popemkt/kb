@@ -135,7 +135,7 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
     return () => setOutlineHost(host, null);
   }, [host, rootProp, slotChain, open]);
   const leads = useLeadsOutlines();
-  const session = useLayoutPage(host);
+  const { active, target, preview } = useLayoutPage(host);
 
   if (!root) {
     return (
@@ -153,14 +153,13 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
   const definition = schemaZoomKind(root);
   const rootRows = <RootRows root={root} view={rootView?.key ?? null} />;
 
-  const arranging = session?.host === host;
   return (
     <div className="outline-editor px-2">
-      {arranging && <LayoutEditor nodeId={session.target} onClose={endLayout} />}
-      <PreviewContext.Provider value={arranging ? (session.preview ?? null) : null}>
+      {target !== undefined && <LayoutEditor nodeId={target} onClose={endLayout} />}
+      <PreviewContext.Provider value={preview}>
         <div
           data-outline-page=""
-          inert={arranging && !session.preview}
+          inert={target !== undefined && !preview}
           className="peer-data-[width=phone]:mx-auto peer-data-[width=phone]:max-w-sm"
         >
           {rootNodeId !== WORKSPACE_ROOT_ID ? (
@@ -182,7 +181,7 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
                   {definition !== null && <SchemaSection nodeId={rootNodeId} kind={definition} />}
                   <ReferencesSection nodeId={rootNodeId} />
                 </LazyPart>
-                <NodeSections nodeId={rootNodeId} />
+                {definition !== "tag" && <NodeSections nodeId={rootNodeId} />}
               </PageSections>
             </PageBackdrop>
           ) : (
@@ -194,7 +193,7 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
           )}
         </div>
       </PreviewContext.Provider>
-      {leads && !session ? <OutlinePageKeys /> : null}
+      {leads && !active ? <OutlinePageKeys /> : null}
     </div>
   );
 }

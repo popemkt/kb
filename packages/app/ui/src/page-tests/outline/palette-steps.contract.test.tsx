@@ -44,6 +44,22 @@ function graph(suggesting = true): WireNode[] {
     wire({ id: SYSTEM_IDS.tag, text: "sys.tag" }),
     wire({ id: SYSTEM_IDS.field, text: "sys.field" }),
     wire({
+      id: "n.parent",
+      text: "Parent",
+      children: ["n.a"],
+      props: {
+        [SYSTEM_IDS.typeField]: [
+          { t: "ref", v: "t.topic" },
+          { t: "ref", v: "t.trip" },
+        ],
+      },
+    }),
+    wire({
+      id: "t.trip",
+      text: "trip",
+      props: { [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }] },
+    }),
+    wire({
       id: "n.a",
       text: "A mentions [[n.b]]",
       props: {
@@ -192,6 +208,7 @@ describe("node-palette steps", () => {
         "outline.add-field",
         "outline.add-ref",
         "graph.type-reference",
+        "tags.choose-template",
       ]),
     );
   });
@@ -239,6 +256,12 @@ describe("node-palette steps", () => {
       }
       load();
     }
+  });
+
+  it("offers the templates of a row's parent", async () => {
+    await open("n.a");
+    await click("Add to a template…");
+    expect(labels()).toEqual(["#topic", "#trip"]);
   });
 
   it("offers Type this reference… on a row that mentions a node a relation can be typed to", async () => {

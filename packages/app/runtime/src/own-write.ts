@@ -11,6 +11,8 @@
  * only on that state (`persistPlannedEffect`), so a write another process
  * made meanwhile is never lost.
  */
+import { BUNDLED_RULES } from "@kb/bundled";
+import { sessionRules } from "./session-schema.ts";
 import { Effect } from "effect";
 import {
   CurrentCall,
@@ -54,6 +56,7 @@ export const sessionOver = Effect.fn("kb.sessionOver")(function* (
   const clock = yield* clockSampler;
   const index = new GraphIndex([...read.nodes], {
     derived,
+    unlisted: BUNDLED_RULES.unlisted,
     clock,
     ...(textCandidates === undefined ? {} : { textCandidates }),
   });
@@ -61,6 +64,9 @@ export const sessionOver = Effect.fn("kb.sessionOver")(function* (
     root,
     store,
     index,
+    get rules() {
+      return sessionRules(ctx);
+    },
     log: new StoreTxLog(store.txTail),
     get nodes(): KbNode[] {
       return index.storedNodes();

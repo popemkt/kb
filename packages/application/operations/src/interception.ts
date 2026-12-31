@@ -1,3 +1,4 @@
+import { sealed, sealedRead } from "./sealed.ts";
 /**
  * How the invoke core runs its interception points (`DESIGN.md` → Action
  * registry → Interception): the guards a call is asked of, the interceptors
@@ -36,7 +37,7 @@ import {
   type Interception,
   type Listener,
 } from "@kb/contracts";
-import { domainError, type DomainError, type NodeId } from "@kb/model";
+import { domainError, type DomainError } from "@kb/model";
 import { matchSpecificity } from "./action-match.ts";
 import type { Contribution, Kernel } from "@kb/plugin";
 
@@ -241,40 +242,6 @@ const askGuards = Effect.fn("kb.guards")(function* (
 });
 
 /**
- * Freeze `value` and everything it holds, refusing what is not plain data:
- * only plain objects and arrays hold anything, since `Object.freeze` cannot
- * stop a `Map`, a `Set`, a `Date` or a typed array from changing.
- */
-function freezeDeep(value: unknown): void {
-  if (typeof value === "function") throw new TypeError("a function is not data");
-  if (typeof value !== "object" || value === null || Object.isFrozen(value)) return;
-  const proto: unknown = Object.getPrototypeOf(value);
-  if (!Array.isArray(value) && proto !== Object.prototype && proto !== null) {
-    throw new TypeError(`a ${value.constructor.name} is not plain data`);
-  }
-  Object.freeze(value);
-  for (const held of Object.values(value)) freezeDeep(held);
-}
-
-/** Every value `sealed` made: frozen all the way down already, so shared as it is. */
-const SEALED = new WeakSet<object>();
-
-/**
- * `value` as data no one can change: a copy frozen all the way down, which
- * shares nothing with whoever handed it over. A value `sealed` made is
- * returned as it is. Throws for what is not plain data (a function, a
- * `Map`, a `Date`, a typed array), as an action's input and a call's parts
- * are plain data.
- */
-function sealed<T>(value: T): T {
-  if (typeof value !== "object" || value === null || SEALED.has(value)) return value;
-  const copy = structuredClone(value);
-  freezeDeep(copy);
-  SEALED.add(copy);
-  return copy;
-}
-
-/**
  * A call's invocation or action as the invoke core holds it from the
  * start (`invoke.ts`): sealed, so nothing that reads it — a listener, a
  * handler through `CurrentCall`, a nested call — can change what the
@@ -346,10 +313,7 @@ export function guardCommit(
   // are the index's own: each guard reads sealed copies, never those,
   // sealed once, inside the first guard's boundary.
   let writes: CommitCall["writes"] | undefined;
-  const nodeOf = (id: NodeId) => {
-    const node = call.nodeOf(id);
-    return node === undefined ? undefined : sealed(node);
-  };
+  const nodeOf = sealedRead(call.nodeOf);
   return askGuards(interception, call, ({ commit }, invocation) =>
     commit === undefined
       ? null

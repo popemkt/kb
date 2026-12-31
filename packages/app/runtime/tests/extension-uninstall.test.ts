@@ -1,9 +1,3 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm, unlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { Effect } from "effect";
-import fc from "fast-check";
 import {
   ExtensionStorage,
   KbRoots,
@@ -11,19 +5,19 @@ import {
   type MigrationGraph,
   declarationPlugin,
   defineExtension,
+  type LockDeclaration,
 } from "@kb/contracts";
+import { domainError, SYSTEM_IDS, creationOf, extensionNodeId, canonicalJson } from "@kb/model";
+import { declaredLocksOf, LOCK_IDS } from "@kb/locks";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtemp, rm, unlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Effect } from "effect";
+import fc from "fast-check";
 import { makeKernel } from "@kb/plugin";
 import { kbRuntimeLayer } from "../src/layers.ts";
 import { z } from "zod";
-import {
-  domainError,
-  SYSTEM_IDS,
-  creationOf,
-  extensionNodeId,
-  canonicalJson,
-  declaredLocksOf,
-  type LockDeclaration,
-} from "@kb/model";
 import { writeExtension, writeTrustedExtension } from "@kb/test-kit";
 import { invoke } from "../src/invoke.ts";
 import { bunFileSystemLayer } from "../src/platform.ts";
@@ -468,7 +462,7 @@ for (const backend of STORE_BACKENDS)
       test("uninstall reports a kept field without naming a permanently removed tag", async () => {
         const { ctx, call, preview, remove } = await fixture(backend, trash, {
           tags: { [tag]: { parts: ["node"] } },
-          fields: { [field]: {} },
+          fields: { [field]: {}, [kindField]: {} },
         });
         const holder = () => ctx.index.getNode(extensionNodeId("alpha"));
         const before = declaredLocksOf(holder());
@@ -477,8 +471,29 @@ for (const backend of STORE_BACKENDS)
         expect(plan.remove.map((r) => r.id)).toContain(tag);
         expect(plan.facts.retainedLocks).toBe(true);
         const out = backupSchema.parse(await remove(plan.confirm));
-        expect(out.locks?.protected).toMatchObject({ fields: [field], tags: trash ? [tag] : [] });
+        expect(out.locks?.protected).toMatchObject({
+          fields: trash ? [field, kindField].toSorted() : [field],
+          tags: trash ? [tag] : [],
+        });
         expect(declaredLocksOf(holder())).toEqual(before);
+      });
+      test("a placed lock alone protects a surviving note", async () => {
+        const { add, call, preview, remove } = await fixture(backend, trash, {});
+        await add("mine");
+        await call("node.lock", { id: "mine" }, "alpha");
+        const plan = await preview();
+        expect(plan.facts.retainedLocks).toBe(true);
+        const out = backupSchema.parse(await remove(plan.confirm));
+        expect(out.locks?.protected).toEqual({ notes: 1, placed: 1, fields: [], tags: [] });
+      });
+      test("a declared id absent from the store protects nothing", async () => {
+        const { preview, remove } = await fixture(backend, trash, {
+          fields: { "sys.f.alpha.gone": {} },
+        });
+        const plan = await preview();
+        expect(plan.facts.retainedLocks).toBe(false);
+        const out = backupSchema.parse(await remove(plan.confirm));
+        expect(out.locks?.protected).toBeUndefined();
       });
       test("a stale confirmation returns the replacement preview and changes nothing", async () => {
         const { ctx, add, preview, call } = await fixture(backend, trash);
@@ -542,9 +557,10 @@ for (const backend of STORE_BACKENDS)
         await call("lock.release", { holder: "alpha" });
         const plan = await preview();
         expect(plan.keep.map((r) => r.id)).toContain(field);
+        expect(plan.facts.retainedLocks).toBe(false);
         await remove(plan.confirm);
         expect(
-          ctx.index.getNode(extensionNodeId("alpha"))?.props[SYSTEM_IDS.extensionLockReleaseField],
+          ctx.index.getNode(extensionNodeId("alpha"))?.props[LOCK_IDS.extensionLockReleaseField],
         ).toBeDefined();
       });
       test("a full removal clears the release", async () => {
@@ -553,7 +569,7 @@ for (const backend of STORE_BACKENDS)
         await call("lock.release", { holder: "alpha" });
         await call("node.update", { id: "one", text: "edited" });
         const release = () =>
-          ctx.index.getNode(extensionNodeId("alpha"))?.props[SYSTEM_IDS.extensionLockReleaseField];
+          ctx.index.getNode(extensionNodeId("alpha"))?.props[LOCK_IDS.extensionLockReleaseField];
         expect(release()).toBeDefined();
         const plan = await preview(["one"]);
         expect(plan.remove.map((r) => r.id)).toContain("one");

@@ -6,7 +6,13 @@
  */
 import { Effect } from "effect";
 import { z } from "zod";
-import { type ActionDefinition, KbCtx, NamedNodeSchema, SeenSchema } from "@kb/contracts";
+import {
+  type GraphRules,
+  type ActionDefinition,
+  KbCtx,
+  NamedNodeSchema,
+  SeenSchema,
+} from "@kb/contracts";
 import {
   addDays,
   currentLocalDate,
@@ -176,6 +182,7 @@ const rootsIn = ({ trashed }: Pick<NodeIndex, "trashed">): readonly NodeId[] =>
 
 /** Why each of `items` cannot be deleted for good with the rest of them, for those that cannot. */
 function refusals(
+  rules: GraphRules,
   index: NodeIndex,
   referrers: Referrers,
   items: Members,
@@ -187,8 +194,9 @@ function refusals(
     for (const id of members) going.delete(id);
   };
   for (const [item, members] of items) {
-    const refusal = personWriteRefusal({ upserts: [], removes: [...members] }, index);
-    if (refusal !== null) leave(item, members, writeRefusalMessage(refusal));
+    const refusal = personWriteRefusal({ upserts: [], removes: [...members] }, index, rules);
+    if (refusal !== null)
+      leave(item, members, "message" in refusal ? refusal.message : writeRefusalMessage(refusal));
   }
   // One that stays may use a field or a tag of another, which then stays too.
   for (let before = -1; before !== stays.size;) {
@@ -209,7 +217,7 @@ export const trashListEffect = Effect.fn("trash.list")(function* ({
   DomainError,
   KbCtx
 > {
-  const { index } = yield* KbCtx;
+  const { index, rules } = yield* KbCtx;
   const { stored } = index;
   const standing = (id: NodeId) => present(inTrashOf(stored, id), "what is listed is in Trash");
   const since = formatDay(addDays(yield* currentLocalDate, -(olderThanDays ?? 0)));
@@ -220,7 +228,7 @@ export const trashListEffect = Effect.fn("trash.list")(function* ({
   );
   const all = goingWith(stored, items.keys());
   const referrers = index.referrersOf(all);
-  const stays = refusals(index, referrers, items);
+  const stays = refusals(rules, index, referrers, items);
   const nameOf = (id: NodeId) => refName(id, (of) => index.getNode(of));
   const itemOf = ([id, members]: [NodeId, ReadonlySet<NodeId>]): TrashItem => {
     const { root, at, from: left } = standing(id);

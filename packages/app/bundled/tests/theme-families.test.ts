@@ -32,7 +32,7 @@ import {
   type SeedOption,
 } from "@kb/model";
 import { ensureSystemSeed, foldSeed } from "@kb/seed";
-import { BUNDLED_DECLARATIONS, bundledFold } from "@kb/bundled";
+import { BUNDLED_RULES, BUNDLED_DECLARATIONS, bundledFold } from "@kb/bundled";
 import { themesExtension } from "@kb/themes";
 import { transistorExtension } from "@kb/transistor";
 import { yorhaExtension } from "@kb/yorha";
@@ -195,7 +195,13 @@ describe("one family per whole theme", () => {
         ? { ...node, props: { [SYSTEM_IDS.backdropField]: [hollow] }, updatedAt: LATER }
         : node,
     );
-    const merged = mergeNodeSets(OLDER_STORE, ours, theirs, { year: 2026, month: 1, day: 1 });
+    const merged = mergeNodeSets(
+      OLDER_STORE,
+      ours,
+      theirs,
+      { year: 2026, month: 1, day: 1 },
+      BUNDLED_RULES.merges,
+    );
     expect(merged.conflicts).toEqual([]);
 
     const opened = ensureSystemSeed(merged.nodes, NEWER_FOLD);

@@ -24,6 +24,7 @@ import { builtinModules } from "node:module";
 import { Effect } from "effect";
 import {
   ExtensionManifestSchema,
+  lockDeclarationIssue,
   HOST_MODULES,
   HOST_MODULES_KEY,
   PAGE_CODE_TIERS,
@@ -32,7 +33,6 @@ import {
   type ExtensionReach,
 } from "@kb/contracts";
 import { extensionDigest, type ExtensionClosure } from "@kb/sandbox";
-import { lockDeclarationIssue } from "@kb/model";
 
 /** What Bun builds each half for. */
 const TARGETS: Readonly<Record<ExtensionHalf, "bun" | "browser">> = {

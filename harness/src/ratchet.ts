@@ -83,11 +83,7 @@ export function unpromotedWarnRules(
   return unpromoted.toSorted();
 }
 
-/** Carry path-keyed debt with Git-detected renames; other identities stay unchanged. */
-export function renamedBaseLanes<Lanes extends { [Key in keyof Lanes]: Record<string, number> }>(
-  lanes: Lanes,
-  nameStatus: string,
-): { [Key in keyof Lanes]: Record<string, number> } {
+export function renamePaths(nameStatus: string) {
   const paths = new Map<string, string>();
   const fields = nameStatus.split("\0");
   for (let index = 0; index < fields.length; index++) {
@@ -101,6 +97,15 @@ export function renamedBaseLanes<Lanes extends { [Key in keyof Lanes]: Record<st
       paths.set(from.slice("packages/".length), to.slice("packages/".length));
     }
   }
+  return paths;
+}
+
+/** Carry path-keyed debt with Git-detected renames; other identities stay unchanged. */
+export function renamedBaseLanes<Lanes extends { [Key in keyof Lanes]: Record<string, number> }>(
+  lanes: Lanes,
+  nameStatus: string,
+): { [Key in keyof Lanes]: Record<string, number> } {
+  const paths = renamePaths(nameStatus);
   return Object.fromEntries(
     Object.entries<Record<string, number>>(lanes).map(([lane, counts]) => {
       const moved: Record<string, number> = {};

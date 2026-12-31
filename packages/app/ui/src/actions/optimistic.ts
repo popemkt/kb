@@ -97,13 +97,15 @@ export async function writeHere(
  * later, in place of the usual ones, or that nothing is said of it here.
  */
 export async function runOptimistic(
-  plan: PlannedMutation,
+  plan: PlannedMutation & { history?: ActionRequest["history"] },
   words?: RefusalWords,
 ): Promise<RunOptimisticResult> {
   const replies: Promise<ActionReceipt>[] = [];
   const commits: LocalCommitChange[] = [];
   const write = async (action: ActionRequest): Promise<ActionReceipt> => {
-    const invoked = await writeHere(action, { words });
+    const invoked = await writeHere(plan.history ? { ...action, history: plan.history } : action, {
+      words,
+    });
     if (invoked.commits !== undefined) commits.push(...invoked.commits);
     replies.push(invoked.settled);
     return invoked.receipt;
