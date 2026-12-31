@@ -171,13 +171,9 @@ test("a place that shows two keeps the padlock first, for a drag and for the key
 });
 
 async function longPage(page: Page, request: APIRequestContext) {
-  const act = async (id: string, input: Record<string, unknown>) => {
-    const receipt = await (await request.post("/api/action", { data: { id, input } })).json();
-    expect(receipt.status, receipt.message).toBe("succeeded");
-  };
-  await act("tag.define", { id: "speed.tag", name: "Trip" });
-  await act("node.add", { id: "speed", text: "Trips" });
-  await act("node.addTree", {
+  await act(request, "tag.define", { id: "speed.tag", name: "Trip" });
+  await act(request, "node.add", { id: "speed", text: "Trips" });
+  await act(request, "node.addTree", {
     parent: "speed",
     outline: Array.from({ length: 400 }, (_, n) => "- Trip " + String(n) + " #Trip").join("\n"),
   });
@@ -526,13 +522,14 @@ test("two tags take one move and one Undo, and each keeps a rule of its own", as
   request,
 }) => {
   await makeTrips(page, request);
-  const act = async (id: string, input: Record<string, unknown>) => {
-    const receipt = await (await request.post("/api/action", { data: { id, input } })).json();
-    expect(receipt.status, receipt.message).toBe("succeeded");
-  };
-  await act("tag.define", { id: "stop.tag", name: "Halt" });
-  await act("node.add", { id: "halt", text: "A halt", parent: "trips", tags: ["stop.tag"] });
-  await act("node.add", { id: "plain", text: "Plain", parent: "trips" });
+  await act(request, "tag.define", { id: "stop.tag", name: "Halt" });
+  await act(request, "node.add", {
+    id: "halt",
+    text: "A halt",
+    parent: "trips",
+    tags: ["stop.tag"],
+  });
+  await act(request, "node.add", { id: "plain", text: "Plain", parent: "trips" });
   const editor = page.locator("[data-arrange]");
   const placeOn = (id: string) =>
     page.locator('[data-outline-page] [data-node-id="' + id + '"] [data-row-part="outline.tags"]');
@@ -607,11 +604,7 @@ test("a row's menu arranges every row or the rows with its tags", async ({ page,
 });
 
 test("fields come with a picked tag or a search, not with the page", async ({ page, request }) => {
-  const act = async (id: string, input: Record<string, unknown>) => {
-    const receipt = await (await request.post("/api/action", { data: { id, input } })).json();
-    expect(receipt.status, receipt.message).toBe("succeeded");
-  };
-  await act("field.define", { id: "fare", name: "Fare" });
+  await act(request, "field.define", { id: "fare", name: "Fare" });
   await makeTrips(page, request, ["fare"]);
   const off = placeAt(page, "out");
   await expect(off.getByRole("button", { name: "Last edited" })).toBeVisible();
@@ -687,6 +680,11 @@ test("options open from the keyboard and give the focus back, and the page has n
 });
 
 const height = async (of: Locator) => (await of.boundingBox())?.height;
+
+async function act(request: APIRequestContext, id: string, input: Record<string, unknown>) {
+  const receipt = await (await request.post("/api/action", { data: { id, input } })).json();
+  expect(receipt.status, receipt.message).toBe("succeeded");
+}
 
 async function makeTrips(page: Page, request: APIRequestContext, fields: string[] = []) {
   for (const [id, input] of [
@@ -860,14 +858,10 @@ test("a field is arranged from the switch, from its part and from a row's menu",
   page,
   request,
 }) => {
-  const act = async (id: string, input: Record<string, unknown>) => {
-    const receipt = await (await request.post("/api/action", { data: { id, input } })).json();
-    expect(receipt.status, receipt.message).toBe("succeeded");
-  };
-  await act("field.define", { id: "fare", name: "Fare" });
-  await act("field.define", { id: "seat", name: "Seat" });
+  await act(request, "field.define", { id: "fare", name: "Fare" });
+  await act(request, "field.define", { id: "seat", name: "Seat" });
   await makeTrips(page, request, ["fare"]);
-  await act("node.update", {
+  await act(request, "node.update", {
     id: "trip1",
     setProps: [{ field: "seat", value: { t: "str", v: "12A" } }],
   });
@@ -904,4 +898,43 @@ test("a field is arranged from the switch, from its part and from a row's menu",
   await page.getByRole("option", { name: "Arrange a field…" }).click();
   await page.getByRole("option", { name: "Seat" }).click();
   await expect(on("Seat")).toBeVisible();
+});
+
+test("the switch says what Undo and Redo change, and one of its lists is open at a time", async ({
+  page,
+  request,
+}) => {
+  await act(request, "field.define", { id: "fare", name: "Fare" });
+  await makeTrips(page, request, ["fare"]);
+  const editor = page.locator("[data-arrange]");
+  const scope = editor.getByRole("group", { name: "What to arrange" });
+  const on = (name: string) => scope.getByRole("button", { name, pressed: true });
+
+  await scope.getByRole("button", { name: "Tags to arrange" }).press("Enter");
+  await page.getByRole("option", { name: "Walk" }).click();
+  await scope.getByRole("button", { name: "Field to arrange" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(page.getByRole("dialog", { name: "Field to arrange" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Not drawn for this tag, so not in the menu of a row with it either.
+  await placeAt(page, "out").getByRole("button", { name: "Fare" }).click();
+  await page.getByRole("combobox", { name: "Show field" }).selectOption({ label: "never" });
+  await page.getByRole("button", { name: "Arrange Fare itself" }).click();
+  await expect(on("Fare")).toBeVisible();
+  await editor.getByRole("button", { name: "On the row" }).click();
+  const undo = editor.getByRole("button", { name: "Undo", exact: true });
+  await undo.click();
+  await expect(on("Fare")).toBeVisible();
+  await undo.click();
+  await expect(on("#Walk")).toBeVisible();
+  await expect(undo).toBeDisabled();
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(on("Fare")).toBeVisible();
+  await editor.getByRole("button", { name: "Done" }).click();
+  await page.locator('[data-node-id="trip0"] .bullet-container').first().click({ button: "right" });
+  await expect(page.getByRole("option", { name: "Arrange #Walk rows" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Arrange Fare" })).toHaveCount(0);
 });

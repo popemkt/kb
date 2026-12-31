@@ -15,7 +15,7 @@ import {
   type Placement,
   type RowLayout,
 } from "./row-layout";
-import { arrangeField, layoutWrites } from "./row-layout-session";
+import { arrangeField, canArrangeField, layoutWrites } from "./row-layout-session";
 import { hasOwn, inherit, setPartOption, setLimit } from "./row-layout-write";
 import { SourceName, type Source } from "./tag-names";
 
@@ -202,6 +202,7 @@ export function PartOptions({
 }) {
   const { place, value } = part;
   const off = place === "out";
+  const inner = canArrangeField(value.fieldId) ? value.fieldId : undefined;
   return (
     <>
       <Title name={value.label} note={<SourceName source={source} />} />
@@ -250,12 +251,10 @@ export function PartOptions({
           ruleOf={({ placements }) => placements.find((p) => p.id === part.id)?.rule?.id}
         />
       )}
-      {!field && (value.fieldId !== undefined || !off) && (
+      {!field && (inner !== undefined || !off) && (
         <div className="-mb-1 border-t border-border pt-1">
-          {value.fieldId !== undefined && (
-            <Further onOpen={() => arrangeField(value.fieldId ?? "")}>
-              Arrange {value.label} itself
-            </Further>
+          {inner !== undefined && (
+            <Further onOpen={() => arrangeField(inner)}>Arrange {value.label} itself</Further>
           )}
           {!off && <Further onOpen={() => openSlot(place)}>Options for {places[place]}</Further>}
         </div>

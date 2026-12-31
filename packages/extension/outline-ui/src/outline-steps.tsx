@@ -33,7 +33,6 @@ import {
   type PickerCandidate,
   refUses,
   resolveFieldTypeById,
-  resolveProps,
   resolveVisibleProps,
   rowsOfKind,
   schemaOf,
@@ -45,7 +44,8 @@ import {
   referenceCandidates,
 } from "@kb/ui-sdk";
 import { outlineNodes, useOutlineStore } from "./outline.store";
-import { startLayout } from "./row-layout-session";
+import { canArrangeField, startLayout } from "./row-layout-session";
+import { drawnFields } from "./row-plan";
 import { moveRows } from "./row-moves";
 import { expandReference, removeReference } from "./reference-steps";
 import {
@@ -346,13 +346,9 @@ const moveLeavingReference = moveStep(
   "enter",
 );
 
-/**
- * The outline's steps. Each is opened by its id in the outline's namespace,
- * `outline.add-tag` and so on, as any contribution is named.
- */
-/** The fields the row of `node` draws, or offers as chips: those its menu can arrange. */
+/** The fields `node`'s row draws, or offers as chips, that can be arranged. */
 export const arrangeableFields = (node: OutlineNode, schema: SchemaIndex) =>
-  resolveProps(node, schema).filter(({ fieldId }) => !isSysPrefixed(fieldId));
+  drawnFields(node, schema).filter(({ fieldId }) => canArrangeField(fieldId));
 
 /** Which of the row's fields to arrange, where it draws more than one. */
 const arrangeField: PaletteStep = {
@@ -371,6 +367,10 @@ const arrangeField: PaletteStep = {
   commit: ({ pickedId }) => Promise.resolve(startLayout(pickedId)),
 };
 
+/**
+ * The outline's steps. Each is opened by its id in the outline's namespace,
+ * `outline.add-tag` and so on, as any contribution is named.
+ */
 export const OUTLINE_STEPS: readonly ContributionEntry<PaletteStep>[] = [
   { id: "add-tag", value: addTag },
   { id: "remove-tag", value: removeTag },

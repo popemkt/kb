@@ -24,6 +24,7 @@ import {
   type SchemaIndex,
 } from "@kb/ui-sdk";
 import {
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -57,7 +58,7 @@ import {
   type PlacementChange,
   type RowLayout,
 } from "./row-layout";
-import { layoutWrites } from "./row-layout-session";
+import { followHistory, layoutWrites } from "./row-layout-session";
 import { resetLayout, saveMoves } from "./row-layout-write";
 import { RowPartPoint, rowLayout } from "./row-plan";
 import { TagNames, type Source } from "./tag-names";
@@ -121,6 +122,7 @@ function FieldChoice({
 function useLayoutUndo() {
   const { graph, writes } = browserHost();
   useUndoRedoKeymap(document, writes);
+  useEffect(followHistory, []);
   const canUndo = useSyncExternalStore(graph.subscribe, () =>
     writes.history().undo.some((entry) => !isSpent(entry)),
   );

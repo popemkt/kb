@@ -321,6 +321,16 @@ function planOf(
   return planIn(cache, key, schema, (lookup) => planFor(parts, node, lookup, changes));
 }
 
+/** The fields the row of `node` draws, as `usePageFields` has them, for a command. */
+export function drawnFields(node: OutlineNode, schema: SchemaIndex): Fields {
+  const plan = planOf(readParts(), node, schema);
+  return resolveVisibleProps(node, schema, {
+    showDebugFields: browserHost().debugFields.ids().has(node.id),
+    revealed: rowOpening(node, plan.opening, plan.template)?.revealed,
+    showByField: plan.drawingFor(node, schema).showByField,
+  });
+}
+
 /** The same button and target the row would offer in its starting place.
  * Command resolution runs again at invocation, including the lock check. */
 export function omittedButtons({

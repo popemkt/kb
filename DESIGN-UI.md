@@ -1650,7 +1650,9 @@ field's page for that field.
 and the colour it has everywhere, and the side then says its name. The rest
 stays as it is: the example, what is left out, Reset, Undo and Done. The
 options of a field's part on a row go on to the field itself (**Arrange Fare
-itself**). kb's own fields are not offered, as no one may write them.
+itself**). kb's own fields are not offered, as no one may write them. Undo and
+Redo put the switch on what the step they take was made for, so what changes is
+always what it says.
 
 **One example row holds the parts.** The editor stands above the page's
 rows, and stays there while they scroll on a window tall enough for both.

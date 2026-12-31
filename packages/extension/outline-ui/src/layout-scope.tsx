@@ -1,4 +1,4 @@
-import { firstStr, isSysPrefixed, SYSTEM_IDS } from "@kb/model";
+import { firstStr, SYSTEM_IDS } from "@kb/model";
 import {
   cn,
   MENU_SURFACE,
@@ -18,7 +18,7 @@ import { CaretDownIcon } from "@phosphor-icons/react";
 import { type ReactNode, useId, useMemo, useRef, useState } from "react";
 import { ColorSwatchEditor } from "./field-value";
 import { markedCandidates, schemaMark } from "./outline-steps";
-import { arrangeField, arrangeTags, layoutWrites } from "./row-layout-session";
+import { arrangeField, arrangeTags, canArrangeField, layoutWrites } from "./row-layout-session";
 import { TagNames } from "./tag-names";
 
 function TagColor({ tag }: { readonly tag: OutlineNode }) {
@@ -52,9 +52,8 @@ function KindList({
 }) {
   const { schema } = useGraphRead();
   const [query, find] = useState("");
-  // What kb itself defines is arranged by kb: no one may write it.
   const candidates = useMemo(
-    () => markedCandidates(schema, kind).filter(({ id }) => kind === "tag" || !isSysPrefixed(id)),
+    () => markedCandidates(schema, kind).filter(({ id }) => kind === "tag" || canArrangeField(id)),
     [schema, kind],
   );
   const rows = pickerRows(candidates, { query, selected: new Set(picked) });
@@ -93,15 +92,18 @@ function PickedSide({
   label,
   name,
   picked,
+  open,
+  setOpen,
   children,
 }: {
   readonly label: string;
   readonly name: string;
+  readonly open: boolean;
+  readonly setOpen: (open: boolean) => void;
   /** What is picked, or nothing while another side is on. */
   readonly picked: ReactNode;
   readonly children: (close: () => void) => ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -152,6 +154,8 @@ export function Scope({
   readonly tags: readonly string[];
 }) {
   const { schema } = useGraphRead();
+  // One list at a time: opening a side's puts the other's away.
+  const [list, setList] = useState<"tag" | "field" | null>(null);
   const every = tags.length === 0 && field === undefined;
   const only = tags.length === 1 && tags[0] !== undefined ? schema.get(tags[0]) : undefined;
   const tick = (id: string) =>
@@ -173,6 +177,8 @@ export function Scope({
       <PickedSide
         label="Tags to arrange"
         name="Tags"
+        open={list === "tag"}
+        setOpen={(open) => setList(open ? "tag" : null)}
         picked={tags.length > 0 ? <TagNames tags={tags} between=", " /> : undefined}
       >
         {() => (
@@ -185,6 +191,8 @@ export function Scope({
       <PickedSide
         label="Field to arrange"
         name="Field"
+        open={list === "field"}
+        setOpen={(open) => setList(open ? "field" : null)}
         picked={
           field === undefined ? undefined : (
             <span className="inline-flex max-w-full items-center gap-1">
