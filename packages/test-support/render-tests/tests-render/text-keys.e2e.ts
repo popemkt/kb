@@ -278,9 +278,24 @@ test("a key pressed in the middle of a composed word keeps the word", async ({ p
   await key("Back to the keys").tap();
   await expect(text).toHaveText(/^Collect tickets\s?$/);
 
+  await page.keyboard.type("#");
+  await compose("sto");
+  await keys.getByRole("option").first().tap();
+  await expect(page.locator('[data-node-id="keys.1"]').getByText("Stop").first()).toBeVisible();
+  await expect(text).toHaveText(/^Collect tickets\s?$/);
+
   await compose("today");
   await expect(text).toHaveText("Collect tickets today");
+  // The word is the text's own before the row is drawn elsewhere, so no keyboard writes it again.
+  await page.evaluate(() =>
+    document.addEventListener("compositionend", (e) => {
+      const row = e.target instanceof Element ? e.target.closest("[data-instance-key]") : null;
+      const deep = row?.getAttribute("data-instance-key")?.split("/").length;
+      document.body.dataset["ended"] = `${e.data} at ${deep}`;
+    }),
+  );
   await key("Indent").tap();
+  await expect(page.locator("body")).toHaveAttribute("data-ended", "today at 3");
   await expect.poll(async () => (await rows(page))[1]?.[1]).toBe(4);
   await expect(text).toHaveText("Collect tickets today");
   await expect(text).toBeFocused();
@@ -291,4 +306,50 @@ test("a key pressed in the middle of a composed word keeps the word", async ({ p
   await expect(text).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator('[data-node-row="true"]')).toHaveCount(4);
+});
+
+test("a text its keyboard is put away from offers nothing until it is written in again @webkit", async ({
+  page,
+  request,
+}) => {
+  const { text, keys } = await writing(page, request);
+  await page.keyboard.type(" #");
+  await expect(keys.getByRole("option").first()).toBeVisible();
+  // As a phone's own Done key leaves it.
+  await text.evaluate((el: HTMLElement) => el.blur());
+  await expect(keys).toHaveCount(0);
+  await expect(page.getByRole("option")).toHaveCount(0);
+  await text.evaluate((el: HTMLElement) => el.focus());
+  await expect(keys.getByRole("option").first()).toBeVisible();
+});
+
+test("a word being composed is never taken for a command, nor drawn over @webkit", async ({
+  page,
+  request,
+}) => {
+  const { text } = await writing(page, request);
+  const all = page.locator('[data-node-row="true"]');
+  const count = await all.count();
+  // A text drawn anew hears what is composed, and not that it began.
+  const kept = await text.evaluate((el) => {
+    const words = document.createTextNode(" **cà**");
+    el.append(words);
+    el.dispatchEvent(
+      new InputEvent("input", {
+        bubbles: true,
+        inputType: "insertCompositionText",
+        isComposing: true,
+      }),
+    );
+    // Its Enter, from a keyboard that marks no key as the composition's.
+    el.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    return words.isConnected;
+  });
+  expect(kept).toBe(true);
+  await expect(text).toHaveText("Collect tickets **cà**");
+  await expect(all).toHaveCount(count);
+  await text.dispatchEvent("compositionend");
+  await expect(text.locator("strong")).toHaveText("cà");
 });

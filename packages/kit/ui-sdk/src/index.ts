@@ -548,7 +548,13 @@ export { GLYPH_COLUMN, guideLineStyle, HANGING_GLYPH, indentStyle } from "./lib/
 export { keptLoad } from "./lib/kept-load";
 export { openAsQuery } from "./lib/open-as-query";
 export { keepTabIn, tabStopsIn } from "./lib/keep-tab-in";
-export { commandKey, isCompositionKey, isPlainInput, keyChordEvent, keyHint } from "./lib/keychord";
+export {
+  commandKey,
+  composingAfter,
+  isCompositionKey,
+  keyChordEvent,
+  keyHint,
+} from "./lib/keychord";
 export { currentKeymap, type KeyCall, keyCallOf, runKeyCall, tellKeymaps } from "./lib/keybindings";
 export {
   ATTACH_FILE,

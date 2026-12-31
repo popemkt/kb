@@ -1,6 +1,8 @@
+import { Predicate } from "effect";
 import { describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
 import { SYSTEM_IDS, present, siblingSlots, viewOptionId, type PropValue } from "@kb/model";
+import { wireToOutlineMap } from "@kb/ui-sdk";
 import { fixtureGraph } from "@/api/fixture-graph";
 import {
   frameViewIs,
@@ -16,6 +18,7 @@ import {
   planReplaceField,
   planSetProp,
   planSplit,
+  wayFrom,
   type BlockStays,
   type PlannedMutation,
 } from "./plan.ts";
@@ -178,6 +181,36 @@ const wire = (id: string, props: WireNode["props"], children: string[] = []): Wi
   children,
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
+});
+
+/** The parent a plan puts its row under, null where it names none; undefined for a row that stays. */
+function intoOf(made: PlannedMutation | BlockStays | null): unknown {
+  if (made === null || "stays" in made) return undefined;
+  const input = made.actions[0]?.input;
+  return Predicate.hasProperty(input, "parent") ? input.parent : null;
+}
+
+describe("the ways a row can go", () => {
+  it("answers off the page's rows what each write's plan does", () => {
+    const { nodes } = fixtureGraph;
+    const rows = wireToOutlineMap(nodes);
+    const went = { some: 0, none: 0 };
+    for (const { id } of nodes) {
+      const plans = {
+        in: planIndent(nodes, [id]),
+        out: planOutdent(nodes, [id]),
+        up: planMove(nodes, [id], "up"),
+        down: planMove(nodes, [id], "down"),
+      };
+      for (const way of ["in", "out", "up", "down"] as const) {
+        const into = intoOf(plans[way]);
+        expect(wayFrom(rows, id, way), `${id} ${way}`).toBe(into);
+        went[into === undefined ? "none" : "some"] += 1;
+      }
+    }
+    expect(went.some).toBeGreaterThan(4);
+    expect(went.none).toBeGreaterThan(4);
+  });
 });
 
 describe("giving a field a value", () => {

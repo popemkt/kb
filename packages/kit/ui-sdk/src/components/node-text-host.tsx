@@ -12,7 +12,7 @@ import { cn } from "../lib/cn";
 import { putFlavours } from "../lib/copy";
 import { ingestedOf, type IngestPort } from "../lib/ingest";
 import { textFlavours } from "../lib/text-copy";
-import { isCompositionKey, isPlainInput } from "../lib/keychord";
+import { composingAfter, isCompositionKey } from "../lib/keychord";
 import { KB_TEXT_CLASS } from "../lib/md-inline";
 import { browserHost, keepEditing } from "../host";
 import {
@@ -527,6 +527,7 @@ export function NodeTextHost({
     instanceKey: zoomTitleEditor === true ? undefined : instanceKey,
     triggers,
     history: textHistory,
+    composing: isComposing,
     read: handleInput,
   });
 
@@ -590,7 +591,7 @@ export function NodeTextHost({
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
-      if (isCompositionKey(e.nativeEvent)) return;
+      if (isCompositionKey(e.nativeEvent, isComposing.current)) return;
 
       // Text undo is the row's own: native undo cannot follow a rebuilt tree.
       const history = historyChord(e);
@@ -666,7 +667,7 @@ export function NodeTextHost({
             contentEditable
             suppressContentEditableWarning
             onInput={(e) => {
-              if (isPlainInput(e.nativeEvent)) isComposing.current = false;
+              isComposing.current = composingAfter(e.nativeEvent, isComposing.current);
               handleInput();
             }}
             onKeyDown={handleKeyDown}

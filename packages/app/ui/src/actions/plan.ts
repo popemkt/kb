@@ -30,8 +30,11 @@ import {
   type HeldFromStart,
   type MatchingAdd,
   type MovePlace,
+  type NodeMap,
   type PropValue,
+  type RowWay,
   type ViewProposal,
+  WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
 import { FRAME_VIEW_FAMILY, frameSettingWrite, type ViewConfig } from "@kb/views";
 import { DEFAULT_QUERY_EDN } from "@/lib/query-node";
@@ -263,18 +266,60 @@ export function planMergeWithPrevious(nodes: WireNode[], id: string): PlannedMut
  * (null: the forest roots) and none skipped between them. Null when they
  * are not one.
  */
-function runOf(
-  nodes: WireNode[],
-  ids: readonly string[],
-): { parent: WireNode | null; siblings: string[]; first: number; last: number } | null {
+function runOf(nodes: WireNode[], ids: readonly string[]): Run | null {
   const [head] = ids;
   if (head === undefined) return null;
   const parent = findParentWire(nodes, head);
-  const siblings = parent?.children ?? forestRootIds(nodes);
-  const first = siblings.indexOf(head);
+  return runAmong(parent?.id ?? null, parent?.children ?? forestRootIds(nodes), ids);
+}
+
+/** A block among its siblings ({@link runOf}). */
+interface Run {
+  readonly parent: string | null;
+  readonly siblings: readonly string[];
+  readonly first: number;
+  readonly last: number;
+}
+
+function runAmong(
+  parent: string | null,
+  siblings: readonly string[],
+  ids: readonly string[],
+): Run | null {
+  const [head] = ids;
+  const first = head === undefined ? -1 : siblings.indexOf(head);
   if (first < 0) return null;
   const run = ids.every((id, j) => siblings[first + j] === id);
   return run ? { parent, siblings, first, last: first + ids.length - 1 } : null;
+}
+
+/** The row a block goes by when it is arranged `way`: under it, out from it, past it. Undefined: it has nowhere to go. */
+function goesBy({ parent, siblings, first, last }: Run, way: RowWay): string | undefined {
+  if (way === "out") return parent ?? undefined;
+  return siblings[way === "down" ? last + 1 : first - 1];
+}
+
+/**
+ * Where row `id` goes when it is arranged `way`, as {@link planIndent},
+ * {@link planOutdent} and {@link planMove} put it: the parent whose list it
+ * joins, null where it stays in its own or goes to the top level. Undefined:
+ * nowhere. Read off the page's rows, which hold each row's place, so a
+ * control may ask on every letter typed.
+ */
+export function wayFrom(
+  rows: Pick<NodeMap, "get">,
+  id: string,
+  way: RowWay,
+): string | null | undefined {
+  const over = rows.get(id)?.parentId ?? null;
+  const siblings = over === null ? undefined : rows.get(over)?.children;
+  if (siblings === undefined) return undefined;
+  const run = runAmong(over === WORKSPACE_ROOT_ID ? null : over, siblings, [id]);
+  const by = run === null ? undefined : goesBy(run, way);
+  if (by === undefined) return undefined;
+  if (way === "in") return by;
+  const beside = way === "out" ? (rows.get(by)?.parentId ?? null) : null;
+  return beside === WORKSPACE_ROOT_ID ? null : beside;
 }
 
 /**
@@ -297,7 +342,7 @@ export function planIndent(
 ): PlannedMutation | BlockStays {
   const run = runOf(nodes, ids);
   if (run === null) return { stays: "not-a-run" };
-  const previous = run.siblings[run.first - 1];
+  const previous = goesBy(run, "in");
   if (previous === undefined) return { stays: "no-row-above" };
   const base = requireNode(nodes, previous).children.length;
   return plan(...ids.map((id, j) => updateOf(id, { parent: previous, position: base + j })));
@@ -311,8 +356,9 @@ export function planOutdent(
   const run = runOf(nodes, ids);
   const [head] = ids;
   if (run === null || head === undefined) return { stays: "not-a-run" };
-  if (run.parent === null) return { stays: "no-parent" };
-  const { parent, position } = placeBeside(nodes, run.parent.id, "after", head);
+  const from = goesBy(run, "out");
+  if (from === undefined) return { stays: "no-parent" };
+  const { parent, position } = placeBeside(nodes, from, "after", head);
   return plan(...ids.map((id, j) => updateOf(id, { parent, position: position + j })));
 }
 
@@ -333,16 +379,13 @@ export function planMove(
   const head = ids[0];
   const tail = ids.at(-1);
   if (run === null || head === undefined || tail === undefined) return null;
-  const parent = run.parent?.id ?? null;
+  const neighbour = goesBy(run, direction);
+  if (neighbour === undefined) return null;
   if (direction === "up") {
-    const neighbour = run.siblings[run.first - 1];
-    if (neighbour === undefined) return null;
-    const at = groupIds(nodes, parent, head).indexOf(neighbour);
+    const at = groupIds(nodes, run.parent, head).indexOf(neighbour);
     return plan(...ids.map((id, j) => updateOf(id, { position: at + j })));
   }
-  const neighbour = run.siblings[run.last + 1];
-  if (neighbour === undefined) return null;
-  const after = groupIds(nodes, parent, tail).indexOf(neighbour) + 1;
+  const after = groupIds(nodes, run.parent, tail).indexOf(neighbour) + 1;
   return plan(...ids.toReversed().map((id, i) => updateOf(id, { position: after - i })));
 }
 
