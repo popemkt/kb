@@ -175,11 +175,16 @@
     }
     & > .kb-text-after {
       flex: 1 1 0;
-      flex-wrap: nowrap;
       align-items: center;
       min-height: var(--kb-text-line);
       min-width: min(6rem, 15%);
       margin-left: 0.5rem;
+
+      /* What stands beside it keeps its width, and the description is cut. */
+      & > :is(.kb-description-short, :has(.kb-description-short)) {
+        flex-shrink: 1000;
+        min-width: 3rem;
+      }
     }
   }
   .kb-description-short:not(:focus-within) {

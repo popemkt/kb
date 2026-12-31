@@ -476,10 +476,10 @@ test("two tags take one move and one Undo, and each keeps a rule of its own", as
     ).json();
     return JSON.stringify(receipt.output.node.props["sys.f.outline.layout"]);
   };
-  const [walk, halt] = [await rules("trip.tag"), await rules("stop.tag")];
-  expect(walk).toBeTruthy();
-  expect(halt).toBeTruthy();
-  expect(walk).not.toBe(halt);
+  // The page shows the move before it is saved.
+  await expect.poll(() => rules("trip.tag")).toBeTruthy();
+  await expect.poll(() => rules("stop.tag")).toBeTruthy();
+  expect(await rules("trip.tag")).not.toBe(await rules("stop.tag"));
   // Only one of them is taken elsewhere: now they differ, and the editor says so.
   await editor.getByRole("button", { name: "#Walk, #Halt" }).click();
   await picker.getByRole("option", { name: "Walk" }).click();
@@ -700,6 +700,16 @@ test("a description after the words is one line, cut where the row ends @webkit"
   ];
   if (!end || !chip) throw Error("Missing part");
   expect(end.x + end.width).toBeLessThanOrEqual(chip.x);
+  // A tag before it takes its own width, and the description still keeps to the line.
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("combobox", { name: "Search and open" }).fill("row layout");
+  await page.getByRole("option", { name: /Arrange rows/ }).click();
+  await carry(page, "outline.tags", "after");
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(row.locator(".kb-text-after [data-tag-chip]")).toBeVisible();
+  await expect.poll(() => height(row)).toBe(await height(plain));
+  expect(await cut.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   // To write in it, all of it opens.
   await description.locator("[data-value-slot]").click();
   await expect.poll(async () => (await description.boundingBox())?.height).toBeGreaterThan(40);

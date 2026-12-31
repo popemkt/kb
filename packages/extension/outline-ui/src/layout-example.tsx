@@ -144,7 +144,7 @@ export function ExampleRow({ field, layout, color, chosen, choose, drag, draw }:
       {well(place, className)}
     </div>
   );
-  const words = "kb-text min-w-11 truncate px-1 leading-7.5 font-medium";
+  const words = "kb-text min-w-11 truncate @max-md:min-w-18 px-1 leading-7.5 font-medium";
   return (
     <div
       data-example=""

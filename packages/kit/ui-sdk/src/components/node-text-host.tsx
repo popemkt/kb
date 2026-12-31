@@ -687,7 +687,7 @@ export function NodeTextHost({
           <>
             {" "}
             <span
-              className="kb-text-after inline-flex max-w-full flex-wrap items-start align-top empty:hidden"
+              className="kb-text-after inline-flex max-w-full not-has-[.kb-description-short]:flex-wrap items-start align-top empty:hidden"
               onClick={(e) => e.stopPropagation()}
             >
               {after}
