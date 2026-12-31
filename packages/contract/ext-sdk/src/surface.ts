@@ -690,6 +690,8 @@ export interface NodeWrite {
   readonly after: KbNode | undefined;
 }
 
+export declare const validationChecks: true;
+
 /** Frozen copies. Each changed node appears once, as the store will save it. */
 export interface ValidationWrite {
   readonly writes: readonly NodeWrite[];

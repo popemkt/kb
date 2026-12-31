@@ -1,0 +1,7 @@
+{
+  "reason": "An extension can tell at load time whether kb will run its validation check. The SDK flag and its generated declaration bring the CLI to 2,698,586 bytes and the eager page to 2,046,697 bytes.",
+  "raise": {
+    "cli-closure": { "bytes": 61 },
+    "page-eager": { "bytes": 9 }
+  }
+}
