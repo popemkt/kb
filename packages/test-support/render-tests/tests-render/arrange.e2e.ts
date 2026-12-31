@@ -1066,6 +1066,7 @@ test("the switch follows a step that was taken, to what was arranged as it was m
   // Nor does a page of a tag that is locked open the editor on it.
   await editor.getByRole("button", { name: "Done" }).click();
   await page.goto("/node/trip.tag");
+  await expect(page.locator("[data-node-row]").first()).toBeVisible();
   await openArrange(page);
   await expect(on("Every row")).toBeVisible();
 });
