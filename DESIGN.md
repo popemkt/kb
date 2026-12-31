@@ -734,6 +734,35 @@ type PropValue =
     (`sys.f.days.key`) takes the day the node sits under, since a week's
     or year's key is not a date and the walk goes on past it. Core names
     no family: it reads the field it is told to.
+  - **Template rows** belong to the required `tags` family. A tag's
+    template page (`ext.tags.template`) names the tag by id. It is an outline under
+    `sys.tags.templates`. Its children keep their real tags. Shown queries
+    and search leave this tree out. The tag's own children and field list
+    stay where the person put them. Giving the action a row as `from`
+    copies the row and its children onto the page. When the parent has
+    the tag it remembers the originals as its own rows. Update leaves
+    them alone and taking off the tag keeps them. Offering a supplied row
+    makes it and its children personal across all tags.
+    Gaining a tag appends its rows after the note's own. Ancestors come
+    first, then direct tags in order. A contextual reference keeps its
+    target, once across all the templates. Imports and rows under Templates
+    do not expand templates. A template cannot supply itself again through
+    its copies, even through a second tag.
+    `ext.tags.preview` counts additions, edits, removals and affected
+    notes. `ext.tags.update` takes those counts and checks again at the
+    write, for one note or for all notes of one tag. It applies that tag
+    and its ancestors, or every tag on the one note. An untouched copy follows
+    the source’s text, fields, order and nesting, keeping its id. One whose
+    source went away, as when its tag is taken off, goes through ordinary
+    removal. A row the person added or changed keeps its
+    place and its ancestors. Those headings still receive new children,
+    and an untouched heading can still follow its own text and field changes.
+    The note remembers source and copy ids in `sys.f.tags.supplied`, even
+    when a person deleted the copy. That row stays gone. Each copy's
+    `sys.f.tags.source` records the content and placement last supplied,
+    including its own sibling rank but ignoring folding and commit stamps.
+    These hidden text values keep no
+    node alive. A mismatch never authorises overwriting the row.
   - **title** (`sys.f.tag.title`, on a tag; one, text). How a node of the
     tag is named on the page: a template whose `[[id]]` references name
     fields (`[[sys.f.node.text]]` is the node's own text) and whose other
@@ -2327,6 +2356,13 @@ Each place is a row of one contract, over every store
 has no row there fails it.
 
 #### Out of sight
+
+A bundled family may name roots in `graph.unlisted`. The contents below
+each root stay out of shown queries, counts, lists and search, just as
+the contents of Trash do. A shown query naming one root includes its
+contents and still omits the others. Program queries and reads by id
+always include them. Asking search for Trash includes only Trash in
+addition to its ordinary results.
 
 **What is in Trash turns up in no result.** Trash changes what is shown, never
 what is meant: a list, a search and a query a person is shown leave it out,

@@ -56,6 +56,7 @@ export function graphRulesOf(
   }
   return Object.freeze({
     checks,
+    unlisted: Object.freeze(parts.flatMap((part) => part.unlisted ?? [])),
     onTagged: Object.freeze(onTagged),
     gesture,
     merges,

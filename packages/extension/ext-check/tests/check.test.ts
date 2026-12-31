@@ -172,6 +172,7 @@ function fixtureContext(initial: readonly KbNode[]) {
       merges: [],
       onOpen: [],
       onTagged: [],
+      unlisted: [],
     },
     store,
     index,
