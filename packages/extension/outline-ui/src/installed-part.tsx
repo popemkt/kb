@@ -65,6 +65,7 @@ export function installedPart(part: OfferedPart | RowPart): RowPart | undefined 
       return {
         ...layout,
         button,
+        icon,
         kind: "button",
         draw: ({ shown, locked }, _, place) => {
           const available = button({ row: shown, place, locked });

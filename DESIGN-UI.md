@@ -1626,10 +1626,12 @@ words are fixed. A missing part leaves no space and its rule survives.
 The editor writes the rule and its reference in one undoable change.
 
 **Arrange rows** in ⌘K or the page’s view toolbar opens on that page.
-Settings and Atlas return to the last outline or Home. The bar switches
-between the page and a view with labelled slots above the same rows.
-A slot owns its options. An empty page starts with the slots open.
-While arranging, notes stay read-only. Each change takes effect at once.
+Settings and Atlas return to the last outline or Home. The bar holds two
+joined controls, the view (**On the page**, or **With slots** above the
+same rows) and the width of the slots, then the page's name, Undo and
+Done. The slots are dashed boxes in the order of a row, each under its
+quiet name. A slot owns its options. An empty page starts with the slots
+open. While arranging, notes stay read-only. Each change takes effect at once.
 The bar, keyboard and command palette all step the open layout's history.
 Done keeps the layout and resumes the note history at the point it left.
 On a tag page each entry point arranges the rows tagged with that tag.
@@ -1638,18 +1640,35 @@ Done restores their usual behavior. During a drag the wheel, a second
 finger or a hold at the edge scrolls the outline. The drop follows the
 row under the pointer as the page scrolls.
 
-Press a part for its options, or drag it on a row or between slots. On a
-touchscreen, hold briefly to pick it up. Rows keep their positions and
-heights throughout the drag. The rows in view show an inline move together.
-Under and Below preview only over the row under the pointer. Dropping
-applies the move to all matching rows. Escape cancels it.
+A part has a dashed outline and no handle of its own, so arranging adds
+nothing to a row's width. Press a part for its options, or drag it on a row
+or between slots. On a touchscreen, hold briefly to pick it up. A thin mark
+stands at each place of the nearest row where the part can land, at least
+14px from the next. The one it lands on is solid. A label beside the
+pointer names the part and says where it lands in words. The rows in view
+show an inline move together, and keep their positions and heights
+throughout the drag. Under and Below preview on a small card over the row
+under the pointer. Dropping applies the move to all matching rows. Escape
+cancels it.
+
+**What moves, glides.** `Glide` compares where the rows, their words and
+their parts were seen before a change of the layout with where they are
+after it, and slides each across the difference in kb's quick time. It does
+this for a drag, a drop, a choice and Undo alike, and a new change starts
+from where things are seen at that moment. A drop writes in the frame that
+clears its preview, so nothing jumps back in between. Reduced motion places
+everything at once. A drag changes one style rule and the rows in view,
+whatever the number of rows, and the bar holds the pointer to show the
+grabbing cursor.
 
 Tab visits the rows once, at the last part used. The arrow keys move the
 focused part and Enter opens its options. Escape returns to the part.
 With no matching row, the slots still work.
 
-**Not on the row** sits at the bottom of the window and opens as a sheet on
-a phone. It lists omitted parts and offers individual fields from the tags
+**Not on the row** sits at the bottom of the window, on the page's own
+ground, and opens as a sheet on a phone. Its joined control filters by kind.
+Each part has its icon, its name and the plugin or tag it comes from. It
+lists omitted parts and offers individual fields from the tags
 on this page. Search by part, plugin or tag to find the others. Taking a
 field off the row puts it back in this list.
 
@@ -4694,8 +4713,8 @@ The rules that hold everywhere, so no surface re-invents them:
   it nor takes its focus. A finger scrolls the content, never the thumb.
 - **A choice among a few is one joined control.** `Segmented` (`@kb/ui-sdk`)
   puts two to four choices side by side in one edge, each a pressed button.
-  The calendars' layouts, an ontology's closure and Copy as…'s options use
-  it.
+  The calendars' layouts, an ontology's closure, Copy as…'s options and
+  Arrange rows use it.
 - **A choice out of many is searched.** `EnumSelect` (`@kb/ui-sdk`) is every
   choice from a closed set. Up to ten options are the platform's own
   `<select>`; past that it opens the one picker (`PickerList`) with a search

@@ -1,3 +1,4 @@
+import { putIn } from "./arrange-page.ts";
 import { expect, test } from "./harness-test.ts";
 
 const pageExtension = `
@@ -152,7 +153,7 @@ test("an installed drawing waits for its row and follows the editor from Atlas",
   await pick("Star this").click();
   await pick("Take off the row").click();
   await pick("Chart").click();
-  await pick("Under").click();
+  await putIn(dialog, "Under");
   await expect(dialog.locator('[data-row-destination="under"]')).toContainText("Chart");
   await pick("Done").click();
   await expect(dialog).toHaveCount(0);
@@ -194,7 +195,7 @@ test("an installed drawing waits for its row and follows the editor from Atlas",
   await card.getByRole("button", { name: "Arrange", exact: true }).click();
   await pick("With slots").click();
   await pick("Chart").click();
-  await pick("Below").click();
+  await putIn(dialog, "Below");
   await pick("Done").click();
   await page.goto("/node/charts");
   await expect(chart("top")).toHaveAttribute("data-place", "below");

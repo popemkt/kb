@@ -1,6 +1,8 @@
 import { scrollAtEdge, scrollerOf } from "./drag-scroll";
-import { tabStopsIn } from "@kb/ui-sdk";
+import { cn, tabStopsIn } from "@kb/ui-sdk";
 import { type ReactNode, useRef, useEffectEvent, useLayoutEffect, useState } from "react";
+import { flushSync } from "react-dom";
+import { stopGliding } from "./layout-glide";
 import {
   destinations,
   fits,
@@ -19,57 +21,107 @@ interface Stop {
   place: Destination;
   before?: string | undefined;
 }
-type Target = Stop & { x: number; y: number; across?: boolean };
-type Point = Pick<PointerEvent, "clientX" | "clientY">;
+interface Point {
+  x: number;
+  y: number;
+}
+type Target = Stop & Point & { across?: boolean };
+type Pointer = Pick<PointerEvent, "clientX" | "clientY" | "pointerType">;
 
 const item = "[data-row-part]";
 const within = (target: EventTarget | null, selector: string) =>
   target instanceof window.Element ? target.closest<HTMLElement>(selector) : null;
 
-/** The nearest gap between parts, including the ends of an empty slot. */
-function gaps(box: Element, place: Destination, part: string, x: number, y: number): Target[] {
+/** The gaps between the parts of a place, from its start to its end. An
+ * empty place has the one at `start`. */
+function gaps(
+  box: Element,
+  place: Destination,
+  part: string,
+  start: Point,
+  stacked = false,
+): Target[] {
   const items = Array.from(box.querySelectorAll<HTMLElement>(item)).filter(
     (el) => el.dataset.rowPart !== part && el.dataset.rowPlace === place,
   );
   const result: Target[] = [];
+  let { x, y } = start;
   for (const el of items) {
     const b = el.getBoundingClientRect();
     if (!b.width) continue;
-    result.push({ place, before: el.dataset.rowPart, x: b.left - 2, y: b.top + b.height / 2 });
-    x = b.right + 2;
-    y = b.top + b.height / 2;
+    const before = el.dataset.rowPart;
+    if (stacked) {
+      result.push({ place, before, x: b.left, y: b.top - 2, across: true });
+      x = b.left;
+      y = b.bottom + 2;
+    } else {
+      result.push({ place, before, x: b.left - 4, y: b.top + b.height / 2 });
+      x = b.right + 2;
+      y = b.top + b.height / 2;
+    }
   }
-  result.push({ place, x, y });
+  result.push({ place, x, y, across: stacked });
   return result;
 }
 
-/** Measure the gaps at pickup. Adjacent empty places need
- * distinct targets even if both take zero space in the reading layout. */
+/** Where the last of the words ends, whatever box they are drawn in. */
+function endOfWords(words: HTMLElement) {
+  const text = document.createRange();
+  text.selectNodeContents(words);
+  const last = Array.from(text.getClientRects()).findLast((box) => box.width > 1);
+  return last ?? words.getBoundingClientRect();
+}
+
+/** Two marks on a line are at least this far apart, so that each can be aimed at. */
+const APART = 14;
+
+/** Every place on a row where the part can land, as the row is without it.
+ * Places with nothing in them stand where their first part would. */
 function targets(row: HTMLElement, part: Placement): Target[] {
-  const words = row.querySelector(".kb-text-row") ?? row;
+  const words = row.querySelector<HTMLElement>(".kb-text-row") ?? row;
   const b = words.getBoundingClientRect();
   const line = row.getBoundingClientRect();
+  const { right: edge } = (
+    words === row ? row : (words.parentElement ?? row)
+  ).getBoundingClientRect();
+  const bullet = row.querySelector("[data-bullet-kind]")?.getBoundingClientRect();
+  const last = endOfWords(words);
   const y = b.top + Math.min(b.height / 2, 12);
-  const starts = {
-    gutter: b.left - 32,
-    before: b.left - 4,
-    after: b.left + b.width / 2,
-    right: b.right - 56,
-    end: b.right - 24,
-    rightGutter: b.right + 8,
+  const after = { x: last.right + 4, y: last.top + last.height / 2 };
+  const end = row.querySelector(item + '[data-row-place="end"]')?.getBoundingClientRect();
+  const starts: Record<Exclude<Place, "under" | "below">, Point> = {
+    gutter: { x: (bullet?.left ?? b.left - 28) - 4, y },
+    before: { x: b.left - 4, y },
+    after,
+    right: { x: (end ? end.left - 4 : edge) - (fits(part.value, "end") ? APART : 0), y },
+    end: { x: edge, y },
+    rightGutter: { x: edge + 8, y },
   };
-  const result: Target[] = [];
-  for (const place of part.value.places) {
+  const own: Target[] = [];
+  const inline: Target[] = [];
+  for (const place of destinations) {
+    if (place === "out" || !part.value.places.includes(place)) continue;
     if (place === "under" || place === "below") {
-      result.push({
-        x: b.left,
-        y: place === "below" ? line.bottom - 1 : b.bottom - 1,
-        place,
-        across: true,
-      });
-    } else result.push(...gaps(row, place, part.id, starts[place], y));
+      const bottom = place === "below" ? line.bottom : b.bottom;
+      own.push({ x: b.left, y: bottom - 1, place, across: true });
+    } else inline.push(...gaps(row, place, part.id, starts[place]));
   }
-  return result;
+  spread(inline.filter((mark) => Math.abs(mark.y - y) < 8));
+  return [...inline, ...own];
+}
+
+/** Keep the marks of a line in reading order, apart and on the screen. */
+function spread(marks: Target[]) {
+  let least = -Infinity;
+  for (const mark of marks) {
+    mark.x = Math.max(mark.x, least);
+    least = mark.x + APART;
+  }
+  let most = window.innerWidth - 8;
+  for (const mark of marks.toReversed()) {
+    mark.x = Math.min(mark.x, most);
+    most = mark.x - APART;
+  }
 }
 
 function measureLine(el: HTMLElement, part: Placement, offset: number) {
@@ -77,15 +129,16 @@ function measureLine(el: HTMLElement, part: Placement, offset: number) {
     "piece" in part.value ? [...el.querySelectorAll<HTMLElement>("[data-field-row]")] : [el];
   const id = el.closest<HTMLElement>("[data-node-block]")?.dataset.nodeId;
   return boxes.map((box) => {
-    const { top, bottom, left, right } = box.getBoundingClientRect();
+    const { top, bottom } = box.getBoundingClientRect();
     const marks = targets(box, part).map((mark) => ({ ...mark, y: mark.y + offset }));
-    return { id, top: top + offset, bottom: bottom + offset, left, right, marks };
+    return { id, top: top + offset, bottom: bottom + offset, marks };
   });
 }
 
 /** Keep the original gaps in the outline's coordinates. Measure a line
  * only on entry, before the first preview can change it. */
-function pickup(page: HTMLElement, part: Placement, pointer: () => Point, redraw: () => void) {
+function pickup(page: HTMLElement, part: Placement, pointer: () => Pointer, redraw: () => void) {
+  stopGliding();
   const scroller = scrollerOf(page);
   const scroll = () => scroller?.scrollTop ?? 0;
   const start = scroll();
@@ -102,8 +155,14 @@ function pickup(page: HTMLElement, part: Placement, pointer: () => Point, redraw
       ({ box }) => box.bottom >= offset && box.top <= window.innerHeight + offset,
     );
     const fresh = active.filter(({ el }) => !saved.has(el));
-    for (const { el } of fresh) saved.set(el, measureLine(el, part, offset));
+    // Hold each row's height first: the marks are measured without the part.
     for (const { el, box } of fresh) el.style.height = box.height + "px";
+    const own = fresh.flatMap(({ el }) => [
+      ...el.querySelectorAll<HTMLElement>('[data-row-part="' + CSS.escape(part.id) + '"]'),
+    ]);
+    for (const el of own) el.style.display = "none";
+    for (const { el } of fresh) saved.set(el, measureLine(el, part, offset));
+    for (const el of own) el.style.removeProperty("display");
     const rows = active.flatMap(({ el }) => saved.get(el) ?? []);
     ids = new Set(rows.map((r) => r.id));
     return rows;
@@ -125,39 +184,47 @@ function pickup(page: HTMLElement, part: Placement, pointer: () => Point, redraw
       window.removeEventListener("scroll", redraw, true);
       for (const { el, height } of lines) if (saved.has(el)) el.style.height = height;
     },
-    at(e: Point) {
+    at(e: Pointer) {
       const dy = scroll() - start;
       if (dy !== offset) {
         offset = dy;
         rows = visible();
       }
-      const zone = within(
-        document.elementFromPoint(e.clientX, e.clientY),
-        "[data-row-destination]",
-      );
+      const over = document.elementFromPoint(e.clientX, e.clientY);
+      const zone = within(over, "[data-row-destination]");
       const dest = zone?.dataset.rowDestination;
-      if (zone && dest !== undefined && isDestination(dest)) {
-        const b = zone.getBoundingClientRect();
-        return aim(e, part, gaps(zone, dest, part.id, b.left + 8, b.bottom - 16));
-      }
-      const x = e.clientX;
+      if (zone && dest !== undefined && isDestination(dest)) return inZone(e, part, zone, dest);
+      if (within(over, "[data-arrange]")) return { marks: [], hit: undefined, row: undefined };
       const y = e.clientY + dy;
-      const row = rows.find(
-        (r) => y >= r.top && y < r.bottom && x >= r.left - 40 && x <= r.right + 40,
-      );
+      const away = (r: { top: number; bottom: number }) => Math.max(r.top - y, y - r.bottom, 0);
+      const row = rows.toSorted((a, b) => away(a) - away(b))[0];
       const marks = row?.marks.map((mark) => ({ ...mark, y: mark.y - dy })) ?? [];
-      return aim(e, part, marks, row?.id);
+      return { marks, hit: nearest(e, marks), row: row?.id };
     },
   };
 }
 
-function aim(e: Point, part: Placement, marks: Target[], row?: string) {
+function nearest(e: Pointer, marks: Target[]) {
   const distance = ({ x, y, across }: Target) =>
     across === true
       ? Math.abs(e.clientY - y) * 60 + 5
       : Math.abs(e.clientX - x) + Math.abs(e.clientY - y) * 35;
-  const hit = marks.toSorted((a, b) => distance(a) - distance(b))[0];
-  return { marks: hit && !fits(part.value, hit.place) ? [] : marks, hit, row };
+  return marks.toSorted((a, b) => distance(a) - distance(b))[0];
+}
+
+/** Over a slot or the list of what is off the row. The list keeps its own
+ * order, so there is only being in it. */
+function inZone(e: Pointer, part: Placement, zone: HTMLElement, place: Destination) {
+  const { left, top } = (zone.lastElementChild ?? zone).getBoundingClientRect();
+  const stacked = zone.dataset.stacked !== undefined;
+  const empty = { x: left + (stacked ? 0 : 2), y: top + (stacked ? 2 : 12) };
+  const marks = place === "out" ? [] : gaps(zone, place, part.id, empty, stacked);
+  const hit = nearest(e, marks) ?? { place, ...empty };
+  return {
+    marks: marks.filter((mark) => mark === hit && fits(part.value, place)),
+    hit,
+    row: undefined,
+  };
 }
 
 export interface Drag {
@@ -165,7 +232,7 @@ export interface Drag {
   part: Placement;
   marks: Target[];
   hit: Target | undefined;
-  point: Point;
+  point: Pointer;
 }
 
 function newTarget(previous: Drag | null, hit: Target | undefined, row: string | undefined) {
@@ -173,7 +240,9 @@ function newTarget(previous: Drag | null, hit: Target | undefined, row: string |
     !previous ||
     hit?.place !== previous.hit?.place ||
     hit?.before !== previous.hit?.before ||
-    (hit !== undefined && onOwnLine(hit.place) && row !== previous.row)
+    (hit !== undefined &&
+      onOwnLine(hit.place) &&
+      (row !== previous.row || hit.y !== previous.hit?.y))
   );
 }
 
@@ -187,13 +256,30 @@ function changeFor(layout: RowLayout, part: Placement, hit?: Target) {
   };
 }
 
+/** The bar holds the pointer during a drag, so its cursor shows wherever the
+ * pointer goes. A rule for the cursor of everything would style every row
+ * again. The bar's own element has no box, and so no cursor. */
+function gripOf(bar: HTMLElement) {
+  const holder = bar.querySelector<HTMLElement>(":scope > div") ?? bar;
+  return {
+    take: (pointer: number) => {
+      holder.setPointerCapture(pointer);
+      holder.style.cursor = "grabbing";
+    },
+    letGo: (pointer: number) => {
+      if (holder.hasPointerCapture(pointer)) holder.releasePointerCapture(pointer);
+      holder.style.removeProperty("cursor");
+    },
+  };
+}
+
 /** The preview can unmount the part. A touch keeps its original target,
  * but pointer events can follow the editor until lift. A swipe before
  * the hold completes still scrolls the page. */
 function hold(
   e: PointerEvent,
   part: HTMLElement,
-  bar: HTMLElement,
+  take: (pointer: number) => void,
   start: (event: PointerEvent) => void,
   pan: (dy: number) => void,
 ) {
@@ -222,7 +308,7 @@ function hold(
   const timer = window.setTimeout(() => {
     held = true;
     if (e.target instanceof window.Element && e.target.hasPointerCapture(e.pointerId))
-      bar.setPointerCapture(e.pointerId);
+      take(e.pointerId);
     start(e);
   }, 220);
   return () => {
@@ -230,6 +316,133 @@ function hold(
     part.removeEventListener("touchmove", preventScroll, true);
     window.removeEventListener("touchstart", panWithSecondFinger, true);
     window.removeEventListener("touchmove", panWithSecondFinger, true);
+  };
+}
+
+interface Act {
+  readonly show: (drag: Drag | null) => void;
+  readonly pick: (part: string, el: HTMLElement) => void;
+  readonly apply: (part: Placement, to: Destination, before?: string | null) => void;
+}
+
+/** Carry the parts of a page and its bar with the pointer, until the returned
+ * function is called. */
+function dragIn(
+  bar: HTMLElement,
+  page: HTMLElement,
+  parts: () => RowLayout,
+  { show, pick, apply }: Act,
+) {
+  const grip = gripOf(bar);
+  const preview = previewIn(parts);
+  let picked: ReturnType<typeof pickup> | undefined;
+  const root = page.parentElement;
+  const partAt = (el: Element | null) =>
+    parts().placements.find((p) => p.id === el?.getAttribute("data-row-part"));
+  let pressed: { start: PointerEvent; part: Placement } | null = null;
+  let live: Drag | null = null;
+  let releaseHold: (() => void) | undefined;
+  let carried = false;
+  let change: PlacementChange | undefined;
+
+  function hover(e: Pointer) {
+    if (!pressed) return;
+    const { part } = pressed;
+    carried = true;
+    const pointer = () => live?.point ?? e;
+    picked ??= pickup(page, part, pointer, () => hover(pointer()));
+    const visible = picked.ids;
+    const next = { part, point: e, ...picked.at(e) };
+    const { hit, row } = next;
+    const { ids } = picked;
+    const moved = newTarget(live, hit, row);
+    if (moved) change = changeFor(parts(), part, hit);
+    live = next;
+    if (!moved && visible === ids) {
+      show(next);
+      return;
+    }
+    // The rows and the marks change in one frame, and what moves glides.
+    flushSync(() => {
+      preview.show(change, ids, hit && onOwnLine(hit.place) ? { hit, row } : undefined);
+      show(next);
+    });
+  }
+  function down(e: PointerEvent) {
+    if (pressed || !e.isPrimary || e.button !== 0) return;
+    carried = false;
+    const el = within(e.target, item);
+    const part = partAt(el);
+    if (!el || !part || root?.contains(el) !== true) return;
+    pressed = { part, start: e };
+    if (e.pointerType === "touch")
+      releaseHold = hold(e, el, grip.take, hover, (dy) => picked?.scrollBy(dy));
+  }
+  function cancel(commit: (reset: () => void) => void = flushSync) {
+    releaseHold?.();
+    releaseHold = undefined;
+    if (pressed) grip.letGo(pressed.start.pointerId);
+    pressed = null;
+    if (!live) return;
+    live = null;
+    commit(() => {
+      preview.show();
+      show(null);
+    });
+    // Only now, so that what the drop moves glides from where it was seen.
+    picked?.release();
+    picked = undefined;
+  }
+  function track(e: PointerEvent) {
+    if (!pressed || pressed.start.pointerId !== e.pointerId) return;
+    const { start } = pressed;
+    if (!live) {
+      if (Math.hypot(start.clientX - e.clientX, start.clientY - e.clientY) < 5) return;
+      if (start.pointerType === "touch") {
+        cancel();
+        return;
+      }
+      grip.take(e.pointerId);
+    }
+    hover(e);
+  }
+  function release(e: PointerEvent) {
+    if (e.pointerId !== pressed?.start.pointerId) return;
+    const done = live;
+    const hit = e.type === "pointerup" ? picked?.at(e).hit : undefined;
+    cancel();
+    if (!done || !hit || (hit.place === "out" && done.part.place === "out")) return;
+    apply(done.part, hit.place, hit.before ?? null);
+  }
+  function click(e: MouseEvent) {
+    const dropped = carried && e.detail !== 0;
+    carried = false;
+    const el = within(e.target, item);
+    const part = partAt(el);
+    if (!el || !part || (dropped ? root : page)?.contains(el) !== true) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!dropped) pick(part.id, el);
+  }
+  function key(e: KeyboardEvent) {
+    if (e.key === "Escape" && pressed) {
+      cancel();
+      e.preventDefault();
+    } else pressKey(e, page, partAt(within(e.target, item)), pick, apply);
+  }
+  const signal = new AbortController();
+  const opts = { signal: signal.signal, capture: true };
+  window.addEventListener("pointerdown", down, opts);
+  window.addEventListener("pointermove", track, opts);
+  window.addEventListener("pointerup", release, opts);
+  window.addEventListener("pointercancel", release, opts);
+  window.addEventListener("keydown", key, opts);
+  window.addEventListener("click", click, opts);
+  freezePage(page, bar, opts);
+  useLayoutSession.setState({ preview });
+  return () => {
+    signal.abort();
+    cancel((reset) => reset());
   };
 }
 
@@ -249,106 +462,7 @@ export function useDrag(
     const bar = document.querySelector<HTMLElement>("[data-arrange]");
     const sibling = bar?.nextElementSibling;
     if (!bar || !(sibling instanceof window.HTMLElement)) return undefined;
-    const page = sibling;
-    const parts = () => currentLayout.current;
-    const preview = previewIn(parts);
-    let picked: ReturnType<typeof pickup> | undefined;
-    const root = page.parentElement;
-    const partAt = (el: Element | null) =>
-      parts().placements.find((p) => p.id === el?.getAttribute("data-row-part"));
-    let pressed: { start: PointerEvent; part: Placement } | null = null;
-    let live: Drag | null = null;
-    let releaseHold: (() => void) | undefined;
-    let carried = false;
-    let change: PlacementChange | undefined;
-
-    function hover(e: Point) {
-      if (!pressed) return;
-      const { part } = pressed;
-      carried = true;
-      const pointer = () => live?.point ?? e;
-      picked ??= pickup(page, part, pointer, () => hover(pointer()));
-      const visible = picked.ids;
-      const { marks, hit, row } = picked.at(e);
-      const own = hit !== undefined && onOwnLine(hit.place);
-      const moved = newTarget(live, hit, row) || (own && hit.y !== live?.hit?.y);
-      if (moved) change = changeFor(parts(), part, hit);
-      if (moved || visible !== picked.ids)
-        preview.show(change, picked.ids, own ? { hit, row } : undefined);
-      live = { marks, part, point: e, hit, row };
-      show(live);
-    }
-    function down(e: PointerEvent) {
-      if (pressed || !e.isPrimary || e.button !== 0) return;
-      carried = false;
-      const el = within(e.target, item);
-      const part = partAt(el);
-      if (!el || !part || root?.contains(el) !== true) return;
-      pressed = { part, start: e };
-      if (e.pointerType === "touch" && bar)
-        releaseHold = hold(e, el, bar, hover, (dy) => picked?.scrollBy(dy));
-    }
-    function cancel() {
-      releaseHold?.();
-      releaseHold = undefined;
-      pressed = null;
-      if (!live) return;
-      live = null;
-      picked?.release();
-      picked = undefined;
-      preview.show();
-      show(null);
-    }
-    function track(e: PointerEvent) {
-      if (!pressed || pressed.start.pointerId !== e.pointerId) return;
-      const { start } = pressed;
-      if (!live) {
-        if (Math.hypot(start.clientX - e.clientX, start.clientY - e.clientY) < 5) return;
-        if (start.pointerType === "touch") {
-          cancel();
-          return;
-        }
-      }
-      hover(e);
-    }
-    function release(e: PointerEvent) {
-      if (e.pointerId !== pressed?.start.pointerId) return;
-      const done = live;
-      const hit = e.type === "pointerup" ? picked?.at(e).hit : undefined;
-      cancel();
-      if (done && hit) apply(done.part, hit.place, hit.before ?? null);
-    }
-    function click(e: MouseEvent) {
-      const el = within(e.target, item);
-      const part = partAt(el);
-      if (!el || root?.contains(el) !== true || !part) return;
-      const suppress = carried && e.detail !== 0;
-      carried = false;
-      if (!suppress && !page.contains(el)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (!suppress) pick(part.id, el);
-    }
-    function key(e: KeyboardEvent) {
-      if (e.key === "Escape" && pressed) {
-        cancel();
-        e.preventDefault();
-      } else pressKey(e, page, partAt(within(e.target, item)), pick, apply);
-    }
-    const signal = new AbortController();
-    const opts = { signal: signal.signal, capture: true };
-    window.addEventListener("pointerdown", down, opts);
-    window.addEventListener("pointermove", track, opts);
-    window.addEventListener("pointerup", release, opts);
-    window.addEventListener("pointercancel", release, opts);
-    window.addEventListener("keydown", key, opts);
-    window.addEventListener("click", click, opts);
-    freezePage(page, bar, opts);
-    useLayoutSession.setState({ preview });
-    return () => {
-      signal.abort();
-      cancel();
-    };
+    return dragIn(bar, sibling, () => currentLayout.current, { show, pick, apply });
   }, []);
   return drag;
 }
@@ -365,27 +479,21 @@ function previewIn(parts: () => RowLayout) {
     handle(id: string, place: Place, content: ReactNode, quiet: boolean) {
       const part = parts().placements.find((p) => p.id === id);
       if (!part || part.value.fixed === true) return content;
+      const floating = move?.id === id && place === move.place ? overlay?.hit : undefined;
       return (
         <span
           role="button"
           tabIndex={-1}
           data-quiet={quiet || undefined}
-          style={
-            overlay && move?.id === id && place === move.place
-              ? {
-                  position: "fixed",
-                  top: overlay.hit.y,
-                  left: overlay.hit.x,
-                  opacity: 0.65,
-                  zIndex: 10,
-                  pointerEvents: "none",
-                }
-              : undefined
-          }
+          style={floating && { top: floating.y + 3, left: floating.x, opacity: 1 }}
           aria-label={part.value.label}
           data-row-part={id}
           data-row-place={place}
-          className="inline-flex max-w-full cursor-grab select-none items-center rounded-sm data-quiet:opacity-60 hover:bg-primary/10"
+          className={cn(
+            "inline-flex max-w-full cursor-grab select-none items-center rounded-sm outline-1 -outline-offset-1 outline-dashed outline-foreground/25 data-quiet:opacity-45 hover:outline-2 hover:outline-solid hover:outline-primary",
+            // On a card of its own over the row below, which keeps its place.
+            floating && "pointer-events-none fixed z-10 bg-popover px-1 shadow-raised",
+          )}
         >
           <span className="contents pointer-events-none" inert>
             {content}

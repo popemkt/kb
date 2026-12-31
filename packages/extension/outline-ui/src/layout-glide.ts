@@ -1,0 +1,110 @@
+import { Component } from "react";
+import { prefersReducedMotion, readTiming } from "@kb/ui-sdk";
+import type { RowLayout } from "./row-layout";
+
+interface Mover {
+  readonly el: HTMLElement;
+  readonly box: DOMRect;
+  /** The row it moves with. */
+  readonly row?: string;
+}
+
+const running = new Set<Animation>();
+
+/** Put everything where it belongs at once, for a measurement of the page itself. */
+export function stopGliding() {
+  for (const animation of running) animation.cancel();
+  running.clear();
+}
+
+/** The rows near the screen, their words and their parts, each under a name
+ * that stays when a part is drawn anew in another place. */
+function whereabouts() {
+  const found = new Map<string, Mover>();
+  const add = (key: string, el: HTMLElement, row?: string) => {
+    if (!found.has(key)) found.set(key, { el, box: el.getBoundingClientRect(), row });
+  };
+  const bar = document.querySelector("[data-arrange]");
+  for (const chip of bar?.querySelectorAll<HTMLElement>("[data-slots] [data-row-part]") ?? [])
+    add("slots/" + chip.dataset.rowPart, chip);
+  for (const line of bar?.nextElementSibling?.querySelectorAll<HTMLElement>("[data-row-line]") ??
+    []) {
+    const row = line.parentElement?.dataset.instanceKey;
+    if (row === undefined) continue;
+    add(row, line);
+    if (!near(found.get(row)?.box)) continue;
+    for (const el of line.querySelectorAll<HTMLElement>("[data-row-part], .kb-text-row"))
+      add(row + "/" + (el.dataset.rowPart ?? "words"), el, row);
+  }
+  return found;
+}
+
+/** Half a screen more, so that a row the change brings into view slides in too. */
+function near(box: DOMRect | undefined) {
+  const more = window.innerHeight / 2;
+  return box !== undefined && box.bottom > -more && box.top < window.innerHeight + more;
+}
+
+/** Slide each thing from where it was. A part's own way is what its row's does not cover. */
+function slide(before: ReadonlyMap<string, Mover>) {
+  const after = whereabouts();
+  const way = (key: string | undefined) => {
+    const from = key === undefined ? undefined : before.get(key)?.box;
+    const to = key === undefined ? undefined : after.get(key)?.box;
+    if (!from || !to || from.width === 0 || to.width === 0) return undefined;
+    return { x: from.left - to.left, y: from.top - to.top };
+  };
+  const { quick, settle } = readTiming();
+  const easing = `cubic-bezier(${settle.x1}, ${settle.y1}, ${settle.x2}, ${settle.y2})`;
+  for (const [key, { el, box, row }] of after) {
+    const own = way(key);
+    if (!own || !(near(box) || near(before.get(key)?.box))) continue;
+    const y = own.y - (way(row)?.y ?? 0);
+    if (Math.hypot(own.x, y) < 1) continue;
+    const animation = el.animate(
+      [{ transform: `translate(${own.x}px, ${y}px)` }, { transform: "none" }],
+      { duration: quick * 1000, easing },
+    );
+    running.add(animation);
+    animation.onfinish = () => running.delete(animation);
+  }
+}
+
+interface Watched {
+  readonly layout: RowLayout;
+  /** The place a part is held over. */
+  readonly over: string | undefined;
+}
+
+/** What of a layout moves the page. An answer from the store that changes none of it moves nothing. */
+const drawn = ({ placements, slots }: RowLayout) =>
+  JSON.stringify([
+    placements.map(({ id, place, order, when, show }) => [id, place, order, when, show]),
+    [...slots],
+  ]);
+
+/**
+ * Whatever changes the layout (a drag, a drop, a choice, Undo), what it
+ * moves glides from where it was. React gives only a class the moment
+ * between the old page and the new one.
+ */
+export class Glide extends Component<Watched> {
+  override getSnapshotBeforeUpdate(previous: Watched) {
+    const { layout, over } = this.props;
+    if (previous.over === over && drawn(previous.layout) === drawn(layout)) return null;
+    // Where things are seen: one still on its way starts again from there.
+    const before = prefersReducedMotion() ? null : whereabouts();
+    stopGliding();
+    return before;
+  }
+  override componentDidUpdate(
+    _props: Watched,
+    _state: unknown,
+    before: ReadonlyMap<string, Mover> | null,
+  ) {
+    if (before) slide(before);
+  }
+  override render() {
+    return null;
+  }
+}

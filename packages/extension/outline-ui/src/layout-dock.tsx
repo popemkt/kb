@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { Button, cn } from "@kb/ui-sdk";
+import { cn, SearchField, Segmented } from "@kb/ui-sdk";
+import type { Drag } from "./layout-drag";
 import { fits, type Placement, type RowLayout } from "./row-layout";
 
 interface Source {
@@ -8,9 +9,10 @@ interface Source {
 }
 export type Sources = Map<string, Source>;
 
-const kinds = ["All", "Buttons", "Info", "Fields"] as const;
+/** In the order the list shows them. */
+const kinds = ["Buttons", "Info", "Fields"] as const;
 type Kind = (typeof kinds)[number];
-function category({ value }: Placement): Kind {
+function kindOf({ value }: Placement): Kind {
   if (value.fieldId !== undefined || value.kind === "field") return "Fields";
   return value.kind === "button" ? "Buttons" : "Info";
 }
@@ -19,14 +21,14 @@ export function Dock({
   layout,
   sources,
   draw,
-  carried,
+  drag,
 }: {
   layout: RowLayout;
   sources: Sources;
   draw: (part: Placement, source: string) => ReactNode;
-  carried?: Placement | undefined;
+  drag: Drag | null;
 }) {
-  const [filter, setFilter] = useState<Kind>("All");
+  const [filter, setFilter] = useState<Kind | "All">("All");
   const [search, find] = useState("");
   const [open, toggle] = useState(false);
   const term = search.trim().toLowerCase();
@@ -35,65 +37,68 @@ export function Dock({
       if (
         part.place !== "out" ||
         part.value.fixed === true ||
-        (filter !== "All" && filter !== category(part))
+        (filter !== "All" && filter !== kindOf(part))
       )
         return [];
       const origin = sources.get(part.id);
       if (!term && origin && !origin.here && part.rule === undefined) return [];
       const source = origin?.label ?? part.owner;
       if (term && !(part.value.label + " " + source).toLowerCase().includes(term)) return [];
-      return [{ part, source, priority: origin?.here === false ? 1 : 0 }];
+      const order = (origin?.here === false ? kinds.length : 0) + kinds.indexOf(kindOf(part));
+      return [{ part, source, order }];
     })
-    .toSorted((a, b) => a.priority - b.priority);
+    .toSorted((a, b) => a.order - b.order || a.part.value.label.localeCompare(b.part.value.label));
+  const landing = drag?.hit?.place === "out" && fits(drag.part.value, "out");
   return (
     <section
       aria-label="Not on the row"
       data-row-destination="out"
-      className={cn(
-        "fixed bottom-0 z-20 w-[100cqw] rounded-t-xl border border-border bg-background p-2 shadow-floating sm:p-3",
-        carried && (fits(carried.value, "out") ? "border-primary" : "opacity-30"),
-      )}
+      // The page's own ground under it, so no row shows below its edge.
+      className="fixed bottom-0 z-20 -mx-4 w-[calc(100cqw+2rem)] bg-background px-4 pb-3"
     >
-      <button
-        type="button"
-        className="w-full py-2 text-ui font-medium sm:hidden"
-        aria-expanded={open}
-        onClick={() => toggle(!open)}
+      <div
+        className={cn(
+          "rounded-lg border bg-muted px-3 py-2",
+          landing ? "border-primary" : "border-transparent",
+        )}
       >
-        Not on the row
-      </button>
-      <div className={cn(!open && "hidden sm:block")}>
-        <div className="flex flex-wrap items-center gap-1">
-          <span className="mr-auto hidden font-medium sm:inline">Not on the row</span>
-          <div role="group" aria-label="Kind" className="flex gap-1">
-            {kinds.map((kind) => (
-              <Button
-                key={kind}
-                aria-label={"Filter by " + kind}
-                aria-pressed={filter === kind}
-                variant={filter === kind ? "secondary" : "ghost"}
-                onClick={() => setFilter(kind)}
-              >
-                {kind}
-              </Button>
-            ))}
+        <button
+          type="button"
+          className="w-full py-2 text-ui font-semibold sm:hidden"
+          aria-expanded={open}
+          onClick={() => toggle(!open)}
+        >
+          Not on the row
+        </button>
+        <div className={cn("flex-col gap-2 sm:flex", open ? "flex" : "hidden")}>
+          <div className="flex flex-wrap items-center gap-2">
+            <b className="mr-auto hidden text-ui font-semibold sm:inline">Not on the row</b>
+            <Segmented
+              label="Kind"
+              className="bg-background"
+              options={(["All", ...kinds] as const).map((kind) => ({
+                id: kind,
+                label: kind,
+                name: "Filter by " + kind,
+              }))}
+              value={filter}
+              onChange={setFilter}
+            />
+            <SearchField
+              label="Find parts"
+              className="h-7 w-full rounded-md sm:w-40 border border-border bg-background px-2 py-0"
+              value={search}
+              onChange={find}
+            />
           </div>
-          <input
-            type="search"
-            aria-label="Find parts"
-            placeholder="Part, plugin or tag"
-            className="w-full min-w-0 rounded-md border border-border bg-background px-2 py-1 text-ui sm:max-w-56"
-            value={search}
-            onChange={(event) => find(event.currentTarget.value)}
-          />
-        </div>
-        <div className="mt-2 flex max-h-40 flex-wrap gap-1.5 overflow-y-auto sm:max-h-24">
-          {shown.map(({ part, source }) => draw(part, source))}
-          {!shown.length && (
-            <span className="p-1 text-caption text-muted-foreground">
-              {term ? "No matching parts." : "Drag a part here to take it off the row."}
-            </span>
-          )}
+          <div className="flex max-h-40 min-h-7 flex-wrap content-start gap-1.5 overflow-y-auto p-0.5 sm:max-h-24">
+            {shown.map(({ part, source }) => draw(part, source))}
+            {!shown.length && (
+              <span className="text-meta text-muted-foreground">
+                {term ? "No matching parts." : "Drag a part here to take it off the row."}
+              </span>
+            )}
+          </div>
         </div>
       </div>
     </section>

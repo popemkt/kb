@@ -5,30 +5,20 @@ import {
   nodesOfKind,
   refValuesOf,
   typeRefsOf,
-  fieldShowOf,
   tagAncestors,
   SYSTEM_IDS,
   firstStr,
 } from "@kb/model";
-import { useDrag, type Drag } from "./layout-drag";
+import { useDrag } from "./layout-drag";
+import { Glide } from "./layout-glide";
+import { DragMarks, PartStyle } from "./layout-marks";
+import { FieldShow, PartOptions, SlotOptions } from "./layout-options";
+import { Slots } from "./layout-slots";
 import { layoutWrites } from "./row-layout-session";
 import { useUndoRedoKeymap } from "./outline-host";
 import { ColorSwatchEditor } from "./field-value";
-import {
-  type ReactNode,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useMemo,
-  useSyncExternalStore,
-} from "react";
+import { useId, useLayoutEffect, useRef, useState, useMemo, useSyncExternalStore } from "react";
 
-import {
-  ArrowCounterClockwiseIcon,
-  DotsSixVerticalIcon,
-  LockSimpleIcon,
-} from "@phosphor-icons/react";
 import {
   browserHost,
   Button,
@@ -38,6 +28,7 @@ import {
   useDismiss,
   useAnchoredPosition,
   isSpent,
+  Segmented,
   useContributions,
   useGraphRead,
   RowTabProvider,
@@ -48,26 +39,24 @@ import {
 import { fieldLayout, type Form } from "./field-drawing";
 import { RowPartPoint, rowLayout } from "./row-plan";
 import {
-  destinations,
   familyId,
   fieldPlace,
   option as refOption,
   fits,
   rankAt,
-  onOwnLine,
   layoutFields,
-  times,
   type Destination,
   type Placement,
   type Place,
   type RowLayout,
 } from "./row-layout";
-import { placePart, setLimit, inherit } from "./row-layout-write";
+import { placePart } from "./row-layout-write";
 
 const { places } = layoutFields;
 type Selection = ({ part: string } | { place: Place }) & { anchor?: HTMLElement | undefined };
 type Move = (part: Placement, to: Destination, before?: string | null) => void;
 
+/** A part in the lists. Off the row it says where it comes from. */
 function Part({
   part,
   source,
@@ -84,6 +73,7 @@ function Part({
   choose: () => void;
 }) {
   const sourceId = useId();
+  const Icon = source === undefined ? undefined : part.value.icon;
   return (
     <button
       type="button"
@@ -94,26 +84,16 @@ function Part({
       title={different ? "Changed for this tag" : undefined}
       aria-pressed={selected}
       className={cn(
-        "flex max-w-full touch-pan-y select-none items-center gap-1 rounded-md border px-1.5 py-1 text-caption font-medium pointer-coarse:min-h-8",
-        selected
-          ? "border-primary bg-primary/10 text-primary"
-          : "border-border bg-background text-foreground hover:border-foreground/30",
+        "flex max-w-full cursor-grab touch-pan-y select-none items-center gap-1.5 rounded-sm border border-border bg-background text-foreground hover:outline-2 hover:outline-primary pointer-coarse:min-h-8",
+        source === undefined ? "px-1.5 py-0.5 text-label" : "px-2 py-1 text-meta",
         inherited && "text-muted-foreground",
-        "cursor-grab",
       )}
       onClick={choose}
     >
-      {part.value.required === true ? (
-        <LockSimpleIcon size={13} />
-      ) : (
-        <DotsSixVerticalIcon className="shrink-0 text-faint-foreground" size={13} />
-      )}
+      {Icon && <Icon size={14} />}
       <span className="min-w-0 truncate">{part.value.label}</span>
       {source !== undefined && (
-        <small
-          id={sourceId}
-          className="min-w-0 max-w-32 truncate text-caption text-muted-foreground"
-        >
+        <small id={sourceId} className="max-w-32 truncate text-label text-muted-foreground">
           {source}
         </small>
       )}
@@ -125,238 +105,6 @@ function Part({
         />
       )}
     </button>
-  );
-}
-
-function Slots({
-  draw,
-  field,
-  layout,
-  selection,
-  choose,
-  drag,
-}: {
-  field: boolean;
-  layout: RowLayout;
-  selection: Selection | null;
-  choose: (selection: Selection) => void;
-  drag: Drag | null;
-  draw: (part: Placement) => ReactNode;
-}) {
-  const zone = (place: Place) => {
-    const here = layout.placements.filter(
-      (part) => part.value.fixed !== true && part.place === place,
-    );
-    const selected = !!selection && "place" in selection && selection.place === place;
-    const label = places[place];
-    return (
-      <div
-        data-row-destination={place}
-        className={cn(
-          "flex min-w-0 flex-col gap-1 rounded-md border border-dashed p-1.5",
-          drag && !fits(drag.part.value, place)
-            ? "opacity-30"
-            : selected || drag?.hit?.place === place
-              ? "border-primary bg-primary/10"
-              : "border-border",
-        )}
-      >
-        {field ? (
-          <span className="px-1 text-caption text-muted-foreground">{label}</span>
-        ) : (
-          <button
-            type="button"
-            aria-label={label + " options"}
-            aria-pressed={selected}
-            data-slot={place}
-            className="self-start whitespace-nowrap px-1 text-caption font-medium text-muted-foreground hover:text-foreground pointer-coarse:min-h-8"
-            onClick={() => choose({ place })}
-          >
-            {label}
-            {layout.slots.get(place)?.two === true && <span className="ml-1 text-primary">2…</span>}
-          </button>
-        )}
-        <div className="flex flex-wrap items-center gap-1">
-          {here.map((part) => draw(part))}
-          {here.length === 0 && (
-            <span aria-hidden className="px-2 text-faint-foreground">
-              +
-            </span>
-          )}
-        </div>
-      </div>
-    );
-  };
-  if (field)
-    return (
-      <div className="flex flex-col gap-2" role="group" aria-label="Field slots">
-        <div className="flex flex-wrap items-center gap-2">
-          {zone("before")}
-          <span className="flex-1 px-2 text-center text-ui font-medium">Value</span>
-          {zone("end")}
-        </div>
-      </div>
-    );
-  return (
-    <div className="flex flex-col gap-2" role="group" aria-label="Row slots">
-      <div className="flex items-stretch gap-1.5 overflow-x-auto [&>[data-row-destination]]:min-w-min">
-        {zone("gutter")}
-        <span
-          className="flex items-center justify-center text-heading text-muted-foreground"
-          aria-label="Bullet"
-        >
-          •
-        </span>
-        {zone("before")}
-        <span className="flex flex-1 items-center justify-center whitespace-nowrap px-1 text-ui font-medium">
-          Words
-        </span>
-        {zone("after")}
-        {zone("right")}
-        {zone("end")}
-        {zone("rightGutter")}
-      </div>
-      <div className="grid gap-1.5 sm:grid-cols-2">
-        {zone("under")}
-        {zone("below")}
-      </div>
-    </div>
-  );
-}
-
-function Inherit({ owner, id, label }: { owner: string; id?: string | undefined; label: string }) {
-  const { schema } = useGraphRead();
-  if (owner === familyId || id === undefined) return null;
-  return (
-    <Button variant="ghost" onClick={() => void inherit(owner, id, label)}>
-      {tagAncestors(owner, (key) => schema.get(key)).length > 1
-        ? "Use inherited settings"
-        : "Same as everywhere"}
-    </Button>
-  );
-}
-
-function FieldShow({ id, part, owner }: { id: string; part?: Placement; owner: string }) {
-  const { schema } = useGraphRead();
-  const field = SYSTEM_IDS.showField;
-  const { readOnly } = useFieldWrite(id, field, schema);
-  const show = (v: string) => fieldShowOf({ [field]: [{ t: "ref", v }] });
-  const current = part?.show !== undefined ? show(part.show) : fieldShowOf(schema.get(id)?.props);
-  return (
-    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Show field">
-      <span className="mr-2 text-meta">Show</span>
-      {schema.get(field)?.children.map((option) => {
-        const active = show(option) === current;
-        return (
-          <Button
-            key={option}
-            disabled={!part && readOnly}
-            variant={active ? "secondary" : "ghost"}
-            aria-pressed={active}
-            onClick={() => {
-              if (active) return;
-              if (part) void placePart(owner, part, { show: option });
-              else void layoutWrites().replaceField(id, field, [{ t: "ref", v: option }]);
-            }}
-          >
-            {schema.get(option)?.text}
-          </Button>
-        );
-      })}
-    </div>
-  );
-}
-
-function Options({
-  choose,
-  field,
-  layout,
-  selection,
-  move,
-}: {
-  field: boolean;
-  layout: RowLayout;
-  selection: Selection;
-  choose: (selection: Selection) => void;
-  move: Move;
-}) {
-  if ("place" in selection) {
-    const { place } = selection;
-    const limit = layout.slots.get(place);
-    const two = limit?.two === true;
-    return (
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-ui font-medium">{places[place]}</span>
-        <Button
-          aria-pressed={!two}
-          variant={two ? "ghost" : "secondary"}
-          onClick={() => two && void setLimit(layout.target, place, limit, false)}
-        >
-          Show all
-        </Button>
-        <Button
-          aria-pressed={two}
-          variant={two ? "secondary" : "ghost"}
-          onClick={() => !two && void setLimit(layout.target, place, limit, true)}
-        >
-          Two, then …
-        </Button>
-        <Inherit owner={layout.target} id={limit?.id} label={places[place]} />
-      </div>
-    );
-  }
-  const part = layout.placements.find(({ id }) => id === selection.part);
-  if (!part) return null;
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-1">
-        <span className="mr-auto min-w-0 max-w-full truncate text-ui font-medium">
-          {part.value.label}
-        </span>
-        {!field && <Inherit owner={layout.target} id={part.rule?.id} label={part.value.label} />}
-        {!onOwnLine(part.place) &&
-          times.map((when) => (
-            <Button
-              key={when}
-              variant={part.when === when ? "secondary" : "ghost"}
-              aria-pressed={part.when === when}
-              onClick={() => part.when !== when && void placePart(layout.target, part, { when })}
-            >
-              {layoutFields.times[when]}
-            </Button>
-          ))}
-      </div>
-      <div role="group" aria-label="Move to" className="flex flex-wrap gap-1">
-        {destinations
-          .filter((to) => fits(part.value, to))
-          .map((to) => (
-            <Button
-              key={to}
-              variant={part.place === to ? "primary" : "secondary"}
-              aria-pressed={part.place === to}
-              onClick={() => move(part, to)}
-            >
-              {to === "out" ? "Take off the row" : places[to]}
-            </Button>
-          ))}
-      </div>
-      {!field && part.place !== "out" && (
-        <Button
-          variant="ghost"
-          onClick={() => {
-            if (part.place !== "out") choose({ place: part.place, anchor: selection.anchor });
-          }}
-        >
-          {places[part.place]} slot options
-        </Button>
-      )}
-      {part.value.fieldId !== undefined && (
-        <FieldShow id={part.value.fieldId} owner={layout.target} part={part} />
-      )}
-      {part.value.required === true && (
-        <span className="text-caption text-muted-foreground">The padlock always has a place.</span>
-      )}
-    </div>
   );
 }
 
@@ -395,30 +143,28 @@ function FieldChoice({
       place ? [refOption(layoutFields.place, place)] : [],
     );
   return (
-    <>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-ui">
       <FieldShow id={nodeId} owner={nodeId} />
-      <div className="flex flex-wrap gap-1">
-        {(["line", "row"] as const).map((mode) => (
-          <Button
-            key={mode}
-            disabled={readOnly}
-            variant={mode === form ? "secondary" : "ghost"}
-            aria-pressed={mode === form}
-            onClick={() => {
-              const place = mode === "line" ? "below" : "after";
-              if (ownPlace !== place) void setPlace(place);
-            }}
-          >
-            {mode === "line" ? "On its own line" : "On the row"}
-          </Button>
-        ))}
+      <fieldset disabled={readOnly} className="flex items-center gap-1 disabled:kb-idle">
+        <Segmented
+          label="Drawn"
+          options={[
+            { id: "line", label: "On its own line" },
+            { id: "row", label: "On the row" },
+          ]}
+          value={form}
+          onChange={(mode) => {
+            const place = mode === "line" ? "below" : "after";
+            if (ownPlace !== place) void setPlace(place);
+          }}
+        />
         {ownPlace !== undefined && (
-          <Button disabled={readOnly} variant="ghost" onClick={() => void setPlace()}>
+          <Button variant="ghost" onClick={() => void setPlace()}>
             Same as everywhere
           </Button>
         )}
-      </div>
-    </>
+      </fieldset>
+    </div>
   );
 }
 
@@ -431,11 +177,6 @@ function useLayoutUndo() {
   return canUndo ? () => void writes.undo() : undefined;
 }
 
-const toggle = (label: string, active: boolean, change: () => void) => (
-  <Button variant={active ? "secondary" : "ghost"} aria-pressed={active} onClick={change}>
-    {label}
-  </Button>
-);
 /** Read the templates once when the editor opens. Keep one entry even
  * when several tags offer a field, searchable under every one of them. */
 function fieldSources(schema: SchemaIndex, page: readonly string[]) {
@@ -518,12 +259,6 @@ export function LayoutParts({
       }),
     [selected],
   );
-  const position = useAnchoredPosition(anchor, panel, !!selected);
-  useDismiss(!!selected, { inside: [panel], trigger: anchor }, () => select(null));
-  useLayoutEffect(() => {
-    if (selected && "part" in selected && selected.anchor === document.activeElement)
-      panel.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
-  }, [selected]);
   const move: Move = (part, place, before) => {
     select(null);
     onMove(part, place, before);
@@ -537,6 +272,13 @@ export function LayoutParts({
         : "place" in selected && selected.place === choice.place);
     select(same === true ? null : choice);
   };
+  const drag = useDrag(layout, move, (part, source) => choose({ part, anchor: source }));
+  const position = useAnchoredPosition(anchor, panel, !!selected && !drag);
+  useDismiss(!!selected && !drag, { inside: [panel], trigger: anchor }, () => select(null));
+  useLayoutEffect(() => {
+    if (selected && "part" in selected && selected.anchor === document.activeElement)
+      panel.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
+  }, [selected]);
   const local = !field && layout.target !== familyId;
   const draw = (part: Placement, source?: string) => (
     <Part
@@ -549,31 +291,55 @@ export function LayoutParts({
       choose={() => choose({ part: part.id })}
     />
   );
-  const drag = useDrag(layout, move, (part, source) => choose({ part, anchor: source }));
+  // A part in the hand has no options. They come back if it is put down where it was.
+  const open = drag ? null : selected;
+  const part =
+    open && "part" in open ? layout.placements.find((p) => p.id === open.part) : undefined;
   return (
     <>
-      {drag && <DragMarks drag={drag} />}
+      {drag && <DragMarks drag={drag} withSlots={withSlots} />}
+      {part && <PartStyle id={part.id} look="outline: 2px solid var(--primary)" />}
       {withSlots && (
         <Slots
-          draw={draw}
+          draw={(entry) => draw(entry)}
           field={field}
           layout={layout}
-          selection={selected}
-          choose={choose}
+          chosen={open && "place" in open ? open.place : undefined}
+          choose={(place) => choose({ place })}
           drag={drag}
         />
       )}
-      <Dock layout={layout} sources={sources} draw={draw} carried={drag?.part} />
-      {selected && (
+      <Dock layout={layout} sources={sources} draw={draw} drag={drag} />
+      {open && (
         <div
           data-layout-options=""
           ref={panel}
           style={position}
-          className={cn(MENU_SURFACE, "w-80 max-w-full overflow-y-auto p-2")}
+          className={cn(MENU_SURFACE, "flex w-66 max-w-full flex-col gap-2 overflow-y-auto p-3")}
         >
-          <Options field={field} layout={layout} selection={selected} move={move} choose={choose} />
+          {"place" in open ? (
+            <SlotOptions layout={layout} place={open.place} />
+          ) : (
+            part && (
+              <PartOptions
+                layout={layout}
+                field={field}
+                part={part}
+                source={sources.get(part.id)?.label ?? part.owner}
+                move={move}
+                openSlot={(place) => choose({ place, anchor: open.anchor })}
+              />
+            )
+          )}
         </div>
       )}
+      <Glide
+        layout={layout}
+        over={
+          drag?.hit &&
+          [drag.hit.place, drag.hit.before, drag.hit.across === true && drag.row].join()
+        }
+      />
     </>
   );
 }
@@ -680,21 +446,34 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
       data-width={phone ? "phone" : "desktop"}
       className="peer contents"
     >
-      <div className="sticky top-0 z-20 flex flex-wrap items-center gap-1 border-b border-border bg-background py-1">
-        <span className="mr-auto min-w-0 truncate text-ui font-medium">{title}</span>
-        <div className="flex">
-          {toggle("On the page", !withSlots, () => setSlots(false))}
-          {toggle("With slots", withSlots, () => setSlots(true))}
-        </div>
-        <div className="flex">
-          {toggle("Desktop", !phone, () => setPhone(false))}
-          {toggle("Phone", phone, () => setPhone(true))}
-        </div>
-        <Button variant="ghost" className="flex items-center gap-1" disabled={!undo} onClick={undo}>
-          <ArrowCounterClockwiseIcon size={14} />
+      <div className="sticky top-0 z-20 flex flex-wrap items-center gap-2 bg-background py-2">
+        <Segmented
+          label="View"
+          options={[
+            { id: "page", label: "On the page" },
+            { id: "slots", label: "With slots" },
+          ]}
+          value={withSlots ? "slots" : "page"}
+          onChange={(view) => setSlots(view === "slots")}
+        />
+        <Segmented
+          label="Width"
+          // A phone shows its own width.
+          className="hidden sm:flex"
+          options={[
+            { id: "desktop", label: "Desktop" },
+            { id: "phone", label: "Phone" },
+          ]}
+          value={phone ? "phone" : "desktop"}
+          onChange={(width) => setPhone(width === "phone")}
+        />
+        <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground max-sm:order-first max-sm:basis-full">
+          {title}
+        </span>
+        <Button className="ml-auto" disabled={!undo} onClick={undo}>
           Undo
         </Button>
-        <Button className="ml-auto sm:ml-0" variant="primary" onClick={onClose}>
+        <Button variant="primary" onClick={onClose}>
           Done
         </Button>
       </div>
@@ -703,15 +482,15 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
       ) : (
         owner && <TagColor tag={owner} />
       )}
-      <p role="status" className="min-h-5 truncate text-caption text-muted-foreground">
+      <p role="status" className="mb-2 min-h-5 text-meta text-muted-foreground">
         {message ||
           (empty
             ? "No row on this page shows this layout."
             : withSlots
               ? field
-                ? "Move the parts around the value."
-                : "Press a slot’s name for its options."
-              : "Press a part for its options or drag it to a new place.")}
+                ? "Drag the parts around the value."
+                : "Drag parts here or on the rows. Press a slot’s name for its options."
+              : "Take any part of any row and put it somewhere else. Press it for its options.")}
         <span className="sr-only">{moved}</span>
       </p>
       <LayoutParts
@@ -724,31 +503,5 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
         say={say}
       />
     </section>
-  );
-}
-
-function DragMarks({ drag }: { drag: Drag }) {
-  return (
-    <>
-      <div
-        data-drag-label=""
-        style={{ left: drag.point.clientX + 10, top: drag.point.clientY - 34 }}
-        className="pointer-events-none fixed z-50 rounded-md border border-border bg-popover px-2 py-1 text-ui shadow-floating"
-      >
-        {drag.part.value.label}
-      </div>
-      {drag.marks.map((mark) => (
-        <span
-          key={mark.place + ":" + String(mark.before)}
-          data-drop={mark.place}
-          style={{ left: mark.x, top: mark.y }}
-          className={
-            "pointer-events-none fixed z-40 -translate-y-1/2 rounded-full bg-primary " +
-            (mark.across === true ? "h-0.5 w-14" : "h-5 w-0.5") +
-            (mark === drag.hit ? "" : " opacity-40")
-          }
-        />
-      ))}
-    </>
   );
 }

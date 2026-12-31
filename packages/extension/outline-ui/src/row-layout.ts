@@ -13,6 +13,7 @@ import {
 import { OUTLINE_IDS } from "@kb/outline";
 import type { Contribution } from "@kb/plugin";
 import type { OutlineNode, SchemaIndex } from "@kb/ui-sdk";
+import type { ComponentType } from "react";
 
 export const familyId = extensionNodeId("outline");
 export const layoutFields = OUTLINE_IDS.layout;
@@ -68,6 +69,8 @@ function current(plan: Resolved<unknown>, schema: SchemaIndex) {
 export interface LayoutPart {
   readonly kind?: "info" | "button" | "field";
   readonly label: string;
+  /** What its button shows, to know it by in a list. */
+  readonly icon?: ComponentType<{ readonly size?: number }>;
   readonly required?: boolean;
   readonly when?: When;
   readonly startsOut?: (family: OutlineNode | undefined) => boolean;

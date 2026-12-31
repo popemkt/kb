@@ -1,4 +1,5 @@
 import type { Page, APIRequestContext } from "playwright/test";
+import { glided } from "./arrange-page.ts";
 import { Fingers } from "./fingers.ts";
 import { expect, test } from "./harness-test.ts";
 
@@ -250,6 +251,91 @@ test("a pointer over 400 rows redraws only the visible placements it changes", a
   await expect(first).toHaveAttribute("data-row-place", "right");
 });
 
+/** What is gliding on the rows now: parts by their id, and rows. */
+const gliding = (page: Page) =>
+  page.evaluate(() =>
+    document.getAnimations().flatMap(({ effect }) => {
+      const el = effect instanceof KeyframeEffect ? effect.target : null;
+      return el?.closest("[data-row-line]") ? [el.getAttribute("data-row-part") ?? "row"] : [];
+    }),
+  );
+
+test("parts glide to where a drag, a drop and Undo put them, and hold still when asked", async ({
+  page,
+  request,
+}) => {
+  await makeTrips(page, request);
+  // Slow enough to look at on the way.
+  const root = page.locator("html");
+  await root.evaluate((el) => el.style.setProperty("--motion-duration-quick", "600s"));
+  const rows = page.locator("[data-outline-page] [data-row-line]");
+  const tags = rows.locator('[data-row-part="outline.tags"]');
+  const words = await rows.nth(3).locator(".kb-text-row").boundingBox();
+  if (!words) throw Error("Missing row");
+  const top = () => rows.last().evaluate((el) => el.getBoundingClientRect().top);
+  const before = await top();
+  await tags.nth(3).hover();
+  await page.mouse.down();
+  await page.mouse.move(words.x + 100, words.y + 11);
+  await expect(tags.first()).toHaveAttribute("data-row-place", "after");
+  // Every row's tags, and not the words, which stay where they are.
+  expect(await gliding(page)).toEqual(Array.from({ length: 9 }, () => "outline.tags"));
+  await page.mouse.move(words.x + 60, words.y + words.height - 1);
+  await expect(page.locator("[data-drag-label]")).toContainText("under the words");
+  expect(await top()).toBe(before);
+  await page.mouse.up();
+  await expect(tags.first()).toHaveAttribute("data-row-place", "under");
+  // The rows below make room on the way there, not in one step.
+  expect(await gliding(page)).toContain("row");
+  expect(await top()).toBeLessThan(before + 8);
+  await page.evaluate(() => document.getAnimations().forEach((animation) => animation.finish()));
+  expect(await top()).toBeGreaterThan(before + 8 * 15);
+  await root.evaluate((el) => el.setAttribute("data-motion", "reduced"));
+  await page.locator("[data-arrange]").getByRole("button", { name: "Undo" }).click();
+  await expect(tags.first()).toHaveAttribute("data-row-place", "right");
+  expect(await gliding(page)).toEqual([]);
+  expect(await top()).toBe(before);
+});
+
+test("a mark stands where the part lands and the label says so, clear of it", async ({
+  page,
+  request,
+}) => {
+  await makeTrips(page, request);
+  const row = page.locator("[data-outline-page] [data-row-line]").nth(2);
+  const tags = row.locator('[data-row-part="outline.tags"]');
+  const words = await row.locator(".kb-text-row").boundingBox();
+  if (!words) throw Error("Missing row");
+  await tags.hover();
+  await page.mouse.down();
+  await page.mouse.move(words.x + 100, words.y + 11);
+  const label = page.locator("[data-drag-label]");
+  await expect(label).toHaveText("Tagsright after the words");
+  // The bar holds the pointer, so its cursor shows over the rows too.
+  const bar = page.locator("[data-arrange] > div").first();
+  await expect(bar).toHaveCSS("cursor", "grabbing");
+  expect(await bar.evaluate((el) => el.matches(":hover"))).toBe(true);
+  await glided(page);
+  const mark = await page.locator('[data-drop="after"]').boundingBox();
+  const landed = await tags.boundingBox();
+  const said = await label.boundingBox();
+  if (!mark || !landed || !said) throw Error("Missing mark");
+  expect(Math.abs(landed.x - mark.x)).toBeLessThan(8);
+  expect(said.y).toBeGreaterThan(words.y + 11);
+  expect(said.x).toBeGreaterThan(words.x + 100);
+  await page.mouse.move(words.x + words.width - 4, words.y + 11);
+  await expect(label).toHaveText("Tagson the right");
+  await glided(page);
+  const right = await page.locator('[data-drop="right"]').boundingBox();
+  const there = await tags.boundingBox();
+  if (!right || !there) throw Error("Missing mark");
+  expect(Math.abs(there.x + there.width - right.x)).toBeLessThan(4);
+  await page.keyboard.press("Escape");
+  await expect(label).toBeHidden();
+  await expect(bar).not.toHaveCSS("cursor", "grabbing");
+  await page.mouse.up();
+});
+
 test.describe("picking up a real row part", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
   test("lifting a finger saves even when the preview has replaced the original element", async ({
@@ -278,7 +364,7 @@ test.describe("picking up a real row part", () => {
     const start = await tags.boundingBox();
     if (!start) throw new Error("Missing tags");
     await finger.touch({ x: start.x + 8, y: start.y + 8 });
-    await expect(mode.locator("[data-drag-label]")).toHaveText("Tags");
+    await expect(mode.locator("[data-drag-label]")).toContainText("Tags");
     const after = await mode.locator('[data-drop="after"]').first().boundingBox();
     if (!after) throw new Error("Missing marker");
     await finger.touch({ x: after.x + 1, y: after.y + 10 });
@@ -468,7 +554,12 @@ test.describe("the outline during a drag", () => {
             await expect.poll(async () => (await row.boundingBox())?.y).toBe(y - 12);
           }
           const mark = page.locator('[data-drop="after"]').first();
-          await expect.poll(async () => (await mark.boundingBox())?.y).toBe(y - 10);
+          const away = () =>
+            mark.evaluate((el, at) => {
+              const { top, height } = el.getBoundingClientRect();
+              return Math.abs(top + height / 2 - at);
+            }, y);
+          await expect.poll(away).toBeLessThan(1);
           await expect(trip).toHaveAttribute("data-row-place", "after");
           await page.mouse.up();
           const undo = page.locator("[data-arrange]").getByRole("button", { name: "Undo" });
@@ -476,6 +567,7 @@ test.describe("the outline during a drag", () => {
           await expect(trip).toHaveAttribute("data-row-place", "after");
           await undo.click();
           await expect(trip).toHaveAttribute("data-row-place", "right");
+          await glided(page);
         }
       },
     );
@@ -601,7 +693,7 @@ test("the dock follows the page when the sidebar moves @webkit", async ({ page, 
   await page.setViewportSize({ width: 1360, height: 900 });
   await makeTrips(page, request);
   const bar = page.locator("[data-arrange] > div").first();
-  const dock = page.locator('[data-row-destination="out"]');
+  const dock = page.locator('[data-row-destination="out"] > div');
   const aligned = async () => {
     const b = await bar.boundingBox();
     if (!b) throw Error("Missing bar");

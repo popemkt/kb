@@ -1,3 +1,4 @@
+import { CheckSquareIcon, MagnifyingGlassIcon, SlidersHorizontalIcon } from "@phosphor-icons/react";
 import { Bullet } from "@kb/ui-sdk";
 import { showsChildCounts } from "@kb/outline";
 import type { ContributionEntry } from "@kb/plugin";
@@ -30,6 +31,7 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: "check",
     value: {
       label: "Checkbox",
+      icon: CheckSquareIcon,
       kind: "button",
       places: ["before", "gutter", "right", "end", "rightGutter"],
       draw: ({ node, instanceKey, check }, _pieces, _place, mark) =>
@@ -69,6 +71,7 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: "query",
     value: {
       label: "Edit query",
+      icon: MagnifyingGlassIcon,
       kind: "button",
       places: ["end", "after"],
       when: "point",
@@ -83,6 +86,7 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: "view",
     value: {
       label: "View options",
+      icon: SlidersHorizontalIcon,
       kind: "button",
       places: ["end", "after"],
       when: "point",
