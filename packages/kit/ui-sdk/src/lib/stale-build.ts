@@ -119,13 +119,12 @@ const NO_PAGE: BuildEnv = {
  * reloaded at once with nothing carried: what the shell builds its own on.
  */
 export function browserBuildEnv(): BuildEnv {
-  const modules = Array.from(
-    document.querySelectorAll<HTMLScriptElement>('script[type="module"][src]'),
-    (script) => script.getAttribute("src"),
-  );
   return {
     ...NO_PAGE,
-    build: modules.length === 0 ? null : JSON.stringify(modules),
+    build:
+      [...document.scripts]
+        .flatMap(({ type, src }) => (type === "module" && src ? [src] : []))
+        .join(" ") || null,
     storage: sessionStorage,
     reload: () => location.reload(),
   };

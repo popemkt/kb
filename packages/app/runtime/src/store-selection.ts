@@ -80,9 +80,9 @@ function twoStoresError(root: string, found: readonly StoreBackend[]): DomainErr
   const paths = found.map((name) => BACKENDS[name].path(root));
   return domainError(
     "conflict",
-    `two stores under ${root}: ${paths.join(" and ")}. Keep one — ` +
-      `nothing can say which is authoritative, and a precedence rule would ` +
-      `silently strand the other's writes.`,
+    `two stores under ${root}: ${paths.join(" and ")}. Close kb. ` +
+      `Compare both stores for newer notes before choosing one. ` +
+      `Move the other store and its log aside.`,
     { root, paths },
   );
 }

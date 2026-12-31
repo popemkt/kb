@@ -3430,7 +3430,9 @@ other backend (`copyStore`, above), then remove the source's files
 (`nodes.jsonl` + `.bak`, or `kb.sqlite` + `-wal`/`-shm`) so that presence stays
 unambiguous the moment the command returns. It refuses when the target already
 exists — that is the "both present" state the selector rejects, and the
-migration is not entitled to resolve it. The removal is the source's own act
+migration is not entitled to resolve it. If both stores remain, close kb
+and compare them for newer notes before choosing which one to keep. Move
+the other store aside with its sidecars. The removal is the source's own act
 (`RootStore.removeEffect`): under its write lock, and only while it holds what
 was copied. A write that landed since keeps the source and takes the copy
 back, and a write still waiting for the lock finds the store gone, so none
