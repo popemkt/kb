@@ -1,5 +1,5 @@
-import type { ExtensionDeclaration } from "@kb/contracts";
-import { tagsExtension } from "@kb/tags";
+import { extensionActionId, type ExtensionDeclaration } from "@kb/contracts";
+import { tagsExtension, templateActions } from "@kb/tags";
 import { routinesExtension } from "@kb/routines";
 import { agentExtension } from "@kb/agent";
 import { atlasExtension } from "@kb/atlas";
@@ -78,7 +78,16 @@ export const BUNDLED_DECLARATIONS: readonly ExtensionDeclaration[] = INCLUDED.ma
   };
 });
 
-export const familyPageActions = [...lockPageActions];
+export const familyPageActions = [
+  ...lockPageActions,
+  ...templateActions.map(({ effect, ...def }) => ({
+    def: { ...def, id: extensionActionId(tagsExtension.name, def.id) },
+    effect,
+    bundled: tagsExtension.name,
+    source: "ext:" + tagsExtension.name,
+    aliases: [],
+  })),
+];
 /** Undo compares the entries and replays the personal change through the family’s actions. */
 export const lockRecords = {
   ids: LOCK_IDS,

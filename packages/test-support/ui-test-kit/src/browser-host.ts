@@ -119,6 +119,7 @@ const readingOf =
   };
 
 const INERT_WRITES: PageWrites = {
+  writeAction: refused,
   updateNodeContent: done,
   writeDocument: refused,
   setNodeText: refused,

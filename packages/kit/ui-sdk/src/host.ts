@@ -197,6 +197,28 @@ export function browserHost(): BrowserHost {
 }
 
 /**
+ * Once the page's replica holds `id` outside Trash: a node the family made or
+ * brought out arrives through the page's live connection, however long a slow
+ * machine or connection takes, so this waits for it, not for a clock. A caller
+ * that must answer sooner bounds it with its own role's budget.
+ */
+export function nodeArrived(id: string): Promise<void> {
+  const host = browserHost();
+  const isLive = () => {
+    const schema = host.schema();
+    return schema.has(id) && schema.trashRootOf(id) === undefined;
+  };
+  if (isLive()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const stop = host.subscribe(() => {
+      if (!isLive()) return;
+      stop();
+      resolve();
+    });
+  });
+}
+
+/**
  * Once the page has drawn what was just written: edit row `nodeId` at
  * `caret` where it is drawn now, when nothing holds the focus. A write that
  * redraws the row (an indent puts it under another; its undo puts it back)

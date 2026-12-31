@@ -97,7 +97,7 @@ const open = Effect.fn("ext.tags.template")(function* (
 });
 
 const scope = { tag: z.string().optional(), node: z.string().optional() };
-const summary = z.object({
+export const summary = z.object({
   added: z.number(),
   changed: z.number(),
   removed: z.number(),
@@ -158,7 +158,7 @@ const update = Effect.fn("ext.tags.update")(function* (
   return result?.answer ?? input.expected;
 });
 
-export const templateActions: readonly ExtensionAction[] = [
+export const templateActions = [
   {
     id: "template",
     title: "Open template",
@@ -189,4 +189,4 @@ export const templateActions: readonly ExtensionAction[] = [
     outputSchema: summary,
     effect: update,
   },
-];
+] satisfies readonly ExtensionAction[];
