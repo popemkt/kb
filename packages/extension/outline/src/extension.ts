@@ -204,6 +204,11 @@ export const outlineExtension = defineExtension({
     }),
     ...copySeed(at),
     ...layoutSeed(at),
+    seededField(OUTLINE_IDS.keysField, "Phone keys", "text", at, {
+      one: true,
+      props: CONFIGURES_OUTLINE,
+      show: "never",
+    }),
     seededCommand(OUTLINE_IDS.describeCommand, "Edit description", at),
   ],
 });

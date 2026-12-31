@@ -97,7 +97,7 @@ export function HiddenFieldsChips({
     if (el === null) return undefined;
     const focus = () => focusCurrent.current();
     // The line holds no value to edit or add to: every arrival is the chip.
-    return registerSlot(el, { focus, editAtEnd: focus, add: focus });
+    return registerSlot(el, { focus, edit: focus, add: focus });
   }, []);
 
   /** A chip the keyboard goes to once the line redraws, by place: the first tucked one, expanded. */

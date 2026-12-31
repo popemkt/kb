@@ -28,8 +28,8 @@ import { destinations } from "./row-layout";
 export interface SlotControl {
   /** Take the focus, at rest: the slot is selected, its editor closed. */
   focus: () => void;
-  /** Open the editor with the caret at the end of the value; a box has none, and takes the focus. */
-  editAtEnd: () => void;
+  /** Open the editor with the caret `at` that offset, or the value's end; a box has none, and takes the focus. */
+  edit: (at?: number) => void;
   /**
    * Add a value to the slot's field: the field's next one (`addValue`) when
    * it holds many and this slot holds one, else this slot's editor.
@@ -60,7 +60,7 @@ const FIELD_VALUES = "[data-field-values]";
 const FIELD_VALUE = "[data-field-value]";
 
 /** The value slots drawn in `within`, in drawn order. */
-function slotsIn(within: Element): HTMLElement[] {
+export function slotsIn(within: Element): HTMLElement[] {
   return [...within.querySelectorAll(SLOT)].flatMap((el) => {
     const html = asInstance(el, HTMLElement);
     return html === undefined ? [] : [html];
@@ -148,11 +148,11 @@ export function rowOfSlot(slot: Element): string | null {
   return row?.getAttribute("data-fields-of") ?? row?.getAttribute("data-description") ?? null;
 }
 
-/** Put the keyboard on a slot: at rest, or with its editor open at the end. */
-export function arriveAt(slot: Element, how: "rest" | "edit" | "add"): void {
+/** Put the keyboard on a slot: at rest, or with its editor open, `at` a caret or the end. */
+export function arriveAt(slot: Element, how: "rest" | "edit" | "add", at?: number): void {
   const control = controls.get(slot);
   if (control === undefined) return;
-  if (how === "edit") control.editAtEnd();
+  if (how === "edit") control.edit(at);
   else if (how === "add") control.add();
   else control.focus();
 }
@@ -232,7 +232,11 @@ const DRAW_WAIT_MS = 1000;
  * frame, or, where the write that follows draws it later (a row opened to
  * show its fields), when it appears under `root`, for a moment at most.
  */
-function whenDrawn<T>(find: () => T | null, root: Element | null, then: (found: T) => void): void {
+export function whenDrawn<T>(
+  find: () => T | null,
+  root: Element | null,
+  then: (found: T) => void,
+): void {
   const attempt = () => {
     const found = find();
     if (found !== null) then(found);

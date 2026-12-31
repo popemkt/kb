@@ -15,7 +15,7 @@ const add = (root: Element, key: string, place: string, field: string) => {
   holder.append(slot);
   section.append(holder);
   root.append(section);
-  const control = { add: vi.fn(), editAtEnd: vi.fn(), focus: vi.fn() };
+  const control = { add: vi.fn(), edit: vi.fn(), focus: vi.fn() };
   registerSlot(slot, control);
   return { slot, section, control };
 };

@@ -487,7 +487,7 @@ function useSlotGestures(args: SlotArgs) {
     if (el === null) return undefined;
     return registerSlot(el, {
       focus: () => el.focus({ preventScroll: false }),
-      editAtEnd: () => (spec.editor === "toggle" ? el.focus() : begin("end")),
+      edit: (at) => (spec.editor === "toggle" ? el.focus() : begin(at)),
       // A field that holds many, from a value it holds, adds the next; any
       // other slot is where its value is set.
       add: () => (field.many && !args.isNew && !field.readOnly ? field.addValue() : begin("end")),

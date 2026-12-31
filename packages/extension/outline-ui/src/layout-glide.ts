@@ -11,6 +11,21 @@ interface Mover {
 
 const running = new Set<Animation>();
 
+/** Let `el`, in its new place already, glide there from `x`, `y` away. */
+export function glideFrom(el: HTMLElement, x: number, y: number) {
+  if (Math.hypot(x, y) < 1) return;
+  const { quick, settle } = readTiming();
+  const animation = el.animate(
+    [{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }],
+    {
+      duration: quick * 1000,
+      easing: `cubic-bezier(${settle.x1}, ${settle.y1}, ${settle.x2}, ${settle.y2})`,
+    },
+  );
+  running.add(animation);
+  animation.onfinish = () => running.delete(animation);
+}
+
 /** Put everything where it belongs at once, for a measurement of the page itself. */
 export function stopGliding() {
   for (const animation of running) animation.cancel();
@@ -86,19 +101,10 @@ function slide(before: ReadonlyMap<string, Mover>) {
     if (!from || !to || from.width === 0 || to.width === 0) return undefined;
     return { x: from.left - to.left, y: from.top - to.top };
   };
-  const { quick, settle } = readTiming();
-  const easing = `cubic-bezier(${settle.x1}, ${settle.y1}, ${settle.x2}, ${settle.y2})`;
   for (const [key, { el, box, row }] of after) {
     const own = way(key);
     if (!own || !(near(box) || near(before.get(key)?.box))) continue;
-    const y = own.y - (way(row)?.y ?? 0);
-    if (Math.hypot(own.x, y) < 1) continue;
-    const animation = el.animate(
-      [{ transform: `translate(${own.x}px, ${y}px)` }, { transform: "none" }],
-      { duration: quick * 1000, easing },
-    );
-    running.add(animation);
-    animation.onfinish = () => running.delete(animation);
+    glideFrom(el, own.x, own.y - (way(row)?.y ?? 0));
   }
 }
 

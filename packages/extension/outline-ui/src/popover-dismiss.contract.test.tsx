@@ -5,6 +5,8 @@ import { LayoutParts } from "./row-layout-editor";
 import { fieldLayout } from "./field-drawing";
 import { Scope } from "./layout-scope";
 import { RowPlace } from "./row-place";
+import { TextKeysEditor } from "./text-keys-editor";
+import { arrangeKeys } from "./text-keys-session";
 
 const layout = fieldLayout("field", "line", () => undefined);
 
@@ -12,6 +14,15 @@ beforeAll(() => syncUiPlugins([testHostPlugin(testBrowserHost())]));
 afterAll(() => syncUiPlugins([]));
 
 dismissContract({
+  "packages/extension/outline-ui/src/text-keys-editor.tsx": (host) => {
+    arrangeKeys();
+    return renderPopover(
+      host,
+      <TextKeysEditor />,
+      () => document.querySelector("[data-arrange-keys]"),
+      null,
+    );
+  },
   "packages/extension/outline-ui/src/row-layout-editor.tsx": (host) =>
     renderPopover(
       host,

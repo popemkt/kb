@@ -107,7 +107,8 @@ const host: BrowserHost = {
   },
   nodePaletteOpen: () => useUiStore.getState().nodePaletteOpen,
   nodePaletteStep: () => useUiStore.getState().nodePaletteStep,
-  nodeCommands: (target, palette) => listNodeCommands(pageCommandContext(target, palette)),
+  nodeCommands: (target, palette, every) =>
+    listNodeCommands(pageCommandContext(target, palette), undefined, every),
   activateNode: (nodeId, cursorPos, instanceKey, source) =>
     pageEditor().getState().activateNode(nodeId, cursorPos, instanceKey, undefined, source),
   expandAncestors: (...nodeIds) =>
