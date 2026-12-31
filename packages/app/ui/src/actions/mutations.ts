@@ -1,4 +1,4 @@
-import { BUNDLED_RULES } from "@kb/bundled";
+import { BUNDLED_RULES, pageActions } from "@kb/bundled";
 /**
  * Mutation action layer — optimistic local tx → POST /api/action.
  */
@@ -1018,7 +1018,11 @@ function writesIn(gesture: Gesture | null): PageWrites {
     writes: () => bound,
   };
   const bound: PageWrites = {
-    writeAction: (id, input) => applyPlan({ actions: [{ id, input }], completion: "confirmed" }),
+    writeAction: async (id, input) => {
+      if (pageActions.get(id)?.def.mode.kind !== "write") return false;
+      const result = await runPlan({ actions: [{ id, input }] });
+      return result.confirmed ?? result.ok;
+    },
     ...textAndCreateWrites(scope),
     ...schemaWrites(scope),
     ...treeStructureWrites(scope),

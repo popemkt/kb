@@ -169,6 +169,67 @@ for (const backend of STORE_BACKENDS)
       expect(await preview({ tag })).toEqual(nothing);
     });
 
+    test("a personal leaf keeps every ancestor when the template moves the group", async () => {
+      const { ok, define, page, add, node, update, preview, root } = await store(backend);
+      const tag = await define("group");
+      const source = await page(tag);
+      const heading = await add("heading", source);
+      const sub = await add("sub", heading);
+      await add("leaf", sub);
+      const other = await add("other", source);
+      const mine = await add("mine", null, [tag]);
+      const untouched = await add("untouched", null, [tag]);
+      const first = (id: string) => present(node(id).children[0], "first child");
+      const top = first(mine);
+      const group = first(top);
+      const leaf = first(group);
+      const moved = first(first(untouched));
+      await ok("node.update", { id: leaf, text: "personal" });
+      await ok("node.update", { id: sub, parent: other });
+      expect(await preview({ node: mine })).toEqual(nothing);
+      await update({ tag });
+      expect(first(top)).toBe(group);
+      expect(first(present(node(untouched).children[1], "other"))).toBe(moved);
+      await ok("node.update", { id: sub, parent: source, position: 0 });
+      await ok("node.delete", { id: heading });
+      await update({ tag });
+      expect(first(untouched)).toBe(moved);
+      await ok("node.update", { id: mine, unsetProps: [tagValue(tag)] });
+      const reopened = await openKb(root);
+      for (const [parent, child] of [
+        [mine, top],
+        [top, group],
+        [group, leaf],
+      ] as const)
+        expect(reopened.index.getNode(parent)?.children).toEqual([child]);
+      expect(reopened.index.getNode(leaf)?.text).toBe("personal");
+    });
+
+    test("a tag's new rows go before the next tag without refreshing or moving its copies", async () => {
+      const { ok, define, add, page, node, texts, update, preview } = await store(backend);
+      const a = await define("a");
+      const b = await define("b");
+      const left = await page(a);
+      const right = await page(b);
+      await add("A1", left);
+      const b1 = await add("B1", right);
+      const b2 = await add("B2", right);
+      const note = await add("note", null, [a, b]);
+      const anchors = node(note).children.slice(1).map(node);
+      await add("A2", left);
+      expect(await update({ tag: a })).toEqual({ ...nothing, added: 1, affected: 1 });
+      expect(texts(note)).toEqual(["A1", "A2", "B1", "B2"]);
+      expect(await preview({ node: note })).toEqual(nothing);
+      await ok("node.update", { id: b1, text: "later" });
+      await ok("node.update", { id: b2, parent: right, position: 0 });
+      await add("A3", left);
+      await update({ tag: a });
+      expect(texts(note)).toEqual(["A1", "A2", "A3", "B1", "B2"]);
+      expect(node(note).children.slice(3).map(node)).toEqual(anchors);
+      expect(await preview({ tag: a })).toEqual(nothing);
+      expect((await preview({ tag: b })).changed).toBeGreaterThan(0);
+    });
+
     test("the second tag keeps a shared link in its own place without the first tag's empty heading", async () => {
       const { ok, define, page, add, node, update } = await store(backend);
       const a = await define("a");
@@ -181,10 +242,12 @@ for (const backend of STORE_BACKENDS)
           text: "",
           props: [{ field: SYSTEM_IDS.refTargetField, value: { t: "ref", v: shared } }],
         });
+      await add("after", await page(b));
       const note = await add("note", null, [a, b]);
+      const after = present(node(note).children[1], "after");
       const link = present(node(present(node(note).children[0], "heading")).children[0], "link");
       await ok("node.update", { id: note, unsetProps: [tagValue(a)] });
-      expect(node(note).children).toEqual([link]);
+      expect(node(note).children).toEqual([link, after]);
       expect(await update({ node: note })).toEqual(nothing);
     });
 
@@ -231,12 +294,18 @@ for (const backend of STORE_BACKENDS)
       );
       await fc.assert(
         fc.asyncProperty(steps, async (actions) => {
-          const { ctx, ok, define, page, add, node, update } = await store(backend);
+          const { ctx, ok, define, page, add, node, update, preview } = await store(backend);
           const a = await define("a");
           const b = await define("b");
           const left = await page(a);
           const right = await page(b);
+          const shared = await add("shared");
           for (const parent of [left, right]) {
+            await ok("node.add", {
+              text: "",
+              parent,
+              props: [{ field: SYSTEM_IDS.refTargetField, value: { t: "ref", v: shared } }],
+            });
             await add("one", parent);
             await add("two", parent);
           }
@@ -253,9 +322,14 @@ for (const backend of STORE_BACKENDS)
               if (step === "remove") await ok("node.delete", { id: source });
             }
           }
-          async function twice() {
-            await update({ node: note });
+          async function twice(tag: string) {
+            const other = tag === a ? b : a;
+            const scoped =
+              typeRefsOf(node(note)).includes(tag) && !(await preview({ tag: other })).affected;
+            await update(scoped ? { tag } : { node: note });
             const head = ctx.store.txTail.head();
+            expect(await preview({ node: note })).toEqual(nothing);
+            for (const id of [a, b]) expect(await preview({ tag: id })).toEqual(nothing);
             expect(await update({ node: note })).toEqual(nothing);
             expect(ctx.store.txTail.head()).toBe(head);
           }
@@ -285,7 +359,7 @@ for (const backend of STORE_BACKENDS)
                 personal.set(id, node(id).text);
               }
             }
-            if (step === "update" || index === actions.length - 1) await twice();
+            if (step === "update" || index === actions.length - 1) await twice(tag);
             for (const [key, content] of personal) {
               expect(node(note).children).toContain(key);
               expect(node(key).text).toBe(content);
