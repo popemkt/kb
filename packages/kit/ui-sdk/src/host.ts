@@ -89,11 +89,13 @@ export interface BrowserHost extends NodeTextPort {
   readonly nodePaletteStep: () => string | null;
   /**
    * The node menu for `target`: the registry's node commands it offers, in
-   * order, each run against the page's state as it is when it runs.
+   * order, each run against the page's state as it is when it runs. With
+   * `every`, also those it does not offer now (`NodeCommandListing.offered`).
    */
   readonly nodeCommands: (
     target: CommandTarget,
     palette: PaletteSurface,
+    every?: "every",
   ) => readonly NodeCommandListing[];
   /** Start editing a node's text in one instance, with the caret at `cursorPos`. */
   readonly activateNode: (

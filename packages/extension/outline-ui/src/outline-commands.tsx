@@ -34,6 +34,7 @@ import {
   currentContributions,
   nodeAction,
   nodeMenu,
+  nothingHovers,
   outlineHostOfPane,
   outlineInstanceKey,
   shownNode,
@@ -175,14 +176,26 @@ export const OUTLINE_COMMANDS: readonly Command[] = [
     },
   },
   {
+    id: "outline.arrange-keys",
+    menu: nodeMenu("view", 35),
+    chrome: () => ({ label: "Arrange keys", icon: <SlidersHorizontalIcon size={14} /> }),
+    // They stand over a phone's keyboard alone.
+    when: nothingHovers,
+    run: async (ctx) => {
+      ctx.palette.close();
+      (await import("./text-keys-session")).arrangeKeys();
+    },
+  },
+  {
     id: "outline.arrange-tagged-rows",
     menu: nodeMenu("view", 33),
-    chrome: (ctx) => ({
-      label: `Arrange ${targetTags(ctx)
-        .map(({ name }) => "#" + name)
-        .join(" and ")} rows`,
-      icon: <SquaresFourIcon size={14} />,
-    }),
+    chrome: (ctx) => {
+      const tags = targetTags(ctx).map(({ name }) => "#" + name);
+      return {
+        label: `Arrange ${tags.length === 0 ? "tagged" : tags.join(" and ")} rows`,
+        icon: <SquaresFourIcon size={14} />,
+      };
+    },
     when: (ctx) => targetTags(ctx).length > 0,
     run: (ctx) => {
       const tags = targetTags(ctx).map(({ id }) => id);
@@ -196,7 +209,7 @@ export const OUTLINE_COMMANDS: readonly Command[] = [
     chrome: (ctx) => {
       const [only, more] = targetFields(ctx);
       return {
-        label: more === undefined ? `Arrange ${only?.fieldName}` : "Arrange a field…",
+        label: more === undefined ? `Arrange ${only?.fieldName ?? "a field"}` : "Arrange a field…",
         icon: <SquaresFourIcon size={14} />,
       };
     },

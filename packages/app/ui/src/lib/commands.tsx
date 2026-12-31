@@ -1007,16 +1007,16 @@ const isNodeCommand = (command: Command): command is NodeCommand => command.menu
 export function listNodeCommands(
   ctx: CommandContext,
   commands: readonly CommandRegistration[] = commandsFor(ctx),
+  every?: "every",
 ): NodeCommandListing[] {
+  const offers = (command: NodeCommand) =>
+    // Over several rows, only the commands that act on each, or on none of them.
+    (command.many === true || command.takesQuery === true || ctx.target.nodeIds.length <= 1) &&
+    (command.when?.(ctx) ?? true);
   return commands
     .map(({ command }) => command)
     .filter(isNodeCommand)
-    .filter(
-      (command) =>
-        // Over several rows, only the commands that act on each, or on none of them.
-        (command.many === true || command.takesQuery === true || ctx.target.nodeIds.length <= 1) &&
-        (command.when?.(ctx) ?? true),
-    )
+    .filter((command) => every !== undefined || offers(command))
     .toSorted((a, b) => {
       const [groupA, orderA] = menuRank(a.menu);
       const [groupB, orderB] = menuRank(b.menu);
@@ -1029,6 +1029,7 @@ export function listNodeCommands(
         faceOf: command.faceOf,
         label: chrome.label,
         icon: chrome.icon,
+        offered: every === undefined || offers(command),
         takesQuery: command.takesQuery === true,
         removes: command.menu.group === "remove",
         run: (writes?: PageWrites) =>

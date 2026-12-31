@@ -256,6 +256,8 @@ export interface NodeCommandListing {
   readonly faceOf?: string | undefined;
   readonly label: string;
   readonly icon: ReactNode;
+  /** Whether it can act on the target now; false only where every command was asked for. */
+  readonly offered: boolean;
   /** It acts on the words typed (`NodeCommand.takesQuery`). */
   readonly takesQuery: boolean;
   /** It takes the node away, or puts it back: the menu's last group (`NODE_MENU_GROUPS`). */

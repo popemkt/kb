@@ -40,6 +40,12 @@ export const OUTLINE_IDS = {
    */
   describeCommand: "sys.cmd.outline.describe",
   arrangeCommand: "sys.cmd.outline.arrange-rows",
+  /**
+   * The keys over a phone's keyboard, in their order, a setting of the
+   * family's node: ids with a space between them, `|` for a line. Unset,
+   * the ones kb ships (`text-keys-order.ts`, `@kb/outline-ui`).
+   */
+  keysField: "sys.f.outline.keys",
   /** "Copy as…": the node command, on ⌘K, the node menu and Mod-Shift-C. */
   copyAsCommand: "sys.cmd.outline.copy-as",
   /**

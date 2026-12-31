@@ -25,10 +25,20 @@ const FROM_TEXT: PaletteSurface = {
   openStep: (step) => browserHost().setNodePaletteOpen(true, step),
 };
 
-/** The node menu of row `nodeId`, in its order. */
-export function commandsOf(nodeId: string): readonly NodeCommandListing[] {
+/** The node menu of row `nodeId`, in its order; with `every`, also what it does not offer now. */
+export function commandsOf(nodeId: string, every?: "every"): readonly NodeCommandListing[] {
   const target: CommandTarget = { nodeId, frameId: nodeId, nodeIds: [nodeId] };
-  return browserHost().nodeCommands(target, FROM_TEXT);
+  return browserHost().nodeCommands(target, FROM_TEXT, every);
+}
+
+/** Run `command` about row `nodeId` as one write, the row still edited after it, at `caret`. */
+export async function runFromText(
+  nodeId: string,
+  command: NodeCommandListing,
+  caret: number,
+): Promise<void> {
+  await browserHost().writes.together((writes) => command.run(writes));
+  keepEditing(nodeId, caret);
 }
 
 /**
@@ -69,8 +79,7 @@ export function slashTrigger(
           await host.writes.updateNodeContent(row.textNodeId, left);
           // The editor takes the text as written, the caret where `/` was.
           host.activateNode(row.nodeId, typed.start, instanceKey);
-          await host.writes.together((writes) => command.run(writes));
-          keepEditing(row.nodeId, typed.start);
+          await runFromText(row.nodeId, command, typed.start);
         },
       };
     },

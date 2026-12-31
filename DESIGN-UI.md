@@ -1574,7 +1574,23 @@ caret that leaves the trigger does too. An Undo that brings a trigger back
 keeps Undo and Redo beside its picks. A value keeps its own steps, each pick
 one of them, until its edit is kept (`useDraftHistory`). The keys follow the part of the page a person sees
 (`useVisibleFrame`), and the line being written and what floats at the
-page's end stay clear of them (`--kb-under-keys`).
+page's end stay clear of them (`--kb-under-keys`). Both parts load where a
+finger first writes, and no other page carries them.
+
+Which keys there are, and in what order, is a person's to choose. The row's
+last key, or "Arrange keys" in the node menu, opens it up where it is
+(`TextKeysEditor`): it wraps to show every key, framed, and the spare ones
+take the keyboard's place. A key is one of kb's own or any command of the
+node menu, a plugin's too (`everyKey`); those the row offers now are listed,
+and the search finds the rest. A drag puts a key where it is let go, the row
+showing the result as it is held; a finger takes up a spare one by holding it
+a moment, so a swipe still scrolls them. A tap does the same without a drag: a
+spare key goes to the row's end, and one of the row shows its name, ← →, and
+Take off. Every change is kept as it is made, in one text field of the outline
+family's node (`sys.f.outline.keys`: ids, and `|` for a line; empty for the
+shipped order), and is one step of the editor's own Undo. A key whose command
+is gone is passed over, and comes back with it. Done and Escape go back to the
+line that was being written.
 
 **Refs are atomic in the editor.** `[[id|label]]` renders as a
 `contenteditable=false` link carrying its serialized token, in both states, so
