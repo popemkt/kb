@@ -233,6 +233,8 @@ describe("the seed's retirement table", () => {
 
   test("refuses a row the fold cannot honour", () => {
     const retiring = (rows: SeedSource["retires"]) => () => fold({ ...AFTER, retires: rows });
+    const deferred = { from: "sys.probe.note", after: "old.migration" };
+    expect(retiring([deferred])).toThrow("probe cannot defer retirement of sys.probe.note");
     expect(retiring([{ from: "sys.probe.f.tone" }])).toThrow(
       "probe retires sys.probe.f.tone, which the seed still holds",
     );

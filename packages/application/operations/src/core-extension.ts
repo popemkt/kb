@@ -3,7 +3,6 @@ import { CAPTURE_IDS, captureSeed } from "./capture-model.ts";
 import { keyboardSchemaNodes, SHORTCUT_IDS } from "@kb/keybindings";
 import { trashSettingsCheck } from "./trash.ts";
 import { CORE_KEYBOARD } from "./keyboard.ts";
-import { trimBreaksMigration } from "./trim-breaks-migration.ts";
 /**
  * Core declared as the families are (DESIGN.md → Extension families): its
  * own system nodes, the views the shell is built from, in the order the
@@ -25,13 +24,7 @@ import {
   viewDef,
 } from "@kb/contracts";
 import { DESIGN_SYSTEM_OPTIONS } from "@kb/appearance";
-import {
-  seededField,
-  LEGACY_FRAME_RETIREMENTS,
-  SYSTEM_IDS,
-  extensionNodeId,
-  type SeedOption,
-} from "@kb/model";
+import { seededField, SYSTEM_IDS, extensionNodeId, type SeedOption } from "@kb/model";
 import { QUERY_CARRIER } from "@kb/query";
 import { systemSeedNodes } from "@kb/seed";
 import {
@@ -100,7 +93,6 @@ export const coreExtension = defineExtension({
   // followed date leads: core's leads nowhere, and days answers its day.
   roles: [NotificationPush.role, CAPTURE_TARGET_ROLE, LANDING_ROLE, DATE_TARGET_ROLE],
   retires: [
-    ...LEGACY_FRAME_RETIREMENTS,
     // ⌘K's Preferences became Settings with the page that replaced the popover.
     { from: "sys.cmd.preferences", to: SYSTEM_IDS.cmdSettings, text: "Preferences" },
     // The Extensions page became Settings' Extensions part, and its command followed.
@@ -113,7 +105,4 @@ export const coreExtension = defineExtension({
     { from: SYSTEM_IDS.trashRankField, to: SYSTEM_IDS.trashRankField, values: AS_CHIP },
   ],
   context: CORE_CONTEXT_REFERENCES,
-  // What core migrates of a person's data: line breaks an earlier editor
-  // stored at the end of node text.
-  migrations: [trimBreaksMigration],
 });

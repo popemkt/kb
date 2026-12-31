@@ -1,12 +1,13 @@
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { DOCS_VIEW_OPTION, SYSTEM_IDS, present, type KbNode } from "@kb/model";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openKb } from "../src/session.ts";
 import type { KbContext, TemplateContext } from "@kb/contracts";
 import { invoke } from "../src/invoke.ts";
 import { GENERATED_HEADER } from "@kb/operations";
+import { KB_SOURCE_BIN } from "@kb/test-kit";
 import { todos } from "@kb/ext-docs";
 
 const FIELD_ID = "01TESTFIELDSTATUS000000000";
@@ -214,6 +215,33 @@ describe("docs.materialize + docs.check", () => {
     await rm(root, { recursive: true, force: true });
   });
 
+  test("an old docs file alone warns on stderr and leaves JSON and the file intact", async () => {
+    await seedTodos(root);
+    const views = join(root, ".kb", "views");
+    await mkdir(views);
+    const spec = JSON.stringify({ output: "out.md", query: TODOS_QUERY, template: "todos" });
+    const file = join(views, "extra.json");
+    await writeFile(file, spec);
+    const child = Bun.spawn([KB_SOURCE_BIN, "--root", root, "--json", "get", A_ID], {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [code, stdout, stderr] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    expect(code).toBe(0);
+    expect(JSON.parse(stdout)).toMatchObject({
+      status: "succeeded",
+      output: { node: { id: A_ID } },
+    });
+    expect(stderr.trim().split("\n")).toEqual([
+      expect.stringContaining("To convert the old views"),
+    ]);
+    expect(await readFile(file, "utf8")).toBe(spec);
+  });
+
   test("materialize writes header'd file; check reports clean", async () => {
     const ctx = await seedTodos(root);
 
@@ -348,60 +376,5 @@ describe("docs.materialize + docs.check", () => {
     });
     expect(gone.status).toBe("failed");
     if (gone.status === "failed") expect(gone.code).toBe("not_found");
-  });
-});
-
-describe("views.migrate", () => {
-  let root: string;
-  beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "kb-views-migrate-"));
-  });
-  afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
-  });
-
-  test("imports .kb/views specs, a saved query kept, names each one it skips, and retires the imported files", async () => {
-    const ctx = await seedTodos(root);
-    await mkdir(join(root, ".kb", "views"), { recursive: true });
-    await mkdir(join(root, ".kb", "queries"), { recursive: true });
-    await writeFile(join(root, ".kb", "queries", "all-todos.edn"), TODOS_QUERY);
-    const views = join(root, ".kb", "views");
-    await writeFile(
-      join(views, "saved.json"),
-      JSON.stringify({ output: "docs/kb/saved.md", savedQuery: "all-todos", template: "todos" }),
-    );
-    await writeFile(join(views, "broken.json"), "{");
-    await writeFile(
-      join(views, "todos.json"),
-      JSON.stringify({ output: "docs/kb/other.md", query: TODOS_QUERY, template: "todos" }),
-    );
-    await mustInvoke(ctx, "node.add", { id: "docs.taken", text: "not a docs view" });
-    await writeFile(
-      join(views, "taken.json"),
-      JSON.stringify({ output: "docs/kb/taken.md", query: TODOS_QUERY, template: "todos" }),
-    );
-
-    const first = (await mustInvoke(ctx, "views.migrate", {})) as {
-      changed: boolean;
-      imported: string[];
-      warnings: string[];
-    };
-    expect(first.changed).toBe(true);
-    expect(first.imported).toEqual(["saved"]);
-    expect(first.warnings).toEqual([
-      ".kb/views/broken.json was not imported: it is not a spec kb can read",
-      "docs.taken is a node that is no docs view; docs view taken was not imported",
-      "docs view todos is already docs.todos; its spec file was not imported again",
-    ]);
-    expect((await readdir(views)).toSorted()).toEqual(["broken.json", "taken.json", "todos.json"]);
-
-    const written = (await mustInvoke(ctx, "docs.materialize", { view: "saved" })) as {
-      written: { view: string; output: string }[];
-    };
-    expect(written.written).toEqual([{ view: "saved", output: "docs/kb/saved.md" }]);
-    expect(await readFile(join(root, "docs/kb/saved.md"), "utf8")).toContain("- Ship M4");
-
-    const again = (await mustInvoke(ctx, "views.migrate", {})) as { changed: boolean };
-    expect(again.changed).toBe(false);
   });
 });

@@ -1,12 +1,10 @@
 /**
  * The graph's seed: the lens fields, and the default "All connections" graph — a
  * view node whose view is the 2D renderer (DESIGN.md → Kinds, roles and
- * options → View nodes). Core's migrations name two of the graph's frozen
- * ids by their spelling; these tests hold the spellings to the graph's.
+ * options → View nodes).
  */
 import { describe, expect, test } from "bun:test";
 import {
-  PERSPECTIVE_RENDERER_FIELD,
   SYSTEM_IDS,
   cardinalityOf,
   fieldTypeOf,
@@ -134,12 +132,11 @@ describe("the graph's seed", () => {
     expect(relabelled("Every field")).toBe("Every field");
   });
 
-  test("core's migrations name the graph's ids as the graph spells them", () => {
+  test("the graph retires the former id of All connections", () => {
     expect(bundledFold().retired).toContainEqual({
       from: LEGACY_LENS_ALL_MENTIONS,
       to: GRAPH_IDS.lensAllMentions,
     });
-    expect(PERSPECTIVE_RENDERER_FIELD).toBe(GRAPH_IDS.lensRendererField);
   });
 
   test("migrates legacy sys.lens.all-mentions → lens.all-mentions", () => {

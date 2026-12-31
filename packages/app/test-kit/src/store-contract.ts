@@ -89,7 +89,7 @@ import {
   aReplacedStoreKeepsItsOwn,
   aStorePutBackHasWhatItAcknowledges,
 } from "./gone-contract.ts";
-import { viewsMigrateRewritesLegacyShapes } from "./view-migration-contract.ts";
+import { oldViewsSurviveOpening } from "./old-views-contract.ts";
 import {
   commitAfterAnotherWriterMergesIntoIt,
   tailNamesCommitsSinceAState,
@@ -324,10 +324,7 @@ const PROPERTIES: ReadonlyArray<readonly [string, (makeStore: StoreFactory) => P
     freshSessionsAppendInOrder,
   ],
   ["an opening migration commits exactly the nodes it changed", openingMigrationIsMinimal],
-  [
-    "opening leaves a store written before view nodes as it is; views.migrate rewrites it once",
-    viewsMigrateRewritesLegacyShapes,
-  ],
+  ["old views survive opening and editing with an unfinished trim", oldViewsSurviveOpening],
   [
     "a cardinality-one field holds one value: set replaces in one transaction, two are refused",
     singleValuedFieldHoldsOne,
