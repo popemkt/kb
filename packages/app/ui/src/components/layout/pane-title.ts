@@ -14,7 +14,7 @@ export function usePaneTitle(path: string): string {
   const route = matchRoute(routes, path);
   const zoom = useGraphStore((s) => s.rootNodeId);
   const schema = useGraphStore(schemaOf);
-  const id = paneSubjectAt(routes, path, zoom);
+  const id = paneSubjectAt(route, zoom);
   const node = useShownNode(id ?? null);
   const text = node === undefined ? "" : rowName(node, schema);
   if (route === null) return "Not found";

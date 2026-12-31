@@ -24,7 +24,7 @@
  *   writable on that node by the system-write rule;
  * - its footprint (`extension.footprint`) is its seed's rows, loaded or
  *   not, and, only while its host holds it, exactly what that host's kernel
- *   holds of it, each action in its own `ext.<name>` namespace;
+ *   holds of it, each action in its entry’s action namespace;
  * - that fold has one provider of the default view type, which provides the
  *   view it names, and the fold refuses a default this family would provide
  *   beside another provider or name without providing it;
@@ -52,6 +52,7 @@ import { Effect, Result, type Scope } from "effect";
 import { BUNDLED_DECLARATIONS, derivedOf } from "@kb/bundled";
 import {
   ActionPoint,
+  extensionNamespace,
   NO_SWITCHES,
   holdsFamily,
   ViewKeyPoint,
@@ -365,9 +366,15 @@ function footprintPromises(
                 ? kernel.contributionsOf(entry.name).map(({ point, id }) => [point, id])
                 : [],
             });
+            // A server entry may already have a published namespace. A host's
+            // child actions live in the family's ordinary extension namespace.
+            const namespace =
+              entry.namespace === undefined || entry.namespace === ""
+                ? extensionNamespace(declaration.name)
+                : entry.namespace;
             const stray = runtime
               .filter((row) => row.kind === ActionPoint.name)
-              .filter((row) => !row.id.startsWith(`ext.${declaration.name}.`));
+              .filter((row) => !row.id.startsWith(`${namespace}.`));
             expect(stray).toEqual([]);
           }
         }),

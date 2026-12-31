@@ -6,6 +6,7 @@ import {
   canonicalJson,
   decodeStoredNode,
   domainError,
+  present,
   rankTx,
   writesOf,
   StoreState,
@@ -98,14 +99,20 @@ export class SqliteStore implements RootStore {
     );
   }
 
-  fillEffect(image: StoreImage): Effect.Effect<void, DomainError> {
+  fillEffect(image: StoreImage): Effect.Effect<StoreFingerprint, DomainError> {
     return this.connection.write((db) => {
       if (db.query("SELECT 1 FROM nodes LIMIT 1").get() !== null) throw filledStoreError(this.path);
       const upsert = upsertNode(db);
       for (const node of image.nodes) upsert(node);
       // After the rows, whose triggers have moved the mark the tail is given.
-      this.txTail.replaceWithin(db, image.txs, image.txsCurrent ? (commitMark(db) ?? "") : "");
+      const mark = present(commitMark(db), "missing rev after filling the store");
+      this.txTail.replaceWithin(db, image.txs, image.txsCurrent ? mark : "");
+      return mark;
     });
+  }
+
+  get reserveRemovalEffect(): Effect.Effect<void, DomainError> {
+    return this.connection.reserveRemoval;
   }
 
   removeEffect(expected?: StoreFingerprint): Effect.Effect<void, DomainError> {
@@ -120,7 +127,7 @@ export class SqliteStore implements RootStore {
 
 /** Write one node as its row, over the one it has. */
 function upsertNode(db: Database): (node: KbNode) => void {
-  const row = db.prepare<unknown, [string, string]>(
+  const row = db.query<unknown, [string, string]>(
     `INSERT INTO nodes (id, body) VALUES (?, ?)
      ON CONFLICT(id) DO UPDATE SET body = excluded.body`,
   );
@@ -153,7 +160,7 @@ function commitTx(
   return connection
     .write((db) => {
       const read = db.query<NodeRow, [string]>("SELECT id, body FROM nodes WHERE id = ?");
-      const drop = db.prepare<unknown, [string]>("DELETE FROM nodes WHERE id = ?");
+      const drop = db.query<unknown, [string]>("DELETE FROM nodes WHERE id = ?");
       const upsert = upsertNode(db);
       const base = commitMark(db);
       const stale = staleCommitError(expected, base);

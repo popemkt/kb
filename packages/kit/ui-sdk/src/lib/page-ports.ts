@@ -41,7 +41,7 @@ import type { NodeMap } from "./types";
  * - `rows(graph)` — the rows it shows of `graph`: what the page shows
  *   (`shownNodesOf`), each open or closed as it holds them;
  * - `reveal(id)` — show `id` where the page is edited, moving the page if it
- *   must, and edit it: a follow's "reveal", a palette hit, an ontology
+ *   must, and edit it: a follow's "reveal", a palette hit, a scope
  *   member.
  */
 export interface PageProjection {
@@ -103,8 +103,14 @@ interface PageEditorState extends EditorTextVerbs {
    */
   readonly selectedNodeIds: readonly string[];
   readonly pendingCaret: CaretIntent | null;
-  /** Start editing a node's text in one instance, with the caret at `cursorPos`. */
-  readonly activateNode: (nodeId: string, cursorPos?: number, instanceKey?: string) => void;
+  /** A restored caret or selection returns with the edit, without leaving a row again. */
+  readonly activateNode: (
+    nodeId: string,
+    cursorPos?: number,
+    instanceKey?: string,
+    insert?: string,
+    source?: "restore",
+  ) => void;
   readonly expandAncestors: (...ids: readonly string[]) => void;
   /**
    * The person made row `id`, or made one beside it: a view that shows its
@@ -171,6 +177,6 @@ export function editorTextPort(
     consumeCaret: (instanceKey) => now().consumeCaret(instanceKey),
     registerTextHost: (instanceKey) => now().registerTextHost(instanceKey),
     unregisterTextHost: (instanceKey) => now().unregisterTextHost(instanceKey),
-    selectNode: (nodeId, instanceKey) => now().selectNode(nodeId, instanceKey),
+    selectNode: (...args) => now().selectNode(...args),
   };
 }

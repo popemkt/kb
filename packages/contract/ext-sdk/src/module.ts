@@ -155,6 +155,7 @@ export function decodeExtensionModule(
   if (declared.name !== name) {
     return Result.fail(`declaration: its name ${declared.name} must be its file's, ${name}`);
   }
+  if (declared.textFormats !== undefined) return Result.fail("text formats belong to the build");
   if (declared.points !== undefined)
     return Result.fail(
       "bundled point metadata is host-owned; declare extension points through ctx.declare",

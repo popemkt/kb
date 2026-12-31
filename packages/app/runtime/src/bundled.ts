@@ -30,6 +30,7 @@ import { graphServerPlugin } from "@kb/graph";
 import { atlasPlugin } from "@kb/atlas";
 import { labPlugin } from "@kb/lab";
 import { locationsPlugin } from "@kb/locations-fs";
+import { ontologiesServerPlugin } from "@kb/ontologies";
 import { outlinePlugin } from "@kb/outline";
 import { themesPlugin } from "@kb/themes";
 import { transistorPlugin } from "@kb/transistor";
@@ -65,6 +66,7 @@ export function serverEntriesFor(
 export const BUNDLED_EXTENSIONS: readonly ExtensionEntry[] = serverEntriesFor(BUNDLED_FAMILIES, [
   governancePlugin,
   outlinePlugin(),
+  ontologiesServerPlugin,
   collectionsPlugin(),
   graphServerPlugin(),
   docsPlugin,

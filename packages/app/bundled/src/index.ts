@@ -35,8 +35,10 @@ import { daysExtension } from "@kb/days";
 import { locationsExtension } from "@kb/locations";
 import { extensionNodeId, type KbNode, type NodeId } from "@kb/model";
 import { foldSeed, type FoldedSeed } from "@kb/seed";
+import { TextFormats } from "@kb/outline-paste";
 import { coreExtension } from "@kb/operations";
-import { outlineExtension } from "@kb/outline";
+import { ontologiesExtension } from "@kb/ontologies";
+import { COPY_FORMAT_OPTIONS, outlineExtension } from "@kb/outline";
 import { themesExtension } from "@kb/themes";
 import { transistorExtension } from "@kb/transistor";
 import { yorhaExtension } from "@kb/yorha";
@@ -45,10 +47,12 @@ import { derivedWith, type DerivedRef, type DerivedSources } from "@kb/query";
 
 /**
  * Every family kb's build declares, in order. The order is data a fresh
- * store keeps: it orders the families' view types under `sys.views`, after
- * core's.
+ * store keeps: it orders the families' view types under `sys.views`. The
+ * scope views have always preceded the shell's.
  */
-const FAMILIES: readonly ExtensionDeclaration[] = [
+const INCLUDED: readonly ExtensionDeclaration[] = [
+  ontologiesExtension,
+  coreExtension,
   governanceExtension,
   outlineExtension,
   collectionsExtension,
@@ -72,9 +76,22 @@ const FAMILIES: readonly ExtensionDeclaration[] = [
   routinesExtension,
 ];
 
+// Only a build with the Copy as… field files options under it. Each format
+// belongs to the declaration that supplied it, including while switched off.
+export const BUNDLED_DECLARATIONS: readonly ExtensionDeclaration[] = INCLUDED.map((family) => {
+  if (!family.textFormats || !INCLUDED.includes(outlineExtension)) return family;
+  return {
+    ...family,
+    declaredOptions: [
+      ...(family.declaredOptions ?? []),
+      { kind: COPY_FORMAT_OPTIONS, options: family.textFormats },
+    ],
+  };
+});
+
 /** The families the registry loads, in order: each one whose declaration has no host part. */
-export const BUNDLED_FAMILIES: readonly ExtensionDeclaration[] = FAMILIES.filter(
-  (family) => family.host === undefined,
+export const BUNDLED_FAMILIES: readonly ExtensionDeclaration[] = BUNDLED_DECLARATIONS.filter(
+  (family) => family !== coreExtension && family.host === undefined,
 );
 
 /**
@@ -85,22 +102,18 @@ export const BUNDLED_FAMILIES: readonly ExtensionDeclaration[] = FAMILIES.filter
  * every store holds the nodes their settings are written with, whichever
  * process opens it.
  */
-export const HOSTED_FAMILIES: readonly ExtensionDeclaration[] = FAMILIES.filter(
+export const HOSTED_FAMILIES: readonly ExtensionDeclaration[] = BUNDLED_DECLARATIONS.filter(
   (family) => family.host !== undefined,
 );
-
-/** Core's declaration first, then each bundled family's, then each hosted one's: what the seed folds. */
-export const BUNDLED_DECLARATIONS: readonly ExtensionDeclaration[] = [
-  coreExtension,
-  ...BUNDLED_FAMILIES,
-  ...HOSTED_FAMILIES,
-];
 
 export { BUNDLED_CARRIERS } from "./carriers.ts";
 export { BUNDLED_MARKETPLACES } from "./marketplace/index.ts";
 
 /** The role catalog both hosts admit against, derived from the same declarations as the seed. */
 export const BUNDLED_CAPABILITIES = hostCapabilities(BUNDLED_DECLARATIONS);
+
+/** Bind the same text formats to local and server actions before any family is loaded. */
+export const BUNDLED_TEXT_FORMATS = new TextFormats(BUNDLED_DECLARATIONS);
 
 /**
  * The seed a store is opened with: the bundled declarations folded in order.

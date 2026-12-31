@@ -1,7 +1,7 @@
 /**
  * Where a ref field leads: the one walk over a field whose values point at
  * nodes of the same kind as the one holding them — a tag's `sys.f.extends`,
- * an ontology's `sys.f.onto.extends`.
+ * or any other recursive reference.
  *
  * A chain is breadth first in declared order, each node once, so a diamond
  * reaches a shared node once and a cycle ends where it closes: nothing

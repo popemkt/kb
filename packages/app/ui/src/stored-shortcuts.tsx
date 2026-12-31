@@ -89,7 +89,7 @@ function liveRegistrations() {
 
 function readShortcuts(host: BrowserHost) {
   const registrations = liveRegistrations();
-  // wireNodes is the complete replica, independent of the outline's ontology scope.
+  // wireNodes is the complete replica, independent of the outline's page scope.
   const nodes = useGraphStore.getState().wireNodes;
   const decoded = storedKeybindings(nodes, registrations);
   if (decoded.candidates.length === 0)

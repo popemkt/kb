@@ -12,6 +12,7 @@ import { layoutPanes } from "@kb/views";
 import {
   browserHost,
   currentContributions,
+  matchRoute,
   providedFrameViews,
   RoutePoint,
   rowsAbout,
@@ -38,7 +39,7 @@ export function paneSubjects(): ReadonlyMap<string, string> {
   const zoom = useGraphStore.getState().rootNodeId;
   return new Map(
     layoutPanes(currentWorkspace().layout).flatMap(({ id, path }) => {
-      const subject = paneSubjectAt(routes, path, zoom);
+      const subject = paneSubjectAt(matchRoute(routes, path), zoom);
       return subject === undefined || subject === WORKSPACE_ROOT_ID ? [] : [[id, subject]];
     }),
   );
@@ -51,13 +52,11 @@ export function pageCommandApi(): OutlineCommandApi {
     selectedNodeId: pageEditor().getState().selectedNodeId,
     paneSubjectId,
     rootNodeId: paneSubjectId ?? graph.rootNodeId,
-    ontologyId: graph.ontologyId,
     nodes: pageRows(),
     wireNodes: graph.wireNodes,
     jumpToNode: pageProjection().reveal,
     markTransient: pageEditor().getState().markTransient,
     zoomTo: graph.zoomTo,
-    leaveScope: graph.leaveScope,
     frameViews: providedFrameViews,
   };
 }

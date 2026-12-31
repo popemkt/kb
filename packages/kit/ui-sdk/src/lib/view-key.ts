@@ -38,7 +38,7 @@ export type SlotChain = readonly string[];
 /**
  * How deep slots may nest at all: a safety net against runaway nesting of
  * ever-new subjects, since a repeat is caught exactly. The chain above a
- * frame's rows is the shell's page, an ontology, its outline and the root
+ * frame's rows is the shell's page, a scope, its outline and the root
  * frame's view (four), then one slot per frame the outline nests below the
  * root, and one more for a projected view at the bottom. This repo's deepest outline nests four
  * frames, so a chain of nine; 32 leaves room for an outline 27 frames deep.

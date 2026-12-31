@@ -1,3 +1,4 @@
+import { ONTOLOGY_IDS } from "@kb/ontologies";
 import { answersOver, GraphIndex } from "@kb/ui-test-kit";
 import {
   clearAllowedRefIdsCache,
@@ -279,7 +280,7 @@ describe("allowed ref targets: resolution vs display", () => {
     return wireToOutlineMap([
       ...fixtureGraph.nodes,
       fieldNode({
-        id: SYSTEM_IDS.ontoIncludeField,
+        id: ONTOLOGY_IDS.ontoIncludeField,
         text: "onto.include",
         props: {
           [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],
@@ -303,7 +304,7 @@ describe("allowed ref targets: resolution vs display", () => {
   it("offers every supertag for targetTag → sys.tag", () => {
     const nodes = withIncludeField();
     const allowed = resolveAllowedRefIds(
-      nodes.get(SYSTEM_IDS.ontoIncludeField),
+      nodes.get(ONTOLOGY_IDS.ontoIncludeField),
       schemaFor(nodes),
       null,
     );
@@ -327,7 +328,7 @@ describe("allowed ref targets: resolution vs display", () => {
   it("ignores badges even when they are wrong", () => {
     const nodes = withIncludeField();
     const truth = present(
-      resolveAllowedRefIds(nodes.get(SYSTEM_IDS.ontoIncludeField), schemaFor(nodes), null),
+      resolveAllowedRefIds(nodes.get(ONTOLOGY_IDS.ontoIncludeField), schemaFor(nodes), null),
       "allowed refs",
     );
     // Guard the comparison below against being vacuously true.
@@ -346,7 +347,7 @@ describe("allowed ref targets: resolution vs display", () => {
       ]),
     );
     const afterForgery = present(
-      resolveAllowedRefIds(forged.get(SYSTEM_IDS.ontoIncludeField), schemaFor(forged), null),
+      resolveAllowedRefIds(forged.get(ONTOLOGY_IDS.ontoIncludeField), schemaFor(forged), null),
       "allowed refs after forgery",
     );
     expect([...afterForgery].toSorted()).toEqual([...truth].toSorted());
@@ -365,7 +366,7 @@ describe("allowed ref targets: resolution vs display", () => {
         .filter(([id]) => id !== WORKSPACE_ROOT_ID)
         .map(([id, n]) => [id, { id, text: n.text, props: n.props, children: n.children }]),
     );
-    const allowed = allowedRefIdsOf(bare.get(SYSTEM_IDS.ontoIncludeField), bare);
+    const allowed = allowedRefIdsOf(bare.get(ONTOLOGY_IDS.ontoIncludeField), bare);
     const set = present(allowed, "allowed refs");
     expect([...set].toSorted()).toEqual(TAG_NODES);
   });
@@ -381,7 +382,7 @@ describe("allowed ref targets: resolution vs display", () => {
 
     // …and yields to the declaration when there is one.
     const allowed = resolveAllowedRefIds(
-      nodes.get(SYSTEM_IDS.ontoIncludeField),
+      nodes.get(ONTOLOGY_IDS.ontoIncludeField),
       schemaFor(nodes),
       null,
     );

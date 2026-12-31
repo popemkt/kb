@@ -204,9 +204,12 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // An older server would release data a new page expects to stay protected.
 // Neither page calls `extension.remove.preview` or `extension.remove.delete`.
 // Both send `extension.remove` to keep data protected, so protocol 18 still fits.
+// Protocol 19: an earlier server ignores the empty-row condition on
+// node.delete and can delete a row a newer page expects it to keep.
+// Its inverse node.putBack can now require the row to be absent.
 const RECORDED = {
-  protocol: 18,
-  fingerprint: "a066191fa1065b7938285fea5a92cc563f90e0b80fa72cd4c90bae08042637b4",
+  protocol: 19,
+  fingerprint: "7717ca5b7316ab2d9abe8f2d0b806bde9b9d87aeef0cf4f2ea62690054d2fbc0",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

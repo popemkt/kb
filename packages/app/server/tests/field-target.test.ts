@@ -1,3 +1,4 @@
+import { ONTOLOGY_TARGET_QUERY, ONTOLOGY_IDS } from "@kb/ontologies";
 /**
  * Ref-target constraint resolution, over the REAL seed.
  *
@@ -22,7 +23,6 @@ import {
   childrenTargetQuery,
   FIELD_TYPE_OPTION_IDS,
   fieldTypeValue,
-  ONTOLOGY_TARGET_QUERY,
   present,
   SYSTEM_IDS,
   targetQueryOf,
@@ -59,7 +59,7 @@ const seededTagIds = seed
 
 describe("sys.f.onto.include — targetTag → sys.tag", () => {
   test("the seed really declares sys.tag as the target, via targetTag", () => {
-    const field = seedMap.get(SYSTEM_IDS.ontoIncludeField);
+    const field = seedMap.get(ONTOLOGY_IDS.ontoIncludeField);
     expect(field).toBeDefined();
     expect(targetTagsOf(field)).toEqual([SYSTEM_IDS.tag]);
     expect(targetQueryOf(field)).toBeNull();
@@ -69,7 +69,7 @@ describe("sys.f.onto.include — targetTag → sys.tag", () => {
   });
 
   test("resolves to every supertag in the graph — never the empty set", () => {
-    const allowed = allowedRefIdsOf(seedMap.get(SYSTEM_IDS.ontoIncludeField), seedMap);
+    const allowed = allowedRefIdsOf(seedMap.get(ONTOLOGY_IDS.ontoIncludeField), seedMap);
     expect(allowed).not.toBeNull();
     expect(present(allowed, "expected allowed").size).toBeGreaterThan(0);
     expect([...present(allowed, "expected allowed")].toSorted()).toEqual(seededTagIds);
@@ -81,14 +81,14 @@ describe("sys.f.onto.include — targetTag → sys.tag", () => {
     // emptied this set completely. Resolution is not entitled to hide data.
     expect(seededTagIds.length).toBeGreaterThan(0);
     expect(seededTagIds.every((id) => id.startsWith("sys."))).toBe(true);
-    expect(seededTagIds).toContain(SYSTEM_IDS.ontologyTag);
+    expect(seededTagIds).toContain(ONTOLOGY_IDS.ontologyTag);
     expect(seededTagIds).toContain(GOVERNANCE_IDS.policyTag);
   });
 
   test("a kind is not an instance of itself, and fields are not tags", () => {
     const allowed = present(
-      allowedRefIdsOf(seedMap.get(SYSTEM_IDS.ontoIncludeField), seedMap),
-      "expected allowedRefIdsOf(seedMap.get(SYSTEM_IDS.ontoIncludeField), seedMap)",
+      allowedRefIdsOf(seedMap.get(ONTOLOGY_IDS.ontoIncludeField), seedMap),
+      "expected allowedRefIdsOf(seedMap.get(ONTOLOGY_IDS.ontoIncludeField), seedMap)",
     );
     // `sys.tag` is the kind named by the constraint; it carries no kind ref of
     // its own (seed comment: deliberately NOT self-typed), so it is correctly
@@ -96,7 +96,7 @@ describe("sys.f.onto.include — targetTag → sys.tag", () => {
     expect(allowed.has(SYSTEM_IDS.tag)).toBe(false);
     expect(allowed.has(SYSTEM_IDS.field)).toBe(false);
     expect(allowed.has(SYSTEM_IDS.typeField)).toBe(false);
-    expect(allowed.has(SYSTEM_IDS.cmdNewOntology)).toBe(false);
+    expect(allowed.has(ONTOLOGY_IDS.cmdNewOntology)).toBe(false);
   });
 
   test("a user's own supertag joins the same set with no extra rule", () => {
@@ -105,8 +105,8 @@ describe("sys.f.onto.include — targetTag → sys.tag", () => {
     });
     const nodes = new Map<string, KbNode>([...seedMap, [mine.id, mine]]);
     const allowed = present(
-      allowedRefIdsOf(seedMap.get(SYSTEM_IDS.ontoIncludeField), nodes),
-      "expected allowedRefIdsOf(seedMap.get(SYSTEM_IDS.ontoIncludeField), nodes)",
+      allowedRefIdsOf(seedMap.get(ONTOLOGY_IDS.ontoIncludeField), nodes),
+      "expected allowedRefIdsOf(seedMap.get(ONTOLOGY_IDS.ontoIncludeField), nodes)",
     );
     expect(allowed.has("t.service")).toBe(true);
     expect([...allowed].toSorted()).toEqual([...seededTagIds, "t.service"].toSorted());
@@ -167,7 +167,7 @@ describe("sys.f.fieldType — the option set is the field's children", () => {
       allowedRefIdsOf(tagged, new Map(nodes.map((n) => [n.id, n])), runnerFor(nodes)),
       "expected allowed",
     );
-    expect(allowed.has(SYSTEM_IDS.ontologyTag)).toBe(true);
+    expect(allowed.has(ONTOLOGY_IDS.ontologyTag)).toBe(true);
     expect(allowed.has(FIELD_TYPE_OPTION_IDS.text)).toBe(false);
   });
 
@@ -180,12 +180,12 @@ describe("sys.f.fieldType — the option set is the field's children", () => {
 
 describe("sys.f.targetQuery — the general form", () => {
   test("sys.f.onto.extends resolves #ontology nodes through its seeded query", () => {
-    const field = seedMap.get(SYSTEM_IDS.ontoExtendsField);
+    const field = seedMap.get(ONTOLOGY_IDS.ontoExtendsField);
     expect(targetQueryOf(field)).toBe(ONTOLOGY_TARGET_QUERY);
     expect(targetTagsOf(field)).toEqual([]);
 
     const onto = node("o.infra", "Infrastructure", {
-      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.ontologyTag }],
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: ONTOLOGY_IDS.ontologyTag }],
     });
     const nodes = [...seed, onto];
     const allowed = allowedRefIdsOf(field, new Map(nodes.map((n) => [n.id, n])), runnerFor(nodes));
@@ -208,7 +208,7 @@ describe("sys.f.targetQuery — the general form", () => {
     const nodes = [...seed, both];
     const allowed = allowedRefIdsOf(both, new Map(nodes.map((n) => [n.id, n])), runnerFor(nodes));
     expect([...present(allowed, "expected allowed")]).toEqual([SYSTEM_IDS.typeField]);
-    expect(present(allowed, "expected allowed").has(SYSTEM_IDS.ontologyTag)).toBe(false);
+    expect(present(allowed, "expected allowed").has(ONTOLOGY_IDS.ontologyTag)).toBe(false);
   });
 
   test("honours rows naming sys.* ids", () => {
@@ -248,7 +248,7 @@ describe("sys.f.targetQuery — the general form", () => {
 
 describe("no declared constraint", () => {
   test("resolves to null — unrestricted, not empty", () => {
-    expect(allowedRefIdsOf(seedMap.get(SYSTEM_IDS.ontoMemberField), seedMap)).toBeNull();
+    expect(allowedRefIdsOf(seedMap.get(ONTOLOGY_IDS.ontoMemberField), seedMap)).toBeNull();
     expect(allowedRefIdsOf(undefined, seedMap)).toBeNull();
   });
 });
@@ -262,7 +262,7 @@ describe("resolution reads the graph, not a rendered view of it", () => {
     const bare: ReadonlyMap<string, NodeLike> = new Map<string, NodeLike>(
       seed.map((n) => [n.id, { id: n.id, text: n.text, props: n.props, children: n.children }]),
     );
-    const allowed = allowedRefIdsOf(bare.get(SYSTEM_IDS.ontoIncludeField), bare);
+    const allowed = allowedRefIdsOf(bare.get(ONTOLOGY_IDS.ontoIncludeField), bare);
     expect([...present(allowed, "expected allowed")].toSorted()).toEqual(seededTagIds);
   });
 });

@@ -291,7 +291,7 @@ function throughDefaultType(host: NodeId | null, subject: NodeId, r: Resolving):
 /**
  * What a surface that shows "a scope's nodes as a node opens" shows: the
  * store's default view type, for no node, in a slot shown for `subject` (the
- * ontology a scope is of). The same reader a node that names no view opens
+ * scope root). The same reader a node that names no view opens
  * through, so the surface names no view itself.
  */
 export function resolveDefaultViewType(

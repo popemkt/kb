@@ -36,6 +36,7 @@
     "@kb/locations": "workspace:*",
     "@kb/locations-fs": "workspace:*",
     "@kb/model": "workspace:*",
+    "@kb/ontologies": "workspace:*",
     "@kb/operations": "workspace:*",
     "@kb/outline": "workspace:*",
     "@kb/plugin": "workspace:*",

@@ -3,9 +3,8 @@
  *
  * Every place kb asks "which node?" is this one gesture over a different
  * candidate set — a ref or options field value, a `[[` reference in text, a
- * tag or a field to add, a node to reference, an ontology's include/extends
- * lists, a node to place on a canvas. They differ only in where candidates
- * come from, whether a new one may be minted, and what a pick writes. So the
+ * tag or a field to add, a node to reference, a scope's members, a node to
+ * place on a canvas. They differ only in where candidates come from, whether a new one may be minted, and what a pick writes. So the
  * matching, the ranking, the create row and the keys are stated once, here
  * and in `use-picker.ts`, and the one list (`components/ui/picker-list`)
  * draws the result. A surface that needs a picker supplies candidates and a

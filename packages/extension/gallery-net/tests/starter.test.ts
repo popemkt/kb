@@ -3,16 +3,19 @@
  * then the library, whose lines are the ones `node.addTree` answers ids by.
  */
 import { describe, expect, test } from "bun:test";
-import { SYSTEM_IDS } from "@kb/model";
-import { parseOutline, type OutlineItem } from "@kb/outline-paste";
+import { present, SYSTEM_IDS } from "@kb/model";
+import type { OutlineItem } from "@kb/outline-paste";
+import { BUNDLED_TEXT_FORMATS } from "@kb/bundled";
 import { galleryExtension } from "@kb/gallery";
 import { NOTES_3D } from "../src/starter-3d.ts";
-import { STARTER_LIBRARY, starterOutline } from "../src/starter.ts";
+import { STARTER_FORMAT, STARTER_LIBRARY, starterOutline } from "../src/starter.ts";
+
+const read = present(BUNDLED_TEXT_FORMATS.get(STARTER_FORMAT).read, "the Gallery starter reader");
 
 const AT = "2026-01-01T00:00:00.000Z";
 
 function stylesOf(): readonly OutlineItem[] {
-  const parsed = parseOutline(starterOutline().text);
+  const parsed = read(starterOutline().text);
   if (!parsed.ok) throw new Error(`starter outline line ${parsed.line}: ${parsed.reason}`);
   return (parsed.items[0]?.children ?? []).flatMap((facet) => facet.children);
 }
@@ -20,7 +23,7 @@ function stylesOf(): readonly OutlineItem[] {
 describe("the starter", () => {
   test("the starter parses as facets of styles, then the library", () => {
     const outline = starterOutline();
-    const parsed = parseOutline(outline.text);
+    const parsed = read(outline.text);
     if (!parsed.ok) throw new Error(`starter outline line ${parsed.line}: ${parsed.reason}`);
     expect(parsed.items.map((item) => item.text)).toEqual(["Styles", STARTER_LIBRARY]);
     const facets = parsed.items[0]?.children ?? [];

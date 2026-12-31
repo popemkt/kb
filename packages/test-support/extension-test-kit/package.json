@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@kb/model": "workspace:*"
+    "@kb/model": "workspace:*",
+    "@kb/outline-paste": "workspace:*"
   },
   "nx": {
     "tags": [

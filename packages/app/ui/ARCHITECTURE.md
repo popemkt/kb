@@ -30,14 +30,14 @@ the server holds too. A view embeds another plugin's view with `<ViewSlot>`
 and that view's key from `@kb/views` (an ontology's outline view is the
 outline view), never by importing a sibling folder's components.
 
-| plugin     | views and the routes to them                                    | sidebar       |
-| ---------- | --------------------------------------------------------------- | ------------- |
-| `outline`  | `outline.main`, no route: the default view type shown at `/`    | Pinned (100)  |
-| `layout`   | `layout.home` `/`, `layout.read`, `/node/<id>` (core's)         | Home (0)      |
-| `graph`    | `graph.page` `/graph[/<perspective>]` (optional, on by default) | Graph (10)    |
-| `ontology` | `ontology.list` `/o`, `ontology.scope` `/o/<id>[/outline        | /graph]`      | Ontologies (20) |
-| `canvas`   | `canvas.list` `/canvas`, `canvas.page` `/canvas/<id>`           | Canvases (30) |
-| `lab`      | `lab.page` `/lab[/<study>]` (optional, off by default)          | Lab (40)      |
+| plugin       | views and the routes to them                                                          | sidebar         |
+| ------------ | ------------------------------------------------------------------------------------- | --------------- |
+| `outline`    | `outline.main`, no route: the default view type shown at `/`                          | Pinned (100)    |
+| `layout`     | `layout.home` `/`, `layout.read`, `/node/<id>` (core's)                               | Home (0)        |
+| `graph`      | `graph.page` `/graph[/<perspective>]` (optional, on by default)                       | Graph (10)      |
+| `ontologies` | `ontology.list` `/o`, `ontology.scope` `/o/<id>` with optional `/outline` or `/graph` | Ontologies (20) |
+| `canvas`     | `canvas.list` `/canvas`, `canvas.page` `/canvas/<id>`                                 | Canvases (30)   |
+| `lab`        | `lab.page` `/lab[/<study>]` (optional, off by default)                                | Lab (40)        |
 
 Core's `layout` plugin owns `/` and the Home sidebar row, not the outline:
 `/` shows the store's default view type (the outline while it is loaded, else
@@ -118,7 +118,6 @@ event handlers — never in the render body.
 components/
   App.tsx                 shell only (routing + chrome composition)
   canvas/                 page + cards (lazy)
-  ontology/               scope + definition pages (lazy)
   sidebar/, palette/, prefs/, ui/
 catalog/                  story modules + smoke tests (dev/test only)
 stores/, lib/, api/, actions/
@@ -154,11 +153,10 @@ Do **not** split these in i9-arch (other waves own behavior). Plans only:
 | ------------------------------------- | ---: | ----------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `canvas/canvas-page.tsx`              |  297 | selectors, pointer reducer wiring, composition  | split complete: doc, keyboard, gestures, selection, edge actions, stage, overlays              |
 | `graph-ui/sigma-graph.tsx`            |  540 | sigma lifecycle, events, styling, camera bridge | host / event bridge / style applicator                                                         |
-| `ontology/ontology-page.tsx`          |  532 | definition editor + members + warnings          | page / members panel / warning strip                                                           |
 | `outline-ui/field-value.tsx`          |  481 | every field type editor + autocomplete          | one file per type or `editors/` folder                                                         |
 | `outline-ui/table-view.tsx`           |  473 | grid, sort, inline edit, columns                | grid shell / cell editors                                                                      |
 | `outline-ui/board-cards-view.tsx`     |  418 | board layout + empty states + cards             | board / column / card                                                                          |
-| `components/App.tsx`                  |  410 | boot, routing, chrome, ontology shell           | keep thin; extract route switcher                                                              |
+| `components/App.tsx`                  |  410 | boot, routing, chrome, page scope               | keep thin; extract route switcher                                                              |
 | `outline-ui/node-command-palette.tsx` |  393 | index + UI + actions                            | index hook / palette UI                                                                        |
 | `graph-ui/cluster-graph.tsx`          |  392 | layout + communities + render                   | compute / view                                                                                 |
 | `graph-ui/force3d-scene.ts`           |  250 | composes the 3D scene                           | split complete: layers (`force3d-layers`), camera (`force3d-camera`), pointer (`force3d-pick`) |

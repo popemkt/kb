@@ -1,0 +1,148 @@
+import { describeReason } from "@kb/ontologies";
+import { ArrowUUpLeftIcon, PushPinIcon, PushPinSlashIcon, XIcon } from "@phosphor-icons/react";
+import { goneMention } from "@kb/model";
+import {
+  useSchema,
+  rowTitle,
+  cn,
+  IconButton,
+  MdView,
+  Reveal,
+  useRefLook,
+  useFollow,
+} from "@kb/ui-sdk";
+import type { MemberRowModel } from "./ontology-scope";
+
+export interface MemberRowProps {
+  row: MemberRowModel;
+  /** id → display label, for provenance ("via #service"). */
+  labelOf: (id: string) => string;
+  onOpen?: (id: string) => void;
+  onPin?: (id: string) => void;
+  onUnpin?: (id: string) => void;
+  onExclude?: (id: string) => void;
+  onRestore?: (id: string) => void;
+  /** Excluded rows render muted with a single Restore affordance. */
+  excluded?: boolean;
+}
+
+/**
+ * One member of an ontology, with its provenance.
+ *
+ * Provenance is load-bearing: a hybrid membership model (tags + query +
+ * explicit + inherited) is unusable unless every row can answer "why am I
+ * here?". Removing a tag-derived member says so out loud, because silently
+ * untagging a node from a lens is the kind of surprise that destroys trust.
+ */
+export function MemberRow({
+  row,
+  labelOf,
+  onOpen,
+  onPin,
+  onUnpin,
+  onExclude,
+  onRestore,
+  excluded = false,
+}: MemberRowProps) {
+  const follow = useFollow();
+  const refs = useRefLook();
+  const schema = useSchema();
+  const node = schema.get(row.id);
+  const provenance = excluded
+    ? "excluded"
+    : row.reasons.map((r) => describeReason(r, labelOf)).join(" · ") || "member";
+  const derived = row.reasons.some((r) => r.kind !== "member");
+
+  return (
+    <div
+      className={cn(
+        "group/member flex h-7 items-center gap-2 rounded-md px-1.5",
+        "transition-colors duration-100 hover:bg-foreground/[0.03]",
+      )}
+      data-member-id={row.id}
+      data-member-excluded={excluded ? "true" : undefined}
+    >
+      <span aria-hidden className="shrink-0 text-caption leading-none text-mark-foreground">
+        {excluded ? "◌" : "⬤"}
+      </span>
+
+      <button
+        type="button"
+        className={cn(
+          "flex min-w-0 flex-1 text-left",
+          excluded
+            ? "text-faint-foreground line-through decoration-foreground/20"
+            : "text-foreground",
+        )}
+        title={node === undefined ? undefined : row.id}
+        onClick={() => onOpen?.(row.id)}
+      >
+        {/* Same renderer and title as the outline row, and one that is gone as
+            the bare reference it is; the plain label names it where only a string
+            fits. Clamped, because these rows are one line tall. */}
+        <MdView
+          text={node === undefined ? goneMention(row.id) : rowTitle(node, schema)}
+          className="min-w-0 flex-1"
+          clamp
+          onFollow={follow}
+          refs={refs}
+        />
+      </button>
+
+      <span
+        className="shrink-0 truncate text-label text-faint-foreground"
+        data-member-provenance="true"
+      >
+        {provenance}
+      </span>
+
+      <Reveal by="member" touch="rest" className="shrink-0 gap-0.5">
+        {excluded ? (
+          <IconButton
+            label={`Restore ${row.label}`}
+            onClick={() => onRestore?.(row.id)}
+            icon={ArrowUUpLeftIcon}
+          />
+        ) : (
+          <>
+            {row.pinned ? (
+              <IconButton
+                label={`Unpin ${row.label}`}
+                title="Pinned explicitly — unpin to keep only derived membership"
+                onClick={() => onUnpin?.(row.id)}
+                icon={PushPinSlashIcon}
+              />
+            ) : (
+              <IconButton
+                label={`Pin ${row.label}`}
+                title="Pin: stay a member even if the tag is removed"
+                onClick={() => onPin?.(row.id)}
+                icon={PushPinIcon}
+              />
+            )}
+            <IconButton
+              label={`Exclude ${row.label}`}
+              title={
+                derived
+                  ? "Exclude here only — the node keeps its tags"
+                  : "Exclude from this ontology"
+              }
+              onClick={() => onExclude?.(row.id)}
+              icon={XIcon}
+            />
+          </>
+        )}
+      </Reveal>
+
+      {row.pinned && !excluded ? (
+        <span
+          aria-hidden
+          className="shrink-0 text-caption text-mark-foreground group-hover/member:hidden [@media(hover:none)]:hidden"
+          title="Pinned"
+        >
+          <PushPinIcon size={11} weight="fill" />
+        </span>
+      ) : null}
+    </div>
+  );
+}

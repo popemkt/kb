@@ -113,7 +113,7 @@ const palettes = new WeakMap<WorkspaceGraph, TagPalette>();
  * is taken, and a tag takes the least-used slot from its hash onward.
  *
  * Always pass the **whole** workspace graph, never a projection of it (an
- * ontology scope, a query's rows): the slots depend on which tags exist, so a
+ * page scope, a query's rows): the slots depend on which tags exist, so a
  * subset would repaint tags that lost a neighbour. Memoized per graph object,
  * which the store replaces whenever the graph changes.
  */

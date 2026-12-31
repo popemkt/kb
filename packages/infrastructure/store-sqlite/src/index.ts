@@ -1,4 +1,4 @@
-export { sqliteStorePath } from "./paths.ts";
+export { sqliteStorePath, sqliteWarningPath } from "./paths.ts";
 export type { SqliteStore } from "./sqlite-store.ts";
 
 /**

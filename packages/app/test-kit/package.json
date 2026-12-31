@@ -30,6 +30,7 @@
   },
   "devDependencies": {
     "@kb/governance": "workspace:*",
+    "@kb/ontologies": "workspace:*",
     "@types/bun": "catalog:"
   },
   "nx": {

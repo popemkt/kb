@@ -16,7 +16,8 @@
     "@kb/model": "workspace:*",
     "@kb/outline-paste": "workspace:*",
     "@kb/plugin": "workspace:*",
-    "@kb/views": "workspace:*"
+    "@kb/views": "workspace:*",
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@types/bun": "catalog:"

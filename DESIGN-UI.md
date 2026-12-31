@@ -1344,8 +1344,8 @@ is its one-flavour case).
   (`Dialog`, [Cross-surface polish](#cross-surface-polish-i5)) over the
   rows the command is about, or the page's node when it is opened on the
   title:
-  - the format: Markdown, Plain text, Rich text, Tana Paste, Logseq and
-    JSON, as a segmented list read from `OUTLINE_FORMATS`; under each, one
+  - the formats [the build declares](DESIGN.md#outline-formats--one-tree-one-codec-each)
+    as a segmented list; under each, one
     line says where it goes, and Rich text says kb cannot read it back;
   - the options: include children; include fields and tags; references as
     words, `[[links]]` or ids; indent with spaces or tabs. An option the
@@ -1362,7 +1362,7 @@ is its one-flavour case).
   configure `sys.extension.outline` (`sys.f.outline.copy.*`: the format and
   the references as option sets whose options are the field's children,
   the indent likewise, and children and fields and tags as checkboxes;
-  the format's options are derived from `OUTLINE_FORMATS`, so no list is
+  the format's options come from the same declarations, so no list is
   kept twice). The dialog opens on them and, when Copy is pressed, writes
   what changed as one write, which undo can take back as any setting's.
   Settings shows them with the family's other settings, and the CLI and MCP
@@ -1416,9 +1416,13 @@ derived the same way: a row someone added under a new row goes with it and
 comes back with it. Steps asked for faster than they are written are taken one
 after another.
 A step is written through the same local invocation and push lane as any
-write; the server keeps **no** undo journal. A step whose rows are gone (an
-empty row that went when it was left) has nothing left to write, so a press
-goes on past it to the one before.
+write. The server keeps **no** undo journal. Leaving an empty row completes
+the last edit. Undo puts the row back first, so each older edit finds the
+outline it was made in. A child moved back under that row is visible.
+Redo removes the row again only if it is [still empty at commit](DESIGN.md#removal).
+Restoring the caret does not count as leaving a row. If the person leaves a restored blank,
+it goes again with the preceding edit and starts a new history from there.
+Making a blank and leaving it straight away has no effect to undo.
 What the commit derived for itself is no part of a step: undoing the delete
 of a node kb ships brings it back and leaves its seed choice (DESIGN.md →
 Extension families). Undoing a move into Trash is a move back to the place the
@@ -1533,10 +1537,8 @@ where the gesture was made, still editing; on from there it goes back as far
 as the row the person clicked into, and ⌘⇧Z goes forward the same way. Each
 history entry says where the person was when it was made (`from`) and which
 row it put the caret in (`to`), and a row's history begins before the entry
-that put the caret there (`beginTextHistory`). A step that has nothing left to
-write (an empty row Enter made, gone when Enter was pressed in it again) is
-passed over here as it is by the page: the caret goes back to where it came to
-that row from. A gesture made on a selected row (`o`) goes back to that row
+that put the caret there (`beginTextHistory`). A step with nothing left to
+write is passed over here as it is by the page. A gesture made on a selected row (`o`) goes back to that row
 selected. Clicking into a row starts afresh: nothing done before the click is
 taken back from it, not even the gesture that
 last put the caret there.
@@ -3186,26 +3188,20 @@ palette has no "Add value to …" command. `sys.f.color` keeps its always-open
 swatch row. The PropValue union still carries the legacy `date` variant so old
 stores decode (opening rewrites it).
 
-### Ontology scope (i6)
+### Page scope
 
-The reading-mode consumption of the resolver documented in
-[DESIGN.md → Ontologies](./DESIGN.md#ontologies--a-lens-over-the-graph).
+A page can set a `PageScope` through `browserHost().graph.setScope`. Its
+root is the page's home. The page supplies its path, the message shown
+when a follow leaves the scope, and a resolver for members and warnings.
+The shell runs it again on a new snapshot or query answer. The outline
+projects `scopedWireOf` and the graph restricts its lens to those members.
+The index, schema, backlinks and query engine still see the full graph.
 
-**Scope lives in the URL**, so it is linkable, survives reload, and the back
-button exits it: `/o` (list), `/o/<id>` (members page), `/o/<id>/outline`
-(zoomed: `/o/<id>/outline/<zoom>`), `/o/<id>/graph` (`lib/router.ts`,
-`ontologyPath()`, `outlinePath()`). Leaving the scope (`leaveScope`) is a
-navigation to the outline where the page stood before it entered.
-
-**Scope is a projection, not a sandbox.** The graph store holds `ontologyId`,
-`ontologyMembers`, `ontologyWarnings`, `preScopeRootId` and `setOntologyScope`,
-and what a scope shows is decided in one place, `scopedWireOf`, which every
-wire→outline conversion projects. Crucially `queryDb` stays
-built over the **full** snapshot — backlinks, `#query` nodes and WS
-subscriptions keep honest reach while the outline, search, keyboard navigation
-and breadcrumbs see members only. Membership is memoized in a `WeakMap` keyed
-on the wire-snapshot array (inner key `rev` + ontology id), which is exact
-under optimistic local edits where `rev` does not move.
+The [ontologies family](./DESIGN.md#ontologies--a-lens-over-the-graph)
+owns `/o` (list), `/o/<id>` (members), `/o/<id>/outline[/<zoom>]` and
+`/o/<id>/graph`. The URL survives reload and browser history. Leaving a
+scope returns to the outline where the page stood before it entered.
+The route supplies the root tag and the picker other views can show.
 
 **Scope filters content, never meaning.** A member's field and tag
 definitions — field name, type, cardinality, show and pinned, option set, tag
@@ -5017,7 +5013,10 @@ handler takes it as text.
     any pasted text, so a reference copied out of a row is a reference
     again. It is not normalised, since it is kb's own source already. A
     canvas card binds it beside `PASTE_TEXT`.
-  - the paste of a list (`PASTE_LIST`, `outline-paste`): Tana Paste
+  - a reader can claim pasted text by giving a `pastePattern` on its
+    format. The build compiles each pattern once and rejects an invalid
+    pattern by format id. It takes a match only if its reader accepts the nesting with
+    unresolved marks left as text. The outline claims lists this way, Tana Paste
     (`%%tana%%`), or two or more lines that are each a `-`, `*` or `+`
     item, nesting by indent, read by the Markdown codec, which reads all of
     that as it stands.
