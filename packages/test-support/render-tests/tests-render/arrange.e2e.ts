@@ -527,7 +527,12 @@ test.describe("the outline during a drag", () => {
     await add("child", "Bottle", "bag");
     await add("tickets", "Collect the ferry tickets", "bay");
     await page.goto("/node/bay");
-    await expect(page.locator('[data-node-id="bag"]').first()).toBeVisible();
+    // Counts belong to closed rows. An open bag shows the bottle instead.
+    const bag = page.locator('[data-node-row][data-node-id="bag"]').first();
+    await expect(bag).toBeVisible();
+    const fold = bag.getByRole("button", { name: "Collapse", exact: true });
+    if (await fold.count()) await fold.click();
+    await expect(bag.getByRole("button", { name: /^Expand\b/ })).toBeVisible();
     await page.keyboard.press("ControlOrMeta+k");
     await page.getByRole("combobox", { name: "Search and open" }).fill("row layout");
     await page.getByRole("option", { name: /Arrange rows/ }).click();
