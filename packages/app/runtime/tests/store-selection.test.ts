@@ -100,6 +100,7 @@ describe("selectStore", () => {
       expect(err.code).toBe("conflict");
       expect(err.message).toContain("nodes.jsonl");
       expect(err.message).toContain("kb.sqlite");
+      expect(err.message).toContain("Compare both stores for newer notes");
     }
   });
 

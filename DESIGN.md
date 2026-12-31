@@ -3441,8 +3441,9 @@ other backend (`copyStore`, above), then remove the source's files
 (`nodes.jsonl` + `.bak`, or `kb.sqlite` + `-wal`/`-shm`) so that presence stays
 unambiguous the moment the command returns. It refuses when the target already
 exists — that is the "both present" state the selector rejects, and the
-migration is not entitled to resolve it. After an interruption, move the
-unfinished copy and its sidecars aside before retrying with the original.
+migration is not entitled to resolve it. If both stores remain, close kb
+and compare them for newer notes before choosing which one to keep. Move
+the other store aside with its sidecars.
 SQLite reserves its own exclusive file lock before copying and keeps it
 through removal. It checkpoints without leaving WAL mode, so even after
 an interruption an idle kb session still blocks a retry until it closes.
