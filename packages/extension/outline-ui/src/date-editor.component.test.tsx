@@ -10,6 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { present } from "@kb/model";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
+import { dayFormat, instantFormat } from "./date-display";
 import { DateEditor } from "./date-editor";
 
 describe("DateEditor", () => {
@@ -42,17 +43,18 @@ describe("DateEditor", () => {
     container.remove();
   });
 
-  async function open(initialText: string) {
+  async function open(initialText: string, format = dayFormat) {
     await act(async () => {
       root.render(
         createElement(DateEditor, {
           initialText,
+          format,
           onCommit: (text: string) => committed.push(text),
           onCancel: () => (cancelled += 1),
         }),
       );
     });
-    return present(container.querySelector<HTMLInputElement>('input[aria-label="Date"]'), "input");
+    return present(container.querySelector<HTMLInputElement>('input[type="text"]'), "input");
   }
 
   async function press(input: HTMLInputElement, key: string, shiftKey = false) {
@@ -87,6 +89,24 @@ describe("DateEditor", () => {
     await press(input, "PageDown");
     expect(input.value).toBe("2026-10-25");
     expect(picked()).toBe("2026-10-25");
+  });
+
+  it("picking a day for an instant keeps the clock until confirmation", async () => {
+    await open("2027-01-14 15:00", instantFormat);
+    const day = present(container.querySelector<HTMLElement>('[data-date="2027-01-15"]'), "Jan 15");
+    await act(async () => {
+      day.click();
+    });
+    expect(committed).toEqual([]);
+    expect(container.querySelector<HTMLInputElement>('input[type="time"]')?.value).toBe("15:00");
+    const confirm = present(
+      container.querySelector<HTMLElement>('[aria-label="Set date and time"]'),
+      "confirm",
+    );
+    await act(async () => {
+      confirm.click();
+    });
+    expect(committed).toEqual(["2027-01-15 15:00"]);
   });
 
   it("a day in the calendar is one click", async () => {

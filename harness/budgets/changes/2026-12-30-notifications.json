@@ -1,0 +1,7 @@
+{
+  "reason": "The notification point and its three reader types, core reminder and Events registry plugin expose one projection to apps and repository extensions. The CLI measures 2679046 bytes with the action, SDK and seed fields. Calendar expansion loads dynamically.",
+  "raise": {
+    "surface": { "@kb/contracts": 4, "@kb/operations": 1, "@kb/routines": 1 },
+    "cli-closure": { "bytes": 4496 }
+  }
+}

@@ -1,3 +1,4 @@
+export { loadNtfy } from "./registry.ts";
 export { childProcessEnv, type ChildKind } from "./child-env.ts";
 export { closureOf } from "./extension-loader.ts";
 export { ownExtensionFolder } from "./extension-folder.ts";

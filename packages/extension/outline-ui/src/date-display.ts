@@ -3,7 +3,16 @@
  * its calendar date — and always from its local calendar day, never from a
  * UTC instant (`new Date("2026-09-28")` is the 27th west of Greenwich).
  */
-import { addDays, dayNumber, type LocalDate } from "@kb/model";
+import {
+  addDays,
+  dayNumber,
+  formatDay,
+  parseDateInput,
+  parseDay,
+  parseTypedValue,
+  type ParsedValue,
+  type LocalDate,
+} from "@kb/model";
 
 function browserLocale(): string {
   return typeof navigator === "undefined" ? "en-US" : navigator.language || "en-US";
@@ -75,3 +84,89 @@ export function firstDayOfWeek(locale = browserLocale()): number {
     return 1;
   }
 }
+
+/** The calendar edits local days. Each kind owns how they read and display. */
+export interface CalendarFormat {
+  display: (stored: string) => { edit: string; label: string; title?: string };
+  read: (
+    text: string,
+    today: LocalDate,
+  ) => { date: LocalDate | null; time?: string; error?: string };
+}
+
+export const dayFormat: CalendarFormat = {
+  display(stored) {
+    // A stored date in an older form (an ISO timestamp) still reads as its day.
+    const edit = stored === "" ? "" : (parseDateInput(stored) ?? stored);
+    const day = parseDay(edit);
+    return day === null
+      ? { edit, label: stored }
+      : { edit, label: relativeDateLabel(day), title: longDateLabel(day) };
+  },
+  read(text, today) {
+    const named = parseDateInput(text, today);
+    return { date: named === null ? null : parseDay(named) };
+  },
+};
+
+function clockText(at: Date): string {
+  return [at.getHours(), at.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":");
+}
+
+/** Read the date phrase in the same browser zone that supplies today. Round
+ * trip the wall clock because Date moves a skipped time into the next hour. */
+function instantDraft(raw: string, today: LocalDate) {
+  const text = raw.trim();
+  const absolute = parseTypedValue(text, "instant");
+  if (absolute.ok) {
+    const at = text === "" ? null : new Date(text);
+    return { date: at && todayLocal(at), time: at ? clockText(at) : "", parsed: absolute };
+  }
+  const split = text.lastIndexOf(" ");
+  const last = text.slice(split + 1);
+  const time = split >= 0 && parseTypedValue(last, "time").ok ? last : "";
+  const phrase = time ? text.slice(0, split) : text;
+  // A day slot also accepts legacy timestamps, dropping everything after T.
+  // Here only a complete timestamp (above) can supply an offset.
+  const { date } = /\d[Tt]/.test(phrase) ? { date: null } : dayFormat.read(phrase, today);
+  const refuse = (error: string) => ({
+    date,
+    time,
+    error,
+    parsed: { ok: false as const, reason: error },
+  });
+  if (!date || !time) return refuse("Enter a date and time (HH:MM)");
+  const at = new Date(formatDay(date) + "T" + time);
+  if (clockText(at) !== time || formatDay(todayLocal(at)) !== formatDay(date)) {
+    return refuse("This time does not exist on that day");
+  }
+  return { date, time, parsed: parseTypedValue(at.toISOString(), "instant") };
+}
+
+export function parseInstantInput(text: string, today = todayLocal()): ParsedValue {
+  return instantDraft(text, today).parsed;
+}
+
+export const instantFormat: CalendarFormat = {
+  read: instantDraft,
+  display(stored) {
+    if (stored === "" || !parseTypedValue(stored, "instant").ok)
+      return { edit: stored, label: stored };
+    const at = new Date(stored);
+    const day = todayLocal(at);
+    const label = new Intl.DateTimeFormat(browserLocale(), {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      ...(day.year === todayLocal().year ? {} : { year: "numeric" }),
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format(at);
+    return {
+      edit: formatDay(day) + " " + clockText(at),
+      label,
+      title: at.toLocaleString(browserLocale(), { dateStyle: "full", timeStyle: "long" }),
+    };
+  },
+};

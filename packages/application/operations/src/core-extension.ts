@@ -1,3 +1,4 @@
+import { REMIND_AT } from "./reminders.ts";
 import { CAPTURE_IDS, captureSeed } from "./capture-model.ts";
 import { keyboardSchemaNodes, SHORTCUT_IDS } from "@kb/keybindings";
 import { CORE_KEYBOARD } from "./keyboard.ts";
@@ -14,6 +15,7 @@ import { trimBreaksMigration } from "./trim-breaks-migration.ts";
  * a node opens in where the default view type is not loaded (`NodeReadView`).
  */
 import {
+  NotificationPush,
   CAPTURE_TARGET_ROLE,
   LANDING_ROLE,
   DATE_TARGET_ROLE,
@@ -22,7 +24,13 @@ import {
   viewDef,
 } from "@kb/contracts";
 import { DESIGN_SYSTEM_OPTIONS } from "@kb/appearance";
-import { LEGACY_FRAME_RETIREMENTS, SYSTEM_IDS, extensionNodeId, type SeedOption } from "@kb/model";
+import {
+  seededField,
+  LEGACY_FRAME_RETIREMENTS,
+  SYSTEM_IDS,
+  extensionNodeId,
+  type SeedOption,
+} from "@kb/model";
 import { QUERY_CARRIER } from "@kb/query";
 import { systemSeedNodes } from "@kb/seed";
 import {
@@ -55,7 +63,12 @@ export const coreExtension = defineExtension({
   },
   tags: ["core"],
   required: "Everything else is built on it; without it there is no graph to extend.",
-  seed: (at) => [...systemSeedNodes(at), ...keyboardSchemaNodes(at), ...captureSeed(at)],
+  seed: (at) => [
+    ...systemSeedNodes(at),
+    ...keyboardSchemaNodes(at),
+    ...captureSeed(at),
+    seededField(REMIND_AT, "Remind at", "instant", at, { one: true, show: "filled" }),
+  ],
   keyboard: CORE_KEYBOARD,
   views: [
     viewDef(DocsMarkdownView),
@@ -83,7 +96,7 @@ export const coreExtension = defineExtension({
   // loads at the root opens: core's page half answers the top level and
   // home, and a family may replace either (days answers today). Where a
   // followed date leads: core's leads nowhere, and days answers its day.
-  roles: [CAPTURE_TARGET_ROLE, LANDING_ROLE, DATE_TARGET_ROLE],
+  roles: [NotificationPush.role, CAPTURE_TARGET_ROLE, LANDING_ROLE, DATE_TARGET_ROLE],
   retires: [
     ...LEGACY_FRAME_RETIREMENTS,
     // ⌘K's Preferences became Settings with the page that replaced the popover.

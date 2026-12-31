@@ -63,6 +63,9 @@ export const REPEAT_KIND = "routines.repeat";
 /** Its option node, which the repeat field's type slot names. */
 export const REPEAT_TYPE: NodeId = declaredOptionId(FIELD_TYPE_OPTIONS, REPEAT_KIND);
 const fields = {
+  lead: { ...field("Minutes before events", "number"), setting: true },
+  allDay: { ...field("All-day notification time", "time"), setting: true },
+  notifyGoogle: { ...field("Notify for Google synced events", "checkbox"), setting: true },
   /** The series' rule (RRULE); empty for an event that happens once. */
   rrule: { ...field("repeat", "text", "filled"), declared: REPEAT_TYPE },
   starts: field("starts", "date"),
@@ -193,6 +196,9 @@ export function routinesSeed(at: string): readonly KbNode[] {
         one: spec.one,
         show: spec.show,
         props: {
+          ...("setting" in spec
+            ? { [SYSTEM_IDS.configuresField]: [{ t: "ref", v: extensionNodeId("routines") }] }
+            : {}),
           ...(target === null ? {} : { [SYSTEM_IDS.targetTagField]: [{ t: "ref", v: target }] }),
           // A field of a type the family declares names that type, which stores as `spec.type`.
           ...("declared" in spec
