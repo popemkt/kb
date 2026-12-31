@@ -142,7 +142,8 @@ export function contributed(
 }
 
 function signature(owner: NodeId, key: string, parent: NodeId | undefined, row: KbNode) {
-  return canonicalJson([owner, key, parent, rankOf(row), row.text, contents(row), row.children]);
+  // Each child's own parent and rank record its placement.
+  return canonicalJson([owner, key, parent, rankOf(row), row.text, contents(row)]);
 }
 
 /** Stable in a page plan, its server replay and another clone. Retagging
@@ -186,11 +187,13 @@ function classify(
     if (!desired.has(key) && canRemove(copy.tag)) discard.add(copy.id);
   }
 
-  keepGroups(nodes, clean);
-  return { clean, discard: discard.intersection(clean), keys };
+  // A heading with a personal descendant can still follow changes to its own text and fields.
+  const movable = new Set(clean);
+  keepGroups(nodes, movable);
+  return { clean, movable, discard, keys };
 }
 
-function updateCopy(nodes: NodeGraph, id: NodeId, above: NodeId, source: KbNode, at: string) {
+function updateCopy(nodes: NodeGraph, id: NodeId, source: KbNode, at: string) {
   const current = present(nodes.get(id), "the marked row");
   const props = contents(source);
   const changed =
@@ -204,17 +207,7 @@ function updateCopy(nodes: NodeGraph, id: NodeId, above: NodeId, source: KbNode,
       updatedAt: at,
     });
   }
-  // Free survivors before deciding which old headings can go.
-  const was = present(nodes.parentOf(id), "the former parent");
-  if (was !== above) {
-    const old = present(nodes.get(was), "a parent");
-    nodes.put({
-      ...old,
-      children: old.children.filter((child) => child !== id),
-      updatedAt: at,
-    });
-  }
-  return { was, changed };
+  return changed;
 }
 
 /** Keep the person's rows in their slots. Refill only the slots of copies
@@ -299,7 +292,7 @@ export function templatePlan(
       ? new Set(order).difference(new Set(inOrder(nodes, typeRefsOf(mode.before))))
       : active;
   const copies = receipts(node);
-  const { clean, discard, keys } = classify(nodes, node, copies, desired, (tag) =>
+  const { clean, movable, discard, keys } = classify(nodes, node, copies, desired, (tag) =>
     "update" in mode ? active.has(tag) : !order.includes(tag),
   );
   const changed = new Set<NodeId>();
@@ -311,11 +304,7 @@ export function templatePlan(
     const copy = copies.get(key);
     if (copy ? !clean.has(copy.id) : !add.has(source.tag)) return;
     const above = source.parent === null ? node.id : copies.get(source.parent)?.id;
-    if (
-      above === undefined ||
-      (above !== node.id && !clean.has(above) && (!copy || nodes.parentOf(copy.id) !== above))
-    )
-      return;
+    if (above === undefined || (above !== node.id && !keys.has(above))) return;
     const id = copy?.id ?? copyId(nodes, node.id, key);
     if (!copy) {
       nodes.put(copiedRow(source.row, id, at));
@@ -328,9 +317,19 @@ export function templatePlan(
       fixed.add(id);
     } else {
       copy.tag = source.tag;
-      const edit = updateCopy(nodes, id, above, source.row, at);
-      if (edit.changed) changed.add(id);
-      if (edit.was !== above) written.add(edit.was);
+      if (updateCopy(nodes, id, source.row, at)) changed.add(id);
+      if (!movable.has(id)) return;
+      // Free survivors before deciding which old headings can go.
+      const was = present(nodes.parentOf(id), "the former parent");
+      if (was !== above) {
+        written.add(was);
+        const old = present(nodes.get(was), "a parent");
+        nodes.put({
+          ...old,
+          children: old.children.filter((child) => child !== id),
+          updatedAt: at,
+        });
+      }
     }
     const group = groups.get(above) ?? [];
     group.push(id);
