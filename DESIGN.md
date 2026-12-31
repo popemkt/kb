@@ -1988,6 +1988,12 @@ The page's undo takes one back, out of Trash or
   holds anything more, a tag put on its words since included, goes to Trash
   whole. It counts only when a person is behind the call (`hasPerson`); from
   anyone else it is ignored, or it would be a way to delete for good.
+- **Automatic cleanup waits for an empty row.** With `when: "empty"`,
+  `node.delete` checks the row at commit, including in a batch. A row
+  with words, a child or a field value beyond its starting values stays
+  in place (`kept`) and the rest of the batch goes ahead. A page that
+  already removed the row offline undoes that removal with `node.putBack`
+  and `when: "absent"`, so it leaves a row the server kept alone.
 - **Only a person changes what is kept.** Core guards every commit
   (`trashSettingsGuard`, [Action registry](#action-registry) → Interception)
   and asks for one when a write changes the setting, or marks a field as

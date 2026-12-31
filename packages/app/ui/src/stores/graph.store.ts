@@ -44,7 +44,7 @@ import type { GraphLoadSource } from "@/api/graph";
 import { followProvided, portSlot } from "@/stores/port-slot";
 import type { ActionRequest, WireNode } from "@kb/contracts";
 import { nodeTitleOf } from "@kb/model";
-import { uncounted, type HistoryAction, type HistoryDirection } from "@/lib/history-action";
+import type { HistoryDirection } from "@/lib/history-action";
 import { pageClock, replicaOver } from "@/session/engine";
 import { ingestBrowserTx, installBrowserNodes, replaceBrowserSession } from "@/session/runtime";
 import { useUiStore } from "@/stores/ui.store";
@@ -78,7 +78,10 @@ function answersOver(index: RemoteIndex): QueryAnswers {
  * history reads where the person was and the caret went (`PageEntry`).
  */
 export interface UndoEntry extends PageEntry {
-  inverse: readonly HistoryAction[];
+  from?: PageEntry["from"];
+  inverse: readonly ActionRequest[];
+  /** The blank each edit left, just before cleanup. Redo replays the edit before testing it. */
+  pruned?: Map<string, WireNode>;
   /**
    * It was refused when it was last tried, and the person was told. It keeps
    * its place and is tried again, since what refused it may be taken back by
@@ -186,12 +189,6 @@ interface GraphState extends PageGraphState {
   typedLast: (edited: string | null) => boolean;
   /** Drop the entry of a write that was refused itself: there is nothing to take back or make again. */
   dropUndo: (entry: UndoEntry) => void;
-  /**
-   * Leave `id` out of the history: the empty row a gesture made has gone
-   * again with nothing in it (`PageGraphPort.drop`), so taking the gesture
-   * back, or making it again, does the rest of what it did, if anything.
-   */
-  forgetNode: (id: string) => void;
 }
 
 /** Data half of `GraphState` — every member that is not a function. */
@@ -703,58 +700,6 @@ function dropUndo(entry: UndoEntry): void {
   }));
 }
 
-/** Whether `row`, as an action names it or puts it back, is node `id`. */
-const isNode = (row: unknown, id: string): row is object =>
-  typeof row === "object" && row !== null && "id" in row && row.id === id;
-
-/** Whether `row`, as an action says it, has words in it or rows under it. */
-const isFilled = (row: object): boolean =>
-  ("text" in row && row.text !== "") ||
-  ("children" in row && Array.isArray(row.children) && row.children.length > 0);
-
-/**
- * What is left of `action` once the empty row `id` is gone, or null when
- * nothing is: the row is not added, changed, moved or deleted, nor put back
- * empty (`node.putBack`), and no place counts it. Put back with something in
- * it, it is not the row that went, and nothing of what it held may be lost.
- */
-function leftOf(said: HistoryAction, id: string): HistoryAction | null {
-  const action = uncounted(said, id);
-  const { input } = action;
-  if (typeof input !== "object" || input === null) return action;
-  if (!("nodes" in input && Array.isArray(input.nodes))) return isNode(input, id) ? null : action;
-  const put: readonly unknown[] = input.nodes;
-  const nodes = put.filter((node) => !isNode(node, id) || isFilled(node));
-  if (nodes.length === put.length) return action;
-  return nodes.length === 0 ? null : { ...action, input: { ...input, nodes } };
-}
-
-/** Whether `action` puts words in node `id`, or a row under it. */
-function fillsNode({ input }: ActionRequest, id: string): boolean {
-  if (typeof input !== "object" || input === null) return false;
-  if ("parent" in input && input.parent === id) return true;
-  return isNode(input, id) && isFilled(input);
-}
-
-function forgetNode(id: string): void {
-  typing = typing.filter((run) => run.nodeId !== id);
-  const { undoStack, redoStack } = now();
-  // An entry is its write's identity, which the rows' own histories hold: it stays, saying less.
-  // GAP [[01MAP90YHHYEYJP51P76BY3HHJ]] a place another entry holds may be under the row
-  const forget = (entry: UndoEntry) => {
-    const left = entry.inverse.map((action) => leftOf(action, id));
-    // One that says nothing of the row keeps what it says: a step on its way knows it by that (`takeStep`).
-    if (left.every((action, at) => action === entry.inverse[at])) return;
-    entry.inverse = left.filter((action) => action !== null);
-  };
-  for (const entry of undoStack) forget(entry);
-  // What would move words or rows into it again has nowhere to put them: made by half, it would lose them.
-  for (const entry of redoStack) {
-    if (entry.inverse.some((action) => fillsNode(action, id))) entry.inverse = [];
-    else forget(entry);
-  }
-}
-
 export const useGraphStore = create<GraphState>()(() => ({
   ...initialGraphState,
   hydrateFromWire,
@@ -775,7 +720,6 @@ export const useGraphStore = create<GraphState>()(() => ({
   joinTyping,
   typedLast,
   dropUndo,
-  forgetNode,
 }));
 
 // The projection a plugin provides is the one this store tells.

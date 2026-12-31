@@ -33,6 +33,10 @@ export const nodePutBackDef = {
   mode: { kind: "write" } as const,
   inputSchema: z.object({
     nodes: z.array(WireNodeSchema).min(1),
+    when: z
+      .literal("absent")
+      .optional()
+      .describe("Leave the tree alone if its root is already there."),
     parent: z.string().nullable().describe("the node it goes under; null for the top level"),
     /** Index in its sibling group; the end when omitted. */
     position: z.number().int().nonnegative().optional(),
@@ -53,6 +57,11 @@ export const planPutBack = Effect.fn("node.putBack.plan")(function* (
   input: Omit<NodePutBackInput, "force">,
   at: string,
 ): Effect.fn.Return<PlannedWrite & { readonly back: readonly NodeId[] }, DomainError> {
+  // A conditional removal can have kept the row on the server while the
+  // page, still offline, already has the inverse of that removal.
+  if (input.when === "absent" && stored.has(present(input.nodes[0], "a tree has a root").id)) {
+    return { back: [], upserts: [], deletes: [] };
+  }
   const graph = IndexedNodes.over(stored);
   const { back, putBack, written } = yield* syncDomain(() =>
     planNodePutBack(graph, { ...input, parent: input.parent ?? undefined }, at),
@@ -70,5 +79,5 @@ export const nodePutBackEffect = Effect.fn("node.putBack")(function* (
     (stored) => planPutBack(stored, input, at),
     forcedBy(input),
   );
-  return { ids: [...present(planned, "putting back always writes").back] };
+  return { ids: [...present(planned, "putting back always answers").back] };
 });

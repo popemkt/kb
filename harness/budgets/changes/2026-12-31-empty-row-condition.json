@@ -1,0 +1,8 @@
+{
+  "reason": "The page and command share the conditions for removing an empty row and restoring it only if absent. The page also replays what emptied the row and reveals children on undo.",
+  "pr": "#386",
+  "raise": {
+    "cli-closure": { "bytes": 509 },
+    "page-eager": { "bytes": 237 }
+  }
+}

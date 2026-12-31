@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
 import { present, SYSTEM_IDS } from "@kb/model";
 import { restoreInvocations } from "@/actions/restore";
-import { requestsOf, uncounted } from "@/lib/history-action";
 
 const AT = "2026-01-01T00:00:00.000Z";
 
@@ -57,8 +56,7 @@ function counted(node: WireNode, reads: { n: number }): WireNode {
 }
 
 /** What takes the graph from `from` back to `to`, as it is written. */
-const undoing = (from: WireNode[], to: WireNode[]) =>
-  requestsOf(restoreInvocations(from, to, "undo"));
+const undoing = (from: WireNode[], to: WireNode[]) => restoreInvocations(from, to, "undo");
 
 describe("restoreInvocations", () => {
   it("undoes and redoes only the extra part of a person's lock", () => {
@@ -129,21 +127,6 @@ describe("restoreInvocations", () => {
     expect(undoing(after, before)).toEqual([
       { id: "node.update", input: { id: "x", parent: "p", position: 1 } },
     ]);
-  });
-
-  it("says which rows a place is counted over, as one left empty may go by itself", () => {
-    const before = [wire("p", ["e", "x", "b"]), wire("e"), wire("x"), wire("b")];
-    const after = [wire("p", ["e", "b", "x"]), wire("e"), wire("x"), wire("b")];
-    const [moved] = restoreInvocations(after, before, "undo");
-    expect(moved).toEqual({
-      id: "node.update",
-      input: { id: "x", parent: "p", position: 1 },
-      among: ["e", "x", "b"],
-    });
-    const place = (id: string) => uncounted(present(moved, "a move"), id).input;
-    expect(place("e")).toMatchObject({ position: 0 });
-    // One after it is not counted, and one the group does not hold is not either.
-    expect([place("b"), place("other")]).toEqual([moved?.input, moved?.input]);
   });
 
   it("moves back only the row that was moved among its siblings, not those it passed", () => {
