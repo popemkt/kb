@@ -40,11 +40,11 @@ const kindOf = (id: string) => schemaZoomKind(schemaOf(browserHost().graph.state
 
 function pageTags(host: string) {
   const id = outlineHostOf(host)?.root ?? browserHost().graph.state().rootNodeId;
-  return kindOf(id) === "tag" ? [id] : [];
+  return kindOf(id) === "tag" && canArrange(id, browserHost().schema()) ? [id] : [];
 }
 
 /** Arrange every row, a field's value, or the rows of some tags. With
- * nothing said, a tag's own page arranges the rows of that tag. */
+ * nothing said, a tag's own page arranges the rows of that tag, where it may. */
 export function startLayout(target?: string | readonly string[]) {
   if (useLayoutSession.getState()) return;
   const host = focusedOutlineHost();
@@ -60,10 +60,23 @@ export function startLayout(target?: string | readonly string[]) {
   });
 }
 
-/** What is arranged now, for the switch to say again when Undo or Redo changes it. */
+let presses = 0;
+
+/** The person pressed something in the editor: what they do now is what stays shown. */
+export function pressed() {
+  presses += 1;
+}
+
+/** What is arranged now, for the switch to say again when Undo or Redo
+ * changes it, unless the person has gone on by the time the server answers. */
 function showing() {
-  const { field, tags = [] } = useLayoutSession.getState() ?? {};
-  return () => useLayoutSession.setState({ field, tags });
+  const { edit, field, tags = [] } = useLayoutSession.getState() ?? {};
+  return async (taken: Promise<boolean>) => {
+    const last = presses;
+    const done = await taken;
+    if (!done || last !== presses || useLayoutSession.getState()?.edit !== edit) return;
+    useLayoutSession.setState({ field, tags });
+  };
 }
 
 function tagsOf(target?: string | readonly string[]) {

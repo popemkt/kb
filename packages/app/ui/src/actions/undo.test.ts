@@ -70,7 +70,10 @@ describe("undo / redo (D19)", () => {
     let shown = "a";
     const session = mutations.beginEdit(() => {
       const then = shown;
-      return () => void (shown = then);
+      return (taken) =>
+        void taken.then((done) => {
+          if (done) shown = then;
+        });
     });
     try {
       const single = session.writes.setNodeText("n.root-c", "Note");

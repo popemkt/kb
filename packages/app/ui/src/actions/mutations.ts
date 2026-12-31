@@ -252,6 +252,11 @@ function revealRestoredChildren({ pruned }: UndoEntry): void {
   }
 }
 
+/** Have the step's editor show what it was made in, by whether the server takes it back. */
+function showAgain({ show }: UndoEntry, { confirmed }: RunOptimisticResult): void {
+  show?.(confirmed ?? Promise.resolve(true));
+}
+
 /**
  * Write the inverse of the first of the press's steps that can be taken,
  * through the same actions. What that wrote is what the way back takes back,
@@ -307,8 +312,8 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
       stepOver(direction, step);
       if (entry !== null) stepBack(direction, entry, found);
     }
+    showAgain(step, result);
     void result.confirmed?.then((taken) => {
-      if (taken && step.edit === useGraphStore.getState().edit) step.show?.();
       if (taken || passed()) return;
       step.inverse = inverse;
       step.refused = "later";

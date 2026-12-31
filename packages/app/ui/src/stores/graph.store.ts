@@ -81,7 +81,7 @@ export interface UndoEntry extends PageEntry {
   readonly edit?: symbol | undefined;
   from?: PageEntry["from"];
   /** Show what its editor showed as the write began (`PageWrites.beginEdit`). */
-  readonly show?: (() => void) | undefined;
+  readonly show?: ((taken: Promise<boolean>) => void) | undefined;
   inverse: readonly ActionRequest[];
   /** The blank each edit left, just before cleanup. Redo replays the edit before testing it. */
   pruned?: Map<string, WireNode>;

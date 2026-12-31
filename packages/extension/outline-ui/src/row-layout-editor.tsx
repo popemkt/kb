@@ -57,7 +57,7 @@ import {
   type PlacementChange,
   type RowLayout,
 } from "./row-layout";
-import { layoutWrites } from "./row-layout-session";
+import { layoutWrites, pressed } from "./row-layout-session";
 import { resetLayout, saveMoves } from "./row-layout-write";
 import { RowPartPoint, rowLayout } from "./row-plan";
 import { TagNames, type Source } from "./tag-names";
@@ -460,6 +460,8 @@ export default function LayoutEditor({
       ref={bar}
       aria-label={field === undefined ? "Arrange rows" : "Arrange field"}
       data-arrange=""
+      onPointerDownCapture={pressed}
+      onKeyDownCapture={pressed}
       data-width={phone ? "phone" : "desktop"}
       // The page follows below while the editor stays, where the window has room for both.
       className="peer z-20 bg-background pb-2 [@media(min-height:44rem)]:sticky [@media(min-height:44rem)]:top-0"

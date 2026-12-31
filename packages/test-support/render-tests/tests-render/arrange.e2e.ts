@@ -978,6 +978,32 @@ test("the switch follows a step that was taken, to what was arranged as it was m
   await undo.click();
   await expect(on("#Walk")).toBeVisible();
 
+  // An answer that comes once the person has gone on leaves them where they are.
+  await carry(page, "outline.tags", "after");
+  await page.mouse.up();
+  await scope.getByRole("button", { name: "Field to arrange" }).click();
+  await page.getByRole("option", { name: "Fare" }).click();
+  await expect(on("Fare")).toBeVisible();
+  const answer = Promise.withResolvers<void>();
+  await page.route("**/api/action", async (route) => {
+    const response = await route.fetch();
+    await answer.promise;
+    await route.fulfill({ response });
+  });
+  await undo.click();
+  await editor.getByRole("button", { name: "Name", exact: true }).hover({ timeout: 5000 });
+  await page.mouse.down();
+  await toPlace(page, "end");
+  answer.resolve();
+  await page.unrouteAll({ behavior: "wait" });
+  await page.mouse.up();
+  await expect(on("Fare")).toBeVisible();
+  await undo.click();
+  await scope.getByRole("button", { name: "Tags to arrange" }).click();
+  await page.getByRole("option", { name: "Walk" }).click();
+  await page.keyboard.press("Escape");
+  await expect(partOf(page, "outline.tags")).not.toHaveAttribute("data-row-place", "after");
+
   // A step that is refused changes nothing, so the switch stays.
   await carry(page, "outline.tags", "after");
   await page.mouse.up();
@@ -994,4 +1020,10 @@ test("the switch follows a step that was taken, to what was arranged as it was m
   await undo.click();
   await expect(page.getByText(/Could not undo/)).toBeVisible();
   await expect(on("Fare")).toBeVisible();
+
+  // Nor does a page of a tag that is locked open the editor on it.
+  await editor.getByRole("button", { name: "Done" }).click();
+  await page.goto("/node/trip.tag");
+  await openArrange(page);
+  await expect(on("Every row")).toBeVisible();
 });
