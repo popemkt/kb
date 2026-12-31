@@ -208,10 +208,10 @@ export function rowTextReadOnlyReason(
   const shownId = node ? shownNodeId(node) : id;
   if (isVirtual(id) || isVirtual(shownId)) return `Read ${FROM_SOURCE}`;
   if (shownId !== id && schema.get(shownId) === undefined) return "What this points at was deleted";
-  const nodeOf = (nodeId: string) => schema.get(nodeId);
+  const nodeOf = schema.get;
   const lock = browserHost().rules.gesture(
     { kind: "text", id: shownId },
-    (key) => nodeOf(key) ?? (key === shownId ? node : undefined),
+    nodeOf(shownId) ? nodeOf : (key) => (key === shownId ? node : nodeOf(key)),
   );
   if (lock !== null) return keptByReason(lock.by);
   return null;

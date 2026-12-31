@@ -77,6 +77,7 @@ export const lockServerActions = [
   { ...caller, def: lockAdoptDef, effect: lockAdoptEffect },
 ];
 
+export { pageLocks, lockRefusalFor, type LockRule } from "./lock.ts";
 export { LOCK_IDS } from "./ids.ts";
 export {
   LOCK_PEOPLE,

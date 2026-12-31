@@ -690,6 +690,7 @@
   "@kb/locations-fs" = copyPathToStore ./packages/extension/locations-fs;
   "@kb/locations-ui" = copyPathToStore ./packages/extension/locations-ui;
   "@kb/locks" = copyPathToStore ./packages/extension/locks;
+  "@kb/locks-ui" = copyPathToStore ./packages/extension/locks-ui;
   "@kb/mcp" = copyPathToStore ./packages/app/mcp;
   "@kb/model" = copyPathToStore ./packages/domain/model;
   "@kb/ontologies" = copyPathToStore ./packages/extension/ontologies;

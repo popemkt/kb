@@ -10,6 +10,7 @@ import { PointName, type Contribution } from "@kb/plugin";
 import type { FrameViewKey } from "@kb/views";
 import {
   browserHost,
+  uiKernelReader,
   nodeAction,
   nodeMenu,
   toast,
@@ -95,7 +96,7 @@ interface Row {
 /** Pieces the fixed bullet and text already know how to draw. */
 interface Pieces {
   readonly count?: number;
-  readonly padlock?: ReactNode;
+  readonly notice?: ReactNode;
   readonly pills?: ReactNode;
   readonly trash?: { restore: ReactNode; delete: ReactNode } | null;
 }
@@ -106,6 +107,9 @@ export interface RowPart extends LayoutPart {
     fields: readonly string[],
     lookup: Lookup,
   ) => readonly Contribution<RowPart>[];
+  /** Retain an existing layout preference when a bundled part moves between families. */
+  readonly savedId?: string;
+  readonly installed?: boolean;
   readonly address?: string;
   readonly button?: ButtonFor;
   readonly atRest?: (row: Row) => boolean;
@@ -129,9 +133,17 @@ export function rowLayout(
   const entries = parts.flatMap((entry) => {
     const { value } = entry;
     const part =
-      entry.owner === outlineExtension.name && "draw" in value ? value : installedPart(value);
+      "draw" in value
+        ? uiKernelReader.provenance(entry.owner)?.source === "bundled"
+          ? value
+          : undefined
+        : installedPart(value);
     if (!part) return [];
-    const accepted = { ...entry, value: part };
+    const accepted = {
+      ...entry,
+      id: part.savedId ?? entry.id,
+      value: "draw" in value ? part : { ...part, installed: true },
+    };
     return [accepted, ...(part.members?.(accepted, fields, lookup) ?? [])];
   });
   return layoutOf(entries, lookup, tags);
@@ -140,13 +152,13 @@ export function rowLayout(
 /** Decide whether there is anything to place before reserving a column.
  * Drawing or deciding visibility can fail here, and its children can fail later in React. */
 function drawContribution(
-  { id, owner, value: part, when }: Placement<RowPart>,
+  { id, value: part, when }: Placement<RowPart>,
   ...args: Parameters<RowPart["draw"]>
 ) {
   const [row, , place, mark] = args;
   try {
     const content = part.draw(...args);
-    const installed = owner !== outlineExtension.name;
+    const installed = part.installed === true;
     if (content === null || content === undefined || typeof content === "boolean") return null;
     return {
       id,

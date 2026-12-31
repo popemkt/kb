@@ -403,6 +403,7 @@ test("Add description opens its editor even when left out", async ({ page, reque
     tags: ["tag.trip"],
     position: 0,
   });
+  const original = await layoutChildren(request);
   const dialog = await arrange(page);
   const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
   for (const name of ["Tags", "Last edited"]) {
@@ -418,6 +419,8 @@ test("Add description opens its editor even when left out", async ({ page, reque
   await pick("Two, then …").click();
   await expect(pick("Two, then …")).toHaveAttribute("aria-pressed", "true");
   await pick("Done").click();
+  // The preview is optimistic. Wait for both placements and the limit before leaving the page.
+  await expect.poll(() => layoutChildren(request)).toHaveLength(original.length + 3);
   await page.goto("/");
   const row = page.locator('[data-node-row][data-node-id="describe.me"]').first();
   await expect(row.locator("time")).toBeVisible();
@@ -429,6 +432,7 @@ test("Add description opens its editor even when left out", async ({ page, reque
   await pick("Left out").click();
   await expect(dialog.locator('[data-row-destination="out"]')).toContainText("Description");
   await pick("Done").click();
+  await expect.poll(() => layoutChildren(request)).toHaveLength(original.length + 4);
   await page.goto("/");
   await row.locator(".bullet-container").click({ button: "right" });
   await page.getByText("Add description", { exact: true }).first().click();

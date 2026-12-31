@@ -7,7 +7,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { LockSimpleIcon } from "@phosphor-icons/react";
+import { writeHelp } from "../lib/refusal";
 import { cn } from "../lib/cn";
 import { putFlavours } from "../lib/copy";
 import { ingestedOf, type IngestPort } from "../lib/ingest";
@@ -113,7 +113,7 @@ export interface NodeTextHostProps extends NodeTextHostBinding {
   renderLine?:
     | ((pieces: {
         words: (trailing: ReactNode, after?: ReactNode) => ReactNode;
-        padlock: ReactNode;
+        notice: ReactNode;
         pills: ReactNode;
       }) => ReactNode)
     | undefined;
@@ -214,13 +214,13 @@ function useOpenPills(
   });
 }
 
-const textLine: NonNullable<NodeTextHostProps["renderLine"]> = ({ words, padlock, pills }) =>
+const textLine: NonNullable<NodeTextHostProps["renderLine"]> = ({ words, notice, pills }) =>
   words(
-    padlock === null && pills === null ? null : (
+    notice === null && pills === null ? null : (
       <>
-        {padlock !== null && (
+        {notice !== null && (
           <Reveal by="node" touch="focus">
-            {padlock}
+            {notice}
           </Reveal>
         )}
         {pills}
@@ -605,12 +605,7 @@ export function NodeTextHost({
   );
 
   const { attrs, said } = refStateLook(worn, shown);
-  const padlock =
-    readOnly && !isActive ? (
-      <span className="shrink-0 text-mark-foreground" title={readOnlyReason} data-read-only="true">
-        <LockSimpleIcon size={12} weight="bold" />
-      </span>
-    ) : null;
+  const notice = editing ? null : (writeHelp()?.mark(nodeId, undefined, readOnlyReason) ?? null);
   const pills =
     tags.length === 0 ? null : (
       <BoundNodeTagChips
@@ -703,5 +698,5 @@ export function NodeTextHost({
       </div>
     );
   };
-  return renderLine({ words, padlock, pills });
+  return renderLine({ words, notice, pills });
 }

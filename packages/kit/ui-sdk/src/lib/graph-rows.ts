@@ -26,6 +26,7 @@ export function names(
  * graph for them.
  */
 export interface GraphRows extends NodeMap {
+  readonly get: (id: string) => OutlineNode | undefined;
   /**
    * The rows that name `definition`, in the graph's order: each of that tag,
    * or holding a value of that field. One list until one of them changes, or
@@ -95,11 +96,12 @@ export class RowMap implements GraphRows {
     return #table in rows;
   }
 
-  get(id: string): OutlineNode | undefined {
+  /** Stable lookup for this immutable graph version, also when passed by itself. */
+  readonly get = (id: string): OutlineNode | undefined => {
     for (let { next } = this.#at; next !== null; next = next.to.next)
       if (next.was.has(id)) return next.was.get(id);
     return this.#table.get(id);
-  }
+  };
 
   has(id: string): boolean {
     return this.get(id) !== undefined;

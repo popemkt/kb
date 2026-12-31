@@ -218,9 +218,11 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // extra template rows the page could not undo together.
 // Neither page calls views.migrate. Both discover migrations through
 // migration.list, and the remaining actions keep their wire shapes.
+// Template counts can include a list of skipped notes. Older pages omit it,
+// so a partial update they did not see is refused at confirmation.
 const RECORDED = {
   protocol: 21,
-  fingerprint: "3aaa16214c1716359a7b9f942726b1aef8eac130817af545231f412e90e88b48",
+  fingerprint: "9f4510bdca6e18ee21a1cf4af8802743d333f96bbfd2675029e7c3cae56f9ad1",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */
