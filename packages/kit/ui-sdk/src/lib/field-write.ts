@@ -44,7 +44,7 @@ export function useFieldWrite(
   valueOnly = false,
 ): FieldWrite {
   const [editing, setEditing] = useState(false);
-  const nodeOf = (id: string) => schema.get(id);
+  const nodeOf = schema.get;
   const node = schema.get(nodeId);
   if (browserHost().rules.gesture({ kind: "value", id: nodeId, field: fieldId }, nodeOf) !== null) {
     // GAP [[01M9V3QSDEHH7BYN31MXQHBNDN]] locked field rows render inert read-only without exposing lock.edit inline

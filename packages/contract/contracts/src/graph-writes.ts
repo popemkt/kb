@@ -68,6 +68,7 @@ export interface ValidationCheck {
 /** Only permissions see a live store and run again inside the write exclusion. */
 interface PermissionCheck {
   readonly kind: "permission";
+  /** Pass the same lookup for one immutable snapshot and a new one when it changes. */
   readonly gesture: (
     gesture: Gesture,
     nodeOf: (id: NodeId) => KbNode | undefined,
