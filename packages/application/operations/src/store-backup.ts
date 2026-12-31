@@ -27,7 +27,7 @@ import {
   type DomainError,
   type KbNode,
 } from "@kb/model";
-import { forHostBypass, withDirectHostGrant } from "./acting-family.ts";
+import { forHostBypass, withStoreRestoreGrant } from "./acting-family.ts";
 import { persistEffect } from "./session.ts";
 
 /** How many backups a machine keeps of a store whose `backups kept` is unset. */
@@ -172,8 +172,7 @@ export const storeRestoreEffect = Effect.fn("store.restore")(function* (input: {
   DomainError,
   KbCtx | KbStore | KbRoots
 > {
-  return yield* withDirectHostGrant(
-    "store.restore",
+  return yield* withStoreRestoreGrant(
     Effect.gen(function* () {
       const ctx = yield* KbCtx;
       const roots = yield* KbRoots;

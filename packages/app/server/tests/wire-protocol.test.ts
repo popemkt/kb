@@ -216,9 +216,11 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // Protocol 21: an older server would reapply tag defaults on undo and redo.
 // An older page sends paste as an ordinary add, so the server would supply
 // extra template rows the page could not undo together.
+// Neither page calls views.migrate. Both discover migrations through
+// migration.list, and the remaining actions keep their wire shapes.
 const RECORDED = {
   protocol: 21,
-  fingerprint: "1257d4dbf02be9a672d11be179f1908ef10a2fd45b8b47a4f726b9715bd4a2fc",
+  fingerprint: "3aaa16214c1716359a7b9f942726b1aef8eac130817af545231f412e90e88b48",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

@@ -24,7 +24,6 @@ export {
   writeUiPresence,
 } from "./ui-presence.ts";
 export type { UiPresence } from "./ui-presence.ts";
-export { legacyDocsViewsLayer, readLegacyDocsViews } from "./views.ts";
 export { codeTrustLayer, legacyTrustLayer } from "./trust.ts";
 export { isNotFound } from "./errors.ts";
 

@@ -773,7 +773,6 @@ export const RESTRICTED_SYMBOLS: Readonly<
       "application/operations/src/seed-reconcile.ts",
       "application/operations/src/trash.ts",
       "application/operations/src/view-propose.ts",
-      "application/operations/src/views-migrate.ts",
     ],
   },
   "@kb/runtime": {

@@ -37,7 +37,7 @@ import {
 import {
   forHostBypass,
   inspectFrame,
-  withDirectHostGrant,
+  withStoreRestoreGrant,
   withRemoval,
   withSeedReconcileGrant,
 } from "../src/acting-family.ts";
@@ -301,8 +301,7 @@ describe("permission checks", () => {
         [
           action,
           writeAction(action, "core", () =>
-            withDirectHostGrant(
-              "store.restore",
+            withStoreRestoreGrant(
               persistEffect(ctx, editTx(ctx, id, "record"), { systemWrites: "system" }),
             ),
           ),
@@ -1053,7 +1052,7 @@ describe("host-stamped acting-family authority", () => {
     expect(ctx.index.getNode(KITTY_NODE)?.text).toBe("Kitty original");
   });
 
-  test("a seed.reconcile grant does not authorize store.restore, views.migrate, or normal persistEffect", async () => {
+  test("a seed.reconcile grant does not authorize store.restore or normal persistEffect", async () => {
     const ctx = makeMemorySession(lockFixtureNodes());
     const edited = { ...present(ctx.index.getNode(KITTY_NODE), "kitty"), text: "Cross-op bypass" };
     const tx: StoreTx = { upserts: [edited], deletes: [] };
@@ -1066,25 +1065,18 @@ describe("host-stamped acting-family authority", () => {
             tx,
             forHostBypass("store.restore", { systemWrites: "system" }),
           ).pipe(Effect.match({ onFailure: (e) => e.code, onSuccess: () => "succeeded" }));
-          const views = yield* persistEffect(
-            ctx,
-            tx,
-            forHostBypass("views.migrate", { systemWrites: "system" }),
-          ).pipe(Effect.match({ onFailure: (e) => e.code, onSuccess: () => "succeeded" }));
           const normal = yield* persistEffect(ctx, tx, { systemWrites: "system" }).pipe(
             Effect.match({ onFailure: (e) => e.code, onSuccess: () => "succeeded" }),
           );
-          const directRestore = yield* withDirectHostGrant(
-            "store.restore",
-            Effect.succeed("succeeded"),
-          ).pipe(Effect.match({ onFailure: (e) => e.code, onSuccess: () => "succeeded" }));
-          return { restore, views, normal, directRestore };
+          const directRestore = yield* withStoreRestoreGrant(Effect.succeed("succeeded")).pipe(
+            Effect.match({ onFailure: (e) => e.code, onSuccess: () => "succeeded" }),
+          );
+          return { restore, normal, directRestore };
         }),
       ).pipe(Effect.provideService(KbStore, ctx.store)),
     );
     expect(results).toEqual({
       restore: "forbidden",
-      views: "forbidden",
       normal: "forbidden",
       directRestore: "forbidden",
     });
@@ -1104,8 +1096,7 @@ describe("host-stamped acting-family authority", () => {
       [
         "store.restore.probe",
         writeAction("store.restore.probe", "core", () =>
-          withDirectHostGrant(
-            "store.restore",
+          withStoreRestoreGrant(
             persistEffect(
               ctx,
               { upserts: [{ ...target, text: "Restored" }], deletes: [] },
@@ -1177,8 +1168,7 @@ describe("host-stamped acting-family authority", () => {
       [
         "store.restore.trashProbe",
         writeAction("store.restore.trashProbe", "core", () =>
-          withDirectHostGrant(
-            "store.restore",
+          withStoreRestoreGrant(
             persistEffect(
               ctx,
               { upserts: [], deletes: [SYSTEM_IDS.trash] },
