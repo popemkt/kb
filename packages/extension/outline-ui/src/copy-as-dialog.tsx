@@ -8,7 +8,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "reac
 import { extensionNodeId, type RefForm } from "@kb/model";
 import { copyChoiceOf, copyChoiceValues } from "@kb/outline";
 import type { ExportOptions } from "@kb/outline-paste";
-import { browserHost, Button, Checkbox, cn, Dialog, writeFlavours } from "@kb/ui-sdk";
+import { browserHost, Button, Checkbox, cn, Dialog, Segmented, writeFlavours } from "@kb/ui-sdk";
 import { copyFlavours } from "./row-copy";
 
 /** Where each format goes, said under it. */
@@ -51,40 +51,12 @@ function Option({ off, children }: { readonly off: string | null; readonly child
 /** What an option is called, and the control beside it. */
 const OPTION_LINE = "flex items-center justify-between gap-2 text-ui text-muted-foreground";
 
-/** One choice among a few, each a pressed button. */
-function Segmented<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  readonly label: string;
-  readonly options: readonly { readonly id: T; readonly label: string }[];
-  readonly value: T;
-  readonly onChange: (value: T) => void;
-}) {
+/** One choice among a few, beside what it is called. */
+function Choice<T extends string>(props: Parameters<typeof Segmented<T>>[0]) {
   return (
     <div className={OPTION_LINE}>
-      <span>{label}</span>
-      <div role="radiogroup" aria-label={label} className="flex gap-0.5">
-        {options.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            role="radio"
-            aria-checked={option.id === value}
-            onClick={() => onChange(option.id)}
-            className={cn(
-              "rounded-md px-2 py-0.5 text-label font-medium transition-colors duration-100",
-              option.id === value
-                ? "bg-foreground/[0.08] text-foreground"
-                : "text-faint-foreground enabled:hover:bg-foreground/[0.04] enabled:hover:text-muted-foreground",
-            )}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
+      <span>{props.label}</span>
+      <Segmented {...props} />
     </div>
   );
 }
@@ -267,14 +239,14 @@ export default function CopyAsDialog({
               onChange={(fieldsAndTags) => set({ fieldsAndTags })}
             />
           </Option>
-          <Segmented
+          <Choice
             label="References as"
             options={REF_FORMS}
             value={choice.refs}
             onChange={(refs) => set({ refs })}
           />
           <Option off={ignoredBy(choice.format, "indent")}>
-            <Segmented
+            <Choice
               label="Indent with"
               options={INDENTS}
               value={choice.indent}

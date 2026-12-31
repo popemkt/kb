@@ -432,7 +432,7 @@ export function ZoomedRootHeader({
         text={
           <>
             {onLine("before")}
-            <div className="min-w-0 flex-1">
+            <div className="min-w-1/2 flex-1">
               <EditableTitle
                 readOnlyReason={reason}
                 node={node}

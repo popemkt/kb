@@ -15,6 +15,7 @@ import { useLayoutEffect, useRef } from "react";
 import { descriptionOf, descriptionValueOf, SYSTEM_IDS } from "@kb/model";
 import {
   browserHost,
+  cn,
   rowTextOf,
   useFieldWrite,
   useFollow,
@@ -58,6 +59,7 @@ function leave(
 
 export function DescriptionLine({
   mark,
+  short,
   rowId,
   nodeId,
   instanceKey,
@@ -65,6 +67,8 @@ export function DescriptionLine({
   /** The row the line is drawn in: where the keyboard goes back to. */
   mark?: Readonly<Record<string, string>>;
   readonly rowId: string;
+  /** Beside the words it is one line, cut where the row ends. Editing opens all of it. */
+  readonly short?: boolean;
   /** The node whose description it is: the row's shown node. */
   readonly nodeId: string;
   /** The row instance, or the page's title, it is drawn under. */
@@ -120,7 +124,8 @@ export function DescriptionLine({
       ref={line}
       // The value's own inset hangs left of the text column, so its first
       // letter starts where the node's text does.
-      className="kb-description -ml-1 min-w-0"
+      className={cn("kb-description -ml-1 min-w-0", short === true && "kb-description-short")}
+      title={short === true ? (text ?? undefined) : undefined}
       {...mark}
       data-description={instanceKey}
     >

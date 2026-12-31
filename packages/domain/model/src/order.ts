@@ -170,7 +170,7 @@ export interface RankSlot {
 }
 
 /** A rank this module could have written: well formed, and short enough to keep. */
-function usableRank(slot: RankSlot | undefined): string | undefined {
+export function usableRank(slot: RankSlot | undefined): string | undefined {
   const rank = rankOf(slot);
   return rank.ranked && WELL_FORMED.test(rank.order) && rank.order.length <= MAX_RANK_LENGTH
     ? rank.order

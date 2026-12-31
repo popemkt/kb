@@ -104,6 +104,10 @@ export interface DocumentWrite {
 }
 
 export interface PageWrites {
+  /** Lend writes to one editor. All page undo and redo commands now step
+   * that handle's history. Closing it resumes the page's earlier history. */
+  readonly beginEdit: () => { writes: PageWrites; close: () => void };
+  readonly inEdit: () => boolean;
   /** Run a local family write as one undo step. Reads and server-only actions return false without sending. */
   readonly writeAction: (id: string, input: unknown) => Promise<boolean>;
   /**

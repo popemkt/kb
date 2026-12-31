@@ -13,7 +13,7 @@ interface Subject {
 type Form =
   | { readonly text: string | ((subject: Subject) => string | null) }
   | { readonly icon: IconName; readonly action: (subject: Subject) => void | Promise<void> }
-  | { readonly Component: ComponentType<Subject> };
+  | { readonly Component: ComponentType<Subject>; readonly kind?: "button" | "info" };
 
 export type OfferedPart = Pick<LayoutPart, "label" | "places" | "when"> & Form;
 
@@ -65,6 +65,8 @@ export function installedPart(part: OfferedPart | RowPart): RowPart | undefined 
       return {
         ...layout,
         button,
+        icon,
+        kind: "button",
         draw: ({ shown, locked }, _, place) => {
           const available = button({ row: shown, place, locked });
           return available && <Action {...available} />;
@@ -75,6 +77,7 @@ export function installedPart(part: OfferedPart | RowPart): RowPart | undefined 
     if (!componentType(Component)) return undefined;
     return {
       ...layout,
+      kind: part.kind === "button" ? "button" : "info",
       draw: ({ shown, locked }, _, place) => (
         <Component row={shown} place={place} locked={locked} />
       ),

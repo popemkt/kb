@@ -951,6 +951,14 @@ function hostCommand(
 
 /** Every runner entry, in order; graph descriptions never manufacture membership. */
 export function commandsFor(ctx: CommandContext): readonly CommandRegistration[] {
+  if (ctx.writes.inEdit()) {
+    const history = ctx.writes.history();
+    return GLOBAL_COMMANDS.filter(
+      ({ id }) =>
+        (id === SYSTEM_IDS.cmdUndo && history.undo.length > 0) ||
+        (id === SYSTEM_IDS.cmdRedo && history.redo.length > 0),
+    ).map((command) => hostCommand(command));
+  }
   const views = frameViewCommands(ctx);
   return [
     ...GLOBAL_COMMANDS.map((command) => hostCommand(command)),

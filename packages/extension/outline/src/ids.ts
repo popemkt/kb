@@ -11,6 +11,7 @@ export const OUTLINE_IDS = {
   layout: {
     rows: "sys.f.outline.layout",
     part: "sys.f.outline.part",
+    rank: "sys.f.outline.rank",
     place: "sys.f.outline.place",
     when: "sys.f.outline.when",
     limit: "sys.f.outline.limit",
@@ -38,6 +39,7 @@ export const OUTLINE_IDS = {
    * where it is drawn (DESIGN-UI.md → Outline editor, "A node's description").
    */
   describeCommand: "sys.cmd.outline.describe",
+  arrangeCommand: "sys.cmd.outline.arrange-rows",
   /** "Copy as…": the node command, on ⌘K, the node menu and Mod-Shift-C. */
   copyAsCommand: "sys.cmd.outline.copy-as",
   /**

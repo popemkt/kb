@@ -119,6 +119,8 @@ const readingOf =
   };
 
 const INERT_WRITES: PageWrites = {
+  beginEdit: () => ({ writes: INERT_WRITES, close: () => {} }),
+  inEdit: () => false,
   writeAction: refused,
   updateNodeContent: done,
   writeDocument: refused,

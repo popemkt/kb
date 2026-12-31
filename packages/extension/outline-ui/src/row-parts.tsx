@@ -1,13 +1,17 @@
-import { Bullet } from "@kb/ui-sdk";
+import { CheckSquareIcon, MagnifyingGlassIcon, SlidersHorizontalIcon } from "@phosphor-icons/react";
+import { Bullet, CheckMark, TagChip } from "@kb/ui-sdk";
 import { showsChildCounts } from "@kb/outline";
 import type { ContributionEntry } from "@kb/plugin";
 import { descriptionPart } from "./description-state";
 import { DescriptionLine } from "./description-line";
 import { FieldGroup } from "./fields-section";
+import { FieldSample } from "./field-sample";
 import { RowCheck } from "./row-check";
 import type { RowPart } from "./row-plan";
 import { queryTextOf } from "@kb/model";
 import { QueryButton, ViewButton } from "./view-control";
+
+const ANY_TAG = { id: "tag", name: "tag", state: "live", color: "" } as const;
 
 /** The outline's own contributions, in reading order within each place. */
 export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
@@ -17,6 +21,7 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
       label: "Number of rows inside",
       titlePlace: "right",
       startsOut: (family) => !showsChildCounts(family),
+      sample: () => <Bullet.Count count={4} />,
       places: ["gutter", "before", "after", "right", "end", "rightGutter"],
       draw: (_, { count }, _place, mark) =>
         count === undefined || count === 0 ? null : (
@@ -30,6 +35,9 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: "check",
     value: {
       label: "Checkbox",
+      icon: CheckSquareIcon,
+      kind: "button",
+      sample: () => <CheckMark checked={false} />,
       places: ["before", "gutter", "right", "end", "rightGutter"],
       draw: ({ node, instanceKey, check }, _pieces, _place, mark) =>
         check === null ? null : (
@@ -41,6 +49,13 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: "tags",
     value: {
       label: "Tags",
+      sample: ({ tags }) => (
+        <span className="flex min-w-0 gap-1">
+          {(tags.length > 0 ? tags : [ANY_TAG]).map((tag) => (
+            <TagChip key={tag.id} tag={tag} />
+          ))}
+        </span>
+      ),
       titlePlace: "under",
       places: ["right", "before", "after", "under"],
       draw: (_, { pills }, place, mark) =>
@@ -58,6 +73,8 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: "query",
     value: {
       label: "Edit query",
+      icon: MagnifyingGlassIcon,
+      kind: "button",
       places: ["end", "after"],
       when: "point",
       draw: ({ chrome, shown }) => {
@@ -71,6 +88,8 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: "view",
     value: {
       label: "View options",
+      icon: SlidersHorizontalIcon,
+      kind: "button",
       places: ["end", "after"],
       when: "point",
       atRest: ({ toolbar }) => toolbar.shown || toolbar.filtered,
@@ -104,6 +123,11 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: "edited",
     value: {
       label: "Last edited",
+      sample: () => (
+        <span className="text-caption text-muted-foreground">
+          {new Date().toISOString().slice(0, 10)}
+        </span>
+      ),
       startsOut: () => true,
       when: "point",
       places: ["after", "right", "rightGutter", "under"],
@@ -122,11 +146,13 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: descriptionPart,
     value: {
       label: "Description",
+      sample: () => <span className="truncate text-meta text-muted-foreground">A description</span>,
       places: ["under", "after"],
-      draw: ({ node, shown, instanceKey, described }, _pieces, _place, mark) =>
+      draw: ({ node, shown, instanceKey, described }, _pieces, place, mark) =>
         !described ? null : (
           <DescriptionLine
             mark={mark}
+            short={place === "after"}
             rowId={node.id}
             nodeId={shown.id}
             instanceKey={instanceKey}
@@ -138,6 +164,14 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: "fields",
     value: {
       label: "Fields",
+      sample: ({ fields }) => (
+        <span className="flex min-w-0 flex-wrap gap-x-3">
+          {(fields.length > 0 ? fields : ["Field"]).map((name) => (
+            <FieldSample key={name} name={name} />
+          ))}
+        </span>
+      ),
+      kind: "field",
       places: ["below", "after", "right", "under"],
       members: ({ id, owner }, fields, lookup) =>
         fields.flatMap((fieldId) => {
@@ -150,6 +184,7 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
               aliases: [],
               value: {
                 label: field.text,
+                sample: () => <FieldSample name={field.text} />,
                 fieldId,
                 group: id,
                 places: ["below", "before", "after", "right", "under"] as const,

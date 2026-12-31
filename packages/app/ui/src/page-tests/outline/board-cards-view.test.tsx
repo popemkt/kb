@@ -15,7 +15,7 @@ import {
   syncUiPlugins,
 } from "@kb/ui-sdk";
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultViewIdOf, present, viewOptionOf, SYSTEM_IDS } from "@kb/model";
 import { mutations } from "@/actions/mutations";
@@ -454,9 +454,12 @@ describe("a board's groups (DESIGN-UI.md → Groups)", () => {
 
   it("the toolbar offers to hide empty groups, and hiding drops No status", async () => {
     useUiStore.setState({ viewToolbars: { frame1: true } });
-    const toolbar = renderToStaticMarkup(
+    // View settings load on first use. Wait for that part of the toolbar as well.
+    const stream = await renderToReadableStream(
       createElement(ViewToolbar, { frameId: "frame1", depth: 0 }),
     );
+    await stream.allReady;
+    const toolbar = await new Response(stream).text();
     expect(toolbar).toMatch(/aria-label="Hide empty groups"[^>]*aria-pressed="false"/);
 
     // Every row holds a status, so "No status" is empty, and hiding drops it.

@@ -99,6 +99,8 @@ import type { ActionReceipt, ActionRequest, WireNode } from "@kb/contracts";
 import { contextualTargetOf, isEmptyRow, judgedWrite, typeRefsOf, SYSTEM_IDS } from "@kb/model";
 import {
   type HistoryStep,
+  editHistory,
+  historyFor,
   shownNodes,
   standing,
   type UndoEntry,
@@ -230,10 +232,13 @@ let stepping: Promise<unknown> = Promise.resolve();
 function stepHistory(direction: HistoryDirection): Promise<boolean> {
   const { beginStep, joinTyping, typedLast } = useGraphStore.getState();
   const edited = editedText();
-  joinTyping(direction === "undo" && typedLast(edited) ? null : edited);
+  if (!inEdit()) joinTyping(direction === "undo" && typedLast(edited) ? null : edited);
   const asked = beginStep(direction);
   if (asked === null) return Promise.resolve(false);
-  const step = stepping.then(() => takeStep(direction, asked));
+  const edit = useGraphStore.getState().edit;
+  const step = stepping.then(
+    () => edit === useGraphStore.getState().edit && takeStep(direction, asked),
+  );
   stepping = step.catch(() => undefined);
   return step;
 }
@@ -323,6 +328,7 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
 async function runPlanIn(
   gesture: Gesture | null,
   plan: PlannedMutation,
+  edit: symbol | undefined,
 ): Promise<RunOptimisticResult> {
   if (gesture !== null && !gesture.closed) {
     gesture.actions.push(...plan.actions);
@@ -345,7 +351,7 @@ async function runPlanIn(
       : { nodeId: focusId, instanceKey: focusInstanceKey, at: focusCursor };
   if (inverse.length > 0) {
     const { recordUndo, dropUndo } = useGraphStore.getState();
-    const entry: UndoEntry = { inverse, from, to };
+    const entry: UndoEntry = { inverse, from, to, edit };
     recordUndo(entry);
     // A write the server refuses, now or once it is back, is no step.
     void result.confirmed?.then((taken) => {
@@ -415,6 +421,7 @@ async function madeHere(action: ActionRequest, how: WriteHow = {}): Promise<Made
 }
 
 interface WriteScope {
+  readonly edit: symbol | undefined;
   readonly inGesture: () => boolean;
   readonly runPlan: (plan: PlannedMutation) => Promise<RunOptimisticResult>;
   readonly applyPlan: (plan: PlannedMutation | null) => Promise<boolean>;
@@ -437,7 +444,7 @@ function textAndCreateWrites({ applyPlan, writes }: WriteScope) {
       // its place among this tab's writes (`invokeCoalesced`).
       if ((await madeHere(action, { run: `text:${id}` })) === null) return;
       // The history as it was when the key was pressed: Enter's write may have joined it since.
-      const mark = standing(store.undoStack).at(-1) ?? null;
+      const mark = standing(store.undoStack).findLast((entry) => entry.edit === undefined) ?? null;
       store.recordTyping({ nodeId: id, mark, before: held.text, after: content });
     },
 
@@ -665,7 +672,7 @@ function treeStructureWrites({ inGesture, applyPlan }: WriteScope) {
   };
 }
 
-function gestureAndPropWrites({ inGesture, runPlan, applyPlan, writes }: WriteScope) {
+function gestureAndPropWrites({ edit, inGesture, runPlan, applyPlan, writes }: WriteScope) {
   return {
     async together<T>(made: (writes: PageWrites) => Promise<T>): Promise<T | null> {
       // A gesture inside another is part of it.
@@ -680,12 +687,11 @@ function gestureAndPropWrites({ inGesture, runPlan, applyPlan, writes }: WriteSc
       };
       let result: T;
       try {
-        result = await made(writesIn(open));
+        result = await made(writesIn(open, edit));
       } finally {
         open.closed = true;
       }
-      if (open.actions.length + open.first.size > 0 && !(await runPlanIn(null, open)).ok)
-        return null;
+      if (open.actions.length + open.first.size > 0 && !(await runPlan(open)).ok) return null;
       return result;
     },
 
@@ -698,8 +704,9 @@ function gestureAndPropWrites({ inGesture, runPlan, applyPlan, writes }: WriteSc
     },
 
     history: () => {
-      useGraphStore.getState().joinTyping(editedText());
-      const { undoStack, redoStack } = useGraphStore.getState();
+      const store = useGraphStore.getState();
+      if (!inEdit()) store.joinTyping(editedText());
+      const { undoStack, redoStack } = historyFor(store.edit);
       return { undo: standing(undoStack), redo: standing(redoStack) };
     },
 
@@ -995,15 +1002,33 @@ function viewWrites({ applyPlan, editFrameView, writes }: WriteScope) {
   };
 }
 
+const inEdit = () => useGraphStore.getState().edit !== undefined;
+
+function beginEdit() {
+  const id = Symbol();
+  useGraphStore.getState().joinTyping(null);
+  editHistory(id);
+  return {
+    writes: writesIn(null, id),
+    close() {
+      if (useGraphStore.getState().edit === id) editHistory(undefined);
+    },
+  };
+}
+
 /** Page writes scoped to `gesture` while it is open, or standalone writes when null/closed. */
-function writesIn(gesture: Gesture | null): PageWrites {
+function writesIn(gesture: Gesture | null, edit?: symbol): PageWrites {
   const inGesture = () => gesture !== null && !gesture.closed;
-  const runPlan = (plan: PlannedMutation) => runPlanIn(gesture, plan);
+  const runPlan = async (plan: PlannedMutation): Promise<RunOptimisticResult> => {
+    if (edit !== undefined && edit !== useGraphStore.getState().edit) return { ok: false };
+    return runPlanIn(gesture, plan, edit);
+  };
   const applyPlan = async (plan: PlannedMutation | null): Promise<boolean> =>
     plan === null ? false : (await runPlan(plan)).ok;
-  const editFrameView = (frameId: string, edit: FrameViewEdit) =>
-    editFrameViewIn(applyPlan, frameId, edit);
+  const editFrameView = (frameId: string, change: FrameViewEdit) =>
+    editFrameViewIn(applyPlan, frameId, change);
   const scope: WriteScope = {
+    edit,
     inGesture,
     runPlan,
     applyPlan,
@@ -1011,6 +1036,8 @@ function writesIn(gesture: Gesture | null): PageWrites {
     writes: () => bound,
   };
   const bound: PageWrites = {
+    beginEdit,
+    inEdit,
     writeAction: async (id, input) => {
       if (pageActions.get(id)?.def.mode.kind !== "write") return false;
       const result = await runPlan({ actions: [{ id, input }] });

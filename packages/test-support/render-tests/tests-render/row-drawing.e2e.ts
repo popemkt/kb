@@ -1,3 +1,4 @@
+import { held, namesIn, putIn } from "./arrange-page.ts";
 import { expect, test } from "./harness-test.ts";
 
 const pageExtension = `
@@ -32,7 +33,7 @@ export default definePlugin({
     }});
     for (const name of ["A","B","C","Failed","Empty","Hidden"]) {
       yield* ctx.contribute(parts, { id:"part"+name, value: {
-        label:"Draw "+name, places:["end"], Component: ({row}) => {
+        label:"Draw "+name, places:["end"], kind:name==="B"?"button":undefined, Component: ({row}) => {
           if (name==="Empty") return <span />;
           if (name==="Hidden") return <span hidden>wait</span>;
           if (name==="Failed") throw new Error("this part failed");
@@ -142,17 +143,17 @@ test("an installed drawing waits for its row and follows the editor from Atlas",
   const card = page.locator('[data-atlas-point="outline.row-part"]');
   await expect(card).toContainText("Outline rows");
   await card.getByRole("button", { name: "Arrange", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Row layout" });
+  const dialog = page.getByRole("region", { name: "Arrange rows" });
   await expect(dialog).toBeVisible();
   const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
   for (const name of ["Invalid", "Internal", "Bad places"]) await expect(pick(name)).toHaveCount(0);
   await pick("Details").click();
   await expect(pick("On pointing")).toHaveCount(0);
   await pick("Star this").click();
-  await pick("Left out").click();
+  await pick("Take off the row").click();
   await pick("Chart").click();
-  await pick("Under").click();
-  await expect(dialog.locator('[data-row-destination="under"]')).toContainText("Chart");
+  await putIn(dialog, "Under");
+  await expect(held(dialog.locator('[data-row-destination="under"]'), "Chart")).toHaveCount(1);
   await pick("Done").click();
   await expect(dialog).toHaveCount(0);
   await page.goto("/node/charts");
@@ -192,9 +193,83 @@ test("an installed drawing waits for its row and follows the editor from Atlas",
   await page.goto("/atlas/at/outline.row-part");
   await card.getByRole("button", { name: "Arrange", exact: true }).click();
   await pick("Chart").click();
-  await pick("Below").click();
+  await putIn(dialog, "Below");
   await pick("Done").click();
   await page.goto("/node/charts");
   await expect(chart("top")).toHaveAttribute("data-place", "below");
   await hitTargets();
+});
+
+test("an installed action, text or drawing has one place in the dock even if nothing draws", async ({
+  page,
+}) => {
+  await page.goto("/atlas/at/outline.row-part");
+  await page
+    .locator('[data-atlas-point="outline.row-part"]')
+    .getByRole("button", { name: "Arrange", exact: true })
+    .click();
+  const editor = page.getByRole("region", { name: "Arrange rows" });
+  const dock = editor.getByRole("region", { name: "Not on the row" });
+  const pick = (name: string) => editor.getByRole("button", { name, exact: true });
+  for (const name of ["Note", "Draw Empty", "Star this", "Draw B"]) {
+    await pick(name).click();
+    await pick("Take off the row").click();
+    await expect(dock.getByRole("button", { name, exact: true })).toBeVisible();
+  }
+  await dock.getByRole("searchbox").fill("probe");
+  await expect(dock.locator("[data-row-part]")).toHaveCount(4);
+  await dock.getByRole("searchbox").fill("Star this");
+  await expect(dock.locator("[data-row-part]")).toHaveCount(1);
+  await pick("Star this").dragTo(editor.locator('[data-row-destination="end"]'));
+  await expect(dock.locator("[data-row-part]")).toHaveCount(0);
+  await expect(
+    editor.locator('[data-row-destination="end"]').getByRole("button", { name: "Star this" }),
+  ).toBeVisible();
+});
+
+const ref = (field: string, v: string) => ({ field, value: { t: "ref", v } });
+
+test("a slot with fields and a row without them keep the same order after reload @webkit", async ({
+  page,
+  request,
+}) => {
+  const add = async (id: string, props: unknown[] = []) => {
+    const data = { id: "node.add", input: { id, text: id, position: 0, props } };
+    const receipt = await (await request.post("/api/action", { data })).json();
+    expect(receipt.status, receipt.message).toBe("succeeded");
+  };
+  await add("extras.field", [
+    ref("sys.f.type", "sys.field"),
+    ref("sys.f.fieldType", "sys.ft.text"),
+  ]);
+  await add("extras.tag", [ref("sys.f.type", "sys.tag"), ref("sys.f.fields", "extras.field")]);
+  await add("gap0");
+  await page.goto("/");
+  const row = page.locator('[data-node-row][data-node-id="gap0"]').first();
+  await expect(row).toBeVisible();
+  const open = async () => {
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("combobox", { name: "Search and open" }).fill("row layout");
+    await page.getByRole("option", { name: /Arrange rows/ }).click();
+  };
+  await open();
+  const end = page.locator('[data-row-destination="end"]');
+  await page.getByRole("button", { name: "End options" }).click();
+  await page.getByRole("button", { name: "Show all", exact: true }).click();
+  await page.keyboard.press("Escape");
+  const parts = end.getByRole("button", { name: /^Draw [ABC]$/ });
+  await expect.poll(() => namesIn(parts)).toEqual(["Draw A", "Draw B", "Draw C"]);
+  await parts.first().click();
+  await page.getByRole("combobox", { name: "Order" }).click();
+  await page.getByRole("option", { name: "After Draw B", exact: true }).click();
+  await page.keyboard.press("Escape");
+  const expected = ["Draw B", "Draw A", "Draw C"];
+  await expect.poll(() => namesIn(parts)).toEqual(expected);
+  const rendered = row.getByText(/^Visible [ABC]$/);
+  await expect(rendered).toHaveText(["Visible B", "Visible A", "Visible C"]);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.reload();
+  await expect(rendered).toHaveText(["Visible B", "Visible A", "Visible C"]);
+  await open();
+  await expect.poll(() => namesIn(parts)).toEqual(expected);
 });

@@ -6,16 +6,29 @@
  * closing it moves them back. The frame's view control (`view-control`)
  * opens and closes it, and so does ⌘K; Escape in it closes it.
  */
-import { browserHost, cn, indentStyle, useFrameView, useFrameViews, useRowTab } from "@kb/ui-sdk";
+import {
+  browserHost,
+  cn,
+  lazy,
+  LazyPart,
+  indentStyle,
+  useFrameView,
+  useFrameViews,
+  useRowTab,
+} from "@kb/ui-sdk";
+import { RowsIcon } from "@phosphor-icons/react";
+import { OUTLINE_IDS } from "@kb/outline";
 import { localIdOf } from "@kb/views";
 import { useOutlineNode } from "./outline.store";
-import { type ToolbarFrame, ViewToolbarSettings } from "./view-toolbar-settings";
+import type { ToolbarFrame } from "./view-toolbar-settings";
 import {
   TOOLBAR_BUTTON,
   useViewToolbarShown,
   viewButtonOf,
   viewToolbarId,
 } from "./view-toolbar-shown";
+
+const ViewToolbarSettings = lazy(() => import("./view-toolbar-settings"));
 
 /** The views provided, in their picker's order: the one the rows are in now is pressed. */
 function Views({ frameId, shown }: { frameId: string; shown: string | null }) {
@@ -70,8 +83,22 @@ export function ViewToolbar({ frameId, rowIds, depth }: ToolbarFrame & { readonl
     >
       <Views frameId={frameId} shown={view?.key.id ?? null} />
       <span className="mx-1.5 h-3.5 w-px shrink-0 bg-foreground/10" aria-hidden />
+      {depth === 0 && (
+        <button
+          type="button"
+          className={cn(
+            TOOLBAR_BUTTON,
+            "w-auto gap-1 whitespace-nowrap px-2 text-caption pointer-coarse:w-auto pointer-coarse:min-w-11",
+          )}
+          onClick={() => void browserHost().runCommand(OUTLINE_IDS.arrangeCommand, frameId)}
+        >
+          <RowsIcon size={14} aria-hidden /> Arrange rows
+        </button>
+      )}
       {view === null ? null : (
-        <ViewToolbarSettings frame={{ frameId, rowIds }} params={view.params} />
+        <LazyPart>
+          <ViewToolbarSettings frame={{ frameId, rowIds }} params={view.params} />
+        </LazyPart>
       )}
     </div>
   );

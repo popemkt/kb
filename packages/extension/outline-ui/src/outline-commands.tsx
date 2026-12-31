@@ -17,6 +17,7 @@ import {
   ListBulletsIcon,
   MagnifyingGlassIcon,
   RowsIcon,
+  SquaresFourIcon,
 } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import {
@@ -42,6 +43,7 @@ import {
   type CommandContext,
   type TagOpening,
 } from "@kb/ui-sdk";
+import { startLayout } from "./row-layout-session";
 import { openCopyAs } from "./copy-as-state";
 import { describe } from "./description-state";
 import { outlineNodes, useOutlineStore } from "./outline.store";
@@ -118,6 +120,13 @@ function displayCommand(option: DisplayOption): Command {
   };
 }
 
+/** The tags of the row the command is on, those that are still there. */
+function targetTags(ctx: CommandContext) {
+  const row = ctx.target.nodeId === null ? undefined : ctx.outline.nodes.get(ctx.target.nodeId);
+  if (row === undefined) return [];
+  return shownNode(row, browserHost().schema()).tags.filter(({ state }) => state === "live");
+}
+
 /** Whether the menu's node has its view toolbar on the page. */
 const toolbarOnPage = (ctx: { readonly target: { readonly nodeId: string | null } }): boolean =>
   ctx.target.nodeId !== null && document.getElementById(viewToolbarId(ctx.target.nodeId)) !== null;
@@ -139,6 +148,37 @@ function openRowOf(nodeId: string): void {
 }
 
 export const OUTLINE_COMMANDS: readonly Command[] = [
+  {
+    id: OUTLINE_IDS.arrangeCommand,
+    menu: { where: "global" },
+    run: () => startLayout(),
+  },
+  {
+    id: "outline.arrange-every-row",
+    faceOf: OUTLINE_IDS.arrangeCommand,
+    menu: nodeMenu("view", 32),
+    chrome: () => ({ label: "Arrange rows", icon: <SquaresFourIcon size={14} /> }),
+    run: (ctx) => {
+      ctx.palette.close();
+      startLayout();
+    },
+  },
+  {
+    id: "outline.arrange-tagged-rows",
+    menu: nodeMenu("view", 33),
+    chrome: (ctx) => ({
+      label: `Arrange ${targetTags(ctx)
+        .map(({ name }) => "#" + name)
+        .join(" and ")} rows`,
+      icon: <SquaresFourIcon size={14} />,
+    }),
+    when: (ctx) => targetTags(ctx).length > 0,
+    run: (ctx) => {
+      const tags = targetTags(ctx).map(({ id }) => id);
+      ctx.palette.close();
+      startLayout(tags);
+    },
+  },
   {
     id: SYSTEM_IDS.cmdExpandAll,
     menu: { where: "global" },

@@ -186,6 +186,7 @@ export { FieldRow } from "./components/field-row";
 export { useFieldWrite } from "./lib/field-write";
 export { Button } from "./components/button";
 export { Dialog } from "./components/dialog";
+export { Segmented } from "./components/segmented";
 export { iconOf, type IconName } from "./lib/form-icons";
 export { IconButton } from "./components/icon-button";
 export { KnobControl } from "./components/deferred-parts";
@@ -542,7 +543,7 @@ export { type GraphLabelFace, graphLabelFont, wrapGraphLabel } from "./lib/graph
 export { GLYPH_COLUMN, guideLineStyle, HANGING_GLYPH, indentStyle } from "./lib/indent";
 export { keptLoad } from "./lib/kept-load";
 export { openAsQuery } from "./lib/open-as-query";
-export { keepTabIn } from "./lib/keep-tab-in";
+export { keepTabIn, tabStopsIn } from "./lib/keep-tab-in";
 export { commandKey, isCompositionKey, keyChordEvent, keyHint } from "./lib/keychord";
 export { currentKeymap, type KeyCall, keyCallOf, runKeyCall, tellKeymaps } from "./lib/keybindings";
 export {

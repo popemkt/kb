@@ -753,15 +753,15 @@ come in (`takeFocus`). A control that opens a page takes the keyboard there
 with it: a crumb, and the sidebar's Home, Today, Pinned and Recent
 (`followToPage`). With it on the column:
 
-| Key                   | Does                                                                    |
-| --------------------- | ----------------------------------------------------------------------- |
-| `↓`                   | selects the row last selected, if it is still drawn, else the first     |
-| `↑`                   | selects the last row                                                    |
-| `⌘,`                  | zooms out, as from a row                                                |
-| `Enter`               | opens an empty row, which goes again if it is left so                   |
-| a printable character | is typed into such a row, even one that is a selected row's key (`o`)   |
-| a paste               | lands in such a row as it lands in a row's text                         |
-| `Tab`                 | moves on, as in any page                                                |
+| Key                   | Does                                                                  |
+| --------------------- | --------------------------------------------------------------------- |
+| `↓`                   | selects the row last selected, if it is still drawn, else the first   |
+| `↑`                   | selects the last row                                                  |
+| `⌘,`                  | zooms out, as from a row                                              |
+| `Enter`               | opens an empty row, which goes again if it is left so                 |
+| a printable character | is typed into such a row, even one that is a selected row's key (`o`) |
+| a paste               | lands in such a row as it lands in a row's text                       |
+| `Tab`                 | moves on, as in any page                                              |
 
 That row is below the one the keyboard was last on, while it is drawn, as
 Enter at its end opens one: a person who let go of a row goes on beside it,
@@ -1611,7 +1611,7 @@ theme paints the same record (Graph → The themes), so the two cannot drift.
 
 **A collapsed parent's halo says it is closed; its count is a setting.**
 The halo stays on every collapsed bullet that opens. In **Settings → Extensions →
-Outline → Arrange rows**, “Number of rows inside” starts in Left out. If the
+Outline → Arrange rows**, “Number of rows inside” starts under Not on the row. If the
 old `sys.f.outline.child-counts` setting was on, it starts in Left gutter.
 A placement in the layout takes precedence. Only the outline asks the
 bullet for a count (`countChildren`), since its rows open in place.
@@ -1625,12 +1625,74 @@ stays first in a limited place and cannot be left out. The bullet and the
 words are fixed. A missing part leaves no space and its rule survives.
 The editor writes the rule and its reference in one undoable change.
 
-**Rows of one tag.** On a tag's page, **Arrange rows** edits its own
-differences and its colour. Read each choice independently, following the
+**Arrange rows** is in a row's menu, in ⌘K and in the page's view toolbar,
+and opens over the page it is asked from. On a tagged row the menu also has
+**Arrange #Tag rows**, for that row's tags. Settings and Atlas return to the
+last outline or Home. A tag's page opens it for that tag.
+
+**One example row holds the parts.** The editor stands above the page's
+rows, and stays there while they scroll on a window tall enough for both.
+It draws one row that nobody owns, with every place around its words, each
+under its quiet name, and a sample of what each part looks like. Only there
+is a part taken and put down, so a drag never picks up a real row's
+description or value. The page's own rows follow it, at full size, and are
+read-only until Done. The gutters stand outside the row, and Right, Under
+and Below end where the row ends. A narrow editor puts Right, End and the
+right gutter on a second line. **Desktop** and **Phone** set the editor's
+own width.
+
+Drag a part to a place, or press it for its options. On a touchscreen, hold
+briefly to pick it up. The places that can take it are tinted and the others
+fade. A label beside the pointer names the part and says where it lands. The
+example and the rows near the screen show the result together. Away from the
+example the part stays where it was, and Escape puts it back. A place wraps
+when it holds more than fits. The places are measured once per drag, without
+the part, so what is aimed at stays put while the example shows the result.
+
+A place's name opens its options: show all, or two and then “…”. In the
+example the parts behind “…” stay visible and faint. Parts set to **On
+pointing** stay visible and dimmed on the page while arranging.
+
+Each change takes effect at once and is one step of Undo. The bar, keyboard
+and command palette all step the open layout's history. Writes already
+underway elsewhere still complete in their own history. Done keeps the layout
+and resumes the note history, including those writes.
+
+**What moves, glides.** `Glide` compares where the rows, their words and
+their parts were seen before a change of the layout with where they are
+after it, and slides each across the difference in kb's quick time. It does
+this for a drag, a drop, a choice and Undo alike, and a new change starts
+from where things are seen at that moment. The preview stays until the saved
+layout says the same, so nothing jumps back in between. Reduced motion places
+everything at once. A drag redraws only the rows within a screen of this
+one, whatever the number of rows.
+
+Tab visits the parts and the places' names. The left and right arrows move
+the focused part to the next place that takes it, and Enter opens its
+options, where **Place** and **Order** do what a drag does. Escape returns to
+the part.
+
+**Not on the row** is the list below the example, of what is left out. Drag
+from it, or to it. For every row it holds the outline's and the plugins'
+parts, whatever the page shows. A tag's fields join it once that tag is
+chosen, and its search finds any part or field by its name, plugin or tag.
+
+**A description after the words** is one line. It takes what the row has
+left and ends in “…”, with the whole text in a tooltip, and opens in full to
+be written in. Under the row it wraps.
+
+**Rows of some tags.** The bar says which rows change: **Every row**, or
+those with any of the ticked tags. Rows without one fade. A move writes to
+each ticked tag in one undo step. If the tags differ, the editor says so and
+only what is changed becomes the same. With one tag, its colour is there too.
+Read each choice independently, following the
 first tag and the tags it extends, then the next tag and its ancestors
 (`kindsOf`), then the outline family. A tag links only the rules it changes
-in the same layout field. **Same as every row** takes back the selected
-rule so its inherited choices apply again. A dot marks each part with
+in the same layout field. Editing a rule linked from another owner copies
+its layout choices and replaces this owner's link in the same undo step.
+**Same as every row**, or **Use inherited settings** when a tag extends
+another, removes only this owner's link. The rule remains
+available and inherited choices apply again. A dot marks each part with
 a local choice. A tag's template fields start with Fields and can move
 individually. Their show setting follows the same inheritance order and
 otherwise comes from each field's own `sys.f.show`.
@@ -1639,7 +1701,7 @@ otherwise comes from each field's own `sys.f.show`.
 same show setting. Choosing **On the row** puts this field after the words,
 even on a row where someone added it by hand. **On its own line** places
 it below. The field stores that choice in `sys.f.outline.place`. A tag’s
-choice for this field wins. **Same as every row** clears the field’s choice
+choice for this field wins. **Same as everywhere** clears the field’s choice
 so it follows Fields again. The field’s layout links to separate rules for its own
 line and for its value on a row. Both use the field's editor. The value
 stays in place, the icon and name can go before or after it, and Clear
@@ -1653,11 +1715,12 @@ onto another line it starts under the first word.
 `"outline.row-part"` in `uses` and contribute to it in its apply function.
 
 ```tsx
-const parts = yield* ctx.point("outline.row-part");
-yield* ctx.contribute(parts, {
-  id: "note",
-  value: { label: "Note", places: ["after", "under"], text: "New" },
-});
+const parts = yield * ctx.point("outline.row-part");
+yield *
+  ctx.contribute(parts, {
+    id: "note",
+    value: { label: "Note", places: ["after", "under"], text: "New" },
+  });
 ```
 
 The first place is the default. The others are the moves the editor offers.
@@ -1667,7 +1730,9 @@ to point. In `under` and `below` a part always shows so the next row stays
 still. Moving it back onto the row restores its `when` setting.
 A part provides `text`, an `icon` (the same names as commands) and
 `action` together, or a React `Component`. A text function, action or component
-receives `{ row, place, locked }`. Leaving a button out puts its action in
+receives `{ row, place, locked }`. The list puts actions under Buttons and
+text under Info. A component appears under Info unless it declares
+`kind: "button"`. Leaving a button out puts its action in
 the row menu with its starting place. Both offer it only on a writable row.
 The component first mounts on screen. The count behind **…** skips
 `null`, empty `span` and `div` elements, elements with the `hidden` attribute
@@ -1770,7 +1835,7 @@ that from costing a render per row:
   (`useNodeTextBindingThrough` over a `NodeTextPort`), their fields section
   and the list frame view read this way; focus, selection and caret
   placement are selected per instance (`activeNodeId === nodeId &&
-  activeInstanceKey === instanceKey`), not as store-wide values.
+activeInstanceKey === instanceKey`), not as store-wide values.
 
 So a one-node change re-renders that node's row (and the list frame view
 above it, which renders the same memoized children); a row added renders
@@ -1889,8 +1954,8 @@ one, in three places, and in each it is the same value of the same field:
   field's description is how a person tells two like-named ones apart
   there.
 
-It is content on a row and a page, so it wraps where a row's text wraps
-([Long text](#long-text)); in a picker or a result it is a pointer's hint,
+It is content on a row and a page, so under a row's text it wraps where that
+wraps ([Long text](#long-text)), and moved after the words it is one line; in a picker or a result it is a pointer's hint,
 clamped to one line, its whole text in a tooltip. It is set a step smaller
 than the row's text (the `meta` step: the `.kb-description` role sets the
 text role it holds at that step) and in a text value's
@@ -4665,6 +4730,10 @@ The rules that hold everywhere, so no surface re-invents them:
   declares a scrollbar or reserves space for one. A press on the thumb is the
   thumb's alone: dragging the scrollbar of an open popover neither dismisses
   it nor takes its focus. A finger scrolls the content, never the thumb.
+- **A choice among a few is one joined control.** `Segmented` (`@kb/ui-sdk`)
+  puts two to four choices side by side in one edge, each a pressed button.
+  The calendars' layouts, an ontology's closure, Copy as…'s options and
+  Arrange rows use it.
 - **A choice out of many is searched.** `EnumSelect` (`@kb/ui-sdk`) is every
   choice from a closed set. Up to ten options are the platform's own
   `<select>`; past that it opens the one picker (`PickerList`) with a search
@@ -4856,7 +4925,7 @@ The groups, in the menu's order (`NODE_MENU_GROUPS`):
 | `arrange` | where it sits                       | Indent, Outdent, Move to…, Move and leave reference…                                                                                                                                                                                                          |
 | `mark`    | what marks it                       | Pin / Unpin, Show / Hide debug fields                                                                                                                                                                                                                         |
 | `view`    | how its views show it               | View as: …, Make default view: …, Edit query, Add chart, Filter…, Group by…, Sort by…, Expand reference…, Count words                                                                                                                                         |
-| `remove`  | removing it                         | Restore, Delete ([Trash](#trash) has its words)                                                                                                                                                                                                                                                   |
+| `remove`  | removing it                         | Restore, Delete ([Trash](#trash) has its words)                                                                                                                                                                                                               |
 
 “Group by…” and “Sort by…” open field pickers on frames whose views
 declare those settings. Each pick writes the
@@ -9724,10 +9793,10 @@ with something else, in sRGB, by one amount per ink. So a new system has
 the levels and says nothing about them, one that is dark on a light page
 too: what `strong` mixes toward is worked out from the system's own ground.
 
-| level      | mixes the inks toward                                                    | words | hints | marks |
-| ---------- | ------------------------------------------------------------------------ | ----- | ----- | ----- |
-| `soft`     | the page's ground, a mark the most and a row's words the least           | 4.5:1 | 3:1   | 2:1   |
-| `standard` | nothing: the inks as the system says them                                | 4.5:1 | 4.5:1 | 3:1   |
+| level      | mixes the inks toward                                                       | words | hints | marks |
+| ---------- | --------------------------------------------------------------------------- | ----- | ----- | ----- |
+| `soft`     | the page's ground, a mark the most and a row's words the least              | 4.5:1 | 3:1   | 2:1   |
+| `standard` | nothing: the inks as the system says them                                   | 4.5:1 | 4.5:1 | 3:1   |
 | `strong`   | black, or white on a dark ground (`--ink-limit`): a row's words all the way | 7:1   | 7:1   | 4.5:1 |
 
 - **Words** are `--foreground` and `--muted-foreground`, **hints** are

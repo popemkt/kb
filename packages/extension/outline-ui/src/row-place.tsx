@@ -1,7 +1,8 @@
+import { PreviewContext } from "./layout-preview";
 import { DotsThreeIcon } from "@phosphor-icons/react";
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useSeen } from "./use-seen";
-import { onOwnLine, type Place } from "./row-layout";
+import { onOwnLine, slotOrder, type Place } from "./row-layout";
 import { createPortal } from "react-dom";
 import {
   cn,
@@ -19,6 +20,7 @@ export interface DrawnPart {
   readonly label: string;
   readonly content: ReactNode;
   readonly component?: boolean;
+  readonly rank?: string | undefined;
   readonly quiet: boolean;
   readonly required: boolean;
 }
@@ -211,12 +213,9 @@ export function CountingPlace({ parts, ...place }: PlaceProps) {
 /** The padlock keeps the first place. Two parts stay beside the words,
  * and the others keep their own controls inside the popover. */
 export function RowPlace({ parts, limited, place, header = false }: PlaceProps) {
+  const arranging = useContext(PreviewContext) !== null;
   const end = place === "end";
-  const ordered = limited
-    ? parts.toSorted(
-        (a, b) => Number(b.required) - Number(a.required) || Number(a.quiet) - Number(b.quiet),
-      )
-    : parts;
+  const ordered = slotOrder(parts, limited);
   // Only wide pages have room in the margin for a quiet control.
   // On a phone it stays in the row alongside the other controls.
   const beside =
@@ -226,6 +225,7 @@ export function RowPlace({ parts, limited, place, header = false }: PlaceProps) 
   const more = rest.length > 0 ? <More parts={rest} /> : null;
   return (
     <span
+      data-beside={beside || undefined}
       className={cn(
         "shrink-0 gap-1 select-none",
         onOwnLine(place) ? "flex w-full items-start" : "inline-flex items-center",
@@ -235,12 +235,12 @@ export function RowPlace({ parts, limited, place, header = false }: PlaceProps) 
       onClick={(event) => event.stopPropagation()}
     >
       {visible.map(({ id, content, quiet, required, mark }) => (
-        <OnPoint mark={mark} key={id} quiet={quiet} header={header} eager={required}>
+        <OnPoint mark={mark} key={id} quiet={quiet && !arranging} header={header} eager={required}>
           {content}
         </OnPoint>
       ))}
       {more && (
-        <OnPoint header={header} quiet={rest.every((part) => part.quiet)}>
+        <OnPoint header={header} quiet={!arranging && rest.every((part) => part.quiet)}>
           {more}
         </OnPoint>
       )}

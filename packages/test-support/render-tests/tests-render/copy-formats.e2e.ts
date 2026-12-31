@@ -119,7 +119,7 @@ test("⌘⇧C reaches the page and opens Copy as…, whose choice is the graph's
   await expect(dialog.getByTestId("copy-as-preview")).toHaveText(
     "%%tana%%\n- Plan the trip\n  - Book the train",
   );
-  await dialog.getByRole("radio", { name: "A tab" }).click();
+  await dialog.getByRole("button", { name: "A tab" }).click();
   await dialog.getByRole("button", { name: "Copy", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect

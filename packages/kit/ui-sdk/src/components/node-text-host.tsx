@@ -633,7 +633,7 @@ export function NodeTextHost({
       <div
         className={cn(
           "relative min-h-6 min-w-0 flex-1",
-          after !== null && "leading-(--kb-text-line)",
+          after !== null && "kb-text-beside leading-(--kb-text-line)",
         )}
         onClick={handleClick}
         onDragOver={handleDragOver}
@@ -687,7 +687,7 @@ export function NodeTextHost({
           <>
             {" "}
             <span
-              className="inline-flex max-w-full flex-wrap items-start align-top empty:hidden"
+              className="kb-text-after inline-flex max-w-full not-has-[.kb-description-short]:flex-wrap items-start align-top empty:hidden"
               onClick={(e) => e.stopPropagation()}
             >
               {after}

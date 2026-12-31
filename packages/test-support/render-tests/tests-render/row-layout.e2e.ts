@@ -1,3 +1,4 @@
+import { held, namesIn, partOf, placeAt, placeOf, putIn } from "./arrange-page.ts";
 import { expect, test, uncaughtOn } from "./harness-test.ts";
 import type { APIRequestContext, Locator, Page } from "playwright/test";
 
@@ -13,10 +14,11 @@ async function openFromCard(page: Page) {
     .first();
   await expect(card).toBeVisible();
   if (await expand.count()) await expand.click();
+  await expect(card.getByText("show child counts", { exact: true })).toHaveCount(0);
   await card.getByRole("button", { name: "Arrange rows" }).click({ timeout: 5000 });
-  const dialog = page.getByRole("dialog", { name: "Row layout" });
-  await expect(dialog).toBeVisible();
-  return dialog;
+  const mode = page.getByRole("region", { name: "Arrange rows" });
+  await expect(mode).toBeVisible();
+  return mode;
 }
 
 test("place and undo on the Outline card", async ({ page, request }, info) => {
@@ -32,28 +34,31 @@ test("place and undo on the Outline card", async ({ page, request }, info) => {
     tags: ["layout.tag"],
     position: 0,
   });
-  const dialog = await arrange(page);
+  const mode = await arrange(page);
   await page.screenshot({ path: info.outputPath("editor.png") });
-  const tags = dialog.getByRole("button", { name: "Tags", exact: true });
-  const target = (place: string) => dialog.locator('[data-row-destination="' + place + '"]');
-  await expect(target("right")).toContainText("Tags");
-  const lock = dialog.getByRole("button", { name: "Padlock" });
+  const tags = mode.getByRole("button", { name: "Tags", exact: true });
+  const target = (place: string) => mode.locator('[data-row-destination="' + place + '"]');
+  await expect(held(target("right"), "Tags")).toHaveCount(1);
+  const lock = mode.getByRole("button", { name: "Padlock" });
   await lock.dragTo(target("out"));
-  await expect(dialog.getByRole("status")).toContainText("Padlock fits in");
-  await expect(target("end")).toContainText("Padlock");
+  await expect(held(target("end"), "Padlock")).toHaveCount(1);
   await tags.focus();
   await page.keyboard.press("Enter");
-  await page.keyboard.press("ArrowRight");
-  await expect(target("under")).toContainText("Tags");
+  await expect(mode.locator("[data-layout-options] :focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
   await expect(tags).toBeFocused();
-  await expect(dialog.getByRole("status")).toContainText("Tags moved to Under");
-  await dialog.getByRole("button", { name: "Undo" }).click();
-  await expect(target("right")).toContainText("Tags");
+  await page.keyboard.press("ArrowRight");
+  await expect(held(target("under"), "Tags")).toHaveCount(1);
+  await expect(tags).toBeFocused();
+  await expect(mode.getByRole("status")).toContainText("Tags moved to Under");
+  await mode.getByRole("button", { name: "Undo" }).click();
+  await expect(held(target("right"), "Tags")).toHaveCount(1);
   await tags.dragTo(target("under"));
-  await expect(target("under")).toContainText("Tags");
-  await dialog.getByRole("button", { name: "Phone", exact: true }).click();
-  await expect(dialog.locator('[data-layout-preview="phone"]')).toBeVisible();
-  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(held(target("under"), "Tags")).toHaveCount(1);
+  await mode.getByRole("button", { name: "Phone", exact: true }).click();
+  await expect(mode).toHaveAttribute("data-width", "phone");
+  expect((await page.locator("[data-outline-page]").boundingBox())?.width).toBeLessThanOrEqual(390);
+  await mode.getByRole("button", { name: "Done", exact: true }).click();
   await page.goto("/");
   const row = page.locator('[data-node-row][data-node-id="layout.trip"]').first();
   await expect(row.locator("[data-tag-chip]")).toBeVisible();
@@ -69,19 +74,19 @@ test("place and undo on the Outline card", async ({ page, request }, info) => {
 test.describe("the Outline card on a phone", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, colorScheme: "dark" });
   test("tap to place a part and set what a crowded place shows", async ({ page }, info) => {
-    const dialog = await arrange(page);
-    const choose = (name: string) => dialog.getByRole("button", { name, exact: true });
+    const mode = await arrange(page);
+    const choose = (name: string) => mode.getByRole("button", { name, exact: true });
     await choose("Padlock").tap();
-    await expect(choose("Left out")).toHaveCount(0);
-    await choose("Before").tap();
-    await expect(dialog.locator('[data-row-destination="before"]')).toContainText("Padlock");
+    await expect(choose("Take off the row")).toHaveCount(0);
+    await putIn(mode, "Before");
+    await expect(held(mode.locator('[data-row-destination="before"]'), "Padlock")).toHaveCount(1);
     await choose("Before options").tap();
     await choose("Two, then …").tap();
     await expect(choose("Two, then …")).toHaveAttribute("aria-pressed", "true");
-    await expect(choose("Before options")).toContainText("2…");
     await page.screenshot({ path: info.outputPath("phone.png") });
-    expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    expect(await mode.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
     await choose("Undo").tap();
+    await choose("Before options").tap();
     await expect(choose("Show all")).toHaveAttribute("aria-pressed", "true");
   });
 });
@@ -143,28 +148,24 @@ test("a lock keeps the tag edge and one-line parts share the same baseline and h
   await expect(row("locked").locator("[data-read-only]")).toBeVisible();
   expect(await edge("locked")).toBeCloseTo(right);
 
-  const dialog = await arrange(page);
-  await expect(
-    page.getByTestId("extension-outline").getByText("show child counts", { exact: true }),
-  ).toHaveCount(0);
-  const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
+  const mode = await arrange(page);
+  const pick = (name: string) => mode.getByRole("button", { name, exact: true });
   await expect(pick("Restore")).toHaveCount(0);
   await expect(pick("Delete for good")).toHaveCount(0);
   const top = () =>
-    dialog.getByText("Plan a trip").evaluate((el) => el.getBoundingClientRect().top);
+    mode.getByText("Example row", { exact: true }).evaluate((el) => el.getBoundingClientRect().top);
   const before = await top();
-  await pick("Padlock").dragTo(dialog.locator('[data-row-destination="out"]'));
-  await expect(dialog.getByRole("status")).toContainText("Padlock fits in");
+  await pick("Padlock").dragTo(mode.locator('[data-row-destination="out"]'));
   expect(await top()).toBeCloseTo(before);
   await pick("Tags").click();
   expect(await top()).toBeCloseTo(before);
-  await pick("After").click();
-  await expect(dialog.locator('[data-row-destination="after"]')).toContainText("Tags");
+  await putIn(mode, "After");
+  await expect(held(mode.locator('[data-row-destination="after"]'), "Tags")).toHaveCount(1);
   await pick("Number of rows inside").click();
-  await pick("Right").click();
-  await expect(dialog.locator('[data-row-destination="right"]')).toContainText(
-    "Number of rows inside",
-  );
+  await putIn(mode, "Right");
+  await expect(
+    held(mode.locator('[data-row-destination="right"]'), "Number of rows inside"),
+  ).toHaveCount(1);
   await page.screenshot({ path: info.outputPath("after-settings.png") });
   await pick("Done").click();
   await page.goto("/node/trip");
@@ -191,8 +192,8 @@ test("a lock keeps the tag edge and one-line parts share the same baseline and h
   }
   const editor = await arrange(page);
   await pick("Padlock").click();
-  await pick("Before").click();
-  await expect(editor.locator('[data-row-destination="before"]')).toContainText("Padlock");
+  await putIn(mode, "Before");
+  await expect(held(editor.locator('[data-row-destination="before"]'), "Padlock")).toHaveCount(1);
   await pick("Done").click();
   await page.goto("/node/trip");
   await row("locked").hover();
@@ -233,6 +234,114 @@ async function addCheckbox(request: APIRequestContext) {
   await add("g.parent", [optionOf("sys.f.type", "g.task")]);
 }
 
+test("the palette and the page can only change the open layout @webkit", async ({
+  page,
+  request,
+}) => {
+  await addCheckbox(request);
+  await page.goto("/");
+  const check = page
+    .locator('[data-node-row][data-node-id="g.parent"]')
+    .getByRole("checkbox")
+    .first();
+  await check.click();
+  await expect(check).toBeChecked();
+  const mode = await openBySearch("Arrange rows");
+  async function search(words: string) {
+    await page.getByRole("button", { name: "Open search palette" }).click();
+    await page.getByRole("combobox", { name: "Search and open" }).fill(words);
+    return page.getByRole("option", { name: new RegExp("^" + words + "\\b") });
+  }
+  async function openBySearch(words: string) {
+    await (await search(words)).click({ timeout: 4000 });
+    return page.locator("[data-arrange]");
+  }
+  const pick = (name: string) => mode.getByRole("button", { name, exact: true });
+  await expect(pick("Undo")).toBeDisabled();
+  await search("Undo");
+  await expect(page.locator('[data-picker-id="sys.cmd.undo"]')).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await search("Add node");
+  await expect(page.locator('[data-picker-id="sys.cmd.add-node"]')).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-create-child-zone]")).toHaveCount(0);
+  await pick("Tags").click();
+  await putIn(mode, "Under");
+  await expect(pick("Undo")).toBeEnabled();
+  await openBySearch("Undo");
+  await expect(pick("Undo")).toBeDisabled();
+  await openBySearch("Redo");
+  await expect(pick("Undo")).toBeEnabled();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(pick("Undo")).toBeDisabled();
+  await page.keyboard.press("ControlOrMeta+z");
+  await pick("Done").click();
+  await expect(check).toBeChecked();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(check).not.toBeChecked();
+});
+
+for (const way of ["palette", "toolbar"]) {
+  test("the tag is the target from the " + way + " @webkit", async ({ page, request }) => {
+    await perform(request, "tag.define", { id: "layout.tag", name: "Walk" });
+    await page.goto("/node/layout.tag");
+    await expect(page.getByRole("button", { name: "Arrange rows", exact: true })).toBeVisible();
+    if (way === "palette") {
+      await page.keyboard.press("ControlOrMeta+k");
+      await page.getByRole("combobox", { name: "Search and open" }).fill("arrange rows");
+      await page.getByRole("option", { name: /Arrange rows/ }).click();
+    } else {
+      await page.getByRole("button", { name: "Show view toolbar" }).first().press("Enter");
+      await page
+        .getByRole("toolbar", { name: "View options" })
+        .getByRole("button", { name: "Arrange rows" })
+        .click();
+    }
+    const mode = page.locator("[data-arrange]");
+    await expect(mode.getByRole("button", { name: "#Walk" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await mode.getByRole("button", { name: "Tags", exact: true }).click();
+    await putIn(mode, "Under");
+    await expect(held(mode.locator('[data-row-destination="under"]'), "Tags")).toHaveCount(1);
+    await page.reload();
+    await page.getByRole("button", { name: "Arrange rows", exact: true }).first().click();
+    await expect(held(mode.locator('[data-row-destination="under"]'), "Tags")).toHaveCount(1);
+  });
+}
+
+test("the slots on a line stay in order beside the words", async ({ page }) => {
+  await page.setViewportSize({ width: 1360, height: 900 });
+  const mode = await arrange(page);
+  const slots = mode.locator(
+    '[data-row-destination="gutter"],[data-row-destination="before"],[data-row-destination="after"],[data-row-destination="right"],[data-row-destination="end"],[data-row-destination="rightGutter"]',
+  );
+  await expect(slots).toHaveCount(6);
+  for (const width of [1360, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    if (width === 1360)
+      expect(
+        await slots.first().evaluate((el) => {
+          const line = el.parentElement;
+          return line && line.scrollWidth - line.clientWidth;
+        }),
+      ).toBe(0);
+    const boxes = await slots.evaluateAll((items) => items.map((el) => el.getBoundingClientRect()));
+    // A phone has room for the line in two.
+    expect(new Set(boxes.map((b) => b.y)).size).toBe(width === 1360 ? 1 : 2);
+    expect(
+      boxes.every((b, i) => {
+        const before = boxes[i - 1];
+        return !before || b.left >= before.right || b.top >= before.bottom;
+      }),
+    ).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  }
+});
+
 test("layout Undo leaves earlier changes alone, including after reopening @webkit", async ({
   page,
   request,
@@ -248,34 +357,36 @@ test("layout Undo leaves earlier changes alone, including after reopening @webki
   // Keep the page history alive on the way to Settings.
   await page.getByRole("button", { name: /^Settings/ }).click();
   await page.locator('[data-settings-part-link="extensions"]').click();
-  const dialog = await openFromCard(page);
-  const undo = dialog.getByRole("button", { name: "Undo" });
-  const done = dialog.getByRole("button", { name: "Done" });
-  const tags = dialog.getByRole("button", { name: "Tags", exact: true });
-  const under = dialog.locator('[data-row-destination="under"]');
+  const mode = await openFromCard(page);
+  const undo = mode.getByRole("button", { name: "Undo" });
+  const done = mode.getByRole("button", { name: "Done", exact: true });
+  const tags = mode.getByRole("button", { name: "Tags", exact: true });
+  const under = mode.locator('[data-row-destination="under"]');
   await expect(undo).toBeDisabled();
   await tags.click();
   await expect(undo).toBeDisabled();
   await tags.dragTo(under);
-  await expect(under).toContainText("Tags");
+  await expect(held(under, "Tags")).toHaveCount(1);
   await expect(undo).toBeEnabled();
   await undo.click();
-  await expect(under).not.toContainText("Tags");
+  await expect(held(under, "Tags")).toHaveCount(0);
   await expect(undo).toBeDisabled();
   await page.keyboard.press("ControlOrMeta+z");
   await page.keyboard.press("ControlOrMeta+Shift+z");
-  await expect(under).toContainText("Tags");
+  await expect(held(under, "Tags")).toHaveCount(1);
   await expect(undo).toBeEnabled();
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(under).not.toContainText("Tags");
+  await expect(held(under, "Tags")).toHaveCount(0);
   await expect(undo).toBeDisabled();
   await tags.dragTo(under);
-  await expect(under).toContainText("Tags");
+  await expect(held(under, "Tags")).toHaveCount(1);
   await done.click();
+  await page.getByRole("button", { name: /^Settings/ }).click();
+  await page.locator('[data-settings-part-link="extensions"]').click();
   await openFromCard(page);
   await expect(undo).toBeDisabled();
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(under).toContainText("Tags");
+  await expect(held(under, "Tags")).toHaveCount(1);
   await done.click();
   await page.goto("/");
   await expect(check).toBeChecked();
@@ -315,12 +426,12 @@ test.describe("a phone gutter", () => {
       text: "The ferry to the bay and the footpath along the shore",
     });
     await perform(request, "node.lock", { id: "g.parent", parts: ["node"] }, harness.url);
-    const dialog = await arrange(page);
-    const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
+    const mode = await arrange(page);
+    const pick = (name: string) => mode.getByRole("button", { name, exact: true });
     for (const name of ["Number of rows inside", "Checkbox", "Padlock"]) {
       await pick(name).click();
-      await pick("Left gutter").click();
-      await expect(dialog.locator('[data-row-destination="gutter"]')).toContainText(name);
+      await putIn(mode, "Left gutter");
+      await expect(held(mode.locator('[data-row-destination="gutter"]'), name)).toHaveCount(1);
     }
     for (const limit of ["Two, then …", "Show all"]) {
       await pick("Left gutter options").click();
@@ -334,6 +445,10 @@ test.describe("a phone gutter", () => {
       if (await fold.count()) await fold.click();
       await row.locator(".kb-text-row").tap();
       const last = limit === "Show all" ? "[data-row-check]" : 'button[aria-label="1 more"]';
+      if (limit !== "Show all") {
+        const first = row.locator("[data-read-only], [data-bullet-count]").first();
+        await expect(first).toHaveAttribute("data-read-only");
+      }
       for (const sel of ["[data-read-only]", "[data-bullet-count]", last]) {
         const item = row.locator(sel);
         await expect(item).toBeInViewport({ ratio: 1 });
@@ -364,14 +479,16 @@ for (const touch of [false, true])
         position: 0,
         props: [{ field: "pointer.f", value: { t: "str", v: "18 euros" } }],
       });
-      const dialog = await arrange(page);
-      const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
+      const mode = await arrange(page);
+      const pick = (name: string) => mode.getByRole("button", { name, exact: true });
       await pick("Fields").click();
       await expect(pick("On pointing")).toHaveCount(0);
-      await pick("After").click();
+      await putIn(mode, "After");
+      await pick("Fields").click();
       await pick("On pointing").click();
       await expect(pick("On pointing")).toHaveAttribute("aria-pressed", "true");
-      await pick("Below").click();
+      await putIn(mode, "Below");
+      await pick("Fields").click();
       await expect(pick("On pointing")).toHaveCount(0);
       await pick("Done").click();
       await page.goto("/");
@@ -390,7 +507,8 @@ for (const touch of [false, true])
       await expect(fare).toBeVisible();
       await arrange(page);
       await pick("Fields").click();
-      await pick("After").click();
+      await putIn(mode, "After");
+      await pick("Fields").click();
       await expect(pick("On pointing")).toHaveAttribute("aria-pressed", "true");
     });
   });
@@ -404,17 +522,20 @@ test("Add description opens its editor even when left out", async ({ page, reque
     position: 0,
   });
   const original = await layoutChildren(request);
-  const dialog = await arrange(page);
-  const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
+  const mode = await arrange(page);
+  const pick = (name: string) => mode.getByRole("button", { name, exact: true });
   for (const name of ["Tags", "Last edited"]) {
     await pick(name).click();
-    await pick("Under").click();
-    await expect(dialog.locator('[data-row-destination="under"]')).toContainText(name);
+    await putIn(mode, "Under");
+    await expect(held(mode.locator('[data-row-destination="under"]'), name)).toHaveCount(1);
+    await pick(name).click();
     await expect(pick("On pointing")).toHaveCount(0);
+    if (name === "Tags") await page.keyboard.press("Escape");
   }
-  await pick("Right").click();
+  await putIn(mode, "Right");
+  await pick("Last edited").click();
   await expect(pick("On pointing")).toHaveAttribute("aria-pressed", "true");
-  await pick("Under").click();
+  await putIn(mode, "Under");
   await pick("Under options").click();
   await pick("Two, then …").click();
   await expect(pick("Two, then …")).toHaveAttribute("aria-pressed", "true");
@@ -429,8 +550,8 @@ test("Add description opens its editor even when left out", async ({ page, reque
   await expect(row.getByRole("button", { name: /more$/ })).toHaveCount(0);
   await arrange(page);
   await pick("Description").click();
-  await pick("Left out").click();
-  await expect(dialog.locator('[data-row-destination="out"]')).toContainText("Description");
+  await pick("Take off the row").click();
+  await expect(held(mode.locator('[data-row-destination="out"]'), "Description")).toHaveCount(1);
   await pick("Done").click();
   await expect.poll(() => layoutChildren(request)).toHaveLength(original.length + 4);
   await page.goto("/");
@@ -457,6 +578,49 @@ async function layoutChildren(request: APIRequestContext) {
   return children.map((child) => child.id);
 }
 
+test("a commit refuses malformed slot ranks", async ({ request }) => {
+  const props = [{ field: "sys.f.outline.rank", value: { t: "str", v: "i0" } }];
+  const data = { id: "node.add", input: { text: "Position", props } };
+  const receipt = await (await request.post("/api/action", { data })).json();
+  expect(receipt.status).toBe("failed");
+  expect(receipt.message).toContain("rank");
+});
+
+test("dropping between tied parts and repairing their ranks is one undo step", async ({
+  page,
+  request,
+}) => {
+  for (const id of ["outline.query", "outline.view"]) {
+    await perform(request, "node.add", {
+      id,
+      text: id,
+      props: [
+        { field: "sys.f.outline.part", value: { t: "str", v: id } },
+        optionOf("sys.f.outline.place", "sys.f.outline.place.end"),
+        { field: "sys.f.outline.rank", value: { t: "str", v: "i" } },
+      ],
+    });
+    await perform(request, "node.update", {
+      id: "sys.extension.outline",
+      setProps: [optionOf("sys.f.outline.layout", id)],
+    });
+  }
+  const mode = await arrange(page);
+  const slot = mode.locator('[data-row-destination="end"] [data-row-part]');
+  const original = ["Padlock", "Edit query", "View options"];
+  await expect.poll(() => namesIn(slot)).toEqual(original);
+  await mode
+    .getByRole("button", { name: "Checkbox", exact: true })
+    .dragTo(slot.last(), { targetPosition: { x: 2, y: 1 } });
+  await expect
+    .poll(() => namesIn(slot))
+    .toEqual(["Padlock", "Edit query", "Checkbox", "View options"]);
+  const undo = mode.getByRole("button", { name: "Undo" });
+  await undo.click();
+  await expect.poll(() => namesIn(slot)).toEqual(original);
+  await expect(undo).toBeDisabled();
+});
+
 test("a tag changes its own rows and can take back one difference", async ({
   page,
   request,
@@ -477,20 +641,26 @@ test("a tag changes its own rows and can take back one difference", async ({
   const open = async () => {
     await page.goto("/node/trip.walk");
     await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
-    return page.getByRole("dialog", { name: "Rows tagged Walk" });
+    return page.getByRole("region", { name: "Arrange rows" });
   };
   const original = await layoutChildren(request);
-  const dialog = await open();
-  const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
-  const target = (place: string) => dialog.locator('[data-row-destination="' + place + '"]');
-  await expect(dialog.getByText("Coastal path", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("Bus", { exact: true })).toHaveCount(0);
-  const swatch = dialog.getByRole("button", { name: /^Set color/ }).first();
+  const mode = await open();
+  const pick = (name: string) => mode.getByRole("button", { name, exact: true });
+  const target = (place: string) => mode.locator('[data-row-destination="' + place + '"]');
+  await expect(
+    page.locator("[data-instances-of]").getByText("Coastal path", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("[data-instances-of]").getByText("Bus", { exact: true })).toHaveCount(
+    0,
+  );
+  const swatch = page.getByRole("button", { name: /^Set color/ }).first();
+  await pick("#Walk").click();
   await swatch.click();
   await expect(swatch).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
   await pick("Tags").click();
-  await pick("Under").click();
-  await expect(target("under")).toContainText("Tags");
+  await putIn(mode, "Under");
+  await expect(held(target("under"), "Tags")).toHaveCount(1);
   await pick("End options").click();
   await pick("Show all").click();
   await expect(pick("Show all")).toHaveAttribute("aria-pressed", "true");
@@ -508,20 +678,19 @@ test("a tag changes its own rows and can take back one difference", async ({
   await open();
   await pick("Tags").click();
   await pick("Same as every row").click();
-  await expect(target("right")).toContainText("Tags");
+  await expect(held(target("right"), "Tags")).toHaveCount(1);
   await expect(pick("Same as every row")).toHaveCount(0);
-  await expect.poll(async () => (await layoutChildren(request)).length).toBe(original.length + 1);
+  await expect.poll(() => layoutChildren(request)).toHaveLength(original.length + 2);
   await pick("Undo").click();
-  await expect.poll(async () => (await layoutChildren(request)).length).toBe(original.length + 2);
-  await expect(target("under")).toContainText("Tags");
+  await expect(held(target("under"), "Tags")).toHaveCount(1);
   await pick("End options").click();
   await expect(pick("Show all")).toHaveAttribute("aria-pressed", "true");
   await pick("Same as every row").click();
   await expect(pick("Two, then …")).toHaveAttribute("aria-pressed", "true");
-  await expect(swatch).toHaveAttribute("aria-pressed", "true");
   await pick("Tags").click();
   await pick("Same as every row").click();
-  await expect.poll(() => layoutChildren(request)).toEqual(original);
+  await expect(held(target("right"), "Tags")).toHaveCount(1);
+  await expect.poll(() => layoutChildren(request)).toHaveLength(original.length + 2);
 });
 
 test("a child tag names its inherited reset, wraps a long heading and preserves shared or extended rules", async ({
@@ -539,17 +708,18 @@ test("a child tag names its inherited reset, wraps a long heading and preserves 
   const open = async (id: string) => {
     await page.goto("/node/" + id);
     await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: "Tags", exact: true }).click();
-    return dialog;
+    const mode = page.locator("[data-arrange]");
+    await expect(mode).toBeVisible();
+    await mode.getByRole("button", { name: "Tags", exact: true }).click();
+    return mode;
   };
   const before = await layoutChildren(request);
-  const dialog = await open("child.tag");
-  await expect(dialog).toHaveAccessibleName("Rows tagged " + longName);
-  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
-  const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
-  await pick("Under").click();
+  const mode = await open("child.tag");
+  await expect(mode.getByRole("button", { name: "#" + longName })).toBeVisible();
+  expect(await mode.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  const pick = (name: string) => mode.getByRole("button", { name, exact: true });
+  await putIn(mode, "After");
+  await pick("Tags").click();
   await expect(pick("Use inherited settings")).toBeVisible();
   await expect.poll(() => layoutChildren(request)).toHaveLength(before.length + 1);
   const id = (await layoutChildren(request)).find((key) => !before.includes(key));
@@ -559,12 +729,25 @@ test("a child tag names its inherited reset, wraps a long heading and preserves 
     setProps: [optionOf("sys.f.outline.layout", id)],
   });
   await open("child.tag");
+  await pick("On pointing").click();
+  await expect(pick("On pointing")).toHaveAttribute("aria-pressed", "true");
+  await expect(placeOf(mode)).toHaveValue("after");
+  await expect.poll(() => layoutChildren(request)).toHaveLength(before.length + 2);
+  const data = { id: "node.get", input: { id } };
+  const original = await (await request.post("/api/action", { data })).json();
+  expect(original.output.node.props["sys.f.outline.when"]).toBeUndefined();
+  await pick("Undo").click();
+  await expect.poll(() => layoutChildren(request)).toHaveLength(before.length + 1);
+  await pick("Tags").click();
+  await expect(pick("Always")).toHaveAttribute("aria-pressed", "true");
   await pick("Use inherited settings").click();
   await expect(pick("Use inherited settings")).toHaveCount(0);
-  await expect(pick("Under")).toHaveAttribute("aria-pressed", "true");
+  await expect(placeOf(mode)).toHaveValue("after");
   expect(await layoutChildren(request)).toContain(id);
   await perform(request, "node.add", { text: "Keep this note", parent: id });
   await open("base");
+  await expect(pick("Always")).toHaveAttribute("aria-pressed", "true");
+  await expect(placeOf(mode)).toHaveValue("after");
   await pick("Same as every row").click();
   await expect(pick("Same as every row")).toHaveCount(0);
   expect(await layoutChildren(request)).toContain(id);
@@ -589,6 +772,47 @@ async function fieldRows(request: APIRequestContext) {
   return add;
 }
 
+test("Name and Clear keep the slot order on the field after reload @webkit", async ({
+  page,
+  request,
+}) => {
+  const add = await fieldRows(request);
+  await add("train", "Train", [
+    optionOf("sys.f.type", "travel.t"),
+    { field: "travel.Fare", value: { t: "str", v: "18 euros" } },
+  ]);
+  const open = async () => {
+    await page.goto("/node/travel.Fare");
+    await page.getByRole("button", { name: "Arrange field", exact: true }).click();
+  };
+  await open();
+  const mode = page.locator("[data-arrange]");
+  const slot = mode.locator('[data-row-destination="end"]');
+  const instance = page
+    .locator(
+      '[data-instances-of] [data-node-block][data-node-id="train"] [data-field="travel.Fare"]',
+    )
+    .first();
+  const order = async () => {
+    await expect.poll(() => namesIn(slot.locator("[data-row-part]"))).toEqual(["Name", "Clear"]);
+    await expect(
+      instance.locator('[data-row-part="line.name"],[data-row-part="line.clear"]'),
+    ).toHaveCount(2);
+    expect(
+      await instance
+        .locator('[data-row-place="end"][data-row-part]')
+        .evaluateAll((items) => items.map((i) => i.getAttribute("data-row-part"))),
+    ).toEqual(["line.name", "line.clear"]);
+  };
+  await mode
+    .getByRole("button", { name: "Name", exact: true })
+    .dragTo(slot.locator("[data-row-part]"), { targetPosition: { x: 1, y: 7 } });
+  await order();
+  await mode.getByRole("button", { name: "Done" }).click();
+  await open();
+  await order();
+});
+
 test("a field keeps independent line and row drawings and a tag can move only that field", async ({
   page,
   request,
@@ -603,41 +827,57 @@ test("a field keeps independent line and row drawings and a tag can move only th
   ]);
   await page.goto("/node/travel.Fare");
   await page.getByRole("button", { name: "Arrange field", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
-  const preview = dialog
-    .locator('[data-layout-preview] [data-field="travel.Fare"]')
+  const mode = page.locator("[data-arrange]");
+  const pick = (name: string) => mode.getByRole("button", { name, exact: true });
+  const instance = page
+    .locator('[data-instances-of] [data-node-block][data-node-id="train"]')
+    .first();
+  const preview = instance
+    .locator(' [data-field="travel.Fare"]')
     .filter({ hasText: "18 euros" })
     .first();
-  const showChoices = dialog.getByRole("group", { name: "Show field" });
-  await showChoices.getByRole("button", { name: "when filled" }).click();
-  await expect(showChoices.getByRole("button", { name: "when filled" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  const show = mode.getByRole("combobox", { name: "Show field" });
+  const shown = () => show.evaluate((el: HTMLSelectElement) => el.selectedOptions[0]?.text);
+  await show.selectOption({ label: "when filled" });
+  await expect.poll(shown).toBe("when filled");
   await expect(preview).toContainText("18 euros");
   await expect(preview.locator("[data-field-name]")).toHaveText("Fare");
-  await pick("Name").click();
-  await pick("Left out").click();
+  // A row with the field is in view under the editor as it opens.
+  await expect(preview).toBeInViewport({ ratio: 1 });
+  expect((await preview.boundingBox())?.y).toBeGreaterThan(
+    await mode.evaluate((el) => el.getBoundingClientRect().bottom),
+  );
+  const realName = preview.locator('[data-row-part="line.name"]');
+  await expect(realName).toBeVisible();
+  await partOf(page, "line.name").dragTo(placeAt(page, "end"));
+  await expect(realName).toHaveAttribute("data-row-place", "end");
+  await pick("Undo").click();
+  await expect(realName).toHaveAttribute("data-row-place", "before");
+  await partOf(page, "line.name").focus();
+  await page.keyboard.press("Enter");
+  await pick("Take off the row").click();
   await expect(preview.locator("[data-field-name]")).toHaveCount(0);
   await expect(preview.locator("[data-field-configure]")).toHaveCount(1);
   await pick("On the row").click();
   await expect(preview.locator("[data-field-configure]")).toHaveCount(0);
   await pick("Name").click();
-  await pick("End").click();
+  await putIn(mode, "End");
   await expect(preview.locator("[data-field-name]")).toHaveText("Fare");
-  await expect(preview.locator("[data-field-value-column] + [data-field-name]")).toHaveCount(1);
+  await expect(
+    preview.locator('[data-field-value-column] + [data-row-part="row.name"] [data-field-name]'),
+  ).toHaveCount(1);
   await pick("Clear").click();
-  await pick("End").click();
+  await putIn(mode, "End");
   await expect(preview.locator("button[aria-label='Remove this value']")).toHaveCount(1);
+  await expect(preview.locator('[data-row-part="row.clear"]')).toBeVisible();
   await page.screenshot({ path: info.outputPath("field.png") });
   await pick("On its own line").click();
   await expect(preview.locator("[data-field-name]")).toHaveCount(0);
   await pick("On the row").click();
   await expect(pick("On the row")).toHaveAttribute("aria-pressed", "true");
-  await pick("Same as every row").click();
+  await pick("Same as everywhere").click();
   await expect(pick("On its own line")).toHaveAttribute("aria-pressed", "true");
-  await expect(pick("Same as every row")).toHaveCount(0);
+  await expect(pick("Same as everywhere")).toHaveCount(0);
   await pick("Undo").click();
   await expect(pick("On the row")).toHaveAttribute("aria-pressed", "true");
   await pick("Done").click();
@@ -649,13 +889,10 @@ test("a field keeps independent line and row drawings and a tag can move only th
   await page.goto("/node/travel.t");
   await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
   await pick("Fare").click();
-  await expect(dialog.getByRole("button", { name: "when filled", exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await expect(pick("After")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(shown).toBe("when filled");
+  await expect(placeOf(mode)).toHaveValue("after");
   await expect(pick("Fare").locator("[data-row-difference]")).toHaveCount(0);
-  await pick("Below").click();
+  await putIn(mode, "Below");
   await expect(pick("Fare").locator("[data-row-difference]")).toBeVisible();
   await pick("Done").click();
   await page.goto("/");
@@ -666,22 +903,17 @@ test("a field keeps independent line and row drawings and a tag can move only th
   await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
   await pick("Fare").click();
   await pick("Same as every row").click();
-  await expect(pick("After")).toHaveAttribute("aria-pressed", "true");
+  await expect(placeOf(mode)).toHaveValue("after");
   await expect(pick("Fare").locator("[data-row-difference]")).toHaveCount(0);
   await pick("On pointing").click();
   await expect(pick("Fare").locator("[data-row-difference]")).toBeVisible();
   await expect(pick("Time").locator("[data-row-difference]")).toHaveCount(0);
   await pick("Always").click();
-  await expect(dialog.locator('[data-layout-preview] [data-field-form="row"]')).toContainText(
-    "18 euros",
-  );
-  await dialog
-    .getByRole("group", { name: "Show field" })
-    .getByRole("button", { name: "never", exact: true })
-    .click();
-  await expect(dialog.locator("[data-layout-preview]")).not.toContainText("18 euros");
+  await expect(instance.locator('[data-field-form="row"]')).toContainText("18 euros");
+  await show.selectOption({ label: "never" });
+  await expect(instance).not.toContainText("18 euros");
   await pick("Undo").click();
-  await expect(dialog.locator("[data-layout-preview]")).toContainText("18 euros");
+  await expect(instance).toContainText("18 euros");
   await pick("Done").click();
   await page.goto("/node/train");
   const header = page.locator("[data-zoomed-root-header]").first();
@@ -866,7 +1098,7 @@ test("empty fields appear on pointing and a wrapped value starts under the first
   await page.goto("/node/travel.Fare");
   await page.getByRole("button", { name: "Arrange field", exact: true }).click();
   const pick = (name: string) =>
-    page.getByRole("dialog").getByRole("button", { name, exact: true });
+    page.locator("[data-arrange]").getByRole("button", { name, exact: true });
   await pick("On the row").click();
   await expect(pick("On the row")).toHaveAttribute("aria-pressed", "true");
   await pick("Done").click();
@@ -1029,9 +1261,106 @@ test("thirty values wrap as whole fields and an unbroken field name fits its edi
   }
   await page.goto("/node/price.tag");
   await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  const part = dialog.getByRole("button", { name: longName, exact: true });
+  const mode = page.locator("[data-arrange]");
+  const part = mode.getByRole("button", { name: longName, exact: true });
   await part.click();
   expect(await part.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
-  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  expect(await mode.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+});
+
+const touch = async (element: Locator, name: string) => {
+  const b = await element.boundingBox();
+  if (!b) throw new Error("Missing drag target");
+  await element.dispatchEvent(name, {
+    isPrimary: true,
+    pointerType: "touch",
+    button: 0,
+    clientX: b.x + 8,
+    clientY: b.y + 8,
+  });
+};
+
+test.describe("a short hold on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  test("a swipe can scroll, a hold picks up, and a place that refuses it is never the target @webkit", async ({
+    page,
+  }) => {
+    const mode = await arrange(page);
+    const tags = mode.locator('[data-row-part="outline.tags"]');
+    const destination = mode.locator('[data-row-destination="before"]');
+    const label = mode.locator("[data-drag-label]");
+    await touch(tags, "pointerdown");
+    await touch(destination, "pointermove");
+    await touch(destination, "pointerup");
+    await expect(label).toHaveCount(0);
+    await expect(tags).toHaveAttribute("data-row-place", "right");
+    await touch(tags, "pointerdown");
+    await expect(label).toContainText("Tags");
+    await touch(mode.locator('[data-row-destination="end"]'), "pointermove");
+    await expect(label).not.toContainText("End");
+    await touch(destination, "pointermove");
+    await expect(label).toHaveText("TagsBefore");
+    await touch(destination, "pointerup");
+    await expect(tags).toHaveAttribute("data-row-place", "before");
+    await expect(label).toHaveCount(0);
+  });
+});
+
+test("the dock finds fields by tag and keeps a field taken off @webkit", async ({
+  page,
+  request,
+}) => {
+  const add = await fieldRows(request);
+  await add("walk.time", "Time", [
+    optionOf("sys.f.type", "sys.field"),
+    optionOf("sys.f.fieldType", "sys.ft.text"),
+  ]);
+  await add("walk.duration", "Duration", [
+    optionOf("sys.f.type", "sys.field"),
+    optionOf("sys.f.fieldType", "sys.ft.text"),
+  ]);
+  await add("walk", "Walking", [
+    optionOf("sys.f.type", "sys.tag"),
+    optionOf("sys.f.fields", "walk.duration"),
+    optionOf("sys.f.fields", "walk.time"),
+  ]);
+  await add("train", "Train", [
+    optionOf("sys.f.type", "travel.t"),
+    { field: "travel.Fare", value: { t: "str", v: "18 euros" } },
+  ]);
+  const mode = await arrange(page);
+  const dock = mode.getByRole("region", { name: "Not on the row" });
+  const fare = dock.getByRole("button", { name: "Fare", exact: true });
+  const find = dock.getByRole("searchbox");
+  await find.fill("Time");
+  const times = dock.getByRole("button", { name: "Time", exact: true });
+  await expect(times).toHaveCount(2);
+  await expect(times.first()).toHaveAccessibleDescription(/Trip/);
+  await expect(times.last()).toHaveAccessibleDescription(/Walking/);
+  await find.fill("Walking");
+  await expect(dock.getByRole("button", { name: "Duration" })).toBeVisible();
+  await expect(fare).toHaveCount(0);
+  await find.fill("Trip");
+  await fare.click();
+  await putIn(mode, "After");
+  const row = page.locator('[data-node-row][data-node-id="train"]');
+  await expect(row).toContainText("18 euros");
+  await expect(fare).toHaveCount(0);
+  await expect(row.locator('[data-row-part="outline.fields.travel.Fare"]')).toBeVisible();
+  await partOf(page, "outline.fields.travel.Fare").click();
+  await mode.getByRole("button", { name: "Take off the row" }).click();
+  await expect(fare).toBeVisible();
+  await expect(row).not.toContainText("18 euros");
+  await mode.getByRole("button", { name: "Undo" }).click();
+  await expect(row).toContainText("18 euros");
+});
+
+test("a tag on no row can be arranged all the same @webkit", async ({ page, request }) => {
+  await perform(request, "tag.define", { id: "empty.t", name: "Empty" });
+  await page.goto("/node/empty.t");
+  await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
+  const mode = page.locator("[data-arrange]");
+  await mode.getByRole("button", { name: "Last edited" }).click();
+  await putIn(mode, "Under");
+  await expect(held(placeAt(page, "under"), "Last edited")).toHaveCount(1);
 });

@@ -5,6 +5,7 @@ import {
   extensionNodeId,
   seededCommand,
   seededField,
+  usableRank,
   type KbNode,
 } from "@kb/model";
 import { OUTLINE_FORMATS } from "./formats/formats.ts";
@@ -108,7 +109,8 @@ function copySeed(at: string): KbNode[] {
 
 /** Each change is a normal node. The family links to its changes in one field. */
 function layoutSeed(at: string): KbNode[] {
-  const { rows, part, place, when, limit, places, times } = OUTLINE_IDS.layout;
+  const { rows, part, rank, place, when, limit, places, times } = OUTLINE_IDS.layout;
+  const arrange = seededCommand(OUTLINE_IDS.arrangeCommand, "Arrange rows", at);
   const choices = (field: string, label: string, options: Record<string, string>) =>
     choiceField(
       field,
@@ -118,8 +120,16 @@ function layoutSeed(at: string): KbNode[] {
       {},
     );
   return [
+    {
+      ...arrange,
+      props: {
+        ...arrange.props,
+        [SYSTEM_IDS.descriptionField]: [{ t: "str", v: "Change the row layout" }],
+      },
+    },
     seededField(rows, "Row layout", "ref", at, { props: CONFIGURES_OUTLINE, show: "never" }),
     seededField(part, "Row part", "text", at, { one: true }),
+    seededField(rank, "Position in slot", "text", at, { one: true }),
     ...choices(place, "Place", places),
     ...choices(when, "Show", times),
     seededField(limit, "Show two, then …", "checkbox", at, { one: true }),
@@ -128,6 +138,27 @@ function layoutSeed(at: string): KbNode[] {
 
 export const outlineExtension = defineExtension({
   name: "outline",
+  graph: {
+    check: {
+      kind: "validation",
+      owner: "outline/outline",
+      decide({ writes }) {
+        for (const { after } of writes) {
+          const rank = after?.props[OUTLINE_IDS.layout.rank]?.[0];
+          if (
+            rank &&
+            (rank.t !== "str" || usableRank({ id: after.id, order: rank.v }) === undefined)
+          )
+            return {
+              code: "forbidden",
+              rule: "outline.rank",
+              message: "Position in slot must be a valid sibling rank",
+            };
+        }
+        return null;
+      },
+    },
+  },
   keyboard: OUTLINE_KEYBOARD,
   textFormats: OUTLINE_FORMATS,
   label: "Outline",

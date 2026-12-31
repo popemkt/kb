@@ -1,7 +1,41 @@
-import { dismissContract, renderPopover } from "@kb/ui-test-kit";
+import { syncUiPlugins } from "@kb/ui-sdk";
+import { dismissContract, renderPopover, testBrowserHost, testHostPlugin } from "@kb/ui-test-kit";
+import { afterAll, beforeAll } from "vitest";
+import { LayoutParts } from "./row-layout-editor";
+import { fieldLayout } from "./field-drawing";
+import { Scope } from "./layout-scope";
 import { RowPlace } from "./row-place";
 
+const layout = fieldLayout("field", "line", () => undefined);
+
+beforeAll(() => syncUiPlugins([testHostPlugin(testBrowserHost())]));
+afterAll(() => syncUiPlugins([]));
+
 dismissContract({
+  "packages/extension/outline-ui/src/row-layout-editor.tsx": (host) =>
+    renderPopover(
+      host,
+      <section data-arrange="">
+        <LayoutParts
+          field
+          every
+          arrange={() => layout}
+          owners={[layout]}
+          sourceOf={() => "Outline"}
+          example={{ name: "Due", tags: [], fields: [] }}
+          onMove={() => undefined}
+        />
+      </section>,
+      () => document.querySelector("[data-layout-options]"),
+      () => document.querySelector<HTMLButtonElement>('[data-row-part="line.name"]'),
+    ),
+  "packages/extension/outline-ui/src/layout-scope.tsx": (host) =>
+    renderPopover(
+      host,
+      <Scope tags={[]} />,
+      () => document.querySelector('[role="dialog"][aria-label="Tags to arrange"]'),
+      () => document.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]'),
+    ),
   "packages/extension/outline-ui/src/row-place.tsx": (host) =>
     renderPopover(
       host,

@@ -225,7 +225,15 @@ export { IndexedNodes } from "./node-graph.ts";
 export { StoreState, type StoredGraph } from "./store-state.ts";
 export type { NodeGraph } from "./node-graph.ts";
 export { isUnder, subtreesOf, walkUp } from "./forest.ts";
-export { compareRootOrder, rankBetween, rankForInsert, rankOf, siblingSlots } from "./order.ts";
+export {
+  compareRootOrder,
+  rankBetween,
+  rankForInsert,
+  rankOf,
+  repairGroup,
+  siblingSlots,
+  usableRank,
+} from "./order.ts";
 export { rankTx } from "./rank-tx.ts";
 export type { RankSlot, SiblingGroups, Slots } from "./order.ts";
 export {

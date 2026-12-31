@@ -4,6 +4,7 @@
  * nodes that hold a value of the field.
  */
 import {
+  childInstanceKey,
   OutlineLine,
   projectedRowKey,
   queryFieldCarriers,
@@ -16,6 +17,7 @@ import {
   usePageGraph,
   usePane,
 } from "@kb/ui-sdk";
+import { NodeBlock } from "./node-block";
 import { LinkedRow } from "./linked-row";
 import { instancesQuery } from "./listed-query";
 import { OpenAsQuery } from "./row-action-button";
@@ -31,8 +33,11 @@ const INSTANCES_SHOWN = 50;
 export function SchemaSection({
   nodeId,
   kind,
+  arranging,
 }: {
   readonly nodeId: string;
+  /** The rows are drawn in full, for the layout editor above them. */
+  readonly arranging: boolean;
   readonly kind: "tag" | "field";
 }) {
   const schema = usePageGraph(schemaOf);
@@ -47,7 +52,7 @@ export function SchemaSection({
 
   return (
     <section className="mt-6 border-t border-foreground/[0.06] pt-4" data-instances-of={nodeId}>
-      {kind === "tag" && (
+      {!arranging && kind === "tag" && (
         <>
           <TagFieldsConfig tagId={nodeId} />
           <NodeSections nodeId={nodeId} />
@@ -82,6 +87,16 @@ export function SchemaSection({
           kept={parentKey}
           renderRows={(shown) =>
             shown.map(({ id, text }) => {
+              if (arranging)
+                return (
+                  <NodeBlock
+                    expanded
+                    nodeId={id}
+                    key={id}
+                    depth={0}
+                    instanceKey={childInstanceKey(parentKey, id)}
+                  />
+                );
               const node = schema.get(id);
               // Every row is an instance: the page's own tag would only say so again on each.
               const tags = node === undefined ? [] : shownNode(node, schema).tags;

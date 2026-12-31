@@ -107,7 +107,12 @@ export function buildPaletteIndex(nodes: readonly WireNode[]): PaletteIndex {
     nodeCommands: [],
     removals: [],
     commands: commands
-      .map(offered)
+      .map((node) => {
+        const entry = offered(node);
+        return typeof entry.hint === "string" && entry.body === undefined
+          ? { ...entry, body: entry.hint }
+          : entry;
+      })
       .toSorted((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id)),
     nodes: listed(own),
     system: listed(system),
@@ -140,7 +145,7 @@ export function withRecent(index: PaletteIndex, recent: readonly string[]): Pale
  * it acts on. A node command stands in the place of the global
  * one it is: the one it is the face of (`faceOf`), and the one with its own
  * id (a node command a key binds is a command node too). So one act is one
- * row, and no two rows share an id.
+ * row, and no two rows share an id. What finds the global one finds its face.
  */
 export function withNodeCommands(
   index: PaletteIndex,
@@ -158,7 +163,10 @@ export function withNodeCommands(
   const offered = (removes: boolean) =>
     commands
       .filter((command) => command.removes === removes)
-      .map(({ id, label }) => ({ id, label, note: target }));
+      .map(({ id, label, faceOf }) => {
+        const body = index.commands.find((command) => command.id === faceOf)?.body;
+        return { id, label, note: target, ...(body === undefined ? {} : { body }) };
+      });
   return {
     ...index,
     commands: index.commands.filter((c) => !faced.has(c.id)),

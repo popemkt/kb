@@ -1810,6 +1810,24 @@ sys.extension.<name>` answers it.
   the node it points at, so datalog joins and walks the graph
   ([Query layer](#query-layer-horizontal)).
 
+### Order within a row slot
+
+A [row layout](DESIGN-UI.md#outline-layout) stores a part’s place and
+its optional position together on its rule. `sys.f.outline.rank` uses
+[sibling ranks](#sibling-ranks), checked at commit. The first rule to
+choose the place supplies its rank. Equal ranks break ties by contribution
+id. Unranked parts follow registration order. A group's members share the
+interval before the next contribution, so expanding different fields on
+each row never shifts the other parts. Fields still in the group have no
+independent position.
+
+In a limited slot the padlock leads. Until a part has a rank, quiet parts
+follow those shown at rest. The row supplies the parts it actually draws
+and which are quiet. Moving a part normally writes just its rule. If the
+displayed order leaves no usable gap, the same undo step repairs ranks in
+that slot using the sibling repair rule. A tag keeps those changes locally,
+including when the neighbours were inherited.
+
 ### Sibling ranks
 
 A sibling group is a parent's `children`, or the forest roots. A child's place
