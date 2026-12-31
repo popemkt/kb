@@ -169,6 +169,90 @@ for (const backend of STORE_BACKENDS)
       expect(await preview({ tag })).toEqual(nothing);
     });
 
+    test("an edited leaf keeps its place while its heading gets new rows, groups and text", async () => {
+      const { ok, define, page, add, node, texts, update, preview } = await store(backend);
+      const tag = await define("trip");
+      const template = await page(tag);
+      const packing = await add("Packing", template);
+      await add("Water", packing);
+      const clothes = await add("Clothes", template);
+      await add("Jacket", clothes);
+      const note = await add("note", null, [tag]);
+      const top = present(node(note).children[0], "Packing");
+      const water = present(node(top).children[0], "Water");
+      const group = present(node(note).children[1], "Clothes");
+      const jacket = present(node(group).children[0], "Jacket");
+      await ok("node.update", { id: water, text: "Water packed" });
+      await ok("node.update", { id: clothes, parent: packing });
+      const moved = { ...nothing, changed: 1, affected: 1 };
+      expect(await preview({ node: note })).toEqual(moved);
+      expect(await update({ tag })).toEqual(moved);
+      expect(node(top).children).toEqual([water, group]);
+      expect(node(group).children).toEqual([jacket]);
+      await add("Lunch", packing);
+      expect(await update({ node: note })).toEqual({ ...nothing, added: 1, affected: 1 });
+      await ok("node.update", { id: packing, text: "Ready" });
+      expect(await update({ tag })).toEqual(moved);
+      expect(node(note).children).toEqual([top]);
+      expect(node(top).text).toBe("Ready");
+      expect(texts(top)).toEqual(["Water packed", "Clothes", "Lunch"]);
+      expect(await preview({ node: note })).toEqual(nothing);
+    });
+
+    test("after Update untouched rows follow their template under each surviving heading", async () => {
+      const moves = fc.array(fc.tuple(fc.nat(5), fc.nat(2), fc.boolean()), {
+        minLength: 5,
+        maxLength: 12,
+      });
+      await fc.assert(
+        fc.asyncProperty(moves, async (changes) => {
+          const { ok, define, page, add, node, children, update, preview } = await store(backend);
+          const tag = await define("packing");
+          const template = await page(tag);
+          const left = await add("left", template);
+          const right = await add("right", template);
+          const water = await add("water", left);
+          const group = async (index: number, parent: string) => {
+            const id = await add("group" + index, parent);
+            await add("item" + index, id);
+            return id;
+          };
+          const rows = [await group(0, right), await group(1, template)];
+          const note = await add("note", null, [tag]);
+          const a = present(node(note).children[0], "left");
+          const b = present(node(note).children[1], "right");
+          const leaf = present(node(a).children[0], "water");
+          await ok("node.update", { id: leaf, text: "mine" });
+          const own = await add("handwritten", b);
+          const held = new Set([left, right, a, b, water, leaf, own]);
+          function outline(id: string): unknown[] {
+            return children(id)
+              .filter((child) => !held.has(child.id))
+              .map((child) => [child.text, outline(child.id)]);
+          }
+          for (const [index, [item, where, first]] of changes.entries()) {
+            const parent = present([template, left, right][where], "destination");
+            const id = rows[item];
+            if (id === undefined) rows[item] = await group(index + 2, parent);
+            else await ok("node.update", { id, parent, ...(first ? { position: 0 } : {}) });
+            await update({ node: note });
+            expect(node(a).children).toContain(leaf);
+            expect(node(leaf).text).toBe("mine");
+            expect(node(b).children).toContain(own);
+            expect(node(note).children.filter((child) => held.has(child))).toEqual([a, b]);
+            for (const [from, to] of [
+              [template, note],
+              [left, a],
+              [right, b],
+            ] as const)
+              expect(outline(to)).toEqual(outline(from));
+            expect(await preview({ node: note })).toEqual(nothing);
+          }
+        }),
+        { numRuns: 8 },
+      );
+    }, 45000);
+
     test("a personal leaf keeps every ancestor when the template moves the group", async () => {
       const { ok, define, page, add, node, update, preview, root } = await store(backend);
       const tag = await define("group");
@@ -451,6 +535,9 @@ for (const backend of STORE_BACKENDS)
       expect(node(copy).text).toBe("new");
       expect(node(copy).props[SYSTEM_IDS.viewCollapsedField]).toEqual([{ t: "str", v: "row" }]);
       await add("my row", copy);
+      await ok("node.update", { id: source, text: "renamed" });
+      expect(await update({ node: note })).toEqual({ ...nothing, changed: 1, affected: 1 });
+      expect(node(copy).text).toBe("renamed");
       await ok("node.delete", { id: source });
       expect(await update({ node: note })).toEqual(nothing);
       expect(texts(copy)).toEqual(["my row"]);
