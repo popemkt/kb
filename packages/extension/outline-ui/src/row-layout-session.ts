@@ -1,11 +1,12 @@
 import { useEffect } from "react";
 import { create } from "zustand";
-import { isSysPrefixed } from "@kb/model";
+import { isWritableField } from "@kb/model";
 import {
   browserHost,
   schemaOf,
   schemaZoomKind,
   type PageEntry,
+  type SchemaIndex,
   type PageWrites,
   getPath,
   navigate,
@@ -14,6 +15,7 @@ import {
 } from "@kb/ui-sdk";
 import { outlineHostOf, focusedOutlineHost, outlineOnScreen } from "./outline-hosts";
 import { previewIn, type Preview } from "./layout-preview";
+import { layoutFields } from "./row-layout";
 
 interface Session {
   readonly preview: Preview;
@@ -72,9 +74,16 @@ export function arrangeField(field: string) {
   useLayoutSession.setState({ field, tags: [] });
 }
 
-/** kb's own fields are not arranged: no one may write them. */
-export const canArrangeField = (field: string | undefined): boolean =>
-  field !== undefined && !isSysPrefixed(field);
+/** Whether a tag or a field may hold a layout: not one of kb's own, nor one that is locked. */
+export function canArrange(id: string, { get }: SchemaIndex): boolean {
+  const { rows } = layoutFields;
+  const node = get(id);
+  return (
+    node !== undefined &&
+    isWritableField(node, rows, get(rows)) &&
+    browserHost().rules.gesture({ kind: "value", id, field: rows }, get) === null
+  );
+}
 
 /**
  * Keep the switch on what an undo or a redo changes, from whichever key or

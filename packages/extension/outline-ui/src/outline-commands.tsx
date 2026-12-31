@@ -44,7 +44,7 @@ import {
   type TagOpening,
 } from "@kb/ui-sdk";
 import { arrangeableFields } from "./outline-steps";
-import { startLayout } from "./row-layout-session";
+import { canArrange, startLayout } from "./row-layout-session";
 import { openCopyAs } from "./copy-as-state";
 import { describe } from "./description-state";
 import { outlineNodes, useOutlineStore } from "./outline.store";
@@ -121,11 +121,14 @@ function displayCommand(option: DisplayOption): Command {
   };
 }
 
-/** The tags of the row the command is on, those that are still there. */
+/** The tags of the row the command is on that can be arranged. */
 function targetTags(ctx: CommandContext) {
   const row = ctx.target.nodeId === null ? undefined : ctx.outline.nodes.get(ctx.target.nodeId);
   if (row === undefined) return [];
-  return shownNode(row, browserHost().schema()).tags.filter(({ state }) => state === "live");
+  const schema = browserHost().schema();
+  return shownNode(row, schema).tags.filter(
+    ({ id, state }) => state === "live" && canArrange(id, schema),
+  );
 }
 
 /** The fields of the row the command is on that can be arranged. */

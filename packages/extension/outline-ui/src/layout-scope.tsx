@@ -18,7 +18,7 @@ import { CaretDownIcon } from "@phosphor-icons/react";
 import { type ReactNode, useId, useMemo, useRef, useState } from "react";
 import { ColorSwatchEditor } from "./field-value";
 import { markedCandidates, schemaMark } from "./outline-steps";
-import { arrangeField, arrangeTags, canArrangeField, layoutWrites } from "./row-layout-session";
+import { arrangeField, arrangeTags, canArrange, layoutWrites } from "./row-layout-session";
 import { TagNames } from "./tag-names";
 
 function TagColor({ tag }: { readonly tag: OutlineNode }) {
@@ -53,7 +53,7 @@ function KindList({
   const { schema } = useGraphRead();
   const [query, find] = useState("");
   const candidates = useMemo(
-    () => markedCandidates(schema, kind).filter(({ id }) => kind === "tag" || canArrangeField(id)),
+    () => markedCandidates(schema, kind).filter(({ id }) => canArrange(id, schema)),
     [schema, kind],
   );
   const rows = pickerRows(candidates, { query, selected: new Set(picked) });

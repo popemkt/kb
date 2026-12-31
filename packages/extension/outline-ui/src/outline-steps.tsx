@@ -44,7 +44,7 @@ import {
   referenceCandidates,
 } from "@kb/ui-sdk";
 import { outlineNodes, useOutlineStore } from "./outline.store";
-import { canArrangeField, startLayout } from "./row-layout-session";
+import { canArrange, startLayout } from "./row-layout-session";
 import { drawnFields } from "./row-plan";
 import { moveRows } from "./row-moves";
 import { expandReference, removeReference } from "./reference-steps";
@@ -348,7 +348,7 @@ const moveLeavingReference = moveStep(
 
 /** The fields `node`'s row draws, or offers as chips, that can be arranged. */
 export const arrangeableFields = (node: OutlineNode, schema: SchemaIndex) =>
-  drawnFields(node, schema).filter(({ fieldId }) => canArrangeField(fieldId));
+  drawnFields(node, schema).filter(({ fieldId }) => canArrange(fieldId, schema));
 
 /** Which of the row's fields to arrange, where it draws more than one. */
 const arrangeField: PaletteStep = {

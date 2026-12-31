@@ -857,19 +857,28 @@ test.describe("on a wide screen", () => {
 test("a field is arranged from the switch, from its part and from a row's menu", async ({
   page,
   request,
+  harness,
 }) => {
   await act(request, "field.define", { id: "fare", name: "Fare" });
   await act(request, "field.define", { id: "seat", name: "Seat" });
+  await act(request, "field.define", { id: "gate", name: "Gate" });
   await makeTrips(page, request, ["fare"]);
   await act(request, "node.update", {
     id: "trip1",
-    setProps: [{ field: "seat", value: { t: "str", v: "12A" } }],
+    setProps: ["seat", "gate"].map((field) => ({ field, value: { t: "str", v: "12A" } })),
+  });
+  // One no one may write is offered nowhere.
+  const lock = { id: "gate", parts: ["node", "fields", "values"] };
+  await request.post("/api/action", {
+    data: { id: "node.lock", input: lock },
+    headers: { Origin: harness.url },
   });
   const editor = page.locator("[data-arrange]");
   const scope = editor.getByRole("group", { name: "What to arrange" });
   const on = (name: string) => scope.getByRole("button", { name, pressed: true });
 
   await scope.getByRole("button", { name: "Field to arrange" }).click();
+  await expect(page.getByRole("option")).toHaveText(["Fare", "Seat"]);
   await page.getByRole("searchbox", { name: "Find a field" }).fill("sea");
   await page.keyboard.press("Enter");
   await expect(on("Seat")).toBeFocused();
@@ -896,6 +905,7 @@ test("a field is arranged from the switch, from its part and from a row's menu",
   // A row with more than one asks which.
   await page.locator('[data-node-id="trip1"] .bullet-container').first().click({ button: "right" });
   await page.getByRole("option", { name: "Arrange a field…" }).click();
+  await expect(page.getByRole("option")).toHaveText(["Fare", "Seat"]);
   await page.getByRole("option", { name: "Seat" }).click();
   await expect(on("Seat")).toBeVisible();
 });

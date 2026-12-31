@@ -15,7 +15,7 @@ import {
   type Placement,
   type RowLayout,
 } from "./row-layout";
-import { arrangeField, canArrangeField, layoutWrites } from "./row-layout-session";
+import { arrangeField, canArrange, layoutWrites } from "./row-layout-session";
 import { hasOwn, inherit, setPartOption, setLimit } from "./row-layout-write";
 import { SourceName, type Source } from "./tag-names";
 
@@ -202,7 +202,9 @@ export function PartOptions({
 }) {
   const { place, value } = part;
   const off = place === "out";
-  const inner = canArrangeField(value.fieldId) ? value.fieldId : undefined;
+  const { schema } = useGraphRead();
+  const { fieldId } = value;
+  const inner = fieldId !== undefined && canArrange(fieldId, schema) ? fieldId : undefined;
   return (
     <>
       <Title name={value.label} note={<SourceName source={source} />} />
