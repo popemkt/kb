@@ -6,6 +6,7 @@ import { familyId } from "./row-layout";
 import { commandsOf } from "./slash-trigger";
 import { useArrangingKeys } from "./text-keys-arranging";
 import { keysIn, storedKeys } from "./text-keys-order";
+import { arriveAt, pressBlank, slotAt, slotIndex } from "./value-slot-nav";
 
 /** The keys as stored, or kb's own. */
 export const keysOf = ({ get }: Pick<SchemaIndex, "get">): readonly string[] =>
@@ -19,24 +20,42 @@ export function whereIn(root: ParentNode | null): Map<string, DOMRect> {
   return found;
 }
 
+/** The way back to the text being written, where it is now and its caret; null while none is. */
+function wayBack(): (() => void) | null {
+  const text = asInstance(document.activeElement, HTMLElement);
+  const caret = getCaretSerializedOffset(text);
+  const slot = text?.isContentEditable === true ? text.closest("[data-value-slot]") : null;
+  if (slot) {
+    const [stack, index] = [
+      asInstance(slot.closest("[data-field-values]"), HTMLElement),
+      slotIndex(slot),
+    ];
+    // What was typed is kept first: it is the page's write, and no step of the editor's Undo.
+    text?.blur();
+    return () => {
+      // A value that was changed is drawn anew, in its place among its field's.
+      const now = slot.isConnected || stack === undefined ? slot : slotAt(stack, index);
+      if (now) arriveAt(now, "edit", caret);
+      else if (stack) pressBlank(stack, stack);
+    };
+  }
+  const { activeNodeId, activeInstanceKey } = useOutlineStore.getState();
+  if (activeNodeId === null) return null;
+  return () =>
+    browserHost().activateNode(activeNodeId, caret, activeInstanceKey ?? undefined, "restore");
+}
+
 /** Open the row of keys up to be arranged, in place of the keyboard. */
 export function arrangeKeys(): void {
   const { writes } = browserHost();
   if (useArrangingKeys.getState() || writes.inEdit()) return;
-  const { activeNodeId, activeInstanceKey } = useOutlineStore.getState();
-  const text = asInstance(document.activeElement, HTMLElement);
+  const was = whereIn(document.querySelector("[data-text-keys]"));
+  const back = wayBack();
   useArrangingKeys.setState({
-    commands: commandsOf(activeNodeId ?? familyId, "every"),
+    commands: commandsOf(useOutlineStore.getState().activeNodeId ?? familyId, "every"),
     edit: writes.beginEdit(),
-    was: whereIn(document.querySelector("[data-text-keys]")),
-    back:
-      activeNodeId === null
-        ? null
-        : {
-            nodeId: activeNodeId,
-            instanceKey: activeInstanceKey ?? undefined,
-            caret: getCaretSerializedOffset(text),
-          },
+    was,
+    back,
   });
 }
 
@@ -46,9 +65,7 @@ export function endArrangingKeys(resume: boolean): void {
   if (!session) return;
   session.edit.close();
   useArrangingKeys.setState(null);
-  if (!resume || session.back === null) return;
-  const { nodeId, caret, instanceKey } = session.back;
-  browserHost().activateNode(nodeId, caret, instanceKey, "restore");
+  if (resume) session.back?.();
 }
 
 /** Keep `keys`, one step of the editor's own Undo; null for kb's own again. */

@@ -72,8 +72,15 @@ interface Act {
   readonly tap: (taken: Taken) => void;
 }
 
-/** Carry the keys in `dock` with the pointer, until the returned function is called. */
-function carryIn(dock: HTMLElement, { show, drop, tap }: Act): () => void {
+/**
+ * Carry the keys in `dock`, which hold `order`, with the pointer: how to put
+ * back the one in the hand, and how to stop.
+ */
+function carryIn(
+  dock: HTMLElement,
+  order: readonly string[],
+  { show, drop, tap }: Act,
+): { readonly cancel: () => void; readonly stop: () => void } {
   let pressed: { readonly taken: Taken; readonly start: PointerEvent } | null = null;
   let live: Carry | null = null;
   let aim: ReturnType<typeof aimIn> | undefined;
@@ -104,7 +111,8 @@ function carryIn(dock: HTMLElement, { show, drop, tap }: Act): () => void {
     const el = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-key-id]") : null;
     if (pressed || !e.isPrimary || e.button !== 0 || !el) return;
     const { keyId = "", keyAt } = el.dataset;
-    pressed = { taken: { id: keyId, from: keyAt === undefined ? null : Number(keyAt) }, start: e };
+    const from = keyAt === undefined ? null : Number(keyAt);
+    pressed = { taken: { id: from === null ? keyId : (order[from] ?? keyId), from }, start: e };
     dock.setPointerCapture(e.pointerId);
     // A swipe over the spare keys scrolls them: a finger holds one a moment to take it up.
     if (e.pointerType !== "touch" || keyAt !== undefined) return;
@@ -136,22 +144,21 @@ function carryIn(dock: HTMLElement, { show, drop, tap }: Act): () => void {
     if (live) e.preventDefault();
   };
   dock.addEventListener("touchmove", still, { ...all, passive: false });
-  // Before Escape closes what is under the hand.
-  const key = (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || !live) return;
-    e.preventDefault();
-    e.stopPropagation();
-    cancel();
-  };
-  window.addEventListener("keydown", key, { ...all, capture: true });
-  return () => {
-    signal.abort();
-    letGo();
+  return {
+    cancel,
+    stop: () => {
+      signal.abort();
+      cancel();
+    },
   };
 }
 
-/** The key in the hand in the element the ref is on. `drop` and `tap` say what becomes of one. */
-export function useCarriedKey(act: Pick<Act, "drop" | "tap">) {
+/**
+ * The key in the hand in the element the ref is on. `drop` and `tap` say what
+ * becomes of one. It was taken from `order`, as the row is stored: when that
+ * changes under the hand, it goes back.
+ */
+export function useCarriedKey(order: string, act: Pick<Act, "drop" | "tap">) {
   const dock = useRef<HTMLDivElement>(null);
   const [carry, show] = useState<Carry | null>(null);
   const drop = useEffectEvent((held: Carry) => {
@@ -159,9 +166,10 @@ export function useCarriedKey(act: Pick<Act, "drop" | "tap">) {
     act.drop(held);
   });
   const tap = useEffectEvent((taken: Taken) => act.tap(taken));
-  useLayoutEffect(
-    () => (dock.current ? carryIn(dock.current, { show, drop, tap }) : undefined),
-    [],
-  );
-  return { dock, carry };
+  const hand = useRef<ReturnType<typeof carryIn>>(null);
+  useLayoutEffect(() => {
+    if (dock.current) hand.current = carryIn(dock.current, order.split(" "), { show, drop, tap });
+    return () => hand.current?.stop();
+  }, [order]);
+  return { dock, carry, putBack: () => hand.current?.cancel() };
 }

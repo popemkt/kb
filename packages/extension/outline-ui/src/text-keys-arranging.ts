@@ -6,14 +6,10 @@ import type { NodeCommandListing, PageWrites } from "@kb/ui-sdk";
  * opens and ends it loads with the keys (`text-keys-session.ts`).
  */
 
-/** The keys being arranged, and the row that was written in, which Done goes back to. */
+/** The keys being arranged, and the way back to the text that was written in, which Done takes. */
 interface Arranging {
   readonly edit: ReturnType<PageWrites["beginEdit"]>;
-  readonly back: {
-    readonly nodeId: string;
-    readonly instanceKey: string | undefined;
-    readonly caret: number;
-  } | null;
+  readonly back: (() => void) | null;
   /** Every command a key can be, read before the edit began: while one is open, a page offers none. */
   readonly commands: readonly NodeCommandListing[];
   /** Where each key was as the row opened up. */

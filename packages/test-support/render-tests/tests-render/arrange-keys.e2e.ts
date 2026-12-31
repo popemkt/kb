@@ -95,6 +95,9 @@ test("a key goes on, along and off the row by taps, and Done goes back to writin
   await expect.poll(async () => (await order()).at(-1)).toBe("Copy node ID");
   await dock.getByRole("button", { name: "Undo", exact: true }).first().tap();
   await expect(chip("Copy node ID")).toBeVisible();
+  await dock.getByRole("button", { name: "Redo", exact: true }).first().tap();
+  await expect.poll(async () => (await order()).at(-1)).toBe("Copy node ID");
+  await dock.getByRole("button", { name: "Undo", exact: true }).first().tap();
 
   await dock.getByRole("button", { name: "Done" }).tap();
   await expect(dock).toHaveCount(0);
@@ -218,7 +221,95 @@ test("Escape lets the key in the hand go, then the one held, then the editor", a
   await expect(key("Indent")).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
   await expect(key("Indent")).toHaveAttribute("aria-pressed", "false");
+  await expect(text, "the keyboard stays in the editor").not.toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dock).toHaveCount(0);
   await expect(text).toBeFocused();
+});
+
+test("a key in the hand goes back when the row changes under it, and one named twice is one", async ({
+  page,
+  request,
+}) => {
+  const { key, order } = await arranging(page, request);
+  const from = await middle(key("Outdent"));
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 90, from.y, { steps: 4 });
+  const inHand = page.locator("[data-key-in-hand]");
+  await expect(inHand).toHaveCount(1);
+  await act(request, "node.update", {
+    id: "sys.extension.outline",
+    setProps: [{ field: "sys.f.outline.keys", value: { t: "str", v: "tag indent undo tag undo" } }],
+  });
+  await expect(inHand).toHaveCount(0);
+  await page.mouse.up();
+  await expect.poll(order).toEqual(["Add tag", "Indent", "Undo"]);
+  await key("Undo").tap();
+  await expect(key("Undo")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("going to another page ends it, and the page has its own Undo again @webkit", async ({
+  page,
+  request,
+}) => {
+  const { dock, key } = await arranging(page, request);
+  await key("Check").tap();
+  await dock.getByRole("button", { name: "Take off" }).tap();
+  await expect(key("Check")).toHaveCount(0);
+  await page.evaluate(() => {
+    history.pushState(null, "", "/node/keys.0");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await expect(dock).toHaveCount(0);
+  await page.goBack();
+  await page.locator('[data-node-id="keys.0"] .kb-text-row').first().tap();
+  const keys = page.getByRole("toolbar", { name: "Editing keys" });
+  await keys.getByRole("button", { name: "Arrange keys" }).tap();
+  await expect(dock, "nothing is left open behind it").toBeVisible();
+  await expect(dock.getByRole("button", { name: "Undo", exact: true }).first()).toBeDisabled();
+});
+
+test("Done goes back into the value that was being written @webkit", async ({ page, request }) => {
+  const { dock, keys } = await arranging(page, request);
+  await dock.getByRole("button", { name: "Done" }).tap();
+  await act(request, "field.define", { id: "keys.note", name: "note" });
+  await act(request, "node.update", {
+    id: "keys.day",
+    setProps: [{ field: "keys.note", value: { t: "str", v: "calm" } }],
+  });
+  await page.getByText("calm").tap();
+  const value = page.locator('[data-editable-text][contenteditable="true"]');
+  await expect(value).toBeFocused();
+  await value.press("End");
+  await page.keyboard.type(" sea");
+  await page.keyboard.press("ArrowLeft");
+  await keys.getByRole("button", { name: "Arrange keys" }).tap();
+  await expect(dock).toBeVisible();
+  await expect(dock.getByRole("button", { name: "Undo", exact: true }).first()).toBeDisabled();
+  await dock.getByRole("button", { name: "Done" }).tap();
+  await expect(value).toBeFocused();
+  await page.keyboard.type("!");
+  await expect(value).toHaveText("calm se!a");
+});
+
+test("a command that takes words opens with none, and Done stays in reach on a low screen", async ({
+  page,
+  request,
+}) => {
+  const { keyboard, dock, keys, chip, order } = await arranging(page, request);
+  const search = dock.getByRole("searchbox").or(dock.getByRole("textbox"));
+  await search.fill("search every");
+  await chip("Search everything…").tap();
+  await expect.poll(async () => (await order()).at(-1)).toBe("Search everything…");
+  await search.focus();
+  await keyboard.open(560);
+  await expect
+    .poll(async () => (await dock.getByRole("button", { name: "Done" }).boundingBox())?.y)
+    .toBeGreaterThanOrEqual(0);
+  await keyboard.open(0);
+  await dock.getByRole("button", { name: "Done" }).tap();
+  await keys.getByRole("button", { name: "Search everything…" }).tap();
+  await expect(page.getByRole("dialog").getByRole("combobox")).toBeFocused();
+  await expect(page.getByRole("dialog").getByRole("combobox")).toHaveValue("");
 });

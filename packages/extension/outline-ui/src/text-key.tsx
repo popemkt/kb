@@ -159,7 +159,7 @@ export function everyKey(listed: readonly NodeCommandListing[]): {
   readonly keys: ReadonlyMap<string, TextKey>;
   readonly offered: ReadonlySet<string>;
 } {
-  const commands = listed.filter(({ id, takesQuery }) => !takesQuery && !DOUBLED.has(id));
+  const commands = listed.filter(({ id }) => !DOUBLED.has(id));
   const keys = new Map(commands.map((command) => [command.id, commandKey(command)]));
   for (const id of Object.keys(OWN)) {
     const key = ownKey(id);

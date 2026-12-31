@@ -4,7 +4,15 @@
  * and the spare ones take the keyboard's place.
  */
 import { ArrowLeftIcon, ArrowRightIcon, LineVerticalIcon } from "@phosphor-icons/react";
-import { Component, useLayoutEffect, useState, type ReactNode, type RefObject } from "react";
+import {
+  Component,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   Button,
@@ -12,14 +20,16 @@ import {
   prefersReducedMotion,
   SearchField,
   useDismiss,
+  isSpent,
   useGraphRead,
+  usePath,
   useVisibleFrame,
 } from "@kb/ui-sdk";
 import { glideFrom, stopGliding } from "./layout-glide";
 import { everyKey, type KeyFace } from "./text-key";
 import { useArrangingKeys } from "./text-keys-arranging";
 import { type Carry, useCarriedKey } from "./text-keys-drag";
-import { LINE, namedKeys, sameKeys, SHIPPED, withKey } from "./text-keys-order";
+import { LINE, namedKeys, sameKeys, SHIPPED, storedKeys, withKey } from "./text-keys-order";
 import { endArrangingKeys, keysOf, whereIn, writeKeys } from "./text-keys-session";
 
 type Session = NonNullable<ReturnType<typeof useArrangingKeys.getState>>;
@@ -169,19 +179,20 @@ function KeyOptions({
 }
 
 function Header({ stored, edit }: Pick<Session, "edit"> & { readonly stored: readonly string[] }) {
+  const { undo, redo } = edit.writes.history();
   return (
-    <div className="flex h-[52px] items-center gap-1.5 pr-2.5 pl-3.5">
-      <b className="mr-auto font-semibold">Arrange keys</b>
+    <div className="flex h-[52px] shrink-0 items-center gap-1.5 pr-2.5 pl-3.5">
+      <b className="mr-auto min-w-0 truncate font-semibold">Arrange keys</b>
       {!sameKeys(stored, SHIPPED) && (
         <Button variant="ghost" onClick={() => void writeKeys(null)}>
           Reset
         </Button>
       )}
-      <Button
-        disabled={edit.writes.history().undo.length === 0}
-        onClick={() => void edit.writes.undo()}
-      >
+      <Button disabled={undo.every(isSpent)} onClick={() => void edit.writes.undo()}>
         Undo
+      </Button>
+      <Button disabled={redo.every(isSpent)} onClick={() => void edit.writes.redo()}>
+        Redo
       </Button>
       <Button variant="primary" onClick={() => endArrangingKeys(true)}>
         Done
@@ -206,7 +217,7 @@ function Spare({
     <section
       aria-label="Not in the row"
       className={cn(
-        "h-64 overflow-y-auto border-t border-border bg-muted px-3 pt-2 pb-6",
+        "h-64 min-h-28 shrink overflow-y-auto border-t border-border bg-muted px-3 pt-2 pb-6",
         carry?.from !== null &&
           carry?.to === null &&
           "outline-1 -outline-offset-4 outline-primary outline-dashed",
@@ -268,7 +279,25 @@ function useRoomUnder(dock: RefObject<HTMLElement | null>, below: number) {
   );
 }
 
+/** The keys are arranged on the page this began on: going to another, or its outline going, ends it. */
+function useEndsWithPage() {
+  const path = usePath();
+  const drawnOn = useRef<string | null>(null);
+  useEffect(() => {
+    drawnOn.current = path;
+    return () => {
+      drawnOn.current = null;
+      // React may take an effect off and put it on again with nothing gone.
+      queueMicrotask(() => drawnOn.current !== path && endArrangingKeys(false));
+    };
+  }, [path]);
+}
+
+/** What the editor counts as itself. */
+const INSIDE = { inside: ["[data-arrange-keys]"], trigger: null };
+
 function Editor({ was, edit, commands }: Session) {
+  useEndsWithPage();
   const { schema } = useGraphRead();
   const { top, left, width, height } = useVisibleFrame();
   const [selected, select] = useState<string | null>(null);
@@ -278,7 +307,7 @@ function Editor({ was, edit, commands }: Session) {
   const keep = (next: readonly string[]) => {
     if (!sameKeys(next, stored)) void writeKeys(next);
   };
-  const { dock, carry } = useCarriedKey({
+  const { dock, carry, putBack } = useCarriedKey(storedKeys(stored), {
     drop: ({ id, from, to }) => {
       select(null);
       if (from !== null || to !== null) keep(withKey(stored, id, from, to));
@@ -292,11 +321,7 @@ function Editor({ was, edit, commands }: Session) {
   useRoomUnder(dock, window.innerHeight - top - height);
   // The keyboard goes as the focus comes here, and Escape is Done.
   useLayoutEffect(() => dock.current?.focus({ preventScroll: true }), [dock]);
-  useDismiss(carry === null, { inside: ["[data-arrange-keys]"], trigger: null }, (by) => {
-    if (by === "press") endArrangingKeys(false);
-    else if (selected === null) endArrangingKeys(true);
-    else select(null);
-  });
+  useDismiss(true, INSIDE, (by) => endArrangingKeys(by === "escape"));
 
   const faceOf = (id: string) => (id === LINE ? DIVIDER : all.get(id));
   const held = carry ? withKey(stored, carry.id, carry.from, carry.to) : stored;
@@ -310,6 +335,9 @@ function Editor({ was, edit, commands }: Session) {
     return term === "" ? id === LINE || offered.has(id) : label.toLowerCase().includes(term);
   });
   const chosen = carry ? undefined : inRow.find(({ name }) => name === selected);
+  // Over the editor, the options of a key, or the key in the hand: Escape takes one at a time.
+  useDismiss(chosen !== undefined, INSIDE, () => select(null));
+  useDismiss(carry !== null, INSIDE, putBack);
   const handFace = carry ? faceOf(carry.id) : undefined;
   return createPortal(
     <div
@@ -318,8 +346,8 @@ function Editor({ was, edit, commands }: Session) {
       aria-label="Arrange keys"
       data-arrange-keys=""
       tabIndex={-1}
-      className="fixed z-30 border-t border-border bg-popover text-ui text-popover-foreground outline-none"
-      style={{ left, width, bottom: window.innerHeight - top - height }}
+      className="fixed z-30 flex flex-col border-t border-border bg-popover text-ui text-popover-foreground outline-none"
+      style={{ left, width, maxHeight: height, bottom: window.innerHeight - top - height }}
     >
       <KeysGlide
         root={dock}
@@ -327,51 +355,53 @@ function Editor({ was, edit, commands }: Session) {
         drawn={[...inRow.map(({ name }) => name), "", ...spare.map(({ id }) => id)].join(" ")}
       />
       <Header stored={stored} edit={edit} />
-      <div
-        data-key-row=""
-        className="flex min-h-[47px] flex-wrap content-start border-t border-border"
-      >
-        {inRow.map(({ face, name, at }) => (
-          <RowPiece
-            key={name}
-            face={face}
-            name={name}
-            at={at}
-            selected={name === chosen?.name}
-            carried={carry !== null && carry.to === at}
-            onPress={() => select(name === selected ? null : name)}
-          />
-        ))}
-      </div>
-      <Spare
-        keys={spare}
-        carry={carry}
-        onAdd={(id) => keep([...stored, id])}
-        head={
-          chosen ? (
-            <KeyOptions
-              face={chosen.face}
-              at={chosen.at}
-              count={stored.length}
-              move={(to) => {
-                const next = withKey(stored, chosen.id, chosen.at, to);
-                select(to === null ? null : (namedKeys(next)[to]?.name ?? null));
-                keep(next);
-              }}
+      <div className="flex min-h-0 flex-col overflow-y-auto">
+        <div
+          data-key-row=""
+          className="flex min-h-[47px] shrink-0 flex-wrap content-start border-t border-border"
+        >
+          {inRow.map(({ face, name, at }) => (
+            <RowPiece
+              key={name}
+              face={face}
+              name={name}
+              at={at}
+              selected={name === chosen?.name}
+              carried={carry !== null && carry.to === at}
+              onPress={() => select(name === selected ? null : name)}
             />
-          ) : (
-            <>
-              <b className="mr-auto font-semibold">Not in the row</b>
-              <SearchField
-                label="Find a key"
-                className="h-9 w-36 rounded-md border border-border bg-background px-2 py-0"
-                value={search}
-                onChange={find}
+          ))}
+        </div>
+        <Spare
+          keys={spare}
+          carry={carry}
+          onAdd={(id) => keep([...stored, id])}
+          head={
+            chosen ? (
+              <KeyOptions
+                face={chosen.face}
+                at={chosen.at}
+                count={stored.length}
+                move={(to) => {
+                  const next = withKey(stored, chosen.id, chosen.at, to);
+                  select(to === null ? null : (namedKeys(next)[to]?.name ?? null));
+                  keep(next);
+                }}
               />
-            </>
-          )
-        }
-      />
+            ) : (
+              <>
+                <b className="mr-auto font-semibold">Not in the row</b>
+                <SearchField
+                  label="Find a key"
+                  className="h-9 w-36 rounded-md border border-border bg-background px-2 py-0"
+                  value={search}
+                  onChange={find}
+                />
+              </>
+            )
+          }
+        />
+      </div>
       {carry && handFace && (
         <InHand
           face={handFace}

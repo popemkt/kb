@@ -9,6 +9,5 @@ export function TextKeys() {
   const byFinger = useNothingHovers();
   const text = useEditedText();
   const arranging = useArrangingKeys((session) => session !== null);
-  if (arranging) return <Dock text={null} />;
-  return byFinger && text !== null ? <Dock text={text} /> : null;
+  return arranging || (byFinger && text !== null) ? <Dock text={arranging ? null : text} /> : null;
 }

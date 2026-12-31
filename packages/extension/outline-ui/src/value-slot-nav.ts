@@ -28,8 +28,8 @@ import { destinations } from "./row-layout";
 export interface SlotControl {
   /** Take the focus, at rest: the slot is selected, its editor closed. */
   focus: () => void;
-  /** Open the editor with the caret at the end of the value; a box has none, and takes the focus. */
-  editAtEnd: () => void;
+  /** Open the editor with the caret `at` that offset, or the value's end; a box has none, and takes the focus. */
+  edit: (at?: number) => void;
   /**
    * Add a value to the slot's field: the field's next one (`addValue`) when
    * it holds many and this slot holds one, else this slot's editor.
@@ -148,11 +148,11 @@ export function rowOfSlot(slot: Element): string | null {
   return row?.getAttribute("data-fields-of") ?? row?.getAttribute("data-description") ?? null;
 }
 
-/** Put the keyboard on a slot: at rest, or with its editor open at the end. */
-export function arriveAt(slot: Element, how: "rest" | "edit" | "add"): void {
+/** Put the keyboard on a slot: at rest, or with its editor open, `at` a caret or the end. */
+export function arriveAt(slot: Element, how: "rest" | "edit" | "add", at?: number): void {
   const control = controls.get(slot);
   if (control === undefined) return;
-  if (how === "edit") control.editAtEnd();
+  if (how === "edit") control.edit(at);
   else if (how === "add") control.add();
   else control.focus();
 }

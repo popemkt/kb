@@ -1589,8 +1589,10 @@ spare key goes to the row's end, and one of the row shows its name, ← →, and
 Take off. Every change is kept as it is made, in one text field of the outline
 family's node (`sys.f.outline.keys`: ids, and `|` for a line; empty for the
 shipped order), and is one step of the editor's own Undo. A key whose command
-is gone is passed over, and comes back with it. Done and Escape go back to the
-line that was being written.
+is gone is passed over, and comes back with it; one named twice is one key,
+where it is first named. A key in the hand goes back when the order changes
+under it. Done and Escape go back to the text that was being written, a
+field's value too; going to another page ends the editor.
 
 **Refs are atomic in the editor.** `[[id|label]]` renders as a
 `contenteditable=false` link carrying its serialized token, in both states, so

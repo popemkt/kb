@@ -13,8 +13,10 @@ export const LINE = "|";
 export const SHIPPED: readonly string[] =
   "outdent indent | tag link commands | undo up down toggle-check redo".split(" ");
 
+/** The keys `stored` names, each once however often it does: a key is one thing in one place. */
 export function keysIn(stored: string | null): readonly string[] {
-  const keys = stored?.split(/\s+/u).filter((id) => id !== "") ?? [];
+  const named = stored?.split(/\s+/u).filter((id) => id !== "") ?? [];
+  const keys = named.filter((id, at) => id === LINE || named.indexOf(id) === at);
   return keys.length === 0 ? SHIPPED : keys;
 }
 
