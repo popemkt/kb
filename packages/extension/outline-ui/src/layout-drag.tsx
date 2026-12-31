@@ -42,7 +42,7 @@ function gaps(box: Element, place: Destination, part: string, x: number, y: numb
   return result;
 }
 
-/** Read just the row under the pointer. Adjacent empty places need
+/** Measure the gaps at pickup. Adjacent empty places need
  * distinct targets even if both take zero space in the reading layout. */
 function targets(row: HTMLElement, part: Placement): Target[] {
   const words = row.querySelector(".kb-text-row") ?? row;

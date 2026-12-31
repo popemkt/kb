@@ -390,3 +390,38 @@ for (const touch of [false, true]) {
     );
   });
 }
+
+test("Last edited travels from off the row to Right without moving the rows @webkit", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await makeTrips(page, request);
+  await page.getByRole("button", { name: "With slots" }).click();
+  const rows = page.locator("[data-outline-page] [data-row-line]");
+  const tops = () => rows.evaluateAll((items) => items.map((el) => el.getBoundingClientRect().top));
+  const dock = page.locator('[data-row-destination="out"]');
+  const edited = dock.getByRole("button", { name: "Last edited", exact: true });
+  await edited.hover();
+  const a = await edited.boundingBox();
+  const b = await rows.first().locator("[data-tag-chip]").first().boundingBox();
+  if (!a || !b) throw Error("Missing drag target");
+  const original = await tops();
+  await page.mouse.down();
+  for (let i = 1; i <= 44; i++) {
+    const x = a.x + a.width / 2;
+    const y = a.y + a.height / 2;
+    await page.mouse.move(
+      x + ((b.x + b.width / 2 - x) * i) / 44,
+      y + ((b.y + b.height / 2 - y) * i) / 44,
+    );
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    expect(await tops()).toEqual(original);
+  }
+  const placed = rows.locator('[data-row-part="outline.edited"][data-row-place="right"]');
+  await expect(placed).toHaveCount(original.length);
+  await page.mouse.up();
+  await expect(dock.getByRole("button", { name: "Last edited", exact: true })).toHaveCount(0);
+  await expect(placed.first()).toBeVisible();
+  await expect(page.locator('[data-row-destination="right"]')).toContainText("Last edited");
+});
