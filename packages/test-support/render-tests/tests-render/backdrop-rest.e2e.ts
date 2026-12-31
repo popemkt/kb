@@ -166,14 +166,22 @@ for (const [backdrop, system] of SHEETS) {
     await choose(request, backdrop, system);
     await page.clock.install();
     await page.goto("/");
-    await expect(page.locator(`[data-backdrop="${backdrop}"] > *`)).toBeAttached();
+    // The loading dots loop too. Start the rest clock with both pieces of art in place.
+    for (const art of [
+      `[data-backdrop="${backdrop}"]`,
+      `[data-theme-art="${system}"][data-plane="ground"]`,
+    ]) {
+      await expect(page.locator(`${art} > :not([data-deferred-pending])`)).toBeAttached();
+    }
     const playing = async () =>
       (await loops(page)).filter(({ state }) => state === "running").map(({ name }) => name);
     await expect.poll(async () => (await playing()).length).toBeGreaterThan(0);
 
+    const names = (await loops(page)).map(({ name }) => name);
     await page.clock.fastForward(REST_MS);
     await expect.poll(playing).toEqual([]);
     const held = await loops(page);
+    expect(held.map(({ name }) => name)).toEqual(names);
     // Real time passes, which is what a sheet's loop runs by.
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
     expect(await loops(page)).toEqual(held);
@@ -181,7 +189,7 @@ for (const [backdrop, system] of SHEETS) {
     await page.mouse.move(600, 500);
     await expect.poll(async () => (await playing()).length).toBeGreaterThan(0);
     const after = await loops(page);
-    expect(after.map(({ name }) => name)).toEqual(held.map(({ name }) => name));
+    expect(after.map(({ name }) => name)).toEqual(names);
     for (const [at, loop] of after.entries()) {
       // On from where it was, never from its start.
       expect(loop.at, loop.name).toBeGreaterThanOrEqual(held[at]?.at ?? Infinity);
