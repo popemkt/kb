@@ -2,7 +2,7 @@ import { provideKeybinding } from "@kb/keybindings";
 /**
  * The days family's declaration and its plugin (DESIGN.md → Days). The
  * plugin is the entry on both hosts, as code's is: `ext.days.today`, and
- * the guard that keeps one node per period key, which every commit on
+ * the check that keeps one node per period key, which every commit on
  * either host passes. A day is an ordinary node, and its page is every
  * node's page.
  */
@@ -17,7 +17,6 @@ import {
   defineExtension,
   extensionNamespace,
   familyTags,
-  guardAction,
   onAction,
   provideAction,
 } from "@kb/contracts";
@@ -28,10 +27,10 @@ import { DAYS_IDS } from "./ids.ts";
 import { daysSeed } from "./seed.ts";
 import { TODAY_ACTION } from "./today.ts";
 import { captureToday } from "./capture.ts";
-import { periodTagGuard } from "./period-tag.ts";
-import { periodKeyGuard } from "./period-key.ts";
+import { periodTagRefusal } from "./period-tag.ts";
+import { periodKeyRefusal } from "./period-key.ts";
 import { untagPeriod } from "./untag.ts";
-import { uniqueKeyGuard } from "./unique-key.ts";
+import { duplicateKeyOf } from "./unique-key.ts";
 
 /**
  * The day page, retired: it was `#day`'s default view, and a day opens in
@@ -76,6 +75,25 @@ export const daysExtension = defineExtension({
   tags: ["days"],
   optional: { byDefault: "on" },
   seed: daysSeed,
+  graph: {
+    check: {
+      kind: "validation",
+      owner: "days/days",
+      decide({ writes, before, after }) {
+        const duplicate = duplicateKeyOf(writes, before.holding(DAYS_IDS.keyField));
+        if (duplicate)
+          return {
+            code: "forbidden",
+            rule: "days.unique-key",
+            message: `${duplicate.key} is already ${duplicate.ids[0]}'s period: one node per day, week or year`,
+          };
+        const tag = periodTagRefusal(writes, after);
+        if (tag !== null) return { code: "forbidden", rule: "days.period-tag", message: tag };
+        const key = periodKeyRefusal(writes, after, before.holding(DAYS_IDS.keyField));
+        return key !== null ? { code: "forbidden", rule: "days.period-key", message: key } : null;
+      },
+    },
+  },
   keyboard: {
     bindings: [
       provideKeybinding("today", {
@@ -92,7 +110,7 @@ export const daysExtension = defineExtension({
 
 /**
  * The days family's plugin, on whichever kernel loads it: its action, its
- * guards and its declaration. The registry loads it under
+ * interceptor and its declaration. The registry loads it under
  * {@link daysRegistryPlugin}, the page under its own entry (`@kb/days-ui`),
  * each adding its kernel's answers to the roles days replaces.
  */
@@ -105,9 +123,6 @@ export function daysPlugin(): Plugin {
       Effect.all(
         [
           ctx.contribute(ActionPoint, provideAction(TODAY_ACTION)),
-          guardAction(ctx, "every write", uniqueKeyGuard, "unique-key"),
-          guardAction(ctx, "every write", periodTagGuard, "period-tag"),
-          guardAction(ctx, "every write", periodKeyGuard, "period-key"),
           onAction(ctx, "node.update", untagPeriod, "untag-period"),
           ctx.plugin(declarationPlugin(daysExtension)),
         ],

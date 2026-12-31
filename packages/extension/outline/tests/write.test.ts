@@ -2,8 +2,9 @@
  * The writers beside the readers (DESIGN.md → Outline formats): what each
  * format writes of a tree, and that reading it back gives the tree written.
  */
-import { describe, expect, test } from "bun:test";
+import { lockRecords, BUNDLED_RULES } from "@kb/bundled";
 import { SYSTEM_IDS, type NodeLike } from "@kb/model";
+import { describe, expect, test } from "bun:test";
 import { TextFormats, type OutlineItem, type WriteOptions } from "@kb/outline-paste";
 import { outlineExtension } from "../src/index.ts";
 import { parseOutline } from "../src/formats/grammar.ts";
@@ -317,7 +318,7 @@ describe("a tag and fields that are deleted", () => {
       if (read === undefined || id === "plain") continue;
       const { text } = formats.export(
         ["row"],
-        { nodeOf: (at) => nodes[at], parentOf: () => null },
+        { ownFields: BUNDLED_RULES.ownFields, nodeOf: (at) => nodes[at], parentOf: () => null },
         { ...formats.defaults, format: id },
       );
       expect([id, readBack(id, text)]).toEqual([
@@ -344,9 +345,9 @@ test("copies and exports omit lock records and commit-written fields", () => {
     text: "Row",
     children: [],
     props: {
-      [SYSTEM_IDS.lockField]: [{ t: "str", v: '{"holder":"people","parts":["node"]}' }],
-      [SYSTEM_IDS.extensionLocksField]: [{ t: "str", v: '{"fields":{"a":{}}}' }],
-      [SYSTEM_IDS.extensionLockReleaseField]: [
+      [lockRecords.ids.lockField]: [{ t: "str", v: '{"holder":"people","parts":["node"]}' }],
+      [lockRecords.ids.extensionLocksField]: [{ t: "str", v: '{"fields":{"a":{}}}' }],
+      [lockRecords.ids.extensionLockReleaseField]: [
         { t: "str", v: '{"at":"2026-12-30T00:00:00Z","count":1}' },
       ],
       [SYSTEM_IDS.createdByField]: [{ t: "ref", v: "sys.extension.keeper" }],
@@ -361,7 +362,11 @@ test("copies and exports omit lock records and commit-written fields", () => {
     if (read === undefined) continue;
     const { text } = formats.export(
       ["row"],
-      { nodeOf: (at) => (at === "row" ? row : undefined), parentOf: () => null },
+      {
+        ownFields: BUNDLED_RULES.ownFields,
+        nodeOf: (at) => (at === "row" ? row : undefined),
+        parentOf: () => null,
+      },
       { ...formats.defaults, format: id, refs: "id" },
     );
     const fields = id === "plain" ? [] : [["f.own", ["kept"]] satisfies [string, string[]]];

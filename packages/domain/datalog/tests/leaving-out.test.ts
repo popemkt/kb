@@ -26,7 +26,7 @@ import { ID, to } from "./memory-facts.ts";
 import { factsOf, node, outline, type OutlineNode } from "./outline.ts";
 import { ReferenceDatalog } from "./reference-datalog.ts";
 
-const LEFT_OUT = { id: ID, member: ":node/child", top: "bin" };
+const LEFT_OUT = { id: ID, member: ":node/child", tops: ["bin"] };
 
 const asked = (query: string, inputs: readonly unknown[] = []): Program =>
   leavingOut(programOf(parse(query), DIALECT, inputs), LEFT_OUT);

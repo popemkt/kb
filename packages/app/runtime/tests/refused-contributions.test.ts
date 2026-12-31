@@ -124,6 +124,7 @@ const CASES: Readonly<Record<string, readonly [module: string, why: string]>> = 
 test("every point the extension module serves says what it takes", () => {
   const asked = new Set<unknown>(extensionContracts().map(({ point }) => point));
   const silent = Object.values(EXTENSION_SDK).flatMap((served) =>
+    typeof served === "object" &&
     "kind" in served &&
     served.kind === "point" &&
     !asked.has(served) &&

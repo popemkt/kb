@@ -8,8 +8,6 @@
  * refused with why; a tag that later stops extending it, or is deleted,
  * reads as the base, as a journal setting naming a deleted node reads empty.
  */
-import { Effect } from "effect";
-import type { ActionGuard } from "@kb/contracts";
 import {
   nodeName,
   refValuesOf,
@@ -63,18 +61,3 @@ export function periodTagRefusal(
   }
   return null;
 }
-
-export const periodTagGuard: Omit<ActionGuard, "match"> = {
-  commit: (call) =>
-    Effect.sync(() => {
-      const written = new Map(
-        call.writes.map(({ before, after }) => [(after ?? before)?.id, after]),
-      );
-      const nodeOf = (id: string): NodeLike | undefined =>
-        written.has(id) ? written.get(id) : call.nodeOf(id);
-      const refusal = periodTagRefusal(call.writes, nodeOf);
-      return refusal === null
-        ? { decision: "allow" as const }
-        : { decision: "deny" as const, rule: "days.period-tag", message: refusal };
-    }),
-};

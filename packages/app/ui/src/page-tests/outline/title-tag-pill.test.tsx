@@ -4,6 +4,9 @@
  * hit-testing, quick-press safety, Tab order, undo, touch, and protected server
  * writes live in `packages/test-support/render-tests/tests-render/tag-pill.e2e.ts`.
  */
+import { ViewKeyPoint, type WireNode } from "@kb/contracts";
+import { encodeLockDeclaration, LOCK_IDS } from "@kb/locks";
+import { extensionNodeId, present, seededField, SYSTEM_IDS, type PropValue } from "@kb/model";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Window } from "happy-dom";
@@ -11,15 +14,6 @@ import { Effect } from "effect";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { bundledSeed } from "@kb/bundled";
 import { collectionsUiPlugin } from "@kb/collections-ui";
-import { ViewKeyPoint, type WireNode } from "@kb/contracts";
-import {
-  encodeLockDeclaration,
-  extensionNodeId,
-  present,
-  seededField,
-  SYSTEM_IDS,
-  type PropValue,
-} from "@kb/model";
 import { definePlugin } from "@kb/plugin";
 import { FrameViewSlot, OutlineEditor, outlineNodes } from "@kb/outline-ui";
 import {
@@ -84,7 +78,7 @@ function fixture(): WireNode[] {
   return [
     ...seeded,
     wire(DEMO_EXT, "Demo", {
-      [SYSTEM_IDS.extensionLocksField]: [
+      [LOCK_IDS.extensionLocksField]: [
         {
           t: "str",
           v: encodeLockDeclaration({ tags: { [LOCKED_TAG]: { parts: ["node"] } } }),

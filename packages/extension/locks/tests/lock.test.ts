@@ -1,25 +1,26 @@
-import { describe, expect, test } from "bun:test";
 import {
   SYSTEM_IDS,
   TRASH_FIELDS,
   StoreState,
-  convertLegacyLocks,
-  declaredLocksOf,
   extensionNodeId,
+  writeRefusalOf,
+  type KbNode,
+  type NodeId,
+  type PropValue,
+} from "@kb/model";
+import { convertLegacyLocks } from "../src/lock-legacy.ts";
+import { declaredLocksOf, placedLocksOf } from "../src/lock-record.ts";
+import {
   fieldValueLockOf,
   lockHolderLabel,
   lockTxRefusal,
   locksOn,
   nodeLockOf,
-  placedLocksOf,
-  writeRefusalMessage,
-  writeRefusalOf,
-  type KbNode,
-  type LockDeclaration,
-  type LockPart,
-  type NodeId,
-  type PropValue,
-} from "../src/index.ts";
+} from "../src/lock.ts";
+import { lockMessage as writeRefusalMessage } from "../src/message.ts";
+import type { LockDeclaration, LockPart } from "@kb/contracts";
+import { LOCK_IDS } from "../src/ids.ts";
+import { describe, expect, test } from "bun:test";
 
 const AT = "2026-01-01T00:00:00.000Z";
 const KITTY = extensionNodeId("kitty");
@@ -65,7 +66,7 @@ const extension = (id: NodeId, decl?: LockDeclaration): KbNode =>
   node(
     id,
     id === KITTY ? "Kitty" : id,
-    decl === undefined ? {} : { [SYSTEM_IDS.extensionLocksField]: declaration(decl) },
+    decl === undefined ? {} : { [LOCK_IDS.extensionLocksField]: declaration(decl) },
   );
 
 const extensionsRoot = (...children: NodeId[]): KbNode =>
@@ -106,7 +107,7 @@ describe("the lock evaluator", () => {
   });
   const item = node("n.1", "Lunch", {
     [SYSTEM_IDS.typeField]: [{ t: "ref", v: subTag.id }],
-    [SYSTEM_IDS.lockField]: entry(KITTY, ["children"]),
+    [LOCK_IDS.lockField]: entry(KITTY, ["children"]),
     [amountField.id]: [{ t: "num", v: 10 }],
     [extIdField.id]: [{ t: "str", v: "gcal-1" }],
   });
@@ -146,7 +147,7 @@ describe("the lock evaluator", () => {
 
   test("a switched-off extension keeps its locks until explicitly released", () => {
     const off = node(KITTY, "Kitty", {
-      [SYSTEM_IDS.extensionLocksField]: declaration({
+      [LOCK_IDS.extensionLocksField]: declaration({
         tags: { [tag.id]: { parts: ["node"] } },
       }),
       [SYSTEM_IDS.extensionEnabledField]: [{ t: "bool", v: false }],
@@ -168,7 +169,7 @@ describe("the lock evaluator", () => {
       ...off,
       props: {
         ...off.props,
-        [SYSTEM_IDS.extensionLockReleaseField]: [
+        [LOCK_IDS.extensionLockReleaseField]: [
           { t: "str" as const, v: JSON.stringify({ at: AT, count: 1 }) },
         ],
       },
@@ -306,7 +307,7 @@ describe("lockTxRefusal — the four parts", () => {
     const folder = node(
       "n.folder",
       "Folder",
-      { [SYSTEM_IDS.lockField]: entry(KITTY, ["children"]) },
+      { [LOCK_IDS.lockField]: entry(KITTY, ["children"]) },
       ["n.a"],
     );
     const nodes = [extensionsRoot(KITTY), kitty, folder, node("n.a", "a")];
@@ -381,7 +382,7 @@ describe("lockTxRefusal — the four parts", () => {
 
   test("values aspect locks scoped node/tag values and declared field values everywhere", () => {
     const scoped = node("n.scoped", "Scoped", {
-      [SYSTEM_IDS.lockField]: entry(KITTY, ["values"], ["f.amount"]),
+      [LOCK_IDS.lockField]: entry(KITTY, ["values"], ["f.amount"]),
       "f.amount": [{ t: "num", v: 10 }],
       "f.note": [{ t: "str", v: "ok" }],
     });
@@ -437,7 +438,7 @@ describe("lockTxRefusal — the four parts", () => {
 
   test("a person's lock stops the person too; only a person releases it", () => {
     const mine = node("n.mine", "Mine", {
-      [SYSTEM_IDS.lockField]: entry("people", ["node", "fields", "values"]),
+      [LOCK_IDS.lockField]: entry("people", ["node", "fields", "values"]),
       "f.x": [{ t: "str", v: "a" }],
     });
     const nodes = [mine];
@@ -535,15 +536,15 @@ describe("removals of any protected part and Trash provenance", () => {
     const childrenNode = node(
       "n.child",
       "Children locked",
-      { [SYSTEM_IDS.lockField]: entry(KITTY, ["children"]) },
+      { [LOCK_IDS.lockField]: entry(KITTY, ["children"]) },
       ["n.kid"],
     );
     const fieldsNode = node("n.fields", "Fields locked", {
-      [SYSTEM_IDS.lockField]: entry(KITTY, ["fields"]),
+      [LOCK_IDS.lockField]: entry(KITTY, ["fields"]),
       "f.aspect": [str("kept")],
     });
     const valuesNode = node("n.values", "Values locked", {
-      [SYSTEM_IDS.lockField]: entry(KITTY, ["values"], ["f.amount"]),
+      [LOCK_IDS.lockField]: entry(KITTY, ["values"], ["f.amount"]),
       "f.amount": [{ t: "num", v: 1 }],
     });
     const trackedNode = node("n.tracked", "Tracked", { "f.tracked": [str("value")] });
@@ -587,14 +588,14 @@ describe("removals of any protected part and Trash provenance", () => {
   test("caller-changing Trash provenance is judged, while commit adding or clearing it is free", () => {
     const ext = extension(KITTY, { fields: { "f.value": {} } });
     const trashed = node("n.trashed", "Trashed", {
-      [SYSTEM_IDS.lockField]: entry(KITTY, ["values"]),
+      [LOCK_IDS.lockField]: entry(KITTY, ["values"]),
       "f.value": [str("held")],
       [SYSTEM_IDS.trashAtField]: [str("2026-01-01")],
       [SYSTEM_IDS.trashFromField]: [ref("p")],
       [SYSTEM_IDS.trashRankField]: [str("a")],
     });
     const plain = node("n.plain", "Plain", {
-      [SYSTEM_IDS.lockField]: entry(KITTY, ["values"]),
+      [LOCK_IDS.lockField]: entry(KITTY, ["values"]),
       "f.value": [str("held")],
     });
     const parent = node("p", "Parent");
@@ -667,7 +668,7 @@ describe("kept WriteRefusal wording and schema", () => {
     const refusal = {
       rule: "kept" as const,
       id: "n.exp",
-      lock: SYSTEM_IDS.lockField,
+      lock: LOCK_IDS.lockField,
       holder: KITTY,
       by: "Kitty",
       part: "text" as const,
@@ -684,18 +685,18 @@ describe("kept WriteRefusal wording and schema", () => {
 describe("#311 store conversion", () => {
   const oldIds = {
     lock: "sys.lock.kitty.expense",
-    tagLock: SYSTEM_IDS.lockTag,
-    holder: SYSTEM_IDS.lockHolderField,
-    keeps: SYSTEM_IDS.lockKeepsField,
-    fields: SYSTEM_IDS.lockFieldsField,
-    edit: SYSTEM_IDS.lockEditField,
-    nodeAttach: SYSTEM_IDS.locksField,
-    tagAttach: SYSTEM_IDS.locksTaggedField,
-    fieldAttach: SYSTEM_IDS.locksValuesField,
+    tagLock: LOCK_IDS.lockTag,
+    holder: LOCK_IDS.lockHolderField,
+    keeps: LOCK_IDS.lockKeepsField,
+    fields: LOCK_IDS.lockFieldsField,
+    edit: LOCK_IDS.lockEditField,
+    nodeAttach: LOCK_IDS.locksField,
+    tagAttach: LOCK_IDS.locksTaggedField,
+    fieldAttach: LOCK_IDS.locksValuesField,
   };
   const extensionNode = node(KITTY, "Kitty", {}, [oldIds.lock]);
   const oldLock = node(oldIds.lock, "Kitty: expense", {
-    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: LOCK_IDS.lockTag }],
     [oldIds.holder]: [{ t: "ref", v: KITTY }],
     [oldIds.keeps]: [
       { t: "ref", v: "sys.lock.keeps.node" },
@@ -756,7 +757,7 @@ describe("#311 store conversion", () => {
     const legacyNoExt = [extensionsRoot(), oldLock, tag, field];
     const converted = convertLegacyLocks(legacyNoExt, AT);
     const byId = new Map(converted.nodes.map((item) => [item.id, item] as const));
-    expect(byId.get(KITTY)?.props[SYSTEM_IDS.extensionLocksField]).toBeDefined();
+    expect(byId.get(KITTY)?.props[LOCK_IDS.extensionLocksField]).toBeDefined();
     expect(byId.get(SYSTEM_IDS.extensionsRoot)?.children).toContain(KITTY);
   });
 });

@@ -132,7 +132,7 @@ const scenario = fc
   });
 
 const merge = (base: Clone, ours: Clone, theirs: Clone): MergeResult =>
-  mergeNodeSets(base.nodes, ours.nodes, theirs.nodes, TODAY);
+  mergeNodeSets(base.nodes, ours.nodes, theirs.nodes, TODAY, []);
 
 /** A node set as this file reads it: what it holds, where, and whether that is in Trash. */
 class Read {

@@ -43,12 +43,16 @@ export function runProgram(program: Program, host: Host): Run {
   return { answer, reads: readSetOf(program, world) };
 }
 
-/** The nodes `program` leaves out: what is met from the one they are under. */
+/** The nodes `program` leaves out: what is met from each root. */
 function leftOutOf({ leftOut }: Program, facts: Facts, walks: Walks): ReadonlySet<Entity> {
-  const top = leftOut === null ? undefined : entityOf(leftOut.top, facts);
-  return leftOut === null || top === undefined
-    ? new Set()
-    : walks.named(leftOut.member, Infinity, "from", top);
+  const skipped = new Set<Entity>();
+  if (leftOut !== null)
+    for (const id of leftOut.tops) {
+      const top = entityOf(id, facts);
+      if (top !== undefined)
+        for (const node of walks.named(leftOut.member, Infinity, "from", top)) skipped.add(node);
+    }
+  return skipped;
 }
 
 /** Until when every answer of the functions `called` holds: for good, where none of them says. */

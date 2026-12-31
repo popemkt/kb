@@ -65,7 +65,7 @@ test("a child added under a tagged node takes its child tag and fills, and searc
   });
   await ok(ctx, "node.update", {
     id: who.id,
-    setProps: [{ field: SYSTEM_IDS.fillFromField, value: ref(who.id) }],
+    setProps: [{ field: "sys.f.fillFrom", value: ref(who.id) }],
   });
   const task = await add(ctx, {
     text: "task",
@@ -79,7 +79,7 @@ test("a child added under a tagged node takes its child tag and fills, and searc
     text: "project",
     props: [
       { field: SYSTEM_IDS.typeField, value: ref(SYSTEM_IDS.tag) },
-      { field: SYSTEM_IDS.tagChildTagField, value: ref(task.id) },
+      { field: "sys.f.tag.childTag", value: ref(task.id) },
     ],
   });
   const ann = await add(ctx, { text: "Ann" });
@@ -117,7 +117,7 @@ test("the settings are a person's to write on a family's tag and field", async (
     id: DAYS_IDS.dayTag,
     setProps: [
       { field: SYSTEM_IDS.tagTitleField, value: str("[[sys.f.node.text]]") },
-      { field: SYSTEM_IDS.tagChildTagField, value: ref(DAYS_IDS.weekTag) },
+      { field: "sys.f.tag.childTag", value: ref(DAYS_IDS.weekTag) },
     ],
   });
   await ok(ctx, "node.update", {
@@ -125,7 +125,7 @@ test("the settings are a person's to write on a family's tag and field", async (
     setProps: [
       { field: SYSTEM_IDS.pinnedField, value: { t: "bool", v: true } },
       { field: SYSTEM_IDS.showField, value: ref(SYSTEM_IDS.showFilled) },
-      { field: SYSTEM_IDS.fillFromField, value: ref(DAYS_IDS.keyField) },
+      { field: "sys.f.fillFrom", value: ref(DAYS_IDS.keyField) },
     ],
   });
 });

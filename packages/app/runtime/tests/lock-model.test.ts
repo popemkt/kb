@@ -4,13 +4,13 @@
  * nodes, person locks released only through unlock, approval for agents, and
  * conversion of a #311 store on open.
  */
+import { type KbNode, SYSTEM_IDS, extensionNodeId, present } from "@kb/model";
+import { declaredLocksOf, placedLocksOf, LOCK_IDS } from "@kb/locks";
 import { spyOn, afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
-import type { KbNode } from "@kb/model";
-import { SYSTEM_IDS, declaredLocksOf, extensionNodeId, placedLocksOf, present } from "@kb/model";
 import { readClosures } from "../src/extension-loader.ts";
 import { rootFamilies } from "../src/families.ts";
 import { writeExtension, writeTrustedExtension } from "@kb/test-kit";
@@ -295,24 +295,24 @@ describe("the lock model at the store and runtime", () => {
     const legacy: KbNode[] = [
       plain(KITTY, "Kitty", {}, [oldLock]),
       plain(oldLock, "Kitty: expense", {
-        [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
-        [SYSTEM_IDS.lockHolderField]: [{ t: "ref", v: KITTY }],
-        [SYSTEM_IDS.lockKeepsField]: [
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: LOCK_IDS.lockTag }],
+        [LOCK_IDS.lockHolderField]: [{ t: "ref", v: KITTY }],
+        [LOCK_IDS.lockKeepsField]: [
           { t: "ref", v: "sys.lock.keeps.node" },
           { t: "ref", v: "sys.lock.keeps.fields" },
         ],
-        [SYSTEM_IDS.lockEditField]: [{ t: "str", v: "ext.kitty.edit" }],
+        [LOCK_IDS.lockEditField]: [{ t: "str", v: "ext.kitty.edit" }],
       }),
       plain("sys.tag.kitty.expense", "expense", {
         [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
-        [SYSTEM_IDS.locksTaggedField]: [{ t: "ref", v: oldLock }],
+        [LOCK_IDS.locksTaggedField]: [{ t: "ref", v: oldLock }],
       }),
       plain("sys.tag.kitty.board", "board", {
         [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
       }),
       plain("n.exp", "Lunch", {
         [SYSTEM_IDS.typeField]: [{ t: "ref", v: "sys.tag.kitty.expense" }],
-        [SYSTEM_IDS.locksField]: [{ t: "ref", v: oldLock }],
+        [LOCK_IDS.locksField]: [{ t: "ref", v: oldLock }],
       }),
       plain("n.board", "Board", {
         [SYSTEM_IDS.typeField]: [{ t: "ref", v: "sys.tag.kitty.board" }],

@@ -10,13 +10,13 @@
  * An interceptor transforms the input before the call runs, on the server
  * and in a tab alike, so the write the guards judge is the whole one. It
  * reads the input as `node.update` will (its own schema) and asks what the
- * update leaves through the action's own projection (`projectPropEdits`),
+ * update leaves through the action's own projection (`editedProps`),
  * so it never disagrees with the write it adds to. It does nothing for a
  * node that holds no key, so an ordinary update costs one lookup.
  */
 import { Effect } from "effect";
 import { NodeUpdateInputSchema, type ActionInterceptor, type InterceptedCall } from "@kb/contracts";
-import { IndexedNodes, projectPropEdits, type KbNode, type StoredGraph } from "@kb/model";
+import { IndexedNodes, editedProps, type KbNode, type StoredGraph } from "@kb/model";
 import { DAYS_IDS } from "./ids.ts";
 import { keyValues, periodsOf } from "./period-key.ts";
 
@@ -38,7 +38,7 @@ export function untaggedInput(
     return input;
   let props: KbNode["props"];
   try {
-    props = projectPropEdits(IndexedNodes.over(stored), node, parsed.data);
+    props = editedProps(IndexedNodes.over(stored), node, parsed.data);
   } catch {
     // A field the update names and the graph does not hold: the action fails on its own.
     return input;

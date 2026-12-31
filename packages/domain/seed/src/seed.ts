@@ -92,7 +92,6 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
       // Last, where the seed's union puts them in a store seeded before them.
       { t: "ref", v: SYSTEM_IDS.showField },
       { t: "ref", v: SYSTEM_IDS.pinnedField },
-      { t: "ref", v: SYSTEM_IDS.fillFromField },
     ],
   });
   const typeField = typedField(SYSTEM_IDS.typeField, "type", "ref", OWNED);
@@ -121,17 +120,11 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     props: configuresFields,
   });
   /*
-   * How a tag shapes the nodes it is on (DESIGN.md → Data model → tag
-   * behaviours): the tags a node added under one of its nodes gets and the
-   * title its nodes are named by, settings of every tag; and the field a
-   * field fills from when a tag of it is gained, a setting of every field.
+   * How a tag shapes its nodes (DESIGN.md → Data model → tag behaviours).
    */
   const configuresTags: KbNode["props"] = {
     [SYSTEM_IDS.configuresField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
   };
-  const childTagField = typedField(SYSTEM_IDS.tagChildTagField, "child tag", "ref", {
-    props: { ...configuresTags, [SYSTEM_IDS.targetTagField]: [{ t: "ref", v: SYSTEM_IDS.tag }] },
-  });
   const titleField = singleField(SYSTEM_IDS.tagTitleField, "title", "text", {
     props: configuresTags,
   });
@@ -146,12 +139,6 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
   // Whether a tag's nodes are markdown documents: text read whole, title derived.
   const documentField = singleField(SYSTEM_IDS.tagDocumentField, "document", "checkbox", {
     props: configuresTags,
-  });
-  const fillFromField = singleField(SYSTEM_IDS.fillFromField, "fill from", "ref", {
-    props: {
-      ...configuresFields,
-      [SYSTEM_IDS.targetTagField]: [{ t: "ref", v: SYSTEM_IDS.field }],
-    },
   });
   /*
    * Field types are nodes, and they are the type field's **children** — the
@@ -207,7 +194,6 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
       { t: "ref", v: SYSTEM_IDS.viewRowField },
       // Last, where the seed's union puts them in a store seeded before them.
       { t: "ref", v: SYSTEM_IDS.extendsField },
-      { t: "ref", v: SYSTEM_IDS.tagChildTagField },
       { t: "ref", v: SYSTEM_IDS.tagTitleField },
       { t: "ref", v: SYSTEM_IDS.tagCheckField },
       { t: "ref", v: SYSTEM_IDS.tagCheckedValueField },
@@ -485,20 +471,6 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     props: managedWeak,
   });
   const trash = emptyTrashNode(at);
-  /*
-   * Locks (DESIGN.md → Data model → Locks): one hidden field on a locked node
-   * holds its placed entries, and one on an extension's node holds the
-   * declaration its manifest states. Both are structure a surface owns, so
-   * the outliner never draws them (`OWNED`).
-   */
-  const lockField = typedField(SYSTEM_IDS.lockField, "lock", "text", OWNED);
-  const extensionLocksField = singleField(SYSTEM_IDS.extensionLocksField, "locks", "text", OWNED);
-  const extensionLockReleaseField = singleField(
-    SYSTEM_IDS.extensionLockReleaseField,
-    "lock release",
-    "text",
-    OWNED,
-  );
   const roleTag = seededTag(SYSTEM_IDS.roleTag, "role", [SYSTEM_IDS.providerField], at);
   const providerField = refQueryField(
     SYSTEM_IDS.providerField,
@@ -696,12 +668,10 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     descriptionField,
     ...showNodes,
     pinnedField,
-    childTagField,
     titleField,
     checkField,
     checkedValueField,
     documentField,
-    fillFromField,
     fieldTypeField,
     ...fieldTypeOptions,
     cardinalityField,
@@ -748,14 +718,12 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     roleTag,
     providerField,
     extensionEnabledField,
+    singleField(SYSTEM_IDS.extensionRequiredField, "required", "checkbox", OWNED),
     configuresField,
     managedByField,
     weakField,
     ...trashFields,
     trash,
-    lockField,
-    extensionLocksField,
-    extensionLockReleaseField,
     backdropField,
     backdropHeadField,
     ...headOptions,

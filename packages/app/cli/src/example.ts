@@ -21,7 +21,7 @@
  * The `ex.` id prefix is deliberate: it makes every example node obvious in
  * `nodes.jsonl` and trivially greppable when clearing them out.
  */
-import { exampleOntologies } from "./bundled.ts";
+import { exampleOntologies } from "./host-plugins.ts";
 import { present, fieldTypeValue, SYSTEM_IDS, type KbNode, nowIso, ranksFor } from "@kb/model";
 
 export const EXAMPLE_IDS = {

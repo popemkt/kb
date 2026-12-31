@@ -9,40 +9,37 @@ import {
   ExtensionStorage,
   DEFAULT_EXTENSION_SCOPE,
   KbCtx,
+  personOnly,
   KbRoots,
   SessionSeed,
   NamedNodeSchema,
   isKbOrigin,
   type ActionDefinition,
+  type GraphRules,
 } from "@kb/contracts";
 import {
   IndexedNodes,
   currentIso,
   planNodeMove,
   planRemoval,
-  placedLocksOf,
   present,
   syncDomain,
   type StoredGraph,
-  lockReleaseOf,
   SYSTEM_IDS,
   changedFields,
   creationOf,
   domainError,
   extensionNameOf,
   extensionNodeId,
-  holderLockCoverage,
   isTrashOn,
   schemaNamespaceIssue,
-  locksOn,
   typeRefsOf,
   type KbNode,
 } from "@kb/model";
 import { KbIndexService, type KbIndex } from "@kb/query";
 import { trustDigest } from "@kb/sandbox";
 import { seedIds } from "./extensions.ts";
-import { withLockWriteGrant } from "./acting-family.ts";
-import { requireLockCaller } from "./lock-actions.ts";
+import { withRemoval } from "./acting-family.ts";
 import { backupsKept, storeBackupDef, storeBackupEffect } from "./store-backup.ts";
 import { extensionRemoveDef, extensionRemoveEffect } from "./extension-lifecycle.ts";
 import { persistPlannedEffect, snapshotOf } from "./session.ts";
@@ -53,9 +50,6 @@ const REMOVAL_REASONS = {
   pin_of_removed: "pin of removed note",
   changed: "changed by others",
   in_trash: "already in Trash",
-  foreign_lock: "another holder's lock",
-  locked_children: "locked child list",
-  contains_locked: "contains a locked child",
   contains_retained: "contains retained nodes",
   referenced: "referenced from elsewhere",
   field_in_use: "field in use",
@@ -65,18 +59,14 @@ const REMOVAL_REASONS = {
   other_creator: "another creator",
   origin_unknown: "origin unknown",
 } as const;
-type ReasonCode = keyof typeof REMOVAL_REASONS;
-const ReasonCodeSchema = z.enum(
-  Object.keys(REMOVAL_REASONS).filter((key): key is ReasonCode => key in REMOVAL_REASONS),
-);
-
+type ReasonCode = keyof typeof REMOVAL_REASONS | { code: string; reason: string };
 const selection = z.object({
   name: ExtensionNameSchema,
   scope: ExtensionScopeSchema.optional(),
   also: z.array(z.string()).optional(),
 });
 const item = NamedNodeSchema.extend({
-  code: ReasonCodeSchema,
+  code: z.string(),
   reason: z.string(),
   selectable: z.boolean(),
 });
@@ -114,17 +104,15 @@ const sorted = (rows: Iterable<Item>) =>
 const makeRow = (id: string, text: string, code: ReasonCode, selectable: boolean): Item => ({
   id,
   text,
-  code,
-  reason: REMOVAL_REASONS[code],
+  ...(typeof code === "string" ? { code, reason: REMOVAL_REASONS[code] } : code),
   selectable,
 });
-function seedChanged(initial: KbNode, node: KbNode) {
+function seedChanged(initial: KbNode, node: KbNode, rules: GraphRules) {
   return (
     initial.text !== node.text ||
     changedFields(initial, node).some(
       (f) =>
-        f !== SYSTEM_IDS.extensionLocksField &&
-        f !== SYSTEM_IDS.extensionLockReleaseField &&
+        !rules.held.some((part) => part.holderFields.includes(f)) &&
         f !== SYSTEM_IDS.extensionEnabledField,
     )
   );
@@ -153,6 +141,7 @@ function schemaNode(
 }
 
 function removalPlan(
+  rules: GraphRules,
   index: KbIndex,
   seed: readonly KbNode[],
   { name, also }: z.infer<typeof selection>,
@@ -164,9 +153,9 @@ function removalPlan(
   const shipped = new Set(seedIds(index, name));
   const defaults = new Map(seed.map((n) => [n.id, n]));
   if (defaults.has(holder)) shipped.add(holder);
-  const coverage = holderLockCoverage(holder, stored);
-  const related = new Set(coverage.nodes.map((n) => n.id));
-  const targets = [...coverage.counts.tags, ...coverage.counts.fields];
+  const coverage = rules.held.map((part) => part.of(holder, stored));
+  const related = new Set(coverage.flatMap((data) => data.nodes));
+  const targets = coverage.flatMap((data) => data.targets);
   const schema = new Set(targets);
   const families = (stored.get(SYSTEM_IDS.extensionsRoot)?.children ?? []).flatMap(
     (id) => extensionNameOf(id) ?? [],
@@ -174,14 +163,12 @@ function removalPlan(
   const candidates = new Map<string, Item>();
   const kept = new Map<string, Item>();
   const trash = isTrashOn(stored);
-  const foreign = (id: string) =>
-    locksOn(nodeOf(id), nodeOf).filter((rule) => rule.holder !== holder);
-  function obstacle(id: string): ReasonCode | undefined {
-    if (trashed.has(id)) return "in_trash";
-    if (foreign(id).length) return "foreign_lock";
-    const parent = stored.parentOf(id);
-    if (parent !== undefined && foreign(parent).some((r) => r.parts.includes("children")))
-      return "locked_children";
+  function obstacle(id: string, operation: "remove" | "lift"): ReasonCode | undefined {
+    if (operation === "remove" && trashed.has(id)) return "in_trash";
+    for (const part of rules.held) {
+      const blocked = part.blocks(id, holder, stored)[operation];
+      if (blocked) return blocked;
+    }
     return undefined;
   }
   function relatedData(node: KbNode) {
@@ -198,8 +185,8 @@ function removalPlan(
     const definition = schemaNode(node, name, families, shipped, schema);
     const initial = shipped.has(id) ? defaults.get(id) : undefined;
     if (origin ? origin.by !== holder : !initial) return;
-    const changed = origin?.changed ?? (initial !== undefined && seedChanged(initial, node));
-    const blocked = obstacle(id);
+    const changed = origin?.changed ?? (initial !== undefined && seedChanged(initial, node, rules));
+    const blocked = obstacle(id, "remove");
     const code: ReasonCode = blocked ?? (changed ? "changed" : initial ? "seed" : "untouched");
     const selectable = blocked === undefined && !initial && !definition;
     const row = makeRow(id, text, code, selectable);
@@ -234,20 +221,14 @@ function removalPlan(
       );
   }
   for (const node of index.allNodes()) consider(node);
-  if (trash && coverage.any) retain(holder, "protects_trash");
+  if (trash && related.size + targets.length > 0) retain(holder, "protects_trash");
   for (const node of sources) {
     if (kept.size) retain(holder, "protects_retained");
     const parent = stored.parentOf(node.id);
     if (parent !== undefined && candidates.has(parent))
-      retain(
-        parent,
-        foreign(node.id).some((r) => r.parts.includes("node"))
-          ? "contains_locked"
-          : "contains_retained",
-      );
+      retain(parent, obstacle(node.id, "lift") ?? "contains_retained");
     for (const id of Object.keys(node.props)) retain(id, "field_in_use");
-    for (const lock of placedLocksOf(node))
-      for (const id of lock.fields) retain(id, "field_in_use");
+    for (const part of rules.held) for (const id of part.needs(node)) retain(id, "field_in_use");
     if (typeRefsOf(node).includes(SYSTEM_IDS.field))
       for (const id of node.children) retain(id, "field_option");
     for (const id of index.related(node.id, ":node/mentions")) retain(id, "referenced");
@@ -261,7 +242,7 @@ function removalPlan(
     remove,
     keep: sorted(kept.values()),
     lift,
-    protectedIds: lockReleaseOf(nodeOf(holder)) ? [] : [...targets, ...related],
+    protectedIds: coverage.flatMap((data) => (data.active ? [...data.targets, ...data.nodes] : [])),
   };
 }
 
@@ -331,7 +312,7 @@ const previewWrite = Effect.fnUntraced(function* (input: z.infer<typeof selectio
     Object.hasOwn((yield* storage.read(ctx.root, scope)).lock.extensions, input.name);
   const snapshot = snapshotOf(ctx);
   const index = yield* KbIndexService;
-  const items = removalPlan(index, seedNodes, input);
+  const items = removalPlan(ctx.rules, index, seedNodes, input);
   if (
     !row &&
     !installed &&
@@ -342,7 +323,7 @@ const previewWrite = Effect.fnUntraced(function* (input: z.infer<typeof selectio
   const badAlso = badAlsoMessage(input.also, index.stored, items, input.name);
   if (badAlso !== undefined) return yield* domainError("invalid_input", badAlso);
   const at = yield* currentIso;
-  const write = yield* syncDomain(() => removalWrite(index.stored, holder, items, index, at));
+  const write = yield* syncDomain(() => removalWrite(ctx.rules, holder, items, index, at));
   const plan = buildPreviewPlan(items, write.deletes, index.stored, {
     installed,
     origin: row?.origin,
@@ -381,13 +362,13 @@ export const extensionRemoveDeleteDef = {
 } satisfies ActionDefinition;
 
 function removalWrite(
-  stored: StoredGraph,
+  rules: GraphRules,
   holder: string,
   plan: ReturnType<typeof removalPlan>,
   index: KbIndex,
   at: string,
 ) {
-  const graph = IndexedNodes.over(stored);
+  const graph = IndexedNodes.over(index.stored);
   const written: string[] = [];
   const deletes: string[] = [];
   const going = new Map(plan.remove.map(({ id }) => [id, undefined]));
@@ -410,11 +391,12 @@ function removalWrite(
   }
   const gone = new Set(deletes);
   const node = graph.get(holder);
-  if (node && !gone.has(holder) && lockReleaseOf(node) && plan.keep.every((r) => r.id === holder)) {
-    const props = { ...node.props };
-    delete props[SYSTEM_IDS.extensionLockReleaseField];
-    graph.put({ ...node, props, updatedAt: at });
-    written.push(holder);
+  if (node && !gone.has(holder) && plan.keep.every((r) => r.id === holder)) {
+    const left = rules.held.reduce((n, part) => part.leave(n), node);
+    if (left !== node) {
+      graph.put({ ...left, updatedAt: at });
+      written.push(holder);
+    }
   }
   return { upserts: graph.upserts(written.filter((id) => !gone.has(id))), deletes };
 }
@@ -422,7 +404,7 @@ function removalWrite(
 export const extensionRemoveDeleteEffect = Effect.fn("extension.remove.delete")(function* (
   input: z.infer<typeof extensionRemoveDeleteDef.inputSchema>,
 ) {
-  yield* requireLockCaller("delete");
+  yield* deleteApproval.require;
   const ctx = yield* KbCtx;
   const roots = yield* KbRoots;
   const holder = extensionNodeId(input.name);
@@ -442,7 +424,7 @@ export const extensionRemoveDeleteEffect = Effect.fn("extension.remove.delete")(
   const restore = "kb store restore " + backup.id;
   const removes = new Set(plan.remove.map((r) => r.id));
   yield* roots.useBackup(backup, () =>
-    withLockWriteGrant(
+    withRemoval(
       { holder, removes },
       persistPlannedEffect(
         ctx,
@@ -453,7 +435,11 @@ export const extensionRemoveDeleteEffect = Effect.fn("extension.remove.delete")(
       ),
     ),
   );
-  const removed = yield* extensionRemoveEffect({ ...input, installation }).pipe(
+  const removed = yield* extensionRemoveEffect({
+    ...input,
+    installation,
+    remaining: plan.facts.retainedLocks,
+  }).pipe(
     Effect.mapError((error) =>
       domainError(
         error.code,
@@ -462,12 +448,7 @@ export const extensionRemoveDeleteEffect = Effect.fn("extension.remove.delete")(
       ),
     ),
   );
-  const kept = removed.locks?.protected;
-  const here = (id: string) => ctx.index.stored.has(id);
-  const locks = !kept
-    ? removed.locks
-    : plan.facts.retainedLocks
-      ? { protected: { ...kept, tags: kept.tags.filter(here), fields: kept.fields.filter(here) } }
-      : undefined;
-  return { ...removed, locks, plan, backup, restore };
+  return { ...removed, plan, backup, restore };
 });
+
+export const deleteApproval = personOnly("extension.remove.delete", "deleting extension data");

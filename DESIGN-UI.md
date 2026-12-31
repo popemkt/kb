@@ -2277,15 +2277,26 @@ References.
   shows something on the page of a node that is one of its tags
   contributes a section to the core point `ui.node-sections` (page
   kernel, `NodeSectionPoint` in `@kb/ui-sdk`): `{tags, order, title,
-shown?, Component}`. The page draws, after References, every section
-  contributed for a tag the node is, through its tags and what they
-  extend, in ascending `order`. `shown` reads the graph (a family's
+shown?, pageOwner?, Component}`. The page draws the sections after
+  References, or after Fields on a tag, in ascending `order`. They apply
+  through the node’s tags and what they extend. A section with a page
+  of its own names the node it opens from with `pageOwner`. `shown` reads the graph (a family's
   setting, say), and a section shows always without it. The page draws
   the title as References draws its own; the body is given the node's id,
   may be a chunk of its own, and lists nodes with `NodeLinkRow`, the row
   References uses. No family gets a page of its own for this. A
   repository extension cannot contribute one yet: the point is not on
   its page surface (GAP [[01M74PDWPASZ30SBGA95EV0X0M]]).
+
+- **Template on a tag.** The tags family contributes **Open template**
+  and **Update** after Fields on a tag's page. Its breadcrumb leads back
+  through that tag and Recent names the tag with the template. The
+  template opens as an ordinary outline. A row under a tagged note
+  offers **Add to the #day template**
+  with the parent's tag name, or a choice when it has several. The
+  note's menu offers **Update from template** for just that note.
+  The confirmation dialog names only the changes in the preview
+  ([Template rows](DESIGN.md#data-model--everything-is-a-node)).
 
 ### Contextual references (2026-08-27)
 

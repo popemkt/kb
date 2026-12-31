@@ -198,14 +198,11 @@ export interface ExtensionRoot {
  * is a dead seam that fails rather than one that reads as covered.
  */
 export const EXTENSION_ROOTS: Readonly<Record<string, readonly ExtensionRoot[]>> = {
-  "@kb/runtime": [{ file: "src/bundled.ts", hosts: ["server"] }],
-  "@kb/cli": [
-    { file: "src/host-plugins.ts", hosts: ["server"] },
-    { file: "src/bundled.ts", hosts: [] },
-  ],
+  "@kb/runtime": [{ file: "src/plugins.ts", hosts: ["server"] }],
+  "@kb/cli": [{ file: "src/host-plugins.ts", hosts: ["server"] }],
   "@kb/ui": [{ file: "src/ui-plugins.ts", hosts: ["browser"] }],
   "@kb/bundled": [
-    { file: "src/index.ts", hosts: [] },
+    { file: "src/families.ts", hosts: [] },
     { file: "src/carriers.ts", hosts: [] },
   ],
 };
@@ -688,8 +685,14 @@ export function isUiTestFile(file: string): boolean {
   return isPackageTestFile(`src/${file}`);
 }
 
-/** Core vocabulary fence: application is measured in the subsequent module steps. */
-export const CORE_NAME_LAYERS: readonly string[] = ["domain", "kit", "contract"];
+/** The layers that supply graph mechanisms to every feature. */
+export const CORE_NAME_LAYERS: readonly string[] = [
+  "domain",
+  "kit",
+  "contract",
+  "application",
+  "infrastructure",
+];
 
 /**
  * Every budget (DESIGN.md → Budgets) and its default: the ceiling of a key
@@ -762,8 +765,6 @@ export const RESTRICTED_SYMBOLS: Readonly<
       "application/operations/src/extensions.ts",
       "application/operations/src/extension-uninstall.ts",
       "application/operations/src/graph-writes.ts",
-      "application/operations/src/lock-actions.ts",
-      "application/operations/src/lock-release.ts",
       "application/operations/src/migration.ts",
       "application/operations/src/node-add-tree.ts",
       "application/operations/src/node-batch.ts",
