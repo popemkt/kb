@@ -1,9 +1,10 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 import {
   asElement,
   cn,
   emptyValueForType,
   isCompositionKey,
+  Reveal,
   routePointerClick,
   type EditHandle,
   type FieldContext,
@@ -18,6 +19,7 @@ import {
   useRowTab,
 } from "@kb/ui-sdk";
 import type { FieldType, ParsedValue } from "@kb/model";
+import { FieldForm } from "./field-drawing";
 import { useSlotKind } from "./slot-kind";
 import { EDITOR_MODES, toggledValue } from "./value-kind";
 import { valueSlotIntent, type ValueSlotIntent } from "./value-slot-keymap";
@@ -436,6 +438,7 @@ function useSlotGestures(args: SlotArgs) {
   });
 
   const tab = useRowTab();
+  const form = useContext(FieldForm);
   const isStop = mode.tabStop === "slot" && !editing;
   const asks = isStop && blank && !field.readOnly;
 
@@ -446,6 +449,7 @@ function useSlotGestures(args: SlotArgs) {
     role: asks ? "button" : undefined,
     // GAP [[01MANQ289ZY78AVCPS9RWKSQRZ]]: it does not say which field.
     "aria-label": asks ? "Set value" : undefined,
+    onMouseDown: asks && form === "row" ? Reveal.keepTouchFocus : undefined,
     onFocus: () => field.claimKeyboard(),
     onClick: (e: React.MouseEvent) => {
       if (editing) return;

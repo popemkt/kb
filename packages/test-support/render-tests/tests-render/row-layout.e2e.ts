@@ -216,7 +216,7 @@ const optionOf = (field: string, v: string) => ({ field, value: { t: "ref", v } 
 
 test.describe("a phone gutter", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
-  test("fits the lock, count and checkbox or their menu", async ({ page, request, harness }) => {
+  test.beforeEach(async ({ request }) => {
     const add = (id: string, props: unknown[]) =>
       perform(request, "node.add", { id, text: id, position: 0, props });
     await add("g.done", [
@@ -229,6 +229,32 @@ test.describe("a phone gutter", () => {
       optionOf("sys.f.tag.check", "g.done"),
     ]);
     await add("g.parent", [optionOf("sys.f.type", "g.task")]);
+  });
+  for (const place of ["gutter", "rightGutter"]) {
+    test(`a tap toggles a quiet checkbox in ${place} @webkit`, async ({ page, request }) => {
+      await perform(request, "node.add", {
+        id: "g.rule",
+        text: "Checkbox",
+        props: [
+          { field: "sys.f.outline.part", value: { t: "str", v: "outline.check" } },
+          optionOf("sys.f.outline.place", "sys.f.outline.place." + place),
+          optionOf("sys.f.outline.when", "sys.f.outline.when.point"),
+        ],
+      });
+      await perform(request, "node.update", {
+        id: "g.task",
+        setProps: [optionOf("sys.f.outline.layout", "g.rule")],
+      });
+      await page.goto("/");
+      const row = page.locator('[data-node-block][data-node-id="g.parent"] > [data-row-line]');
+      await row.getByText("g.parent", { exact: true }).tap();
+      const quiet = row.locator(`[data-reveal="node"][data-row-place="${place}"]`);
+      await quiet.getByRole("checkbox").tap();
+      await expect(quiet.getByRole("checkbox")).toBeChecked();
+      await expect(quiet).toHaveCSS("opacity", "1");
+    });
+  }
+  test("fits the lock, count and checkbox or their menu", async ({ page, request, harness }) => {
     await perform(request, "node.add", { text: "Child", parent: "g.parent" });
     await perform(request, "node.update", {
       id: "g.parent",
@@ -614,6 +640,59 @@ test("a field keeps independent line and row drawings and a tag can move only th
 
 test.describe("a field beside the words on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  for (const store of ["jsonl", "sqlite"] as const) {
+    test.describe(store, () => {
+      test.use({ harnessOptions: { store } });
+      test("two taps open an empty status in the outline and an ontology @webkit", async ({
+        page,
+        request,
+      }) => {
+        const add = (id: string, text: string, extra: Record<string, unknown>) =>
+          perform(request, "node.add", { id, text, ...extra });
+        await add("trip.status", "Status", {
+          tags: ["sys.field"],
+          props: [
+            optionOf("sys.f.fieldType", "sys.ft.ref"),
+            optionOf("sys.f.outline.place", "sys.f.outline.place.after"),
+          ],
+        });
+        await add("trip.doing", "Doing", { parent: "trip.status" });
+        await add("trip.task", "Task", {
+          tags: ["sys.tag"],
+          props: [optionOf("sys.f.fields", "trip.status")],
+        });
+        await add("trip.work", "Work", {
+          tags: ["sys.tag.ontology"],
+          props: [optionOf("sys.f.onto.include", "trip.task")],
+        });
+        for (const [path, id] of [
+          ["/", "tickets"],
+          ["/o/trip.work/outline", "bags"],
+        ] as const) {
+          // A single value owns its editor. For many the stack replaces the empty slot.
+          if (path !== "/") {
+            await perform(request, "node.update", {
+              id: "trip.status",
+              setProps: [optionOf("sys.f.cardinality", "sys.cardinality.one")],
+            });
+          }
+          await add(id, id, { tags: ["trip.task"], position: 0 });
+          await page.goto(path);
+          const row = page.locator(`[data-node-row][data-node-id="${id}"]`);
+          const field = row.locator('[data-field="trip.status"]');
+          await expect(field).toBeAttached();
+          await expect(field).toBeHidden();
+          await row.getByText(id, { exact: true }).tap();
+          await field.locator("[data-empty-placeholder]").tap();
+          await expect(field.getByRole("textbox", { name: "Pick Status" })).toBeFocused();
+          await page.locator('[data-picker-id="trip.doing"]').tap();
+          await expect(field).toContainText("Doing");
+          await page.reload();
+          await expect(field).toContainText("Doing");
+        }
+      });
+    });
+  }
   test("one tap opens the empty value after a tap on the words", async ({ page, request }) => {
     const add = await fieldRows(request);
     await add("tickets", "Collect the ferry tickets", [optionOf("sys.f.type", "travel.t")]);

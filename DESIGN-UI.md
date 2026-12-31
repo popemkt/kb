@@ -2147,10 +2147,11 @@ hover anywhere else.
 - **Hidden, it takes no press.** Its opacity and its pointer events change
   together, by one utility each way (`kb-hidden`, `kb-shown`), so a press on
   what looks like blank space is never an action's.
-- **Its box's hover or focus shows it**, and so does something it opened
-  being open (a control of it is `aria-expanded`). It is a Tab stop, so Tab
-  onto it shows it. A row's box is its own line: a row under it does not
-  show its actions.
+- **Its box's hover or focus shows it.** Tab onto the action also shows
+  it. It stays visible while pressed and while a control inside is expanded
+  or being edited. An empty field on the row and each quiet part around it
+  stay visible as the editor takes focus. A row's box is its own line.
+  A row under it does not show its actions.
 - **Where nothing hovers (`hover: none`), each says how it shows**
   (`touch`). `rest` is always: a page's view control, Link, Open as query, an
   ontology's actions, a tab's close, a table's Calculate. `focus` is while its box holds focus,
