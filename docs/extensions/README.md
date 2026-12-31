@@ -471,3 +471,37 @@ local node write; an empty list declares no reactions. For example:
 The [reaction contract](../../DESIGN.md#transaction-reactions) owns delivery
 and matching. Existing code-only requirements remain supported; a manifest
 field left out remains undeclared, while an empty list declares none.
+
+## Notifications
+
+Declare `{"point":"kb.notifications","kernel":"registry"}` in manifest
+`uses`. Import `NotificationPoint` from `kb-ext-sdk` and contribute a
+reader in the server plugin's apply function. For example, given a numeric
+field storing the instant a run failed in Unix milliseconds, this returns
+one item per failed run.
+
+```ts
+yield* ctx.contribute(NotificationPoint, {
+  id: "failures",
+  value(nodes, { from, to }) {
+    return Array.from(nodes.values()).flatMap(node => {
+      const value = node.props["ext.example.failedAt"]?.[0]
+      if (value?.t !== "num" || value.v < from || value.v >= to) return []
+      return [{ key: node.id, node: node.id, title: node.text, at: value.v }]
+    })
+  },
+})
+```
+
+Use a stable key within the contribution. Every paired device can see the
+title. See [the window and delivery contract](../../DESIGN.md#notifications).
+
+To supply [optional push](../../DESIGN.md#optional-push), claim
+`notifications.push` under [provider replacements](#replacing-provider-roles).
+Use `ctx.provide(NotificationPushService, provider)` with the key from
+`kb-ext-sdk`. A provider answers for one root with an Effect yielding
+`undefined` when unconfigured, or a `PushTransport`. Its `subscribe` accepts
+only destinations on the configured service and replaces that device's
+previous destination. Its `wake` signals only the listed devices. Keep
+destinations private, treat a bad destination independently and send no
+content. The current Android connector supplies ntfy UnifiedPush URLs.

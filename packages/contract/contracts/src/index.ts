@@ -1,4 +1,16 @@
 export {
+  Upcoming,
+  NotificationPush,
+  type PushProvider,
+  type PushTransport,
+} from "./notifications.ts";
+export {
+  NotificationPoint,
+  type Notice,
+  type NoticeWindow,
+  type NoticeReader,
+} from "./notifications.ts";
+export {
   AGENT_IMAGE_TYPES,
   AgentCompleteAction,
   COMPLETION_LIMITS,

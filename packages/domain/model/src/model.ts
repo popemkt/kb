@@ -110,6 +110,7 @@ export const SYSTEM_IDS = {
   ftNumber: "sys.ft.number",
   ftDate: "sys.ft.date",
   ftTime: "sys.ft.time",
+  ftInstant: "sys.ft.instant",
   ftUrl: "sys.ft.url",
   ftCheckbox: "sys.ft.checkbox",
   ftRef: "sys.ft.ref",

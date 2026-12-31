@@ -1,3 +1,5 @@
+import { bundledPlugin, type LoadedExtension } from "@kb/contracts";
+import { routinesExtension, routinesRegistryPlugin } from "@kb/routines";
 import { locationEntries } from "@kb/locations";
 import { tagsPlugin } from "@kb/tags";
 import { daysRegistryPlugin } from "@kb/days";
@@ -74,3 +76,13 @@ export const plugins: readonly Plugin[] = [
 export function registeredLocationPaths(nodes: readonly KbNode[]): readonly string[] {
   return locationEntries(nodes).flatMap((entry) => entry.paths);
 }
+
+/** Registry work of hosted families shares their switch. Their catalog rows belong to the host. */
+export const hostedRegistryEntries: readonly LoadedExtension[] = [
+  {
+    declaration: routinesExtension,
+    entry: bundledPlugin(routinesExtension, routinesRegistryPlugin),
+    source: "bundled",
+    origin: { kind: "bundled" },
+  },
+];

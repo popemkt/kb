@@ -30,7 +30,7 @@ beforeAll(async () => {
       [join(app, "bundled/src/families.ts")]:
         'import { coreExtension } from "@kb/operations"; export const BUNDLED_DECLARATIONS=[coreExtension], familyPageActions=[], lockRecords=undefined;',
       [join(app, "runtime/src/plugins.ts")]:
-        "export const plugins=[], callerActions=[], callerGuards=[], registeredLocationPaths=()=>[];",
+        "export const plugins=[], hostedRegistryEntries=[], callerActions=[], callerGuards=[], registeredLocationPaths=()=>[];",
       [join(app, "cli/src/host-plugins.ts")]: `import { Effect } from "effect";
          export const hostExtensions = () => Effect.succeed([]), lockLifecycle = {},
            ontologyCommands = () => null, exampleOntologies = () => [];`,

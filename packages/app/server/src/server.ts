@@ -19,7 +19,7 @@ import {
   uiAddressOf,
 } from "@kb/contracts";
 import { currentIso, diffTx, type DomainError, domainError, ensureDomainError } from "@kb/model";
-import { reloadEffect } from "@kb/operations";
+import { observeUpcoming, reloadEffect } from "@kb/operations";
 import {
   bunFileSystemLayer,
   sessionRegistry,
@@ -580,6 +580,32 @@ function identityLoaded(
       );
 }
 
+const watchNotifications = Effect.fn("kb.watchNotifications")(function* (
+  ctx: KbContext,
+  layer: Layer.Layer<ActionHandlerEnv>,
+  lifetime: Scope.Scope,
+) {
+  // A burst of commits while the provider sends needs one fresh read.
+  const changes = yield* Queue.sliding<void>(1);
+  const stop = ctx.log.subscribe(() => {
+    Queue.offerUnsafe(changes, undefined);
+  });
+  yield* Scope.addFinalizer(lifetime, Effect.sync(stop));
+  yield* Effect.forkIn(
+    Effect.gen(function* () {
+      let previous: string | undefined;
+      for (;;) {
+        previous = yield* observeUpcoming(previous).pipe(
+          Effect.provide(layer),
+          Effect.catchCause(() => Effect.succeed(previous)),
+        );
+        yield* Queue.take(changes);
+      }
+    }),
+    lifetime,
+  );
+});
+
 /**
  * Start the `kb ui` HTTP+WS server.
  *
@@ -635,6 +661,7 @@ const startUiIn = Effect.fn("kb.startUiIn")(function* (
   const builds =
     opts.captureOnly === true ? null : opts.builds === undefined ? defaultBuilds : opts.builds;
 
+  yield* watchNotifications(ctx, layer, lifetime);
   // Bind before starting the background watchers.
   const sockets = pendingRequests();
   const health = requestHealth((line) => writeErr(`kb ui: ${line}`));

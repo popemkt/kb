@@ -2513,11 +2513,22 @@ names, a field (View nodes, below).
 
 **A field's type is an option node, and a family may add one.** A field
 node's `sys.f.fieldType` is a ref to one of that field's children. Core
-seeds the eight built-in types (`sys.ft.text` … `sys.ft.secret`); the
+seeds the built-in types. The
 children are a declared-option kind, `FIELD_TYPE_OPTIONS` (prefix `sys.ft.`,
 [Extension families](#extension-families) → Declared options), so a family
 declares a type as it declares a backdrop, and its option `sys.ft.<name>.<local
-id>` is filed beside the eight.
+id>` is filed beside them.
+
+**An instant** (`sys.ft.instant`) names a moment anywhere on the clock.
+It is built in because any field can need a fixed moment and its form
+must hold even with every family switched off. A date and a time each
+lack the offset needed to identify that moment. The shared write check
+requires a real ISO date and time with Z or an explicit offset
+(`2027-01-15T15:00:00+07:00`) and explains a refusal. An empty field
+schedules nothing. The page resolves local input in the browser's time
+zone at edit time. It refuses a skipped clock time and chooses the earlier
+of two repeated times unless given an explicit offset. Travelling changes
+the displayed local time and leaves the stored moment fixed.
 
 - **A family's type stores as a built-in one.** Its option chooses the
   built-in type its values are stored as (`chooses: [{ kind:
@@ -9624,3 +9635,114 @@ CLI, MCP and page writes all wait for the local drain before receiving their
 response. A chain can add four rounds of listener budgets, plus the checked
 actions those listeners invoke. Page writes react in the server process. The
 registry stays alive through the drain.
+
+## Notifications
+
+A family describes what someone should hear about in a time window through
+the registry list point `kb.notifications`. Its pure reader takes the
+live graph (Trash and its descendants excluded from targets), inclusive
+`from` and exclusive `to` in Unix milliseconds. A past fact such as a failed
+sync uses the instant recorded on the fact. There is no schedule in the
+server. A hosted family can have a registry contribution in one-shot
+commands too, under the same switch, without loading its host machinery.
+
+`notifications.upcoming` reads that window (positive, at most seven days).
+It returns the earliest 128 items ordered by time then id. Each carries
+only `title` (up to 200 characters), `at`, `node` to open and an opaque
+`id` derived from the contribution and its stable local key. A change of
+time or title replaces a pending item. A new time can ring again. Clients
+scope ids to a store and remember delivery by id and instant. A missing
+item in a successful snapshot withdraws a pending alarm. A reader that
+throws loses its own results, malformed items and missing targets drop
+out, and the first valid item for a duplicate id wins. Readers run as
+trusted synchronous extension code. A non-returning reader can block the
+process. A failed request leaves the previous snapshot in place.
+
+Every paired device for the store may read this projection, including
+devices paired before this change. Everyone paired hears the same things.
+Unlike the proposed graph-wide read grant in the
+[phone record](docs/research/2026-11-20-phone-beyond-capture.md), this
+adds one declared capture-device action without requiring re-pairing.
+It grants no graph browsing or access to a node's fields. Titles are shared
+content. Revoke a lost device to stop future reads. Already fetched content
+can remain offline. Older apps ignore this additive action and newer ones
+keep capture working if a host lacks it.
+
+Core's **Remind at** (`sys.f.remindAt`) on any node holds one
+[instant](#field-types). Its key is the node id. Events uses
+the calendar's expansion, zone and DST rules. Repeats use the event and
+original day, including when moved. A one-off uses the event id. Done,
+skipped, removed and invalid events are silent. Google cancellations are
+the calendar's skips or removals. Events settings choose lead minutes
+(0–1440, default 10), an optional local time for all-day events (default
+silent, no lead), and whether to include Google calendars with sync on
+(default off). Lead is elapsed time before the projected start.
+
+### Phone delivery
+
+Android asks each paired store on opening, after pairing and through
+WorkManager (15 minutes minimum, best effort). It looks seven days ahead
+including a 30-minute lookback for recent facts. The device keeps a private
+snapshot of pending items and recent deliveries per store. One wakeup for
+the earliest item drains all due items, independent of connectivity. It
+replaces that wakeup after every change and rebuilds it from disk after
+boot, update or an exact-alarm grant. Removing a store removes its cache.
+Taps route to the node in the original pairing. A capture-only listener
+cannot serve that page.
+
+On Android 13 and later the app asks to show notifications. Its calendar
+reminders use [USE_EXACT_ALARM](https://developer.android.com/reference/android/Manifest.permission#USE_EXACT_ALARM),
+granted on install. The separate Play distribution restrictions would
+need review before publishing there. Android 12 and 12L use the special
+Alarms & reminders access (`SCHEDULE_EXACT_ALARM`). Older versions need
+neither. Without exact access kb uses inexact idle alarms. Revoking
+access clears exact alarms until the next refresh.
+Force-stop, Doze, vendor power limits and a phone kept offline can delay
+or prevent delivery. See [Android setup](apps/android/README.md#notifications).
+
+### Desktop delivery
+
+While running, desktop asks each open local store and each paired remote
+store for recent due items. It checks once a minute with a 30-minute
+lookback for short sleeps. The device keeps recent delivery receipts
+(store key, opaque id and instant) across restarts. A closed local store
+stays closed. Electrobun 1.18.1 can show a native alert with the store
+name but has no callback for a notification click.
+
+### Optional push
+
+The registry role `notifications.push` chooses one provider per store.
+The provider accepts a return address for one authenticated device and
+can wake the currently paired devices. It receives no notification
+content. Core supplies ntfy, off until configured on this host. Use
+`kb push --ntfy https://your-server` in the store, adding `--token-stdin`
+to supply a bearer token on standard input. `kb push --off` removes the
+configuration. Restart the serving host after changing setup. The host
+keeps the origin and token together and each endpoint separately in
+[writable host secrets](#writable-host-secrets), scoped to the root.
+There is no built-in server. Use an origin you trust with wakeup timing.
+
+Only a paired key may call `notifications.subscribe`. With no endpoint
+it asks whether push is enabled. With one it updates only its own
+registration. No call returns a destination or unlocks graph reads.
+ntfy accepts only its configured origin (HTTPS, or HTTP on loopback),
+a UnifiedPush topic and the fixed query. Redirects are refused. Only
+currently paired devices participate in sends. Revocation leaves an
+inert endpoint in host secrets.
+
+A running UI or capture host observes store changes, including writes
+by other processes. It compares successive answers to the phone's
+window and sends a fixed wakeup on change. The window moves between
+reads, so a boundary crossing can also prompt a refresh. This is a
+best-effort accelerator. A stopped host misses changes, restarts start
+a fresh comparison and multiple hosts can send redundant wakeups.
+Polling recovers the current answer and the same device receipts cover
+all paths. No job queue or deadline depends on the host.
+
+On Android install [ntfy](https://docs.ntfy.sh/subscribe/phone/), enable
+[UnifiedPush](https://unifiedpush.org/developers/spec/android/) and use
+that same server as its default. Each paired store gets its own
+registration. The distributor keeps the network connection and may
+need background and auto-start permission too. kb ignores message
+content and asks the paired hosts again. Without this app, with an
+older host, or during an outage, refresh and offline alarms still work.

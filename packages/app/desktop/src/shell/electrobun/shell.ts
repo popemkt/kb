@@ -202,6 +202,10 @@ export function electrobunShell(): Shell {
       process.once("SIGINT", settleThenQuit);
       process.once("SIGTERM", settleThenQuit);
     },
+    // GAP [[01MB3W6G0BEBGK8RT0V1K08NKG]] Electrobun offers no notification click callback.
+    notify(title, store) {
+      Utils.showNotification({ title, body: store });
+    },
     alert(message) {
       void Utils.showMessageBox({ type: "warning", title: "kb", message, buttons: ["OK"] });
     },

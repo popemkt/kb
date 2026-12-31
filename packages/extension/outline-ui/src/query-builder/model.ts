@@ -344,6 +344,7 @@ export function operandKindOf(type: FieldType): OperandKind {
       return "node";
     case "checkbox":
       return "checkbox";
+    case "instant":
     case "time":
     case "text":
     case "url":

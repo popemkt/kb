@@ -7,7 +7,8 @@
  * still on screen.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { outlineHostOfPane, usePane } from "@kb/ui-sdk";
+import { matchesChord, TEXT_HISTORY_CHORD } from "@kb/keybindings";
+import { isTextEntry, outlineHostOfPane, usePane } from "@kb/ui-sdk";
 
 /** The outline host of the pane the caller is drawn in. */
 export function useOutlineHost(): string {
@@ -42,4 +43,25 @@ export function useLeadsOutlines(): boolean {
     () => mounted[0] === me,
     () => false,
   );
+}
+
+/** D19: a dialog takes the chord on document before it can reach the
+ * outline on window. Text editors keep their own undo in either place. */
+export function useUndoRedoKeymap(
+  target: Record<
+    "addEventListener" | "removeEventListener",
+    (type: "keydown", handle: (event: KeyboardEvent) => void) => void
+  >,
+  history: Record<"undo" | "redo", () => unknown>,
+) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!matchesChord(event, TEXT_HISTORY_CHORD) || isTextEntry(event.target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void history[event.shiftKey ? "redo" : "undo"]();
+    };
+    target.addEventListener("keydown", onKey);
+    return () => target.removeEventListener("keydown", onKey);
+  }, [target, history]);
 }

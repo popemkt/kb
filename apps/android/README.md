@@ -246,3 +246,20 @@ the tests run Robolectric offline on it (`robolectricRuntime` in
 The page's JS is not typechecked or linted: the `android` job builds the
 APK and runs these tests, and neither parses it
 (GAP [[01M7YBRZ6F5DVBKD0EXA16XG73]]).
+
+## Notifications
+
+On Android 13 or later, allow notifications when kb asks. Installing kb
+already enables exact alarms. On Android 12 and 12L check **Alarms &
+reminders** under special app access if reminders arrive late.
+On a POCO or Xiaomi, allow background autostart and choose
+**No restrictions** under battery use for kb. Reopen kb after force-stop
+or changing permissions. WorkManager can run much later than requested.
+
+Pair the UI address to open the right store on a tap. See
+[phone delivery](../../DESIGN.md#phone-delivery) for offline behaviour.
+
+For [optional push](../../DESIGN.md#optional-push), install ntfy, enable
+UnifiedPush, set the configured ntfy server as default and open kb.
+Allow background activity for both apps. The ntfy app holds the connection.
+A wakeup only requests a refresh. The phone can still ring offline.
