@@ -6,7 +6,7 @@ import {
   option,
   familyId,
   type Destination,
-  type Limit,
+  type SlotOptions,
   type Placement,
   type Place,
   type When,
@@ -51,7 +51,12 @@ export function placePart(
   });
 }
 
-export function setLimit(owner: string, place: Place, limit: Limit | undefined, two: boolean) {
+export function setLimit(
+  owner: string,
+  place: Place,
+  limit: SlotOptions | undefined,
+  two: boolean,
+) {
   const changes: Change[] = [[fields.limit, { t: "bool", v: two }]];
   if (limit?.id === undefined) changes.push([fields.place, option(fields.place, place)]);
   return browserHost().writes.together((writes) =>

@@ -167,7 +167,7 @@ function drawContribution(
   }
 }
 
-function arrange({ placements, limits, separate }: RowLayout<RowPart>) {
+function arrange({ placements, slots, separate }: RowLayout<RowPart>) {
   const marked = placements
     .filter(({ value }) => value.fieldId === undefined || separate.has(value.fieldId))
     .map((part) => ({
@@ -194,7 +194,7 @@ function arrange({ placements, limits, separate }: RowLayout<RowPart>) {
       : assigned;
     if (!here) return null;
     const drawn: DrawnPart[] = [];
-    const limited = limits.get(place)?.two === true;
+    const limited = slots.get(place)?.two === true;
     for (const entry of here) {
       const mark =
         row.title || entry.id === row.editing

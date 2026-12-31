@@ -90,7 +90,7 @@ export interface Placement<P extends LayoutPart = LayoutPart> extends Contributi
   readonly title: Destination;
   readonly show: string | undefined;
 }
-export interface Limit {
+export interface SlotOptions {
   readonly id?: string;
   readonly two: boolean;
 }
@@ -117,7 +117,7 @@ export function fieldPlace(field: OutlineNode | undefined) {
  * stay in the store. They close up here until their plugin returns. */
 function rulesOf(owner: OutlineNode | undefined, lookup: Lookup) {
   const parts = new Map<string, Rule>();
-  const limits = new Map<Place, Limit>();
+  const slots = new Map<Place, SlotOptions>();
   const fields = layoutFields;
   for (const id of refValuesOf(owner, fields.rows)) {
     const node = lookup(id);
@@ -133,10 +133,10 @@ function rulesOf(owner: OutlineNode | undefined, lookup: Lookup) {
       });
     } else if (place && place !== "out") {
       const two = firstBool(fields.limit)(node.props);
-      if (two !== undefined) limits.set(place, { id, two });
+      if (two !== undefined) slots.set(place, { id, two });
     }
   }
-  return { parts, limits };
+  return { parts, slots };
 }
 
 function defaultPlace(
@@ -161,12 +161,12 @@ export function layoutOf<P extends LayoutPart>(
   const defaults = rulesOf(family, lookup);
   const layers = [...tags.map((tag) => rulesOf(lookup(tag), lookup)), defaults];
   const own = layers[0] ?? defaults;
-  const limits = new Map<Place, Limit>();
+  const slots = new Map<Place, SlotOptions>();
   for (const place of destinations) {
     if (place === "out") continue;
-    const local = own.limits.get(place);
-    const resolved = layers.find((layer) => layer.limits.has(place))?.limits.get(place);
-    if (resolved || place === "end") limits.set(place, local ?? { two: resolved?.two ?? true });
+    const local = own.slots.get(place);
+    const resolved = layers.find((layer) => layer.slots.has(place))?.slots.get(place);
+    if (resolved || place === "end") slots.set(place, local ?? { two: resolved?.two ?? true });
   }
   const groups = new Map<string, Placement<P>>();
   const showByField = new Map<string, ReturnType<typeof fieldShowOf>>();
@@ -199,7 +199,7 @@ export function layoutOf<P extends LayoutPart>(
     groups.set(id, resolved);
     return resolved;
   });
-  return { placements, limits, separate, showByField, target: tags[0] ?? source };
+  return { placements, slots, separate, showByField, target: tags[0] ?? source };
 }
 
 /** A value left out of a list is still available on its page. A title has

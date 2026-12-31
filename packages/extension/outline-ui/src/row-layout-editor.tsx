@@ -181,9 +181,7 @@ function Sample({
             onClick={() => choose({ place })}
           >
             {label}
-            {layout.limits.get(place)?.two === true && (
-              <span className="ml-1 text-primary">2…</span>
-            )}
+            {layout.slots.get(place)?.two === true && <span className="ml-1 text-primary">2…</span>}
           </button>
         )}
         <div className="flex flex-wrap items-center gap-1">
@@ -302,7 +300,7 @@ function Options({
 }) {
   if ("place" in selection) {
     const { place } = selection;
-    const limit = layout.limits.get(place);
+    const limit = layout.slots.get(place);
     const two = limit?.two === true;
     return (
       <div className="flex flex-wrap items-center gap-2">

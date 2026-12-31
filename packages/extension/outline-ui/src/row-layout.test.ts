@@ -68,7 +68,7 @@ describe("row layout data", () => {
       { place: "end", when: "always" },
       { place: "right", when: "always" },
     ]);
-    expect(plan([]).limits.get("end")?.two).toBe(true);
+    expect(plan([]).slots.get("end")?.two).toBe(true);
   });
   it("takes a field’s place from the tag, the field, then the group", () => {
     const group = { ...part, id: "outline.fields" };
@@ -153,9 +153,9 @@ describe("row layout data", () => {
       when: "point",
       rule: { id: "quiet", place: undefined },
     });
-    expect(layout.limits.get("end")).toEqual({ two: true });
+    expect(layout.slots.get("end")).toEqual({ two: true });
     expect(forTags("second", "short").placements[0]).toMatchObject({ place: "out", when: "point" });
-    expect(forTags("short").limits.get("end")).toEqual({ two: false });
+    expect(forTags("short").slots.get("end")).toEqual({ two: false });
     nodes.delete("move");
     expect(forTags("short").placements[0]).toMatchObject({ place: "after", when: "point" });
     nodes.set("all", node("all", { ...forPart, [f.place]: [option(f.place, "out")] }));
