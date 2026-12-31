@@ -43,6 +43,7 @@ import {
   type CommandContext,
   type TagOpening,
 } from "@kb/ui-sdk";
+import { arrangeableFields } from "./outline-steps";
 import { startLayout } from "./row-layout-session";
 import { openCopyAs } from "./copy-as-state";
 import { describe } from "./description-state";
@@ -127,6 +128,13 @@ function targetTags(ctx: CommandContext) {
   return shownNode(row, browserHost().schema()).tags.filter(({ state }) => state === "live");
 }
 
+/** The fields of the row the command is on that can be arranged. */
+function targetFields(ctx: CommandContext) {
+  const row = ctx.target.nodeId === null ? undefined : ctx.outline.nodes.get(ctx.target.nodeId);
+  const schema = browserHost().schema();
+  return row === undefined ? [] : arrangeableFields(shownNode(row, schema), schema);
+}
+
 /** Whether the menu's node has its view toolbar on the page. */
 const toolbarOnPage = (ctx: { readonly target: { readonly nodeId: string | null } }): boolean =>
   ctx.target.nodeId !== null && document.getElementById(viewToolbarId(ctx.target.nodeId)) !== null;
@@ -177,6 +185,24 @@ export const OUTLINE_COMMANDS: readonly Command[] = [
       const tags = targetTags(ctx).map(({ id }) => id);
       ctx.palette.close();
       startLayout(tags);
+    },
+  },
+  {
+    id: "outline.arrange-row-field",
+    menu: nodeMenu("view", 34),
+    chrome: (ctx) => {
+      const [only, more] = targetFields(ctx);
+      return {
+        label: more === undefined ? `Arrange ${only?.fieldName}` : "Arrange a field…",
+        icon: <SquaresFourIcon size={14} />,
+      };
+    },
+    when: (ctx) => targetFields(ctx).length > 0,
+    run: (ctx) => {
+      const [only, more] = targetFields(ctx);
+      if (more !== undefined) return ctx.palette.openStep("outline.arrange-field");
+      ctx.palette.close();
+      startLayout(only?.fieldId);
     },
   },
   {

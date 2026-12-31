@@ -63,7 +63,11 @@ function tagsOf(target?: string | readonly string[]) {
 }
 
 export function arrangeTags(tags: readonly string[]) {
-  useLayoutSession.setState({ tags });
+  useLayoutSession.setState({ field: undefined, tags });
+}
+
+export function arrangeField(field: string) {
+  useLayoutSession.setState({ field, tags: [] });
 }
 
 export function endLayout() {

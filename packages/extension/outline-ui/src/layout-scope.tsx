@@ -1,14 +1,11 @@
-import { firstStr, SYSTEM_IDS } from "@kb/model";
+import { firstStr, isSysPrefixed, SYSTEM_IDS } from "@kb/model";
 import {
-  browserHost,
   cn,
   MENU_SURFACE,
   PickerList,
   pickerRows,
   RowTabProvider,
   SearchField,
-  tagColorOf,
-  tagPalette,
   useAnchoredPosition,
   useDismiss,
   useFieldWrite,
@@ -17,11 +14,11 @@ import {
   type OutlineNode,
   type PickerRow,
 } from "@kb/ui-sdk";
-import { CaretDownIcon, HashIcon } from "@phosphor-icons/react";
-import { useMemo, useRef, useState } from "react";
+import { CaretDownIcon } from "@phosphor-icons/react";
+import { type ReactNode, useId, useMemo, useRef, useState } from "react";
 import { ColorSwatchEditor } from "./field-value";
-import { kindCandidates } from "./outline-steps";
-import { arrangeTags, layoutWrites } from "./row-layout-session";
+import { markedCandidates, schemaMark } from "./outline-steps";
+import { arrangeField, arrangeTags, layoutWrites } from "./row-layout-session";
 import { TagNames } from "./tag-names";
 
 function TagColor({ tag }: { readonly tag: OutlineNode }) {
@@ -41,50 +38,49 @@ function TagColor({ tag }: { readonly tag: OutlineNode }) {
   );
 }
 
-function TagList({ tags }: { readonly tags: readonly string[] }) {
+/** The tags or the fields to pick from, found by name. */
+function KindList({
+  kind,
+  label,
+  picked,
+  onPick,
+}: {
+  readonly kind: "tag" | "field";
+  readonly label: string;
+  readonly picked: readonly string[];
+  readonly onPick: (id: string) => void;
+}) {
   const { schema } = useGraphRead();
   const [query, find] = useState("");
-  const candidates = useMemo(() => {
-    const palette = tagPalette(browserHost().wireNodes());
-    return kindCandidates(schema, SYSTEM_IDS.tag).map((candidate) => ({
-      ...candidate,
-      glyph: (
-        <HashIcon
-          size={12}
-          weight="bold"
-          aria-hidden
-          style={{ color: tagColorOf(candidate.id, palette) }}
-        />
-      ),
-    }));
-  }, [schema]);
-  const rows = pickerRows(candidates, { query, selected: new Set(tags) });
+  // What kb itself defines is arranged by kb: no one may write it.
+  const candidates = useMemo(
+    () => markedCandidates(schema, kind).filter(({ id }) => kind === "tag" || !isSysPrefixed(id)),
+    [schema, kind],
+  );
+  const rows = pickerRows(candidates, { query, selected: new Set(picked) });
   const pick = (row: PickerRow | null) => {
-    if (row)
-      arrangeTags(tags.includes(row.id) ? tags.filter((tag) => tag !== row.id) : [...tags, row.id]);
+    if (row) onPick(row.id);
   };
   const keys = usePickerKeys({ rows, query, onPick: pick });
-  const only = tags.length === 1 && tags[0] !== undefined ? schema.get(tags[0]) : undefined;
   return (
     <>
       <SearchField
         autoFocus
-        label="Find a tag"
+        label={"Find a " + kind}
         value={query}
         onChange={find}
         onKeyDown={keys.handleKeyDown}
       />
       <PickerList
-        aria-label="Tags to arrange"
+        aria-label={label}
         placement="inline"
         className="max-h-60 overflow-y-auto p-1"
         rows={rows}
         activeIndex={keys.activeIndex}
         onHover={keys.setActiveIndex}
         onPick={pick}
-        emptyText="No tag found"
+        emptyText={"No " + kind + " found"}
       />
-      {only && <TagColor tag={only} />}
     </>
   );
 }
@@ -92,54 +88,124 @@ function TagList({ tags }: { readonly tags: readonly string[] }) {
 const SIDE =
   "flex h-full min-w-0 items-center gap-1 rounded-sm px-2 text-label whitespace-nowrap -outline-offset-2 aria-pressed:bg-accent aria-pressed:kb-no-halo aria-pressed:shadow-edge not-aria-pressed:hover:bg-accent/60";
 
-/** Which rows a change is for: every row, or those with any of the ticked tags. */
-export function Scope({ tags }: { readonly tags: readonly string[] }) {
+/** A side of the switch that says what is picked in it, and opens the list to pick from. */
+function PickedSide({
+  label,
+  name,
+  picked,
+  children,
+}: {
+  readonly label: string;
+  readonly name: string;
+  /** What is picked, or nothing while another side is on. */
+  readonly picked: ReactNode;
+  readonly children: (close: () => void) => ReactNode;
+}) {
   const [open, setOpen] = useState(false);
+  const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const position = useAnchoredPosition(button, panel, open);
-  useDismiss(open, { inside: [panel], trigger: button }, () => setOpen(false));
-  const every = tags.length === 0;
+  const close = () => setOpen(false);
+  useDismiss(open, { inside: [panel], trigger: button }, close);
+  const on = picked !== undefined;
   return (
     <>
-      <div
-        role="group"
-        aria-label="Which rows"
-        className="flex h-7 min-w-0 items-center rounded-md border border-border p-0.5"
+      <button
+        ref={button}
+        id={id}
+        type="button"
+        aria-label={on ? undefined : label}
+        aria-pressed={on}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        className={SIDE}
+        onClick={() => setOpen(!open)}
       >
-        <button
-          type="button"
-          aria-pressed={every}
-          className={cn(SIDE, "shrink-0")}
-          onClick={() => arrangeTags([])}
-        >
-          Every row
-        </button>
-        <button
-          ref={button}
-          type="button"
-          aria-label={every ? "Tags to arrange" : undefined}
-          aria-pressed={!every}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          className={SIDE}
-          onClick={() => setOpen(!open)}
-        >
-          <span className="truncate">{every ? "Tags" : <TagNames tags={tags} between=", " />}</span>
-          <CaretDownIcon size={10} aria-hidden className="shrink-0" />
-        </button>
-      </div>
+        <span className="truncate">{on ? picked : name}</span>
+        <CaretDownIcon size={10} aria-hidden className="shrink-0" />
+      </button>
       {open && (
         <div
           ref={panel}
           role="dialog"
-          aria-label="Tags to arrange"
+          aria-label={label}
           style={position}
           className={cn(MENU_SURFACE, "flex w-60 max-w-full flex-col overflow-y-auto p-0")}
         >
-          <TagList tags={tags} />
+          {children(() => {
+            close();
+            document.getElementById(id)?.focus();
+          })}
         </div>
       )}
     </>
+  );
+}
+
+/** What a change is for: every row, those with any of the ticked tags, or one field wherever it is drawn. */
+export function Scope({
+  field,
+  tags,
+}: {
+  readonly field: string | undefined;
+  readonly tags: readonly string[];
+}) {
+  const { schema } = useGraphRead();
+  const every = tags.length === 0 && field === undefined;
+  const only = tags.length === 1 && tags[0] !== undefined ? schema.get(tags[0]) : undefined;
+  const tick = (id: string) =>
+    arrangeTags(tags.includes(id) ? tags.filter((tag) => tag !== id) : [...tags, id]);
+  return (
+    <div
+      role="group"
+      aria-label="What to arrange"
+      className="flex h-7 min-w-0 items-center rounded-md border border-border p-0.5"
+    >
+      <button
+        type="button"
+        aria-pressed={every}
+        className={cn(SIDE, "shrink-0")}
+        onClick={() => arrangeTags([])}
+      >
+        Every row
+      </button>
+      <PickedSide
+        label="Tags to arrange"
+        name="Tags"
+        picked={tags.length > 0 ? <TagNames tags={tags} between=", " /> : undefined}
+      >
+        {() => (
+          <>
+            <KindList kind="tag" label="Tags to arrange" picked={tags} onPick={tick} />
+            {only && <TagColor tag={only} />}
+          </>
+        )}
+      </PickedSide>
+      <PickedSide
+        label="Field to arrange"
+        name="Field"
+        picked={
+          field === undefined ? undefined : (
+            <span className="inline-flex max-w-full items-center gap-1">
+              {schemaMark(schema, field)}
+              <span className="truncate">{schema.get(field)?.text}</span>
+            </span>
+          )
+        }
+      >
+        {(close) => (
+          <KindList
+            kind="field"
+            label="Field to arrange"
+            picked={field === undefined ? [] : [field]}
+            onPick={(id) => {
+              arrangeField(id);
+              close();
+            }}
+          />
+        )}
+      </PickedSide>
+    </div>
   );
 }

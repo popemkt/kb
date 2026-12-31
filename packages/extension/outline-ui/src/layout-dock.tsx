@@ -4,6 +4,13 @@ import type { Drag } from "./layout-drag";
 import { fits, type Placement, type RowLayout } from "./row-layout";
 import type { Source } from "./tag-names";
 
+/** What the list says beside its parts, or in place of them. */
+function hintOf(list: { field: boolean; every: boolean; term: string; empty: boolean }) {
+  if (list.field) return list.empty ? "Drag a part here to leave it out." : undefined;
+  if (list.term) return list.empty ? "Nothing found." : undefined;
+  return list.every ? "Fields come with their tag: choose a tag above, or search." : undefined;
+}
+
 /** What is off the row, to drag onto it. */
 export function Dock({
   layout,
@@ -34,6 +41,7 @@ export function Dock({
     return every && value.fieldId !== undefined && !rule ? [] : [{ part, source }];
   });
   const landing = drag?.spot?.place === "out" && fits(drag.part.value, "out");
+  const hint = hintOf({ field, every, term, empty: shown.length === 0 });
   return (
     <section
       aria-label="Not on the row"
@@ -56,16 +64,7 @@ export function Dock({
       </div>
       <div className="flex max-h-28 min-h-6.5 flex-wrap content-start items-center gap-1.5 overflow-y-auto">
         {shown.map(({ part, source }) => draw(part, source))}
-        {term && !shown.length ? (
-          <small className="text-label text-muted-foreground">Nothing found.</small>
-        ) : (
-          every &&
-          !term && (
-            <small className="text-label text-muted-foreground">
-              Fields come with their tag: choose a tag above, or search.
-            </small>
-          )
-        )}
+        {hint !== undefined && <small className="text-label text-muted-foreground">{hint}</small>}
       </div>
     </section>
   );

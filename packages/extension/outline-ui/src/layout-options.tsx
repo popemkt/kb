@@ -15,7 +15,7 @@ import {
   type Placement,
   type RowLayout,
 } from "./row-layout";
-import { layoutWrites } from "./row-layout-session";
+import { arrangeField, layoutWrites } from "./row-layout-session";
 import { hasOwn, inherit, setPartOption, setLimit } from "./row-layout-write";
 import { SourceName, type Source } from "./tag-names";
 
@@ -163,6 +163,26 @@ function Order({
   );
 }
 
+/** A line at the foot of the options that goes on to what the part belongs to, or is made of. */
+function Further({
+  onOpen,
+  children,
+}: {
+  readonly onOpen: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className="flex w-full items-center justify-between py-1 text-muted-foreground hover:text-foreground pointer-coarse:min-h-10"
+      onClick={onOpen}
+    >
+      <span>{children}</span>
+      <CaretRightIcon size={12} aria-hidden />
+    </button>
+  );
+}
+
 export function PartOptions({
   layout,
   owners,
@@ -230,15 +250,15 @@ export function PartOptions({
           ruleOf={({ placements }) => placements.find((p) => p.id === part.id)?.rule?.id}
         />
       )}
-      {!field && !off && (
-        <button
-          type="button"
-          className="-mb-1 flex items-center justify-between border-t border-border pt-2 pb-1 text-muted-foreground hover:text-foreground pointer-coarse:min-h-10"
-          onClick={() => openSlot(place)}
-        >
-          Options for {places[place]}
-          <CaretRightIcon size={12} aria-hidden />
-        </button>
+      {!field && (value.fieldId !== undefined || !off) && (
+        <div className="-mb-1 border-t border-border pt-1">
+          {value.fieldId !== undefined && (
+            <Further onOpen={() => arrangeField(value.fieldId ?? "")}>
+              Arrange {value.label} itself
+            </Further>
+          )}
+          {!off && <Further onOpen={() => openSlot(place)}>Options for {places[place]}</Further>}
+        </div>
       )}
     </>
   );

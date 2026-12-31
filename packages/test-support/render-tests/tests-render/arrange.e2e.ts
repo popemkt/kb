@@ -855,3 +855,53 @@ test.describe("on a wide screen", () => {
     expect(await tops()).toEqual(start);
   });
 });
+
+test("a field is arranged from the switch, from its part and from a row's menu", async ({
+  page,
+  request,
+}) => {
+  const act = async (id: string, input: Record<string, unknown>) => {
+    const receipt = await (await request.post("/api/action", { data: { id, input } })).json();
+    expect(receipt.status, receipt.message).toBe("succeeded");
+  };
+  await act("field.define", { id: "fare", name: "Fare" });
+  await act("field.define", { id: "seat", name: "Seat" });
+  await makeTrips(page, request, ["fare"]);
+  await act("node.update", {
+    id: "trip1",
+    setProps: [{ field: "seat", value: { t: "str", v: "12A" } }],
+  });
+  const editor = page.locator("[data-arrange]");
+  const scope = editor.getByRole("group", { name: "What to arrange" });
+  const on = (name: string) => scope.getByRole("button", { name, pressed: true });
+
+  await scope.getByRole("button", { name: "Field to arrange" }).click();
+  await page.getByRole("searchbox", { name: "Find a field" }).fill("sea");
+  await page.keyboard.press("Enter");
+  await expect(on("Seat")).toBeFocused();
+  await expect(editor.getByText("On its own line")).toBeVisible();
+  await expect(placeAt(page, "out")).toContainText("Drag a part here to leave it out.");
+  await scope.getByRole("button", { name: "Tags to arrange" }).click();
+  await page.getByRole("option", { name: "Walk" }).click();
+  await page.keyboard.press("Escape");
+  await expect(on("#Walk")).toBeVisible();
+  await expect(scope.getByRole("button", { pressed: true })).toHaveCount(1);
+
+  await placeAt(page, "out").getByRole("button", { name: "Fare" }).click();
+  await page.getByRole("button", { name: "Arrange Fare itself" }).click();
+  await expect(on("Fare")).toBeVisible();
+  await scope.getByRole("button", { name: "Every row" }).click();
+  await expect(on("Every row")).toBeVisible();
+  await editor.getByRole("button", { name: "Done" }).click();
+
+  const bullet = page.locator('[data-node-id="trip0"] .bullet-container').first();
+  await bullet.click({ button: "right" });
+  await page.getByRole("option", { name: "Arrange Fare" }).click();
+  await expect(on("Fare")).toBeVisible();
+  await editor.getByRole("button", { name: "Done" }).click();
+  // A row with more than one asks which.
+  await page.locator('[data-node-id="trip1"] .bullet-container').first().click({ button: "right" });
+  await page.getByRole("option", { name: "Arrange a field…" }).click();
+  await page.getByRole("option", { name: "Seat" }).click();
+  await expect(on("Seat")).toBeVisible();
+});

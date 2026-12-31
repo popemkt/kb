@@ -361,11 +361,7 @@ function EditorBar({
   };
   return (
     <div className="flex flex-wrap items-center gap-2 py-2">
-      {field === undefined ? (
-        <Scope tags={tags} />
-      ) : (
-        <b className="min-w-0 truncate text-ui font-semibold">{schema.get(field)?.text}</b>
-      )}
+      <Scope field={field} tags={tags} />
       <time
         dateTime={changed}
         className="min-w-0 flex-1 truncate text-right text-meta text-muted-foreground max-sm:hidden"
@@ -383,25 +379,27 @@ function EditorBar({
         value={phone ? "phone" : "desktop"}
         onChange={(width) => setPhone(width === "phone")}
       />
-      {/* Its room is kept, so the page stays where it is when it comes. */}
-      <Button
-        variant="ghost"
-        className={cn("max-sm:ml-auto", changed === undefined && "invisible")}
-        title={
-          tags.length === 0 && field === undefined
-            ? "Put every part back where kb has it"
-            : "Let go of everything set only here"
-        }
-        onClick={() => void reset()}
-      >
-        Reset
-      </Button>
-      <Button ref={undoButton} disabled={!undo} onClick={undo}>
-        Undo
-      </Button>
-      <Button variant="primary" onClick={onClose}>
-        Done
-      </Button>
+      <div className="ml-auto flex items-center gap-2">
+        {/* Its room is kept, so the page stays where it is when it comes. */}
+        <Button
+          variant="ghost"
+          className={cn(changed === undefined && "invisible")}
+          title={
+            tags.length === 0 && field === undefined
+              ? "Put every part back where kb has it"
+              : "Let go of everything set only here"
+          }
+          onClick={() => void reset()}
+        >
+          Reset
+        </Button>
+        <Button ref={undoButton} disabled={!undo} onClick={undo}>
+          Undo
+        </Button>
+        <Button variant="primary" onClick={onClose}>
+          Done
+        </Button>
+      </div>
     </div>
   );
 }
