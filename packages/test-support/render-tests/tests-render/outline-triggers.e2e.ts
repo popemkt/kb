@@ -234,6 +234,13 @@ for (const scope of ["note", "tag", "offer"]) {
         .click();
       if (scope === "offer") await page.getByRole("option", { name: "#trip" }).click();
     }
+    const release = Promise.withResolvers<void>();
+    if (scope === "note")
+      await page.route("**/api/action", async (route) => {
+        if (route.request().postData()?.includes('"ext.tags.update"') === true)
+          await release.promise;
+        await route.fallback();
+      });
     if (scope !== "offer")
       await page
         .getByRole("dialog", { name: "Update from template" })
@@ -242,6 +249,23 @@ for (const scope of ["note", "tag", "offer"]) {
 
     const parents = scope === "offer" ? [template] : scope === "tag" ? [note, other] : [note];
     const copies = async () => (await Promise.all(parents.map((id) => under(request, id)))).flat();
+    if (scope === "note") {
+      const copy = page.locator("#kb-main").getByText("ZephyrDraftOnly", { exact: true });
+      try {
+        await expect(copy).toBeVisible();
+        expect(await copies()).toEqual([]);
+        await page.keyboard.press("ControlOrMeta+z");
+        await expect(copy).toBeHidden();
+      } finally {
+        release.resolve();
+      }
+      await page.waitForResponse(
+        (response) => response.request().postData()?.includes('"history":"undo"') === true,
+      );
+      expect(await words()).toBe("Earlier edit");
+      expect(await copies()).toEqual([]);
+      await page.keyboard.press("ControlOrMeta+Shift+z");
+    }
     await expect.poll(copies).toHaveLength(parents.length);
     const supplied = await copies();
     const descendants = () => Promise.all(supplied.map((id) => under(request, id)));
