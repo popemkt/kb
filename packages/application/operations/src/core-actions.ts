@@ -67,16 +67,6 @@ import {
   extensionSwitchEffect,
 } from "./extensions.ts";
 import { kbManifestDef, kbManifestEffect } from "./manifest.ts";
-import {
-  lockAdoptDef,
-  lockAdoptEffect,
-  lockAdoptPreviewDef,
-  lockAdoptPreviewEffect,
-  lockReleaseDef,
-  lockReleaseEffect,
-  lockReleasePreviewDef,
-  lockReleasePreviewEffect,
-} from "./lock-release.ts";
 import { nodePurgeDef, nodePurgeEffect } from "./node-purge.ts";
 import { viewsMigrateDef, viewsMigrateEffect } from "./views-migrate.ts";
 import {
@@ -171,10 +161,6 @@ const portActions: readonly RegisteredAction[] = [
   coreNative(extensionSettingsDef, extensionSettingsEffect),
   coreNative(viewsMigrateDef, viewsMigrateEffect),
   coreNative(trashListDef, trashListEffect),
-  coreNative(lockReleasePreviewDef, lockReleasePreviewEffect),
-  coreNative(lockReleaseDef, lockReleaseEffect),
-  coreNative(lockAdoptPreviewDef, lockAdoptPreviewEffect),
-  coreNative(lockAdoptDef, lockAdoptEffect),
   coreNative(nodePurgeDef, nodePurgeEffect),
   coreNative(storeBackupDef, storeBackupEffect),
   coreNative(storeBackupsDef, storeBackupsEffect),

@@ -604,7 +604,7 @@ function bindWrite(
   if (held) return {};
   const setProps = [{ field: fieldId, value: { t: "ref" as const, v: link.targetNodeId } }];
   return {
-    also: (at) => [withPropEdits(stored, link.sourceNodeId, { setProps }, at)],
+    also: (at, rules) => withPropEdits(stored, link.sourceNodeId, { setProps }, at, rules),
   };
 }
 
@@ -757,15 +757,15 @@ const canvasPromoteEffect = Effect.fn("ext.canvas.promote")(function* (
   const nodeId = input.nodeId ?? (yield* freshId);
   // The node and the card that shows it are one transaction: a failed canvas
   // write leaves no node behind, and the pair is one step of history.
-  const written = yield* commitCanvasEffect(input.canvasId, (stored) =>
+  const written = yield* commitCanvasEffect(input.canvasId, (stored, rules) =>
     Effect.gen(function* () {
       const before = yield* readCanvasEffect(input.canvasId);
       // A locked card is promoted too: it changes what the card shows, not where
       // it stands, as the inspector's words and node stay editable on one.
       const text = yield* canvasStep(() => promotableText(before, input.id));
-      const planned = yield* planAddEffect(stored, { text }, nodeId);
+      const planned = yield* planAddEffect(stored, { text }, nodeId, rules);
       const doc = yield* canvasStep(() => promoteItem(before, input.id, nodeId));
-      return { doc, also: () => planned.upserts };
+      return { doc, also: () => planned };
     }),
   );
   return { canvasId: input.canvasId, id: input.id, nodeId, lints: written.lints };

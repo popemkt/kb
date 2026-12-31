@@ -11,7 +11,7 @@ import {
   parseDateInput,
   parseTypedValue,
   planNodeAdd,
-  projectPropEdits,
+  editedProps,
   refValuesOf,
   StoreState,
   strValueOf,
@@ -63,15 +63,18 @@ describe.each(["constructor", "toString", "hasOwnProperty", "__proto__"])("a fie
     const named = node(field, { [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }] });
     const nodes = IndexedNodes.over(StoreState.of([named, plain]));
     const value: PropValue = { t: "str", v: "held" };
-    const added = planNodeAdd(nodes, { text: "n", props: [{ field, value }] }, "n", AT);
+    const added = planNodeAdd(nodes, { text: "n", props: [{ field, value }] }, "n", AT, {
+      ownFields: [],
+      onTagged: [],
+    });
     expect(Object.entries(added.node.props)).toEqual([[field, [value]]]);
-    const held = projectPropEdits(nodes, plain, { setProps: [{ field, value }] });
+    const held = editedProps(nodes, plain, { setProps: [{ field, value }] });
     expect(Object.entries(held)).toEqual([[field, [value]]]);
     const tx = { upserts: [{ ...plain, props: held }], deletes: [] };
     expect(txIntegrityError(StoreState.of([named, plain]), tx)).toBeNull();
     const unsetProps = [{ field, value }];
-    expect(projectPropEdits(nodes, { ...plain, props: held }, { unsetProps })).toEqual({});
-    expect(projectPropEdits(nodes, plain, { unsetProps })).toEqual({});
+    expect(editedProps(nodes, { ...plain, props: held }, { unsetProps })).toEqual({});
+    expect(editedProps(nodes, plain, { unsetProps })).toEqual({});
   });
 });
 

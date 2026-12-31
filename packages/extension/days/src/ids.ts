@@ -43,12 +43,6 @@ export const DAYS_IDS = {
   todayCommand: "sys.cmd.days.today",
   previousDayCommand: "sys.cmd.days.previous-day",
   nextDayCommand: "sys.cmd.days.next-day",
-  /** The commit guard that keeps one node per key. */
-  uniqueKeyGuard: "ext.days.unique-key",
-  /** The commit guard that keeps the day and week tag settings to tags that extend the base. */
-  periodTagGuard: "ext.days.period-tag",
-  /** The commit guard that keeps a key on a day, week or year, in its period's form. */
-  periodKeyGuard: "ext.days.period-key",
   /** The interceptor that takes a node's key off when its period tag comes off. */
   untagPeriod: "ext.days.untag-period",
 } as const;

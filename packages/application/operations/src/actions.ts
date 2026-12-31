@@ -5,6 +5,7 @@ import {
   type CaptureTarget,
   type KbContext,
   CurrentCall,
+  type RunningCall,
   hasPerson,
   KbCtx,
   type KbStore,
@@ -49,11 +50,10 @@ import {
   isSysPrefixed,
   type NodeGraph,
   type StoredGraph,
+  type TagRules,
   projectPropEdits,
   nodeTitleOf,
   PropValueSchema,
-  lockHolderLabel,
-  locksOn,
   trashRootOf,
 } from "@kb/model";
 import { persistPlannedEffect, type PersistOptions } from "./session.ts";
@@ -393,27 +393,18 @@ function pullSubtree(ctx: KbContext<NodeIndex>, id: NodeId, depth: number): unkn
 
   const walk = (n: KbNode, d: number): Record<string, unknown> => {
     const nodeOf = (nodeId: NodeId) => nodeById(ctx, nodeId);
-    const locks = locksOn(n, nodeOf);
+
     const base: Record<string, unknown> = {
       id: n.id,
       text: n.text,
       props: propsInOrder(ctx, n),
       createdAt: n.createdAt,
       updatedAt: n.updatedAt,
-      ...(locks.length === 0
-        ? {}
-        : {
-            locks: locks.map((rule) => ({
-              holder: rule.holder,
-              by: lockHolderLabel(rule.holder, nodeOf),
-              parts: rule.parts,
-              ...(rule.fields.length === 0 ? {} : { fields: rule.fields }),
-              ...(rule.edit === null ? {} : { edit: rule.edit }),
-              source: rule.source,
-              target: rule.target,
-            })),
-          }),
     };
+    for (const part of ctx.rules.held) {
+      const data = part.on(n, nodeOf);
+      if (data !== undefined) base[part.name] = data;
+    }
     if (d <= 0) return base;
     base.children = n.children.map((cid) => {
       const child = nodeById(ctx, cid);
@@ -441,6 +432,7 @@ const planNodeAddEffect = Effect.fn("node.add.plan")(function* (
   stored: StoredGraph,
   input: PlacedAddInput,
   made: readonly KbNode[],
+  rules: TagRules,
 ): Effect.fn.Return<
   { id: string; node: KbNode; upserts: KbNode[]; graph: IndexedNodes },
   DomainError
@@ -448,9 +440,15 @@ const planNodeAddEffect = Effect.fn("node.add.plan")(function* (
   const at = yield* currentIso;
   const id = input.id ?? (yield* freshId);
   const graph = IndexedNodes.over(stored, made);
-  const defined = yield* planMissingFields(graph, input.createFields, fieldsNamed(input.props), at);
+  const defined = yield* planMissingFields(
+    graph,
+    input.createFields,
+    fieldsNamed(input.props),
+    at,
+    rules,
+  );
   const { node, written } = yield* syncDomain(() =>
-    planNodeAdd(graph, { ...input, parent: input.parent ?? undefined }, id, at),
+    planNodeAdd(graph, { ...input, parent: input.parent ?? undefined }, id, at, rules),
   );
   return { id, node, upserts: graph.upserts([...defined, ...written]), graph };
 });
@@ -468,15 +466,15 @@ type Added = { id: string; node: KbNode } & ReturnType<typeof sayingRestored> &
  */
 const commitAddEffect = Effect.fn("node.add.commit")(function* <R>(
   input: Omit<z.infer<typeof nodeAddDef.inputSchema>, "parent">,
-  placeIn: (stored: StoredGraph) => Effect.Effect<Place, DomainError, R>,
+  placeIn: (stored: StoredGraph, rules: TagRules) => Effect.Effect<Place, DomainError, R>,
   admit: AdmitAdd = () => Effect.void,
 ): Effect.fn.Return<Added, DomainError, KbWriteEnv | R> {
   const ctx = yield* KbCtx;
   const id = input.id ?? (yield* freshId);
   const plan = Effect.fn("node.add.placed")(function* (stored: StoredGraph) {
-    const place = yield* placeIn(stored);
+    const place = yield* placeIn(stored, ctx.rules);
     const placed = { ...input, id, parent: place.parent };
-    const { graph, ...add } = yield* planNodeAddEffect(stored, placed, place.upserts);
+    const { graph, ...add } = yield* planNodeAddEffect(stored, placed, place.upserts, ctx.rules);
     yield* admit(add.node, graph);
     return { ...add, deletes: [], place };
   });
@@ -503,7 +501,11 @@ export const nodeAddEffect = Effect.fn("node.add")(function* (
       : yield* Effect.promise(() => import("./node-add-matching.ts")).pipe(
           Effect.flatMap(({ withMatchingEffect }) => withMatchingEffect(asked, matching)),
         );
-  return yield* commitAddEffect(input, (stored) => placeOf(input.parent, stored), admit);
+  return yield* commitAddEffect(
+    input,
+    (stored, rules) => placeOf(input.parent, stored, rules),
+    admit,
+  );
 });
 
 /**
@@ -621,6 +623,23 @@ export const nodeDeleteEffect = Effect.fn("node.delete")(function* (
   return { id: input.id, outcome };
 });
 
+/** A history step already contains the rows and values a rule would add.
+ * An unidentified page can still replay edits that do not change tags. */
+function updateRules(rules: TagRules, call: RunningCall | null): TagRules {
+  if (
+    call?.invocation.history === undefined ||
+    call.within.length > 0 ||
+    rules.onTagged.length === 0
+  )
+    return rules;
+  const { actor, caller } = call.invocation;
+  return { ...rules, onTagged: actor === "human" && caller === "person" ? [] : [refuseTagReplay] };
+}
+
+function refuseTagReplay(): never {
+  throw new ResolveError("forbidden", "kb needs to know who you are to undo or redo a tag change.");
+}
+
 /**
  * What one `node.update` writes over `stored`, stated once for the action and
  * a batch of it (`node.batch`): the node as it becomes, and every node the
@@ -632,8 +651,9 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
   input: z.infer<typeof nodeUpdateDef.inputSchema>,
   at: string,
   nodeOf: (id: NodeId) => KbNode | undefined,
+  rules: TagRules,
 ): Effect.fn.Return<PlannedNodeWrite & { node: KbNode }, DomainError> {
-  const node = yield* syncDomain(() => {
+  let node = yield* syncDomain(() => {
     const held = nodeOf(input.id);
     if (!held) throw new ResolveError("not_found", `node not found: ${input.id}`, { id: input.id });
     return cloneNode(held);
@@ -643,7 +663,14 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
   }
   const graph = IndexedNodes.over(stored);
   const { createFields } = input;
-  const written = yield* planMissingFields(graph, createFields, fieldsNamed(input.setProps), at);
+  const deletes: NodeId[] = [];
+  const written = yield* planMissingFields(
+    graph,
+    createFields,
+    fieldsNamed(input.setProps),
+    at,
+    rules,
+  );
 
   // Whether each field named holds a value, as the edit was planned on.
   const preconditions = [
@@ -660,11 +687,15 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
     }
   }
 
-  yield* syncDomain(() => {
-    if (input.text !== undefined) node.text = input.text;
-    if (input.unsetProps !== undefined || input.setProps !== undefined)
-      node.props = projectPropEdits(graph, node, input);
-  });
+  if (input.unsetProps !== undefined || input.setProps !== undefined) {
+    const call = yield* CurrentCall;
+    const edit = yield* syncDomain(() =>
+      projectPropEdits(graph, node, input, at, updateRules(rules, call)),
+    );
+    node = edit.node;
+    written.push(...edit.written);
+    deletes.push(...edit.deletes);
+  } else if (input.text !== undefined) node.text = input.text;
 
   // A placement is a move to `parent` (null: the forest roots), or, with only
   // `position`, a reorder inside the group the node is already in.
@@ -677,7 +708,7 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
   if (placement === undefined) {
     // Nothing is placed, so nothing is asked of where the node stands: it is written as it is.
     const edited = { ...node, updatedAt: at };
-    return { node: edited, upserts: [...graph.upserts(written), edited], deletes: [] };
+    return { node: edited, upserts: [...graph.upserts(written), edited], deletes };
   }
   // A parent that is not stored is put, so the commit is what refuses it.
   const parent = placement === null ? undefined : nodeOf(placement);
@@ -687,7 +718,7 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
   return {
     node: present(graph.get(node.id), "an edited node is in the graph"),
     upserts: graph.upserts(written),
-    deletes: [],
+    deletes,
   };
 });
 
@@ -698,7 +729,7 @@ export const nodeUpdateEffect = Effect.fn("node.update")(function* (
   const at = yield* currentIso;
   const planned = yield* persistPlannedEffect(
     ctx,
-    (stored) => planNodeUpdate(stored, input, at, (id) => nodeById(ctx, id)),
+    (stored) => planNodeUpdate(stored, input, at, (id) => nodeById(ctx, id), ctx.rules),
     forcedBy(input),
   );
   const { node } = present(planned, "an update always writes");
@@ -830,6 +861,7 @@ export const planMissingFields = Effect.fn("field.define.missing")(function* (
   createFields: boolean | undefined,
   names: Iterable<string>,
   at: string,
+  rules: TagRules,
 ): Effect.fn.Return<NodeId[], DomainError> {
   if (createFields !== true) return [];
   const defined: NodeId[] = [];
@@ -845,8 +877,10 @@ export const planMissingFields = Effect.fn("field.define.missing")(function* (
     if (!missing) continue;
     const id = yield* freshId;
     const definition = fieldDefinition(name, id);
-    yield* syncDomain(() => planNodeAdd(graph, { ...definition, parent: undefined }, id, at));
-    defined.push(id);
+    const add = yield* syncDomain(() =>
+      planNodeAdd(graph, { ...definition, parent: undefined }, id, at, rules),
+    );
+    defined.push(...add.written);
   }
   return defined;
 });

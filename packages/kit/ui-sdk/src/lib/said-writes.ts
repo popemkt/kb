@@ -14,7 +14,6 @@ import {
   excerptOf,
   isTrashOn,
   keepsNothing,
-  lockGestureRefusal,
   SYSTEM_IDS,
   trashProvenanceOf,
 } from "@kb/model";
@@ -79,7 +78,7 @@ function areEmpty(ids: readonly string[]): boolean {
 function isKept(kind: "delete" | "move", ids: readonly string[], schema: SchemaIndex): boolean {
   const nodeOf = (id: string) => schema.get(id);
   const isHeld = (id: string) =>
-    lockGestureRefusal({ kind, id, parentId: nodeOf(id)?.parentId }, nodeOf) !== null;
+    browserHost().rules.gesture({ kind, id, parentId: nodeOf(id)?.parentId }, nodeOf) !== null;
   return ids.length === 0 || ids.some(isHeld);
 }
 

@@ -55,6 +55,7 @@ export const REPORT: ExtensionReport = {
     },
   ],
   roles: [],
+  checks: [],
   points: [
     {
       point: "identity.providers",

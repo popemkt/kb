@@ -1,0 +1,8 @@
+{
+  "reason": "With reminders, locks and templates together, the CLI loads 2713358 bytes and the page loads 2072217. A direct save and query now includes the notification point and checks instant fields, adding the date pattern module and bringing kb code to 375762 bytes in a build of 244 modules.",
+  "pr": "https://github.com/popemkt/kb/pull/396",
+  "raise": {
+    "cli-closure": { "bytes": 2271, "saveBytes": 134, "saveModules": 1 },
+    "page-eager": { "bytes": 173 }
+  }
+}

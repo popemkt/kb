@@ -1,41 +1,38 @@
 /** Release and adoption change the holder's graph record, never the covered notes. */
-import { Context, Effect, Option } from "effect";
-import { z } from "zod";
 import {
+  GraphWrites,
   CoreInvoke,
   ExtensionCatalog,
   KbCtx,
   LockCountsSchema,
   NamedNodeSchema,
-  isKbOrigin,
   type ActionDefinition,
   type CatalogRow,
-  type ExtensionLockState,
-  type KbContext,
+  type LockDeclaration,
 } from "@kb/contracts";
-import type { NodeIndex } from "@kb/query";
 import {
   LOCK_PEOPLE,
+  encodeLockDeclaration,
+  encodeLockRelease,
+  lockReleaseOf,
+  type LockReleaseRecord,
+} from "./lock-record.ts";
+import {
   SYSTEM_IDS,
   currentIso,
   domainError,
-  encodeLockDeclaration,
-  encodeLockRelease,
   extensionNameOf,
   extensionNodeId,
-  holderLockCoverage,
-  lockHolderLabel,
-  lockReleaseOf,
   trashRootOf,
   type KbNode,
-  type LockDeclaration,
-  type LockReleaseRecord,
   type StoredGraph,
 } from "@kb/model";
-import { withLockWriteGrant } from "./acting-family.ts";
-import { requireLockCaller } from "./lock-actions.ts";
-import { persistPlannedEffect, snapshotOf } from "./session.ts";
-import { extensionHoldsLock } from "./write-refusal.ts";
+import { holderLockCoverage, lockHolderLabel } from "./lock.ts";
+import { LOCK_IDS } from "./ids.ts";
+import { Context, Effect, Option } from "effect";
+import { z } from "zod";
+import { lockCalls } from "./actions.ts";
+import { extensionHoldsLock, manifestOf } from "./graph.ts";
 
 /** How long `lock.adopt.preview` waits for an extension's read-only adopt review action. */
 const AdoptReviewTimeoutMs = Context.Reference<number>("kb/AdoptReviewTimeoutMs", {
@@ -112,35 +109,6 @@ export const lockAdoptDef = {
   outputSchema: z.object({ holder: z.string(), adopted: z.boolean() }),
 } satisfies ActionDefinition;
 
-/** Missing code is never an empty manifest. A readable manifest without locks is. */
-function manifestOf(row: CatalogRow | undefined): LockDeclaration | undefined {
-  if (!row || row.shadowed !== undefined) return undefined;
-  if (row.manifest || isKbOrigin(row.origin) || row.digest !== undefined)
-    return row.manifest?.locks ?? {};
-  return undefined;
-}
-
-export function retainedLocks(holder: string, stored: StoredGraph, manifest?: LockDeclaration) {
-  if (manifest === undefined || lockReleaseOf(stored.get(holder))) return undefined;
-  const dropped = holderLockCoverage(holder, stored, manifest);
-  return dropped.any ? dropped.counts : undefined;
-}
-
-/** Impact, switch, list and removal all report the same graph state. */
-export function extensionLockState(
-  stored: StoredGraph,
-  name: string,
-  row?: CatalogRow,
-): { locks?: ExtensionLockState } {
-  const holder = extensionNodeId(name);
-  const release = lockReleaseOf(stored.get(holder));
-  if (release) return { locks: { releasedAt: release.at } };
-  const all = holderLockCoverage(holder, stored);
-  if (!all.any) return {};
-  const retained = retainedLocks(holder, stored, manifestOf(row));
-  return { locks: { protected: all.counts, retained } };
-}
-
 const resolveHolder = Effect.fnUntraced(function* (raw: string, stored: StoredGraph) {
   if (raw.trim() === LOCK_PEOPLE)
     return yield* domainError("invalid_input", "Use node.unlock for a person's lock.");
@@ -159,10 +127,9 @@ const resolveHolder = Effect.fnUntraced(function* (raw: string, stored: StoredGr
 });
 
 function releaseSnapshot(
-  ctx: KbContext<NodeIndex>,
+  base: string | undefined,
   manifest: LockDeclaration | undefined,
 ): string | undefined {
-  const base = snapshotOf(ctx);
   if (manifest === undefined) return base;
   return `${base ?? ""}:${encodeLockDeclaration(manifest)}`;
 }
@@ -196,7 +163,7 @@ export const lockReleasePreviewEffect = Effect.fn("lock.release.preview")(functi
     counts,
     by: lockHolderLabel(holder, (id) => stored.get(id)),
     releasedAt: lockReleaseOf(stored.get(holder))?.at,
-    snapshot: releaseSnapshot(ctx, manifest),
+    snapshot: releaseSnapshot((yield* GraphWrites).snapshot(), manifest),
   };
 });
 
@@ -273,7 +240,7 @@ export const lockAdoptPreviewEffect = Effect.fn("lock.adopt.preview")(function* 
     holder,
     by: lockHolderLabel(holder, (id) => stored.get(id)),
     covered: nodes.length,
-    snapshot: snapshotOf(ctx),
+    snapshot: (yield* GraphWrites).snapshot(),
   };
   if (!release) return { ...base, changed: [], added: [], gone: 0 };
   const changes = changedSinceRelease(stored, nodes, release);
@@ -291,49 +258,45 @@ const changeProtection = Effect.fnUntraced(function* (
   action: "release" | "adopt",
   input: z.infer<typeof lockReleaseDef.inputSchema>,
 ) {
-  yield* requireLockCaller(action);
+  yield* lockCalls[action].require;
+  const writes = yield* GraphWrites;
   const ctx = yield* KbCtx;
   const { holder, name, row } = yield* resolveHolder(input.holder, ctx.index.stored);
   const selection = input.scope ?? "all";
   const manifest = yield* releaseManifest(row, selection);
-  const field = manifest ? SYSTEM_IDS.extensionLocksField : SYSTEM_IDS.extensionLockReleaseField;
-  const saved = yield* withLockWriteGrant(
-    field,
-    persistPlannedEffect(
-      ctx,
-      Effect.fnUntraced(function* (stored: StoredGraph) {
-        const current = action === "release" ? releaseSnapshot(ctx, manifest) : snapshotOf(ctx);
-        if (input.snapshot !== undefined && current !== input.snapshot)
-          return yield* domainError(
-            "conflict",
-            "The store changed. Review the new preview before confirming.",
-          );
-        const existing = stored.get(holder);
-        const release = lockReleaseOf(existing);
-        const at = yield* currentIso;
-        let value: string | undefined;
-        if (action === "adopt") {
-          if (!release) return null;
-        } else {
-          if (release) return null;
-          const { any, counts, kept } = holderLockCoverage(holder, stored, manifest);
-          if (!any) return null;
-          value = kept
-            ? encodeLockDeclaration(kept)
-            : encodeLockRelease({ at, count: counts.notes });
-        }
-        const props = { ...existing?.props };
-        if (value === undefined || value === "{}") delete props[field];
-        else props[field] = [{ t: "str", v: value }];
-        const node = existing ?? { id: holder, text: name, children: [], createdAt: at };
-        const upserts: KbNode[] = [{ ...node, props, updatedAt: at }];
-        const root = stored.get(SYSTEM_IDS.extensionsRoot);
-        if (!existing && root && !root.children.includes(holder))
-          upserts.push({ ...root, children: [...root.children, holder], updatedAt: at });
-        return { upserts, deletes: [] };
-      }),
-      { systemWrites: "system" },
-    ),
+  const field = manifest ? LOCK_IDS.extensionLocksField : LOCK_IDS.extensionLockReleaseField;
+  const saved = yield* writes.commit(
+    Effect.fnUntraced(function* (stored: StoredGraph) {
+      const current =
+        action === "release" ? releaseSnapshot(writes.snapshot(), manifest) : writes.snapshot();
+      if (input.snapshot !== undefined && current !== input.snapshot)
+        return yield* domainError(
+          "conflict",
+          "The store changed. Review the new preview before confirming.",
+        );
+      const existing = stored.get(holder);
+      const release = lockReleaseOf(existing);
+      const at = yield* currentIso;
+      let value: string | undefined;
+      if (action === "adopt") {
+        if (!release) return null;
+      } else {
+        if (release) return null;
+        const { any, counts, kept } = holderLockCoverage(holder, stored, manifest);
+        if (!any) return null;
+        value = kept ? encodeLockDeclaration(kept) : encodeLockRelease({ at, count: counts.notes });
+      }
+      const props = { ...existing?.props };
+      if (value === undefined || value === "{}") delete props[field];
+      else props[field] = [{ t: "str", v: value }];
+      const node = existing ?? { id: holder, text: name, children: [], createdAt: at };
+      const upserts: KbNode[] = [{ ...node, props, updatedAt: at }];
+      const root = stored.get(SYSTEM_IDS.extensionsRoot);
+      if (!existing && root && !root.children.includes(holder))
+        upserts.push({ ...root, children: [...root.children, holder], updatedAt: at });
+      return { upserts, deletes: [] };
+    }),
+    { systemWrites: "system" },
   );
   return { holder, selection, changed: saved !== null };
 });

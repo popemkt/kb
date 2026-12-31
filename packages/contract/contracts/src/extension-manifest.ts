@@ -10,7 +10,7 @@
  * "nothing", an absent one says nothing at all.
  */
 import { z } from "zod";
-import { LOCK_PARTS, parseSecretRef, secretRefLabel } from "@kb/model";
+import { schemaNamespaceIssue, type NodeId, parseSecretRef, secretRefLabel } from "@kb/model";
 import { KERNEL_HOSTS } from "@kb/plugin";
 import { PointNameSchema, RoleNameSchema } from "./point-names.ts";
 import { TxMatchSchema, describeTxMatch } from "./tx-match.ts";
@@ -87,6 +87,48 @@ const PointUseSchema = z.strictObject({
   kernel: z.enum(KERNEL_HOSTS),
 });
 export type PointUse = z.infer<typeof PointUseSchema>;
+
+/** Every part a lock may protect, in canonical order. */
+export const LOCK_PARTS = ["node", "children", "fields", "values"] as const;
+export type LockPart = (typeof LOCK_PARTS)[number];
+
+export interface LockTagDeclaration {
+  readonly parts: readonly LockPart[];
+  readonly fields?: readonly NodeId[];
+  readonly edit?: string;
+}
+
+type LockFieldDeclaration = Pick<LockTagDeclaration, "edit">;
+/** A declaration record, stored on the extension node from its manifest. */
+export interface LockDeclaration {
+  readonly tags?: Readonly<Record<NodeId, LockTagDeclaration>>;
+  readonly fields?: Readonly<Record<NodeId, LockFieldDeclaration>>;
+}
+
+export function lockDeclarationIssue(
+  family: string,
+  declaration: LockDeclaration,
+  families: readonly string[] = [],
+  owners?: ReadonlyMap<NodeId, string>,
+): string | null {
+  const validate = (id: NodeId, kind: "tag" | "field"): string | null => {
+    const issue = schemaNamespaceIssue(id, family, kind, families);
+    if (issue !== null) return `locks: ${issue}`;
+    const owner = owners?.get(id);
+    return owner !== undefined && owner !== family ? `locks: ${id} is seeded by ${owner}` : null;
+  };
+  const fields = Object.keys(declaration.fields ?? {});
+  for (const [id, entry] of Object.entries(declaration.tags ?? {})) {
+    const issue = validate(id, "tag");
+    if (issue !== null) return issue;
+    fields.push(...(entry.fields ?? []));
+  }
+  for (const id of fields) {
+    const issue = validate(id, "field");
+    if (issue !== null) return issue;
+  }
+  return null;
+}
 
 const LockPartsSchema = z
   .array(z.enum(LOCK_PARTS))

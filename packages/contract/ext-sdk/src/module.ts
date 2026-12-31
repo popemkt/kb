@@ -20,6 +20,7 @@ import {
   type ExtensionDeclaration,
   type ExtensionEntry,
   type ExtensionManifest,
+  type ValidationCheck,
 } from "@kb/contracts";
 import { KbNodeSchema, KnobSchema, knobSchemaError } from "@kb/model";
 import { EXTENSION_NAME_PATTERN, bindPluginAuthority, isPlugin, type Plugin } from "@kb/plugin";
@@ -88,6 +89,20 @@ const DeclarationData = Schema.Struct({
     ),
   ),
 });
+
+const decodeGraph = Schema.decodeUnknownResult(
+  Schema.UndefinedOr(
+    Schema.Struct({
+      check: Schema.Struct({
+        kind: Schema.Literal("validation"),
+        decide: Schema.declare(
+          (value): value is ValidationCheck["decide"] => typeof value === "function",
+        ),
+      }),
+    }),
+  ),
+  { onExcessProperty: "error" },
+);
 
 const decodeDeclarationData = Schema.decodeUnknownResult(DeclarationData);
 
@@ -169,6 +184,10 @@ export function decodeExtensionModule(
       "declaration: required is kb's own build's claim; an extension from a repository, a link or an install can always be switched off",
     );
   }
+  const { graph: rules, seed, ...rest } = declared;
+  const checked = decodeGraph(rules);
+  if (Result.isFailure(checked))
+    return Result.fail("declaration: graph accepts only a validation check with a decide function");
   if (declared.host !== undefined) {
     return Result.fail(
       "declaration: a host part is kb's own build's claim; no host composes an extension from a repository, a link or an install",
@@ -181,10 +200,9 @@ export function decodeExtensionModule(
   }
   if (
     declared.manifest !== undefined ||
-    Predicate.hasProperty(declared, "description") ||
-    Predicate.hasProperty(declared, "replaces") ||
-    Predicate.hasProperty(declared, "uses") ||
-    Predicate.hasProperty(declared, "reacts")
+    ["description", "replaces", "uses", "reacts"].some((key) =>
+      Predicate.hasProperty(declared, key),
+    )
   ) {
     return Result.fail(
       `declaration: what an extension says about itself belongs in ${name}${MANIFEST_SUFFIX}, beside it, which kb reads before anyone trusts the code`,
@@ -192,9 +210,11 @@ export function decodeExtensionModule(
   }
   const options = declaredOptionsIssue(declared);
   if (options !== null) return Result.fail(options);
-  const { seed } = declared;
-  const declaration: ExtensionDeclaration =
-    seed === undefined ? declared : { ...declared, seed: (at) => decodeSeedNodes(seed(at)) };
+  const declaration: ExtensionDeclaration = {
+    ...rest,
+    ...(checked.success && { graph: checked.success }),
+    ...(seed && { seed: (at: string) => decodeSeedNodes(seed(at)) }),
+  };
   const entry = Predicate.hasProperty(module, "default") ? module.default : undefined;
   return Result.map(
     decodeExtensionPlugin(entry === undefined ? declarationPlugin(declaration) : entry, name, code),

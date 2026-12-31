@@ -2,13 +2,6 @@
  * Shared disposable fixture builders and refusal assertions for
  * {@link lockWritePathContract}.
  */
-import { BUNDLED_TEXT_FORMATS } from "@kb/bundled";
-import { expect } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { Effect } from "effect";
-import { z } from "zod";
 import {
   ActionReceiptSchema,
   PAGE_WIRE,
@@ -26,12 +19,18 @@ import {
   SYSTEM_IDS,
   byNodeId,
   canonicalJsonl,
-  declaredLocksOf,
   extensionNodeId,
   present,
   type KbNode,
 } from "@kb/model";
-import { invokeReceiptWith, isomorphicActionsFor } from "@kb/operations";
+import { expect } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Effect } from "effect";
+import { z } from "zod";
+import { invokeReceiptWith } from "@kb/operations";
+import { lockRecords, pageActions } from "@kb/bundled";
 import { makeKernel } from "@kb/plugin";
 import {
   IN_PROCESS_WIRE,
@@ -57,7 +56,7 @@ export const LOCK_FIELD = "sys.f.lock";
 const EXTENSION_LOCKS_FIELD = "sys.f.extension.locks";
 export const PEOPLE = "people";
 
-export type RefusalRule = "kept" | "switch" | "lock_bypass";
+export type RefusalRule = "kept" | "switch" | "lock_bypass" | "missing";
 
 const KITTY_EXT = `import { ActionPoint, Effect, defineExtension, definePlugin, extensionNamespace, invokeAction, provideAction } from "kb-ext-sdk";
 const EXPENSE = ${JSON.stringify(EXPENSE_TAG)}, BOARD = ${JSON.stringify(BOARD_TAG)}, AMOUNT = ${JSON.stringify(AMOUNT_FIELD)}, FREE = ${JSON.stringify(FREE_NOTE_FIELD)}, EXTRA = ${JSON.stringify(EXTRA_FIELD)}, EXT_ID = ${JSON.stringify(EXT_ID_FIELD)};
@@ -197,7 +196,7 @@ export const aspectFixture = (ctx: LockFixture["ctx"]) =>
     });
     const field = (id: string, text: string) =>
       mkNode(id, text, { [SYSTEM_IDS.typeField]: [aspectRef(SYSTEM_IDS.field)] });
-    const existing = declaredLocksOf(ctx.index.getNode(kitty));
+    const existing = lockRecords.declared(ctx.index.getNode(kitty));
     yield* declareLockInStore(ctx, kitty, {
       ...existing,
       fields: { ...existing?.fields, "f.tracked": {} },
@@ -265,7 +264,7 @@ export interface StoreSnapshot {
 
 const IdSchema = z.object({ id: z.string() });
 const dirs: string[] = [];
-const isoMap = new Map(isomorphicActionsFor(BUNDLED_TEXT_FORMATS).map((a) => [a.def.id, a]));
+
 export const exercisedActions = new Set<string>();
 
 export const cleanupFixtureDirs = Effect.gen(function* () {
@@ -302,7 +301,7 @@ export const runInProcess = (
 
 export const runOnPage = (ctx: KbContext, request: ActionRequest) => {
   exercisedActions.add(request.id);
-  return invokeReceiptWith(isoMap, ctx, onWire(PAGE_WIRE, request)).pipe(
+  return invokeReceiptWith(pageActions, ctx, onWire(PAGE_WIRE, request)).pipe(
     Effect.provide(kbRuntimeLayer(ctx)),
   );
 };

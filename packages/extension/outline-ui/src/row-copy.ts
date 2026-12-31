@@ -14,6 +14,7 @@ import { ownsItsKeys } from "./selection-keymap";
 
 /** The whole graph, as the projection reads it: a node, and the parent its row sits under. */
 const graphOf = (schema: SchemaIndex): OutlineGraph => ({
+  ownFields: browserHost().rules.ownFields,
   nodeOf: (id) => schema.get(id),
   parentOf: (id) => schema.get(id)?.parentId,
 });

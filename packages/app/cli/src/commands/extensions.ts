@@ -9,6 +9,7 @@
  * against. `validate` is admission (`admitExtensions`): it fails while any
  * of the root's extensions would be skipped, so a gate can refuse one.
  */
+import { lockLifecycle } from "../host-plugins.ts";
 import { dirname } from "node:path";
 import { Option, type Command } from "commander";
 import { kernelHosts } from "@kb/plugin";
@@ -27,7 +28,7 @@ import {
   waitingForPoint,
   type ExtensionReport,
   type ExtensionImpact,
-  type ExtensionLockState,
+  ExtensionLockStateSchema,
   type ExtensionReportRow,
   type ExtensionSettings,
   type FootprintRow,
@@ -45,10 +46,6 @@ import {
   extensionLinkDef,
   extensionUnlinkDef,
   extensionGcDef,
-  lockAdoptDef,
-  lockAdoptPreviewDef,
-  lockReleaseDef,
-  lockReleasePreviewDef,
   marketplaceAddDef,
   marketplaceRemoveDef,
   marketplaceUpdateDef,
@@ -140,7 +137,9 @@ function settingsLines(output: unknown): readonly string[] {
 /** `extension.list`'s report, as the action answers it; empty when it answers otherwise. */
 function reportOf(output: unknown): ExtensionReport {
   const parsed = ExtensionReportSchema.safeParse(output);
-  return parsed.success ? parsed.data : { extensions: [], points: [], roles: [], failures: [] };
+  return parsed.success
+    ? parsed.data
+    : { extensions: [], points: [], checks: [], roles: [], failures: [] };
 }
 
 /** Each ordered point's listeners, in the order a host asks them. */
@@ -192,7 +191,8 @@ function countsSummary(counts: LockCounts): string {
   return parts.join("; ");
 }
 
-function lockStateLines(name: string, locks: ExtensionLockState | undefined): string[] {
+function lockStateLines(name: string, state: unknown): string[] {
+  const locks = ExtensionLockStateSchema.optional().parse(state);
   const lines: string[] = [];
   if (locks?.releasedAt !== undefined)
     lines.push(
@@ -238,7 +238,7 @@ function listLines(
     readonly contributes: number;
     readonly actions: readonly RegisteredAction[];
   })[],
-  { points, roles, failures }: ExtensionReport,
+  { points, checks, roles, failures }: ExtensionReport,
 ): string[] {
   const lines: string[] = [];
   for (const e of listed) {
@@ -258,6 +258,7 @@ function listLines(
     }
   }
   lines.push(...pointLines(points));
+  for (const { family, kind } of checks) lines.push(`check (${family}): ${kind}`);
   for (const role of roles) {
     lines.push(
       `${role.role} (${role.source}): elected ${role.elected ?? "nobody"}; selected ${role.selected ?? "best approved"}`,
@@ -608,13 +609,13 @@ function removeCommand(ext: Command) {
             return exit;
           }
           if (opts.release === true) {
-            const pre = yield* run(lockReleasePreviewDef.id, { holder: name });
+            const pre = yield* run(lockLifecycle.release.preview.id, { holder: name });
             if (pre.status !== "succeeded") return report(pre, globals, () => []);
-            const out = lockReleasePreviewDef.outputSchema.parse(pre.output);
+            const out = lockLifecycle.release.preview.outputSchema.parse(pre.output);
             const lines = releaseLines(out);
             if (lines.shown) {
               const result = yield* run(
-                lockReleaseDef.id,
+                lockLifecycle.release.action.id,
                 { holder: name, snapshot: out.snapshot },
                 lines.shown,
               );
@@ -663,7 +664,7 @@ function lifecycleCommands(ext: Command): void {
     extensionVerb(marketplace, verb, definition);
 }
 
-function releaseLines(out: z.infer<typeof lockReleasePreviewDef.outputSchema>) {
+function releaseLines(out: z.infer<typeof lockLifecycle.release.preview.outputSchema>) {
   const { by, counts, releasedAt } = out;
   if (releasedAt !== undefined) return { skip: `${by} was already released on ${releasedAt}.` };
   const dropped = out.scope === "dropped";
@@ -677,7 +678,7 @@ function releaseLines(out: z.infer<typeof lockReleasePreviewDef.outputSchema>) {
   };
 }
 
-function adoptLines(out: z.infer<typeof lockAdoptPreviewDef.outputSchema>) {
+function adoptLines(out: z.infer<typeof lockLifecycle.adopt.preview.outputSchema>) {
   const { by, releasedAt, changed, added, gone, review } = out;
   if (releasedAt === undefined) return { skip: `${by} has no released data.` };
   const shown = [
@@ -694,10 +695,7 @@ function adoptLines(out: z.infer<typeof lockAdoptPreviewDef.outputSchema>) {
 }
 
 function lockLifecycleCommands(ext: Command): void {
-  for (const [verb, preview, action] of [
-    ["release", lockReleasePreviewDef, lockReleaseDef],
-    ["adopt", lockAdoptPreviewDef, lockAdoptDef],
-  ] as const) {
+  for (const [verb, { preview, action }] of Object.entries(lockLifecycle)) {
     const command = ext
       .command(verb)
       .description(action.description)
@@ -775,7 +773,7 @@ export function extensionCommands(program: Command): void {
           const extensionReport = reportOf(listing.status === "succeeded" ? listing.output : null);
           // The report's rows, each with the actions it registered when loaded
           // and how many footprint rows it has.
-          const { points, failures } = extensionReport;
+          const { points, checks, failures } = extensionReport;
           const listed = extensionReport.extensions.map((family) => ({
             ...family,
             actions: registry.extensions.find(({ name }) => name === family.name)?.actions ?? [],
@@ -808,6 +806,7 @@ export function extensionCommands(program: Command): void {
                   })),
                   failures,
                   points,
+                  checks,
                 },
               }),
             );

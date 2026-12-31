@@ -20,6 +20,7 @@ export {
   conditionsMatcher,
   derivedWith,
   queryRecords,
+  omitted,
   referrersInto,
   RemoteIndex,
 } from "@kb/query";

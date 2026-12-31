@@ -70,7 +70,9 @@ const wire = (id: string, props: WireNode["props"], children: string[] = []): Wi
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
 });
-const { typeField, tag, field, fieldsField, fillFromField, tagChildTagField } = SYSTEM_IDS;
+const { typeField, tag, field, fieldsField } = SYSTEM_IDS;
+const fillFromField = "sys.f.fillFrom";
+const tagChildTagField = "sys.f.tag.childTag";
 /** A project whose rows are jobs, each for the project's client. */
 const project = [
   wire(CLIENT, { [typeField]: ref(field) }),

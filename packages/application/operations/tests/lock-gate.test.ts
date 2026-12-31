@@ -1,40 +1,36 @@
-/**
- * Regression tests for the host-stamped private acting-family authority
- * (`packages/application/operations/src/acting-family.ts`, PR #311 & PR #345 reviews):
- * - forged `CurrentCall`, copied actor token, and expired actor replay (both
- *   direct and detached fiber) are refused;
- * - structured children (`forkChild`, `forkScoped`, concurrent `Effect.all`)
- *   inherit their own family's authority while staying marked as extension work;
- * - nested calls to another extension suspend authority only for that call
- *   while sibling concurrent branches keep it, and outer authority returns after;
- * - two concurrent actions of different families stay strictly isolated;
- * - prefix family names (`review` vs `review.family`) never match each other.
- */
-import { describe, expect, test } from "bun:test";
-import { Context, Deferred, Effect, Fiber } from "effect";
+/** The private frame is revocable, inherited by structured children and isolated across callers. */
 import {
+  CurrentActor,
+  GraphWrites,
+  KbCtx,
   CurrentCall,
   CurrentInterception,
   KbStore,
   type ActionInvocation,
   type KbContext,
+  type CheckedWrite,
+  type Gesture,
+  type WriteActor,
   type RunningCall,
 } from "@kb/contracts";
 import {
   SYSTEM_IDS,
-  StoreState,
   extensionNodeId,
   present,
-  rankTx,
   type DomainError,
   type KbNode,
   type StoreTx,
 } from "@kb/model";
-import { GraphIndex } from "@kb/query";
+import { describe, expect, test } from "bun:test";
+import { Context, Deferred, Effect, Fiber } from "effect";
+import { lockRecords, bundledFold, BUNDLED_DECLARATIONS, BUNDLED_RULES } from "@kb/bundled";
+import { makeMemorySession } from "./memory-session.ts";
 import {
+  graphRulesOf,
+  graphWritesLayer,
+  reconcileSeedEffect,
   interceptionOf,
   invokeReceiptWith,
-  noteStoreSynced,
   persistEffect,
   type RegisteredAction,
 } from "../src/index.ts";
@@ -42,7 +38,7 @@ import {
   forHostBypass,
   inspectFrame,
   withDirectHostGrant,
-  withLockWriteGrant,
+  withRemoval,
   withSeedReconcileGrant,
 } from "../src/acting-family.ts";
 
@@ -52,65 +48,8 @@ const RIVAL_NODE = "n.rival.1";
 const REVIEW_NODE = "n.review.1";
 const REVIEW_FAMILY_NODE = "n.review-family.1";
 
-function makeMemorySession(initial: readonly KbNode[]): KbContext {
-  const nodes = new Map(initial.map((n) => [n.id, n]));
-  let rev = 1;
-  const txTail: KbContext["store"]["txTail"] = {
-    head: () => rev,
-    isCurrent: () => true,
-    entries: () => [],
-    committedSince: () => null,
-    holdsCall: () => false,
-    since: () => [],
-    append: () => Effect.die("unused"),
-  };
-  const store: KbContext["store"] = {
-    path: "memory",
-    closeEffect: Effect.void,
-    changes: null as never,
-    loadEffect: Effect.sync(() => [...nodes.values()]),
-    fingerprint: Effect.sync(() => String(rev)),
-    txTail,
-    commitEffect: (tx, _record, _expected, validate) =>
-      Effect.suspend(() => {
-        const stored = StoreState.of([...nodes.values()]);
-        const applied = rankTx(stored, tx);
-        const refused = validate?.(applied, stored) ?? null;
-        if (refused !== null) return Effect.fail(refused);
-        const base = String(rev);
-        for (const id of applied.deletes) nodes.delete(id);
-        for (const node of applied.upserts) nodes.set(node.id, node);
-        rev += 1;
-        return Effect.succeed({
-          base,
-          fingerprint: String(rev),
-          tx: applied,
-          record: null,
-          writes: [],
-        });
-      }),
-  };
-  const index = new GraphIndex([...initial], { derived: [] });
-  const ctx: KbContext = {
-    root: "/tmp/memory-lock-gate",
-    store,
-    index,
-    log: {
-      refresh: () => {},
-      head: () => 0,
-      entries: () => [],
-      subscribe: () => () => {},
-    } as never,
-    get nodes() {
-      return index.storedNodes();
-    },
-  };
-  noteStoreSynced(ctx, String(rev));
-  return ctx;
-}
-
 const locked = (holder: string): KbNode["props"] => ({
-  [SYSTEM_IDS.lockField]: [
+  [lockRecords.ids.lockField]: [
     {
       t: "str",
       v: JSON.stringify({ holder: extensionNodeId(holder), parts: ["node"] }),
@@ -183,7 +122,444 @@ const tryEdit = (ctx: KbContext, id: string, text: string) =>
     Effect.match({ onFailure: (e) => e.code, onSuccess: () => "succeeded" }),
   );
 
+describe("permission checks", () => {
+  const note: KbNode = {
+    id: "n.free",
+    text: "Before",
+    props: {},
+    children: [],
+    createdAt: AT,
+    updatedAt: AT,
+  };
+  test("a marked store stays readable without its check and refuses every write", async () => {
+    const mark = extensionNodeId("locks");
+    const seed = bundledFold(AT);
+    const required = present(
+      seed.nodes.find((n) => n.id === mark),
+      "lock family",
+    );
+    expect(required.props["sys.f.extension.required"]).toEqual([{ t: "bool", v: true }]);
+    const checks = graphRulesOf([
+      // A validation with the right name cannot stand in for the missing permission.
+      { name: "locks", graph: { check: { kind: "validation", decide: () => null } } },
+      {
+        name: "other",
+        graph: { check: { kind: "permission", gesture: () => null, decide: () => null } },
+      },
+    ]);
+    const ctx = makeMemorySession([note, required], checks);
+    expect(
+      await Effect.runPromise(
+        reconcileSeedEffect(ctx, seed).pipe(Effect.provideService(KbStore, ctx.store)),
+      ),
+    ).toBeNull();
+    for (const systemWrites of ["checked", "forced", "system"] as const) {
+      const error = await Effect.runPromise(
+        persistEffect(ctx, editTx(ctx, note.id, "After"), { systemWrites }).pipe(
+          Effect.provideService(KbStore, ctx.store),
+          Effect.flip,
+        ),
+      );
+      expect(error).toMatchObject({
+        code: "forbidden",
+        details: { rule: "missing", family: "locks" },
+        message: expect.stringContaining("This store needs the locks family"),
+      });
+    }
+    expect(await Effect.runPromise(ctx.store.loadEffect)).toEqual([note, required]);
+  });
+
+  test("force and system writes cannot remove a required check or demand a different one", async () => {
+    const required = present(
+      bundledFold(AT).nodes.find((n) => n.id === extensionNodeId("locks")),
+      "lock family",
+    );
+    const marker = present(
+      bundledFold(AT).nodes.find((n) => n.id === SYSTEM_IDS.extensionRequiredField),
+      "marker field",
+    );
+    const ctx = makeMemorySession([note, required, marker]);
+    for (const systemWrites of ["forced", "system"] as const) {
+      for (const tx of [
+        { upserts: [], deletes: [required.id] },
+        { upserts: [{ ...required, props: {} }], deletes: [] },
+        { upserts: [{ ...required, id: extensionNodeId("other") }], deletes: [] },
+      ]) {
+        const error = await Effect.runPromise(
+          persistEffect(ctx, tx, { systemWrites }).pipe(
+            Effect.provideService(KbStore, ctx.store),
+            Effect.flip,
+          ),
+        );
+        expect(error.code, error.message).toBe("forbidden");
+      }
+    }
+    expect(await Effect.runPromise(ctx.store.loadEffect)).toEqual([note, required, marker]);
+  });
+
+  test("a page gesture consults the composed checks over the supplied lookup", () => {
+    const rules = graphRulesOf([
+      ...BUNDLED_DECLARATIONS,
+      {
+        name: "sample",
+        graph: {
+          check: {
+            kind: "permission",
+            decide: () => null,
+            gesture: (step, nodeOf) => (nodeOf(step.id) === note ? { by: "Sample" } : null),
+          },
+        },
+      },
+    ]);
+    const gesture: Gesture = { kind: "text", id: note.id };
+    expect(rules.gesture(gesture, () => note)).toEqual({ by: "Sample" });
+    expect(rules.gesture(gesture, () => undefined)).toBeNull();
+  });
+
+  test("missing checks and exceptions on either pass leave even a system write unsaved", async () => {
+    for (const failAt of [0, 1, 2]) {
+      let calls = 0;
+      const decide = () => {
+        if (++calls === failAt) throw new Error("cannot check");
+        return null;
+      };
+      const rules = graphRulesOf(
+        failAt === 0
+          ? []
+          : [
+              ...BUNDLED_DECLARATIONS,
+              {
+                name: "sample",
+                graph: { check: { kind: "permission", decide, gesture: () => null } },
+              },
+            ],
+      );
+      const ctx = makeMemorySession([note], rules);
+      const error = await Effect.runPromise(
+        persistEffect(ctx, editTx(ctx, note.id, "After"), { systemWrites: "system" }).pipe(
+          Effect.provideService(KbStore, ctx.store),
+          Effect.flip,
+        ),
+      );
+      expect(error).toMatchObject({
+        code: "forbidden",
+        details: { rule: "check-failed", ...(failAt ? { family: "sample" } : {}) },
+        message: expect.stringContaining("Nothing was saved"),
+      });
+      expect(calls).toBe(failAt);
+      expect(await Effect.runPromise(ctx.store.loadEffect)).toEqual([note]);
+    }
+  });
+
+  test("a failed store check skips upkeep and explains why edits cannot be saved", async () => {
+    const step = present(BUNDLED_RULES.onOpen[0], "open step");
+    const rules = graphRulesOf([
+      ...BUNDLED_DECLARATIONS,
+      {
+        name: "sample",
+        graph: {
+          onOpen: {
+            ...step,
+            readOnly() {
+              throw new Error("cannot check");
+            },
+          },
+        },
+      },
+    ]);
+    const ctx = makeMemorySession([note], rules);
+    expect(await Effect.runPromise(reconcileSeedEffect(ctx, bundledFold(AT)))).toBeNull();
+    const error = await Effect.runPromise(
+      persistEffect(ctx, editTx(ctx, note.id, "After")).pipe(
+        Effect.provideService(KbStore, ctx.store),
+        Effect.flip,
+      ),
+    );
+    expect(error).toMatchObject({
+      code: "forbidden",
+      details: { rule: "check-failed", family: "sample" },
+    });
+    expect(await Effect.runPromise(ctx.store.loadEffect)).toEqual([note]);
+  });
+
+  test("rollback still names its action when writing the record after restoring", async () => {
+    const seen: WriteActor[] = [];
+    const decide = (write: CheckedWrite) => {
+      seen.push(write.by);
+      return null;
+    };
+    const ctx = makeMemorySession(
+      [note, ...lockFixtureNodes()],
+      graphRulesOf([
+        { name: "observer", graph: { check: { kind: "permission", decide, gesture: () => null } } },
+        ...BUNDLED_DECLARATIONS,
+      ]),
+    );
+    const action = "migration.rollback";
+    for (const id of [note.id, KITTY_NODE]) {
+      const actions = new Map([
+        [
+          action,
+          writeAction(action, "core", () =>
+            withDirectHostGrant(
+              "store.restore",
+              persistEffect(ctx, editTx(ctx, id, "record"), { systemWrites: "system" }),
+            ),
+          ),
+        ],
+      ]);
+      const result = await Effect.runPromise(
+        invokeReceiptWith(actions, ctx, callOf(action)).pipe(
+          Effect.provideService(KbStore, ctx.store),
+        ),
+      );
+      if (id === note.id) expect(result.status).toBe("succeeded");
+      else
+        expect(result).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: { action, rule: "kept" },
+        });
+      const by: WriteActor = { action, via: null, family: null, leaving: null, person: "direct" };
+      expect(seen.splice(0)).toEqual(id === note.id ? [by, by] : [by]);
+    }
+  });
+
+  test("a check sees the replacement when an id is deleted and upserted together", async () => {
+    const after: (KbNode | undefined)[] = [];
+    const decide = (write: CheckedWrite) => {
+      after.push(write.after(note.id));
+      return null;
+    };
+    const ctx = makeMemorySession(
+      [note],
+      graphRulesOf([
+        ...BUNDLED_DECLARATIONS,
+        { name: "observer", graph: { check: { kind: "permission", decide, gesture: () => null } } },
+      ]),
+    );
+    await Effect.runPromise(
+      persistEffect(ctx, { deletes: [note.id], upserts: [{ ...note, text: "Replaced" }] }).pipe(
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    const [stored] = await Effect.runPromise(ctx.store.loadEffect);
+    expect(stored?.text).toBe("Replaced");
+    expect(after).toEqual([stored, stored]);
+  });
+
+  test("each dispatch stamps its own action and the caller’s rights on both passes", async () => {
+    const seen: WriteActor[] = [];
+    const decide = (write: CheckedWrite) => {
+      seen.push(write.by);
+      return null;
+    };
+    const ctx = makeMemorySession(
+      [note],
+      graphRulesOf([
+        ...BUNDLED_DECLARATIONS,
+        { name: "sample", graph: { check: { kind: "permission", decide, gesture: () => null } } },
+      ]),
+    );
+    const actions = new Map<string, RegisteredAction<KbStore>>();
+    actions.set(
+      "ext.kitty.edit",
+      writeAction("ext.kitty.edit", "ext:kitty", () =>
+        invokeReceiptWith(actions, ctx, callOf("node.update")),
+      ),
+    );
+    actions.set(
+      "node.update",
+      writeAction("node.update", "core", () => persistEffect(ctx, editTx(ctx, note.id, "After"))),
+    );
+    actions.set(
+      "ext.kitty.write",
+      writeAction("ext.kitty.write", "ext:kitty", () =>
+        persistEffect(ctx, editTx(ctx, note.id, "Kitty")),
+      ),
+    );
+    for (const [request, family, via, action, person] of [
+      [callOf("ext.kitty.edit"), "kitty", null, "node.update", "none"],
+      [callOf("ext.kitty.write"), "kitty", "kitty", "ext.kitty.write", "none"],
+      [callOf("node.update"), null, null, "node.update", "direct"],
+      [
+        { ...callOf("node.update"), actor: "agent", approved: false },
+        null,
+        null,
+        "node.update",
+        "unapproved",
+      ],
+    ] as const) {
+      const receipt = await Effect.runPromise(
+        invokeReceiptWith(actions, ctx, request).pipe(Effect.provideService(KbStore, ctx.store)),
+      );
+      expect(receipt.status).toBe("succeeded");
+      const by = { family, via, action, person, leaving: null };
+      expect(seen.splice(0)).toEqual([by, by]);
+    }
+  });
+
+  test("a detached core action loses the family's rights when its caller returns", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const actions = new Map<string, RegisteredAction<KbStore>>();
+    const entered = await Effect.runPromise(Deferred.make<void>());
+    const resume = await Effect.runPromise(Deferred.make<void>());
+    const done = await Effect.runPromise(Deferred.make<string>());
+    actions.set(
+      "node.update",
+      writeAction("node.update", "core", () =>
+        Effect.gen(function* () {
+          yield* Deferred.succeed(entered, undefined);
+          yield* Deferred.await(resume);
+          return yield* persistEffect(ctx, editTx(ctx, KITTY_NODE, "Late"));
+        }),
+      ),
+    );
+    actions.set(
+      "ext.kitty.edit",
+      writeAction("ext.kitty.edit", "ext:kitty", () =>
+        Effect.gen(function* () {
+          yield* Effect.forkDetach(
+            invokeReceiptWith(actions, ctx, callOf("node.update")).pipe(
+              Effect.flatMap((result) =>
+                Deferred.succeed(done, result.status === "failed" ? result.code : "saved"),
+              ),
+            ),
+          );
+          yield* Deferred.await(entered);
+          return {};
+        }),
+      ),
+    );
+    const result = await Effect.runPromise(
+      invokeReceiptWith(actions, ctx, callOf("ext.kitty.edit")).pipe(
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    expect(result.status).toBe("succeeded");
+    await Effect.runPromise(Deferred.succeed(resume, undefined));
+    expect(await Effect.runPromise(Deferred.await(done))).toBe("forbidden");
+  });
+
+  test("a check sees the original request and the final ranked change and may refuse it", async () => {
+    const seen: CheckedWrite[] = [];
+    const decide = (write: CheckedWrite) => {
+      seen.push(write);
+      return {
+        code: "forbidden" as const,
+        rule: "sample",
+        id: note.id,
+        message: "kept",
+        details: { reason: "held" },
+      };
+    };
+    const ctx = makeMemorySession(
+      [],
+      graphRulesOf([
+        ...BUNDLED_DECLARATIONS,
+        { name: "sample", graph: { check: { kind: "permission", decide, gesture: () => null } } },
+      ]),
+    );
+    const error = await Effect.runPromise(
+      persistEffect(ctx, { upserts: [note], deletes: [] }, { systemWrites: "forced" }).pipe(
+        Effect.provideService(KbStore, ctx.store),
+        Effect.flip,
+      ),
+    );
+    expect(error).toMatchObject({
+      code: "forbidden",
+      message: "kept",
+      details: { rule: "sample", id: note.id, reason: "held" },
+    });
+    expect(seen).toHaveLength(1);
+    const write = present(seen[0], "the refused write");
+    expect(write.before.has(note.id)).toBe(false);
+    expect(write.asked.upserts[0]?.order).toBeUndefined();
+    expect(write.after(note.id)?.order).toBeDefined();
+    expect(write.after(note.id)).toEqual(write.change.upserts[0]);
+    expect(write.by).toEqual({
+      family: null,
+      via: null,
+      action: null,
+      person: "none",
+      leaving: null,
+    });
+  });
+});
+
 describe("host-stamped acting-family authority", () => {
+  test("forging the planning actor grants neither a holder’s rights nor system writes", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const id = "ext.rival.claim";
+    const action = writeAction(id, "ext:rival", () =>
+      Effect.gen(function* () {
+        const writes = yield* GraphWrites;
+        const held = yield* Effect.flip(
+          writes.commit(() => Effect.succeed(editTx(ctx, KITTY_NODE, "mine"))),
+        ).pipe(Effect.orDie);
+        const system = yield* Effect.flip(
+          writes.commit(() => Effect.succeed(editTx(ctx, SYSTEM_IDS.typeField, "new")), {
+            systemWrites: "system",
+          }),
+        ).pipe(Effect.orDie);
+        return [held.code, system.code, system.message];
+      }).pipe(
+        Effect.provideService(CurrentActor, {
+          family: "kitty",
+          via: "locks",
+          action: "lock.release",
+          person: "direct",
+          leaving: null,
+        }),
+        Effect.provide(graphWritesLayer),
+        Effect.provideService(KbCtx, ctx),
+      ),
+    );
+    const receipt = await Effect.runPromise(
+      invokeReceiptWith(new Map([[id, action]]), ctx, callOf(id)).pipe(
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    expect(receipt).toMatchObject({
+      status: "succeeded",
+      output: ["forbidden", "forbidden", expect.stringContaining("bundled action")],
+    });
+    expect(ctx.index.getNode(KITTY_NODE)?.text).toBe("Kitty original");
+    expect(ctx.index.getNode(SYSTEM_IDS.typeField)?.text).toBe("type");
+  });
+
+  test("a nested core dispatch drops its provider and the outer action regains it", async () => {
+    const ctx = makeMemorySession(lockFixtureNodes());
+    const actions = new Map<string, RegisteredAction<KbStore>>();
+    const innerAction = writeAction("inner", "core", () => CurrentActor);
+    actions.set("inner", innerAction);
+    actions.set("outer", {
+      ...writeAction("outer", "core", () =>
+        Effect.gen(function* () {
+          const inner = yield* invokeReceiptWith(actions, ctx, callOf("inner"));
+          return { inner, outer: yield* CurrentActor };
+        }),
+      ),
+      bundled: "example",
+      runsAs: "caller",
+    });
+    const result = await Effect.runPromise(
+      invokeReceiptWith(actions, ctx, callOf("outer")).pipe(
+        Effect.provideService(KbStore, ctx.store),
+      ),
+    );
+    expect(result).toMatchObject({
+      status: "succeeded",
+      output: {
+        inner: {
+          status: "succeeded",
+          output: { family: null, via: null, action: "inner", person: "direct" },
+        },
+        outer: { family: null, via: "example", action: "outer", person: "direct" },
+      },
+    });
+  });
+
   test("a forged CurrentCall is refused", async () => {
     const ctx = makeMemorySession(lockFixtureNodes());
     const forgedCall: RunningCall = Object.freeze({
@@ -553,7 +929,7 @@ describe("host-stamped acting-family authority", () => {
     );
     expect(switchCode).toMatch(/^forbidden:/);
     expect(deleteLockCode).toMatch(/^forbidden:/);
-    expect(ctx.index.getNode(KITTY_NODE)?.props[SYSTEM_IDS.lockField]).toBeDefined();
+    expect(ctx.index.getNode(KITTY_NODE)?.props[lockRecords.ids.lockField]).toBeDefined();
   });
 
   test("a made-up frame token is refused for locks, lock controls, and host bypasses", async () => {
@@ -881,6 +1257,50 @@ describe("host-stamped acting-family authority", () => {
     expect(ctx.index.getNode(KITTY_NODE)?.text).toBe("Kitty original");
   });
 
+  test("uninstall can only clear the departing holder's release mark", async () => {
+    const holder = extensionNodeId("kitty");
+    const release = lockRecords.ids.extensionLockReleaseField;
+    for (const [id, field, clear] of [
+      [holder, lockRecords.ids.extensionLocksField, true],
+      [extensionNodeId("rival"), release, true],
+      [holder, release, false],
+    ] as const) {
+      const value: KbNode["props"][string] = [
+        {
+          t: "str",
+          v: field === release ? JSON.stringify({ at: AT, count: 1 }) : '{"fields":{"f":{}}}',
+        },
+      ];
+      const original = present(
+        lockFixtureNodes().find((n) => n.id === id),
+        "holder",
+      );
+      const marked = { ...original, props: { [field]: value } };
+      const ctx = makeMemorySession([clear ? marked : original]);
+      const action = "extension.remove.delete";
+      const attempt = writeAction(action, "core", () =>
+        withRemoval(
+          { holder, removes: new Set() },
+          persistEffect(
+            ctx,
+            { upserts: [clear ? original : marked], deletes: [] },
+            { systemWrites: "system" },
+          ),
+        ),
+      );
+      const receipt = await Effect.runPromise(
+        invokeReceiptWith(new Map([[action, attempt]]), ctx, callOf(action)).pipe(
+          Effect.provideService(KbStore, ctx.store),
+        ),
+      );
+      expect(receipt).toMatchObject({
+        status: "failed",
+        code: "forbidden",
+        details: { id, field },
+      });
+    }
+  });
+
   test("uninstall lock grant enforces exact remove set, holder only, and drops on nested calls", async () => {
     const ctx = makeMemorySession(lockFixtureNodes());
     const kittyHolder = extensionNodeId("kitty");
@@ -892,7 +1312,7 @@ describe("host-stamped acting-family authority", () => {
           [
             "extension.remove.delete",
             writeAction("extension.remove.delete", "core", () =>
-              withLockWriteGrant(
+              withRemoval(
                 { holder: kittyHolder, removes: new Set([KITTY_NODE]) },
                 persistEffect(
                   ctx,
@@ -918,7 +1338,7 @@ describe("host-stamped acting-family authority", () => {
           [
             "other.delete",
             writeAction("other.delete", "core", () =>
-              withLockWriteGrant(
+              withRemoval(
                 { holder: kittyHolder, removes: new Set([KITTY_NODE]) },
                 persistEffect(
                   ctx,
@@ -943,7 +1363,7 @@ describe("host-stamped acting-family authority", () => {
           [
             "extension.remove.delete",
             writeAction("extension.remove.delete", "core", () =>
-              withLockWriteGrant(
+              withRemoval(
                 { holder: kittyHolder, removes: new Set([RIVAL_NODE]) },
                 persistEffect(
                   ctx,
@@ -973,7 +1393,7 @@ describe("host-stamped acting-family authority", () => {
     nestedActions.set(
       "extension.remove.delete",
       writeAction("extension.remove.delete", "core", () =>
-        withLockWriteGrant(
+        withRemoval(
           { holder: kittyHolder, removes: new Set([KITTY_NODE]) },
           invokeReceiptWith(nestedActions, ctx, callOf("node.delete")),
         ),
@@ -997,7 +1417,7 @@ describe("host-stamped acting-family authority", () => {
           [
             "extension.remove.delete",
             writeAction("extension.remove.delete", "core", () =>
-              withLockWriteGrant(
+              withRemoval(
                 { holder: kittyHolder, removes: new Set([KITTY_NODE]) },
                 persistEffect(
                   ctx,

@@ -206,9 +206,12 @@ export class ReferenceDatalog {
 
   constructor(stated: readonly StatedFact[], rules: Rules, leftOut: LeftOut | null = null) {
     const facts = factsOf(stated);
-    const [top] = facts.flatMap(([e, a, v]) => (a === ID && v === leftOut?.top ? [e] : []));
     const out = new Set(
-      top === undefined || leftOut === null ? [] : walked(facts, top, leftOut.member, Infinity),
+      facts.flatMap(([e, a, v]) =>
+        leftOut !== null && a === ID && typeof v === "string" && leftOut.tops.includes(v)
+          ? [...walked(facts, e, leftOut.member, Infinity)]
+          : [],
+      ),
     );
     this.#model = { facts, out, rules: rowsOfRules(rules, { facts, out }) };
   }

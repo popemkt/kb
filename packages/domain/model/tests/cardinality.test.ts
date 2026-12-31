@@ -10,7 +10,7 @@ import {
   SYSTEM_IDS,
   cardinalityOf,
   planNodeAdd,
-  projectPropEdits,
+  editedProps,
   StoreState,
   txIntegrityError,
   type KbNode,
@@ -149,10 +149,13 @@ describe("a field holds a reference once", () => {
     fc.assert(
       fc.property(fc.array(fc.array(entryArb, { maxLength: 4 }), { maxLength: 6 }), (writes) => {
         const g = graph();
-        const { node: made } = planNodeAdd(g, { text: "n", props: writes[0] ?? [] }, "n", AT);
+        const { node: made } = planNodeAdd(g, { text: "n", props: writes[0] ?? [] }, "n", AT, {
+          ownFields: [],
+          onTagged: [],
+        });
         let props = made.props;
         for (const setProps of writes.slice(1))
-          props = projectPropEdits(g, { id: "n", props }, { setProps });
+          props = editedProps(g, { id: "n", props }, { setProps });
         const said = writes.flat();
         const of = (field: string) => said.flatMap((e) => (e.field === field ? [e.value.v] : []));
         // In the order each was first said.
@@ -172,6 +175,7 @@ describe("a field holds a reference once", () => {
       },
       "n",
       AT,
+      { ownFields: [], onTagged: [] },
     );
     expect(made.props[SYSTEM_IDS.typeField]).toEqual([ref("t.job")]);
   });
@@ -179,9 +183,9 @@ describe("a field holds a reference once", () => {
   test("a pair a store holds already stays until the value is taken out, which takes both", () => {
     const held = { id: "n", props: { "f.links": [ref("a"), ref("a")] } };
     const g = graph();
-    const added = projectPropEdits(g, held, { setProps: [{ field: "f.links", value: ref("b") }] });
+    const added = editedProps(g, held, { setProps: [{ field: "f.links", value: ref("b") }] });
     expect(added["f.links"]).toEqual([ref("a"), ref("a"), ref("b")]);
-    const out = projectPropEdits(g, held, { unsetProps: [{ field: "f.links", value: ref("a") }] });
+    const out = editedProps(g, held, { unsetProps: [{ field: "f.links", value: ref("a") }] });
     expect(out["f.links"]).toBeUndefined();
   });
 });

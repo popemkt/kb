@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowSquareOutIcon, HashIcon, XIcon } from "@phosphor-icons/react";
-import { isWritableField, lockGestureRefusal, SYSTEM_IDS, type RefState } from "@kb/model";
+import { isWritableField, SYSTEM_IDS, type RefState } from "@kb/model";
 import { nodePath } from "@kb/views";
 import { browserHost, BrowserHostService } from "../host";
 import { useFollow, useGraphRead } from "../hooks";
@@ -336,7 +336,7 @@ export function TagChipGroup(props: TagChipGroupProps) {
  * Whether a person may remove `tagId` from `nodeId`: never on a virtual node
  * served from its source file, never when the core system-write rule closes
  * `sys.f.type` (`isWritableField`), and never when an active lock refuses the
- * untag (`lockGestureRefusal`). One rule for every surface that offers a
+ * untag (`browserHost().rules.gesture`). One rule for every surface that offers a
  * node's tags.
  */
 function canRemoveNodeTag(
@@ -350,7 +350,10 @@ function canRemoveNodeTag(
   if (!isWritableField(node, SYSTEM_IDS.typeField, schema.get(SYSTEM_IDS.typeField))) {
     return false;
   }
-  return lockGestureRefusal({ kind: "untag", id: nodeId, tagId }, (id) => schema.get(id)) === null;
+  return (
+    browserHost().rules.gesture({ kind: "untag", id: nodeId, tagId }, (id) => schema.get(id)) ===
+    null
+  );
 }
 
 /**

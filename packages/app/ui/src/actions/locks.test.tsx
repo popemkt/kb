@@ -8,22 +8,22 @@
  * - `NodeTextHost` shows the hover padlock and omits tag-chip remove buttons;
  * - delete, drag, untag, add-tag and add-field commands are disabled ahead of the write.
  */
-import { act, createElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { LOCK_PEOPLE, LOCK_IDS } from "@kb/locks";
 import {
-  LOCK_PEOPLE,
+  unreadableLockMessage,
   SYSTEM_IDS,
   extensionNodeId,
   present,
   seededField,
-  type LockPart,
 } from "@kb/model";
+import type { LockPart, WireNode } from "@kb/contracts";
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { bundledSeed } from "@kb/bundled";
 import { CollectionTableView } from "@kb/collections";
 import { collectionsUiPlugin } from "@kb/collections-ui";
 import { calendarEntries, ROUTINE_FIELDS, ROUTINE_TAGS, setEntryState } from "@kb/routines";
-import type { WireNode } from "@kb/contracts";
 import { NodeTextHost, rowTextReadOnlyReason, schemaOf, type CommandContext } from "@kb/ui-sdk";
 import { outlineNodes, useOutlineStore } from "@kb/outline-ui";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
@@ -58,7 +58,7 @@ const placedLock = (
   parts: readonly LockPart[],
   opts: { readonly holder?: string; readonly fields?: readonly string[] } = {},
 ): WireNode["props"] => ({
-  [SYSTEM_IDS.lockField]: [
+  [LOCK_IDS.lockField]: [
     {
       t: "str",
       v: JSON.stringify({
@@ -72,7 +72,7 @@ const placedLock = (
 
 const kittyWithLocks = (): WireNode =>
   wire(KITTY, "Kitty", {
-    [SYSTEM_IDS.extensionLocksField]: [
+    [LOCK_IDS.extensionLocksField]: [
       {
         t: "str",
         v: JSON.stringify({
@@ -174,6 +174,25 @@ describe("locks on the browser page", () => {
     await mutations.setFrameView("n.shown", CollectionTableView);
     expect(useGraphStore.getState().wireNodes).toHaveLength(count);
     expect(toasts()).toEqual(["Kept by Kitty — change it in Kitty."]);
+  });
+
+  it("explains unreadable lock records on the page and keeps unrelated nodes writable only for placed locks", async () => {
+    for (const field of [LOCK_IDS.extensionLocksField, LOCK_IDS.extensionLockReleaseField]) {
+      hydrateLocks([wire(KITTY, "Kitty", { [field]: [{ t: "str", v: "{}" }] })]);
+      for (const id of ["n.exp", "n.exp-child"]) {
+        useUiStore.setState({ toasts: [] });
+        await mutations.updateNodeContent(id, "Blocked");
+        expect(outlineNodes().get(id)?.text).not.toBe("Blocked");
+        expect(toasts()).toEqual([unreadableLockMessage(KITTY)]);
+      }
+    }
+    hydrateLocks([wire("n.new", "New", { [LOCK_IDS.lockField]: [{ t: "str", v: "{}" }] })]);
+    useUiStore.setState({ toasts: [] });
+    await mutations.updateNodeContent("n.new", "Blocked");
+    expect(outlineNodes().get("n.new")?.text).toBe("New");
+    expect(toasts()).toEqual([unreadableLockMessage("n.new")]);
+    await mutations.updateNodeContent("n.exp-child", "Allowed");
+    expect(outlineNodes().get("n.exp-child")?.text).toBe("Allowed");
   });
 
   it("refuses page replica writes on locked nodes/values/fields and allows untagged children", async () => {
@@ -454,7 +473,7 @@ describe("locks on the browser page", () => {
         "n.folder",
         "Folder",
         {
-          [SYSTEM_IDS.lockField]: [
+          [LOCK_IDS.lockField]: [
             { t: "str", v: JSON.stringify({ holder: KITTY, parts: ["children"] }) },
           ],
         },
@@ -477,7 +496,7 @@ describe("locks on the browser page", () => {
     hydrateLocks([
       wire(SYSTEM_IDS.trash, "Trash", {}, ["n.prov"]),
       wire("n.prov", "Provenance", {
-        [SYSTEM_IDS.lockField]: [
+        [LOCK_IDS.lockField]: [
           { t: "str", v: JSON.stringify({ holder: KITTY, parts: ["values"] }) },
         ],
         [SYSTEM_IDS.trashAtField]: [{ t: "str", v: "2026-01-01" }],
@@ -581,7 +600,7 @@ describe("locks on the browser page", () => {
           [SYSTEM_IDS.extensionEnabledField]: [{ t: "bool", v: false }],
           ...(released
             ? {
-                [SYSTEM_IDS.extensionLockReleaseField]: [
+                [LOCK_IDS.extensionLockReleaseField]: [
                   { t: "str" as const, v: JSON.stringify({ at: AT, count: 1 }) },
                 ],
               }

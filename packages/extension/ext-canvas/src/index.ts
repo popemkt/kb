@@ -1,3 +1,4 @@
+import type { TagRules } from "@kb/model";
 import { Effect } from "effect";
 import type { FileSystem } from "effect/FileSystem";
 import { z } from "zod";
@@ -88,7 +89,7 @@ export const canvasTxApplyEffect = Effect.fn("ext.canvas.tx.apply")(function* (
     Effect.succeed({
       doc,
       ...(hasPropOps && target !== undefined
-        ? { also: (at: string) => [withPropEdits(stored, target, edits, at)] }
+        ? { also: (at: string, rules: TagRules) => withPropEdits(stored, target, edits, at, rules) }
         : {}),
     }),
   );

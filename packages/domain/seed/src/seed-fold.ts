@@ -12,6 +12,7 @@
  */
 import {
   changedFields,
+  refValuesOf,
   chosenProps,
   declaredOptionId,
   type DeclaredOptions,
@@ -69,6 +70,11 @@ export interface SeedView {
  * which of those views a node that names no view opens in.
  */
 export interface SeedSource {
+  readonly required?: string;
+  readonly graph?: {
+    readonly check?: { readonly kind: string };
+    readonly settingsAfter?: Readonly<Record<NodeId, NodeId>>;
+  };
   readonly name: string;
   /** What its own node (`extensionNodeId(name)`) is called. */
   readonly label: string;
@@ -346,7 +352,12 @@ function extensionNode(source: SeedSource, at: string): KbNode {
   return {
     id: extensionNodeId(source.name),
     text: source.label,
-    props: Object.assign({}, ...tagOpened(source).map(displaySettingValues)),
+    props: Object.assign(
+      source.required !== undefined && source.graph?.check?.kind === "permission"
+        ? { [SYSTEM_IDS.extensionRequiredField]: [{ t: "bool" as const, v: true }] }
+        : {},
+      ...tagOpened(source).map(displaySettingValues),
+    ),
     children: [],
     createdAt: at,
     updatedAt: at,
@@ -563,6 +574,18 @@ export function foldSeed(sources: readonly SeedSource[], at: string = nowIso()):
   // Read once every id is known to have one owner, so a doubled source is
   // refused for its ids first.
   const claimed = viewClaimProps(sources, byId);
+  for (const source of sources) {
+    for (const [field, after] of Object.entries(source.graph?.settingsAfter ?? {})) {
+      const [kind] = refValuesOf(byId.get(field), SYSTEM_IDS.configuresField);
+      if (kind === undefined) throw new Error(`${field} configures no kind`);
+      const key = SYSTEM_IDS.fieldsField;
+      const refs = [...(claimed.get(kind)?.[key] ?? byId.get(kind)?.props[key] ?? [])];
+      const slot = refs.findIndex((v) => v.t === "ref" && v.v === after);
+      if (slot < 0) throw new Error(`${field} follows missing field ${after}`);
+      refs.splice(slot + 1, 0, { t: "ref", v: field });
+      claimed.set(kind, { ...claimed.get(kind), [key]: refs });
+    }
+  }
   const retired = [
     ...retiredRows(sources, byId),
     ...sources.flatMap((source) => tagOpened(source).flatMap(displaySettingRetirements)),

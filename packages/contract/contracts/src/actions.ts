@@ -261,10 +261,11 @@ export type ActionEffectHandler<R = ActionHandlerEnv> = (
  * query engine, and the view catalog and capture target it reads off its
  * own kernel — no filesystem, no workspace ports. An action whose handler requires only these
  * runs identically in the browser and on the server; the list of such actions
- * is `isomorphicActionsFor` in `@kb/operations`, typed with this env so a
+ * is `pageActions` in `@kb/bundled`, typed with this env so a
  * composition root that has nothing more can provide it without lying.
  */
 export type IsomorphicActionEnv =
+  | GraphWrites
   | KbCtx
   | KbStore
   | QueryEngineService
@@ -460,6 +461,8 @@ export const ActionRequestSchema = z.object({
   via: z.string().min(1).max(VIA_MAX).optional(),
   callId: z.string().min(1).max(CALL_ID_MAX).optional(),
   seen: SeenSchema.optional(),
+  /** Page history already carries the values and rows of a tag change. */
+  history: z.enum(["undo", "redo"]).optional(),
   /**
    * A script's call: what its run may reach — the node it runs for and its
    * grant — stamped by the host that answers the guest (`answerToolCall`)
@@ -490,7 +493,7 @@ export function requestOf(
  * and can carry a restriction to program callers or a decline.
  */
 export function envelopeOf(call: ActionRequest): ActionRequest {
-  const { id, input, approved, caller, session, via, callId, seen, script } = call;
+  const { id, input, approved, caller, session, via, callId, seen, history, script } = call;
   return {
     id,
     input,
@@ -500,6 +503,7 @@ export function envelopeOf(call: ActionRequest): ActionRequest {
     ...(via === undefined ? {} : { via }),
     ...(callId === undefined ? {} : { callId }),
     ...(seen === undefined ? {} : { seen }),
+    ...(history === undefined ? {} : { history }),
     ...(script === undefined ? {} : { script }),
   };
 }

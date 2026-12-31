@@ -48,7 +48,8 @@ const ask = (kernel: Kernel) =>
   Effect.runPromise(roleCall(kernel, role, (target) => Effect.promise(target), 1_000));
 
 /** Where an action's add goes on this page. */
-const planned = () => Effect.runPromise(pageCapturePlanner(StoreState.of([])));
+const planned = () =>
+  Effect.runPromise(pageCapturePlanner(StoreState.of([]), { ownFields: [], onTagged: [] }));
 
 describe("ui.capture-target", () => {
   it("core's default answers the top level when no family replaces it", async () => {

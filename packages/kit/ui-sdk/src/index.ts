@@ -48,6 +48,7 @@ export {
 
 export {
   browserHost,
+  nodeArrived,
   type BrowserHost,
   BrowserHostService,
   followToPage,
@@ -463,6 +464,7 @@ export {
   queryFamilyViewNodes,
   queryRecords,
   type QueryRecords,
+  omitted,
   referrersInto,
   RemoteIndex,
   type Timers,

@@ -5,9 +5,7 @@
  * nodes or a raw transaction. Where a restore puts a node, what is listed, and
  * that no place kb chooses is in Trash, is each asked of the actions.
  */
-import { describe, expect, test } from "bun:test";
-import { Effect, Predicate } from "effect";
-import fc from "fast-check";
+import { lockRecords } from "@kb/bundled";
 import type { RunningCall } from "@kb/contracts";
 import {
   SYSTEM_IDS,
@@ -22,6 +20,9 @@ import {
   type NodeId,
   type StoreTx,
 } from "@kb/model";
+import { describe, expect, test } from "bun:test";
+import { Effect, Predicate } from "effect";
+import fc from "fast-check";
 import { nodeRestoreDef, storeBackupDef, trashListDef } from "@kb/operations";
 import { isSeedChoiceId } from "@kb/seed";
 import { plainNode, type StoreFactory } from "./store-session.ts";
@@ -443,7 +444,7 @@ function kept(run: string) {
   const entry = JSON.stringify({ holder: extensionNodeId(HOLDER), parts: ["node"] });
   const locked = (name: string): KbNode => ({
     ...plainNode(id(name), name),
-    props: { [SYSTEM_IDS.lockField]: [{ t: "str", v: entry }] },
+    props: { [lockRecords.ids.lockField]: [{ t: "str", v: entry }] },
   });
   const over = (name: string, ...children: NodeId[]): KbNode => ({
     ...plainNode(id(name), name),

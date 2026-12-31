@@ -7,8 +7,9 @@
  *   disabled ahead of the write (no mutation, no toast);
  * - dragging a locked row's bullet (`carryRow`) starts no drag.
  */
+import { lockRecords } from "@kb/bundled";
+import { extensionNodeId } from "@kb/model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SYSTEM_IDS, extensionNodeId } from "@kb/model";
 import {
   BrowserHostService,
   schemaOfGraph,
@@ -18,7 +19,7 @@ import {
   type OutlineNode,
 } from "@kb/ui-sdk";
 import { definePlugin } from "@kb/plugin";
-import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
+import { testBrowserHost, installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import { useOutlineStore } from "./outline.store";
 import { carryRow } from "./row-drag";
 import { applySelectionAction } from "./selection-actions";
@@ -48,7 +49,7 @@ function mkNode(
 
 function placedLock(edit?: string): OutlineNode["props"] {
   return {
-    [SYSTEM_IDS.lockField]: [
+    [lockRecords.ids.lockField]: [
       {
         t: "str",
         v: JSON.stringify({
@@ -88,6 +89,7 @@ describe("outline-ui lock gestures", () => {
     );
     const schema = schemaOfGraph(nodes);
     const host = {
+      rules: testBrowserHost().rules,
       graph: {
         state: () => ({
           nodes,
