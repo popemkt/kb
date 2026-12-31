@@ -91,15 +91,9 @@ function updateFor(
   const nodes = IndexedNodes.over(stored);
   if (trashRootOf(nodes, row.id) !== undefined || isUnder(nodes, row.id, TAG_IDS.templates))
     return null;
-  const change = templatePlan(
-    nodes,
-    row,
-    nodes.parentOf(row.id),
-    { update: tag, ownFields: rules.ownFields },
-    at,
-  );
-  const { added, changed, removed } = change.count;
-  if (!added && !changed && !removed) return null;
+  const change = templatePlan(nodes, row, { update: tag, ownFields: rules.ownFields }, at);
+  const { added, changed, removed, filled } = change.count;
+  if (!added && !changed && !removed && !filled) return null;
   nodes.put({ ...change.node, updatedAt: at });
   const upserts = nodes.upserts([row.id, ...change.written]);
   return { tx: { upserts, deletes: change.deletes }, count: change.count };
@@ -115,7 +109,7 @@ export function updates(stored: StoredGraph, { tag, node }: Scope, at: string, r
   const bulk = one ? undefined : StoreState.of(stored.values());
   const current = bulk ?? stored;
   const get = (id: NodeId) => stored.get(id);
-  const total: Summary = { added: 0, changed: 0, removed: 0, affected: 0 };
+  const total: Summary = { added: 0, changed: 0, removed: 0, filled: 0, affected: 0 };
   const written = new Map<NodeId, KbNode>();
   const deletes = new Set<NodeId>();
   for (const original of one ? [one] : stored.values()) {
@@ -129,6 +123,7 @@ export function updates(stored: StoredGraph, { tag, node }: Scope, at: string, r
       continue;
     }
     total.affected++;
+    total.filled += count.filled;
     total.added += count.added;
     total.changed += count.changed;
     total.removed += count.removed;

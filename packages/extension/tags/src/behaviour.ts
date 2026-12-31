@@ -1,12 +1,9 @@
 import {
-  cardinalityOf,
-  conformsToType,
-  fieldTypeOf,
+  isUnder,
   kindsOf,
   own,
   refValuesOf,
   SYSTEM_IDS,
-  templateFieldsOf,
   trashRootOf,
   walkUp,
   withValue,
@@ -14,9 +11,8 @@ import {
   type NodeGraph,
   type NodeId,
   type OnTagged,
-  type PropValue,
 } from "@kb/model";
-import { templatePlan } from "./template.ts";
+import { fillFields, templatePlan } from "./template.ts";
 import { TAG_IDS } from "./ids.ts";
 
 /**
@@ -33,58 +29,8 @@ function childTagsOf(nodes: NodeGraph, parent: Pick<KbNode, "props"> | undefined
   return [...new Set(given)].filter(acts);
 }
 
-/** The values of `source` on the nearest of `from` and its ancestors that holds ones `type` accepts. */
-function nearestValues(
-  nodes: NodeGraph,
-  from: NodeId | undefined,
-  source: NodeId,
-  accepts: (value: PropValue) => boolean,
-): PropValue[] {
-  for (const at of walkUp(from, (id) => nodes.parentOf(id))) {
-    const held = (own(nodes.get(at)?.props, source) ?? []).filter(accepts);
-    if (held.length > 0) return held;
-  }
-  return [];
-}
-
-/**
- * `props` with each field the `gained` tags template filled from the
- * node's ancestors, where the node holds none of it and the field names a
- * field to fill from (`sys.f.fillFrom`): the values of the nearest
- * ancestor, from `parent` up, holding values of that field the field can
- * hold, the first only for a one-valued field. A field in Trash fills
- * nothing. `props` is left as it was; the same object comes back when
- * nothing fills.
- */
-function fillOnTagging(
-  nodes: NodeGraph,
-  props: Readonly<Record<NodeId, PropValue[]>>,
-  parent: NodeId | undefined,
-  gained: readonly NodeId[],
-): Record<NodeId, PropValue[]> {
-  const nodeOf = (id: NodeId) => nodes.get(id);
-  const filled: [NodeId, PropValue[]][] = [];
-  for (const field of templateFieldsOf(gained, nodeOf)) {
-    if ((own(props, field)?.length ?? 0) > 0) continue;
-    const fieldNode = nodes.get(field);
-    const source = refValuesOf(fieldNode, TAG_IDS.fillFromField)[0];
-    if (source === undefined || trashRootOf(nodes, field) !== undefined) continue;
-    const type = fieldTypeOf(fieldNode?.props, nodeOf);
-    const values = nearestValues(
-      nodes,
-      parent,
-      source,
-      // An empty string is a field cleared, not a value to copy.
-      (value) => !(value.t === "str" && value.v === "") && conformsToType(type, value),
-    );
-    if (values.length === 0) continue;
-    const single = cardinalityOf(fieldNode?.props, nodeOf) === "one";
-    filled.push([field, single ? values.slice(0, 1) : values.reduce<PropValue[]>(withValue, [])]);
-  }
-  return filled.length === 0 ? props : { ...props, ...Object.fromEntries(filled) };
-}
-
 export const onTagged: OnTagged = ({ nodes, node, parent, gained, source, before, ownFields }) => {
+  if (isUnder(nodes, parent ?? node.id, TAG_IDS.templates)) return { node };
   const inherited =
     source === "update" || parent === undefined ? [] : childTagsOf(nodes, nodes.get(parent));
   let props = node.props;
@@ -96,9 +42,18 @@ export const onTagged: OnTagged = ({ nodes, node, parent, gained, source, before
     );
     props = { ...props, [key]: values };
   }
-  props = fillOnTagging(nodes, props, parent, [...new Set([...gained, ...inherited])]);
+  const tags = [...new Set([...gained, ...inherited])];
+  props = fillFields(nodes, props, tags, (field, accepts) => {
+    const from = refValuesOf(nodes.get(field), TAG_IDS.fillFromField)[0];
+    if (from === undefined) return [];
+    for (const at of walkUp(parent, (id) => nodes.parentOf(id))) {
+      const held = own(nodes.get(at)?.props, from)?.filter(accepts);
+      if (held && held.length) return held;
+    }
+    return [];
+  });
   const filled = { ...node, props };
   return source === "import"
     ? { node: filled }
-    : templatePlan(nodes, filled, parent, { before, ownFields }, node.updatedAt);
+    : templatePlan(nodes, filled, { before, gained: tags, ownFields }, node.updatedAt);
 };

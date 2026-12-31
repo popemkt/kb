@@ -36,6 +36,7 @@ const open = Effect.fn("ext.tags.template")(function* (
 
 const scope = { tag: z.string().optional(), node: z.string().optional() };
 export const templatePreview = z.object({
+  filled: z.number(),
   added: z.number(),
   changed: z.number(),
   removed: z.number(),
@@ -87,7 +88,7 @@ export const templateActions = [
     id: "preview",
     title: "Preview template update",
     description:
-      "Count the rows an update will add, change or delete on one note or all notes with a tag.",
+      "Count the fields to fill and rows to add, change or delete on one note or all notes with a tag.",
     mode: { kind: "read" },
     inputSchema: previewInput,
     outputSchema: templatePreview,

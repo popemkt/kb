@@ -11,8 +11,9 @@ import {
   type PropValue,
 } from "@kb/model";
 import { TAG_IDS } from "../src/ids.ts";
+import { pageId } from "../src/template.ts";
 import { onTagged } from "../src/behaviour.ts";
-const rules = { ownFields: [], onTagged: [onTagged] };
+const rules = { ownFields: ["owned"], onTagged: [onTagged] };
 
 const AT = "2026-11-14T00:00:00.000Z";
 const ref = (v: string): PropValue => ({ t: "ref", v });
@@ -142,5 +143,83 @@ describe("fill from", () => {
       rules,
     );
     expect(kept.node.props["f.due"]).toBeUndefined();
+  });
+});
+
+describe("template defaults", () => {
+  function templates() {
+    const g = graph();
+    g.put(
+      tagWith("task", ["f.owner", "owned", SYSTEM_IDS.viewCollapsedField], {
+        [SYSTEM_IDS.extendsField]: [ref("base")],
+      }),
+    );
+    g.put(seededTag("base", "base", ["f.area", "f.due"], AT));
+    g.put(seededTag("other", "other", ["f.area", "f.due"], AT));
+    g.put(node(TAG_IDS.templates, "Templates", {}, ["base", "task", "other"].map(pageId)));
+    g.put(node(pageId("base"), "", { "f.area": [str("base")], "f.due": [str("2027-01-01")] }));
+    g.put(node(pageId("other"), "", { "f.area": [str("other")], "f.due": [str("2027-01-02")] }));
+    g.put(
+      node(pageId("task"), "", {
+        "f.area": [str("task"), str("extra")],
+        "f.owner": [str("wrong kind"), ref("bo"), ref("ann")],
+        "f.lead": [ref("ann")],
+        owned: [str("private")],
+        [SYSTEM_IDS.viewCollapsedField]: [str("row")],
+      }),
+    );
+    return g;
+  }
+
+  test("only the tag’s fields fill, nearest first, with the values each field accepts", () => {
+    const g = templates();
+    const add = (id: string, tags: string[]) =>
+      planNodeAdd(g, { text: id, tags }, id, AT, rules).node.props;
+    const first = add("first", ["task"]);
+    expect(first["f.area"]).toEqual([str("task")]);
+    expect(first["f.owner"]).toEqual([ref("bo"), ref("ann")]);
+    expect(first["f.due"]).toEqual([str("2027-01-01")]);
+    expect(first["f.lead"]).toBeUndefined();
+    expect(first.owned).toBeUndefined();
+    expect(first[SYSTEM_IDS.viewCollapsedField]).toBeUndefined();
+    const both = add("both", ["task", "other"]);
+    expect(both["f.area"]).toEqual([str("task")]);
+    expect(both["f.due"]).toEqual([str("2027-01-02")]);
+  });
+
+  test("held values, including empty text, and fill from win over defaults", () => {
+    const g = templates();
+    const plain = present(g.get("plain"), "plain");
+    const edited = projectPropEdits(
+      g,
+      { ...plain, props: { "f.area": [str("")] } },
+      {
+        setProps: [
+          { field: SYSTEM_IDS.typeField, value: ref("task") },
+          { field: "f.owner", value: ref("ann") },
+        ],
+      },
+      AT,
+      rules,
+    );
+    expect(edited.node.props["f.area"]).toEqual([str("")]);
+    expect(edited.node.props["f.owner"]).toEqual([ref("ann")]);
+    expect(edited.node.props["f.due"]).toEqual([str("2026-11-14")]);
+    expect(edited.node.props[TAG_IDS.applied]).toBeUndefined();
+  });
+
+  test("imports and rows under Templates get no defaults, and fields in Trash supply none", () => {
+    const g = templates();
+    const input = { text: "note", tags: ["task"] };
+    for (const [id, extra] of [
+      ["imported", { source: "import" }],
+      ["inside", { parent: pageId("base") }],
+    ] as const) {
+      const { node: added } = planNodeAdd(g, { ...input, ...extra }, id, AT, rules);
+      expect(added.props[TAG_IDS.applied]).toBeUndefined();
+      expect(added.props["f.area"]).toBeUndefined();
+    }
+    g.put(node(SYSTEM_IDS.trash, "Trash", {}, ["f.area"]));
+    expect(planNodeAdd(g, input, "live", AT, rules).node.props["f.area"]).toBeUndefined();
   });
 });

@@ -1,7 +1,15 @@
 import { describe, expect, it, afterAll, afterEach, beforeAll } from "vitest";
 import { failed } from "@kb/contracts";
 import { bundledSeed } from "@kb/bundled";
-import { extensionNodeId, present, SYSTEM_IDS, typeRefsOf, type KbNode } from "@kb/model";
+import {
+  extensionNodeId,
+  present,
+  seededTag,
+  seededField,
+  SYSTEM_IDS,
+  typeRefsOf,
+  type KbNode,
+} from "@kb/model";
 import { setToastSink, syncUiPlugins } from "@kb/ui-sdk";
 import { setPostAction } from "@/api/action";
 import { waitForBrowserPushes } from "@/session/runtime";
@@ -48,8 +56,9 @@ function seed(trash = true) {
         ...nodes,
         row("note", "existing"),
         row("existing"),
-        { ...row(tag), props: { [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }] } },
-        row(page, "a", "b"),
+        seededField("place", "Place", "text", at),
+        seededTag(tag, tag, ["place"], at),
+        { ...row(page, "a", "b"), props: { place: [{ t: "str", v: "Office" }] } },
         row("a", "c"),
         row("b"),
         row("c"),
@@ -104,6 +113,7 @@ describe("template rows in history", () => {
     setToastSink((message) => told.push(message));
     await mutations.addTag("note", tag);
     expect(typeRefsOf(note())).toEqual([tag]);
+    expect(note().props.place).toEqual(lookup(page)?.props.place);
     const supplied = note().children;
     expect(supplied.map((id) => lookup(id)?.text)).toEqual(["existing", "a", "b"]);
     const first = present(supplied[1], "first copy");
@@ -111,6 +121,7 @@ describe("template rows in history", () => {
     expect(lookup(child)?.text).toBe("c");
     expect(await mutations.undo()).toBe(true);
     expect(typeRefsOf(note())).toEqual([]);
+    expect(note().props.place).toBeUndefined();
     expect(note().children).toEqual(["existing"]);
     expect(lookup(first)).toBeUndefined();
     expect(lookup(child)).toBeUndefined();
@@ -118,6 +129,7 @@ describe("template rows in history", () => {
     expect(note().children).toEqual(supplied);
     expect(lookup(first)?.children).toEqual([child]);
     await mutations.removeTag("note", tag);
+    expect(note().props.place).toEqual(lookup(page)?.props.place);
     expect(note().children).toEqual(["existing"]);
     expect(await mutations.undo()).toBe(true);
     expect(note().children).toEqual(supplied);
