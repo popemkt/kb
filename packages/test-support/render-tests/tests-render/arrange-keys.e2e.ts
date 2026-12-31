@@ -352,3 +352,32 @@ test("on a low screen a swipe over the row scrolls to the spare keys, and a held
   await fingers.lift();
   await expect(row).toBeVisible();
 });
+
+const number = (v: number) => ({ field: "keys.count", value: { t: "num", v } });
+
+test("Done goes back into a number that is saved in other words, whoever adds one meanwhile", async ({
+  page,
+  request,
+}) => {
+  const { dock, keys } = await arranging(page, request);
+  await dock.getByRole("button", { name: "Done" }).tap();
+  await act(request, "field.define", { id: "keys.count", name: "count" });
+  await act(request, "node.update", {
+    id: "keys.count",
+    setProps: [{ field: "sys.f.fieldType", value: { t: "ref", v: "sys.ft.number" } }],
+  });
+  await act(request, "node.update", { id: "keys.day", setProps: [number(7), number(8)] });
+  const values = page.locator('[data-field-values="keys.count"]');
+  await values.getByText("7", { exact: true }).tap();
+  const value = values.locator('[contenteditable="true"]');
+  await expect(value).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("03");
+  await keys.getByRole("button", { name: "Arrange keys" }).tap();
+  await expect(values.getByText("3", { exact: true })).toBeVisible();
+  await act(request, "node.update", { id: "keys.day", setProps: [number(9)] });
+  await expect(values.getByText("9", { exact: true })).toBeVisible();
+  await dock.getByRole("button", { name: "Done" }).tap();
+  await expect(value).toBeFocused();
+  await expect(value).toHaveText("3");
+});

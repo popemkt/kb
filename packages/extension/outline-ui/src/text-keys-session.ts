@@ -6,7 +6,7 @@ import { familyId } from "./row-layout";
 import { commandsOf } from "./slash-trigger";
 import { useArrangingKeys } from "./text-keys-arranging";
 import { keysIn, storedKeys } from "./text-keys-order";
-import { arriveAt, slotsIn } from "./value-slot-nav";
+import { arriveAt, slotsIn, whenDrawn } from "./value-slot-nav";
 
 /** The keys as stored, or kb's own. */
 export const keysOf = ({ get }: Pick<SchemaIndex, "get">): readonly string[] =>
@@ -27,15 +27,25 @@ function wayBack(): (() => void) | null {
   const slot = text?.isContentEditable === true ? text.closest("[data-value-slot]") : null;
   if (slot) {
     const stack = slot.closest("[data-field-values]");
-    const words = text?.textContent.trim();
+    const emptied = text?.textContent.trim() === "";
+    const before = new Set(stack && slotsIn(stack));
+    let own: Element = slot;
     // What was typed is kept first: it is the page's write, and no step of the editor's Undo.
     text?.blur();
+    // A value that was changed is drawn anew as it is saved, and is that one from then on.
+    if (stack)
+      whenDrawn(
+        () => slotsIn(stack).find((one) => !before.has(one)) ?? null,
+        stack,
+        (drawn) => {
+          if (!own.isConnected) own = drawn;
+        },
+      );
     return () => {
-      if (slot.isConnected || stack === null) return arriveAt(slot, "edit", caret);
-      // A value that was changed is drawn anew, and the last of its field's; one emptied is gone.
-      const now = slotsIn(stack);
-      const same = now.findLast((one) => one.textContent.trim() === words) ?? now.at(-1);
-      if (same) arriveAt(same, words === "" ? "add" : "edit", caret);
+      if (own.isConnected || stack === null) return arriveAt(own, "edit", caret);
+      // One that was emptied, or became another of the field's, is gone.
+      const last = slotsIn(stack).at(-1);
+      if (last) arriveAt(last, emptied ? "add" : "rest");
     };
   }
   const { activeNodeId, activeInstanceKey } = useOutlineStore.getState();

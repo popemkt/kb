@@ -232,7 +232,11 @@ const DRAW_WAIT_MS = 1000;
  * frame, or, where the write that follows draws it later (a row opened to
  * show its fields), when it appears under `root`, for a moment at most.
  */
-function whenDrawn<T>(find: () => T | null, root: Element | null, then: (found: T) => void): void {
+export function whenDrawn<T>(
+  find: () => T | null,
+  root: Element | null,
+  then: (found: T) => void,
+): void {
   const attempt = () => {
     const found = find();
     if (found !== null) then(found);
