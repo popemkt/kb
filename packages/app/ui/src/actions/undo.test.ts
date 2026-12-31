@@ -1,7 +1,7 @@
 /**
  * r1 D19 — action-level undo/redo across destructive outline operations.
  */
-import { beforeAll, afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { failed } from "@kb/contracts";
 import { present } from "@kb/model";
 import { mutations } from "@/actions/mutations";
@@ -64,6 +64,31 @@ describe("undo / redo (D19)", () => {
     expect(text("n.root-a")).toBeUndefined();
     await session.writes.deleteNode("n.root-b");
     expect(text("n.root-b")).toBeDefined();
+  });
+
+  it("a step taken shows what its editor showed as the write began", async () => {
+    let shown = "a";
+    const session = mutations.beginEdit(() => {
+      const then = shown;
+      return () => void (shown = then);
+    });
+    try {
+      const single = session.writes.setNodeText("n.root-c", "Note");
+      shown = "b";
+      await single;
+      const gesture = session.writes.together((writes) => writes.setNodeText("n.root-b", "Note"));
+      shown = "c";
+      await gesture;
+      await mutations.undo();
+      await vi.waitFor(() => expect(shown).toBe("b"));
+      await mutations.undo();
+      await vi.waitFor(() => expect(shown).toBe("a"));
+      await mutations.redo();
+      await mutations.redo();
+      await vi.waitFor(() => expect(shown).toBe("b"));
+    } finally {
+      session.close();
+    }
   });
 
   it("restores a deleted subtree with Cmd+Z", async () => {

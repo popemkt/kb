@@ -948,3 +948,50 @@ test("the switch says what Undo and Redo change, and one of its lists is open at
   await expect(page.getByRole("option", { name: "Arrange #Walk rows" })).toBeVisible();
   await expect(page.getByRole("option", { name: "Arrange Fare" })).toHaveCount(0);
 });
+
+test("the switch follows a step that was taken, to what was arranged as it was made", async ({
+  page,
+  request,
+  harness,
+}) => {
+  await act(request, "field.define", { id: "fare", name: "Fare" });
+  await makeTrips(page, request, ["fare"]);
+  const editor = page.locator("[data-arrange]");
+  const scope = editor.getByRole("group", { name: "What to arrange" });
+  const on = (name: string) => scope.getByRole("button", { name, pressed: true });
+  const undo = editor.getByRole("button", { name: "Undo", exact: true });
+  await scope.getByRole("button", { name: "Tags to arrange" }).click();
+  await page.getByRole("option", { name: "Walk" }).click();
+  await page.keyboard.press("Escape");
+
+  // Switched in the same moment as the choice, before it is written.
+  await placeAt(page, "out").getByRole("button", { name: "Fare" }).click();
+  await page.getByRole("combobox", { name: "Show field" }).evaluate((select: HTMLSelectElement) => {
+    select.value = "sys.show.never";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    const switched = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Arrange Fare itself",
+    );
+    switched?.click();
+  });
+  await expect(on("Fare")).toBeVisible();
+  await undo.click();
+  await expect(on("#Walk")).toBeVisible();
+
+  // A step that is refused changes nothing, so the switch stays.
+  await carry(page, "outline.tags", "after");
+  await page.mouse.up();
+  await expect(partOf(page, "outline.tags")).toHaveAttribute("data-row-place", "after");
+  await scope.getByRole("button", { name: "Field to arrange" }).click();
+  await page.getByRole("option", { name: "Fare" }).click();
+  await expect(on("Fare")).toBeVisible();
+  const input = { id: "trip.tag", parts: ["values"], fields: ["sys.f.outline.layout"] };
+  const locked = await request.post("/api/action", {
+    data: { id: "node.lock", input },
+    headers: { Origin: harness.url },
+  });
+  expect((await locked.json()).status).toBe("succeeded");
+  await undo.click();
+  await expect(page.getByText(/Could not undo/)).toBeVisible();
+  await expect(on("Fare")).toBeVisible();
+});

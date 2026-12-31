@@ -5,7 +5,6 @@ import {
   browserHost,
   schemaOf,
   schemaZoomKind,
-  type PageEntry,
   type SchemaIndex,
   type PageWrites,
   getPath,
@@ -57,8 +56,14 @@ export function startLayout(target?: string | readonly string[]) {
     field: typeof target === "string" && kindOf(target) === "field" ? target : undefined,
     tags: tagsOf(target) ?? pageTags(focused),
     path: getPath(),
-    edit: browserHost().writes.beginEdit(),
+    edit: browserHost().writes.beginEdit(showing),
   });
+}
+
+/** What is arranged now, for the switch to say again when Undo or Redo changes it. */
+function showing() {
+  const { field, tags = [] } = useLayoutSession.getState() ?? {};
+  return () => useLayoutSession.setState({ field, tags });
 }
 
 function tagsOf(target?: string | readonly string[]) {
@@ -83,29 +88,6 @@ export function canArrange(id: string, { get }: SchemaIndex): boolean {
     isWritableField(node, rows, get(rows)) &&
     browserHost().rules.gesture({ kind: "value", id, field: rows }, get) === null
   );
-}
-
-/**
- * Keep the switch on what an undo or a redo changes, from whichever key or
- * button it came: each step is of what was arranged as it was made, and one
- * that goes from one stack to the other brings that back.
- */
-export function followHistory() {
-  const madeFor = new WeakMap<PageEntry, Pick<Session, "field" | "tags">>();
-  let undone: readonly PageEntry[] = [];
-  return browserHost().graph.subscribe(() => {
-    const session = useLayoutSession.getState();
-    if (!session) return;
-    const { undo, redo } = browserHost().writes.history();
-    const moved =
-      redo.findLast((step) => !undone.includes(step)) ??
-      undo.findLast((step) => undone.includes(step));
-    undone = redo;
-    const { field, tags } = session;
-    for (const step of undo) if (!madeFor.has(step)) madeFor.set(step, { field, tags });
-    const scope = moved && madeFor.get(moved);
-    if (scope && (scope.field !== field || scope.tags !== tags)) useLayoutSession.setState(scope);
-  });
 }
 
 export function endLayout() {

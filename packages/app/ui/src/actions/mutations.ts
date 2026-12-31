@@ -308,6 +308,7 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
       if (entry !== null) stepBack(direction, entry, found);
     }
     void result.confirmed?.then((taken) => {
+      if (taken && step.edit === useGraphStore.getState().edit) step.show?.();
       if (taken || passed()) return;
       step.inverse = inverse;
       step.refused = "later";
@@ -328,7 +329,7 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
 async function runPlanIn(
   gesture: Gesture | null,
   plan: PlannedMutation,
-  edit: symbol | undefined,
+  { edit, show }: Pick<UndoEntry, "edit" | "show">,
 ): Promise<RunOptimisticResult> {
   if (gesture !== null && !gesture.closed) {
     gesture.actions.push(...plan.actions);
@@ -351,7 +352,7 @@ async function runPlanIn(
       : { nodeId: focusId, instanceKey: focusInstanceKey, at: focusCursor };
   if (inverse.length > 0) {
     const { recordUndo, dropUndo } = useGraphStore.getState();
-    const entry: UndoEntry = { inverse, from, to, edit };
+    const entry: UndoEntry = { inverse, from, to, edit, show };
     recordUndo(entry);
     // A write the server refuses, now or once it is back, is no step.
     void result.confirmed?.then((taken) => {
@@ -422,8 +423,12 @@ async function madeHere(action: ActionRequest, how: WriteHow = {}): Promise<Made
 
 interface WriteScope {
   readonly edit: symbol | undefined;
+  readonly showing: Showing | undefined;
   readonly inGesture: () => boolean;
-  readonly runPlan: (plan: PlannedMutation) => Promise<RunOptimisticResult>;
+  readonly runPlan: (
+    plan: PlannedMutation,
+    show?: UndoEntry["show"],
+  ) => Promise<RunOptimisticResult>;
   readonly applyPlan: (plan: PlannedMutation | null) => Promise<boolean>;
   readonly editFrameView: (frameId: string, edit: FrameViewEdit) => Promise<void>;
   readonly writes: () => PageWrites;
@@ -672,7 +677,8 @@ function treeStructureWrites({ inGesture, applyPlan }: WriteScope) {
   };
 }
 
-function gestureAndPropWrites({ edit, inGesture, runPlan, applyPlan, writes }: WriteScope) {
+function gestureAndPropWrites(scope: WriteScope) {
+  const { edit, showing, inGesture, runPlan, applyPlan, writes } = scope;
   return {
     async together<T>(made: (writes: PageWrites) => Promise<T>): Promise<T | null> {
       // A gesture inside another is part of it.
@@ -685,13 +691,14 @@ function gestureAndPropWrites({ edit, inGesture, runPlan, applyPlan, writes }: W
         undoText: new Map(),
         closed: false,
       };
+      const show = showing?.();
       let result: T;
       try {
-        result = await made(writesIn(open, edit));
+        result = await made(writesIn(open, edit, showing));
       } finally {
         open.closed = true;
       }
-      if (open.actions.length + open.first.size > 0 && !(await runPlan(open)).ok) return null;
+      if (open.actions.length + open.first.size > 0 && !(await runPlan(open, show)).ok) return null;
       return result;
     },
 
@@ -1002,14 +1009,16 @@ function viewWrites({ applyPlan, editFrameView, writes }: WriteScope) {
   };
 }
 
+type Showing = Parameters<PageWrites["beginEdit"]>[0];
+
 const inEdit = () => useGraphStore.getState().edit !== undefined;
 
-function beginEdit() {
+function beginEdit(showing?: Showing) {
   const id = Symbol();
   useGraphStore.getState().joinTyping(null);
   editHistory(id);
   return {
-    writes: writesIn(null, id),
+    writes: writesIn(null, id, showing),
     close() {
       if (useGraphStore.getState().edit === id) editHistory(undefined);
     },
@@ -1017,11 +1026,14 @@ function beginEdit() {
 }
 
 /** Page writes scoped to `gesture` while it is open, or standalone writes when null/closed. */
-function writesIn(gesture: Gesture | null, edit?: symbol): PageWrites {
+function writesIn(gesture: Gesture | null, edit?: symbol, showing?: Showing): PageWrites {
   const inGesture = () => gesture !== null && !gesture.closed;
-  const runPlan = async (plan: PlannedMutation): Promise<RunOptimisticResult> => {
+  const runPlan = async (
+    plan: PlannedMutation,
+    show = showing?.(),
+  ): Promise<RunOptimisticResult> => {
     if (edit !== undefined && edit !== useGraphStore.getState().edit) return { ok: false };
-    return runPlanIn(gesture, plan, edit);
+    return runPlanIn(gesture, plan, { edit, show });
   };
   const applyPlan = async (plan: PlannedMutation | null): Promise<boolean> =>
     plan === null ? false : (await runPlan(plan)).ok;
@@ -1029,6 +1041,7 @@ function writesIn(gesture: Gesture | null, edit?: symbol): PageWrites {
     editFrameViewIn(applyPlan, frameId, change);
   const scope: WriteScope = {
     edit,
+    showing,
     inGesture,
     runPlan,
     applyPlan,
