@@ -20,6 +20,7 @@ import {
   callerRefusal,
   invocationCaller,
   isCaptureCaller,
+  madeByScript,
 } from "@kb/contracts";
 import {
   ActionSchemaError,
@@ -41,21 +42,21 @@ import {
   sealedPart,
 } from "./interception.ts";
 import { CurrentCommitFrame, commitFrame, onceOnly } from "./commit-frame.ts";
+import {
+  familyOfSource,
+  stampHandler,
+  tryPromiseInCurrentAsyncFrame,
+  withoutAuthority,
+} from "./acting-family.ts";
 import { callWithin, scriptRefusal } from "@kb/sandbox";
 import { fillFromSession, withContextHint } from "./context-fill.ts";
-/**
- * The invoke core: one registered-action shape, the core actions
- * paired with their handlers beside the definitions that own them, and the
- * one place a parsed input meets a handler and a failure becomes a receipt.
- * Runtime (server, CLI, MCP) composes this over its discovered registry; the
- * browser composes it over `isomorphicActions` alone. Neither owns a second copy.
- */
+/** The server registry and the page supply the same handler and its provenance to dispatch. */
 export interface RegisteredAction<R = ActionHandlerEnv> {
+  /** The family the build supplied, even for a caller action listed at the root. */
+  readonly bundled?: string;
+  readonly runsAs?: "caller";
   def: ActionDefinition;
-  /**
-   * Effect-native handler. Preferred when set — composed directly inside
-   * {@link invokeEffect} (no `tryPromise`).
-   */
+  /** Dispatch prefers the native Effect handler when both are present. */
   effect?: ActionEffectHandler<R>;
   /**
    * Legacy Promise handler. Used only when {@link RegisteredAction.effect}
@@ -65,16 +66,6 @@ export interface RegisteredAction<R = ActionHandlerEnv> {
   /** "core" | "ext:<name>" */
   source: string;
   aliases: readonly string[];
-}
-
-/** How `source` names an extension's action: `ext:<name>`. */
-const EXTENSION_SOURCE = "ext:";
-
-/** The family that provides `entry`, as its `source` names it, or null for core's. */
-function familyOf(entry: Pick<RegisteredAction<unknown>, "source">): string | null {
-  return entry.source.startsWith(EXTENSION_SOURCE)
-    ? entry.source.slice(EXTENSION_SOURCE.length)
-    : null;
 }
 
 export function coreNative<R>(
@@ -123,25 +114,15 @@ function dispatch<R>(
     return Effect.scoped(effect(asDeclaredInput(parsed))).pipe(Effect.mapError(mapHandlerError));
   }
   if (handler) {
-    return Effect.tryPromise({
-      try: () => handler(ctx, asDeclaredInput(parsed)),
-      catch: mapHandlerError,
-    });
+    return tryPromiseInCurrentAsyncFrame(
+      () => handler(ctx, asDeclaredInput(parsed)),
+      mapHandlerError,
+    );
   }
   return null;
 }
 
-/**
- * A result that does not match its own `outputSchema` is a broken contract on
- * kb's side, not a caller error: the manifest published that shape and a
- * surface is about to publish a success receipt claiming it. So the same
- * parser runs on the way out, and a mismatch becomes an `internal` failure
- * carrying the schema's issues — a typed receipt, never a throw across the
- * boundary.
- *
- * The parsed value is what the receipt carries. Parsing that did not decide
- * the output would be a check performed and then discarded.
- */
+/** Validate handler output against `outputSchema`; mismatches become `internal` DomainErrors. */
 const parseOutput = Effect.fnUntraced(function* (
   id: string,
   schema: ActionDefinition["outputSchema"],
@@ -309,7 +290,8 @@ const invokeCall = Effect.fn("kb.invoke")(function* <R>(
   const action = yield* sealedPart(
     approvalSubject(entry.def, (part) => actions.get(part)?.def.mode),
   );
-  const family = familyOf(entry);
+  const via = entry.bundled ?? familyOfSource(entry.source);
+  const family = entry.runsAs === "caller" ? null : via;
   // Fill required inputs omitted in a tab session (`context-fill.ts`).
   const fill = yield* fillFromSession(entry.def, invocationFor(entry.def, made), outer);
   const held = yield* sealedPart(fill.invocation);
@@ -320,9 +302,13 @@ const invokeCall = Effect.fn("kb.invoke")(function* <R>(
       Object.freeze({ invocation: as, action, family, within, scope: reach }),
     );
   const interception = yield* CurrentInterception;
+  const asRead =
+    (as: ActionInvocation) =>
+    <A, E, Env>(eff: Effect.Effect<A, E, Env>) =>
+      withoutAuthority(eff.pipe(asCall(as, "read")));
   const invocation = yield* interceptInput(interception, { ctx, invocation: held, action }).pipe(
     Effect.flatMap(sealedPart),
-    asCall(held, "read"),
+    asRead(held),
   );
   const { input } = invocation;
   const outcome = yield* guardBefore(interception, {
@@ -332,7 +318,7 @@ const invokeCall = Effect.fn("kb.invoke")(function* <R>(
     family,
     within,
     phase: "invoke",
-  }).pipe(asCall(invocation, "read"));
+  }).pipe(asRead(invocation));
   const refusal = refusalOf(outcome, invocation);
   if (refusal !== null) return failed(id, refusal.code, refusal.message, refusal.details);
 
@@ -345,9 +331,16 @@ const invokeCall = Effect.fn("kb.invoke")(function* <R>(
   const run = dispatch(entry, ctx, parsed);
   if (run === null) return failed(id, "internal", `action has no effect or handler: ${id}`);
 
-  const produced = yield* run.pipe(asCall(invocation, entry.def.mode.kind));
+  const produced = yield* stampHandler(run, {
+    write: entry.def.mode.kind === "write",
+    via,
+    bundled: entry.bundled !== undefined,
+    family,
+    invocation,
+    enteringScript: madeByScript(invocation) && (outer === null || !madeByScript(outer.invocation)),
+  }).pipe(asCall(invocation, entry.def.mode.kind));
   const output = interceptOutput(interception, { ctx, invocation, action }, produced).pipe(
-    asCall(invocation, "read"),
+    asRead(invocation),
   );
   const projected = yield* outputForCaller(entry.def, made, output);
   return succeeded(id, projected, fill.context);

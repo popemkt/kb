@@ -16,6 +16,7 @@
  * code the server loads, which is what a governing policy would decide
  * about; none ships for now (DESIGN.md → Action registry → Current stance).
  */
+import { checkOn } from "./write-refusal.ts";
 import { Effect } from "effect";
 import { z } from "zod";
 import {
@@ -36,6 +37,7 @@ import {
   runtimeFootprint,
   switchWrites,
   type ActionDefinition,
+  type KbContext,
   type CatalogRow,
   type FamilyKernel,
   type FootprintRow,
@@ -51,9 +53,23 @@ import {
   typeRefsOf,
   type DomainError,
 } from "@kb/model";
-import { type KbIndex, KbIndexService } from "@kb/query";
+import { type NodeIndex, type KbIndex, KbIndexService } from "@kb/query";
 import { seedReferences, switchImpact } from "./extension-impact.ts";
 import { persistPlannedEffect } from "./session.ts";
+
+export function heldState(
+  ctx: KbContext<NodeIndex>,
+  name: string,
+  row?: CatalogRow,
+  remaining?: boolean,
+) {
+  const state: Record<string, unknown> = {};
+  for (const part of ctx.rules.held) {
+    const value = part.of(extensionNodeId(name), ctx.index.stored, row).state(remaining);
+    if (value !== undefined) state[part.name] = value;
+  }
+  return state;
+}
 
 const switchInput = z.object({ name: z.string().min(1), on: z.boolean() });
 
@@ -64,7 +80,12 @@ export const extensionSwitchDef = {
     "Turn an extension on or off for this kb: the server loads it, or leaves it out, from the next call on. Every extension can be switched except one kb.manifest lists with `required` (its reason)",
   mode: { kind: "write" } as const,
   inputSchema: switchInput,
-  outputSchema: z.object({ name: z.string(), on: z.boolean() }),
+  outputSchema: z
+    .object({
+      name: z.string(),
+      on: z.boolean(),
+    })
+    .catchall(z.unknown()),
 } satisfies ActionDefinition;
 
 const switchableExtension = Effect.fn("extension.switchable")(function* (
@@ -120,7 +141,7 @@ export const extensionSwitchEffect = Effect.fn("extension.switch")(function* (
       return { upserts, deletes: [] };
     }),
   );
-  return { name: input.name, on: input.on };
+  return { ...input, ...heldState(ctx, row.name, row) };
 });
 
 export const extensionImpactDef = {
@@ -140,7 +161,10 @@ export const extensionImpactEffect = Effect.fn("extension.impact")(function* (
   const blockedBy = yield* switchBlockers(row, input.on);
   const kernels = yield* FamilyKernels;
   const index = yield* KbIndexService;
-  const impact = switchImpact(row, input.on, kernels, seedReferences(index).get(row.name) ?? []);
+  const impact = {
+    ...switchImpact(row, input.on, kernels, seedReferences(index).get(row.name) ?? []),
+    ...heldState(yield* KbCtx, row.name, row),
+  };
   return blockedBy.length === 0
     ? impact
     : { ...impact, blockedBy, resumes: [], restores: [], unresolved: [] };
@@ -157,13 +181,16 @@ export const extensionFootprintDef = {
 } satisfies ActionDefinition;
 
 /** What `family`'s declaration seeds, as `index` answers `:node/owner`, in id order. */
-function seedFootprint(index: KbIndex, family: string, enabled: boolean): FootprintRow[] {
+export function seedIds(index: KbIndex, family: string): string[] {
   const owner = JSON.stringify(extensionNodeId(family));
-  const ids = index
+  return index
     .runDatalog(`[:find ?id :where [?e :node/id ${owner}] [?n :node/owner ?e] [?n :node/id ?id]]`)
     .flatMap(([id]) => (typeof id === "string" ? [id] : []))
     .toSorted();
-  return ids.map((id) => ({
+}
+
+function seedFootprint(index: KbIndex, family: string, enabled: boolean): FootprintRow[] {
+  return seedIds(index, family).map((id) => ({
     family,
     kind: typeRefsOf(index.getNode(id))[0] ?? "node",
     id,
@@ -227,7 +254,7 @@ export const extensionListDef = {
 /**
  * `extension.list`: the catalog's rows, each with how its plugins sit in
  * every kernel this host holds families in (`organisationOf`), the ordered
- * points of those kernels, and the modules discovery refused. `kb ext list`
+ * points of those kernels, the active checks and the modules discovery refused. `kb ext list`
  * prints it and the page's Settings draws it.
  */
 export const extensionListEffect = Effect.fn("extension.list")(function* (): Effect.fn.Return<
@@ -238,17 +265,22 @@ export const extensionListEffect = Effect.fn("extension.list")(function* (): Eff
   const kernels = yield* FamilyKernels;
   const failures = (yield* CurrentReactions).failures();
   const references = seedReferences(yield* KbIndexService);
+  const ctx = yield* KbCtx;
   return {
     extensions: (yield* ExtensionCatalog).map((row) => ({
       ...row,
       ...organisationOf(row.name, kernels, failures),
       referencedBy: references.get(row.name) ?? [],
+      ...heldState(ctx, row.name, row),
     })),
     points: orderedPoints(kernels),
+    checks: ctx.rules.checks
+      .filter((rule) => checkOn(rule, ctx.index.stored))
+      .map(({ family, kind }) => ({ family: family.name, kind })),
     roles: orderedRoles(kernels),
     failures: [
       ...(yield* ExtensionFailures),
-      ...(yield* (yield* IgnoredRootFiles).notices((yield* KbCtx).root)),
+      ...(yield* (yield* IgnoredRootFiles).notices(ctx.root)),
     ],
   };
 });

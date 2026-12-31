@@ -179,11 +179,13 @@ function textTokens(node: Pick<KbNode, "text" | "props">): CarriedRef[] {
 /** A `[[id]]` token in text, the node's own or a text value's (`nodeMentions`). */
 const TEXT_TOKENS: RefCarrier = { refsOf: textTokens, unwritten: {} };
 
-/** A `{t:"ref"}` prop value, in any field. */
+/** A `{t:"ref"}` prop value, in any field except the creation record (origin metadata, not a mention). */
 const REF_PROPS: RefCarrier = {
   refsOf: (node) =>
     Object.entries(node.props).flatMap(([field, values]) =>
-      values.flatMap((pv) => (pv.t === "ref" ? [{ id: pv.v, field }] : [])),
+      field === SYSTEM_IDS.createdByField
+        ? []
+        : values.flatMap((pv) => (pv.t === "ref" ? [{ id: pv.v, field }] : [])),
     ),
   unwritten: {},
 };

@@ -34,6 +34,7 @@
  * `showsAncestor` is the stop: a row whose shown node is already shown above
  * it on its instance path renders as a leaf.
  */
+import { browserHost } from "../host";
 import { instanceAncestorIds } from "./instance-key";
 import type { RowSource, SchemaIndex } from "./schema";
 import { viewHostsIn } from "./view-hosts";
@@ -42,8 +43,6 @@ import {
   contextualTargetOf,
   goneMention,
   isDocumentOf,
-  lockHolderLabel,
-  nodeLockOf,
   nodeTitleOf,
   plainWords,
   refName,
@@ -209,8 +208,11 @@ export function rowTextReadOnlyReason(
   const shownId = node ? shownNodeId(node) : id;
   if (isVirtual(id) || isVirtual(shownId)) return `Read ${FROM_SOURCE}`;
   if (shownId !== id && schema.get(shownId) === undefined) return "What this points at was deleted";
-  const nodeOf = (nodeId: string) => schema.get(nodeId);
-  const lock = nodeLockOf(schema.get(shownId) ?? node, nodeOf, "node");
-  if (lock !== null) return keptByReason(lockHolderLabel(lock.holder, nodeOf));
+  const nodeOf = schema.get;
+  const lock = browserHost().rules.gesture(
+    { kind: "text", id: shownId },
+    nodeOf(shownId) ? nodeOf : (key) => (key === shownId ? node : nodeOf(key)),
+  );
+  if (lock !== null) return keptByReason(lock.by);
   return null;
 }

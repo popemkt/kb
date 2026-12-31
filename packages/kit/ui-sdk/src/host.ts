@@ -11,8 +11,16 @@
  * hooks (`sdk/hooks.ts`) are built over these reads, once, with
  * `useSyncExternalStore`.
  */
+import type { TextFormats } from "@kb/outline-paste";
 import { Service } from "@kb/plugin";
-import type { ActionInvocation, ActionReceipt, DecidedEntry, WireNode } from "@kb/contracts";
+import type {
+  GraphRules,
+  ViewDef,
+  ActionInvocation,
+  ActionReceipt,
+  DecidedEntry,
+  WireNode,
+} from "@kb/contracts";
 import type { CommandTarget, NodeCommandListing, PaletteSurface } from "./lib/command-point";
 import type { NodeTextPort } from "./components/node-text-port";
 import type { RefLook } from "./lib/md-edit";
@@ -27,7 +35,7 @@ import type { Appearance, Prefs } from "./lib/theme";
 import type { OutlineNode } from "./lib/types";
 import { nothingHovers } from "./lib/viewport";
 import type { HostedFrame, SandboxEvents, SandboxPorts, SandboxRun } from "./sandbox";
-import type { KeyCatalog } from "./lib/tag-opening";
+import type { ViewCatalogOf } from "@kb/views";
 
 /**
  * The page's host. It is a node text port too (`NodeTextPort`): the graph
@@ -36,6 +44,8 @@ import type { KeyCatalog } from "./lib/tag-opening";
  * (`useNodeTextBinding`) as the shell binds its own through its stores.
  */
 export interface BrowserHost extends NodeTextPort {
+  readonly textFormats: TextFormats;
+  readonly rules: Pick<GraphRules, "gesture" | "ownFields" | "onTagged">;
   /** A node of the graph, as the page shows it: a row of the projection it stands in. */
   readonly node: (id: string) => OutlineNode | undefined;
   /** Whether a node is being edited in this instance (`instanceKey`). */
@@ -59,7 +69,7 @@ export interface BrowserHost extends NodeTextPort {
   readonly refLook: () => RefLook;
   /** Zoom the outline to a node. */
   readonly zoomTo: (id: string) => void;
-  /** Zoom home: to the workspace, or to the ontology while scoped. */
+  /** Zoom home: to the workspace, or to the scope root while scoped. */
   readonly zoomHome: () => void;
   /** The page's graph: the state a projection reads, and the moves it makes in it. */
   readonly graph: PageGraphPort;
@@ -86,7 +96,12 @@ export interface BrowserHost extends NodeTextPort {
     palette: PaletteSurface,
   ) => readonly NodeCommandListing[];
   /** Start editing a node's text in one instance, with the caret at `cursorPos`. */
-  readonly activateNode: (nodeId: string, cursorPos?: number, instanceKey?: string) => void;
+  readonly activateNode: (
+    nodeId: string,
+    cursorPos?: number,
+    instanceKey?: string,
+    source?: "restore",
+  ) => void;
   /** Open every row above each of these nodes, so each is drawn. */
   readonly expandAncestors: (...nodeIds: readonly string[]) => void;
   /** The focused pane: the one a navigation moves, whose page the keyboard is on. */
@@ -97,7 +112,7 @@ export interface BrowserHost extends NodeTextPort {
    * The page's view catalog now (DESIGN.md → the view catalog is a point):
    * where a view's key is found by its id, as the resolver finds it.
    */
-  readonly viewCatalog: () => KeyCatalog;
+  readonly viewCatalog: () => ViewCatalogOf<ViewDef<unknown>>;
   /** The page's one write path: every write a surface makes to the graph. */
   readonly writes: PageWrites;
   /**
@@ -182,6 +197,28 @@ export function browserHost(): BrowserHost {
 }
 
 /**
+ * Once the page's replica holds `id` outside Trash: a node the family made or
+ * brought out arrives through the page's live connection, however long a slow
+ * machine or connection takes, so this waits for it, not for a clock. A caller
+ * that must answer sooner bounds it with its own role's budget.
+ */
+export function nodeArrived(id: string): Promise<void> {
+  const host = browserHost();
+  const isLive = () => {
+    const schema = host.schema();
+    return schema.has(id) && schema.trashRootOf(id) === undefined;
+  };
+  if (isLive()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const stop = host.subscribe(() => {
+      if (!isLive()) return;
+      stop();
+      resolve();
+    });
+  });
+}
+
+/**
  * Once the page has drawn what was just written: edit row `nodeId` at
  * `caret` where it is drawn now, when nothing holds the focus. A write that
  * redraws the row (an indent puts it under another; its undo puts it back)
@@ -191,7 +228,8 @@ export function browserHost(): BrowserHost {
  */
 export function keepEditing(nodeId: string, caret: number): void {
   const resume = () => {
-    if (focusIsFree(document.activeElement)) browserHost().activateNode(nodeId, caret);
+    if (focusIsFree(document.activeElement))
+      browserHost().activateNode(nodeId, caret, undefined, "restore");
   };
   if (typeof requestAnimationFrame === "function") requestAnimationFrame(resume);
   else resume();

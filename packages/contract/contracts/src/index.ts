@@ -1,4 +1,16 @@
 export {
+  Upcoming,
+  NotificationPush,
+  type PushProvider,
+  type PushTransport,
+} from "./notifications.ts";
+export {
+  NotificationPoint,
+  type Notice,
+  type NoticeWindow,
+  type NoticeReader,
+} from "./notifications.ts";
+export {
   AGENT_IMAGE_TYPES,
   AgentCompleteAction,
   COMPLETION_LIMITS,
@@ -13,6 +25,11 @@ export {
 export { installMarketplace, isKbOrigin, replacesWithoutApproval } from "./extension-review.ts";
 export type { ExtensionOrigin, ExtensionReach } from "./extension-review.ts";
 export {
+  LOCK_PARTS,
+  lockDeclarationIssue,
+  type LockPart,
+  type LockTagDeclaration,
+  type LockDeclaration,
   ExtensionManifestSchema,
   MANIFEST_SUFFIX,
   PAGE_CODE_TIERS,
@@ -117,8 +134,12 @@ export {
   organisationOf,
 } from "./extension-report.ts";
 export type { ExtensionReport, ExtensionReportRow } from "./extension-report.ts";
-export { ExtensionImpactSchema } from "./extension-impact.ts";
-export type { ExtensionImpact, SeedReference } from "./extension-impact.ts";
+export {
+  ExtensionImpactSchema,
+  ExtensionLockStateSchema,
+  LockCountsSchema,
+} from "./extension-impact.ts";
+export type { ExtensionImpact, LockCounts, SeedReference } from "./extension-impact.ts";
 export { ExtensionSettingsSchema } from "./extension-settings.ts";
 export type { ExtensionSettings } from "./extension-settings.ts";
 export type { NodeLookup } from "./extension-switch.ts";
@@ -276,13 +297,22 @@ export { KbCtx, KbStore, SessionSeed, inProcess, kbCtxLayer, kbStoreLayer } from
 export { HostSecrets, NO_SECRETS, SecretError, readSecret } from "./secrets.ts";
 export { actionAvailable, invokeAction } from "./invoke-within.ts";
 export type { SecretSource, SecretSink, SecretStore } from "./secrets.ts";
-export {
-  CreateFieldsSchema,
-  GraphWrites,
-  NodeUpdateInputSchema,
-  PropInputSchema,
+export { CurrentActor, GraphWrites } from "./graph-writes.ts";
+export { CreateFieldsSchema, NodeUpdateInputSchema, PropInputSchema } from "./node-inputs.ts";
+export type {
+  GraphWritesPort,
+  WriteActor,
+  WriteCheck,
+  CheckedWrite,
+  ValidationWrite,
+  ValidationCheck,
+  CheckRefusal,
+  GraphPart,
+  GraphRules,
+  Gesture,
+  HeldData,
+  OpenStep,
 } from "./graph-writes.ts";
-export type { GraphWritesPort } from "./graph-writes.ts";
 export {
   TX_TAIL_KEEP_ENTRIES,
   TX_TAIL_MAX_ENTRIES,
@@ -313,13 +343,12 @@ export {
   CodeTrust,
   LegacyTrust,
   IgnoredRootFiles,
-  LegacyDocsViews,
   SavedQueries,
   isValidWorkspaceName,
 } from "./workspace.ts";
 export { KbRoots } from "./roots.ts";
 export type { BackupTaken, KbRootsPort, RootProbe, StoreBackup } from "./roots.ts";
-export type { TrustProvenance, LegacyDocsViewFiles } from "./workspace.ts";
+export type { TrustProvenance } from "./workspace.ts";
 
 export {
   CachedSourceSchema,
@@ -404,3 +433,4 @@ export {
   type CaptureReceipt,
   type CaptureSubmit,
 } from "./capture.ts";
+export { personOnly } from "./person-only.ts";

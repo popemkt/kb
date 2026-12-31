@@ -54,6 +54,7 @@ import { syncPagePlugins } from "@/test-support/page-plugins";
 import { NodeBlock, NodeCommandPalette, outlineNodes, useOutlineStore } from "@kb/outline-ui";
 import { outlineUiPlugin } from "@/test-support/outline-plugin";
 import { collectionsUiPlugin } from "@kb/collections-ui";
+import { ontologyPath, ontologyUiPlugin } from "@kb/ontologies-ui";
 import { framedAs, viewFieldNodes } from "@/fixtures/view-fields";
 
 // The outline runs as the app boots it: its frame views provided, and the
@@ -534,6 +535,7 @@ describe("node command palette", () => {
       "Add description",
       "Set field…",
       "Make supertag",
+      "Lock",
       "Search everything…",
       "Open in panel",
       "Open with: Outline",
@@ -552,6 +554,7 @@ describe("node command palette", () => {
       "View as: Cards",
       "View as: List with detail",
       "View as: Calendar",
+      "Arrange rows",
       "Filter…",
       "Count words",
       "Delete node",
@@ -568,6 +571,7 @@ describe("node command palette", () => {
       "Add field",
       "Add description",
       "Set field…",
+      "Lock",
       "Search everything…",
       "Open in panel",
       "Open with: Outline",
@@ -586,6 +590,7 @@ describe("node command palette", () => {
       "View as: Cards",
       "View as: List with detail",
       "View as: Calendar",
+      "Arrange rows",
       "Filter…",
       "Count words",
       "Delete node",
@@ -988,6 +993,7 @@ describe("the global palette on a page", () => {
       collectionsUiPlugin,
       chartUiPlugin,
       layoutUiPlugin,
+      ontologyUiPlugin,
       settingsUiPlugin,
     ]);
     dom = new Window();
@@ -1156,7 +1162,7 @@ describe("the global palette on a page", () => {
     { path: "/", zoom: WORKSPACE_ROOT_ID, parent: undefined },
     { path: "/node/n.inbox", zoom: "t.super", parent: "n.inbox" },
     {
-      path: outlinePath({ ontology: "t.super", zoom: "n.inbox" }),
+      path: outlinePath({ scope: ontologyPath("t.super"), zoom: "n.inbox" }),
       zoom: "t.super",
       parent: "n.inbox",
     },

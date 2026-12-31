@@ -23,7 +23,7 @@ const mergeNodeSets = (
   base: readonly KbNode[],
   ours: readonly KbNode[],
   theirs: readonly KbNode[],
-) => mergeOnDay(base, ours, theirs, TODAY);
+) => mergeOnDay(base, ours, theirs, TODAY, []);
 
 function node(id: string, text: string, updatedAt = "2026-01-01T00:00:00.000Z"): KbNode {
   return {

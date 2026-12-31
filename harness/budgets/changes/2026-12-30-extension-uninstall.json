@@ -1,0 +1,7 @@
+{
+  "reason": "Uninstall adds two core actions, shares schema namespace matching with the lock reader and includes the deletion plan, backup and terminal confirmation in the CLI.",
+  "raise": {
+    "surface": { "@kb/model": 1, "@kb/operations": 2 },
+    "cli-closure": { "bytes": 10206 }
+  }
+}

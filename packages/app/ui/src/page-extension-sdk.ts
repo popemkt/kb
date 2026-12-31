@@ -10,6 +10,7 @@ import {
   useReducedMotion,
   pointMark,
   invokeAction,
+  NodeTags,
   useActionAvailable,
   usePageNode,
   useQuery,
@@ -73,6 +74,7 @@ export const PAGE_EXTENSION_SDK = {
   useReducedMotion,
   useNode: usePageNode,
   useQuery,
+  NodeTags,
   invokeAction,
   useActionAvailable,
 } as const;

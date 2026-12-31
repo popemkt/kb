@@ -5,12 +5,9 @@
  * nodes or a raw transaction. Where a restore puts a node, what is listed, and
  * that no place kb chooses is in Trash, is each asked of the actions.
  */
-import { describe, expect, test } from "bun:test";
-import { Effect, Predicate } from "effect";
-import fc from "fast-check";
+import { lockRecords } from "@kb/bundled";
 import type { RunningCall } from "@kb/contracts";
 import {
-  LOCK_KEEPS_OPTION_IDS,
   SYSTEM_IDS,
   TRASH_FIELDS,
   extensionNodeId,
@@ -23,6 +20,9 @@ import {
   type NodeId,
   type StoreTx,
 } from "@kb/model";
+import { describe, expect, test } from "bun:test";
+import { Effect, Predicate } from "effect";
+import fc from "fast-check";
 import { nodeRestoreDef, storeBackupDef, trashListDef } from "@kb/operations";
 import { isSeedChoiceId } from "@kb/seed";
 import { plainNode, type StoreFactory } from "./store-session.ts";
@@ -336,6 +336,38 @@ const aStorePutBackSaysWhatItSaid = Effect.fn("trashContract.putBack")(function*
   expect(saidOf(after.get(id("row")))).toEqual(NOTHING);
 });
 
+/** A backup from before Trash existed, put back, leaves an empty Trash working. */
+const anOldBackupPutBackHasTrash = Effect.fn("trashContract.oldBackup")(function* (world: World) {
+  const prior = present(world.nodeOf(trash), "the seeded Trash");
+  yield* world.plant({ upserts: [], deletes: [trash] });
+  const { backup } = storeBackupDef.outputSchema.parse(
+    succeeded(yield* world.call({ id: "store.backup", input: {} })),
+  );
+  yield* world.plant({ upserts: [prior], deletes: [] });
+  succeeded(
+    yield* world.call({
+      id: "store.restore",
+      input: { backup: backup.id },
+      actor: "human",
+      approved: true,
+    }),
+  );
+  const after = yield* world.stored;
+  expect(after.get(trash)).toMatchObject({
+    id: trash,
+    text: "Trash",
+    props: {},
+    children: [],
+  });
+  succeeded(
+    yield* world.call({
+      id: "node.add",
+      input: { id: "n-into-trash", text: "Into Trash", parent: trash },
+    }),
+  );
+  expect((yield* world.stored).get(trash)?.children).toEqual(["n-into-trash"]);
+});
+
 /** A store with no `sys.trash`, as an older kb left one, is written to as ever. */
 const aStoreWithoutTrashIsWrittenAsEver = Effect.fn("trashContract.none")(function* (world: World) {
   yield* world.plant({ upserts: [], deletes: [trash] });
@@ -409,17 +441,10 @@ const HOLDER = "days";
 /** Nodes a rule keeps from being deleted, each under a row of the person's too. */
 function kept(run: string) {
   const id = (name: string): NodeId => `n-${name}-${run}`;
-  const lock: KbNode = {
-    ...plainNode(id("lock"), "a lock"),
-    props: {
-      [SYSTEM_IDS.typeField]: [ref(SYSTEM_IDS.lockTag)],
-      [SYSTEM_IDS.lockHolderField]: [ref(extensionNodeId(HOLDER))],
-      [SYSTEM_IDS.lockKeepsField]: [ref(LOCK_KEEPS_OPTION_IDS.node)],
-    },
-  };
+  const entry = JSON.stringify({ holder: extensionNodeId(HOLDER), parts: ["node"] });
   const locked = (name: string): KbNode => ({
     ...plainNode(id(name), name),
-    props: { [SYSTEM_IDS.locksField]: [ref(lock.id)] },
+    props: { [lockRecords.ids.lockField]: [{ t: "str", v: entry }] },
   });
   const over = (name: string, ...children: NodeId[]): KbNode => ({
     ...plainNode(id(name), name),
@@ -431,7 +456,6 @@ function kept(run: string) {
       plainNode(`sys.${run}.one`, "a system node"),
       plainNode(`sys.${run}.two`, "another"),
       over("over-system", `sys.${run}.two`),
-      lock,
       locked("locked"),
       locked("locked-too"),
       over("over-locked", id("locked-too")),
@@ -480,7 +504,9 @@ const running = (call: { readonly subject?: NodeId; readonly family?: string }):
 const aMoveIntoTrashIsARemoval = Effect.fn("trashContract.removal")(function* (world: World) {
   const run = "kept";
   const { id, nodes } = kept(run);
-  yield* world.write({ upserts: nodes, deletes: [] }, { systemWrites: "system" });
+  // Plant the fixture without passing the gate: raw writes at this level carry
+  // no host-stamped authority, and these nodes attach locks.
+  yield* world.plant({ upserts: nodes, deletes: [] });
   const deletedTx = (gone: NodeId): StoreTx => {
     const taken: NodeId[] = [gone];
     for (const each of taken) taken.push(...(world.nodeOf(each)?.children ?? []));
@@ -503,7 +529,8 @@ const aMoveIntoTrashIsARemoval = Effect.fn("trashContract.removal")(function* (w
   const person = null;
   const script = running({ subject: id("subject") });
   const rival = running({ family: "rival" });
-  const holder = running({ family: HOLDER });
+  // A holder's own action is covered by the lock write-path harness
+  // (`trash-holder-allowed`); a public CurrentCall carries no lock authority.
   const cases: readonly {
     readonly takes: NodeId;
     readonly by: RunningCall | null;
@@ -514,10 +541,9 @@ const aMoveIntoTrashIsARemoval = Effect.fn("trashContract.removal")(function* (w
     { takes: id("over-system"), by: person, refused: "system" },
     { takes: id("locked"), by: person, refused: "lock", forced: "lock" },
     { takes: id("over-locked"), by: person, refused: "lock", forced: "lock" },
-    { takes: id("lock"), by: rival, refused: "control", forced: "control" },
+    { takes: id("locked"), by: rival, refused: "lock", forced: "lock" },
     { takes: id("outside"), by: script, refused: "script", forced: "script" },
     { takes: id("inside"), by: script },
-    { takes: id("locked"), by: holder },
     { takes: id("outside"), by: person },
   ];
   for (const { takes, by, refused, forced } of cases) {
@@ -534,10 +560,7 @@ const aMoveIntoTrashIsARemoval = Effect.fn("trashContract.removal")(function* (w
         verdicts.push(answer);
         if (answer === "lands") {
           // As it was, for the other write and the next case.
-          yield* world.write(
-            { upserts: [...all.values()], deletes: [] },
-            { systemWrites: "system" },
-          );
+          yield* world.plant({ upserts: [...all.values()], deletes: [] });
         }
       }
       const [deleted, trashed] = verdicts;
@@ -602,10 +625,12 @@ const trashIsNeverRemoved = Effect.fn("trashContract.itself")(function* (world: 
     }
   }
   const deleting: StoreTx = { upserts: [], deletes: [trash, "n-in"] };
-  expect(yield* verdictOf(world.write(deleting, { systemWrites: "forced" }))).toMatchObject({
-    code: "forbidden",
-    rule: "trash",
-  });
+  for (const systemWrites of ["checked", "forced", "system"] as const) {
+    expect(yield* verdictOf(world.write(deleting, { systemWrites }))).toMatchObject({
+      code: "forbidden",
+      rule: "trash",
+    });
+  }
   expect((yield* world.stored).get(trash)?.children).toEqual(["n-in"]);
 });
 
@@ -1226,6 +1251,7 @@ const PROPERTIES: readonly Property[] = [
     theCommitRecordsNoSeedChoice,
   ],
   ["a store put back whole says what the backup said", "off", aStorePutBackSaysWhatItSaid],
+  ["a backup from before Trash, put back, has an empty Trash", "off", anOldBackupPutBackHasTrash],
   ["a store that holds no Trash is written as ever", "off", aStoreWithoutTrashIsWrittenAsEver],
   ["every reading of being in Trash agrees after any moves", "on", everyReadingAgrees],
   [

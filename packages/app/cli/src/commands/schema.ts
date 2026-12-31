@@ -1,4 +1,4 @@
-/** `kb field`, `kb tag` and `kb ontology`: the nodes that shape the others. */
+/** `kb field` and `kb tag`: the nodes that shape the others. */
 import type { Command } from "commander";
 import { Effect } from "effect";
 import { FIELD_TYPES, SYSTEM_IDS, resolveFieldIn, resolveTagIn } from "@kb/model";
@@ -9,8 +9,6 @@ import {
   mapFieldTarget,
   mapFieldTargetQuery,
   mapFieldType,
-  mapOntologyList,
-  mapOntologyMembers,
   mapTagDefine,
   mapTagList,
 } from "../map.ts";
@@ -105,20 +103,4 @@ export function schemaCommands(program: Command): void {
     .command("list")
     .description("List tag nodes")
     .action(kbAction((ctx, globals) => runPlanEffect(ctx, mapTagList(), globals)));
-
-  const ontology = program.command("ontology").description("Ontology operations (#ontology nodes)");
-  ontology
-    .command("list")
-    .description("List #ontology nodes")
-    .action(kbAction((ctx, globals) => runPlanEffect(ctx, mapOntologyList(), globals)));
-  ontology
-    .command("members")
-    .description("Resolve an ontology's members (tags + pins + query + extends)")
-    .argument("<id>", "ontology node id")
-    .option("--reasons", "include per-member provenance")
-    .action(
-      kbAction((ctx, globals, [id, opts]: [string, { reasons?: boolean }]) =>
-        runPlanEffect(ctx, mapOntologyMembers({ id, reasons: opts.reasons === true }), globals),
-      ),
-    );
 }

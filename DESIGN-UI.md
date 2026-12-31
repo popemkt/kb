@@ -753,15 +753,15 @@ come in (`takeFocus`). A control that opens a page takes the keyboard there
 with it: a crumb, and the sidebar's Home, Today, Pinned and Recent
 (`followToPage`). With it on the column:
 
-| Key                   | Does                                                                    |
-| --------------------- | ----------------------------------------------------------------------- |
-| `↓`                   | selects the row last selected, if it is still drawn, else the first     |
-| `↑`                   | selects the last row                                                    |
-| `⌘,`                  | zooms out, as from a row                                                |
-| `Enter`               | opens an empty row, which goes again if it is left so                   |
-| a printable character | is typed into such a row, even one that is a selected row's key (`o`)   |
-| a paste               | lands in such a row as it lands in a row's text                         |
-| `Tab`                 | moves on, as in any page                                                |
+| Key                   | Does                                                                  |
+| --------------------- | --------------------------------------------------------------------- |
+| `↓`                   | selects the row last selected, if it is still drawn, else the first   |
+| `↑`                   | selects the last row                                                  |
+| `⌘,`                  | zooms out, as from a row                                              |
+| `Enter`               | opens an empty row, which goes again if it is left so                 |
+| a printable character | is typed into such a row, even one that is a selected row's key (`o`) |
+| a paste               | lands in such a row as it lands in a row's text                       |
+| `Tab`                 | moves on, as in any page                                              |
 
 That row is below the one the keyboard was last on, while it is drawn, as
 Enter at its end opens one: a person who let go of a row goes on beside it,
@@ -785,8 +785,7 @@ A row closed over the one in use is selected in its place, so the keys are
 never for a row that is not drawn.
 
 The page's title is the row above the first: `↓` on it selects the first row,
-and `↑` from the first row, selected or at the top line of its text, selects
-the title. Escape ends the title's edit and leaves it selected; a second lets
+and `↑` from the first row, selected, selects the title. A caret goes between them as a caret ("A caret stays a caret"). Escape ends the title's edit and leaves it selected; a second lets
 go of it, as of a row.
 
 **One Tab stop.** A page's rows are one stop in its Tab order, however many
@@ -812,9 +811,7 @@ view keeps that view's own stops.
 **The rows under a page's rows.** What a page's sections draw (a definition's
 instances, the [References](#references), a family's section) follows its own
 rows to the keyboard, in the order it is drawn (`PageSections`): each heading
-that folds a list, each row, and each "Show more". `↓` from the page's last
-row, selected or at the bottom line of its text, or from its last value, goes
-on to the first of them, and `↑` from the first comes back. A page with no
+that folds a list, each row, and each "Show more". `↓` from the page's last row, selected, or from its last value, goes on to the first of them, and `↑` from the first comes back. A page with no
 rows of its own goes from the page or its title straight to them. `→` and `←`
 open and close what a heading or a row has under it, and Escape goes back to
 the page. "Show more" puts the keyboard on the first row it shows. A row opens
@@ -891,6 +888,21 @@ its own text and neither defines a kind (`@kb/model`'s `definesKind`). A tag
 or a field is pointed at by other nodes, so a merge that took it away
 would leave them pointing at nothing, and one into it would rename it.
 Either key on either side of one is claimed and does nothing.
+
+**A caret stays a caret, a selection stays a selection.** The bare `↑` and
+`↓` never change the mode; Enter, Escape, a click and typing do. A caret
+leaves a text by its first or last visual line and lands in the next text,
+nearest the column the walk began in, on that text's last line going up and its
+first going down (`caretBeside` in `outline-ui/src/caret-walk.ts`). A row's
+text, its description, its typed values and the page's title are texts, in
+the order they are drawn. What takes no caret is passed over: a box, a date,
+a picked value, the hidden fields' chips, and a row whose text is only read,
+which the selection reaches. A value beside the row's words is passed over
+too, as the end of their line is; from a caret in one, the arrows go down
+that column, a table's say. Past the page's first or last text the caret
+stays, and goes to the end of its line as in any text. A selection goes from
+row to row and through the values, each at rest, and out of them to a row,
+selected.
 
 **Keybindings.** Each mode is a _context_, a contribution to
 `ui.key-contexts` (`KeyContextPoint`) by the plugin that reads it, which owns
@@ -1344,8 +1356,8 @@ is its one-flavour case).
   (`Dialog`, [Cross-surface polish](#cross-surface-polish-i5)) over the
   rows the command is about, or the page's node when it is opened on the
   title:
-  - the format: Markdown, Plain text, Rich text, Tana Paste, Logseq and
-    JSON, as a segmented list read from `OUTLINE_FORMATS`; under each, one
+  - the formats [the build declares](DESIGN.md#outline-formats--one-tree-one-codec-each)
+    as a segmented list; under each, one
     line says where it goes, and Rich text says kb cannot read it back;
   - the options: include children; include fields and tags; references as
     words, `[[links]]` or ids; indent with spaces or tabs. An option the
@@ -1362,7 +1374,7 @@ is its one-flavour case).
   configure `sys.extension.outline` (`sys.f.outline.copy.*`: the format and
   the references as option sets whose options are the field's children,
   the indent likewise, and children and fields and tags as checkboxes;
-  the format's options are derived from `OUTLINE_FORMATS`, so no list is
+  the format's options come from the same declarations, so no list is
   kept twice). The dialog opens on them and, when Copy is pressed, writes
   what changed as one write, which undo can take back as any setting's.
   Settings shows them with the family's other settings, and the CLI and MCP
@@ -1416,9 +1428,13 @@ derived the same way: a row someone added under a new row goes with it and
 comes back with it. Steps asked for faster than they are written are taken one
 after another.
 A step is written through the same local invocation and push lane as any
-write; the server keeps **no** undo journal. A step whose rows are gone (an
-empty row that went when it was left) has nothing left to write, so a press
-goes on past it to the one before.
+write. The server keeps **no** undo journal. Leaving an empty row completes
+the last edit. Undo puts the row back first, so each older edit finds the
+outline it was made in. A child moved back under that row is visible.
+Redo removes the row again only if it is [still empty at commit](DESIGN.md#removal).
+Restoring the caret does not count as leaving a row. If the person leaves a restored blank,
+it goes again with the preceding edit and starts a new history from there.
+Making a blank and leaving it straight away has no effect to undo.
 What the commit derived for itself is no part of a step: undoing the delete
 of a node kb ships brings it back and leaves its seed choice (DESIGN.md →
 Extension families). Undoing a move into Trash is a move back to the place the
@@ -1495,9 +1511,7 @@ gives a trailing `\n` and the placeholder a browser leaves in a row it
 emptied (Backspace on the last character, or select all and delete), which
 typing then goes in front of. Read as `\n`, that placeholder would store a
 newline nobody typed, and Enter at the end would carry it into every row it
-opens. Text stored that way before this rule is trimmed by core's migration
-`core.trim-trailing-breaks`
-([DESIGN.md → Plugin data migrations](DESIGN.md#plugin-data-migrations)).
+opens. Existing text keeps its trailing line breaks.
 While editing, the DOM is the text: it is rebuilt from `content` on mount and
 when `content` moved on its own (a merge), never from a `content` still behind
 the editor's own writes. Text undo inside the row is the host's
@@ -1533,10 +1547,8 @@ where the gesture was made, still editing; on from there it goes back as far
 as the row the person clicked into, and ⌘⇧Z goes forward the same way. Each
 history entry says where the person was when it was made (`from`) and which
 row it put the caret in (`to`), and a row's history begins before the entry
-that put the caret there (`beginTextHistory`). A step that has nothing left to
-write (an empty row Enter made, gone when Enter was pressed in it again) is
-passed over here as it is by the page: the caret goes back to where it came to
-that row from. A gesture made on a selected row (`o`) goes back to that row
+that put the caret there (`beginTextHistory`). A step with nothing left to
+write is passed over here as it is by the page. A gesture made on a selected row (`o`) goes back to that row
 selected. Clicking into a row starts afresh: nothing done before the click is
 taken back from it, not even the gesture that
 last put the caret there.
@@ -1601,7 +1613,8 @@ to show.
 **The bullet is one definition.** `lib/bullet-mode.ts` decides everything a
 bullet shows — its kind and shape, its glyph, whether it has a halo, the
 paints of its halo, dot and ring (a node's tag colours, or the ink at a
-stated strength when it has none) and its geometry (the 24px box, the 4px
+stated strength when it has none; a tag's own colour for the tag itself, so
+its `#`, its page and a link to it match its chips) and its geometry (the 24px box, the 4px
 leaf and 5px parent dot, the halo inset, the 18px ring with its stroke and
 its dashes fitted whole to the circle, and the query magnifier as a lens and
 a handle rather than a copied path) — as one record,
@@ -1610,15 +1623,146 @@ node. `Bullet` renders that record and decides nothing; the graph's bullet
 theme paints the same record (Graph → The themes), so the two cannot drift.
 
 **A collapsed parent's halo says it is closed; its count is a setting.**
-The halo stays on every collapsed bullet that opens. The number of
-children beside it is the outline family's `show child counts` setting
-(`sys.f.outline.child-counts`), a checkbox that configures the family's
-node. It is off by default, it shows in Settings with the family's other
-settings, and the CLI and MCP set it as any field is set. The record
-carries the count only when the caller asks for it (`countChildren`).
-The outline's row asks with the setting's value, and every other view
-that draws a bullet (a card, a table cell, a link row) never asks, because
-its rows do not open in place.
+The halo stays on every collapsed bullet that opens. In **Settings → Extensions →
+Outline → Arrange rows**, “Number of rows inside” starts under Not on the row. If the
+old `sys.f.outline.child-counts` setting was on, it starts in Left gutter.
+A placement in the layout takes precedence. Only the outline asks the
+bullet for a count (`countChildren`), since its rows open in place.
+
+**A row's layout.** The outline family node's `sys.f.outline.layout` references
+ordinary nodes. A part names its contribution id in `sys.f.outline.part` and
+may choose a place (`sys.f.outline.place`) and when to show
+(`sys.f.outline.when`). A place can instead set `sys.f.outline.limit` to show
+two parts and keep the rest in a menu. End starts limited. The padlock
+stays first in a limited place and cannot be left out. The bullet and the
+words are fixed. A missing part leaves no space and its rule survives.
+The editor writes the rule and its reference in one undoable change.
+
+**Arrange rows** is in a row's menu and in ⌘K, and opens over the page it is
+asked from. On a tagged row the menu also has
+**Arrange #Tag rows**, for that row's tags. Settings and Atlas return to the
+last outline or Home. A tag's page opens it for that tag.
+
+**One example row holds the parts.** The editor stands above the page's
+rows, and stays there while they scroll on a window tall enough for both.
+It draws one row that nobody owns, with every place around its words, each
+under its quiet name, and a sample of what each part looks like. Only there
+is a part taken and put down, so a drag never picks up a real row's
+description or value. The page's own rows follow it, at full size, and are
+read-only until Done. The gutters stand outside the row, and Right, Under
+and Below end where the row ends. A narrow editor puts Right, End and the
+right gutter on a second line. **Desktop** and **Phone** set the editor's
+own width.
+
+Drag a part to a place, or press it for its options. On a touchscreen, hold
+briefly to pick it up. The places that can take it are tinted and the others
+fade. A label beside the pointer names the part and says where it lands. The
+example and the rows near the screen show the result together. Away from the
+example the part stays where it was, and Escape puts it back. A place wraps
+when it holds more than fits. The places are measured once per drag, without
+the part, so what is aimed at stays put while the example shows the result.
+Only while the part is drawn at home does its own place reach as far as it did
+with the part in it.
+
+A place's name opens its options: show all, or two and then a count of the rest (“+3”). In the example the parts behind the count stay visible and faint. Parts set to **On
+pointing** stay visible and dimmed on the page while arranging.
+
+Each change takes effect at once and is one step of Undo. The bar, keyboard
+and command palette all step the open layout's history. Writes already
+underway elsewhere still complete in their own history. Done keeps the layout
+and resumes the note history, including those writes.
+
+**Reset** is in the bar once the layout sets anything of its own. It lets go
+of every rule of what is arranged (every row, the ticked tags or the field) in
+one step of Undo, so the inherited layout applies again. The rules stay in the
+store. The bar also dates the newest choice the layout still holds.
+
+**What moves, glides.** `Glide` compares where the rows, their words and
+their parts were seen before a change of the layout with where they are
+after it, and slides each across the difference in kb's quick time. It does
+this for a drag, a drop, a choice and Undo alike, and a new change starts
+from where things are seen at that moment. The preview stays until the saved
+layout says the same, so nothing jumps back in between. Reduced motion places
+everything at once. A drag redraws only the rows within a screen of this
+one, whatever the number of rows.
+
+Tab visits the parts and the places' names. The left and right arrows move
+the focused part to the next place that takes it, and Enter opens its
+options, where **Place** and **Order** do what a drag does. Escape returns to
+the part.
+
+**Not on the row** is the list below the example, of what is left out. Drag
+from it, or to it. For every row it holds the outline's and the plugins'
+parts, whatever the page shows. A tag's fields join it once that tag is
+chosen, and its search finds any part or field by its name, plugin or tag.
+
+**A description after the words** is one line. It takes what the row has
+left and ends in “…”, with the whole text in a tooltip, and opens in full to
+be written in. Under the row it wraps.
+
+**Rows of some tags.** The bar says which rows change: **Every row**, or
+those with any of the ticked tags. A tag is named in its own colour, here and as the source of a field. Rows without one fade. A move writes to
+each ticked tag in one undo step. If the tags differ, the editor says so and
+only what is changed becomes the same. With one tag, its colour is there too.
+Read each choice independently, following the
+first tag and the tags it extends, then the next tag and its ancestors
+(`kindsOf`), then the outline family. A tag links only the rules it changes
+in the same layout field. Editing a rule linked from another owner copies
+its layout choices and replaces this owner's link in the same undo step.
+**Same as every row**, or **Use inherited settings** when a tag extends
+another, removes only this owner's link. The rule remains
+available and inherited choices apply again. A dot marks each part with
+a local choice. A tag's template fields start with Fields and can move
+individually. Their show setting follows the same inheritance order and
+otherwise comes from each field's own `sys.f.show`.
+
+**A field's two drawings.** On the field's page, **Arrange field** edits the
+same show setting. Choosing **On the row** puts this field after the words,
+even on a row where someone added it by hand. **On its own line** places
+it below. The field stores that choice in `sys.f.outline.place`. A tag’s
+choice for this field wins. **Same as everywhere** clears the field’s choice
+so it follows Fields again. The field’s layout links to separate rules for its own
+line and for its value on a row. Both use the field's editor. The value
+stays in place, the icon and name can go before or after it, and Clear
+can be shown at the end. Each can be left out except the value. A hidden
+name is available by pointing at the value.
+
+On the row, an empty editor appears on hover or focus. If the value wraps
+onto another line it starts under the first word.
+
+**Drawing a row part.** A repository extension's page half can list
+`"outline.row-part"` in `uses` and contribute to it in its apply function.
+
+```tsx
+const parts = yield * ctx.point("outline.row-part");
+yield *
+  ctx.contribute(parts, {
+    id: "note",
+    value: { label: "Note", places: ["after", "under"], text: "New" },
+  });
+```
+
+The first place is the default. The others are the moves the editor offers.
+The choices are `gutter`, `before`, `after`, `right`, `end`, `rightGutter`,
+`under` and `below`. Use `when: "point"` for a control that waits for the person
+to point. In `under` and `below` a part always shows so the next row stays
+still. Moving it back onto the row restores its `when` setting.
+A part provides `text`, an `icon` (the same names as commands) and
+`action` together, or a React `Component`. A text function, action or component
+receives `{ row, place, locked }`. The list puts actions under Buttons and
+text under Info. A component appears under Info unless it declares
+`kind: "button"`. Leaving a button out puts its action in
+the row menu with its starting place. Both offer it only on a writable row.
+The component first mounts on screen. The count (**+3**) skips
+`null`, empty `span` and `div` elements, elements with the `hidden` attribute
+and failed drawings or buttons. It does not check CSS.
+On the line its box clips at one text line and a bounded width. Under and
+below, it can use the full width and grow as tall as needed. A failed
+drawing leaves the rest of the row in place.
+
+The point's `about.arrange` names the in-app address of its editor.
+The Atlas follows that address when someone presses **Arrange**. The
+outline opens the same editor from Settings even without the Atlas.
 
 **A row that can open rests closed.** A row can open when that would show
 something: the node it shows has children, a query, or a field to draw, set
@@ -1710,7 +1854,7 @@ that from costing a render per row:
   (`useNodeTextBindingThrough` over a `NodeTextPort`), their fields section
   and the list frame view read this way; focus, selection and caret
   placement are selected per instance (`activeNodeId === nodeId &&
-  activeInstanceKey === instanceKey`), not as store-wide values.
+activeInstanceKey === instanceKey`), not as store-wide values.
 
 So a one-node change re-renders that node's row (and the list frame view
 above it, which renders the same memoized children); a row added renders
@@ -1764,7 +1908,10 @@ row's controls, or dragged onto another row, landing at that row's place
 shipped fields keep their order). The template's order is the order its
 members' field rows show in. Only a row whose text is changed elsewhere is read-only at the door:
 `store.activateNode` degrades it to selection so no caret enters it, and the
-row shows a hover padlock with the reason.
+row offers a padlock on hover, focus or touch. The locks family supplies
+the same explanation on a row, a title and a protected value. Its details
+load on first use. **Lock** protects the row, with a separate choice for
+its direct child list. Each step and **Unlock** can be undone.
 
 **A query node's query is tucked away; its results are its content.** As
 Tana keeps a search node's expression behind "Edit query", the builder
@@ -1826,8 +1973,8 @@ one, in three places, and in each it is the same value of the same field:
   field's description is how a person tells two like-named ones apart
   there.
 
-It is content on a row and a page, so it wraps where a row's text wraps
-([Long text](#long-text)); in a picker or a result it is a pointer's hint,
+It is content on a row and a page, so under a row's text it wraps where that
+wraps ([Long text](#long-text)), and moved after the words it is one line; in a picker or a result it is a pointer's hint,
 clamped to one line, its whole text in a tooltip. It is set a step smaller
 than the row's text (the `meta` step: the `.kb-description` role sets the
 text role it holds at that step) and in a text value's
@@ -1843,13 +1990,12 @@ the keyboard goes after an edit is the slot's, by the key that ended it
 ([Field values](#field-values-one-slot-grammar)): an edit that ends because focus went
 elsewhere leaves focus there, an emptied description included, and Tab
 goes on through the page. Enter or Escape on an emptied description, Escape
-at rest, and leaving its editor with the arrows hand the keyboard back to the
-row: Escape selects the row,
-↑ edits the row's text at its end, and ↓ goes on to the row's first field
-value, else the next row. Under a page's title the next row is the page's
-first row, since the title stands before them, and with nothing to go on
-to, ↓ goes back to the text, never to nothing. The outline's own arrows
-pass it by: it is reached by pointer, by ⌘K, or by its key. ⌘K and the node menu offer **Add
+at rest and ↑ at rest hand the keyboard back to the row, selected, and ↓ at
+rest goes on to the row's first field value, else the next row, or back to the
+row when nothing follows. Under a page's title the next row is the page's
+first row, since the title stands before them. A caret goes through it as
+through any text; a selection passes it by, so it is reached by a caret, by
+pointer, by ⌘K, or by its key. ⌘K and the node menu offer **Add
 description** on a node with none and **Edit description** on one that has
 one (`sys.cmd.outline.describe`, the outline's command), and Mod-Shift-E
 runs it: a page key, so it reaches a row being edited, a selected row and,
@@ -1963,13 +2109,13 @@ any, take that depth's columns.
 
 #### The page's title
 
-The page's head stacks three lines at depth 0, each with an empty glyph
-column, so each starts on the text column the page's rows start on:
+The starting layout stacks three lines at depth 0. Each has an empty glyph
+column so it starts where the words of a row start.
 
-1. **The title**, whose line it shares with one button only, its
-   [view control](#the-view-toolbar), at the line's end and level with the
-   title's first line. The title wraps before the control, so the two never
-   meet, and keeps its box while it is edited ([Long text](#long-text)).
+1. **The title** shares its line with the [view control](#the-view-toolbar)
+   at the end. Any parts placed beside the title line up with the middle of
+   its first line. The title wraps in the space between them and keeps its
+   box while it is edited ([Long text](#long-text)).
 2. **Its description**, a line drawn only when it has one or one is being
    added ([A node's description](#outline-editor-i1)).
 3. **Its tags and owner**, a line drawn only when it has either. The tags
@@ -2085,10 +2231,11 @@ hover anywhere else.
 - **Hidden, it takes no press.** Its opacity and its pointer events change
   together, by one utility each way (`kb-hidden`, `kb-shown`), so a press on
   what looks like blank space is never an action's.
-- **Its box's hover or focus shows it**, and so does something it opened
-  being open (a control of it is `aria-expanded`). It is a Tab stop, so Tab
-  onto it shows it. A row's box is its own line: a row under it does not
-  show its actions.
+- **Its box's hover or focus shows it.** Tab onto the action also shows
+  it. It stays visible while pressed and while a control inside is expanded
+  or being edited. An empty field on the row and each quiet part around it
+  stay visible as the editor takes focus. A row's box is its own line.
+  A row under it does not show its actions.
 - **Where nothing hovers (`hover: none`), each says how it shows**
   (`touch`). `rest` is always: a page's view control, Link, Open as query, an
   ontology's actions, a tab's close, a table's Calculate. `focus` is while its box holds focus,
@@ -2214,15 +2361,27 @@ References.
   shows something on the page of a node that is one of its tags
   contributes a section to the core point `ui.node-sections` (page
   kernel, `NodeSectionPoint` in `@kb/ui-sdk`): `{tags, order, title,
-shown?, Component}`. The page draws, after References, every section
-  contributed for a tag the node is, through its tags and what they
-  extend, in ascending `order`. `shown` reads the graph (a family's
+shown?, pageOwner?, Component}`. The page draws the sections after
+  References, or after Fields on a tag, in ascending `order`. They apply
+  through the node’s tags and what they extend. A section with a page
+  of its own names the node it opens from with `pageOwner`. `shown` reads the graph (a family's
   setting, say), and a section shows always without it. The page draws
   the title as References draws its own; the body is given the node's id,
   may be a chunk of its own, and lists nodes with `NodeLinkRow`, the row
   References uses. No family gets a page of its own for this. A
   repository extension cannot contribute one yet: the point is not on
   its page surface (GAP [[01M74PDWPASZ30SBGA95EV0X0M]]).
+
+- **Template on a tag.** The tags family contributes **Open template**
+  and **Update** after Fields on a tag's page. Its breadcrumb leads back
+  through that tag and Recent names the tag with the template. The
+  template opens as an ordinary outline. A row under a tagged note
+  offers **Add to the #day template**
+  with the parent's tag name, or a choice when it has several. The
+  note's menu offers **Update from template** for just that note.
+  The confirmation dialog names the changes in the preview. If permissions
+  prevent the update, it names the affected notes and offers only **Close**
+  ([Template rows](DESIGN.md#data-model--everything-is-a-node)).
 
 ### Contextual references (2026-08-27)
 
@@ -2792,14 +2951,15 @@ out to the rows. Tab/Shift-Tab move through the values too, and past the last
 or the first go on through the page as Tab does anywhere. Backspace or
 Delete takes the value out; Escape hands the keyboard back to the row,
 selected. While a caret editor is open: Enter commits (Shift+Enter is a line
-break in text), Escape reverts and leaves the value focused, Tab or an arrow
-off the text's first or last character commits and moves on, by the same rule,
-and Backspace in
-an emptied value takes it out and opens the one before. A picker and the date
+break in text), Escape reverts and leaves the value focused, Tab
+commits and moves on, by the same rule, an arrow off the text's first or last
+line commits and takes the caret on to the next text (Two keymaps, one row;
+words the value cannot keep stay under the caret, marked, to put right),
+and Backspace in an emptied value takes it out and opens the one before. A picker and the date
 editor keep their own keys, but for Tab: it closes a picker and goes on. The
 chord tables are `outline-ui/src/value-slot-keymap.ts`.
-The rows' keymaps pass through the values: ↓ off a row's last line (editing
-or selected) lands on its first value, ↓ from its last value goes to the next
+The keyboard passes through the values: ↓ from a selected row lands on its
+first value, ↓ from its last value goes to the next
 row, ↑ comes back the same way (`enterFields`; the order is read off the DOM
 by `outline-ui/src/value-slot-nav.ts`, never kept a second time). A row's
 values are those of its fields section (`fieldsSectionProps`), which an
@@ -2828,16 +2988,15 @@ The outline draws a node's chips as one line after its rows
 hidden field's name shows without a click. It reads as a chip, not a row:
 the secondary rows' muted small text (`text-meta`) on a subtle pill
 (`rounded-md`, `--foreground` at 5%, 10% on hover), 20px tall and tighter
-than a row's line. "…" is the last pill, square around its glyph. The line
+than a row's line. "+3", the count of the tucked ones, is the last pill. The line
 stands on a field row's geometry: as tall as a field row, the first chip's
 icon centred in the glyph column and its name where field labels start. On
 a narrow pane it wraps onto more lines, and nothing in it changes size on
 hover or focus, so the rows below never move.
 
-The node's tucked fields are not chips. One trailing "…" chip stands for
-them, named "N more fields". Its click, Enter or Space puts the tucked
+The node's tucked fields are not chips. One trailing "+3" chip counts them, named "3 more fields". Its click, Enter or Space puts the tucked
 fields in its place as chips, with the keyboard on the first. When a node
-has only tucked fields, the line holds only "…".
+has only tucked fields, the line holds only their count.
 
 A chip's click, Enter or Space opens its field: the field is drawn as a row
 in its place among the rows, with the keyboard on its value, where typing
@@ -2851,10 +3010,10 @@ when show places it afresh.
 
 The line is one stop in the values' keyboard path. ↑/↓ reach it as they
 reach a value, and the keyboard lands on the chip it last stood on. ←/→
-move between its chips, "…" last, and stop at either end. Escape hands the
+move between its chips, the count last, and stop at either end. Escape hands the
 keyboard back to the row (`backToRow`). The line is a group named "Hidden
 fields: " followed by its chips' names; each chip is a button named by its
-field. The open fields and whether "…" is expanded are the drawn row's own
+field. The open fields and whether the tucked ones are shown are the drawn row's own
 passing state, like whether a picker is open, and are written nowhere: what
 a person would expect to keep, which fields hide, is the field nodes'. A
 row whose only fields are chips or tucked is still expandable, since it has
@@ -2882,6 +3041,10 @@ a line to draw. Debug fields draw every field as a row, and no line.
   Escape leaves it. The calendar is part of the value being edited, not a
   popover over it, so it opens and closes with the edit: Escape puts the
   date back, and a press elsewhere keeps the one typed.
+- **instant** shares the date editor. Type a phrase with a clock time
+  (`tomorrow 15:00`) or pick the day and time, then confirm. The label
+  shows both in the current time zone (Fri, Jan 15, 15:00). See
+  [Field types](DESIGN.md#field-types) for clock changes and storage.
 - **checkbox** is a checkbox, not a switch. kb draws one box
   (`CheckMark`), its edge an ink of 3:1, and the browser's is never shown: a
   setting that is on or off, in a dialog or a panel, is `@kb/ui-sdk`'s
@@ -3125,26 +3288,20 @@ palette has no "Add value to …" command. `sys.f.color` keeps its always-open
 swatch row. The PropValue union still carries the legacy `date` variant so old
 stores decode (opening rewrites it).
 
-### Ontology scope (i6)
+### Page scope
 
-The reading-mode consumption of the resolver documented in
-[DESIGN.md → Ontologies](./DESIGN.md#ontologies--a-lens-over-the-graph).
+A page can set a `PageScope` through `browserHost().graph.setScope`. Its
+root is the page's home. The page supplies its path, the message shown
+when a follow leaves the scope, and a resolver for members and warnings.
+The shell runs it again on a new snapshot or query answer. The outline
+projects `scopedWireOf` and the graph restricts its lens to those members.
+The index, schema, backlinks and query engine still see the full graph.
 
-**Scope lives in the URL**, so it is linkable, survives reload, and the back
-button exits it: `/o` (list), `/o/<id>` (members page), `/o/<id>/outline`
-(zoomed: `/o/<id>/outline/<zoom>`), `/o/<id>/graph` (`lib/router.ts`,
-`ontologyPath()`, `outlinePath()`). Leaving the scope (`leaveScope`) is a
-navigation to the outline where the page stood before it entered.
-
-**Scope is a projection, not a sandbox.** The graph store holds `ontologyId`,
-`ontologyMembers`, `ontologyWarnings`, `preScopeRootId` and `setOntologyScope`,
-and what a scope shows is decided in one place, `scopedWireOf`, which every
-wire→outline conversion projects. Crucially `queryDb` stays
-built over the **full** snapshot — backlinks, `#query` nodes and WS
-subscriptions keep honest reach while the outline, search, keyboard navigation
-and breadcrumbs see members only. Membership is memoized in a `WeakMap` keyed
-on the wire-snapshot array (inner key `rev` + ontology id), which is exact
-under optimistic local edits where `rev` does not move.
+The [ontologies family](./DESIGN.md#ontologies--a-lens-over-the-graph)
+owns `/o` (list), `/o/<id>` (members), `/o/<id>/outline[/<zoom>]` and
+`/o/<id>/graph`. The URL survives reload and browser history. Leaving a
+scope returns to the outline where the page stood before it entered.
+The route supplies the root tag and the picker other views can show.
 
 **Scope filters content, never meaning.** A member's field and tag
 definitions — field name, type, cardinality, show and pinned, option set, tag
@@ -4591,6 +4748,10 @@ The rules that hold everywhere, so no surface re-invents them:
   declares a scrollbar or reserves space for one. A press on the thumb is the
   thumb's alone: dragging the scrollbar of an open popover neither dismisses
   it nor takes its focus. A finger scrolls the content, never the thumb.
+- **A choice among a few is one joined control.** `Segmented` (`@kb/ui-sdk`)
+  puts two to four choices side by side in one edge, each a pressed button.
+  The calendars' layouts, an ontology's closure, Copy as…'s options and
+  Arrange rows use it.
 - **A choice out of many is searched.** `EnumSelect` (`@kb/ui-sdk`) is every
   choice from a closed set. Up to ten options are the platform's own
   `<select>`; past that it opens the one picker (`PickerList`) with a search
@@ -4782,7 +4943,7 @@ The groups, in the menu's order (`NODE_MENU_GROUPS`):
 | `arrange` | where it sits                       | Indent, Outdent, Move to…, Move and leave reference…                                                                                                                                                                                                          |
 | `mark`    | what marks it                       | Pin / Unpin, Show / Hide debug fields                                                                                                                                                                                                                         |
 | `view`    | how its views show it               | View as: …, Make default view: …, Edit query, Add chart, Filter…, Group by…, Sort by…, Expand reference…, Count words                                                                                                                                         |
-| `remove`  | removing it                         | Restore, Delete ([Trash](#trash) has its words)                                                                                                                                                                                                                                                   |
+| `remove`  | removing it                         | Restore, Delete ([Trash](#trash) has its words)                                                                                                                                                                                                               |
 
 “Group by…” and “Sort by…” open field pickers on frames whose views
 declare those settings. Each pick writes the
@@ -4956,7 +5117,10 @@ handler takes it as text.
     any pasted text, so a reference copied out of a row is a reference
     again. It is not normalised, since it is kb's own source already. A
     canvas card binds it beside `PASTE_TEXT`.
-  - the paste of a list (`PASTE_LIST`, `outline-paste`): Tana Paste
+  - a reader can claim pasted text by giving a `pastePattern` on its
+    format. The build compiles each pattern once and rejects an invalid
+    pattern by format id. It takes a match only if its reader accepts the nesting with
+    unresolved marks left as text. The outline claims lists this way, Tana Paste
     (`%%tana%%`), or two or more lines that are each a `-`, `*` or `+`
     item, nesting by indent, read by the Markdown codec, which reads all of
     that as it stands.
@@ -6376,12 +6540,13 @@ the shell.
   holds them whole, in a chunk of their own (`page-modules.ts`) that it
   loads before the first half: a page that runs no half downloads none of
   what only a half could name.
-  What it reads of the graph and calls is the shell's own, narrowed
+  What it reads of the graph, draws and calls is the shell's own, narrowed
   (`page-half.ts`): `useNode` and `useQuery` over the page's graph and
-  replica, `invokeAction` over the page's one invoke path as the person,
-  and `useActionAvailable` over the manifest the page follows
-  (DESIGN.md → Core boundary & extensions → What extension code asks of
-  its host while it runs).
+  replica, `NodeTags` (`{ nodeId }`) over `TagChipGroup` so an extension draws
+  a node's own tags with kb's shared pill and rules, `invokeAction` over the
+  page's one invoke path as the person, and `useActionAvailable` over the
+  manifest the page follows (DESIGN.md → Core boundary & extensions → What
+  extension code asks of its host while it runs).
 - **The browser entry** is the family's shared plugin, loaded as a child
   (`ctx.plugin`), plus its UI contributions. So the page kernel holds the
   family's view keys, and the page's catalog is the manifest's catalog
@@ -8007,8 +8172,7 @@ A PR for a backdrop reports a score against each criterion.
   there (gap 01M54CEKJJXNDPYNT55AR6KEV8).
 - **The words over a backdrop read.** One halo makes them: the page's
   ground hugging each glyph and icon (`.kb-over-backdrop` in `tokens.css`),
-  tight enough that a letter's edge always stands on the page's own colour
-  and gone a few pixels on, so nothing is laid over the backdrop and it
+  tight enough that a letter's edge always stands on the page's own colour and gone three pixels on, with no wider glow to fog the picture round the words, so nothing is laid over the backdrop and it
   stays as alive as it was. While a backdrop is drawn, the page under the
   head's space wears it: a title, its tags, its fields, the rows. It
   inherits, so a new thing on a page has it without asking, a control's text
@@ -8020,8 +8184,7 @@ A PR for a backdrop reports a score against each criterion.
   (`backdrop-point.contract.test.tsx`), so a long page scrolls at the cost
   it had; and on a ground of its own (`kb-no-halo`), where a glow of the
   page's colour would only blotch it. A table, a calendar and a card draw
-  one, and so does the choice that is on. A chip and a piece of code are
-  tints: over a backdrop the tint is laid on the page's ground
+  one, and so does the choice that is on. A chip, a piece of code, a selected row and a value the keyboard is on (`kb-selected-ground`) are tints: over a backdrop the tint is laid on the page's ground
   (`--tint-ground`) and lets no picture through, so their words read as they
   do anywhere. A halo is painted for ink of no opacity too, so words that
   wait for a hover are hidden with `opacity`, never with a see-through ink.
@@ -9725,10 +9888,10 @@ with something else, in sRGB, by one amount per ink. So a new system has
 the levels and says nothing about them, one that is dark on a light page
 too: what `strong` mixes toward is worked out from the system's own ground.
 
-| level      | mixes the inks toward                                                    | words | hints | marks |
-| ---------- | ------------------------------------------------------------------------ | ----- | ----- | ----- |
-| `soft`     | the page's ground, a mark the most and a row's words the least           | 4.5:1 | 3:1   | 2:1   |
-| `standard` | nothing: the inks as the system says them                                | 4.5:1 | 4.5:1 | 3:1   |
+| level      | mixes the inks toward                                                       | words | hints | marks |
+| ---------- | --------------------------------------------------------------------------- | ----- | ----- | ----- |
+| `soft`     | the page's ground, a mark the most and a row's words the least              | 4.5:1 | 3:1   | 2:1   |
+| `standard` | nothing: the inks as the system says them                                   | 4.5:1 | 4.5:1 | 3:1   |
 | `strong`   | black, or white on a dark ground (`--ink-limit`): a row's words all the way | 7:1   | 7:1   | 4.5:1 |
 
 - **Words** are `--foreground` and `--muted-foreground`, **hints** are

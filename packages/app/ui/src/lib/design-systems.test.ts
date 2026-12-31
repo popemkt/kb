@@ -371,7 +371,14 @@ function compileUtility(utility: string): Resolved {
     /^var\((--[\w-]+)\)$/.exec(value) ??
     // A ground a style sheet may name where it is not the usual one: its usual one.
     /^var\(--[\w-]+, var\((--[\w-]+)\)\)$/.exec(value) ??
-    /^color-mix\(in oklab, var\((--[\w-]+)\) ([\d.]+)%, transparent\)$/.exec(value);
+    // A tint, on what is behind it or on the page's ground over a backdrop (`--tint-ground`).
+    /^color-mix\(in oklab, var\((--[\w-]+)\) ([\d.]+)%, (?:transparent|var\(--tint-ground\))\)$/.exec(
+      value,
+    ) ??
+    // A pill's tint, which a state of it may change: its usual one.
+    /^color-mix\(in oklab, var\((--[\w-]+)\) var\(--[\w-]+, ([\d.]+)%\), var\(--tint-ground\)\)$/.exec(
+      value,
+    );
   const token = ref?.[1];
   if (token === undefined || !SHEETS.layer1.base.has(token)) return { kind: "unresolved", value };
   const alpha = ref?.[2] === undefined ? 1 : Number(ref[2]) / 100;

@@ -88,15 +88,8 @@ export const SYSTEM_IDS = {
   hiddenField: "sys.f.hidden",
   /** A pinned field comes first wherever a node's or a frame's fields are listed (checkbox). */
   pinnedField: "sys.f.pinned",
-  /**
-   * How a tag shapes its nodes (DESIGN.md → Data model → tag behaviours):
-   * the tags a node added under one of its nodes gets, and the title
-   * template its nodes are named by, on a tag; the field a field fills from
-   * when a tag of it is gained, on a field.
-   */
-  tagChildTagField: "sys.f.tag.childTag",
+  /** How a named node is shown, read from its tag. */
   tagTitleField: "sys.f.tag.title",
-  fillFromField: "sys.f.fillFrom",
   /** The field a tag's nodes' box is tied to, and the value that checks it, on a tag. */
   tagCheckField: "sys.f.tag.check",
   tagCheckedValueField: "sys.f.tag.checkedValue",
@@ -117,6 +110,7 @@ export const SYSTEM_IDS = {
   ftNumber: "sys.ft.number",
   ftDate: "sys.ft.date",
   ftTime: "sys.ft.time",
+  ftInstant: "sys.ft.instant",
   ftUrl: "sys.ft.url",
   ftCheckbox: "sys.ft.checkbox",
   ftRef: "sys.ft.ref",
@@ -143,8 +137,7 @@ export const SYSTEM_IDS = {
   targetQueryField: "sys.f.targetQuery",
   /**
    * A ref field whose values never close a cycle (checkbox): no node reaches
-   * itself by following the field (`closesCycle`). A tag's and an
-   * ontology's `extends` declare it.
+   * itself by following the field (`closesCycle`). A tag's `extends` declares it.
    */
   acyclicField: "sys.f.acyclic",
   /**
@@ -190,7 +183,7 @@ export const SYSTEM_IDS = {
    *
    * `sys.f.ref.target` is deliberately unconstrained: a reference may point at
    * any node, and declaring a `targetTag` would be a constraint the feature
-   * does not have (cf. `sys.f.onto.member`, unconstrained for the same reason).
+   * does not have.
    */
   refTargetField: "sys.f.ref.target",
   /** A frame view's settings (W7.0): the params of the view node a frame names. */
@@ -290,29 +283,6 @@ export const SYSTEM_IDS = {
    * canonical JSON (text, single). DESIGN → View nodes → Layout views.
    */
   layoutField: "sys.f.layout",
-  /**
-   * Ontologies (r5 core): a named, editable lens over the graph. An ontology
-   * is an ordinary node tagged `#ontology` carrying `sys.f.onto.*` props —
-   * a new node KIND, not a new node type. Membership bookkeeping lives on
-   * the ontology, never on the member (r5 §2.3), so a node that never joins
-   * one carries zero ontology props.
-   */
-  ontologyTag: "sys.tag.ontology",
-  /** ref, multi → tag nodes whose instances are members. */
-  ontoIncludeField: "sys.f.onto.include",
-  /** ref, multi → explicitly pinned member nodes. */
-  ontoMemberField: "sys.f.onto.member",
-  /** ref, multi → vetoed nodes; absolute, wins over every other source. */
-  ontoExcludeField: "sys.f.onto.exclude",
-  /** ref, multi → parent ontologies whose members are inherited (superset). */
-  ontoExtendsField: "sys.f.onto.extends",
-  /** str, single → parameter-free EDN datalog contributing member ids. */
-  ontoQueryField: "sys.f.onto.query",
-  /** str, single → "none" (default) | "descendants" structural pull. */
-  ontoClosureField: "sys.f.onto.closure",
-  cmdNewOntology: "sys.cmd.new-ontology",
-  cmdEnterOntology: "sys.cmd.enter-ontology",
-  cmdExitOntology: "sys.cmd.exit-ontology",
   /** Panes and layouts: keep the live arrangement as a layout node, close the focused pane. */
   cmdSaveWorkspace: "sys.cmd.save-workspace",
   cmdClosePane: "sys.cmd.close-pane",
@@ -330,6 +300,7 @@ export const SYSTEM_IDS = {
    * Absent is its declared default; `extension.switch` is its one writer.
    */
   extensionEnabledField: "sys.f.extension.enabled",
+  extensionRequiredField: "sys.f.extension.required",
   /**
    * On a field node: the extension whose setting it is (ref, one, to one of
    * `sys.extensions`' children). Its values on that extension's node are
@@ -363,41 +334,15 @@ export const SYSTEM_IDS = {
   trashAtField: "sys.f.trash.at",
   trashFromField: "sys.f.trash.from",
   trashRankField: "sys.f.trash.rank",
+  /** Creation record (DESIGN.md → write protection): weak ref to creator + changed checkbox. */
+  createdByField: "sys.f.createdBy",
+  changedByOthersField: "sys.f.changedByOthers",
   /**
    * Whether a delete goes to Trash in this store (checkbox, one): a setting
    * of core's node, read by `isTrashOn`, which says what a store that does
    * not say means. Only a person changes it (DESIGN.md → Removal).
    */
   trashEnabledField: "sys.f.trash.enabled",
-  /**
-   * Locks (DESIGN.md → Data model → Locks, `lock.ts`). A lock is a node of
-   * `sys.tag.lock`: its holder (ref, one: an extension's node), what it
-   * keeps (refs, many, to `sys.f.lock.keeps`' four children), the fields
-   * whose values it keeps (refs; none: every field), and the holder's
-   * action a surface invokes when a person asks to change what it keeps
-   * (text, one: an action id). A write that changes what a lock keeps is
-   * the holder's alone: the commit admits it only inside one of the
-   * holder's own calls.
-   */
-  lockTag: "sys.tag.lock",
-  lockHolderField: "sys.f.lock.holder",
-  lockKeepsField: "sys.f.lock.keeps",
-  lockKeepsNode: "sys.lock.keeps.node",
-  lockKeepsChildren: "sys.lock.keeps.children",
-  lockKeepsFields: "sys.lock.keeps.fields",
-  lockKeepsValues: "sys.lock.keeps.values",
-  lockFieldsField: "sys.f.lock.fields",
-  lockEditField: "sys.f.lock.edit",
-  /**
-   * Where a lock applies, by the node that names it: on any node, the locks
-   * that keep that node (`sys.f.locks`); on a tag, the locks that keep every
-   * node it tags (`sys.f.locks.tagged`); on a field, the locks that keep its
-   * values on every node (`sys.f.locks.values`). Naming a lock, or taking it
-   * back, is a write of what it keeps, so it is its holder's alone.
-   */
-  locksField: "sys.f.locks",
-  locksTaggedField: "sys.f.locks.tagged",
-  locksValuesField: "sys.f.locks.values",
   /**
    * A page head's backdrop (`backdrop.ts`): which one, how strong and which
    * way it faces, each a ref to one of its field's children.
@@ -469,6 +414,22 @@ export const SYSTEM_IDS = {
    */
   extensionsWatchField: "sys.f.extensions.watch",
 } as const;
+
+/** The fields that say where a root was: what core writes as a node goes into Trash and clears as it leaves. */
+export const TRASH_FIELDS: readonly NodeId[] = [
+  SYSTEM_IDS.trashAtField,
+  SYSTEM_IDS.trashFromField,
+  SYSTEM_IDS.trashRankField,
+];
+
+/** The fields the commit writes for a node's creation record. */
+export const CREATION_FIELDS: readonly NodeId[] = [
+  SYSTEM_IDS.createdByField,
+  SYSTEM_IDS.changedByOthersField,
+];
+
+/** Every field written by kb's commit itself rather than a caller (Trash provenance and creation record). */
+export const COMMIT_FIELDS: readonly NodeId[] = [...TRASH_FIELDS, ...CREATION_FIELDS];
 
 /**
  * The names of the lists kb files a person's own nodes in. The seed writes
@@ -560,6 +521,26 @@ export function extensionNameOf(id: NodeId): string | undefined {
 /** Whether `id` is an extension's own node, as {@link extensionNodeId} names one. */
 export function isExtensionNodeId(id: NodeId): boolean {
   return extensionNameOf(id) !== undefined;
+}
+
+/** Whether `id` is in extension `family`'s own namespace. */
+export function schemaNamespaceIssue(
+  id: NodeId,
+  family: string,
+  kind: "tag" | "field",
+  families: readonly string[] = [],
+): string | null {
+  const matches = (name: string) => {
+    const prefix = kind === "tag" ? `sys.tag.${name}` : `sys.f.${name}`;
+    return (
+      id === prefix ||
+      id.startsWith(prefix + ".") ||
+      (!isSysPrefixed(id) && id.startsWith(name + "."))
+    );
+  };
+  return matches(family) && !families.some((name) => name.length > family.length && matches(name))
+    ? null
+    : `${id} is not in ${family}'s namespace`;
 }
 
 /**

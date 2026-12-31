@@ -1,0 +1,8 @@
+{
+  "reason": "Expose NodeTags (and NodeTagsProps) on @kb/ui-sdk / kb-ext-sdk/page and PanePageContext for pane-level page/subject detection (+3 @kb/ui-sdk surface symbols; +612 bytes in cli-closure from the embedded kb-ext-sdk/page ambient declaration; NodeTags itself loads lazily in page-modules.ts), key TagChipGroup's editable pill subtree by nodeId so switching subjects cancels an in-flight press, and omit Open in … only when the pane's own page already shows that view for the node (+676 bytes in page-eager).",
+  "raise": {
+    "page-eager": { "bytes": 680 },
+    "cli-closure": { "bytes": 620 },
+    "surface": { "@kb/ui-sdk": 3 }
+  }
+}

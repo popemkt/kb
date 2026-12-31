@@ -3,11 +3,11 @@
  * `restoreInvocations` answers the actions that take the graph from one
  * state back to another, for each kind of edit an undo reverses.
  */
-import { describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
 import { present, SYSTEM_IDS } from "@kb/model";
+import { LOCK_IDS } from "@kb/locks";
+import { describe, expect, it } from "vitest";
 import { restoreInvocations } from "@/actions/restore";
-import { requestsOf, uncounted } from "@/lib/history-action";
 
 const AT = "2026-01-01T00:00:00.000Z";
 
@@ -57,10 +57,42 @@ function counted(node: WireNode, reads: { n: number }): WireNode {
 }
 
 /** What takes the graph from `from` back to `to`, as it is written. */
-const undoing = (from: WireNode[], to: WireNode[]) =>
-  requestsOf(restoreInvocations(from, to, "undo"));
+const undoing = (from: WireNode[], to: WireNode[]) => restoreInvocations(from, to, "undo");
 
 describe("restoreInvocations", () => {
+  it("restores a tag through ordinary updates with no replay option in the input", () => {
+    const bare = wire("a");
+    const tag = { t: "ref" as const, v: "t" };
+    const tagged = { ...bare, props: { [SYSTEM_IDS.typeField]: [tag] } };
+    const values = [{ field: SYSTEM_IDS.typeField, value: tag }];
+    expect(undoing([bare], [tagged])).toEqual([
+      { id: "node.update", input: { id: "a", setProps: values } },
+    ]);
+    expect(undoing([tagged], [bare])).toEqual([
+      { id: "node.update", input: { id: "a", unsetProps: values } },
+    ]);
+  });
+  it("undoes and redoes only the extra part of a person's lock", () => {
+    const locked = (parts: string[], fields?: string[]): WireNode => ({
+      ...wire("n"),
+      props: {
+        [LOCK_IDS.lockField]: [
+          { t: "str", v: JSON.stringify({ holder: "people", parts, fields }) },
+        ],
+      },
+    });
+    const before = [locked(["node"])];
+    const after = [locked(["node", "children"])];
+    expect(undoing(after, before)).toEqual([
+      { id: "node.unlock", input: { id: "n", parts: ["children"] } },
+    ]);
+    expect(undoing(before, after)).toEqual([
+      { id: "node.lock", input: { id: "n", parts: ["children"] } },
+    ]);
+    expect(undoing([locked(["values"], ["a", "b"])], [locked(["values"], ["a"])])).toEqual([
+      { id: "node.unlock", input: { id: "n", parts: ["values"], fields: ["b"] } },
+    ]);
+  });
   it("takes an added node back out", () => {
     const before = [wire("root", ["a"]), wire("a")];
     const after = [wire("root", ["a", "b"]), wire("a"), wire("b")];
@@ -108,21 +140,6 @@ describe("restoreInvocations", () => {
     expect(undoing(after, before)).toEqual([
       { id: "node.update", input: { id: "x", parent: "p", position: 1 } },
     ]);
-  });
-
-  it("says which rows a place is counted over, as one left empty may go by itself", () => {
-    const before = [wire("p", ["e", "x", "b"]), wire("e"), wire("x"), wire("b")];
-    const after = [wire("p", ["e", "b", "x"]), wire("e"), wire("x"), wire("b")];
-    const [moved] = restoreInvocations(after, before, "undo");
-    expect(moved).toEqual({
-      id: "node.update",
-      input: { id: "x", parent: "p", position: 1 },
-      among: ["e", "x", "b"],
-    });
-    const place = (id: string) => uncounted(present(moved, "a move"), id).input;
-    expect(place("e")).toMatchObject({ position: 0 });
-    // One after it is not counted, and one the group does not hold is not either.
-    expect([place("b"), place("other")]).toEqual([moved?.input, moved?.input]);
   });
 
   it("moves back only the row that was moved among its siblings, not those it passed", () => {
@@ -291,6 +308,30 @@ describe("restoreInvocations", () => {
           setProps: [{ field: trashFromField, value: { ...ref, v: "p" } }],
         },
       },
+    ]);
+  });
+
+  it("leaves out commit-written creation fields so undo skips a needless write to a node or its parent", () => {
+    const { createdByField, changedByOthersField } = SYSTEM_IDS;
+    const before = [
+      {
+        ...wire("p", []),
+        props: { [createdByField]: [{ t: "ref" as const, v: "sys.extension.alpha" }] },
+      },
+      wire("child"),
+    ];
+    const after = [
+      {
+        ...wire("p", ["child"]),
+        props: {
+          [createdByField]: [{ t: "ref" as const, v: "sys.extension.alpha" }],
+          [changedByOthersField]: [{ t: "bool" as const, v: true }],
+        },
+      },
+      wire("child"),
+    ];
+    expect(undoing(after, before)).toEqual([
+      { id: "node.update", input: { id: "child", parent: null, position: 0 } },
     ]);
   });
 

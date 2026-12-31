@@ -1,0 +1,4 @@
+{
+  "reason": "Recheck the confirmed installation under the selection write lock after deletion, keeping any replacement and returning the restore command.",
+  "raise": { "cli-closure": { "bytes": 257 } }
+}

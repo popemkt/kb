@@ -70,7 +70,9 @@ const wire = (id: string, props: WireNode["props"], children: string[] = []): Wi
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
 });
-const { typeField, tag, field, fieldsField, fillFromField, tagChildTagField } = SYSTEM_IDS;
+const { typeField, tag, field, fieldsField } = SYSTEM_IDS;
+const fillFromField = "sys.f.fillFrom";
+const tagChildTagField = "sys.f.tag.childTag";
 /** A project whose rows are jobs, each for the project's client. */
 const project = [
   wire(CLIENT, { [typeField]: ref(field) }),
@@ -219,7 +221,7 @@ describe("the outline's rows", () => {
     expect(useUiStore.getState().toasts).toEqual([]);
   });
 
-  it("leaves a row deleted below it its place, though it had words when that went", async () => {
+  it("restores the words in the blank before putting back the row deleted below it", async () => {
     const before = rows();
     await MADE["Enter at the start"]?.();
     const made = present(store().getPreviousVisibleInstance(keyOf(ROW))?.nodeId, "the new row");
@@ -231,6 +233,12 @@ describe("the outline's rows", () => {
     await vi.waitFor(() => expect(rows()).toEqual(before?.filter((id) => id !== ROW)));
     await act(async () => void (await mutations.undo()));
     await settle();
+    expect(textOf(made)).toBe("words");
+    expect(rows()).not.toContain(ROW);
+    await act(async () => void (await mutations.undo()));
+    expect(store().getPreviousVisibleInstance(keyOf(ROW))?.nodeId).toBe(made);
+    await act(async () => void (await mutations.undo()));
+    await act(async () => void (await mutations.undo()));
     expect(rows()).toEqual(before);
   });
 
@@ -243,6 +251,48 @@ describe("the outline's rows", () => {
     const above = store().getPreviousVisibleInstance(keyOf("n.root-a"));
     expect(textOf(above?.nodeId ?? "")).toBe("");
   });
+
+  it("shows the child moved back under a blank by undo", async () => {
+    await edit(ROW, 0);
+    await press("Enter");
+    const blank = present(store().getPreviousVisibleInstance(keyOf(ROW))?.nodeId, "the new row");
+    await press("Tab");
+    expect(outlineNodes().get(ROW)?.parentId).toBe(blank);
+    await press("Tab", { shiftKey: true });
+    await press("Escape");
+    expect(outlineNodes().has(blank)).toBe(false);
+    await act(async () => void (await mutations.undo()));
+    await settle();
+    expect(outlineNodes().get(ROW)?.parentId).toBe(blank);
+    expect(
+      store()
+        .getVisibleInstances()
+        .map((row) => row.nodeId),
+    ).toContain(ROW);
+  });
+
+  it.each(["undo", "leave"])(
+    "a second Enter replaces the blank in the same step (%s)",
+    async (end) => {
+      const before = ids();
+      await edit(ROW, textOf(ROW)?.length ?? 0);
+      await act(async () => void (await mutations.setNodeText("n.root-a", "earlier")));
+      await press("Enter");
+      await press("Enter");
+      const blank = present(store().activeNodeId, "the second blank");
+      expect(ids()).toEqual([...before, blank].toSorted());
+      if (end === "leave") await press("Escape");
+      await act(async () => void (await mutations.undo()));
+      await settle();
+      expect(ids()).toEqual(before);
+      expect(textOf("n.root-a") === "earlier").toBe(end === "undo");
+      await act(async () => void (await mutations.redo()));
+      await settle();
+      expect(ids()).toEqual(end === "undo" ? [...before, blank].toSorted() : before);
+      expect(textOf("n.root-a")).toBe("earlier");
+      expect(useUiStore.getState().toasts).toEqual([]);
+    },
+  );
 
   it("Enter in an empty last row under a row moves it out a level", async () => {
     const parent = present(outlineNodes().get("n.child-a2"), "a row under root a");

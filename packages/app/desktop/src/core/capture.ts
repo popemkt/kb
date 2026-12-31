@@ -1,3 +1,5 @@
+import { callAction, decodeAnswer, type CaptureHost } from "./host.ts";
+export type { CaptureHost } from "./host.ts";
 /**
  * The desktop's half of the capture wire. Pairing: a remote store's host
  * trades a one-use code its owner issued (`capture.pairCode`) for this
@@ -9,7 +11,7 @@
  * the backend's (DESIGN.md → Action registry, `capture.submit`); this
  * module only builds the calls and reads the receipts.
  */
-import { DateTime, Effect, Option, Schema } from "effect";
+import { DateTime, Effect, Option } from "effect";
 import {
   CAPTURE_CONTRACT,
   CAPTURE_PAIR,
@@ -42,23 +44,6 @@ export function textCapture(text: string, at: DateTime.DateTime, captureId: stri
   };
 }
 
-/** Where a capture goes: the host's origin, and the credential a remote host asks for. */
-export interface CaptureHost {
-  readonly origin: string;
-  readonly token?: string;
-}
-
-/** The outer `/api/action` envelope; each action's output is checked with its shared schema from `@kb/contracts`. */
-const ActionAnswerSchema = Schema.Union([
-  Schema.Struct({ status: Schema.Literal("succeeded"), output: Schema.Unknown }),
-  Schema.Struct({
-    status: Schema.Literal("failed"),
-    code: Schema.optionalKey(Schema.String),
-    message: Schema.optionalKey(Schema.String),
-  }),
-]);
-const decodeAnswer = Schema.decodeUnknownOption(ActionAnswerSchema);
-
 /** Read a `/api/action` answer as an outcome. */
 export function captureOutcome(body: unknown): CaptureOutcome {
   const answer = Option.getOrUndefined(decodeAnswer(body));
@@ -83,35 +68,6 @@ export function captureOutcome(body: unknown): CaptureOutcome {
 /** What to do when a host no longer takes this device's credential. */
 export const PAIR_AGAIN =
   "Pair this store again in Stores using the same origin and a new code from its host.";
-
-/** Call `id` with `input` on `host`'s action endpoint, as a program (no Origin), with its credential when it has one. */
-const callAction = Effect.fn("kb.desktop.capture.call")(function* (
-  host: CaptureHost,
-  id: string,
-  input: unknown,
-): Effect.fn.Return<unknown, string> {
-  const headers: Record<string, string> = { "content-type": "application/json" };
-  if (host.token !== undefined) headers.authorization = `Bearer ${host.token}`;
-  const res = yield* Effect.tryPromise({
-    try: (signal) =>
-      fetch(new URL("/api/action", host.origin), {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ id, input }),
-        signal,
-      }),
-    catch: (err) =>
-      `could not reach ${host.origin}: ${err instanceof Error ? err.message : String(err)}`,
-  }).pipe(
-    Effect.timeoutOrElse({
-      duration: "15 seconds",
-      orElse: () => Effect.fail(`${host.origin} did not answer`),
-    }),
-  );
-  const body: unknown = yield* Effect.promise(() => res.json().catch(() => null));
-  if (body === null) return yield* Effect.fail(`the host answered HTTP ${res.status}`);
-  return body;
-});
 
 /** A pairing: this device's credential for a store, and the capture contracts its host accepts. */
 export type PairOutcome =

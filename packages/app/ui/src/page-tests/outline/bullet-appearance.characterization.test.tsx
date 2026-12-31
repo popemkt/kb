@@ -1,3 +1,5 @@
+import { ONTOLOGY_IDS } from "@kb/ontologies";
+import { ontologyUiPlugin } from "@kb/ontologies-ui";
 /**
  * The bullet's appearance, as a matrix.
  *
@@ -16,10 +18,13 @@
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { stubOutlineNode } from "@/catalog/fixtures";
-import { Bullet, commandKey, type OutlineNode } from "@kb/ui-sdk";
+import { syncUiPlugins, Bullet, commandKey, type OutlineNode } from "@kb/ui-sdk";
 import { SYSTEM_IDS } from "@kb/model";
+
+beforeAll(() => syncUiPlugins([ontologyUiPlugin]));
+afterAll(() => syncUiPlugins([]));
 
 function typed(id: string, typeId: string, extra: Partial<OutlineNode> = {}): OutlineNode {
   return stubOutlineNode({
@@ -92,15 +97,7 @@ describe("one shape per kind", () => {
         tags: [{ id: "t.c", name: "canvas", state: "live", color: "" }],
       }),
     ],
-    [
-      "ontology",
-      "⬡",
-      stubOutlineNode({
-        id: "n.o",
-        text: "o",
-        tags: [{ id: "t.o", name: "ontology", state: "live", color: "" }],
-      }),
-    ],
+    ["scope", "⬡", typed("n.o", ONTOLOGY_IDS.ontologyTag)],
     ["media", "▣", stubOutlineNode({ id: "n.m", text: "![](assets/x.png)" })],
   ];
 
@@ -112,6 +109,15 @@ describe("one shape per kind", () => {
       expect(out).not.toContain("data-bullet-dot");
     });
   }
+
+  it("a tag label alone never makes a scope root", () => {
+    for (const name of ["Other", "Ontology"]) {
+      const out = html(
+        typed("n.o", "t.o", { tags: [{ id: "t.o", name, state: "live", color: "" }] }),
+      );
+      expect(out).toContain('data-bullet-kind="plain"');
+    }
+  });
 
   it("a reference row is a dashed ring around the dot", () => {
     const out = html(stubOutlineNode({ id: "n.a", text: "a" }), { isRef: true });

@@ -1,0 +1,6 @@
+{
+  "reason": "The shared write-path lock contract harness (lockWritePathContract and its LockWritePathSurfaces adapter type) lives in @kb/test-kit so one table of expected outcomes covers every store write path across surfaces.",
+  "raise": {
+    "surface": { "@kb/test-kit": 2 }
+  }
+}

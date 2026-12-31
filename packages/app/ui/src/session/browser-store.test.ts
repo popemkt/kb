@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Effect } from "effect";
-import type { KbNode } from "@kb/model";
+import { domainError, type KbNode } from "@kb/model";
 import { BrowserStore } from "./browser-store";
 
 const AT = "2026-09-06T00:00:00.000Z";
@@ -55,5 +55,39 @@ describe("BrowserStore", () => {
     expect(stale.code).toBe("conflict");
     expect((await Effect.runPromise(store.loadEffect)).map((n) => n.id)).toEqual(["a", "b"]);
     expect(store.txTail.entries()).toHaveLength(1);
+  });
+
+  it("validates the post-rankTx delta before committing and writes nothing on refusal", async () => {
+    const locked = { ...node("z.locked", "locked"), order: "a" };
+    const unlocked = { ...node("a.unlocked", "unlocked"), order: "z" };
+    const store = new BrowserStore([locked, unlocked]);
+    const beforeFingerprint = await Effect.runPromise(store.fingerprint);
+    let repairedOrder: string | undefined;
+
+    const refused = await Effect.runPromise(
+      Effect.flip(
+        store.commitEffect(
+          { upserts: [{ ...unlocked, order: "a" }], deletes: [] },
+          { at: AT },
+          undefined,
+          (applied, base) => {
+            const repaired = applied.upserts.find((n) => n.id === locked.id);
+            repairedOrder = repaired?.order;
+            if (repaired !== undefined && repaired.order !== base.get(locked.id)?.order) {
+              return domainError("forbidden", "locked sibling moved");
+            }
+            return null;
+          },
+        ),
+      ),
+    );
+    expect(refused.code).toBe("forbidden");
+    expect(repairedOrder).toBeDefined();
+    expect(repairedOrder).not.toBe("a");
+    expect(await Effect.runPromise(store.fingerprint)).toBe(beforeFingerprint);
+    expect(store.txTail.entries()).toHaveLength(0);
+    expect((await Effect.runPromise(store.loadEffect)).find((n) => n.id === locked.id)?.order).toBe(
+      "a",
+    );
   });
 });

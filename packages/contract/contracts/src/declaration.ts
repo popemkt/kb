@@ -1,3 +1,4 @@
+import type { GraphPart } from "./graph-writes.ts";
 import { ColorTokenPoint } from "./design-tokens.ts";
 import {
   SHORTCUT_IDS,
@@ -30,11 +31,11 @@ import {
   extensionNodeId,
   type DeclaredOptionSet,
   type KbNode,
-  type LockDeclaration,
   type NodeId,
   type SeedRetirement,
 } from "@kb/model";
 import type { ValueRefCarrier } from "@kb/query";
+import type { TextFormat } from "@kb/outline-paste";
 import type { ViewKey } from "@kb/views";
 import {
   definePlugin,
@@ -55,9 +56,12 @@ import {
   migrationProcedureId,
   type ExtensionMigration,
 } from "./migration.ts";
+import { ExtensionManifestSchema, lockDeclarationIssue } from "./extension-manifest.ts";
 import { ProcedurePoint } from "./procedure.ts";
 
-export interface ExtensionDeclaration {
+export interface ExtensionDeclaration<Rules extends GraphPart = GraphPart> {
+  /** Stored-graph rules independent of kernel loading. Trusted extensions may validate only. */
+  readonly graph?: Rules;
   /** Pure fallback values, available even while a family is disabled. */
   readonly colorTokens?: Readonly<Record<`--${string}`, string>>;
   /** The family's name: the one home of it, which its plugins and its manifest row read. */
@@ -102,6 +106,8 @@ export interface ExtensionDeclaration {
    * a repository extension no one trusted here seeds only its own node.
    */
   readonly seed?: (at: string) => readonly KbNode[];
+  /** Shared codecs available throughout this build, even with the family switched off. */
+  readonly textFormats?: readonly TextFormat[];
   /** One keyboard definition supplies default graph descriptions and the page contributions. */
   readonly keyboard?: KeyboardDefinition;
   /** Bundled role nodes derived by the same seed fold as views and options. */
@@ -149,13 +155,6 @@ export interface ExtensionDeclaration {
    * another declaration claims, as it does `tagDefaultViews`.
    */
   readonly tagRowViews?: Readonly<Record<NodeId, ViewKey<unknown>>>;
-  /**
-   * The locks the family declares (DESIGN.md → Data model → Locks): each named
-   * by a local id (`sys.lock.<name>.<lock>`), held by this family's extension
-   * node, filed under it, and attached to its own tags (`tags` →
-   * `sys.f.locks.tagged`) and fields (`values` → `sys.f.locks.values`).
-   */
-  readonly locks?: Readonly<Record<string, LockDeclaration>>;
   /**
    * The declared options the family contributes (DESIGN.md → Extension
    * families → Declared options), by kind: page-head backdrops
@@ -212,8 +211,18 @@ interface HostPart {
 }
 
 /** A family's declaration, as written in its shared package. */
-export function defineExtension(declaration: ExtensionDeclaration): ExtensionDeclaration {
+export function defineExtension<Rules extends GraphPart = GraphPart>(
+  declaration: ExtensionDeclaration<Rules>,
+): ExtensionDeclaration<Rules> {
   const { name, keyboard, files } = declaration;
+  const locks = declaration.manifest?.locks;
+  if (locks !== undefined) {
+    const issue = lockDeclarationIssue(
+      name,
+      ExtensionManifestSchema.shape.locks.unwrap().parse(locks),
+    );
+    if (issue !== null) throw new Error(`extension ${name}: ${issue}`);
+  }
   if (keyboard === undefined) return declaration;
   let filed: ExtensionDeclaration["files"];
   return {

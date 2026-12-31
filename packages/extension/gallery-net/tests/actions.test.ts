@@ -73,7 +73,7 @@ function run<A, E>(
   made: Made[] = [],
 ) {
   const commit: GraphWritesPort["commit"] = (plan) =>
-    Effect.map(plan(StoreState.of(graph.values())), (write) => {
+    Effect.map(plan(StoreState.of(graph.values()), { ownFields: [], onTagged: [] }), (write) => {
       for (const upsert of write?.upserts ?? [])
         if (!graph.has(upsert.id))
           made.push({
@@ -91,7 +91,7 @@ function run<A, E>(
   return Effect.runPromiseExit(
     effect.pipe(
       Effect.provideService(KbCtx, ctx),
-      Effect.provideService(GraphWrites, { commit }),
+      Effect.provideService(GraphWrites, { commit, snapshot: () => undefined }),
       Effect.provideService(CoreInvoke, invoke),
     ),
   );
@@ -272,7 +272,7 @@ describe("ext.gallery.starter", () => {
       visuals: made.map(({ node: { id } }) => id),
     });
     expect(calls.slice(0, 2).map((c) => c.id)).toEqual(["node.addTree", "node.update"]);
-    expect(calls[0]?.input).toEqual({ outline: STARTER.text, parent: null });
+    expect(calls[0]?.input).toEqual({ outline: STARTER.text, format: "tana", parent: null });
     expect(calls[1]?.input).toEqual({
       id: extensionNodeId("gallery"),
       setProps: [{ field: GALLERY_IDS.saveIntoField, value: { t: "ref", v: "01LIB" } }],

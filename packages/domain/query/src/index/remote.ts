@@ -27,6 +27,7 @@ export type ToEngine =
       readonly nodes: readonly KbNode[];
       readonly virtual: readonly KbNode[];
       readonly owners: ReadonlyMap<NodeId, NodeId>;
+      readonly unlisted: readonly NodeId[];
       readonly generation: number;
     }
   | { readonly op: "tx"; readonly tx: StoreTx; readonly generation: number }
@@ -61,14 +62,17 @@ export function serveIndex(
   post: (message: FromEngine) => void,
   now: () => number,
 ): (message: ToEngine) => void {
-  const indexOver = (nodes: readonly KbNode[], owners?: DerivedSources["owners"]) =>
-    new GraphIndex(nodes, { derived: derivedWith({ carriers, owners }), clock });
+  const indexOver = (
+    nodes: readonly KbNode[],
+    owners?: DerivedSources["owners"],
+    unlisted: readonly NodeId[] = [],
+  ) => new GraphIndex(nodes, { derived: derivedWith({ carriers, owners }), clock, unlisted });
   let index = indexOver([]);
   let generation = 0;
   return (message) => {
     switch (message.op) {
       case "load":
-        index = indexOver(message.nodes, message.owners);
+        index = indexOver(message.nodes, message.owners, message.unlisted);
         if (message.virtual.length > 0) index.withVirtual(message.virtual);
         generation = message.generation;
         return;
@@ -127,6 +131,7 @@ interface Run {
  */
 export class RemoteIndex implements NodeIndex {
   readonly #table: NodeTable;
+  readonly unlistedRoots: readonly NodeId[];
   readonly #owners: ReadonlyMap<NodeId, NodeId>;
   readonly #spawn: () => EnginePort;
   readonly #timers: Timers;
@@ -153,11 +158,12 @@ export class RemoteIndex implements NodeIndex {
 
   constructor(
     nodes: ReadonlyArray<KbNode>,
-    sources: DerivedSources,
+    sources: DerivedSources & Pick<IndexOptions, "unlisted">,
     spawn: () => EnginePort,
     timers: Timers,
   ) {
-    this.#table = new NodeTable(nodes, derivedWith(sources));
+    this.#table = new NodeTable(nodes, derivedWith(sources), undefined, sources.unlisted);
+    this.unlistedRoots = this.#table.unlistedRoots;
     this.#owners = sources.owners ?? new Map();
     this.#spawn = spawn;
     this.#timers = timers;
@@ -267,6 +273,7 @@ export class RemoteIndex implements NodeIndex {
       nodes: this.#table.storedNodes(),
       virtual: [...this.#table.virtualNodes()],
       owners: this.#owners,
+      unlisted: this.unlistedRoots,
       generation: this.generation,
     });
     return port;

@@ -1,3 +1,6 @@
+import { BUNDLED_TEXT_FORMATS } from "@kb/bundled";
+import { callerActions, callerGuards, hostedRegistryEntries } from "./plugins.ts";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { reconcileSessionSchema } from "./session-schema.ts";
 import { validateInstallLocks } from "./installed-extensions.ts";
 import { extensionStorageLayer } from "@kb/workspace-fs";
@@ -5,7 +8,9 @@ import { Effect } from "effect";
 import type { FileSystem } from "effect/FileSystem";
 import {
   bundledPlugin,
+  NotificationPush,
   CapturePlannerService,
+  NotificationPoint,
   topLevelPlan,
   ActionPoint,
   ContextReferencePoint,
@@ -19,11 +24,11 @@ import {
   TemplatePoint,
   ViewKeyPoint,
   declarationPlugin,
+  guardAction,
   actionToManifestEntry,
   extensionPagePath,
   extensionRow,
   familyOn,
-  guardAction,
   type NodeLookup,
   type ActionContribution,
   type ActionDefinition,
@@ -45,15 +50,24 @@ import {
 } from "@kb/contracts";
 import { roleSelections, type ActionSchemaError, type DomainError } from "@kb/model";
 import {
-  coreActions,
+  coreActionsFor,
+  removeApproval,
+  deleteApproval,
+  reminders,
   coreExtension,
+  installAsyncFrameCarrier,
   interceptionFrom,
   reactionsFrom,
   invokeReceiptWith,
   invokeWith,
-  trashSettingsGuard,
   type RegisteredAction,
 } from "@kb/operations";
+
+const asyncFrame = new AsyncLocalStorage<unknown>();
+installAsyncFrameCarrier({
+  run: (value, fn) => asyncFrame.run(value, fn),
+  get: () => asyncFrame.getStore(),
+});
 import { viewCatalogOf, type ViewCatalogOf } from "@kb/views";
 import {
   definePlugin,
@@ -175,9 +189,13 @@ const corePlugin = bundledPlugin(
     apply: (ctx) =>
       Effect.all(
         [
+          ctx.contribute(NotificationPoint, { id: "reminders", value: reminders }),
+          ctx.provide(NotificationPush.service, (root) =>
+            Effect.promise(loadNtfy).pipe(Effect.flatMap(({ ntfyProvider }) => ntfyProvider(root))),
+          ),
           ctx.provide(CapturePlannerService, topLevelPlan),
           Effect.forEach(
-            coreActions,
+            [...coreActionsFor(BUNDLED_TEXT_FORMATS), ...callerActions],
             (action) =>
               ctx.contribute(ActionPoint, {
                 id: action.def.id,
@@ -186,7 +204,12 @@ const corePlugin = bundledPlugin(
               }),
             { discard: true },
           ),
-          guardAction(ctx, "every write", trashSettingsGuard, "trash-settings"),
+          Effect.forEach(
+            [...callerGuards, removeApproval, deleteApproval],
+            (guard) =>
+              guardAction(ctx, guard.match, { before: guard.before }, `${guard.match}-approval`),
+            { discard: true },
+          ),
           ctx.plugin(declarationPlugin(coreExtension)),
         ],
         { discard: true },
@@ -204,9 +227,18 @@ function sourceOf(contribution: Contribution<unknown>): string {
   return owner === corePlugin.name ? "core" : `ext:${owner}`;
 }
 
-function registeredAction(contribution: Contribution<ActionContribution>): RegisteredAction {
+function registeredAction(
+  contribution: Contribution<ActionContribution>,
+  bundled: boolean,
+): RegisteredAction {
   const { value } = contribution;
+  const source = sourceOf(contribution);
+  if (source === "core") {
+    const caller = callerActions.find((action) => action.def.id === contribution.id);
+    if (caller) return caller;
+  }
   return {
+    ...(bundled ? { bundled: rootPluginName(contribution.owner) } : {}),
     def: {
       id: contribution.id,
       title: value.title,
@@ -223,7 +255,7 @@ function registeredAction(contribution: Contribution<ActionContribution>): Regis
     },
     effect: value.effect,
     handler: value.handler,
-    source: sourceOf(contribution),
+    source,
     aliases: contribution.aliases,
   };
 }
@@ -242,15 +274,14 @@ interface ActionTable {
   readonly actions: readonly RegisteredAction[];
   readonly byId: ReadonlyMap<string, RegisteredAction>;
   /** Every action and alias as listed, with its JSON Schemas: built on the first call, then kept. */
-  readonly manifestEntries: () => readonly ManifestEntry[];
+  readonly manifestEntries: () => readonly (ManifestEntry & { readonly source: string })[];
 }
 
-/** The table `contributions` make, their context references read from `references`. */
+/** The table `actions` make, their context references read from `references`. */
 function actionTable(
-  contributions: readonly Contribution<ActionContribution>[],
+  actions: readonly RegisteredAction[],
   references: ContextReferences,
 ): ActionTable {
-  const actions = contributions.map(registeredAction);
   const byId = new Map<string, RegisteredAction>();
   for (const action of actions) {
     byId.set(action.def.id, action);
@@ -258,14 +289,15 @@ function actionTable(
   }
   const modeOf = (id: string) => byId.get(id)?.def.mode;
   // Converting every schema to JSON Schema is paid by a call that lists, not by every open.
-  let listing: readonly ManifestEntry[] | undefined;
+  let listing: readonly (ManifestEntry & { readonly source: string })[] | undefined;
   const manifestEntries = () =>
     (listing ??= actions.flatMap((action) => [
-      actionToManifestEntry(action.def, modeOf, references),
+      { ...actionToManifestEntry(action.def, modeOf, references), source: action.source },
       ...action.aliases.map((alias) => ({
         ...actionToManifestEntry(action.def, modeOf, references),
         id: alias,
         aliasOf: action.def.id,
+        source: action.source,
       })),
     ]));
   return { actions, byId, manifestEntries };
@@ -292,6 +324,8 @@ function brokenAction(
   );
   const registered = new Set(contributions.flatMap((c) => [c.id, ...c.aliases]));
   for (const contribution of contributions) {
+    if ("runsAs" in contribution.value)
+      return { contribution, error: "Only bundled actions can run as their caller." };
     const bad = (contribution.value.batchOf ?? []).filter(
       (part) => !registered.has(part) || batches.has(part),
     );
@@ -374,7 +408,7 @@ export function reachableActions(
     return known.table;
   }
   const table = actionTable(
-    [...registry.contributions, ...admitted(registry, hosted)],
+    [...registry.actions, ...admitted(registry, hosted).map((c) => registeredAction(c, false))],
     registry.references,
   );
   reached.set(registry, { hosted: values, table });
@@ -472,7 +506,10 @@ const buildRegistry = Effect.fnUntraced(function* (
 
   const references = referencesOf(kernel);
   const contributions = kernel.contributions(ActionPoint);
-  const { actions, byId, manifestEntries } = actionTable(contributions, references);
+  const actions = contributions.map((c) =>
+    registeredAction(c, sources.get(rootPluginName(c.owner)) === "bundled"),
+  );
+  const { byId, manifestEntries } = actionTable(actions, references);
   const templateEntries = kernel.contributions(TemplatePoint).map(registeredTemplate);
   const templates = new Map<string, TemplateFn>();
   for (const template of templateEntries) {
@@ -582,7 +619,7 @@ const registryOf = Effect.fn("kb.registryOf")(function* (
 ): Effect.fn.Return<Registry, never, FileSystem> {
   const { families, failures, inventory } = snapshot;
   const unread: string[] = [];
-  const on = families.filter(({ declaration }) =>
+  const on = [...families, ...hostedRegistryEntries].filter(({ declaration }) =>
     familyOn(declaration, nodeOf, (warning) => unread.push(`${declaration.name}: ${warning}`)),
   );
   const rootKey = root ?? NO_ROOT_KEY;
@@ -803,3 +840,5 @@ export const invokeReceiptEffect = Effect.fn("kb.invokeReceipt")(function* (
 });
 
 export { receiptFromError, isEffectNativeAction } from "@kb/operations";
+
+export const loadNtfy = () => import("./ntfy.ts");

@@ -88,7 +88,7 @@ const ACTS: readonly Acting[] = [
       const project = await add({
         text: "project",
         tags: [SYSTEM_IDS.tag],
-        props: [ref(SYSTEM_IDS.tagChildTagField, goes)],
+        props: [ref("sys.f.tag.childTag", goes)],
       });
       const parent = await add({ text: "Launch", tags: [project] });
       const acts = async () =>
@@ -103,7 +103,7 @@ const ACTS: readonly Acting[] = [
       const goes = await add({
         text: "plan",
         tags: [SYSTEM_IDS.tag],
-        props: [ref(SYSTEM_IDS.tagChildTagField, given)],
+        props: [ref("sys.f.tag.childTag", given)],
       });
       const parent = await add({ text: "Spring", tags: [goes] });
       const acts = async () =>
@@ -119,7 +119,7 @@ const ACTS: readonly Acting[] = [
       const goes = await add({
         text: "for client",
         tags: [SYSTEM_IDS.field],
-        props: [ref(SYSTEM_IDS.fillFromField, client)],
+        props: [ref("sys.f.fillFrom", client)],
       });
       const task = await add({
         text: "errand",

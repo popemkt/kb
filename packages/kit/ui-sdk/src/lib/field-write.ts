@@ -13,8 +13,11 @@
  * values are drawn, as in a table's cell, there is no place for the note, so
  * the field stays at rest there and its node's own page has the step.
  */
-import { useState } from "react";
-import { fieldValueLockOf, fieldWriting } from "@kb/model";
+import { browserHost } from "../host";
+import { Fragment, createElement, useState, type ReactNode } from "react";
+import { ManagedNote } from "../components/managed-field";
+import { writeHelp } from "./refusal";
+import { fieldWriting } from "@kb/model";
 import { formatPropValue } from "./graph-view";
 import type { SchemaIndex } from "./schema";
 
@@ -31,9 +34,11 @@ export interface ManagedWrite {
 interface FieldWrite {
   /** Whether the row draws its values without editing them. */
   readonly readOnly: boolean;
-  /** The step to offer: set for a field a family manages, except where only its values are drawn. */
-  readonly managed: ManagedWrite | null;
+  /** What keeps the value at rest and the step the person can take. */
+  readonly withNote: (value: ReactNode) => ReactNode;
 }
+
+const alone = (value: ReactNode) => value;
 
 /** How the row of `fieldId` on `nodeId` may be written; the step is the row's own. */
 export function useFieldWrite(
@@ -43,15 +48,36 @@ export function useFieldWrite(
   valueOnly = false,
 ): FieldWrite {
   const [editing, setEditing] = useState(false);
-  const nodeOf = (id: string) => schema.get(id);
+  const nodeOf = schema.get;
   const node = schema.get(nodeId);
-  if (fieldValueLockOf(node, fieldId, nodeOf) !== null) {
-    // GAP [[01M9V3QSDEHH7BYN31MXQHBNDN]] locked field rows render inert read-only without exposing lock.edit inline
-    return { readOnly: true, managed: null };
+  if (browserHost().rules.gesture({ kind: "value", id: nodeId, field: fieldId }, nodeOf) !== null) {
+    const note = writeHelp()?.mark(nodeId, fieldId);
+    return {
+      readOnly: true,
+      withNote:
+        note !== null && note !== undefined
+          ? (value) =>
+              createElement(
+                "div",
+                { tabIndex: -1, className: "group/field relative max-w-full w-fit pr-6" },
+                value,
+                note,
+              )
+          : alone,
+    };
   }
   const writing = fieldWriting(node ?? { id: nodeId }, fieldId, schema.get(fieldId));
-  if (writing.kind !== "managed") return { readOnly: writing.kind === "closed", managed: null };
-  if (valueOnly) return { readOnly: true, managed: null };
+  if (writing.kind !== "managed") return { readOnly: writing.kind === "closed", withNote: alone };
+  if (valueOnly) return { readOnly: true, withNote: alone };
   const by = formatPropValue({ t: "ref", v: writing.family }, schema);
-  return { readOnly: !editing, managed: { by, editing, setEditing } };
+  return {
+    readOnly: !editing,
+    withNote: (value) =>
+      createElement(
+        Fragment,
+        null,
+        value,
+        createElement(ManagedNote, { managed: { by, editing, setEditing } }),
+      ),
+  };
 }

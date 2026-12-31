@@ -19,15 +19,12 @@ import {
   type MotionSettings,
 } from "@kb/appearance";
 import {
-  LOCK_KEEPS,
   LIST_NAMES,
-  LOCK_KEEPS_OPTION_IDS,
   MIGRATION_STATES,
   SYSTEM_IDS,
-  canonicalJson,
+  emptyTrashNode,
   extensionNodeId,
   migrationStateId,
-  typeRefsOf,
   type KbNode,
   type NodeId,
   type PropValue,
@@ -37,7 +34,6 @@ import {
   seededShowField,
   childrenTargetQuery,
   type FieldType,
-  ONTOLOGY_TARGET_QUERY,
   ADDITIVE_FIELDS,
   VIEW_NODE_TARGET_QUERY,
   VIEW_OPTION_TARGET_QUERY,
@@ -58,7 +54,7 @@ const ACYCLIC: KbNode["props"] = { [SYSTEM_IDS.acyclicField]: [{ t: "bool", v: t
  * Core's system nodes, the seed core's declaration contributes. Idempotent —
  * same ids every time. A store is never seeded with these alone: it is
  * seeded with the fold of every bundled declaration ({@link foldSeed}),
- * core's first, which also derives the view options these nodes refer to.
+ * which also derives the view options these nodes refer to.
  */
 export function systemSeedNodes(at: string = nowIso()): KbNode[] {
   const mk = (id: string, text: string, props: KbNode["props"] = {}): KbNode => ({
@@ -96,7 +92,6 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
       // Last, where the seed's union puts them in a store seeded before them.
       { t: "ref", v: SYSTEM_IDS.showField },
       { t: "ref", v: SYSTEM_IDS.pinnedField },
-      { t: "ref", v: SYSTEM_IDS.fillFromField },
     ],
   });
   const typeField = typedField(SYSTEM_IDS.typeField, "type", "ref", OWNED);
@@ -125,17 +120,11 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     props: configuresFields,
   });
   /*
-   * How a tag shapes the nodes it is on (DESIGN.md → Data model → tag
-   * behaviours): the tags a node added under one of its nodes gets and the
-   * title its nodes are named by, settings of every tag; and the field a
-   * field fills from when a tag of it is gained, a setting of every field.
+   * How a tag shapes its nodes (DESIGN.md → Data model → tag behaviours).
    */
   const configuresTags: KbNode["props"] = {
     [SYSTEM_IDS.configuresField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
   };
-  const childTagField = typedField(SYSTEM_IDS.tagChildTagField, "child tag", "ref", {
-    props: { ...configuresTags, [SYSTEM_IDS.targetTagField]: [{ t: "ref", v: SYSTEM_IDS.tag }] },
-  });
   const titleField = singleField(SYSTEM_IDS.tagTitleField, "title", "text", {
     props: configuresTags,
   });
@@ -150,12 +139,6 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
   // Whether a tag's nodes are markdown documents: text read whole, title derived.
   const documentField = singleField(SYSTEM_IDS.tagDocumentField, "document", "checkbox", {
     props: configuresTags,
-  });
-  const fillFromField = singleField(SYSTEM_IDS.fillFromField, "fill from", "ref", {
-    props: {
-      ...configuresFields,
-      [SYSTEM_IDS.targetTagField]: [{ t: "ref", v: SYSTEM_IDS.field }],
-    },
   });
   /*
    * Field types are nodes, and they are the type field's **children** — the
@@ -211,7 +194,6 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
       { t: "ref", v: SYSTEM_IDS.viewRowField },
       // Last, where the seed's union puts them in a store seeded before them.
       { t: "ref", v: SYSTEM_IDS.extendsField },
-      { t: "ref", v: SYSTEM_IDS.tagChildTagField },
       { t: "ref", v: SYSTEM_IDS.tagTitleField },
       { t: "ref", v: SYSTEM_IDS.tagCheckField },
       { t: "ref", v: SYSTEM_IDS.tagCheckedValueField },
@@ -243,10 +225,6 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     cmd(SYSTEM_IDS.cmdGoBack, "Go back"),
     cmd(SYSTEM_IDS.cmdGoForward, "Go forward"),
     cmd(SYSTEM_IDS.cmdViewFilter, "Filter…"),
-    // r5 ontology commands
-    cmd(SYSTEM_IDS.cmdNewOntology, "New ontology"),
-    cmd(SYSTEM_IDS.cmdEnterOntology, "Enter ontology…"),
-    cmd(SYSTEM_IDS.cmdExitOntology, "Exit ontology"),
     // Panes and layouts
     cmd(SYSTEM_IDS.cmdSaveWorkspace, "Save workspace"),
     cmd(SYSTEM_IDS.cmdClosePane, "Close pane"),
@@ -390,26 +368,6 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
   // written by the layout view, never as a row.
   const layoutField = singleField(SYSTEM_IDS.layoutField, "layout", "text", OWNED);
 
-  // Ontologies (r5 core): #ontology tag templating the sys.f.onto.* algebra.
-  // No default ontology is seeded — an empty ontology list is a legitimate
-  // empty state (unlike a graph page with zero perspectives).
-  const ontoIncludeField = refField(
-    SYSTEM_IDS.ontoIncludeField,
-    "onto.include",
-    SYSTEM_IDS.tag,
-    OWNED,
-  );
-  const ontoMemberField = refField(SYSTEM_IDS.ontoMemberField, "onto.member", undefined, OWNED);
-  const ontoExcludeField = refField(SYSTEM_IDS.ontoExcludeField, "onto.exclude", undefined, OWNED);
-  // targetQuery (not targetTag) so the ref picker offers only #ontology nodes.
-  const ontoExtendsField = refQueryField(
-    SYSTEM_IDS.ontoExtendsField,
-    "onto.extends",
-    ONTOLOGY_TARGET_QUERY,
-    { ...OWNED, props: ACYCLIC },
-  );
-  const ontoQueryField = singleField(SYSTEM_IDS.ontoQueryField, "onto.query", "text", OWNED);
-  const ontoClosureField = singleField(SYSTEM_IDS.ontoClosureField, "onto.closure", "text", OWNED);
   /*
    * Contextual references: one ref-typed field and nothing else. Same anatomy
    * as a query node — the field is the kind — so a contextual reference is an
@@ -418,7 +376,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
    *
    * No target constraint on purpose: a reference may point at any node, and a
    * declared `targetTag` would narrow the picker to a rule the feature does
-   * not have. `sys.f.onto.member` is unconstrained for the same reason.
+   * not have.
    */
   const refTargetField = refField(SYSTEM_IDS.refTargetField, "ref.target", undefined, {
     one: true,
@@ -448,20 +406,6 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
    * for the Pinned list's reason: every new view writes a child into it.
    */
   const viewsList = mk(SYSTEM_IDS.viewsList, LIST_NAMES[SYSTEM_IDS.viewsList]);
-
-  const ontologyTag = seededTag(
-    SYSTEM_IDS.ontologyTag,
-    "ontology",
-    [
-      SYSTEM_IDS.ontoIncludeField,
-      SYSTEM_IDS.ontoMemberField,
-      SYSTEM_IDS.ontoExcludeField,
-      SYSTEM_IDS.ontoExtendsField,
-      SYSTEM_IDS.ontoQueryField,
-      SYSTEM_IDS.ontoClosureField,
-    ],
-    at,
-  );
 
   /*
    * Extensions (DESIGN.md → Extension families). Each one's node is derived
@@ -526,56 +470,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
   const nodeReferrersField = typedField(SYSTEM_IDS.nodeReferrersField, "referred to by", "ref", {
     props: managedWeak,
   });
-  const trash = mk(SYSTEM_IDS.trash, "Trash");
-  /*
-   * Locks (DESIGN.md → Data model → Locks): a lock is a node of `sys.tag.lock`
-   * naming its holder, which aspects it keeps, optional scoped fields, and an
-   * optional edit action id, attached by `sys.f.locks` (node), `sys.f.locks.tagged`
-   * (tag), or `sys.f.locks.values` (field). All lock wiring fields are tucked.
-   */
-  const lockHolderField = refQueryField(
-    SYSTEM_IDS.lockHolderField,
-    "lock holder",
-    childrenTargetQuery(SYSTEM_IDS.extensionsRoot),
-    { one: true, show: "tucked" },
-  );
-  const lockKeepsOptions = LOCK_KEEPS.map((aspect) => mk(LOCK_KEEPS_OPTION_IDS[aspect], aspect));
-  const lockKeepsField: KbNode = {
-    ...typedField(SYSTEM_IDS.lockKeepsField, "lock keeps", "ref", { show: "tucked" }),
-    children: lockKeepsOptions.map((option) => option.id),
-  };
-  const lockFieldsField = refField(SYSTEM_IDS.lockFieldsField, "lock fields", SYSTEM_IDS.field, {
-    show: "tucked",
-  });
-  const lockEditField = singleField(SYSTEM_IDS.lockEditField, "lock edit", "text", {
-    show: "tucked",
-  });
-  const lockTag = seededTag(
-    SYSTEM_IDS.lockTag,
-    "lock",
-    [
-      SYSTEM_IDS.lockHolderField,
-      SYSTEM_IDS.lockKeepsField,
-      SYSTEM_IDS.lockFieldsField,
-      SYSTEM_IDS.lockEditField,
-    ],
-    at,
-  );
-  const locksField = refField(SYSTEM_IDS.locksField, "locks", SYSTEM_IDS.lockTag, {
-    show: "tucked",
-  });
-  const locksTaggedField = refField(
-    SYSTEM_IDS.locksTaggedField,
-    "locks tagged",
-    SYSTEM_IDS.lockTag,
-    { show: "tucked" },
-  );
-  const locksValuesField = refField(
-    SYSTEM_IDS.locksValuesField,
-    "locks values",
-    SYSTEM_IDS.lockTag,
-    { show: "tucked" },
-  );
+  const trash = emptyTrashNode(at);
   const roleTag = seededTag(SYSTEM_IDS.roleTag, "role", [SYSTEM_IDS.providerField], at);
   const providerField = refQueryField(
     SYSTEM_IDS.providerField,
@@ -743,6 +638,19 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     "checkbox",
     configuresCore,
   );
+  // The creation record (DESIGN.md → Data model → write protection): written
+  // only by the commit, hidden from every row. `created by` is weak so it
+  // never keeps the creator node alive.
+  const createdByField = singleField(SYSTEM_IDS.createdByField, "created by", "ref", {
+    show: "never",
+    props: { [SYSTEM_IDS.weakField]: [{ t: "bool", v: true }] },
+  });
+  const changedByOthersField = singleField(
+    SYSTEM_IDS.changedByOthersField,
+    "changed by others",
+    "checkbox",
+    { show: "never" },
+  );
   // Whether a delete goes to Trash (DESIGN.md → Removal): a setting of core's node.
   const trashEnabledField = singleField(
     SYSTEM_IDS.trashEnabledField,
@@ -760,12 +668,10 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     descriptionField,
     ...showNodes,
     pinnedField,
-    childTagField,
     titleField,
     checkField,
     checkedValueField,
     documentField,
-    fillFromField,
     fieldTypeField,
     ...fieldTypeOptions,
     cardinalityField,
@@ -805,13 +711,6 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     lensQueryField,
     lensFocusField,
     layoutField,
-    ontoIncludeField,
-    ontoMemberField,
-    ontoExcludeField,
-    ontoExtendsField,
-    ontoQueryField,
-    ontoClosureField,
-    ontologyTag,
     refTargetField,
     pinnedRoot,
     viewsList,
@@ -819,20 +718,12 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     roleTag,
     providerField,
     extensionEnabledField,
+    singleField(SYSTEM_IDS.extensionRequiredField, "required", "checkbox", OWNED),
     configuresField,
     managedByField,
     weakField,
     ...trashFields,
     trash,
-    lockHolderField,
-    lockKeepsField,
-    ...lockKeepsOptions,
-    lockFieldsField,
-    lockEditField,
-    lockTag,
-    locksField,
-    locksTaggedField,
-    locksValuesField,
     backdropField,
     backdropHeadField,
     ...headOptions,
@@ -853,6 +744,8 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     migrationsList,
     ...motionFields,
     extensionsWatchField,
+    createdByField,
+    changedByOthersField,
     trashEnabledField,
   ];
 }
@@ -882,11 +775,7 @@ export function ensureSystemSeed(
 
   // Retire BEFORE seeding defaults, so an edit on an old id is kept, and an
   // unedited label the seed has since changed takes the new one.
-  const { deletes, changed: retired } = retireSeeded(
-    byId,
-    fold.retired.filter(({ after }) => after === undefined),
-    (id) => seedById.get(id),
-  );
+  const { deletes, changed: retired } = retireSeeded(byId, fold.retired, (id) => seedById.get(id));
   let seeded = retired;
   const removed = seedRemovalLookup(byId, fold.retired);
 
@@ -937,88 +826,9 @@ export function ensureSystemSeed(
     seeded = true;
   }
 
-  if (reconcileDeclaredLocks(byId, seedById)) seeded = true;
-
   if (adoptSeedChildren(byId, seedById)) seeded = true;
 
   return { nodes: [...byId.values()], seeded, deletes };
-}
-
-/** Declared lock-definition fields reconciled when a family updates its lock declaration. */
-const LOCK_DECLARED_FIELDS: readonly NodeId[] = [
-  SYSTEM_IDS.lockHolderField,
-  SYSTEM_IDS.lockKeepsField,
-  SYSTEM_IDS.lockFieldsField,
-  SYSTEM_IDS.lockEditField,
-];
-
-/** Attachment fields grown when a family adds new lock targets to its seeded tags/fields. */
-const LOCK_DECLARED_ATTACHMENTS: readonly NodeId[] = [
-  SYSTEM_IDS.locksTaggedField,
-  SYSTEM_IDS.locksValuesField,
-];
-
-/**
- * Propagate lock declaration updates from `seedById` into existing seeded nodes:
- * - On seeded `sys.lock.*` nodes, reconcile the declared policy props (`holder`,
- *   `keeps`, `fields`, `edit`) while keeping person-edited `text`, `children`,
- *   and any extra props.
- * - On seeded tags and fields, union any newly declared `sys.lock.*` attachments
- *   into `sys.f.locks.tagged` / `sys.f.locks.values` without dropping existing ones.
- * Dropping a lock or detaching an existing attachment is an explicit migration.
- */
-function reconcileLockNodeProps(
-  declared: KbNode,
-  existing: KbNode,
-): Record<string, PropValue[]> | null {
-  if (!typeRefsOf(declared).includes(SYSTEM_IDS.lockTag)) return null;
-  let nextProps: Record<string, PropValue[]> | null = null;
-  for (const field of LOCK_DECLARED_FIELDS) {
-    const want = declared.props[field];
-    const have = existing.props[field];
-    if (canonicalJson(want ?? null) === canonicalJson(have ?? null)) continue;
-    nextProps ??= { ...existing.props };
-    if (want === undefined) delete nextProps[field];
-    else nextProps[field] = want;
-  }
-  return nextProps;
-}
-
-function growLockAttachments(
-  declared: KbNode,
-  currentProps: Record<string, PropValue[]>,
-): Record<string, PropValue[]> | null {
-  let nextProps: Record<string, PropValue[]> | null = null;
-  for (const field of LOCK_DECLARED_ATTACHMENTS) {
-    const declaredRefs = declared.props[field];
-    const have = currentProps[field];
-    if (declaredRefs === undefined || have === undefined) continue;
-    const held = new Set(have.flatMap((v) => (v.t === "ref" ? [v.v] : [])));
-    const missing = declaredRefs.filter((v) => v.t === "ref" && !held.has(v.v));
-    if (missing.length === 0) continue;
-    nextProps ??= { ...currentProps };
-    nextProps[field] = [...have, ...missing];
-  }
-  return nextProps;
-}
-
-function reconcileDeclaredLocks(
-  byId: Map<NodeId, KbNode>,
-  seedById: ReadonlyMap<NodeId, KbNode>,
-): boolean {
-  let changed = false;
-  for (const declared of seedById.values()) {
-    const existing = byId.get(declared.id);
-    if (existing === undefined || existing === declared) continue;
-    const lockProps = reconcileLockNodeProps(declared, existing);
-    const attachedProps = growLockAttachments(declared, lockProps ?? existing.props);
-    const merged = attachedProps ?? lockProps;
-    if (merged !== null) {
-      byId.set(declared.id, { ...existing, props: merged });
-      changed = true;
-    }
-  }
-  return changed;
 }
 
 /**

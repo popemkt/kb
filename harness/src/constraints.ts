@@ -198,11 +198,11 @@ export interface ExtensionRoot {
  * is a dead seam that fails rather than one that reads as covered.
  */
 export const EXTENSION_ROOTS: Readonly<Record<string, readonly ExtensionRoot[]>> = {
-  "@kb/runtime": [{ file: "src/bundled.ts", hosts: ["server"] }],
+  "@kb/runtime": [{ file: "src/plugins.ts", hosts: ["server"] }],
   "@kb/cli": [{ file: "src/host-plugins.ts", hosts: ["server"] }],
   "@kb/ui": [{ file: "src/ui-plugins.ts", hosts: ["browser"] }],
   "@kb/bundled": [
-    { file: "src/index.ts", hosts: [] },
+    { file: "src/families.ts", hosts: [] },
     { file: "src/carriers.ts", hosts: [] },
   ],
 };
@@ -447,11 +447,10 @@ export const SANCTIONED_TSCONFIG_DELTAS: Record<string, Record<string, string>> 
 export const UI_SRC = "packages/app/ui/src";
 
 /** A surface folder under `components/`: one page family and its chrome. */
-type UiSurface = "layout" | "ontology" | "palette" | "prefs" | "procedure" | "sidebar" | "trash";
+type UiSurface = "layout" | "palette" | "prefs" | "procedure" | "sidebar" | "trash";
 
 export const UI_SURFACES: readonly UiSurface[] = [
   "layout",
-  "ontology",
   "palette",
   "prefs",
   "procedure",
@@ -551,7 +550,6 @@ export const UI_ALLOWS: Record<Exclude<UiZone, UiTestZone>, readonly UiZone[]> =
     "shell",
     "primitives",
     "components/layout",
-    "components/ontology",
     "components/palette",
     "components/prefs",
     "components/procedure",
@@ -575,14 +573,12 @@ export const UI_ALLOWS: Record<Exclude<UiZone, UiTestZone>, readonly UiZone[]> =
     "fixtures",
     "lib",
     "primitives",
-    "components/ontology",
     "components/palette",
     "components/prefs",
     "components/procedure",
     "components/sidebar",
   ],
   "components/procedure": ["components/procedure", "stores"],
-  "components/ontology": ["components/ontology", "primitives", "stores", "actions", "lib"],
   // Panes and layouts: a pane draws whatever page its path resolves to, by
   // route and view key, so it imports no other surface.
   "components/layout": ["components/layout", "primitives", "stores", "actions", "lib"],
@@ -689,8 +685,14 @@ export function isUiTestFile(file: string): boolean {
   return isPackageTestFile(`src/${file}`);
 }
 
-/** Core vocabulary fence: application is measured in the subsequent module steps. */
-export const CORE_NAME_LAYERS: readonly string[] = ["domain", "kit", "contract"];
+/** The layers that supply graph mechanisms to every feature. */
+export const CORE_NAME_LAYERS: readonly string[] = [
+  "domain",
+  "kit",
+  "contract",
+  "application",
+  "infrastructure",
+];
 
 /**
  * Every budget (DESIGN.md → Budgets) and its default: the ceiling of a key
@@ -728,6 +730,69 @@ export const OFF_GRAPH = {
   ],
   fileWriteLayers: ["domain", "application", "kit", "extension"],
 } as const;
+
+/**
+ * Restricted exports of a package that only the named workspace packages or
+ * package-relative files may import. Enforced over `symbolConsumers` (named,
+ * aliased, namespace, dynamic, and internal relative imports) in
+ * `harness/tests/symbol-consumers.test.ts`.
+ */
+export const RESTRICTED_SYMBOLS: Readonly<
+  Record<string, Readonly<Record<string, readonly string[]>>>
+> = {
+  // Raw store-port methods are not imports, so symbol-consumers also checks
+  // their syntax-tree uses (`store.x()`, `store["x"]()`, `const { x } = store`)
+  // against this file allowlist.
+  "@kb/contracts": {
+    commitEffect: ["application/operations/src/session.ts"],
+    fillEffect: ["app/runtime/src/store-selection.ts"],
+    removeEffect: ["app/runtime/src/store-selection.ts"],
+  },
+  "@kb/operations": {
+    reconcileSeedEffect: ["@kb/runtime"],
+    installAsyncFrameCarrier: ["@kb/runtime"],
+    persistEffect: [
+      "app/client/src/index.ts",
+      "app/runtime/src/own-write.ts",
+      "application/operations/src/store-backup.ts",
+    ],
+    persistPlannedEffect: [
+      "app/cli/src/commands/store.ts",
+      "app/runtime/src/roots.ts",
+      "application/operations/src/actions.ts",
+      "application/operations/src/capture-pairing.ts",
+      "application/operations/src/capture-submit.ts",
+      "application/operations/src/extensions.ts",
+      "application/operations/src/extension-uninstall.ts",
+      "application/operations/src/graph-writes.ts",
+      "application/operations/src/migration.ts",
+      "application/operations/src/node-add-tree.ts",
+      "application/operations/src/node-batch.ts",
+      "application/operations/src/node-purge.ts",
+      "application/operations/src/node-put-back.ts",
+      "application/operations/src/seed-reconcile.ts",
+      "application/operations/src/trash.ts",
+      "application/operations/src/view-propose.ts",
+    ],
+  },
+  "@kb/runtime": {
+    createOwnStore: ["app/runtime/src/store-selection.ts"],
+  },
+  "@kb/store-jsonl": {
+    JsonlStore: ["app/runtime/src/store-selection.ts"],
+  },
+  "@kb/store-sqlite": {
+    loadSqliteStore: ["app/runtime/src/store-selection.ts"],
+    SqliteStore: ["infrastructure/store-sqlite/src/index.ts"],
+  },
+  "@kb/ui": {
+    BrowserStore: ["app/ui/src/session/runtime.ts"],
+  },
+  "@kb/model": {
+    // host-plugins.ts dynamically imports @kb/model as a whole (conservatively consumes every export).
+    mergeNodeSets: ["app/cli/src/commands/merge-driver.ts", "app/cli/src/host-plugins.ts"],
+  },
+};
 
 /** Cohesion calibration: ignore small satellite groups, never special-case a file. */
 export const COHESION_MIN_LINES = 400;

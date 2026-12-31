@@ -5,6 +5,7 @@
  * surface and every caller, two at once on one root included. The pure plan
  * is `@kb/days`' `plan.test.ts`.
  */
+import { BUNDLED_RULES } from "@kb/bundled";
 import { afterEach, describe, expect, test } from "bun:test";
 import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -440,7 +441,13 @@ function daysContract(backend: StoreBackend) {
       expect(output(await invoke(await openKb(ours), ask)).id).toBe(periodNodeId("2026-11-10"));
       expect(output(await invoke(await openKb(theirs), ask)).id).toBe(periodNodeId("2026-11-10"));
       const [here, there] = [(await openKb(ours)).nodes, (await openKb(theirs)).nodes];
-      const merged = mergeNodeSets(base, here, there, { year: 2026, month: 11, day: 10 });
+      const merged = mergeNodeSets(
+        base,
+        here,
+        there,
+        { year: 2026, month: 11, day: 10 },
+        BUNDLED_RULES.merges,
+      );
       for (const key of ["2026-11-10", "2026-W46", "2026"]) {
         const holders = merged.nodes.filter((node) => holds(node, key));
         expect(holders.map((node) => node.id)).toEqual([periodNodeId(key)]);

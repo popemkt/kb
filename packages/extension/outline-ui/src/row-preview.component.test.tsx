@@ -259,7 +259,7 @@ describe("the tag chip's action", () => {
 
   it("is a segment of the chip of the tag it names, and pressing it does not go to the tag", async () => {
     const run = vi.fn();
-    const onTagClick = vi.fn();
+    const onFollow = vi.fn();
     await act(async () => {
       root.render(
         createElement(TagChipGroup, {
@@ -267,7 +267,7 @@ describe("the tag chip's action", () => {
             { id: "sys.tag.board", name: "board", state: "live", color: "" },
             { id: "t.other", name: "other", state: "live", color: "" },
           ],
-          onTagClick,
+          onFollow,
           tagAction: { tag: "sys.tag.board", label: "Open in Board", icon: null, run },
         }),
       );
@@ -278,6 +278,6 @@ describe("the tag chip's action", () => {
     expect(actions[0]?.closest("[data-tag-chip]")?.textContent).toContain("board");
     await act(async () => actions[0]?.click());
     expect(run).toHaveBeenCalledTimes(1);
-    expect(onTagClick).not.toHaveBeenCalled();
+    expect(onFollow).not.toHaveBeenCalled();
   });
 });

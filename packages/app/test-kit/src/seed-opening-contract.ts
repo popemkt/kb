@@ -6,13 +6,11 @@
  * these with the rest; they are a file of their own only because the
  * contract's file is at its size cap.
  */
-import { expect } from "bun:test";
-import { Effect } from "effect";
-import { BUNDLED_DECLARATIONS } from "@kb/bundled";
 import {
   SYSTEM_IDS,
   VIEW_FAMILY_OPTIONS,
   declaredOptionId,
+  extensionNodeId,
   fieldTypeValue,
   refValuesOf,
   typeRefsOf,
@@ -21,8 +19,11 @@ import {
   type KbNode,
   type NodeId,
 } from "@kb/model";
-import { persistEffect } from "@kb/operations";
 import { onWire } from "@kb/contracts";
+import { expect } from "bun:test";
+import { Effect } from "effect";
+import { lockRecords, BUNDLED_DECLARATIONS } from "@kb/bundled";
+import { persistEffect } from "@kb/operations";
 import { IN_PROCESS_WIRE, invokeReceiptEffect, kbRuntimeLayer } from "@kb/runtime";
 import { seedGoldenNodes } from "./seed-golden.ts";
 import {
@@ -83,6 +84,37 @@ export function goldenSeedOpensUnwritten(makeStore: StoreFactory): Promise<void>
           { upserts: seedGoldenNodes(), deletes: [] },
           { at: AT },
         );
+        yield* opensWithoutWriting(makeStore, root);
+      }),
+    ),
+  );
+}
+
+/** Moving child tag and fill from to a family preserves both settings in place. */
+export function tagsJoinEarlierStoreOnce(makeStore: StoreFactory): Promise<void> {
+  const family = extensionNodeId("tags");
+  const list = SYSTEM_IDS.extensionsRoot;
+  const golden = seedGoldenNodes();
+  const old = golden
+    .filter((n) => n.id !== family)
+    .map((n) => (n.id === list ? { ...n, children: n.children.filter((id) => id !== family) } : n));
+  return Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const root = yield* backendRoot(makeStore);
+        yield* makeStore(root).commitEffect({ upserts: old, deletes: [] }, { at: AT });
+        const before = makeStore(root).txTail.entries().length;
+        yield* openSession(root);
+        const writes = makeStore(root).txTail.entries().slice(before);
+        expect(writes).toHaveLength(1);
+        expect(writes[0]?.ops.deletes).toEqual([]);
+        expect(writes[0]?.ops.upserts.map((n) => n.id).toSorted()).toEqual(
+          [family, list].toSorted(),
+        );
+        expect(writes[0]?.ops.upserts.find((n) => n.id === list)?.children).toEqual([
+          ...(old.find((n) => n.id === list)?.children ?? []),
+          family,
+        ]);
         yield* opensWithoutWriting(makeStore, root);
       }),
     ),
@@ -150,6 +182,9 @@ export const providerRolesReachEarlierStoreOnce = (makeStore: StoreFactory): Pro
     ],
   });
 
+export const lockReleaseFieldReachesEarlierStoreOnce = (makeStore: StoreFactory): Promise<void> =>
+  additionsReachEarlierStoreOnce(makeStore, { nodes: [lockRecords.ids.extensionLockReleaseField] });
+
 /** Trash, its fields and the mark they carry reach an older store the same way. */
 export const trashReachesEarlierStoreOnce = (makeStore: StoreFactory): Promise<void> =>
   additionsReachEarlierStoreOnce(makeStore, {
@@ -166,6 +201,12 @@ export const trashReachesEarlierStoreOnce = (makeStore: StoreFactory): Promise<v
 export const weakReceiptReachesEarlierStoreOnce = (makeStore: StoreFactory): Promise<void> =>
   additionsReachEarlierStoreOnce(makeStore, {
     values: new Map([["sys.f.capture.result", SYSTEM_IDS.weakField]]),
+  });
+
+/** The hidden creation-record fields reach an older store through the ordinary seed pass, once. */
+export const creationFieldReachesEarlierStoreOnce = (makeStore: StoreFactory): Promise<void> =>
+  additionsReachEarlierStoreOnce(makeStore, {
+    nodes: [SYSTEM_IDS.createdByField, SYSTEM_IDS.changedByOthersField],
   });
 
 /**
@@ -194,8 +235,7 @@ function sameOrder(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /**
- * A fresh store lists its view types core's first, then each bundled
- * family's, in `BUNDLED_FAMILIES` order (DESIGN.md → Extension families →
+ * A fresh store lists its view types in `BUNDLED_DECLARATIONS` order (DESIGN.md → Extension families →
  * the seed is the bundled fold), and that order is the one the seed golden
  * froze. A family that joins the list at the wrong place reorders every new
  * store; this names the rule where the golden alone would only show a diff.
@@ -213,12 +253,12 @@ export function familyViewOrderOnOpening(makeStore: StoreFactory): Promise<void>
         expect(
           sameOrder(listed, declared)
             ? null
-            : `sys.views lists core's view types first, then each family's in BUNDLED_FAMILIES order; expected ${declared.join(", ")}, got ${listed.join(", ")}`,
+            : `sys.views lists views in BUNDLED_DECLARATIONS order; expected ${declared.join(", ")}, got ${listed.join(", ")}`,
         ).toBeNull();
         expect(
           sameOrder(listed, frozen)
             ? null
-            : `BUNDLED_FAMILIES order is frozen data: a family joins the list where its view types keep the seed golden's sys.views order; the golden has ${frozen.join(", ")}, this kb seeds ${listed.join(", ")}`,
+            : `BUNDLED_DECLARATIONS order is frozen data: a family joins the list where its view types keep the seed golden's sys.views order; the golden has ${frozen.join(", ")}, this kb seeds ${listed.join(", ")}`,
         ).toBeNull();
       }),
     ),

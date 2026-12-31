@@ -5,13 +5,13 @@
  * location), and `node.purge`. It is pure, over the graph the write is planned
  * in.
  */
-import { isUnder } from "./forest.ts";
+import { isUnder, subtreesOf } from "./forest.ts";
 import { isSysPrefixed, SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
 import type { NodeGraph } from "./node-graph.ts";
 import { isEmptyRow, type Made } from "./node-like.ts";
 import { planNodeMove } from "./node-write.ts";
 import { pinsOf } from "./pins.ts";
-import { isTrashOn, splitProvenance, trashRootOf } from "./trash.ts";
+import { isTrashOn, trashRootOf } from "./trash.ts";
 
 /** What a removal writes, by id, and what became of the node: `absent` when there was none. */
 export interface Removal {
@@ -99,9 +99,9 @@ export function goingWith(
   return new Set([...under, ...barePins(nodes, under)]);
 }
 
-/** Whether nothing is written on `node` but which node it shows, as a reference row does, and where core says it was. */
+/** Whether nothing is written on `node` but which node it shows, as a reference row does, and what the commit wrote on it. */
 function holdsNothing(node: KbNode, made?: Made): boolean {
-  const { [SYSTEM_IDS.refTargetField]: _shown, ...props } = splitProvenance(node.props).held;
+  const { [SYSTEM_IDS.refTargetField]: _shown, ...props } = node.props;
   return isEmptyRow({ ...node, props, children: [] }, made);
 }
 
@@ -146,15 +146,4 @@ function letGo(
     nodes.put({ ...list, children, updatedAt: at });
   }
   return staying.map((list) => list.id);
-}
-
-/** `ids`, and everything under them, each node before what is under it. */
-export function subtreesOf(
-  nodes: { get(id: NodeId): Pick<KbNode, "children"> | undefined },
-  ids: Iterable<NodeId>,
-): ReadonlySet<NodeId> {
-  const found = new Set(ids);
-  // A set gives what is added while it is walked, so this goes down to the leaves.
-  for (const id of found) for (const child of nodes.get(id)?.children ?? []) found.add(child);
-  return found;
 }

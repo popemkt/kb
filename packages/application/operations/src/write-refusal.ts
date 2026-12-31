@@ -1,71 +1,221 @@
-/**
- * The rule a person's write is held to (DESIGN.md → Data model → write
- * protection), asked of the index: the commit asks it under
- * `systemWrites: "checked"` (and the lock rule under `"forced"` too) and
- * fails `forbidden` with the refusal (`WriteRefusal`, in `@kb/model`) as
- * its details.
- */
+import {
+  familyOn,
+  type ExtensionDeclaration,
+  type GraphRules,
+  type CheckedWrite,
+  type ValidationWrite,
+} from "@kb/contracts";
+import { sealed, sealedRead } from "./sealed.ts";
 import type { NodeIndex } from "@kb/query";
-import { callChain, type RunningCall } from "@kb/contracts";
 import {
   SYSTEM_IDS,
-  actorKind,
-  changedFields,
+  firstBool,
+  type StoredGraph,
+  fieldChanged,
   extensionNameOf,
-  isSysPrefixed,
-  lockHolderLabel,
-  lockOf,
-  locksOn,
-  lockTxRefusal,
-  refValuesOf,
   systemTxRefusal,
-  writeRefusalMessage,
-  type HoldsLock,
+  domainError,
+  nodesAfter,
+  type DomainError,
   type JudgedWrite,
   type KbNode,
   type NodeId,
+  type OnTagged,
   type WriteRefusal,
 } from "@kb/model";
 
-/**
- * Which lock holders `call` holds: an extension holder `sys.extension.<name>`
- * is held iff `call`'s sealed enclosing-action chain (`callChain(call)`)
- * passes through an action provided by family `<name>`. Holders of any other
- * kind are never held for now.
- */
-export function holdsFor(call: RunningCall | null): HoldsLock {
-  const families = new Set(
-    callChain(call).flatMap((frame) => (frame.family === null ? [] : [frame.family])),
+const gesture: GraphRules["gesture"] = function (this: GraphRules, step, nodeOf) {
+  for (const permission of this.checks) {
+    if (permission.kind !== "permission") continue;
+    const refused = permission.gesture(step, nodeOf);
+    if (refused) return refused;
+  }
+  return null;
+};
+
+/** Capture the build's graph parts once, independently of kernel loading. */
+export function graphRulesOf(
+  declarations: readonly Pick<ExtensionDeclaration, "name" | "graph" | "optional" | "required">[],
+): GraphRules {
+  const parts = declarations.flatMap((d) =>
+    d.graph ? [{ ...d.graph, name: d.name, family: d }] : [],
   );
-  return (holder) => {
-    const name = extensionNameOf(holder);
-    return name !== undefined && families.has(name);
-  };
+  const merges = Object.freeze(parts.flatMap((part) => part.fields ?? []));
+  const ownFields = Object.freeze(merges.flatMap((part) => part.ownFields));
+  const duplicate = ownFields.find((field, i) => ownFields.indexOf(field) !== i);
+  if (duplicate !== undefined) throw new Error("More than one merge rule claims " + duplicate);
+  const checks = Object.freeze(
+    parts.flatMap((part) =>
+      part.check ? [Object.freeze({ ...part.check, family: part.family })] : [],
+    ),
+  );
+  const onTagged: OnTagged[] = [];
+  for (const { family, onTagged: extend } of parts) {
+    if (!extend) continue;
+    onTagged.push((input) => {
+      const get = (id: NodeId) => input.nodes.get(id);
+      return familyOn(family, get, () => undefined) ? extend(input) : { node: input.node };
+    });
+  }
+  return Object.freeze({
+    checks,
+    unlisted: Object.freeze(parts.flatMap((part) => part.unlisted ?? [])),
+    onTagged: Object.freeze(onTagged),
+    gesture,
+    merges,
+    ownFields,
+    held: Object.freeze(parts.flatMap(({ name, held }) => (held ? [{ ...held, name }] : []))),
+    onOpen: Object.freeze(
+      parts.flatMap(({ name, onOpen }) => (onOpen ? [{ ...onOpen, name }] : [])),
+    ),
+  });
 }
 
-/** Lock-definition fields on a `sys.tag.lock` node that rival extensions may never tamper with. */
-const LOCK_DEFINITION_FIELDS: ReadonlySet<NodeId> = new Set([
-  SYSTEM_IDS.typeField,
-  SYSTEM_IDS.lockHolderField,
-  SYSTEM_IDS.lockKeepsField,
-  SYSTEM_IDS.lockFieldsField,
-  SYSTEM_IDS.lockEditField,
-]);
-
-/** Whether `call` runs inside an extension's action chain or a reaction (not a direct surface call). */
-function isAutomatedLockCaller(call: RunningCall | null): boolean {
-  if (call === null) return false;
-  if (actorKind(call.invocation.actor) === "reaction") return true;
-  return callChain(call).some((frame) => frame.family !== null);
+/** Trust belongs to this machine, so it can be withdrawn even when every graph write fails. */
+function recovery(name: string, write?: CheckedWrite) {
+  const digest = write?.catalog?.find((row) => row.name === name)?.digest;
+  if (digest === undefined) return "";
+  const request = JSON.stringify({ id: "sandbox.untrust", input: { digest } });
+  return ` To stop trusting ${name} on this machine, run kb action-invoke '${request}'`;
 }
+
+function checkFailed(name: string, write?: CheckedWrite) {
+  return domainError(
+    "forbidden",
+    `kb could not check this change (${name}). Nothing was saved.` + recovery(name, write),
+    {
+      rule: "check-failed",
+      family: name,
+    },
+  );
+}
+const required = SYSTEM_IDS.extensionRequiredField;
+const marked = firstBool(required);
+
+/** Opening and both passes of the gate see the same store requirements. */
+export function storeRefusal(
+  rules: GraphRules | undefined,
+  stored: StoredGraph,
+): DomainError | null {
+  for (const node of stored.holding(required)) {
+    const family = extensionNameOf(node.id);
+    if (
+      family !== undefined &&
+      marked(node.props) === true &&
+      rules?.checks.some((part) => part.kind === "permission" && part.family.name === family) !==
+        true
+    )
+      return domainError(
+        "forbidden",
+        `This store needs the ${family} family, which this kb does not have. You can read but not change it.`,
+        { rule: "missing", family },
+      );
+  }
+  if (rules === undefined || rules.checks.length === 0)
+    return domainError("forbidden", "This build has no write checks. Nothing was saved.", {
+      rule: "check-failed",
+    });
+  for (const { name, readOnly } of rules.onOpen) {
+    try {
+      const issue = readOnly(stored);
+      if (issue !== null) return domainError("forbidden", issue, { rule: "missing" });
+    } catch {
+      return checkFailed(name);
+    }
+  }
+  return null;
+}
+
+function requirementChanged({ change, before }: CheckedWrite) {
+  for (const id of change.removes) if (marked(before.get(id)?.props ?? {}) === true) return id;
+  return change.upserts.find((next) => fieldChanged(before.get(next.id), next, required))?.id;
+}
+
+export function actionDetail(action: string | null) {
+  return action === null ? {} : { action };
+}
+
+export function checkPermissions(rules: GraphRules, write: CheckedWrite): DomainError | null {
+  const id = requirementChanged(write);
+  if (id !== undefined)
+    return domainError(
+      "forbidden",
+      "Only the store seed can change which families this store needs.",
+      { rule: "required", id },
+    );
+  for (const rule of rules.checks) {
+    if (rule.kind !== "permission") continue;
+    const { family, decide } = rule;
+    try {
+      const refusal = decide(write);
+      if (refusal !== null)
+        return domainError(refusal.code, refusal.message, {
+          ...refusal.details,
+          rule: refusal.rule,
+          id: refusal.id,
+          ...actionDetail(write.by.action),
+        });
+    } catch {
+      return checkFailed(family.name);
+    }
+  }
+  return null;
+}
+
+/** Only the data read by a check is copied. No method on the live store escapes. */
+function validationInput({ before, after, change, confirmed }: CheckedWrite): ValidationWrite {
+  const ids = new Set(change.upserts.map((n) => n.id));
+  for (const id of change.deletes ?? []) ids.add(id);
+  const writes = [...ids].map((id) => ({ before: before.get(id), after: after(id) }));
+  return Object.freeze({
+    writes: sealed(writes),
+    confirmed,
+    after: sealedRead(after),
+    before: Object.freeze({
+      get: sealedRead((id) => before.get(id)),
+      *holding(field: NodeId) {
+        for (const node of before.holding(field)) yield sealed(node);
+      },
+    }),
+  });
+}
+
+export function checkOn(rule: GraphRules["checks"][number], stored: StoredGraph) {
+  const get = (id: NodeId) => stored.get(id);
+  return rule.kind === "permission" || familyOn(rule.family, get, () => undefined);
+}
+
+/** Validate the final change once per attempt, outside the store's exclusion. */
+export function checkValidations(rules: GraphRules, write: CheckedWrite): DomainError | null {
+  let input: ValidationWrite | undefined;
+  for (const rule of rules.checks) {
+    if (rule.kind !== "validation") continue;
+    try {
+      if (!checkOn(rule, write.before)) continue;
+      const refusal = rule.decide((input ??= validationInput(write)));
+      if (refusal === null) continue;
+      if (
+        !["forbidden", "approval_required"].includes(refusal.code) ||
+        typeof refusal.message !== "string" ||
+        typeof refusal.rule !== "string"
+      )
+        return checkFailed(rule.family.name, write);
+      const hint = familyOn(rule.family, write.after, () => undefined)
+        ? ""
+        : recovery(rule.family.name, write);
+      return domainError(refusal.code, refusal.message + hint, {
+        decidedBy: { plugin: rule.owner ?? rule.family.name, rule: refusal.rule },
+      });
+    } catch {
+      return checkFailed(rule.family.name, write);
+    }
+  }
+  return null;
+}
+
+type CoreRefusal = Exclude<WriteRefusal, { rule: "kept" }>;
 
 type NodeReader = (id: NodeId) => KbNode | undefined;
-type OwnerReader = (id: NodeId) => NodeId | undefined;
-
-/** Read a node's owning family node id (`sys.extension.<name>`) from the index. */
-export function ownerOfFrom(index: NodeIndex): OwnerReader {
-  return (id) => (extensionNameOf(id) !== undefined ? id : index.related(id, ":node/owner")[0]);
-}
 
 type ControlRefusal = {
   readonly message: string;
@@ -73,184 +223,27 @@ type ControlRefusal = {
 };
 
 function switchControlRefusal(id: NodeId, nodeOf: NodeReader): ControlRefusal {
-  const by = lockHolderLabel(id, nodeOf);
+  const label = nodeOf(id)?.text.trim();
+  const by = label !== undefined && label !== "" ? label : (extensionNameOf(id) ?? id);
   return {
-    message: `${id}: only a direct call outside any extension or reaction may switch ${by}`,
+    message: `${id}: only a person or an agent outside any extension, script or reaction may switch ${by}`,
     details: { rule: "switch", id, by },
   };
 }
 
-function lockNodeControlRefusal(
-  id: NodeId,
-  nodeOf: NodeReader,
-  holds: HoldsLock,
-): ControlRefusal | null {
-  const lock = lockOf(id, nodeOf);
-  if (lock === null || holds(lock.holder)) return null;
-  const refusal: WriteRefusal = {
-    rule: "kept",
-    id,
-    lock: lock.id,
-    holder: lock.holder,
-    by: lockHolderLabel(lock.holder, nodeOf),
-    part: "lock",
-    ...(lock.edit === null ? {} : { edit: lock.edit }),
-  };
-  return { message: writeRefusalMessage(refusal), details: refusal };
-}
-
-function addedLockIds(
-  before: KbNode | undefined,
-  next: KbNode,
-  attachField: NodeId,
-): readonly NodeId[] {
-  const beforeIds = new Set(refValuesOf(before, attachField));
-  return refValuesOf(next, attachField).filter((id) => !beforeIds.has(id));
-}
-
-interface LockControlReaders {
-  readonly nodeOf: NodeReader;
-  readonly afterNodeOf: NodeReader;
-  readonly ownerOf: OwnerReader;
-}
-
-function sharedAttachTargetRefusal(
-  next: KbNode,
-  before: KbNode | undefined,
-  readers: LockControlReaders,
-): ControlRefusal | null {
-  for (const attachField of [SYSTEM_IDS.locksTaggedField, SYSTEM_IDS.locksValuesField]) {
-    for (const lockId of addedLockIds(before, next, attachField)) {
-      const lock = lockOf(lockId, readers.afterNodeOf) ?? lockOf(lockId, readers.nodeOf);
-      if (lock === null || readers.ownerOf(next.id) === lock.holder) continue;
-      const by = lockHolderLabel(lock.holder, readers.afterNodeOf);
-      return {
-        message: `${next.id}: ${by} may attach ${attachField} only to nodes it owns`,
-        details: {
-          rule: "lock_target",
-          id: next.id,
-          lock: lock.id,
-          holder: lock.holder,
-          by,
-          field: attachField,
-        },
-      };
-    }
-  }
-  return null;
-}
-
-function nodeAttachTargetRefusal(
-  next: KbNode,
-  before: KbNode | undefined,
-  readers: LockControlReaders,
-  holds: HoldsLock,
-): ControlRefusal | null {
-  for (const lockId of addedLockIds(before, next, SYSTEM_IDS.locksField)) {
-    const lock = lockOf(lockId, readers.afterNodeOf) ?? lockOf(lockId, readers.nodeOf);
-    if (lock === null) continue;
-    if (isSysPrefixed(next.id) && readers.ownerOf(next.id) !== lock.holder) {
-      const by = lockHolderLabel(lock.holder, readers.afterNodeOf);
-      return {
-        message: `${next.id}: ${by} may not attach a lock to a system node it does not own`,
-        details: {
-          rule: "lock_target",
-          id: next.id,
-          lock: lock.id,
-          holder: lock.holder,
-          by,
-          field: SYSTEM_IDS.locksField,
-        },
-      };
-    }
-    const other = locksOn(before, readers.nodeOf).find(
-      (existing) => existing.holder !== lock.holder && !holds(existing.holder),
-    );
-    if (other !== undefined) {
-      const refusal: WriteRefusal = {
-        rule: "kept",
-        id: next.id,
-        lock: other.id,
-        holder: other.holder,
-        by: lockHolderLabel(other.holder, readers.nodeOf),
-        part: "lock",
-        field: SYSTEM_IDS.locksField,
-        ...(other.edit === null ? {} : { edit: other.edit }),
-      };
-      return { message: writeRefusalMessage(refusal), details: refusal };
-    }
-  }
-  return null;
-}
-
-function lockTargetRefusal(
-  next: KbNode,
-  before: KbNode | undefined,
-  readers: LockControlReaders,
-  holds: HoldsLock,
-): ControlRefusal | null {
-  return (
-    sharedAttachTargetRefusal(next, before, readers) ??
-    nodeAttachTargetRefusal(next, before, readers, holds)
-  );
-}
-
-/**
- * Protect lock controls and attachment targets from automated writers
- * (extensions, reactions, and migrations — even under `force`):
- * - Toggling `sys.f.extension.enabled` (or removing an extension node) releases
- *   that family's locks and must be a direct surface call.
- * - Removing or altering another holder's lock node (`sys.tag.lock`) is refused.
- * - Attaching `sys.f.locks.tagged` / `sys.f.locks.values` is allowed only on
- *   nodes owned by the lock's holder; `sys.f.locks` cannot target a system node
- *   owned by another family or a node already locked by another holder.
- */
-export function lockControlTxRefusal(
-  { upserts, removes }: JudgedWrite,
-  nodeOf: NodeReader,
-  ownerOf: OwnerReader,
-  holds: HoldsLock,
-): ControlRefusal | null {
-  for (const id of removes) {
+export function switchRefusal(write: JudgedWrite, nodeOf: NodeReader): ControlRefusal | null {
+  for (const id of write.removes) {
     if (extensionNameOf(id) !== undefined) return switchControlRefusal(id, nodeOf);
-    const lockRefused = lockNodeControlRefusal(id, nodeOf, holds);
-    if (lockRefused !== null) return lockRefused;
   }
-
-  const upsertsById = new Map(upserts.map((node) => [node.id, node] as const));
-  const afterNodeOf: NodeReader = (id) => upsertsById.get(id) ?? nodeOf(id);
-
-  for (const next of upserts) {
-    const before = nodeOf(next.id);
-    if (extensionNameOf(next.id) !== undefined) {
-      const touched =
-        before === undefined
-          ? SYSTEM_IDS.extensionEnabledField in next.props
-          : changedFields(before, next).includes(SYSTEM_IDS.extensionEnabledField);
-      if (touched) return switchControlRefusal(next.id, nodeOf);
-    }
+  for (const next of write.upserts) {
     if (
-      before !== undefined &&
-      changedFields(before, next).some((field) => LOCK_DEFINITION_FIELDS.has(field))
+      extensionNameOf(next.id) !== undefined &&
+      fieldChanged(nodeOf(next.id), next, SYSTEM_IDS.extensionEnabledField)
     ) {
-      const lockRefused = lockNodeControlRefusal(before.id, nodeOf, holds);
-      if (lockRefused !== null) return lockRefused;
+      return switchControlRefusal(next.id, nodeOf);
     }
-    const targetRefused = lockTargetRefusal(next, before, { nodeOf, afterNodeOf, ownerOf }, holds);
-    if (targetRefused !== null) return targetRefused;
   }
   return null;
-}
-
-/** Commit-time wrapper around {@link lockControlTxRefusal} for automated `CurrentCall` callers. */
-export function lockControlRefusal(
-  write: JudgedWrite,
-  index: NodeIndex,
-  call: RunningCall | null,
-  holds: HoldsLock,
-): ControlRefusal | null {
-  if (!isAutomatedLockCaller(call)) return null;
-  return lockControlTxRefusal(write, (id) => index.getNode(id), ownerOfFrom(index), holds);
 }
 
 /**
@@ -262,43 +255,42 @@ export function lockControlRefusal(
 function virtualWriteRefusal(
   { upserts, removes }: JudgedWrite,
   index: NodeIndex,
-): WriteRefusal | null {
+): CoreRefusal | null {
   const id = [...upserts.map((n) => n.id), ...removes].find((each) => index.isVirtual(each));
   return id === undefined ? null : { rule: "virtual", id };
 }
 
-/**
- * Why `write` is no one's to commit over the graph `nodeOf` reads, the
- * owner's force included, or null when force may: a lock `holds` does not
- * hold keeps what it changes (`lockTxRefusal`), or it removes `sys.trash`,
- * the place a removed node goes.
- */
-export function keptTxRefusal(
+/** Non-lock write protection: virtual nodes and `sys.*` write rules. */
+export function nonLockPersonWriteRefusal(
   write: JudgedWrite,
-  nodeOf: NodeReader,
-  holds: HoldsLock,
-): WriteRefusal | null {
-  const locked = lockTxRefusal(write, nodeOf, holds);
-  if (locked !== null) return locked;
+  index: NodeIndex,
+): CoreRefusal | null {
+  return virtualWriteRefusal(write, index) ?? systemTxRefusal(write, (id) => index.getNode(id));
+}
+
+/** Why a write may not remove `sys.trash`, the place a removed node goes, or null when it does not. */
+export function trashRemovalRefusal(write: JudgedWrite): CoreRefusal | null {
   return write.removes.includes(SYSTEM_IDS.trash) ? { rule: "trash", id: SYSTEM_IDS.trash } : null;
 }
 
-/**
- * Why a person may not commit `write` over `index`, or null when they may: what
- * no force passes first (`keptTxRefusal`, with `holds`), then a virtual node's
- * write (`virtualWriteRefusal`), then a system node's (`systemTxRefusal`). Asked
- * ahead of a gesture whose later step would be refused after its earlier
- * ones landed, it is the same rule, not a second one.
- */
+/** The same checks, before starting a multi-step gesture. */
 export function personWriteRefusal(
-  write: JudgedWrite,
+  change: JudgedWrite,
   index: NodeIndex,
-  holds: HoldsLock = () => false,
-): WriteRefusal | null {
-  const nodeOf = (id: string) => index.getNode(id);
-  return (
-    keptTxRefusal(write, nodeOf, holds) ??
-    virtualWriteRefusal(write, index) ??
-    systemTxRefusal(write, nodeOf)
-  );
+  rules: GraphRules,
+): CoreRefusal | DomainError | null {
+  const asked = { upserts: [...change.upserts], deletes: [...change.removes] };
+  const problem =
+    storeRefusal(rules, index.stored) ??
+    checkPermissions(rules, {
+      change,
+      asked,
+      before: index.stored,
+      after: nodesAfter((id) => index.getNode(id), asked).get,
+      by: { family: null, via: null, action: null, person: "direct", leaving: null },
+      catalog: undefined,
+      confirmed: true,
+    });
+  if (problem) return problem;
+  return trashRemovalRefusal(change) ?? nonLockPersonWriteRefusal(change, index);
 }

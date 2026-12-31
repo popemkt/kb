@@ -6,57 +6,38 @@ import { ArrowBendUpLeftIcon, TrashIcon } from "@phosphor-icons/react";
 import {
   browserHost,
   deleteNodes,
-  deleteOf,
   IconButton,
   restoreNodes,
-  restoreOf,
-  RowActions,
-  useGraphRead,
   useIsActive,
   useIsSelected,
 } from "@kb/ui-sdk";
 
-export function TrashRowActions({
+export function TrashRowAction({
+  action,
+  label,
   nodeId,
   instanceKey,
 }: {
+  readonly action: "restore" | "delete";
+  readonly label: string;
   readonly nodeId: string;
   readonly instanceKey: string;
 }) {
-  const { schema } = useGraphRead();
   // Of a list of rows that each have two, Tab goes through those of the one the keyboard is on.
   const isSelected = useIsSelected(nodeId, instanceKey);
   const isActive = useIsActive(nodeId, instanceKey);
   const tabIndex = isSelected || isActive ? 0 : -1;
-  const restores = restoreOf([nodeId], schema);
-  const deletes = deleteOf([nodeId], schema);
-  // It is of this row, whatever was selected, and once the row is gone the
-  // selection and the keyboard go on from it to the row beside it.
-  const select = () => browserHost().selectNode(nodeId, instanceKey);
+  const restore = action === "restore";
   return (
-    <RowActions touch="focus">
-      {restores !== null && (
-        <IconButton
-          label={restores.label}
-          icon={ArrowBendUpLeftIcon}
-          tabIndex={tabIndex}
-          onClick={() => {
-            select();
-            void restoreNodes(browserHost().writes, [nodeId]);
-          }}
-        />
-      )}
-      {deletes !== null && (
-        <IconButton
-          label={deletes.label}
-          icon={TrashIcon}
-          tabIndex={tabIndex}
-          onClick={() => {
-            select();
-            void deleteNodes(browserHost().writes, [nodeId]);
-          }}
-        />
-      )}
-    </RowActions>
+    <IconButton
+      label={label}
+      icon={restore ? ArrowBendUpLeftIcon : TrashIcon}
+      tabIndex={tabIndex}
+      onClick={() => {
+        browserHost().selectNode(nodeId, instanceKey);
+        const perform = restore ? restoreNodes : deleteNodes;
+        void perform(browserHost().writes, [nodeId]);
+      }}
+    />
   );
 }

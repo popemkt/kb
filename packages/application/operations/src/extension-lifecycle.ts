@@ -6,6 +6,7 @@ import {
   ExtensionStorage,
   ExtensionCompiler,
   KbCtx,
+  personOnly,
   KbRoots,
   DEFAULT_EXTENSION_SCOPE,
   EXTENSION_RELOAD,
@@ -15,7 +16,7 @@ import {
   type ExtensionTransaction,
   type ExtensionSelection,
 } from "@kb/contracts";
-import { domainError } from "@kb/model";
+import { domainError, extensionNodeId } from "@kb/model";
 import {
   extensionPlan,
   recordIndex,
@@ -29,6 +30,7 @@ import {
   writeSelectionSnapshot,
 } from "./extension-locks.ts";
 import { changedFiles } from "./source-diff.ts";
+import { heldState } from "./extensions.ts";
 
 const NamedScope = z.object({
   name: ExtensionNameSchema.optional(),
@@ -43,6 +45,7 @@ const Change = z.object({
   digest: z.string().optional(),
   trusted: z.boolean().optional(),
   review: z.string().optional(),
+  retained: z.unknown().optional(),
 });
 export const extensionOutdatedDef = {
   id: "extension.outdated",
@@ -97,7 +100,8 @@ export const extensionUpdateEffect = Effect.fn("extension.update")(function* (
   const storage = yield* ExtensionStorage;
   const compiler = yield* ExtensionCompiler;
   const trust = yield* CodeTrust;
-  const { root } = yield* KbCtx;
+  const ctx = yield* KbCtx;
+  const { root } = ctx;
   const snapshot = yield* readSelectionSnapshot(root);
   const updated: z.infer<typeof Change>[] = [];
   const prepared: {
@@ -145,11 +149,11 @@ export const extensionUpdateEffect = Effect.fn("extension.update")(function* (
           });
           let previous = entry.previous;
           if (previousTree !== null) {
-            const digest = yield* compiler.compile(previousTree.dir, name);
+            const { digest } = yield* compiler.compile(previousTree.dir, name);
             if ((yield* trust.trusted([digest])).includes(digest)) previous = entry.locked;
           }
           const tree = yield* tx.store({ kind: "extension", pin: request.pin }, plan.source);
-          const digest = yield* compiler.compile(tree.dir, name);
+          const { digest, manifest } = yield* compiler.compile(tree.dir, name);
           yield* recordIndex(tx, marketplaces, request.marketplace);
           const next: ExtensionSelection = {
             original: request.original,
@@ -157,6 +161,11 @@ export const extensionUpdateEffect = Effect.fn("extension.update")(function* (
             ...(previous === undefined || previous.files === tree.files ? {} : { previous }),
           };
           extensions.set(name, next);
+          const retained = ctx.rules.held
+            .map((part) =>
+              part.retained(extensionNodeId(name), ctx.index.stored, manifest ?? undefined),
+            )
+            .find((data) => data !== undefined);
           updated.push({
             name,
             scope: group.before.scope,
@@ -168,6 +177,7 @@ export const extensionUpdateEffect = Effect.fn("extension.update")(function* (
             digest,
             trusted: yield* trust.attachSource(digest, { name, files: tree.files }),
             review: `kb ext trust ${name}`,
+            ...(retained === undefined ? {} : { retained }),
           });
         }
         yield* writeSelectionSnapshot(tx, root, group.before, {
@@ -183,26 +193,50 @@ export const extensionRemoveDef = {
   id: "extension.remove",
   title: "Remove an extension selection",
   description:
-    "Remove a scope's lock entry. Cached sources, trust and seeded nodes remain until explicit collection.",
+    "Remove a scope's lock entry. Cached sources, trust, seeded nodes and protected data remain until explicitly released or collected.",
   mode: { kind: "write", outsideRoot: true } as const,
   inputSchema: z.object({ name: ExtensionNameSchema, scope: ExtensionScopeSchema.optional() }),
-  outputSchema: z.object({ name: z.string(), scope: ExtensionScopeSchema }),
+  outputSchema: z
+    .object({
+      name: z.string(),
+      scope: ExtensionScopeSchema,
+      uninstalled: z.boolean(),
+    })
+    .catchall(z.unknown()),
 } satisfies ActionDefinition;
 export const extensionRemoveEffect = Effect.fn("extension.remove")(function* (
-  input: z.infer<typeof extensionRemoveDef.inputSchema>,
+  input: z.infer<typeof extensionRemoveDef.inputSchema> & {
+    readonly installation?: string;
+    readonly remaining?: boolean;
+  },
 ) {
+  yield* removeApproval.require;
   const storage = yield* ExtensionStorage;
-  const { root } = yield* KbCtx;
+  const ctx = yield* KbCtx;
+  const { root } = ctx;
   const scope = input.scope ?? DEFAULT_EXTENSION_SCOPE;
-  yield* storage.mutate((tx) =>
-    tx.update(root, scope, (held) => ({
-      ...held,
-      extensions: Object.fromEntries(
-        Object.entries(held.extensions).filter(([name]) => name !== input.name),
-      ),
-    })),
+  let uninstalled = false;
+  yield* storage.mutate(
+    Effect.fnUntraced(function* (tx: ExtensionTransaction) {
+      if (
+        input.installation !== undefined &&
+        (yield* storage.fingerprint(root)) !== input.installation
+      )
+        return yield* domainError("conflict", "Installation changed. The new selection was kept.");
+      return yield* tx.update(root, scope, (held) => {
+        if (!Object.hasOwn(held.extensions, input.name)) return held;
+        uninstalled = true;
+        const { [input.name]: _drop, ...extensions } = held.extensions;
+        return { ...held, extensions };
+      });
+    }),
   );
-  return { name: input.name, scope };
+  return {
+    name: input.name,
+    scope,
+    uninstalled,
+    ...heldState(ctx, input.name, undefined, input.remaining),
+  };
 });
 
 const LinkInput = z.object({ path: z.string().min(1), scope: ExtensionScopeSchema.optional() });
@@ -285,3 +319,5 @@ export const extensionGcEffect = Effect.fn("extension.gc")(function* () {
     }),
   );
 });
+
+export const removeApproval = personOnly("extension.remove", "uninstalling an extension");

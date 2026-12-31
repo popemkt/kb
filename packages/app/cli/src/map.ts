@@ -14,7 +14,6 @@ import {
   type FieldType,
   type ParseContext,
   type PropValue,
-  LIST_ONTOLOGIES_QUERY,
 } from "@kb/model";
 
 export interface PlannedAction {
@@ -64,7 +63,7 @@ export function parseFieldValue(
 ): PropValue {
   const parsed = parseTypedValue(raw, type, context);
   if (parsed.ok) return parsed.value;
-  throw new UsageError({ message: `${field} is a ${type} field; ${parsed.reason}` });
+  throw new UsageError({ message: `${field} has type ${type} — ${parsed.reason}` });
 }
 
 /** One `--prop field=value` fragment, parsed as the field's declared type. */
@@ -270,7 +269,7 @@ export function mapTagDefine(opts: {
 }
 
 /** The rows of one of kb's own queries, as a person is shown them. */
-function mapShown(query: string): PlannedAction {
+export function mapShown(query: string): PlannedAction {
   return { id: "graph.query", input: { query, shown: true } };
 }
 
@@ -349,22 +348,6 @@ export function mapFieldTargetQuery(opts: {
 
 export function mapTagList(): PlannedAction {
   return mapShown(LIST_TAGS_QUERY);
-}
-
-/** All `#ontology` nodes (id + text). */
-export function mapOntologyList(): PlannedAction {
-  return mapShown(LIST_ONTOLOGIES_QUERY);
-}
-
-/** Resolve one ontology's membership, optionally with provenance. */
-export function mapOntologyMembers(opts: { id: string; reasons?: boolean }): PlannedAction {
-  return {
-    id: "ontology.members",
-    input: {
-      id: opts.id,
-      ...(opts.reasons === true ? { reasons: true } : {}),
-    },
-  };
 }
 
 export function mapQuery(opts: { query: string; inputs?: unknown[] }): PlannedAction {

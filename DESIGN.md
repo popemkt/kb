@@ -22,7 +22,7 @@ per-invocation CLI (fresh db each run); if we later add watch-mode or a server,
 | --------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Name      | **`kb`**                                            | confirmed                                                                                                                                                 |
 | Storage   | Backend-agnostic `Store`; **JSONL backend v1**      | exact round-trip, line-per-node git diffs. git-lfs rejected (stores blobs, doesn't make them mergeable); dolt-on-branch possible later as another backend |
-| Query     | **Datalog** in memory, on kb's own engine            | the dialect a person can already know (Datomic's, DataScript's), run over the nodes themselves: nothing to build before a question                       |
+| Query     | **Datalog** in memory, on kb's own engine           | the dialect a person can already know (Datomic's, DataScript's), run over the nodes themselves: nothing to build before a question                        |
 | Surfaces  | **CLI + MCP over one action registry**              | action is the abstraction (harman pattern)                                                                                                                |
 | Runtime   | **Bun**, no build step                              | the production `kb` tool (CLI, `kb ui` server, MCP) runs under Bun and may use Bun APIs (`Bun.serve`, `Bun.file`, …) where appropriate                    |
 | Toolchain | **TypeScript 7 + Vite+ (`vp` 0.2.8)**               | vp owns lint/check/fmt/UI test; authoritative typecheck is `tsc --noEmit` — see [Runtime/tooling boundary](#runtimetooling-boundary)                      |
@@ -36,8 +36,8 @@ publishing one curated barrel of named exports at `src/index.ts` (or
 `"exports": {}` when it has no importable surface). It has two axes, and each
 axis is stated in exactly one place:
 
-| Axis      | Where it lives                    | Values                                                                                    | Means                               |
-| --------- | --------------------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------- |
+| Axis      | Where it lives                    | Values                                                                                           | Means                               |
+| --------- | --------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------- |
 | layer     | the folder under `packages/`      | `domain`, `contract`, `infrastructure`, `application`, `kit`, `extension`, `app`, `test-support` | which way dependencies may point    |
 | `scope:*` | one tag in the package's `nx` key | `shared`, `backend`, `browser`, `test-support`                                                   | which runtime the code must survive |
 
@@ -298,9 +298,14 @@ namespace as one name); `family-names` counts AST string and identifier
 occurrences equal to a declared family id or beginning with its dotted
 prefix, under the core layers in `CORE_NAME_LAYERS`. Comments do not count.
 Property access names and property declarations/signatures do not count.
-Object-literal keys and shorthand remain counted, preserving family vocabulary. String types used as indexed-access keys, Pick/Omit keys or the
+Shorthand and computed names count. Plain object keys do not, so a
+table keyed by family names can go undetected. String types used as indexed-access keys, Pick/Omit keys or the
 excluded keys of an Exclude over keyof do not count; value strings still do. Family ids come from the same
-declaration reader as `extension-families`.
+declaration reader as `extension-families`. The same lane also checks the
+`sys.*` ids that a family seeds or retires. It compares each file in the
+five core layers with its source at the fork using the same words on
+both sides. The harness warns about production line growth and names the
+contributing files separately for core and the page toolkit (`kit`).
 `surface` is a size, not debt, so it is not a ledger lane: a package's width
 fits the `surface` budget ([Budgets](#budgets)), whose default for a package
 without an entry is the budget's declared default.
@@ -353,7 +358,9 @@ metafile output fails the collector. This check does not change release layout.
 ### Budgets
 
 A budget is a reviewed ceiling on a size that may grow: a package's public
-surface (`surface`), the CLI's eager graph (`cli-closure`), what every visit
+surface (`surface`), the CLI's eager graph and the cost of saving and querying
+directly (`cli-closure`, whose `saveModules` counts all emitted inputs and
+`saveBytes` counts their kb workspace bytes), what every visit
 to the page downloads (`page-eager`: its eager bundle's `bytes` and
 `files`, and its query engine's `worker`). It is not debt, so it is not a ratchet lane, and the
 ledger holds no copy of what it measures; the measure is computed where it
@@ -691,12 +698,24 @@ type PropValue =
 - **A tag shapes the nodes it is on** (tag behaviours). Six settings,
   fields like any other, say how; five are on every tag (`sys.tag`'s
   template) and one on every field (`sys.field`'s). Each is read along a
-  node's kinds, nearest first (`kindsOf`), as templates are, by
-  `@kb/model`'s `tag-behaviour.ts`, the one reader. Child tag and fill
-  from act inside the write that makes the node or tags it, so they land
-  in the same transaction and undo with it; title and check are read
-  where the node is drawn. No rule engine runs them: they are part of
-  what an add, a tagging and a field's value mean.
+  node's kinds, nearest first (`kindsOf`), as templates are. Title and
+  check are read where the node is drawn. The required `tags` family owns
+  child tag and fill from.
+- **On tagged.** A family's declaration can add values and child rows
+  through `graph.onTagged`. Adds (including imports) and edits that change
+  tags run each enabled family's rule once in declaration order. The
+  initial edit decides whether the rules run. Each sees the original node
+  and the preceding result, even if a rule restored the old tags. A family may also remove rows
+  when a tag goes. The new rows do not trigger the rules themselves.
+  The page and server plan with the same rules. Locks and other checks
+  see the whole change, which saves and undoes together. Pasting existing
+  rows and importing a canvas name their source as `import`. Adding an
+  outline by command or action is an ordinary add. The planners leave
+  complete records alone on undo, restore, merge and raw `@kb/client`
+  commits. Undo or redo travels on the page's action envelope. Only
+  a person's own history may replay a change of tags. An unidentified
+  page can still undo ordinary edits. The update input cannot switch
+  off the rules.
   - **child tag** (`sys.f.tag.childTag`, on a tag; many, its values tags).
     A node added under a node of the tag also gets these tags, after the
     ones the add names, each once. It is part of `planNodeAdd`, so every
@@ -715,6 +734,36 @@ type PropValue =
     (`sys.f.days.key`) takes the day the node sits under, since a week's
     or year's key is not a date and the walk goes on past it. Core names
     no family: it reads the field it is told to.
+  - **Template rows** belong to the required `tags` family. A tag's
+    template page (`ext.tags.template`) names the tag by id. It is an outline under
+    `sys.tags.templates`. Its children keep their real tags. Shown queries
+    and search leave this tree out. The tag's own children and field list
+    stay where the person put them. Giving the action a row as `from`
+    copies the row and its children onto the page. When the parent has
+    the tag it remembers the originals as its own rows. Update leaves
+    them alone and taking off the tag keeps them. Offering a supplied row
+    makes it and its children personal across all tags.
+    Gaining a tag appends its rows after the note's own. Ancestors come
+    first, then direct tags in order. A contextual reference keeps its
+    target, once across all the templates. Imports and rows under Templates
+    do not expand templates. A template cannot supply itself again through
+    its copies, even through a second tag.
+    `ext.tags.preview` counts additions, edits, removals and affected
+    notes. It lists locked notes separately and leaves their changes out.
+    `ext.tags.update` checks both the counts and the locked notes again at
+    the write, for one note or for all notes of one tag. It applies that tag
+    and its ancestors, or every tag on the one note. An untouched copy follows
+    the source’s text, fields, order and nesting, keeping its id. One whose
+    source went away, as when its tag is taken off, goes through ordinary
+    removal. A row the person added or changed keeps its
+    place and its ancestors. Those headings still receive new children,
+    and an untouched heading can still follow its own text and field changes.
+    The note remembers source and copy ids in `sys.f.tags.supplied`, even
+    when a person deleted the copy. That row stays gone. Each copy's
+    `sys.f.tags.source` records the content and placement last supplied,
+    including its own sibling rank but ignoring folding and commit stamps.
+    These hidden text values keep no
+    node alive. A mismatch never authorises overwriting the row.
   - **title** (`sys.f.tag.title`, on a tag; one, text). How a node of the
     tag is named on the page: a template whose `[[id]]` references name
     fields (`[[sys.f.node.text]]` is the node's own text) and whose other
@@ -850,7 +899,7 @@ type PropValue =
   told to use the override (DESIGN-UI.md → the commit decides). A
   commit that is not a person's write says which it is (`systemWrites`):
   `forced`, the owner's `--force`, or `system`, kb's own code writing the
-  schema it owns (`views.migrate`, the locations family minting its nodes
+  schema it owns (the locations family minting its nodes
   in the home store, a test fixture). The same commit refuses a person's
   write to a virtual node (`NodeIndex.isVirtual`: a saved query, read
   from its `.kb/queries/*.edn`), whatever its id, because it is
@@ -863,10 +912,82 @@ type PropValue =
   the governance family's force guard would refuse it from a caller that
   acts for the owner, and is not contributed for now ([Action
   registry](#action-registry) → Current stance).
+- **A creation record.** When a commit creates a node while an extension is
+  acting, kb writes the creator on the node in two hidden system fields
+  (`sys.show.never`): `sys.f.createdBy` (weak ref, one — pointing to the
+  creating node, for an extension its `sys.extension.<name>` node) and
+  `sys.f.changedByOthers` (checkbox, one — omitted until set `true`). The
+  model shapes the record as "created by `<node>`" without assuming the
+  creator must be an extension; only extensions are recorded today, from the
+  host-stamped acting family (`acting-family.ts`,
+  [Locks](#data-model--everything-is-a-node)), never from anything a caller
+  names. A node created by a person, the CLI, an agent, a script, a sync or
+  the host gets no record, and a seeded node is not recorded again: its
+  declaration already owns it (`:node/owner`). The record is a record of
+  origin, not a lock or access control, and never refuses ordinary work.
+  `creationOf(node)` in `@kb/model` is the one reader (`{ by, changed } | null`);
+  when in doubt about `changed`, it answers `true` so uninstall keeps the
+  node. `changed` speaks for its own node only, so deleting a subtree on
+  uninstall checks every node under the one it deletes.
+
+  `changed` is set the first time a write by anyone other than `by` changes
+  the node's text, its tags, its fields, or adds a child whose own creator is
+  not `by`; host upkeep (`seed.reconcile`, such as retiring an extension's
+  own field) is not "someone else", and the mark never goes back by itself.
+  "Changed by others" means changed by anything other than the extension's
+  own actions — what a person types in the extension's own screens goes
+  through its actions, so it counts as the extension's (the delete preview
+  says so in plain words). A reaction runs with no holder (`withoutAuthority`),
+  so its core actions get no record on nodes it adds and mark even its own
+  family's nodes when it edits them. The creator's own later writes, and
+  moving a node (or an extension's own child) to Trash and back, do not
+  change the record. The record cannot see an edit made by hand in
+  `nodes.jsonl` or by an older kb (merging such an edit gives a node with
+  the person's new text and `changed: false`).
+
+  In `@kb/model`, `COMMIT_FIELDS` combines `TRASH_FIELDS` and
+  `CREATION_FIELDS` for undo, outline exports and `isEmptyRow`. The lock
+  check ignores creation fields and the commit's own Trash changes. It
+  still judges Trash fields a caller edits. The lock actions write their
+  own `LOCK_FIELDS`, including the release mark. Outline exports omit both
+  groups. `sys.f.createdBy` is weak and excluded from `:node/mentions`
+  (`REF_PROPS`) and default graph `ref-prop` edges (`drawsEdgeKind`), so it
+  never fills an extension's backlinks or shows up on a page, in an export,
+  in a graph or in a search.
+  The fields travel with the node through merge, store copy and backup, and
+  only the commit writes them beside Trash provenance in `withCommitNotes`
+  (`persistEffect`): any value a caller sends along is ignored, not refused,
+  so undo, paste and migrations never fail over a record of origin — with
+  one exception: when an extension's own action creates a new node and sends
+  `sys.f.changedByOthers: true` along (for example copying a person-edited
+  note to a new id), that mark is kept; everything else a caller sends
+  (the creator, a missing mark, or a mark on an existing node) stays ignored.
+  What each operation does:
+
+  | Operation | What the node's record says |
+  |---|---|
+  | a duplicate, an import or an outline paste | a new node made by whoever copies or imports: the copier extension if one is acting (keeping `changed: true` if sent on create), else none (exports omit both fields) |
+  | `node.merge` | the target keeps its creator; merging by someone else, or absorbing a node not untouched by the same creator, sets `changed` |
+  | undo of a creation, then redo (`node.putBack`) | a put-back node comes from the caller, so it proves nothing: keeps `by`, always writes `changed: true` |
+  | moving to Trash and back | unchanged; an extension's child moved to Trash and back also leaves its parent untouched |
+  | host upkeep (`seed.reconcile`) | unchanged; retiring or renaming an extension's own field is not "someone else" |
+  | a family migration | a node a migration creates is recorded as the family's, changed by others (`changed: true`), because it may be made from a person's words; edited nodes keep their records unless the migration also writes or deletes any stored node that has no record, another creator, or is marked changed, in which case every edited node is marked changed too. Creation fields are omitted from the migration's input graph and planned upserts so `migration.verify` compares only content |
+  | `kb merge-jsonl` (and `mergeNodeSets`) | the more careful answer: same creator keeps `changed` true if either side has it; a record on one side only is kept with `changed` true; disagreeing creators leave the origin unknown (none), which uninstall keeps |
+  | `store.restore` | the backup's record, as the backup held it |
+
+  A person's plain write pays one lookup of `sys.f.createdBy` per node it
+  writes (no record, no work); an extension's write pays that same lookup,
+  writes `sys.f.createdBy` on each node it creates, and sets
+  `sys.f.changedByOthers` on any recorded node another actor changes. For
+  10,000 untouched nodes created by an extension (e.g. `kitty`), the JSONL
+  store grows by 57 bytes per node (`sys.f.createdBy` only; `changed: false`
+  omits `sys.f.changedByOthers`), 570,000 bytes in all (105 bytes per node
+  when `changed: true`); SQLite stores the same canonical props per row with
+  its page allocation on top.
 - **A family may say it manages a field** (`sys.f.managedBy`, a ref to its
   extension's node, on the field node): the field holds data the family
   keeps, such as a day's period. Managing is a declaration, not a lock. The
-  family keeps the data valid with constraints its commit guards enforce on
+  family keeps the data valid with constraints its checks enforce on
   every write, whoever makes it (data-plane freedom: constrain before you
   lock), and a person may still write the field, as a deliberate step: the
   page shows its values at rest under a note naming the family, with an
@@ -878,101 +999,349 @@ type PropValue =
 - **Locks** (`lock.ts` in `@kb/model`). When a family owns data that no
   constraint can validate — values mirroring something outside kb (a
   calendar sync's event id), or records kept exclusively through the
-  family's actions (an expense ledger) — it protects them with a **lock**
-  stored as ordinary data on the graph:
-  - A lock is a node of `sys.tag.lock` (`sys.lock.<family>.<name>` when
-    declared in `ExtensionDeclaration.locks`, filed under
-    `sys.extension.<family>`), carrying four tucked fields:
-    `sys.f.lock.holder` (ref, one — today an extension's node, leaving room
-    for a person or role later), `sys.f.lock.keeps` (refs to
-    `sys.lock.keeps.{node,children,fields,values}`), `sys.f.lock.fields`
-    (refs scoping `values`; absent means every field), and
-    `sys.f.lock.edit` (text, one — a local action id stored as
-    `ext.<family>.<edit>`, invoked with `{ id }` on edit gestures).
-  - Aspects: `node` keeps text, tags (`sys.f.type`), own `order`, its being
-    there ([Removal](#removal)), and place among siblings (`keepsOrder`); `children` forbids any change
-    to the node's children list (leaving it out allows adding or editing
-    children that no lock keeps under a locked node); `fields` keeps the
-    set of fields carried (`keys with values ∪ templateFieldsOf(tags)`, so
-    filling or clearing a templated slot is allowed); `values` keeps the
-    values of the covered fields. Every aspect ignores `updatedAt`,
-    `sys.f.type` (`node`'s), and the attachment fields.
-  - Attachments: `sys.f.locks` (on any node, for that node),
-    `sys.f.locks.tagged` (on a tag, for every node of that tag via
-    `tagChains(nodeOf).kindsOf` so extending tags inherit it), and
-    `sys.f.locks.values` (on a field, for that field's values on every
-    node), all tucked. In `foldSeed`, a family may attach declared locks
-    only to tags and fields it owns, and `fields` must name known seeded
-    field definitions. Attaching or detaching a lock in any attachment
-    field is itself holder-only, as is removing a tag or field node
-    carrying an active `sys.f.locks.tagged` / `sys.f.locks.values` lock or
-    dropping a `sys.f.extends` edge to an ancestor tag carrying one. At
-    runtime, automated callers (extensions, reactions, migrations) may
-    attach `sys.f.locks.tagged` / `sys.f.locks.values` only to nodes
-    owned by the lock's holder (`:node/owner`), and may attach per-node
-    `sys.f.locks` only to non-`sys.*` nodes (or `sys.*` nodes the holder
-    owns) not already locked by another holder; a trusted extension's
-    per-node locks on person nodes are released by switching it off.
-  - **Seed evolution.** On open, `ensureSystemSeed` reconciles the four
-    declared policy props (`holder`, `keeps`, `fields`, `edit`) on
-    existing seeded `sys.lock.*` nodes against the installed family's
-    declaration (preserving person-edited labels and extra props) and
-    unions newly declared `tags`/`values` attachments onto seeded tags
-    and fields. Any manual `--force` edit to those four policy fields on
-    a seeded `sys.lock.*` node therefore reverts on the next open while
-    the family is installed; switching the holding extension off
-    (`extension.switch` / Settings) is the durable owner escape hatch.
-    Removing a lock or detaching an existing attachment from a seeded tag
-    or field is an explicit family migration (`MigrationPoint`) or
-    `SeedRetirement`.
-  - **Holder-only writes via the sealed call chain.** `RunningCall` carries
-    `family` (the family providing the called action, or null for core) and
-    `within` (the enclosing `ActionFrame[]`, outermost first), derived and
-    frozen by `invokeCall` in `@kb/operations` and never settable by any
-    caller or request schema. Guards receive `family` and `within` read-only
-    on `GuardCall` and `CommitCall` (and in `kb-ext-sdk`); guards and
-    interceptors run at `read` scope so they cannot write even inside a
-    holder's chain, and reactions reset `CurrentCall` to null so a family's
-    reaction writes through one of its own actions. A commit admits a
-    locked write iff `holdsFor(call)` sees the holder's family in
-    `callChain(call)`; every other caller (page replica, CLI, MCP, agent,
-    HTTP, another extension, or a direct `node.batch` with a forged `via`)
-    is refused with a `WriteRefusal` (`rule: "kept"`): `"<id>: kept by
-    <by> — change it in <by>"` for CLI/agents, `"Kept by <by> — change it
-    in <by>."` for a person. `migration.preview` and `migration.apply`
-    check the planned writes against both `lockControlTxRefusal` and
-    `keptTxRefusal` with the migrating family's holds, so a family can
-    migrate its own locked data while a different family's migration
-    cannot edit its data, delete its lock/tag/field carriers, toggle
-    extension switches, or attach locks to nodes it does not own.
-  - **Force, switched-off holder, lock controls, merge driver, undo, edit
-    action, and rank.** `persistAttempt` runs `lockControlRefusal` and
-    `keptTxRefusal` (`lockTxRefusal` first) whenever `systemWrites !== "system"`, so `--force` does
-    **not** bypass a lock and refusals never suggest it. Switching the
-    holding extension off (`sys.f.extension.enabled = false` on its node)
-    releases all of its locks across every surface so the owner can always
-    reach their data by a deliberate, visible step (and switching it back
-    on re-engages them). Because switching an extension off releases its
-    locks, `lockControlRefusal` refuses any write to
-    `sys.f.extension.enabled`, any removal of an extension, or any write to
-    another holder's `sys.tag.lock` node when called from inside an
-    extension's action chain or a reaction (even with `--force`), so no
-    rival extension can switch a holder off, tamper with its lock, edit its
-    data, and switch it back on. `kb merge-jsonl` (the git merge driver) is
-    a file-level three-way merge of two committed histories with no
-    `RunningCall` provenance: one-sided edits to a locked node (such as the
-    holder's own action having run on another device) merge cleanly without
-    a lock check, while two-sided conflicting edits exit 3 for a human
-    decision. Undoing a holder's write replays outside the holder's call
-    chain and is refused; reversals go through the holder's actions. In the
-    UI, locked rows render identically to other rows (no owner chip), using
-    the existing read-only path (`rowTextReadOnlyReason` → hover padlock
-    and select-not-focus; `useFieldWrite` → read-only at rest with no Edit
-    unlock), disabling delete, drag, untag, add-tag and add-field ahead of
-    the write via `lockGestureRefusal`, and routing Enter or typing on a
-    locked row to `lock.edit` with `{ id }` (or showing the reason when
-    absent). `rankTx` runs inside the store after the lock check, and
-    sibling insertions never rewrite a locked sibling's `order`.
+  family's actions (an expense ledger) — or a person wants to keep a node
+  still, it protects them with a **lock** stored as ordinary data on the
+  graph, read by one evaluator:
+  - **Placed locks** live in one hidden system field on the locked node,
+    `sys.f.lock` (text, many, `sys.show.never`), one canonical JSON entry
+    per holder: `{ holder, parts, fields?, edit? }`. `holder` is `"people"`
+    for a person's lock (held by people together, not one person) or an
+    extension node id `sys.extension.<name>`; `parts` is a non-empty subset
+    of `node`, `children`, `fields`, `values`; `fields` scopes `values` to
+    those field ids (absent means every field); `edit` is the holder's
+    local action id a surface invokes on an edit gesture (resolved to
+    `ext.<family>.<edit>`). A node may carry one entry per holder.
+  - **Declared locks** live in one hidden field on the extension's own node,
+    `sys.f.extension.locks` (text, one, `sys.show.never`), one JSON record
+    the host writes from the extension's manifest when a store opens:
+    `{ tags: { <tagId>: { parts, fields?, edit? } }, fields: { <fieldId>:
+{ edit? } } }`. A tag entry keeps the named parts of every node of
+    that tag (extending tags inherit it through `tagChains`), scoping
+    `values` by its `fields`; a field entry keeps that field's value on
+    every node. The manifest is `<name>.manifest.json` beside the entry,
+    read before the extension's code is trusted or runs; every id it names
+    must belong to the longest matching extension namespace (`<name>.…`, or
+    `sys.tag.<name>[.…]` / `sys.f.<name>[.…]`), and a bad manifest is
+    refused when read. An absent `locks` key is _not declared_: the store
+    keeps any record it already holds (so conversion or an uninstalled
+    family stays protected). A manifest can only add protection, even if
+    untrusted or its code cannot bundle. The host reports retained rules
+    when the manifest narrows or drops them. An extension with a declaration
+    stays directly under `sys.extensions`.
+  - **Parts.** `node` keeps text, tags (`sys.f.type`), place among
+    siblings (`keepsOrder`: moving the node itself or reordering protected
+    siblings; an unprotected sibling may move past it) and deletion
+    (putting a node in Trash counts as deleting it and everything under it,
+    [Removal](#removal); taking a protected node out of Trash, including by
+    undo, moves it, while a protected node that comes out inside something
+    else keeps its parent). `children` keeps the direct child list (adding,
+    removing, reordering). `fields` keeps the set of fields carried (`keys
+with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
+    slot is a value change, not a field change; adding a template slot stays
+    allowed as additive schema). `values` keeps the covered fields' values.
+    Every part ignores `updatedAt`, the lock fields, and `sys.f.type` (which
+    `node` owns). For the three Trash provenance fields (`TRASH_FIELDS`),
+    the caller's writes are judged while the commit's own additions and
+    clearing are not a change by the caller. **Removing a node — deleting
+    it or moving it into Trash — is refused when any unheld lock protects
+    any of its parts**, alone or in a cascade; a placed lock counts even over an empty field. A declared
+    values rule counts only where there is a covered value. Only the
+    holder may add or remove a tag when doing so starts or stops protecting
+    existing content, including on creation and through inheritance. The four parts are `LOCK_PARTS`.
+  - **One evaluator.** `locksOn(node, nodeOf)` answers, for a node and a
+    graph, every active `LockRule` applying to it: its placed entries, the
+    declared tag rules of its kinds, and declared field rules for fields it
+    carries. `nodeLockOf`, `fieldValueLockOf`, `lockGestureRefusal`, the
+    commit gate, the CLI summary and the page read that answer; no surface
+    keeps a second rule. A rule's holder is active unless it is an
+    extension node carrying a **release mark** (`sys.f.extension.lockRelease`);
+    turning an extension off or uninstalling it leaves its data protected by default.
+    The record lives in the graph, so the page's copy and the direct client
+    read it without loading the extension or asking `kb.manifest`. A rule
+    refusal says it is a lock (`rule: "kept"`), its part, holder, label
+    `by`, field when one is involved, and the holder's edit action; when
+    the holder is off, not installed, or installed but not running
+    (`holderState: "off" | "gone" | "not_running"`), the refusal says so
+    and names the way out (turn it on, reinstall, check `kb ext list`, or
+    release its data). A person's lock refusal says to unlock it, and
+    lock-field tampering says to use `node.lock` / `node.unlock`,
+    `lock.release` / `lock.adopt`, or the host.
+  - **The gate checks both graphs and both policies.** `lockTxRefusal`
+    evaluates the write's finalized delta (`judgedWrite`, including Trash
+    provenance and `rankTx` repairs) against the graph before and after,
+    and unions both policies when a write changes one. **Schema changes**
+    are checked on every node they affect, found through the graph's tags
+    and field templates, not only on written nodes: shrinking a tag's
+    template or dropping an `extends` edge that would take a field or a
+    lock from a protected node is refused (adding a template slot stays
+    allowed), and removing a tag/field carrier with an active declaration
+    is refused. Deleting a field or changing its type also changes the
+    protected slots and values using it. Moving a node into Trash is a removal for it and everything
+    under it; `sys.trash` itself can be neither deleted nor put in Trash.
+  - **Where only the host and lock actions write.** Only the host's
+    session-open reconcile (`seed.reconcile`) and `node.lock` /
+    `node.unlock` may change `sys.f.lock`; only `seed.reconcile` and
+    `lock.release` (`scope: "dropped"`) may change `sys.f.extension.locks`;
+    only `lock.release` and `lock.adopt` may change
+    `sys.f.extension.lockRelease`, except for clearing it on full removal. These grants live in the private
+    execution frame (`acting-family.ts` inside `@kb/operations`, never
+    exported to extensions or the SDK); any other write, `--force`
+    included, is refused at the gate. Because turning an extension off no
+    longer releases its locks, `extension.switch` carries no special lock
+    block — a person or an agent may switch any extension on or off, while
+    an extension, script, reaction or migration may not, as on main —
+    and `extension.switch` (off) / `extension.impact` / `extension.remove`
+    report that protected data stays protected, with counts and the release
+    command. Deleting an extension's node (or removing it from
+    `sys.extensions`) while any lock declaration, release mark, or placed
+    lock names it is refused unless the host is writing it; if a merge or
+    older store still leaves a placed lock whose holder node is gone,
+    `lock.release` handles it from the stored holder id alone.
+  - **Uninstall.** `kb ext remove <name>` removes a scope's selection
+    (`extension.remove`). Data and protection stay. `--release` first runs
+    the release step below. `--preview` shows the deletion plan without
+    uninstalling. `--delete` shows it and asks for separate approval.
+    Only people and approved agents may uninstall. Source files, links,
+    other scopes and cache collection are separate from this choice.
+    - `extension.remove.preview` refuses kb-shipped families (by catalog origin
+      or reconciled session seed) and unknown names with no stored data or
+      selection (`not_found`), and starts with the creation record and
+      `extension.footprint`'s seed ownership. A namespace helps list
+      orphaned schema but never proves ownership. A person-created node
+      and older data without a record both show as **origin unknown**
+      when carrying the family's tags or fields. Neither is selectable.
+      Customized seed content (ignoring the on/off switch), nodes already in
+      Trash and other holders' locks stay. The holder stays while needed to
+      protect retained data, including protected items in Trash. Every item
+      carries a fixed reason `code` beside its `reason` text, and `facts`
+      reports backup exclusions, backup retention count, the catalog
+      origin and source when available, unseen-edit limits and whether
+      locks remain.
+    - From every survivor, follow fields, options of kept fields, and
+      `:node/mentions` (including text and mirrors), and keep its parent.
+      Repeat from each newly kept node. Cycles with no outside user can go
+      together. Changed, referenced and containing notes stay unless
+      individually selected (`--also <ids...>`; unknown or unselectable ids
+      are refused with the reason). Kept children of a selected parent move
+      to the top level with their subtrees. Bare pins of permanently deleted
+      nodes appear as rows of `remove` and `permanent` and are checked by
+      the gate alongside the rest. Selecting a referenced note for permanent
+      deletion can break links. In-use fields, their options and tags stay.
+    - `extension.remove.delete` requires the preview's confirmation digest.
+      It checks the plan, runs `store.backup` and uses the validated backup
+      under retention exclusion. It replans on the matching graph before a
+      single conditional commit. A stale confirmation returns a new preview.
+      Ordinary [removal](#removal) applies, including empty rows. The private
+      grant covers this action's holder only and requires the exact finalized
+      removal set. A complete removal clears the release mark so a fresh
+      install protects data again. A surviving holder keeps its declaration.
+      The uninstall result names only protected tags and fields still stored.
+      Only then does the selection go. If the scope has no selection,
+      `uninstalled` is `false`. For a local file the CLI names the file
+      that stays. For a linked folder it gives the scoped `kb ext unlink`
+      command, which leaves the source intact. The result gives the backup path and
+      `kb store restore <backup>` for the graph. If removing the selection
+      fails, retry `kb ext remove <name>` with the same scope. A graph
+      restore leaves installations alone.
+  - **Release and adopt.** `lock.release` and `lock.adopt` require approval.
+    A person or an agent with a person's approval may run them. An extension,
+    script or reaction cannot. The CLI shows the corresponding `.preview`
+    before asking at the terminal, as for `kb trash empty`. A changed store
+    invalidates the CLI preview. There is no force or noninteractive approval.
+    - `kb ext release <holder>` shows how many notes are covered, the tags,
+      fields and placed locks, and warns that the extension may no longer
+      understand its data. It writes one mark on `sys.extension.<name>`,
+      creating that node under `sys.extensions` for an orphaned placed lock.
+      The hidden text field `sys.f.extension.lockRelease` holds JSON
+      `{ at, count }` with the release time and covered note count. The
+      notes and other holders' locks stay untouched. Reinstalling, updating
+      (even adding locks) and switching on all respect the mark.
+    - `--dropped` instead trims the stored declaration to the current
+      manifest, keeping placed locks. The difference appears on update,
+      impact, switch and list, without a warning on every open.
+    - `kb ext adopt <holder>` removes the mark. Its preview lists covered
+      notes added or updated since release, including moves into Trash,
+      and estimates how many are gone from the original count less the
+      surviving older notes. These timestamps and counts travel with a
+      merge or restore, independently of the transaction log. If the
+      manifest names a local `locks.adopt` action, the preview calls it
+      in read scope and reports its per-note problems. The time limit requests interruption, so kb still waits for an uninterruptible review to finish. The person decides.
+    - In three-way merge a holder's declaration and release mark merge as
+      one lock: a release on one copy wins only when the other copy left
+      that holder's declaration alone; otherwise both copies' protection
+      holds and the merge reports `modified-both-lock`. Two conflicting
+      releases keep the earlier time and greater count. A lock the other
+      copy newly placed on a single note is not seen by this because the
+      merge looks at one node at a time; it is then released with the rest
+      until the person adopts the data.
+  - **Actions and CLI.** `node.lock` locks a node (whole = all four parts,
+    or named `parts`, with `fields` scoping `values`, and an extension's
+    optional local `edit`); `node.unlock` releases the caller holder's entry
+    whole, or named parts/field values. Locking again takes the union,
+    with all values covering any narrower scope. Unlocking a named scope
+    requires that scope to be held. A whole unlock may be retried. The caller never chooses the holder:
+    the host stamps an extension action's family as the holder
+    (`sys.extension.<name>`), while a person, CLI or approved agent locks
+    for `"people"`. An extension action may lock only a node that is not a
+    system node (`sys.*`) and that no other holder holds; a person may lock
+    any node of theirs (and add a lock beside another holder's). A person's
+    own lock stops that person until they unlock, `--force` never bypasses a
+    lock; only the holder may release its lock, except that any person may
+    release a person's lock, and the commit records who did it. An agent
+    needs a person's approval through the existing approval path for locking
+    and unlocking alike (`lockApprovalGuards`: ask for an unapproved agent,
+    deny scripts/reactions, allow extension work and a person's own
+    gesture/CLI); scripts and reactions never lock or unlock. `kb lock
+<id>` / `kb unlock <id>` take repeatable `--part` and `--field` options
+    (a field alone locks/releases the `values` part scoped to it); `kb get`
+    (and `node.get`'s output) shows each active lock's parts, fields and
+    holder label. Undo/redo of a person's lock/unlock replays
+    `node.lock`/`node.unlock` from the graph diff. A holder extension's
+    write is not replayed outside its authority.
+  - **Existing stores.** Opening a store converts #311's lock nodes
+    (`sys.tag.lock`, `sys.lock.*`), option nodes and attachment fields
+    (`sys.f.locks`, `sys.f.locks.tagged`, `sys.f.locks.values`) in the same
+    open transaction as seed reconciliation: a family's lock nodes become
+    its declaration on its own tags and fields on the extension node (even when the extension is
+    no longer installed), per-node refs become placed entries, and the old
+    nodes and fields are retired. Anything not expressible (a holder that is
+    not an extension, conflicting edit actions) is kept protected as placed
+    entries and warned about. A non-extension holder becomes `people`. Opening twice changes nothing and a cut-off
+    open is safe to repeat. A malformed lock record stops reconciliation before it writes anything
+    and identifies the affected node. With unknown keys, opening warns
+    and preserves the record. If conversion would overwrite it, the
+    store opens for reading only and keeps the old attachments for a
+    compatible version to convert.
+    If one appears while a session is open, the gate protects the note and
+    its place alongside any inherited rules. An unreadable extension record
+    stops every gated write until the record is readable again, since its
+    coverage is unknown.
+  - **Holder-only writes via host-stamped acting family.** `RunningCall`
+    carries `family` (derived from the action's registered `source` via the
+    single helper `familyOfSource`, shared by `invokeCall` and `kb.manifest`
+    so dotted extension names resolve identically everywhere) and `within`
+    (the enclosing `ActionFrame[]`, outermost first) for observation by
+    guards (`GuardCall` and `CommitCall`), never for lock authority. Lock
+    authority, positive caller provenance (`direct`, `host`, `extension`,
+    `automated`), host bypass grants, and the lock-field write grants live
+    in one private execution frame (`acting-family.ts` inside
+    `@kb/operations`, never exported to extensions or the SDK): each
+    host-managed scope mints an opaque frozen token stored in a
+    module-private `WeakMap` and bound to a private `Context.Reference`, and
+    revokes it on exit. Structured children (`forkChild`, `forkScoped`,
+    concurrent `Effect.all`) inherit the live frame automatically; legacy
+    Promise handlers (`handler(ctx, input)`) bridge the same live token
+    across `await` through an `AsyncLocalStorage` carrier installed once by
+    `@kb/runtime` (`installAsyncFrameCarrier` and `reconcileSeedEffect` are
+    host-only hooks restricted to `@kb/runtime` by `RESTRICTED_SYMBOLS` in
+    `harness/src/constraints.ts`). Detached fibers, unawaited promises, and
+    captured `Context` values lose authority immediately when the action
+    exits; an action that hands its live context to other code while running
+    lends its rights for as long as it runs, like calling that code itself,
+    and no one can claim them without being handed them. Missing or revoked
+    provenance is treated as neither a person nor the host and grants
+    nothing. A nested core write call keeps the enclosing family (without
+    forwarding any host bypass grant); entering another extension's action
+    opens a fresh frame for that family without mutating outer frames, so
+    concurrent sibling branches keep the outer authority; read actions,
+    guards, interceptors, reactions, and scripts open fresh frames with no
+    holder authority and no bypass grant. `migration.apply` runs stamped as
+    its owning family through the single commit gate (with no duplicate lock
+    check in migration planning). This guarantee holds for everything that
+    goes through kb's API; code the owner trusted into the process is the
+    existing trust boundary (Extensions → Approved means owner code), not
+    something locks defend against. Every other caller (page replica, CLI,
+    MCP, agent, HTTP, another extension, script, guard, interceptor,
+    reaction, or a direct `node.batch` with a forged `via`) is refused with
+    a `WriteRefusal` (`rule: "kept"`). The CLI and agents get the part and
+    holder, with the fully qualified edit action when available, the command
+    `kb unlock <id>` for people's locks, or who can make the change.
+  - **One commit gate, named exceptions, force, switched-off holder, lock
+    controls, merge driver, undo, edit action, and rank.** `persistAttempt`
+    checks Trash, the confirmed uninstall set, extension switches and lock
+    field grants through the permission checks in `KbContext.rules`.
+    The same static graph declarations supply the page's gesture question,
+    the fields omitted from outline exports, their three-way merges and
+    the data held for each extension. Their open steps convert old data
+    before retirement and apply manifests after seeding, in one commit.
+    Only one merge rule may claim a field. Returning a field the rule
+    did not claim throws. A throw stops the merge driver with a conflict.
+    Each check reads the final nodes through the transaction overlay the
+    store validates (deletes first, upserts last). An upkeep grant preserves
+    the running action's name for any ordinary write in that scope, including
+    the migration record after a rollback.
+    `graphRulesOf` composes those checks from the build's declarations,
+    independent of deployment and kernel loading. The page, direct client,
+    CLI and server use the same list. A repository module cannot add one.
+    The required `locks` family declares the lock check. Every required
+    family that checks permissions has a hidden checkbox
+    `sys.f.extension.required` on its extension node. Only host upkeep may
+    change the mark or remove that node. If a check is missing, opening
+    skips upkeep and the gate refuses writes with the name of the
+    missing family. A person can still read the store.
+    A permission check sees the stored graph, the final change (`judgedWrite`, including
+    seed choices, Trash provenance and rank repairs), the resulting nodes,
+    the caller's request and the live
+    frame's rights. It may refuse, never grant. A missing list or a throwing
+    check stops the write with `check-failed`. These checks run before
+    guards and again inside `EffectStore.commitEffect` under the store's
+    write exclusion with fresh rights, on every write whatever
+    `systemWrites` says (`checked`, `forced`, or `system`). `--force` never
+    bypasses a lock and a refusal never suggests it.
+
+    Validation checks run once per attempt after the system and script
+    rules, before the store takes its write lock. They judge writes without
+    an action too. Each reads frozen copies of the final edits and can look
+    up nodes before and after the write. A refusal or a failed check stops
+    the write. Days checks periods, canvas checks run fields, and core
+    requires a person’s confirmation for changes to Trash settings, including
+    from the CLI. The switch as
+    stored before the write decides whether a family participates.
+    `kb ext list` lists each active check by family and kind.
+
+    Trusted extensions can declare only `graph.check` with kind
+    `validation`. Its synchronous `decide` returns null or a refusal.
+    These run in the CLI and server while trusted and enabled. The page
+    and direct client know the bundled rules only
+    (GAP [[01M549TK1WP4E6T4QHNDRSDYQA]]). The server judges page writes
+    again. Existing commit guards still run for calls.
+
+    The only lock exceptions are one short, named, host-only list, each
+    authorized by an operation-specific grant in the private execution frame
+    and unreachable from an extension, script, reaction, or listener: at the
+    commit gate, `store.restore` (replacing an existing store from a
+    verified backup, used by `store.restore` and `migration.rollback`) and
+    `seed.reconcile` (session-open conversion, seed reconciliation and
+    value-shape migrations in `reconcileSessionSchema`). Outside the commit
+    gate, the exception is `kb merge-jsonl` (the offline
+    three-way git merge driver). `store.backup` (and `copyStore` /
+    `migrateStore`) is an ordinary operation that copies a store image into
+    an empty target and never replaces an existing store. In the browser
+    replica, `BrowserStore.apply` and `BrowserStore.replace` ingest
+    authoritative server frames whose commit already passed the server gate
+    (local writes through `BrowserStore.commitEffect` validate through the
+    same commit gate). `kb merge-jsonl` (the git merge driver) is a
+    file-level three-way merge of two committed histories with no call
+    provenance: one-sided edits to a locked node (such as the holder's own
+    action having run on another device) merge cleanly without a lock check,
+    while conflicting changes to a holder's lock keep the union and
+    report a conflict. Locks merge per holder separately from content.
+    Only whole-store copies carry placed locks. Outline copies and exports
+    omit the lock records. Undoing a
+    holder's write replays outside the holder's authority and is refused;
+    reversals go through the holder's actions. In the UI, locked rows render
+    identically to other rows (no owner chip), using the existing read-only
+    path (`rowTextReadOnlyReason` → hover padlock and select-not-focus;
+    `useFieldWrite` → read-only at rest with no Edit unlock), disabling
+    delete, drag, untag, add-tag and add-field ahead of the write via
+    `lockGestureRefusal`, and routing Enter or typing on a locked row to
+    `edit` with `{ id }` (or showing the reason when absent). `rankTx`
+    repairs ranks on the finalized delta before the gate and again inside the
+    store before the same validator; a repair that preserves the visible
+    sibling order is allowed, while one that moves a protected node is
+    refused, and an unprotected sibling may still move past it. A store with
+    no lock entries or declarations answers the gate's fast path in one look
+    (`StoreState.hasLocks`).
 - **System nodes**, seeded on init, are ordinary nodes with reserved ids:
   `sys.field` (the type of fields), `sys.tag` (the type of tags),
   `sys.f.type` (the "type/tag" field), `sys.f.fields` (tag→templated fields).
@@ -988,27 +1357,28 @@ type PropValue =
   and `@kb/model`'s `field-display.ts` is their one reader:
   - **show** (`sys.f.show`, one, an option set of its own children:
     `sys.show.always`, `sys.show.filled`, `sys.show.hidden`,
-    `sys.show.tucked`, `sys.show.never`; absent reads *always*). It places
+    `sys.show.tucked`, `sys.show.never`; absent reads _always_). It places
     the field on a node that holds a value of it or has a tag that templates
     it:
-    - *Always*: a row, the empty slot included.
-    - *When filled*: a row where the node holds a value; empty, a chip.
-    - *Hidden*: a chip, filled or not. A chip names the field in the
+    - _Always_: a row, the empty slot included.
+    - _When filled_: a row where the node holds a value; empty, a chip.
+    - _Hidden_: a chip, filled or not. A chip names the field in the
       node's one line of hidden fields, so its name shows without a click
       (DESIGN-UI.md → Field values → hidden fields chips).
-    - *Tucked*: one step further. The field stays out of that line, grouped
+    - _Tucked_: one step further. The field stays out of that line, grouped
       with the node's other tucked fields behind its one "…" chip.
-    - *Never*: left out, unless the node asks for its debug fields. The
+    - _Never_: left out, unless the node asks for its debug fields. The
       seed writes it for a field that a node's structure or a surface of
       its own owns (below).
 
     Debug fields draw every field as a row, and so does a node's display
     for the fields it reveals. `fieldShowOf` reads show, and
     `resolveVisibleProps` in `@kb/ui-sdk`'s `field-visibility.ts` turns it
-    into each field's place on a node. `isFieldHidden` (*never*) is what a
+    into each field's place on a node. `isFieldHidden` (_never_) is what a
     row's collapse default and a table's columns ask. A table's columns
-    and the view settings' field lists leave out *never* only, since a
+    and the view settings' field lists leave out _never_ only, since a
     column serves every row and some rows are filled.
+
   - **pinned** (`sys.f.pinned`, a checkbox, one). A pinned field comes first
     wherever fields are listed for a node or a frame: a node's field rows, a
     table's columns and a card's fields, the query builder's subjects and the
@@ -1031,25 +1401,25 @@ type PropValue =
   show (`seededField`'s `show` option) by what the field holds, so a
   node's rows are what a person reads or edits there, and the node's text
   stays first.
-  - *Always* (the option left out) for what a person reads or edits on
+  - _Always_ (the option left out) for what a person reads or edits on
     that node. That is the configuration of a field or a tag (a field's
     type, cardinality and inverse, a tag's child tag and title), a setting
     on the node it configures, a docs view's template, and the values that
     say what a node of a kind is: an event's start and time, an
     occurrence's day, a policy's match, actor and decision, a script's
     code and its grant.
-  - *When filled* for a value a node of the kind may or may not carry: an
+  - _When filled_ for a value a node of the kind may or may not carry: an
     event's repeat, duration, until and calendar, an occurrence's state, a
     visual's prompt, credit and source, a canvas's run fields, where a
     shortcut applies. Empty, it is a chip, one press from a value.
-  - *Tucked* for machine and sync state, which kb writes and a person looks
+  - _Tucked_ for machine and sync state, which kb writes and a person looks
     at only when something is wrong: a synced event's provider id, link,
     status, message and time, a calendar's adapter and calendar id, a
     migration record's id, digest, instant and backup, a backup's pin,
     which node a setting configures, which family manages a field, a
     command's context. It is left out of the chip line, behind "…", and
     stays a column of a table.
-  - *Never* on two kinds of field only. One is a node's structure
+  - _Never_ on two kinds of field only. One is a node's structure
     (`sys.f.type`, `sys.f.fields`, which option set a node belongs to). The
     other is a field a surface of its own draws and writes: a query node's
     builder, a view's toolbar, a view's subject and the graph's lens
@@ -1076,17 +1446,18 @@ type PropValue =
 
   Show took over from a checkbox, `sys.f.hidden`, and reads it rather
   than migrating it. `fieldShowOf` takes the field's show when it names
-  one of its options, else the checkbox's `true` as *hidden*, else
-  *always*. So a store a person never touches works as it is: a field
-  they hid is a chip, with no step pending. *Hidden* is the nearest fit:
+  one of its options, else the checkbox's `true` as _hidden_, else
+  _always_. So a store a person never touches works as it is: a field
+  they hid is a chip, with no step pending. _Hidden_ is the nearest fit:
   the checkbox kept a field off the rows, and a chip keeps it off them
   while its name stays in view. The seed keeps `sys.f.hidden` as a
-  field shown *never* on no template, so its row leaves the
+  field shown _never_ on no template, so its row leaves the
   field pages of a store seeded before show, and show is the one setting
   drawn. The seed's own fields carry show from the next open, as any
   prop the seed adds, and show beats the checkbox. A store seeded before
-  *hidden* and *tucked* gains the two options as children appended to
+  _hidden_ and _tucked_ gains the two options as children appended to
   `sys.f.show`.
+
 - **A node's own text is a field a view can name** — `sys.f.node.text`, the
   table's Name column. It holds no values (text is `KbNode.text`, not a prop);
   it exists so a view that sorts or sizes by name refers to a node, exactly as
@@ -1342,7 +1713,7 @@ sys.extension.<name>` answers it.
   of the derived table: each tag a node carries (`sys.f.type`) and every
   tag each of those extends (`sys.f.extends`, `tagAncestors`), so a node of
   `#meeting`, which extends `#event`, is an `#event` too. `[?n :f/sys.f.type
-  ?t]` stays "tagged exactly", and `[?n :node/is ?t]` is "is a, subtypes
+?t]` stays "tagged exactly", and `[?n :node/is ?t]` is "is a, subtypes
   included"; `isA` and `kindsOf` in `@kb/model` are the same reading
   outside datalog. Its carrier reads a tag's chain through the index
   (`GraphReads.ancestors`), which remembers every tag the walk looked up
@@ -1439,6 +1810,24 @@ sys.extension.<name>` answers it.
   the node it points at, so datalog joins and walks the graph
   ([Query layer](#query-layer-horizontal)).
 
+### Order within a row slot
+
+A [row layout](DESIGN-UI.md#outline-layout) stores a part’s place and
+its optional position together on its rule. `sys.f.outline.rank` uses
+[sibling ranks](#sibling-ranks), checked at commit. The first rule to
+choose the place supplies its rank. Equal ranks break ties by contribution
+id. Unranked parts follow registration order. A group's members share the
+interval before the next contribution, so expanding different fields on
+each row never shifts the other parts. Fields still in the group have no
+independent position.
+
+In a limited slot the padlock leads. Until a part has a rank, quiet parts
+follow those shown at rest. The row supplies the parts it actually draws
+and which are quiet. Moving a part normally writes just its rule. If the
+displayed order leaves no usable gap, the same undo step repairs ranks in
+that slot using the sibling repair rule. A tag keeps those changes locally,
+including when the neighbours were inherited.
+
 ### Sibling ranks
 
 A sibling group is a parent's `children`, or the forest roots. A child's place
@@ -1502,9 +1891,7 @@ current)` is the one derivation; it keeps a moved node's rank when it still
   then commits exactly the nodes it changed. A node without a rank is ordered
   in memory by `compareRootOrder` and ranked by the next commit that writes its
   group, so reopening a store leaves its bytes, fingerprint and tail alone.
-  A store written before view nodes is not one of those: opening only warns
-  that it holds the old shapes, and `views.migrate` rewrites them
-  ([View nodes](#view-nodes)).
+  Opening only warns about [old views](#view-nodes).
 
 ### The plan graph
 
@@ -1567,7 +1954,7 @@ index.
 
 ### Merge
 
-`mergeNodeSets(base, ours, theirs)` is the one three-way merge of two node
+`mergeNodeSets(base, ours, theirs, today, merges)` is the one three-way merge of two node
 sets against their common ancestor; the git driver for `nodes.jsonl` is only
 its boundary (AGENTS.md → merging `nodes.jsonl`). It resolves by node
 id and, within a node, by **concern**: a concern that only one side changed
@@ -1576,11 +1963,11 @@ two stores it never throws and always returns a store — a forest, every node
 ranked — and whatever it could not decide it names as a conflict, keeping one
 side's value so nothing is lost.
 
-| concern   | what it is                                                                  | changed when                        | both sides changed it, differently                                                           |
-| --------- | --------------------------------------------------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------- |
-| existence | the id is in the set                                                        | a side added or deleted it          | only a deletion can disagree — rule 1                                                        |
-| content   | everything but `id`, position and `updatedAt`: `text`, `props`, `createdAt` | its bytes differ from the base's    | the newer `updatedAt` wins; an equal stamp keeps ours and reports `modified-both-same-stamp` |
-| position  | the parent id, the rank and, in Trash, where it was before, **one value**   | any part differs from the base's    | ours, reported `modified-both-position`                                                      |
+| concern   | what it is                                                                  | changed when                     | both sides changed it, differently                                                           |
+| --------- | --------------------------------------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------- |
+| existence | the id is in the set                                                        | a side added or deleted it       | only a deletion can disagree — rule 1                                                        |
+| content   | everything but `id`, position, `updatedAt` and the creation record: `text`, `props`, `createdAt` | its bytes differ from the base's | the newer `updatedAt` wins; an equal stamp keeps ours and reports `modified-both-same-stamp` |
+| position  | the parent id, the rank and, in Trash, where it was before, **one value**   | any part differs from the base's | ours, reported `modified-both-position`                                                      |
 
 A node's slot among its siblings is its rank, so a reorder, a reparent and a
 re-rank are all the one position concern: one side's reorder and the other
@@ -1619,6 +2006,16 @@ committed side reads back unchanged.
 Swapping ours and theirs changes nothing unless a conflict is reported:
 "ours" is only ever the tie-break of a reported conflict.
 
+#### The creation record in a merge
+
+The creation fields (`sys.f.createdBy` and `sys.f.changedByOthers`) are not
+content: their sides merge by their own rule, so two branches that differ only
+there do not conflict. Same creator: `changed` is true if either side has it.
+A record on one side only: kept, with `changed` true (even when `base` held
+it). Disagreeing creators: none (origin unknown, which uninstall keeps).
+`changed` winning is the more careful answer: a node someone else changed is
+never read as untouched.
+
 #### Trash in a merge
 
 Each side's own outline says what is in [Trash](#removal) there, and the
@@ -1638,6 +2035,7 @@ the five above.
    placed in a node the other put in Trash is in Trash with it. The node is
    reported `deleted-and-modified`; for one the other side does not have in
    Trash, the nearest above it that it does.
+   A `modified-both-position` report covers the move alone.
 5. **Gone by rule 2, but named by what the merge keeps**: it comes back by
    rule 3, and is reported, when a node names it in a way the side that deleted
    it does not hold. A reference that was there when it was deleted is not
@@ -1669,13 +2067,13 @@ A node goes with everything under it. What should stay is moved out first. The
 answer is `{id, outcome}`, and the first line that fits decides it. A batch and a
 `node.merge` answer the same of each node they take away, as `removed`:
 
-| The node                                                | What is written                                      | `outcome` |
-| ------------------------------------------------------- | ---------------------------------------------------- | --------- |
-| is not there                                            | nothing, unless a list still names it (below)        | `absent`  |
-| keeps nothing, and Trash is on or it is there already   | it leaves the store                                  | `deleted` |
-| is in Trash already                                     | nothing                                              | `trashed` |
-| any other, where Trash is on                            | it goes to the top of Trash                          | `trashed` |
-| any other, where Trash is off                           | it leaves the store, and every list lets go of it    | `deleted` |
+| The node                                              | What is written                                   | `outcome` |
+| ----------------------------------------------------- | ------------------------------------------------- | --------- |
+| is not there                                          | nothing, unless a list still names it (below)     | `absent`  |
+| keeps nothing, and Trash is on or it is there already | it leaves the store                               | `deleted` |
+| is in Trash already                                   | nothing                                           | `trashed` |
+| any other, where Trash is on                          | it goes to the top of Trash                       | `trashed` |
+| any other, where Trash is off                         | it leaves the store, and every list lets go of it | `deleted` |
 
 A delete made twice is therefore no failure, and the second one writes nothing.
 The page's undo takes one back, out of Trash or
@@ -1701,6 +2099,12 @@ The page's undo takes one back, out of Trash or
   holds anything more, a tag put on its words since included, goes to Trash
   whole. It counts only when a person is behind the call (`hasPerson`); from
   anyone else it is ignored, or it would be a way to delete for good.
+- **Automatic cleanup waits for an empty row.** With `when: "empty"`,
+  `node.delete` checks the row at commit, including in a batch. A row
+  with words, a child or a field value beyond its starting values stays
+  in place (`kept`) and the rest of the batch goes ahead. A page that
+  already removed the row offline undoes that removal with `node.putBack`
+  and `when: "absent"`, so it leaves a row the server kept alone.
 - **Only a person changes what is kept.** Core guards every commit
   (`trashSettingsGuard`, [Action registry](#action-registry) → Interception)
   and asks for one when a write changes the setting, or marks a field as
@@ -1764,18 +2168,19 @@ values.
   ([Batches of writes](#batches-of-writes--nodebatch)). A write that names
   nothing in Trash is committed as it is. The day is the commit's, whatever day the write gave.
 
-  | A node goes                                           | The commit writes                                      |
-  | ----------------------------------------------------- | ------------------------------------------------------ |
-  | from outside Trash to be a root                       | the parent and the rank it had, and today              |
-  | new to the store, as a root                           | today, beside the parent and the rank it came with     |
-  | out of Trash, with what is under it                   | none of the three, on every node that leaves           |
-  | deeper into Trash, from place to place there, or elsewhere | nothing                                           |
-  | anywhere, when a store is put back whole (`store.restore`) | nothing: the store says what the backup said      |
+  | A node goes                                                | The commit writes                                  |
+  | ---------------------------------------------------------- | -------------------------------------------------- |
+  | from outside Trash to be a root                            | the parent and the rank it had, and today          |
+  | new to the store, as a root                                | today, beside the parent and the rank it came with |
+  | out of Trash, with what is under it                        | none of the three, on every node that leaves       |
+  | deeper into Trash, from place to place there, or elsewhere | nothing                                            |
+  | anywhere, when a store is put back whole (`store.restore`) | nothing: the store says what the backup said (a backup from before Trash existed gains an empty `sys.trash`) |
 
-  It runs after the refusals, which judge what the caller wrote, and after the
-  seed choices, so clearing the three is not taken for a person clearing what
-  kb shipped ([Extension families](#extension-families)). An action answers
-  with the node as the commit left it.
+  It runs after the seed choices and before the lock gate and guards.
+  The system and virtual write checks judge the caller's transaction.
+  Locks judge a caller's edits to these fields and leave the commit free
+  to add or clear them. An action answers with the node as the commit left it.
+
 - **A move into Trash is a removal.** `removedBy` names what a write takes:
   what it deletes, and what was outside Trash and is in it after the write,
   each with everything under it. Every rule about a removal is asked of that,
@@ -1784,8 +2189,12 @@ values.
   reach. So what may not be deleted may not be put in Trash, for the same
   reason and past the same `--force`.
 - **Trash itself is never removed**: `sys.trash` is neither deleted nor put in
-  Trash, and `--force` does not change that (`keptTxRefusal` in
-  `@kb/operations`, which also asks the locks).
+  Trash, and `--force` does not change that (`trashRemovalRefusal` in
+  `@kb/operations`, which the commit gate asks before any lock exception, so
+  a host bypass does not skip it). A restore of a backup made before Trash
+  existed puts an empty `sys.trash` back as part of its transaction
+  (`store.restore`), so a store always keeps Trash and moving a node there
+  works right after the restore.
 - **Where a node was is not copied.** Undo and redo leave it to the commit
   (DESIGN-UI.md → Undo/redo is action-level), and an outline is written
   without it ([Outline formats](#outline-formats--one-tree-one-codec-each)).
@@ -1896,6 +2305,12 @@ keeps something.
   of Trash since stays out. So there is no action that empties Trash: one that
   worked out what is there after the person said yes would take what that person
   was never shown.
+- **A purge is one removal.** The same [locks](#data-model--everything-is-a-node)
+  apply to the whole request, including every descendant and any pins
+  removed with them. If a lock refuses any part, nothing goes. The Trash
+  page and `kb trash empty` name the roots whose own nodes must stay and why,
+  and ask for approval to purge only the others; a lock on Pinned itself
+  still refuses the purge at commit.
 - **What is in use stays**, forced or not: a field that holds a value on a node
   that does not go with it, or a tag that such a node has. The value would have
   no field, and nobody could see it. Any other reference to a deleted node
@@ -1956,6 +2371,13 @@ Each place is a row of one contract, over every store
 has no row there fails it.
 
 #### Out of sight
+
+A bundled family may name roots in `graph.unlisted`. The contents below
+each root stay out of shown queries, counts, lists and search, just as
+the contents of Trash do. A shown query naming one root includes its
+contents and still omits the others. Program queries and reads by id
+always include them. Asking search for Trash includes only Trash in
+addition to its ordinary results.
 
 **What is in Trash turns up in no result.** Trash changes what is shown, never
 what is meant: a list, a search and a query a person is shown leave it out,
@@ -2034,8 +2456,8 @@ node is there by, the day that one went, and the parent it left.
   its reach ([Grants](#grants-and-the-script-actor)).
 - **`kb` says it in one line** under what `kb get`, `kb children` and `kb add`
   print, with the nodes by their names: `in Trash since 2026-12-27, from Plan for
-  spring`, and of a node inside a root, `under Old draft, which is in Trash since
-  2026-12-27, from Plan for spring`.
+spring`, and of a node inside a root, `under Old draft, which is in Trash since
+2026-12-27, from Plan for spring`.
 - **Rows carry which of the nodes they name are there**, as `trashed`, their ids,
   each once (`trashedAmong`): those of a `graph.query`, which leaves nothing out,
   and of a `graph.search` that asks for what is in Trash too (`trashed: true`).
@@ -2105,11 +2527,22 @@ names, a field (View nodes, below).
 
 **A field's type is an option node, and a family may add one.** A field
 node's `sys.f.fieldType` is a ref to one of that field's children. Core
-seeds the eight built-in types (`sys.ft.text` … `sys.ft.secret`); the
+seeds the built-in types. The
 children are a declared-option kind, `FIELD_TYPE_OPTIONS` (prefix `sys.ft.`,
 [Extension families](#extension-families) → Declared options), so a family
 declares a type as it declares a backdrop, and its option `sys.ft.<name>.<local
-id>` is filed beside the eight.
+id>` is filed beside them.
+
+**An instant** (`sys.ft.instant`) names a moment anywhere on the clock.
+It is built in because any field can need a fixed moment and its form
+must hold even with every family switched off. A date and a time each
+lack the offset needed to identify that moment. The shared write check
+requires a real ISO date and time with Z or an explicit offset
+(`2027-01-15T15:00:00+07:00`) and explains a refusal. An empty field
+schedules nothing. The page resolves local input in the browser's time
+zone at edit time. It refuses a skipped clock time and chooses the earlier
+of two repeated times unless given an explicit offset. Travelling changes
+the displayed local time and leaves the stored moment fixed.
 
 - **A family's type stores as a built-in one.** Its option chooses the
   built-in type its values are stored as (`chooses: [{ kind:
@@ -2270,6 +2703,7 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
   that is the frame's by default, the group's default, and the outline's list.
   Only a location that asks for a view by name is told that it cannot be shown
   here ([Layout views](#layout-views)).
+
 - **A view may be the default of a seeded node**, its own family's or another's:
   its key says so (`defaultFor`: by the node's id, what a view node would hold
   to show it that way). It is what the node opens in while it names no view of
@@ -2311,7 +2745,7 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
   same field, `sys.f.view.default`, on a tag node (`tagViewsOf` in the role
   `default`), and opening a node through it is opening it through that view
   type by name. A view node shown for every node of a
-  tag stays out of scope (above): a tag names a view *type*, which takes no
+  tag stays out of scope (above): a tag names a view _type_, which takes no
   settings from the tag.
   - **Who names it.** A family claims a tag in its declaration
     (`tagDefaultViews`: by the tag's id, one of its own views' keys; the
@@ -2346,10 +2780,10 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
     each opening with the `/node/<id>/<view>` path `ui.navigate` takes
     (`nodePath`, `@kb/views`).
 - **A tag's view sets how its nodes show.** The view a node's tag opens it
-  in is the node's *tag opening* (`tagOpeningOf`, `@kb/ui-sdk`: the
+  in is the node's _tag opening_ (`tagOpeningOf`, `@kb/ui-sdk`: the
   resolver's own rule `heldTagViewOf` over the page's view catalog, when
   the page draws that view as a page). Such a node is still a node: in the
-  outline it is a row like any other, and a small set of *display options*
+  outline it is a row like any other, and a small set of _display options_
   says what more its row shows (`@kb/model` `display.ts`, the one home of
   the options, their settings' ids, values and defaults):
   - **`preview`**: the view draws the node small under its row. It is a
@@ -2370,6 +2804,7 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
 
     The row's host draws the preview's box by its kind, so no view asks
     for a box of its own (DESIGN-UI → Opening a node).
+
   - **`properties`**: the node's fields show as a plain node's do, the ones
     its tag hides because its view draws them included: the fields the
     tag templates (`sys.f.fields`) are revealed through the field-hiding
@@ -2399,9 +2834,9 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
     writes them in one place (`row-opening.ts`, `@kb/outline-ui`), and its
     node menu offers "Show …" / "Hide …" for each option the opening
     offers, after "Open in …" (DESIGN-UI → Opening a node). `kb set <id>
-    sys.f.outline.properties true` shows a node's properties, and `kb set
-    sys.extension.canvas sys.f.display.canvas.page.preview
-    sys.f.display.canvas.page.preview.always` previews every canvas, both
+sys.f.outline.properties true` shows a node's properties, and `kb set
+sys.extension.canvas sys.f.display.canvas.page.preview
+sys.f.display.canvas.page.preview.always` previews every canvas, both
     without `force`.
   - **Family off.** No tag opening, so no option and no "Open in …": the
     node is a row like any other, never an error.
@@ -2480,7 +2915,7 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
   aggregates is narrowed by the node rows it shows as any other is. Each
   condition is one `sys.f.view.filter` text in the syntax views were
   written in before the model, which spells two rows: `{:field <id> :eq
-  <v>}` is `field-is` with a label value (the field holds a node whose id
+<v>}` is `field-is` with a label value (the field holds a node whose id
   or text is `v`, or a literal whose text is), and `{:text "<s>"}` is
   `anywhere-contains` (the node's text or any value's label contains `s`,
   ignoring case), a row only the narrowing holds, as the IR cannot say "any
@@ -2491,37 +2926,15 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
   evaluator (`conditionsMatcher`), held to the query placement's answer by
   a shared contract property, until a narrowing runs in datalog with its
   frame's query (GAP [[01M5E7RM5EQ2TSJZSMM330T5DH]]).
-- **A store written before view nodes is migrated on purpose**, by the
-  write action `views.migrate` (`migrateToViewNodes`), never by opening:
-  opening only warns that a root still holds the old
-  shapes (`legacyViewShapes`) or `.kb/views` files, and names the action. A
-  `#graph-perspective` node becomes a view node: the renderer it named (an
-  option ref or its name as text; none, or one kb does not know, was drawn
-  in 2D and still is) becomes its `sys.f.view` — the tag marks the old
-  shape, so that renderer wins over a view the seed's fill-absent pass put
-  beside it — the tag goes and its other tags stay, and every other lens
-  prop stays as a param. A node with the old `sys.f.view.*` frame props (and
-  no `sys.f.view` of its own) gets a view node, `view.<frame id>`: the view
-  its `sys.f.view.mode` named (the list for none, or one kb does not know),
-  carrying its other settings as stored and dated as the frame was last
-  written, filed at the end of the Views list (at the forest root when a
-  store has none), and named first in the frame's `sys.f.views`. When
-  `view.<frame id>` is taken, the frame's view node is the first free
-  `view.<frame id>.<n>` and the action warns, so no frame is left in the
-  old shape. The tag, `sys.f.view.mode`, the unread placement field and its
-  options, and `lens.renderer`'s old option children are retired, and a
-  `lens.renderer` ref to one of them elsewhere names that renderer's view.
-  The root's `.kb/views/*.json` specs are imported as docs views
-  ([Materialization](#materialization)) and their files removed once the
-  nodes are committed; a spec it cannot read, whose `docs.<name>` a node
-  already holds, or whose name another docs view goes by, is named in a
-  warning and its file stays. The migration is a pure function of the node
-  set and what the action passes in (the specs and the one stamp an
-  imported docs view is dated at) — no fresh ids — so two stores migrated
-  apart write the same nodes and merge cleanly, and a second run changes
-  nothing. It runs over the store port, so the store
-  contract holds it for every backend. A view node its host stops naming is
-  not deleted with it (GAP [[01M3YM5Y5XYDZ1C7G0PCQ1RMK8]]).
+- **Old views stay intact.** A store with graph perspectives, old renderer
+  options, list settings on the list itself or the old placement fields
+  opens for editing. The definitions, values and links stay in place.
+  The same goes for `.kb/views/*.json` files. Opening warns once per open
+  and names the last build that can convert them. To convert them, use
+  kb `0.3.1-nightly.20261231035820` and run
+  `kb action-invoke '{"id":"views.migrate","input":{}}'`.
+- A view node its host stops naming is not deleted with it
+  (GAP [[01M3YM5Y5XYDZ1C7G0PCQ1RMK8]]).
 - **Transient views stay out of the graph.** A hover card or a selection
   preview passes its params from code, which the compiler checks; only a
   view someone chose is stored.
@@ -2785,9 +3198,9 @@ A caller that supplies its own expected fingerprint gets one attempt against
 that state. A refusal from the planner reaches the caller immediately.
 
 **A store can go.** It can be removed, converted to another backend, or have
-another file put in its place while a long-running `kb ui` or `kb mcp` has
-it. The port promises that a commit that succeeds is in the store that is
-there. An instance whose store is gone refuses every load and commit in
+another file put in its place between operations of a running `kb ui` or
+`kb mcp`. Among kb writers a commit that succeeds is in the store that
+is there. An instance whose store is gone refuses every load and commit in
 words (`goneStoreError`), its fingerprint is null and its tail does not
 describe a store, and it never makes the store anew: the host is started
 again to open what is there now. A file that comes back is the store again,
@@ -2901,6 +3314,7 @@ file is the format git already understands.
 
       A writer that times out on an older kb's lock says so: it names the
       pid and asks for that process to be stopped.
+
     - _What remains:_ the older kb's own takeover window. An older writer
       may judge a lock stale because its holder died. If a writer takes
       that lock in the same moment, both may enter, just as two older
@@ -2911,6 +3325,7 @@ file is the format git already understands.
       field form, the empty-file grace and the pid check go. The pid is
       then only for the `conflict` error again. The todo
       `01M7K50TFYFRWRJBTQ8V76489P` holds it.
+
   - `durable-replace.ts` — write the candidate to a tmp fd + `fsync`, copy the
     live file to `nodes.jsonl.bak` (+fsync), `rename` tmp → live, best-effort
     parent-directory fsync. Ordering-safe; **not** crash-injection tested
@@ -3005,15 +3420,19 @@ CREATE TABLE meta  (key TEXT PRIMARY KEY, value TEXT);   -- schema_version, rev
 - **A database file that moved is a store that is gone** (`DatabaseFile`).
   SQLite writes on to a database, or a write-ahead log, that was removed or
   replaced under it and says nothing. So the connection asks whether both are
-  still the ones at their paths (a few stats) before each read, and once more
-  when a commit is finished, before it is acknowledged. When another file
-  took the place and the store's log is still beside it, SQLite would read
-  that log into the new file. The connection keeps what it held in
-  `kb.sqlite.bak` first, since the log may hold the last writes, and puts
-  them in the store's own file too when it has it open to write. Then it
-  removes the log, so the new file is read as it is. From then on the store
-  is gone for every instance that had it, even when its first file is put
-  back: their log is not there. A migration leaves `kb.sqlite.bak` alone.
+  still at their paths before use, after a commit, before removal and on close.
+  These checks cover a swap while kb is idle. Another program moving the
+  database or its log during a save or conversion is outside this guarantee.
+  If a session detects a move with its log still in place, it stops and
+  leaves `kb.sqlite.moved` before attempting a copy. That warning blocks
+  opens even if the database is absent. The database and log stay in place.
+  If SQLite can still read the old handle, kb publishes one complete
+  `kb.sqlite.bak-<id>` without replacing earlier copies. Apple SQLite can
+  invalidate that handle, leaving the log as the only record of recent saves.
+  With all sessions closed, move the old log and shared-memory index aside
+  to keep the new file, or put the original file back with its log. Remove
+  the warning last. SQLite cannot detect a swap no session witnessed.
+  See [Backing up a store](README.md#backing-up-a-store).
 - **Each tail row names the mark it began on** (`tx.base`; schema 7), beside
   the `mark` it left. A commit whose base is not the mark its kept state names
   brings the state forward through the rows the tail can show it committed
@@ -3129,12 +3548,19 @@ other backend (`copyStore`, above), then remove the source's files
 (`nodes.jsonl` + `.bak`, or `kb.sqlite` + `-wal`/`-shm`) so that presence stays
 unambiguous the moment the command returns. It refuses when the target already
 exists — that is the "both present" state the selector rejects, and the
-migration is not entitled to resolve it. The removal is the source's own act
+migration is not entitled to resolve it. If both stores remain, close kb
+and compare them for newer notes before choosing which one to keep. Move
+the other store aside with its sidecars.
+SQLite reserves its own exclusive file lock before copying and keeps it
+through removal. It checkpoints without leaving WAL mode, so even after
+an interruption an idle kb session still blocks a retry until it closes.
+JSONL can still be converted while open. The removal is the source's own act
 (`RootStore.removeEffect`): under its write lock, and only while it holds what
-was copied. A write that landed since keeps the source and takes the copy
-back, and a write still waiting for the lock finds the store gone, so none
-lands in neither. A removal that fails takes the copy back only when the
-source is still there, so one store is left either way.
+was copied. A later write to the source keeps it. A write still waiting
+for the lock finds the store gone. If verification or removal fails, kb
+takes the copy back only while the source is still there and the copy still
+matches the fingerprint returned under the fill lock. If another session
+saved to the copy, kb keeps both stores and reports the conflict.
 
 It is a CLI command in `@kb/cli`, not an action in `@kb/operations`, and the
 reason is structural rather than a preference: `@kb/operations` is
@@ -3193,7 +3619,9 @@ is three core actions:
   planned-commit path. It does not stop or swap a served store: a served page
   sees the restore as any write, and the tail keeps going. Restoring the
   backup it took undoes it. It reads the backup before taking that one, as
-  retention may remove the oldest.
+  retention may remove the oldest. A backup from before Trash existed has no
+  `sys.trash`; the restore adds an empty one to the transaction, so Trash is
+  never left removed and moving a node there works right away.
 
 `kb store backup`, `kb store backups` and `kb store restore <id>` are those
 actions. `store-backup-contract.test.ts` proves them over every backend.
@@ -3322,7 +3750,7 @@ with another writer's commits (`reloadEffect`) applies them to its index as
 it applies its own, and reads and indexes the whole graph only on null. The
 SQLite store brings its kept state forward through it under the write lock
 (SqliteStore, above). A session marks the state it holds with the
-fingerprint read *before* its nodes, so a write landing between the two is
+fingerprint read _before_ its nodes, so a write landing between the two is
 applied again, which leaves the nodes as they were, rather than claimed and
 never applied. The memory tail has no marks and always answers null.
 
@@ -3463,6 +3891,7 @@ same lane. One path to a client, whatever a node's provenance.
   nodes a reverse attribute finds (`:node/_child`) by id. A reader that
   shows rows in an order of its own (a view's sort) sorts them, and the rows
   it holds equal keep this one.
+
 - **Values.** A node is a value of its own kind, never equal to a number or
   a text, and a caller gets it as its id. A ref to no node is its id as
   text. A lookup ref, `[:node/id "x"]`, is the node it names where a clause
@@ -3494,7 +3923,7 @@ same lane. One path to a client, whatever a node's provenance.
   they lead or so many times. What a node has one of, as its `:node/text`, is
   answered as it is, and what it may have more of as a list. A recursion that
   meets a node again under itself stops at its id. `(attr :as "name" :limit 2
-  :default 0)` says what the answer calls it, how many values are read (every
+:default 0)` says what the answer calls it, how many values are read (every
   one, unless it says) and what stands where there is none; of two items
   answered under one name, the later that finds something stands. An option
   that is written wrong is refused.
@@ -3516,36 +3945,37 @@ same lane. One path to a client, whatever a node's provenance.
   kb functions. Where the two differ, each with a case in the corpus that
   `design.test.ts` holds this table to:
 
-  | in a query | here |
-  | --- | --- |
-  | `[(> ?n 0)]` | a node is no number, and an answer gives it as its id |
-  | `(pull ?n [:node/text]) :in $ ?n` | nor is a text a node: `[:node/id "a"]` names one, and as an input `[":node/id", "a"]`, which is answered as its id |
-  | `[[:node/id "zz"] :node/text ?t]` | a lookup ref that names no node matches nothing, and is not refused |
-  | `[(< 1 "a") ?v]` | values of two kinds are not equal and in no order, and `sum` and its like read the numbers alone |
-  | `[?n :f/est nil]` | nil is no value, and a clause that asks for it is refused |
-  | `[?n :f/parent ?n]` | a variable is one value, in one clause as in two |
-  | `[(/ 12 0 3) ?x]` | a function has no answer for some values, and the clause does not hold for them |
-  | `[(quot 7 2 3) ?x]` | a call of too few arguments or too many is refused, and none is dropped |
-  | `[(?p ?v)]` | a call names its function: a variable holds none |
-  | `[?n ?a _ _]` | a pattern has three places: a fact does not say which transaction it came with (GAP [[01MASQV3F8CXQ39HRS0PHAKDJR]]) |
-  | `:in $ $old` | there is one graph, and no second source (GAP [[01MASQTYMYMRPVNNKW1NVGE4RE]]) |
-  | `(or-join [[?n]] [?n :f/est 3] [?n :f/est 5]) [?n :node/id _]` | clauses wait for what they need, in whatever order they are written |
-  | `(not [_ :f/est 99])` | an `or`, a `not` or a rule may name no variable, and is asked whether it holds |
-  | `(up _ ?b)` | a rule is refused without what its head says has to be bound |
-  | `(nope ?a)` | a rule that is not given, or a variable nothing binds, is refused whatever the graph holds |
-  | `:limit 1` | a section the dialect does not have is refused, and not passed over |
-  | `?id .` | an answer is rows: one value is one row, and so is `[?id ?t]` |
-  | `[?c :node/_child ?p]` | a clause names an attribute from its other end too, as `missing?`, `get-else` and a pull do |
-  | `(pull ?n [:f/status])` | a node that is not followed is its id, and no map |
-  | `[:f/_est (:node/text :limit 1)]` | a pull is not held to what a field may hold |
-  | `(pull ?n [:f/many])` | a pull without a limit reads every value, and not the first 1000 |
-  | `{:f/parent ...}` | a recursion stops at a node it meets again under itself |
-  | `[* (:node/id :as "id")]` | an id is an attribute like another, so `*` leaves it out where it has an alias |
-  | `(:node/text :as "title") (:node/text :as "name")` | an attribute is answered under each alias it is given |
-  | `(:node/text :as 1)` | an alias is a text or a keyword |
-  | `((:f/count :limit 2) :default 0)` | a pull's options stand side by side, not around one another |
-  | `(:node/text :xform count)` | a pull has no `:xform`: a clause can compute from what it finds |
-  | `["*"]` | a text is a text, in a pull too: `*`, `...` and `limit` are written bare |
+  | in a query                                                     | here                                                                                                                |
+  | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+  | `[(> ?n 0)]`                                                   | a node is no number, and an answer gives it as its id                                                               |
+  | `(pull ?n [:node/text]) :in $ ?n`                              | nor is a text a node: `[:node/id "a"]` names one, and as an input `[":node/id", "a"]`, which is answered as its id  |
+  | `[[:node/id "zz"] :node/text ?t]`                              | a lookup ref that names no node matches nothing, and is not refused                                                 |
+  | `[(< 1 "a") ?v]`                                               | values of two kinds are not equal and in no order, and `sum` and its like read the numbers alone                    |
+  | `[?n :f/est nil]`                                              | nil is no value, and a clause that asks for it is refused                                                           |
+  | `[?n :f/parent ?n]`                                            | a variable is one value, in one clause as in two                                                                    |
+  | `[(/ 12 0 3) ?x]`                                              | a function has no answer for some values, and the clause does not hold for them                                     |
+  | `[(quot 7 2 3) ?x]`                                            | a call of too few arguments or too many is refused, and none is dropped                                             |
+  | `[(?p ?v)]`                                                    | a call names its function: a variable holds none                                                                    |
+  | `[?n ?a _ _]`                                                  | a pattern has three places: a fact does not say which transaction it came with (GAP [[01MASQV3F8CXQ39HRS0PHAKDJR]]) |
+  | `:in $ $old`                                                   | there is one graph, and no second source (GAP [[01MASQTYMYMRPVNNKW1NVGE4RE]])                                       |
+  | `(or-join [[?n]] [?n :f/est 3] [?n :f/est 5]) [?n :node/id _]` | clauses wait for what they need, in whatever order they are written                                                 |
+  | `(not [_ :f/est 99])`                                          | an `or`, a `not` or a rule may name no variable, and is asked whether it holds                                      |
+  | `(up _ ?b)`                                                    | a rule is refused without what its head says has to be bound                                                        |
+  | `(nope ?a)`                                                    | a rule that is not given, or a variable nothing binds, is refused whatever the graph holds                          |
+  | `:limit 1`                                                     | a section the dialect does not have is refused, and not passed over                                                 |
+  | `?id .`                                                        | an answer is rows: one value is one row, and so is `[?id ?t]`                                                       |
+  | `[?c :node/_child ?p]`                                         | a clause names an attribute from its other end too, as `missing?`, `get-else` and a pull do                         |
+  | `(pull ?n [:f/status])`                                        | a node that is not followed is its id, and no map                                                                   |
+  | `[:f/_est (:node/text :limit 1)]`                              | a pull is not held to what a field may hold                                                                         |
+  | `(pull ?n [:f/many])`                                          | a pull without a limit reads every value, and not the first 1000                                                    |
+  | `{:f/parent ...}`                                              | a recursion stops at a node it meets again under itself                                                             |
+  | `[* (:node/id :as "id")]`                                      | an id is an attribute like another, so `*` leaves it out where it has an alias                                      |
+  | `(:node/text :as "title") (:node/text :as "name")`             | an attribute is answered under each alias it is given                                                               |
+  | `(:node/text :as 1)`                                           | an alias is a text or a keyword                                                                                     |
+  | `((:f/count :limit 2) :default 0)`                             | a pull's options stand side by side, not around one another                                                         |
+  | `(:node/text :xform count)`                                    | a pull has no `:xform`: a clause can compute from what it finds                                                     |
+  | `["*"]`                                                        | a text is a text, in a pull too: `*`, `...` and `limit` are written bare                                            |
+
 - **Proof.** Each quirk of the dialect is a case of a `datalog-*corpus.ts`,
   with the reason wherever kb answers otherwise than DataScript, whose answers
   the cases were recorded from. The law is `datalog.test.ts`'s property: any
@@ -3563,7 +3993,7 @@ same lane. One path to a client, whatever a node's provenance.
 - **Two halves, one owner.** An index is its node set and point reads
   (`NodeIndex`: `getNode`, `referencesOf`, `stored`, text search, the
   generation), and the datalog engine over them (`KbIndex extends
-  NodeIndex`). Every session holds the first half where its writes run
+NodeIndex`). Every session holds the first half where its writes run
   (`KbContext<NodeIndex>`, the `KbCtx` service), so a write reads the nodes it
   touches synchronously. An action that runs on the page as well as on the
   server asks datalog of `QueryEngineService`, which a host whose engine is in
@@ -3599,20 +4029,20 @@ same lane. One path to a client, whatever a node's provenance.
   Each is stated once, beside its code (`functions.ts`, `aggregates.ts`), and
   `design.test.ts` holds this table to it.
 
-  | written | answers |
-  | --- | --- |
-  | `(= x more…)` `(== x more…)` `(not= x more…)` `(!= x more…)` `(identical? a b)` | whether they are all one value; for `not=` and `!=`, whether they are not |
-  | `(< x more…)` `(<= x more…)` `(> x more…)` `(>= x more…)` `(compare a b)` `(min x more…)` `(max x more…)` | their order; `compare` is a number below, at or above 0, and `min` and `max` are the least and the greatest |
-  | `(+ n…)` `(- n more…)` `(* n…)` `(/ n more…)` `(quot n by)` `(rem n by)` `(mod n by)` `(inc n)` `(dec n)` | arithmetic, as Clojure folds it: `(/ 12 2 3)` is 2 and `(/ 2)` is 0.5 |
-  | `(zero? n)` `(pos? n)` `(neg? n)` `(even? n)` `(odd? n)` `(true? x)` `(false? x)` `(nil? x)` `(some? x)` `(not x)` `(and x…)` `(or x…)` | tests; only `false` and `nil` are false |
-  | `(identity x)` `(ground x)` `(untuple xs)` | the value itself, to bind it or take it apart |
-  | `(vector x…)` `(list x…)` `(tuple x…)` `(range [start] end [step])` `(set xs)` `(hash-map [key value]…)` | a vector, the set of what is in one, or a map of the pairs |
-  | `(count xs)` `(empty? xs)` `(not-empty xs)` `(contains? xs key)` `(get xs key [otherwise])` | about a text, a vector, a set or a map; the key of a text or a vector is a place in it, from 0, and of a set what it holds |
-  | `(str x…)` `(pr-str x…)` `(print-str x…)` `(subs s start [end])` `(clojure.string/blank? s)` `(clojure.string/includes? s sub)` `(clojure.string/starts-with? s sub)` `(clojure.string/ends-with? s sub)` `(clojure.string/lower-case s)` `(clojure.string/upper-case s)` `(clojure.string/trim s)` | texts; `pr-str` writes a value as EDN, `print-str` with its texts bare |
-  | `(keyword [ns] name)` `(name s)` `(namespace s)` | a keyword, and its parts: `(name :f/status)` is `"status"` |
-  | `(re-pattern pattern)` `(re-find pattern s)` `(re-matches pattern s)` `(re-seq pattern s)` | the first match, the whole text as one, or every match; with groups, a match is a vector. A pattern is a text, its flags in front (`"(?i)step"`) |
-  | `(missing? $ node attr)` `(get-else $ node attr otherwise)` `(get-some $ node attr more…)` | what a node holds, or by `:node/_child` what holds it; of several values, the least |
-  | in `:find`: `(count ?x)` `(count-distinct ?x)` `(distinct ?x)` `(collect ?x)` `(sum ?x)` `(avg ?x)` `(median ?x)` `(variance ?x)` `(stddev ?x)` `(min [n] ?x)` `(max [n] ?x)` | one value of each group: the variables found outside an aggregate |
+  | written                                                                                                                                                                                                                                                                                             | answers                                                                                                                                          |
+  | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | `(= x more…)` `(== x more…)` `(not= x more…)` `(!= x more…)` `(identical? a b)`                                                                                                                                                                                                                     | whether they are all one value; for `not=` and `!=`, whether they are not                                                                        |
+  | `(< x more…)` `(<= x more…)` `(> x more…)` `(>= x more…)` `(compare a b)` `(min x more…)` `(max x more…)`                                                                                                                                                                                           | their order; `compare` is a number below, at or above 0, and `min` and `max` are the least and the greatest                                      |
+  | `(+ n…)` `(- n more…)` `(* n…)` `(/ n more…)` `(quot n by)` `(rem n by)` `(mod n by)` `(inc n)` `(dec n)`                                                                                                                                                                                           | arithmetic, as Clojure folds it: `(/ 12 2 3)` is 2 and `(/ 2)` is 0.5                                                                            |
+  | `(zero? n)` `(pos? n)` `(neg? n)` `(even? n)` `(odd? n)` `(true? x)` `(false? x)` `(nil? x)` `(some? x)` `(not x)` `(and x…)` `(or x…)`                                                                                                                                                             | tests; only `false` and `nil` are false                                                                                                          |
+  | `(identity x)` `(ground x)` `(untuple xs)`                                                                                                                                                                                                                                                          | the value itself, to bind it or take it apart                                                                                                    |
+  | `(vector x…)` `(list x…)` `(tuple x…)` `(range [start] end [step])` `(set xs)` `(hash-map [key value]…)`                                                                                                                                                                                            | a vector, the set of what is in one, or a map of the pairs                                                                                       |
+  | `(count xs)` `(empty? xs)` `(not-empty xs)` `(contains? xs key)` `(get xs key [otherwise])`                                                                                                                                                                                                         | about a text, a vector, a set or a map; the key of a text or a vector is a place in it, from 0, and of a set what it holds                       |
+  | `(str x…)` `(pr-str x…)` `(print-str x…)` `(subs s start [end])` `(clojure.string/blank? s)` `(clojure.string/includes? s sub)` `(clojure.string/starts-with? s sub)` `(clojure.string/ends-with? s sub)` `(clojure.string/lower-case s)` `(clojure.string/upper-case s)` `(clojure.string/trim s)` | texts; `pr-str` writes a value as EDN, `print-str` with its texts bare                                                                           |
+  | `(keyword [ns] name)` `(name s)` `(namespace s)`                                                                                                                                                                                                                                                    | a keyword, and its parts: `(name :f/status)` is `"status"`                                                                                       |
+  | `(re-pattern pattern)` `(re-find pattern s)` `(re-matches pattern s)` `(re-seq pattern s)`                                                                                                                                                                                                          | the first match, the whole text as one, or every match; with groups, a match is a vector. A pattern is a text, its flags in front (`"(?i)step"`) |
+  | `(missing? $ node attr)` `(get-else $ node attr otherwise)` `(get-some $ node attr more…)`                                                                                                                                                                                                          | what a node holds, or by `:node/_child` what holds it; of several values, the least                                                              |
+  | in `:find`: `(count ?x)` `(count-distinct ?x)` `(distinct ?x)` `(collect ?x)` `(sum ?x)` `(avg ?x)` `(median ?x)` `(variance ?x)` `(stddev ?x)` `(min [n] ?x)` `(max [n] ?x)`                                                                                                                       | one value of each group: the variables found outside an aggregate                                                                                |
 
   Left out on purpose, and refused with the reason: `rand`, `rand-int` and
   `sample`, since an answer is remembered and given again, so a question has
@@ -3620,6 +4050,7 @@ same lane. One path to a client, whatever a node's provenance.
   a value has neither; `array-map`, `prn-str`, `println-str` and `-differ?`,
   since another function says the same. Any other name is unknown, and the
   refusal says the nearest one kb knows, if one is near.
+
 - **kb functions** are the predicates kb adds to datalog, namespaced `kb/` and
   written as ordinary calls, so a stored query reads as datalog:
   `(kb/includes? s sub)` and `(kb/includes-ci? s sub)` (substring, keeping
@@ -3656,7 +4087,7 @@ same lane. One path to a client, whatever a node's provenance.
   and runs the query again only when a transaction since then touched that, or
   a clocked answer's time is up. Every host's reader is served by it: the
   page's engine worker, the server's `rows` subscriptions, the CLI.
-  - *What is read.* A read set is patterns of facts, not rows: each clause of
+  - _What is read._ A read set is patterns of facts, not rows: each clause of
     the query (`[?e :attr v]`, a `children` clause's
     `:node/child`, a `reach` edge, a `missing?` attribute, a pull's
     attributes), narrowed to the nodes and values the rest of its
@@ -3666,7 +4097,7 @@ same lane. One path to a client, whatever a node's provenance.
     node's text, a children list, a tag's members (`sys.f.type` valued at the
     tag) and a node's backlinks (`:node/mentions` valued at it) are each a
     narrowed pattern.
-  - *Walks.* A `reach` with a named node at either end is narrowed to where
+  - _Walks._ A `reach` with a named node at either end is narrowed to where
     it went: it reads the edges of that node and of each node it met less
     than its hops away. Along any way a change adds or cuts, the first edge
     that changed is one of these, so no other can lead the walk elsewhere. A
@@ -3678,11 +4109,11 @@ same lane. One path to a client, whatever a node's provenance.
     named node is kept for the runs after it (`KeptWalks`), until a change
     touches an edge it read. So the queries on a page walk into Trash once
     between them, and again only when something goes in or comes out.
-  - *Negative reads.* Because the set is the clauses and not what they
+  - _Negative reads._ Because the set is the clauses and not what they
     found, "no node has X" (`not`, `missing?`, a constant naming a node
     that does not exist) is a pattern like any other, and the fact that
     would make it true matches it.
-  - *Matching.* A transaction's change set is the facts it adds and
+  - _Matching._ A transaction's change set is the facts it adds and
     retracts, by attribute, and the index's relations report them as they
     move; an answer whose read set one of them matches is forgotten. A value
     whose place among its node's values changes is a changed fact too, since
@@ -3691,7 +4122,7 @@ same lane. One path to a client, whatever a node's provenance.
     it. The virtual set's delta (`withVirtual`, a saved-query file added,
     edited or removed) is matched as a transaction is. Replacing the node
     set (`rebuild`, `setDerived`) forgets every answer.
-  - *Soundness.* A narrowing holds wherever it is written, since a
+  - _Soundness._ A narrowing holds wherever it is written, since a
     conjunction has no order. `[?n :node/id ?id]` is dropped when another
     clause of its conjunction already has `?n` as its entity, or as an end of
     a walk: a node's id comes and goes with all of its other facts, and with
@@ -3700,10 +4131,10 @@ same lane. One path to a client, whatever a node's provenance.
     `read-set.test.ts`'s property, over the builder's conditions, the
     repository's queries, hand-written edge cases, and walks over an outline
     whose tree moves.
-  - *Everything.* A caller's rules (`%`), an attribute that is a variable, a
+  - _Everything._ A caller's rules (`%`), an attribute that is a variable, a
     pull of `*`, or more than `MAX_READS` clauses reads everything: any
     transaction forgets it. A query with inputs is never remembered.
-  - *Bounds.* `KEPT_ANSWERS` (256) answers, least recently asked forgotten
+  - _Bounds._ `KEPT_ANSWERS` (256) answers, least recently asked forgotten
     first, none over `KEPT_ROWS` rows; a read set is the size of its query
     and of the walks it keeps, and a walk over `MAX_WALKED` (50,000) nodes
     reads every fact of its edge. Kept walks are at most `KEPT_WALKS` (64)
@@ -3712,14 +4143,14 @@ same lane. One path to a client, whatever a node's provenance.
     subscription, outside these eviction bounds, with the same read-set
     invalidation. A retained answer keeps its identity until it runs again.
     Rows are shared between askers and never changed.
-  - *Budget and clock.* A run's budget is the host's (`answerOf`,
+  - _Budget and clock._ A run's budget is the host's (`answerOf`,
     `RemoteIndex`); a remembered answer costs no run, and a run that was
     stopped is never remembered, as a restarted engine starts with none.
     A clocked answer is given again only before `holdsUntilMs`, read from the
     index's clock.
-  - *Not narrowed.* A read set is derived from the query and the ids it
+  - _Not narrowed._ A read set is derived from the query and the ids it
     names, not from the rows a run found: `[?n :f/sys.f.type ?t] [?t
-    :node/text "todo"] [?n :node/text ?x]` reads every node's text, so any
+:node/text "todo"] [?n :node/text ?x]` reads every node's text, so any
     typing runs it again. `bun run bench` (`read-set.benchmark.test.ts`)
     replays a page's watched queries over seeded edits and prints runs per
     edit, per query.
@@ -3750,7 +4181,7 @@ same lane. One path to a client, whatever a node's provenance.
   outline, the reference relation or a ref field, optionally within n
   levels), `child-of`, `has-children`, `links-to`, `linked-from`.
   `lowerIr` writes the canonical query, `[:find ?id :where [?n :node/id
-  ?id] …]`: `?n` bound first so every negation finds it bound, every `or`
+?id] …]`: `?n` bound first so every negation finds it bound, every `or`
   and `not` the `-join` form over `[?n]` with variables of its own, a
   negated row `not-join` over its positive one, and a node value matched
   from the node (`[?v :node/id "x"] [?n :f/status ?v]`). `lift` is all or nothing: it reads a
@@ -3801,7 +4232,7 @@ same lane. One path to a client, whatever a node's provenance.
   branches, a range, a text, a reach), so the node is not made and the
   refusal names it: nothing is guessed at, and nothing is added that its query
   would not answer. A query that shows more than the node (`[:find ?id ?text
-  …]`) is read by its first column, which its rows are (`readMatch`); one
+…]`) is read by its first column, which its rows are (`readMatch`); one
   whose conditions cannot be read is refused too. The laws, in
   `requirements.test.ts`: a node made of tags, one value of each field and
   one parent holds the conditions that ask for them, and `unheld` names
@@ -3993,6 +4424,11 @@ includeSystem?}` is the projection itself as a host answers it
 
 ## Ontologies — a lens over the graph
 
+The bundled `ontologies` family is optional and on by default. It owns
+the tag, its six fields, three commands, and both view options. Switching
+it off removes its commands, tools, sidebar section and routes. Its nodes
+stay in the graph, and an `/o/…` link then opens the usual missing page.
+
 An **ontology** is an ordinary node tagged `#ontology` that names a subset of
 the graph. It is a new node _kind_, not a new node _type_: nothing in the data
 model changes, and membership bookkeeping lives on the ontology, never on the
@@ -4041,11 +4477,9 @@ them and an agent reads their ids —
 a broken definition must never make a page unopenable. Same posture as
 `buildTreeForest` in the graph lens.
 
-**One resolver, three surfaces.** `@kb/model`'s `ontology.ts` is pure and
-isomorphic — no Node/Bun API, no query-engine import; the EDN runner is
-_injected_. CLI and MCP pass `@kb/query`, the browser passes its own
-`ds/query`, both reaching the same module through the `@kb/ontology` alias, so
-there is no fork. Resolution is deterministic
+**One resolver, three surfaces.** `@kb/ontologies` exports `resolveOntology`.
+The CLI and MCP action supply the query engine's answers, and the page
+supplies answers from its replica. Resolution is deterministic
 (input node order, then prop order) and carries per-member provenance —
 `reasons: MemberReason[]` with `kind: "member" | "tag" | "query" | "extends" |
 "closure"` and an optional `via` — which is what the Members list renders.
@@ -4109,6 +4543,7 @@ Harman-lite (zod) + Effect-native handlers for owned actions:
   host logs its diagnostics.
   `kb.manifest` admits both capture caller kinds and projects their output
   to `CaptureVersion`.
+
 - **Request envelope.** An action can declare `requestEnvelope: "input-only"`
   to drop the tab session and `via` label and run without person approval on
   every wire. `capture.pair` uses this envelope to exchange the one-use code.
@@ -4464,6 +4899,7 @@ match, {before, commit})`) answers `allow`, `ask` or `deny`. It is
 
     The plan this follows is
     `docs/brainstorms/2026-10-22-kb-tab-sessions/README.md`.
+
   - **The caller's via.** A call may also state `via` on its envelope: the
     caller's own label for the work it belongs to (an agent's session, a
     job, a script run outside kb), at most `VIA_MAX` (256) characters. kb
@@ -4503,6 +4939,7 @@ match, {before, commit})`) answers `allow`, `ask` or `deny`. It is
 
     The page sends every write this way (DESIGN-UI.md → Replica sync → Push
     lane).
+
   - **What a call saw.** A write may be decided on a graph that has moved on
     by the time it lands: a tab's, made while kb was away. A call may say
     what its write takes the place of, as its caller saw it (`seen`, made
@@ -4543,10 +4980,11 @@ match, {before, commit})`) answers `allow`, `ask` or `deny`. It is
 
     The page says it for every write it makes, from what its own commit
     edited and deleted (DESIGN-UI.md → Replica sync → Push lane).
+
   - **What a session fills.** A call made in a tab session may leave out
     an input that means "this": the node the person is focused on, the
     canvas they have open. The action says which, on its definition:
-    `context`, each key of its input with the *context reference* that
+    `context`, each key of its input with the _context reference_ that
     fills it (`{ canvasId: "ext.canvas.open" }`).
     - **Only required inputs.** The registry refuses a `context` key the
       input schema does not require, as it refuses a broken batch: a
@@ -4912,6 +5350,7 @@ migration is for what a person wrote.
   Every step's done-ness is `migration.progress`, read from the record and
   the machine's backups. The preview and apply steps show the plan
   (`changes`: `migration.plan`).
+
 - **A plan is read node by node, and exactly.** `migration.plan` and
   `migration.preview` answer one **plan reading** (`PlanReadingSchema`):
   how many nodes the plan creates, changes and deletes, and each write
@@ -4970,22 +5409,9 @@ migration is for what a person wrote.
   _rolled back_, so every surface can say why it is offered again; its
   state is null only when it was never run.
 
-**Core's own migration** is `core.trim-trailing-breaks`, "Trim stray
-trailing line breaks". Until kb read a `<br>` that ends node text as
-nothing ([DESIGN-UI → Outline editor](DESIGN-UI.md#outline-editor-i1), "Node text is one surface"),
-and until a paste dropped the break a copied line carries
-([DESIGN-UI → Paste and drop](DESIGN-UI.md#paste-and-drop)), the editor
-stored line breaks nobody typed at the end of a node's text, and each
-drew an empty last line. The migration takes every line break off the end
-of every node's text. Inner line breaks stay, and a text that is only line
-breaks becomes empty. Its check names any node whose text still ends in
-one. It rewrites what a person's node holds, which a migration otherwise
-leaves alone ([Data-plane freedom](CLAUDE.md#data-plane-freedom)), because
-the editor wrote those breaks, not the person. Before anything is
-applied, its preview shows each node it changes and the break that
-comes off it (`⏎`), as `kb migrate core.trim-trailing-breaks --plan`
-does. A store with no such text plans
-nothing, so the migration is not pending there.
+Only migrations that a loaded family still declares are offered. An old
+record, even one left unfinished, stays in the graph with its backup pin
+and never blocks opening or editing.
 
 **Routines' migration** is `routines.repeat-type`, "Read an event's repeat
 in words". The family declares a type for a series' rule,
@@ -5236,7 +5662,7 @@ where, how rows become markdown, repo-specific output of any kind — lives in
   - _Its pin_ moves with each kb release: `bin/refresh-kb-marketplace` reads
     the index at a commit and writes the bytes and pin it ships, and a test
     holds the bytes to the pin's file-set hash. `kb ext marketplace update
-    kb` pins a newer index in a scope (store by default) the way `add` does,
+kb` pins a newer index in a scope (store by default) the way `add` does,
     which then overrides the bundled one there until removed.
   - _Installing_ from it is the first write and is otherwise the same:
     fetch the entry's commit, select it in the chosen scope, trust nothing.
@@ -5389,9 +5815,12 @@ where, how rows become markdown, repo-specific output of any kind — lives in
   fails neither the move nor another subscriber.
 - Actions and templates are two points of that kernel, `ActionPoint` and
   `TemplatePoint` in `@kb/contracts`. Core's actions are a plugin in the root
-  namespace (bare ids like `node.add`); each extension is a plugin in
-  `ext.<name>` (`extensionNamespace`), so both kinds of id are namespaced
-  `ext.<name>.<id>` by the kernel, with optional bare-id `aliases`. A
+  namespace (bare ids like `node.add`). The kernel qualifies each action
+  and template with its plugin's namespace, normally `ext.<name>`
+  (`extensionNamespace`), with optional bare-id `aliases`. A bundled entry
+  that takes over a published action retains its public namespace. For
+  example, `ontologies` contributes `ontology.members` in `ontology` so
+  clients that list canonical names still see `ontology_members`. A
   family's plugin contributes each under its local id (`provideAction`,
   `provideTemplate`), so the bundled extensions and the repo's load the
   same way. `registryFor` loads
@@ -5531,11 +5960,12 @@ from "kb-ext-sdk"`. Types are generated from
     Keys are read inside a call, an action's effect or a reaction, where
     `kbRuntimeLayer` is bound; `apply`, a channel and the page bind no
     source and read none.
-  - `kb-ext-sdk/page` adds the graph and the invoke path: `useNode(id)` (a
+  - `kb-ext-sdk/page` adds the graph, tag pills and the invoke path: `useNode(id)` (a
     node by id, its tags and fields by id, `PageNode`), `useQuery(edn)`
-    (the replica's rows, `useQueryRows`), and `invokeAction(id, input)`,
-    the page's one invoke path (`BrowserHost.invoke`), as the person
-    whose page it is.
+    (the replica's rows, `useQueryRows`), `NodeTags` (`{ nodeId }`, drawing a
+    node's own tags with kb's shared pill, with no handlers or removal toggle),
+    and `invokeAction(id, input)`, the page's one invoke path
+    (`BrowserHost.invoke`), as the person whose page it is.
 
 #### Governance
 
@@ -5655,7 +6085,7 @@ end).
   | `@kb/<family>-<adapter>` | backend (shared when isomorphic) | actions, and adapters such as Vega or the Claude SDK                                                                                                  |
 
 - **A family declares itself once.** `defineExtension({name, label,
-manifest?, optional?, required?, seed?, views?, defaultView?, tagDefaultViews?, tagRowViews?, refCarriers?, declaredOptions?})` in `@kb/<family>` is the one home of its name,
+manifest?, optional?, required?, seed?, views?, defaultView?, tagDefaultViews?, tagRowViews?, refCarriers?, textFormats?, declaredOptions?})` in `@kb/<family>` is the one home of its name,
   of what it says about itself (`manifest`, `ExtensionManifestSchema` in
   `@kb/contracts`: the one line Settings shows under its label, its author,
   links, licence and capabilities; what each field means is
@@ -5724,7 +6154,7 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
     out unresolved requirements whose providers only become known at apply.
     The report comes from the same switch decision as the host and needs
     neither an earlier run with the family on nor a trial activation. `kb ext
-    impact <name> [--on]` prints it, and MCP and the agent offer the same read.
+impact <name> [--on]` prints it, and MCP and the agent offer the same read.
     The switch remains the action that writes.
   - **The switch is a node.** A family that is not required is on while the store's
     `sys.extension.<name>` node carries `true` in the checkbox field
@@ -5834,13 +6264,12 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
   `bundledSeed(at)` folds alone (`@kb/bundled`, a `scope:shared` package
   so the page folds the same seed), then each repository extension's. The
   bundled fold is:
-  - core's nodes, then each `BUNDLED_FAMILIES` declaration's `seed`, in
-    bundled order, then each `HOSTED_FAMILIES` one's (a family whose
-    declaration has a host part, which a host composes beside the registry,
-    such as `kb ui`'s agent: its code is that host's, its seed is every
-    store's), with `sys.views` naming the default
+  - each declaration's `seed` in `BUNDLED_DECLARATIONS` order, including
+    core and hosted families. This order preserves the published order of
+    view options. A host composes a hosted family's code separately, while
+    every store receives its seed. `sys.views` names the default
     view type its one provider declares (`defaultView`), and each claimed
-    tag naming the view its one claimant declares in each role
+    tag names the view its one claimant declares in each role
     (`TAG_VIEW_CLAIMS`: `tagDefaultViews` for the view type it opens in,
     `tagRowViews` for the view its rows are drawn as, DESIGN-UI → Row views);
   - each declaration's own node, `sys.extension.<name>`, derived from it as
@@ -5904,12 +6333,10 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
   `@kb/model`): the id a store may still hold, the seeded id that replaced
   it, if any, and, where the seed changed the label or a value too, the text
   or the values it wrote before.
-  `ensureSystemSeed` applies the fold's immediate rows before it seeds
-  (`retireSeeded`). A row can name the built-in migration that must
-  first read the old values (`after: "views.migrate"`). That migration
-  consumes the rows after translating those values and commits the
-  translation with the retirements in one transaction. Applying a row
-  means:
+  `ensureSystemSeed` applies the fold's rows before it seeds
+  (`retireSeeded`). A declaration cannot defer a retirement. Applying
+  a row means:
+
   - a retired node is deleted. Where its replacement is not in the store
     yet it is renamed in place, so an edit made on the old id survives
     (its text included); where it
@@ -5947,19 +6374,14 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
 
   The graph's default perspective, `sys.lens.all-mentions` →
   `lens.all-mentions`, is the graph family's row, and ⌘K's
-  `sys.cmd.preferences` → `sys.cmd.settings`, its label *Preferences*
-  retired for *Settings*, is core's; each whole theme's family retires the
+  `sys.cmd.preferences` → `sys.cmd.settings`, its label _Preferences_
+  retired for _Settings_, is core's; each whole theme's family retires the
   `themes.*` options it took over (`retiredOption`, `@kb/model`: a
   declared option renamed, one row; DESIGN-UI.md → Design systems). A row retires only
   a reserved `sys.` id: a store's other ids are its owner's, so the fold
   refuses a row that could delete a node a person made under the same id.
   Two retired fields one replacement took over pool their values under it.
-  `views.migrate` still deletes seeded ids of its own (`#graph-perspective`,
-  `lens.view-mode`, the old renderer options, the withdrawn placement
-  field): it reads their values into the view nodes that replace them
-  first, so retiring them on open would drop those values before it ran.
-  That second list is a gap until the table can wait on a migration.
-  `domain/model/tests/seed-retirement.test.ts` holds the table, an older
+  `domain/seed/tests/seed-retirement.test.ts` holds the table, an older
   build's open and a merge with an unmigrated clone to it.
 
 - **A family's footprint is read, never stored.** What a family adds is
@@ -5985,7 +6407,7 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
   tool like any action. `extensionContract` holds every family to it: its
   data rows are what it owns, loaded or not, and while its host holds it
   its runtime rows are exactly what that kernel holds of it, each action in
-  its own `ext.<name>` namespace. A declared action list for a family that
+  its server entry’s namespace. A declared action list for a family that
   is off (owner question 3) and a write footprint are not built.
 
   The reverse data footprint, `referencedBy` on each `extension.list` row,
@@ -6020,6 +6442,10 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
   - `GRAPH_THEME_OPTIONS` (the graph family) → `lens.theme`, options
     `sys.graph.theme.<id>`
     ([DESIGN-UI → Graph](DESIGN-UI.md#graph-i2));
+  - `COPY_FORMAT_OPTIONS` (the outline family) → `sys.f.outline.copy.format`,
+    options `sys.outline.copy.format.<id>`. When the build includes Outline,
+    each family's [text formats](#outline-formats--one-tree-one-codec-each)
+    supply its declared options under this field;
   - `FIELD_TYPE_OPTIONS` (core) → `sys.f.fieldType`, options
     `sys.ft.<id>` ([Field types](#field-types)).
 
@@ -6056,7 +6482,7 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
   on both hosts.
 
 - **A view's text is part of its contribution.** `ViewDef.text(ctx, params,
-  host)` answers `{body, figure?}`, so a view reads its data once for both
+host)` answers `{body, figure?}`, so a view reads its data once for both
   halves; the figure is an effect that runs only when a page draws it.
   `viewText` looks the view up in the catalog and falls back to the generic
   body. `renderViewNodeEffect` stays the one function behind
@@ -6197,8 +6623,7 @@ Today's drift from this contract is marked where it sits:
   GAP [[01M41H30Y60D3G9WJJX6NFQD2T]];
 - the outline's canvas bullet, which the kit names by the canvas tag's
   frozen id: GAP [[01M436DVSEHKNYWSF2MR07HPMR]];
-- the offline demo's graph seed references: GAP [[01M7WXS470A29JEH2DHDGEWJD6]];
-- the core migration's graph renderer field: GAP [[01M7WXS471S9B2FYXWQZV52PKD]].
+- the offline demo's graph seed references: GAP [[01M7WXS470A29JEH2DHDGEWJD6]].
 
 ### Canvas documents
 
@@ -6299,8 +6724,8 @@ units. kb's extension fields:
 | item | `depth`                                  | how far the item rises from its base. Absent is 0, flat, and 0 is written as absent; extruding sets this and nothing else                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | item | `rotation`                               | `{ x?, y?, z? }`: how the item's box is turned about its centre, in degrees about x, then y, then z, each about the canvas's fixed axes (Blender's XYZ Euler; `@kb/canvas` `rotation.ts` owns the order). Right-handed in canvas coordinates, so with y down the page a positive `z` turns clockwise from the top, as CSS `rotate` does. An absent angle is 0, kb writes only the angles that are not 0 and each within (-180, 180], and an unturned item has no `rotation`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | item | `parent`                                 | the group the item belongs to: a `group` item's id. Groups nest, and a group carries its members — what moves, turns, scales, deletes or copies it does so to them, rewriting their world coordinates. One that names no group, or would make the item its own member, is not honoured (the item belongs to the canvas) and is kept as written. kb sets it where an item is placed or let go: of the frames no smaller than it whose face holds its centre seen face-on (carried along the frame's normal onto its plane: a frame on the floor holds what stands over it, one stood up as a wall what is laid on its face), the one nested deepest (then the one drawn on top), or none (`@kb/canvas` `membership.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| item | `link`                                   | where the item leads when it is followed: `{ url }`, an address outside kb that a link may open (`@kb/model`'s `isLinkAddress`: a web page, a mail, a file or an app's deeplink, never script or data), or a place in kb — `{ node }` (a canvas, so a page, or any other node), `{ node, item }` (an item on that canvas, shown and selected as it opens) or `{ item }` (an item on this canvas). Any other value is kept as written, unread. A link to a node is a reference (below). Followed with ⌘↵, the inspector's Follow, or the link mark the item wears on the canvas; a canvas opens at `/canvas/<id>/<item>`, any other node as itself (`canvas-links.ts`). Absent, the item leads nowhere                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| item | `url`                                    | a `link` item's web page (JSON Canvas's link item). It is drawn as a card naming the page from its address alone — its last path segment as words over its host (`linkCard`, `links.ts`); kb never fetches the page — and it leads there: a link item's address and any item's `link` are one answer (`itemLead`), the item's own `link` first, an address no link may open (`isLinkUrl`) leading nowhere                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| item | `link`                                   | where the item leads when it is followed: `{ url }`, an address outside kb that a link may open (`@kb/model`'s `isLinkAddress`: a web page, a mail, a file or an app's deeplink, never script or data), or a place in kb — `{ node }` (a canvas, so a page, or any other node), `{ node, item }` (an item on that canvas, shown and selected as it opens) or `{ item }` (an item on this canvas). Any other value is kept as written, unread. A link to a node is a reference (below). Followed with ⌘↵, the inspector's Follow, or the link mark the item wears on the canvas; a canvas opens at `/canvas/<id>/<item>`, any other node as itself (`canvas-links.ts`). Absent, the item leads nowhere                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| item | `url`                                    | a `link` item's web page (JSON Canvas's link item). It is drawn as a card naming the page from its address alone — its last path segment as words over its host (`linkCard`, `links.ts`); kb never fetches the page — and it leads there: a link item's address and any item's `link` are one answer (`itemLead`), the item's own `link` first, an address no link may open (`isLinkUrl`) leading nowhere                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | item | `billboard`                              | `true`: in 3D the item's face turns to the camera. A flat item is drawn and picked standing square to the screen, rising from where it lies (from the top it is its footprint, so its `rotation` is not drawn); a solid keeps its body and shows its face in front of it, as a sphere's or a cone's always does (`faceStands`). Absent is false, and it is written only when set                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | item | `locked`                                 | `true`: the item is held where it is. No act that takes items takes it — a drag, a nudge, a turn, scale or resize, an arrangement, a group or ungroup, delete — and neither a marquee nor select-all gathers it; one question, `freeItems`, answers which items an act may take. It is still pressed, inspected, copied and unlocked (⇧L, or the inspector), and it rides with a frame that holds it, as any member does — but a frame deleted round it leaves it standing, with what it holds, settled into whatever still holds it (`deleteItems`). The inspector holds its place too: its height and turn are read-only while it is locked, and its looks, words and node stay editable. A verb that would take it is refused; `promote`, which changes what a card shows and not where it stands, takes it as the inspector does; `tx.apply` writes it as given. Absent is false, and it is written only when set                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | item | `style`                                  | `{ fill?, dash?, size?, font?, align?, valign?, opacity? }`: how the item looks beyond its colour. `fill` is its ground: `none`, `semi` (a wash of its colour over the page ground) or `solid`; `dash` its outline: `solid`, `dashed`, `dotted` or `none`; `size` (`s`, `m`, `l`, `xl`) how large its words are set and how heavy its outline is; `font` the face its own words are set in (`sans`, `serif`, `mono`: the design system's faces); `align` (`start`, `middle`, `end`) and `valign` (`top`, `middle`, `bottom`) where they sit; `opacity` how opaque the whole item is drawn, 0 to 1. An absent look is its kind's default — a frame is a dashed outline with no fill and small words, a shape's words sit in its middle, everything else is a solid outline over a washed ground at `m`, set from the top left — and kb writes a default as no look at all, and no `style` once none is left. Ground and outline apply to an item that draws its own (a text card, a shape, a frame, a card); face and alignment to words that are its own (not a card's, which are its node's). A key or a value kb cannot read stays in the object until kb writes that key (`@kb/canvas` `style-fields.ts`)                                                                                                                                                    |
@@ -6352,7 +6777,7 @@ the canvas view, or a field write on the view node.
 
 Documents written before the camera moved carry it under their own `camera`
 key, which the document keeps as a field it does not read.
-`ext.canvas.camera.migrate`, run on purpose as `views.migrate` is, moves each
+`ext.canvas.camera.migrate` moves each
 onto the canvas's view node (proposing one where the canvas names none) and
 takes the key out of the document in the same write, one planned write per
 canvas; a view node that already holds a camera keeps its own, and running
@@ -6576,6 +7001,7 @@ a file is the caller's.
   `ui.capture` on an open tab.
 
 #### Import
+
 `ext.canvas.import {path, name?, parent?}` brings a tldraw board into kb,
 one way: nothing of tldraw's format is kept, and there is no export back
 (research `docs/research/2026-10-28-canvas-tldraw-parity.md`, D4). The file
@@ -6584,6 +7010,7 @@ is a `.tldraw` archive (a ZIP holding tldraw-sync's `db.sqlite`, whose
 `records` they are); reading it is `ext-canvas`'s `tldraw-file.ts`, and the
 lowering is `@kb/canvas`'s pure `tldrawBoard`, so any source of tldraw's
 store records can use it.
+
 - The first page by tldraw's page order is the board, filed under `parent`;
   the others are its pages. Everything is one transaction, planned inside
   `GraphWrites.commit` over each attempt's graph (the parent's children, the
@@ -6618,10 +7045,13 @@ store records can use it.
   black and white are kb's own ink and ground. `isLocked` is `locked`; a
   `url`, or a lone link in the words, is the item's link.
 - It takes no targets: a script cannot read files, so cannot call it.
+
 #### Run
+
 `ext.canvas.run {canvasId, from?, rounds?}` runs a canvas as a computer,
 tldraw computer's model built from kb's parts (research
 `docs/research/2026-10-28-canvas-tldraw-parity.md`, D6).
+
 - **Field bindings.** Each canvas names its input and output field definitions
   through ordinary references, `sys.f.canvas.run.inputField` and
   `sys.f.canvas.run.outputField`. They must name distinct multi-value text
@@ -6675,7 +7105,9 @@ tldraw computer's model built from kb's parts (research
   completion takes no targets, so its grant refuses it whatever it names.
   `canvas-run-model.test.ts` (`@kb/cli`) holds both over `kb ui`, with a
   scripted provider.
+
 #### Scale
+
 A canvas is built for 10x the owner's tldraw board (research D7): one
 board of 40 pages, 2,000 items on a page, 1,000 record cards whose nodes
 carry 10 fields, 200 pictures. `canvas-scale.test.ts` (`@kb/runtime`)
@@ -6687,6 +7119,7 @@ reads every item against every other item goes through an index instead:
 `describe`'s near neighbours through a grid of squares, the stood-on
 search only over items with depth, and the import's children, arrows and
 bindings by their owner.
+
 #### Diagram
 
 `ext.canvas.diagram {query | mermaid, flow?, name?, parent?}` draws a new
@@ -6733,10 +7166,10 @@ answers `{canvasId, items, edges, reported}`.
 
 | Action                                                                       | Mode  | Does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ---------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `node.add`                                                                   | write | create (text, props by field name/id, parent, position, tags, and `matching`: what a query node requires, [What a match requires](#query-layer-horizontal))                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `node.addTree`                                                               | write | create a whole outline from text in an outline format (Tana Paste unless `format` says otherwise) in one transaction (`kb add --outline [--format]`; [Outline paste](#outline-paste--nodeaddtree)) |
-| `node.export`                                                                | read  | write nodes, and what is under them, as text in an outline format (`kb export`; [Outline formats](#outline-formats--one-tree-one-codec-each)) |
-| `node.batch`                                                                 | write | node writes and field definitions in one transaction ([Batches of writes](#batches-of-writes--nodebatch)) |
+| `node.add`                                                                   | write | create (text, props by field name/id, parent, position, tags, and `matching`: what a query node requires, [What a match requires](#query-layer-horizontal))                                                                                                                                                                                                                                                                                                                                 |
+| `node.addTree`                                                               | write | create a whole outline from text in an outline format (Tana Paste unless `format` says otherwise) in one transaction (`kb add --outline [--format]`; [Outline paste](#outline-paste--nodeaddtree))                                                                                                                                                                                                                                                                                          |
+| `node.export`                                                                | read  | write nodes, and what is under them, as text in an outline format (`kb export`; [Outline formats](#outline-formats--one-tree-one-codec-each))                                                                                                                                                                                                                                                                                                                                               |
+| `node.batch`                                                                 | write | node writes and field definitions in one transaction ([Batches of writes](#batches-of-writes--nodebatch))                                                                                                                                                                                                                                                                                                                                                                                   |
 | `node.update`                                                                | write | edit text / set-unset props / move                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `node.delete`                                                                | write | put a node in Trash with everything under it, or delete it for good where Trash is off or it keeps nothing (`kb rm`; [Removal](#removal))                                                                                                                                                                                                                                                                                                                                                   |
 | `node.restore`                                                               | write | take a node out of Trash, back where it was or to a place the call names (`kb restore`; [Removal](#removal))                                                                                                                                                                                                                                                                                                                                                                                |
@@ -6748,26 +7181,25 @@ answers `{canvasId, items, edges, reported}`.
 | `graph.query`                                                                | read  | raw datalog → JSON rows, and which of the nodes they name are in Trash ([Said to be in Trash](#said-to-be-in-trash))                                                                                                                                                                                                                                                                                                                                                                        |
 | `graph.run`                                                                  | read  | execute saved query from `.kb/queries/`                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `graph.search`                                                               | read  | the nodes whose text or name holds a text, those in Trash only when asked (`kb search [--trashed]`)                                                                                                                                                                                                                                                                                                                                                                                         |
-| `graph.changes`                                                              | read  | one page of the transactions committed after a rev, oldest first: who made each (actor, tab session, via) and the nodes it wrote or deleted, `through` the rev to read on from; `complete: false` when the tail no longer reaches back ([The transaction tail](#the-transaction-tail--the-store-records-what-changed-in-order))                                                                                                                                                                                                            |
+| `graph.changes`                                                              | read  | one page of the transactions committed after a rev, oldest first: who made each (actor, tab session, via) and the nodes it wrote or deleted, `through` the rev to read on from; `complete: false` when the tail no longer reaches back ([The transaction tail](#the-transaction-tail--the-store-records-what-changed-in-order))                                                                                                                                                             |
 | `ontology.members`                                                           | read  | resolve an `#ontology` node's membership, with provenance ([Ontologies](#ontologies--a-lens-over-the-graph))                                                                                                                                                                                                                                                                                                                                                                                |
 | `asset.upload`                                                               | write | write bytes to `.kb/assets/<ulid>.<ext>`, at most `ASSET_MAX_BYTES` (25 MiB, the one limit a page also checks before reading a file); returns the `assets/…` markdown path. An `.svg` is markup that can carry script, so it is kept only as `sanitizeSvg` (`@kb/model`) writes it back: read token by token, drawing kept, scripts, handlers, foreign HTML and references outside the document left out, refused when it does not read as SVG; and it is served as an image, never inlined |
 | `render.view`                                                                | read  | render a docs view (a `docs.markdown` view node, by name) to html or md                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `render.views`                                                               | read  | list the docs view names available to `render.view`                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `view.openings`                                                              | read  | every way a node opens, in order (its default, its view nodes, view types with its tags' defaults first), the default marked, each with its `ui.navigate` path                                                                                                                                                                                                                                                                                                                              |
-| `views.migrate`                                                              | write | rewrite a store written before view nodes to them and import `.kb/views` ([View nodes](#view-nodes))                                                                                                                                                                                                                                                                                                                                                                                        |
 | `kb.manifest`                                                                | read  | list every registered action as its manifest entry (MCP's `kb_manifest`), the view catalog and the extensions ([Extension families](#extension-families)). Each action says its input and output as JSON Schema, two thirds of the listing, unless the caller asks for none (`schemas: false`), as the page does                                                                                                                                                                            |
-| `extension.switch`                                                           | write | turn an extension that is not required on or off for this kb: the registry loads it, or leaves it out, from the next call ([Extension families](#extension-families))                                                                                                                                                                                                                                                                                                                                   |
+| `extension.switch`                                                           | write | turn an extension that is not required on or off for this kb: the registry loads it, or leaves it out, from the next call ([Extension families](#extension-families))                                                                                                                                                                                                                                                                                                                       |
 | `ext.docs.materialize` (alias `docs.materialize`)                            | write | render the docs views → write md (bundled extension)                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `ext.docs.check` (alias `docs.check`)                                        | read  | materialize to memory, diff vs disk (bundled extension)                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `ext.canvas.tx.apply`                                                        | write | apply a JSON Canvas transaction to a `#canvas` node (bundled extension); answers the lints it made and cleared                                                                                                                                                                                                                                                                                                                                                                              |
 | `ext.canvas.describe` / `ext.canvas.lint`                                    | read  | a canvas in words, at three levels of detail / its lints ([Agent verbs](#agent-verbs))                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `ext.code.script.list`                                                       | read  | the `#script` nodes some nodes name, each with its grant and whether a person trusts it (Sandbox → Scripts)                                                                                                                                                                                                                                                                                                                                                                                 |
-| `ext.code.script.run`                                                        | write | run a trusted `#script` once against a node until it is quiet, its calls the script's (Sandbox → Scripts); declares approval required                                                                                                                                                                                                                                                                                                                                                                |
+| `ext.code.script.run`                                                        | write | run a trusted `#script` once against a node until it is quiet, its calls the script's (Sandbox → Scripts); declares approval required                                                                                                                                                                                                                                                                                                                                                       |
 | `ext.canvas.place` / `arrange` / `connect` / `group` / `ungroup` / `promote` | write | edit a canvas by relation, one write each ([Agent verbs](#agent-verbs))                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `ui.screen`                                                                  | read  | the open UI tabs' screen state, most recently active first ([Screen state](#screen-state))                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `ui.navigate` / `ui.select`                                                  | write | open a node or route, or point a canvas camera / set the selection or focus in a UI tab ([Screen state](#screen-state))                                                                                                                                                                                                                                                                                                                                                                     |
 | `ui.capture`                                                                 | read  | have a tab's canvas draw a view as a PNG, kept under `.kb/captures/`, the camera left where it is ([Screen state](#screen-state))                                                                                                                                                                                                                                                                                                                                                           |
-| `sandbox.trust` / `sandbox.untrust`                                          | write | trust, or stop trusting, sandboxed code on this machine by its digest; trusting declares approval ([Sandbox](#trust))                                                                                                                                                                                                                                                                                                                                                                                    |
+| `sandbox.trust` / `sandbox.untrust`                                          | write | trust, or stop trusting, sandboxed code on this machine by its digest; trusting declares approval ([Sandbox](#trust))                                                                                                                                                                                                                                                                                                                                                                       |
 | `sandbox.trusted`                                                            | read  | which of these code digests a person trusted on this machine ([Sandbox](#trust))                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 What a delete takes, and what Trash keeps, is stated in [Removal](#removal).
@@ -6938,8 +7370,8 @@ items go under `parent` (the forest roots when omitted) at `position`,
 `position + 1`, …, or at the end, where one `node.add` would put the first.
 The action declares itself a batch of `node.add` (`batchOf`), so approval
 decides it as `node.add` too ([Action registry](#action-registry)). The
-syntax is the format's reader in `@kb/outline-paste`, pure and resolving
-nothing, which a family may check an outline it ships against. The action is in
+syntax belongs to the format's pure reader, which a family may check an
+outline it ships against. The action is in
 the isomorphic registry, so the CLI (`kb add --outline <file> [--format
 <id>]`, `-` for stdin), MCP (`node_addTree`), WebMCP, the sidebar agent and
 the page's own invoke all reach the same handler.
@@ -7014,25 +7446,35 @@ them too: an outline that fails leaves no field behind.
 
 ### Outline formats — one tree, one codec each
 
-An outline leaves and enters kb as text in one of six formats. They share
-one interchange tree, `@kb/outline-paste`'s `OutlineItem`: an item's text
-as stored (markup and ref tokens kept), its tags, its fields with each
-value as raw text, and its children. Each format is one codec over that
-tree, stated as data in `OUTLINE_FORMATS`: `{id, label, mediaType, read?,
-write}`. `node.addTree` reads through a codec, `node.export` writes through
-one, and the page's paste, copy and Copy as… use the same codecs
-(DESIGN-UI.md → [Outline editor](./DESIGN-UI.md#outline-editor-i1), "Copy,
-cut and Copy as…"). A format with no reader has no `read`, and reading it is
-refused by name. No parser stands beside a codec, and no writer.
+A family in the build declares `textFormats` on its shared declaration.
+Each format has a unique `id`, a `label`, a `mediaType`, a writer and,
+when it can be read, a reader. Both work on one interchange tree,
+`@kb/outline-paste`'s `OutlineItem`, with the stored text (markup and ref
+tokens kept), tags, fields with raw values, and children.
 
-| `id`     | Label      | Media type         | Reads                                                                                         | Writes                                                                                                                                   |
-| -------- | ---------- | ------------------ | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `tana`   | Tana Paste | `text/plain`       | the grammar above, strictly                                                                   | `%%tana%%`, then `- ` items; a field is a `- name:: value` child, several values nested under `- name::`                                 |
-| `md`     | Markdown   | `text/markdown`    | the grammar loosened (below): all Tana Paste reads, and more                                  | `- ` items; fields as Tana Paste writes them; a document at the top level as its text (below)                                            |
-| `logseq` | Logseq     | `text/markdown`    | as Markdown                                                                                   | `- ` blocks; a field is a property line `name:: value` under the block's first line, without a bullet, several values comma-separated   |
-| `plain`  | Plain text | `text/plain`       | every non-blank line an item, nested by indent as in the grammar; nothing in it is a tag or a field | indented text, no bullets, no tags or fields                                                                                             |
-| `html`   | Rich text  | `text/html`        | nothing: no HTML reader runs in the isomorphic domain                                         | a nested `<ul>`; a field is an item `name: value` before the children, tags follow the text                                             |
-| `json`   | JSON       | `application/json` | the tree as JSON                                                                              | the tree as JSON: `[{"text", "tags", "fields": [{"name", "values"}], "children"}]`                                                      |
+The build folds these declarations once for the CLI, the action schemas
+and their tool descriptions, and the page. The choices survive a family
+being switched off. A repository extension cannot add formats to the build.
+Writers follow declaration order. Readers follow `readOrder` (lowest first,
+zero if omitted), then declaration order. The first of each is the default.
+The default reader supplies the grammar in the import tool's description.
+A producer of fixed syntax names its format explicitly.
+A request to read a write-only format is refused by name. A build with
+no formats has no text to import or export.
+
+The outline family supplies the following six. `node.addTree` reads through
+a codec, `node.export` writes through one, and the page's paste, copy and
+Copy as… use the same codecs (DESIGN-UI.md → [Outline editor](./DESIGN-UI.md#outline-editor-i1),
+"Copy, cut and Copy as…").
+
+| `id`     | Label      | Media type         | Reads                                                                                               | Writes                                                                                                                                |
+| -------- | ---------- | ------------------ | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `tana`   | Tana Paste | `text/plain`       | the grammar above, strictly                                                                         | `%%tana%%`, then `- ` items; a field is a `- name:: value` child, several values nested under `- name::`                              |
+| `md`     | Markdown   | `text/markdown`    | the grammar loosened (below): all Tana Paste reads, and more                                        | `- ` items; fields as Tana Paste writes them; a document at the top level as its text (below)                                         |
+| `logseq` | Logseq     | `text/markdown`    | as Markdown                                                                                         | `- ` blocks; a field is a property line `name:: value` under the block's first line, without a bullet, several values comma-separated |
+| `plain`  | Plain text | `text/plain`       | every non-blank line an item, nested by indent as in the grammar; nothing in it is a tag or a field | indented text, no bullets, no tags or fields                                                                                          |
+| `html`   | Rich text  | `text/html`        | nothing: no HTML reader runs in the isomorphic domain                                               | a nested `<ul>`; a field is an item `name: value` before the children, tags follow the text                                           |
+| `json`   | JSON       | `application/json` | the tree as JSON                                                                                    | the tree as JSON: `[{"text", "tags", "fields": [{"name", "values"}], "children"}]`                                                    |
 
 - **The loosened grammar** adds two things to the strict one. A bullet may be
   `-`, `*` or `+`. A line with no bullet, indented deeper than the item
@@ -7120,7 +7562,7 @@ spaces|tabs] [--no-children] [--no-fields]`, the text to stdout), MCP
 (`node_export`), WebMCP and the page reach the same handler. An id the store
 does not hold is refused (`not_found`). Writing the text to a file is the
 caller's, as with `ext.canvas.export`. Every option left out reads as
-`EXPORT_DEFAULTS` (Markdown, children, fields and tags, refs as words, two
+the build's export defaults (Markdown, children, fields and tags, refs as words, two
 spaces): one statement, which the action's schema, the page's copy and the
 Copy as… settings all read. The defaults are not the remembered Copy as…
 choice: a command gives the same answer wherever it runs.
@@ -7157,12 +7599,8 @@ rows. A canvas exports its own document (`ext.canvas.export`).
   before the check, or a missing param — never stops the others: it is a
   warning in `docs.check` and `docs.materialize`, left out of
   `render.views` and MCP's resource list, and a failure naming what is
-  wrong only when it is asked for by name. The `.kb/views/*.json` specs
-  were a second store of the same concept — a chosen projection: which
-  rows, through which template, to where — so they are retired rather than
-  kept beside the nodes, and nothing reads them but `views.migrate`, which turns a root's
-  leftover specs into docs view nodes (`docs.<name>`, filed in the Views
-  list; GAP [[01M3YM5YCHGX6S04KN4G75B9RF]]). Templates are named TS functions
+  wrong only when it is asked for by name. For `.kb/views/*.json` files,
+  see [View nodes](#view-nodes). Templates are named TS functions
   (rows → md), no template-lang dep. They are contributed by extensions
   (core registers none) and referenced by their namespaced id
   `ext.<file>.<template>` or by an alias the extension declares.
@@ -7466,6 +7904,7 @@ GAP [[01M413SP3QSSQJMKKDK3W3J6G8]].
   `apps/android/README.md` → How it behaves. The design is
   `docs/research/2026-11-20-phone-beyond-capture.md` §7, after
   `docs/research/2026-11-18-desktop-and-phone-apps.md` §3–4.
+
 - **Desktop capture** (`packages/app/desktop`): settings keep a remote
   store's key, name and origin, plus its device id and accepted contracts
   after pairing. On load, the app removes any legacy pasted tokens from
@@ -7505,6 +7944,7 @@ GAP [[01M413SP3QSSQJMKKDK3W3J6G8]].
   trusts GitHub over HTTPS, as its first download did, and the digest only
   shows that the file arrived whole. A store's own kb is not part of this: a
   host is updated where it is installed.
+
 - **Agent onboarding**: CLAUDE.md/AGENTS.md section — node model, field/tag
   conventions, 5 example invocations.
 
@@ -7580,6 +8020,7 @@ shape is typed once, in `contracts/src/screen.ts`; the wire ops are in
   `ui.screen`'s `tab` filter is now `session`. A caller that named a tab
   makes its call in that tab session instead (`session` on the envelope,
   `_meta["kb/session"]` over MCP).
+
 - **`ui.navigate` and `ui.select`** (writes) are commands. The server sends
   `{op: "screen-command", id, command}` to one tab, and waits up to `timeoutMs` (default 2 s) for that
   tab's `{op: "screen-ack", id, result}`. The receipt is always a success
@@ -7727,11 +8168,11 @@ A plugin can hold its own conversation with the connections of `kb ui`
 The sidebar agent lives outside core, in packages that core never imports
 (roadmap decision 8). They reach the surfaces through the hosts' kernels.
 
-| Package            | Layer, scope       | Holds                                                                                                                                                                                                    |
-| ------------------ | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Package            | Layer, scope       | Holds                                                                                                                                                                                                                           |
+| ------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@kb/agent`        | extension, shared  | the runtime port, the adapter port, the provider nodes and the selection, the channel's protocol, the bridge plugin, the completion action, the prompt, the transcript the sidebar draws, the step loop, and a scripted runtime |
-| `@kb/agent-claude` | extension, backend | the `claude-agent-sdk` adapter, over the Claude Agent SDK                                                                                                                                                |
-| `@kb/agent-openai` | extension, shared  | the `openai-chat` adapter, a step over Chat Completions                                                                                                                                                  |
+| `@kb/agent-claude` | extension, backend | the `claude-agent-sdk` adapter, over the Claude Agent SDK                                                                                                                                                                       |
+| `@kb/agent-openai` | extension, shared  | the `openai-chat` adapter, a step over Chat Completions                                                                                                                                                                         |
 
 - **The bridge is a plugin of `kb ui`.** `agentPlugin({adapters, secrets})`
   is the agent's host entry: it injects `UiHost`, owns the channel
@@ -8093,6 +8534,7 @@ setup page shows beside the field). `kb ui` binds `systemSecrets`
   Both bind the name into the seal (the name is systemd-creds' `--name`,
   and AES-GCM's additional data is `kb-sealed/1\0<name>`), so a file
   renamed to another reference, or tampered with, does not open.
+
 - **`keychain:`** writes go to `security` on macOS through its interactive
   mode on stdin (`security -i`), and to `secret-tool store` on Linux, with
   the value on stdin, so no value is ever on a command line; a value
@@ -8181,7 +8623,7 @@ are `docs/brainstorms/2026-10-17-kb-locations/README.md`.
   no row. The next root that is opened or registered brings the list back, with
   the locations in it ([A place kb chooses is never in
   Trash](#a-place-kb-chooses-is-never-in-trash)), and `kb init`, `kb ui`, `kb
-  open` and `kb locations add` say so.
+open` and `kb locations add` say so.
 - **Status is derived, never stored.** A row is `served`, `closed`,
   `missing`, `not-a-store` or `broken`, with the URL when served, the
   backend when it is a store, and a reason otherwise. Each is read from the
@@ -8274,10 +8716,10 @@ is optional and on by default. Its browser half is DESIGN-UI.md →
 [Days](./DESIGN-UI.md#days), and the proposal it comes from is
 `docs/research/2026-11-10-data-plane-fields-events.md` → §8.
 
-| Package        | Layer, scope       | Holds                                                                                                                                                           |
-| -------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@kb/days`     | extension, shared  | the declaration, `DAYS_IDS`, the period keys (`period.ts`), the plan (`planDay`), `ext.days.today` and the one-node-per-key guard: one plugin on both hosts, and the registry's capture target (`captureToday`, under `daysRegistryPlugin`) |
-| `@kb/days-ui`  | extension, browser | "made or edited" on a period's page, the Today row, ⌘K "Go to today", opening on today, and the capture target's provider                                                             |
+| Package       | Layer, scope       | Holds                                                                                                                                                                                                                                       |
+| ------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@kb/days`    | extension, shared  | the declaration, `DAYS_IDS`, the period keys (`period.ts`), the plan (`planDay`), `ext.days.today` and the one-node-per-key guard: one plugin on both hosts, and the registry's capture target (`captureToday`, under `daysRegistryPlugin`) |
+| `@kb/days-ui` | extension, browser | "made or edited" on a period's page, the Today row, ⌘K "Go to today", opening on today, and the capture target's provider                                                                                                                   |
 
 - **A period is a node with a key.** `#day`, `#week` and `#year`
   (`sys.tag.day`, `sys.tag.week`, `sys.tag.year`) are tags the family
@@ -8300,14 +8742,13 @@ is optional and on by default. Its browser half is DESIGN-UI.md →
     merge into one node ([Merge](#merge) resolves by id). The id is where
     a period is made, not how it is found.
   - A commit that would leave two nodes holding one key is refused, from
-    every surface (`ext.days.unique-key`, a commit guard on every write).
+    every surface (`days.unique-key`).
     This is what stops a person hand-keying a duplicate.
-  - A key is a real period of its node (`ext.days.period-key`, a commit
-    guard on every write): only a node that is one `#day`, `#week` or
+  - A key is a real period of its node (`days.period-key`). Only a node that is one `#day`, `#week` or
     `#year` (or a tag extending one) holds a key, in that period's form, a
     date `2026-11-10`, an ISO week of its year `2026-W46` or a year `2026`.
     The key is judged as stored, never trimmed, so a blank or padded key
-    is a malformed one. The guard reads a write that changes a node's key
+    is a malformed one. The check reads a write that changes a node's key
     or tags; a write that changes what a tag extends (or deletes a tag that
     extended one) has every holder judged again over the graph after it,
     so a tag that stops extending `#day` cannot leave its nodes keyed. A
@@ -8325,6 +8766,7 @@ is optional and on by default. Its browser half is DESIGN-UI.md →
   (`sys.f.managedBy`, [Data model](#data-model--everything-is-a-node)): a
   person who opens a day's debug fields sees it at rest and may re-key a
   mis-dated day to another free date, a correction the guards admit.
+
 - **The hierarchy is made lazily, in one transaction.** `ext.days.today`
   (`{day?}` → `{id, made, restored?}`) answers a day's node, and in the same
   transaction makes whatever is missing above it: the journal root, the
@@ -8348,7 +8790,7 @@ is optional and on by default. Its browser half is DESIGN-UI.md →
   the sections a `#day`'s page shows come with it through the chain
   ([Data model](#data-model--everything-is-a-node), "A tag extends tags"). A commit that
   points a setting at a tag that does not reach its base is refused with
-  why (`ext.days.period-tag`, a commit guard). A chosen tag that later
+  why (`days.period-tag`). A chosen tag that later
   stops extending the base, or is deleted, reads as the base, as a
   `journal` naming a deleted node reads as empty. Existing days keep their
   tags; years stay `#year`.
@@ -8399,7 +8841,7 @@ is optional and on by default. Its browser half is DESIGN-UI.md →
 - **Date fields link to days.** The family declares a carrier over every
   field (`refCarriers`; [Refs](#data-model--everything-is-a-node)): a date
   value mentions its day's node, so the day's References and `kb backlinks
-  <day>` list every node dated it, with no stored link, and References
+<day>` list every node dated it, with no stored link, and References
   lists it under the field that dates it ("as due"), as under any field a
   reference comes through. A value dated before its day exists is
   mentioned once the day is made. The carrier names the day by its key
@@ -8779,17 +9221,17 @@ code, its grant and where it runs.
 
 Each threat, the fences against it, and the tests that pin them.
 
-| Threat                 | Fences                                                                                                                                                                                                                                                                                     | Pinned by                                                                                                                                                                                               |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Escape from QuickJS    | The guest realm is QuickJS's alone, in its own WebAssembly instance per run, reaching the host only through the string pipe; in the browser a second fence, the opaque-origin frame and its CSP; on the server (snapshots) the WebAssembly sandbox alone, with only read actions behind it | contract: no network, no timers, no raw pipe (`sandboxContract`); `kb ui` serves the frame sandboxed (`request-guard.test.ts`)                                                                          |
-| Frame origin and CSP   | `sandbox="allow-scripts"` without `allow-same-origin`, repeated as the CSP's `sandbox`; `script-src 'self' 'wasm-unsafe-eval'`, no `'unsafe-inline'` script and no `'unsafe-eval'`; `frame-ancestors 'self'`                                                                               | `capability.test.ts` (the policy), `request-guard.test.ts` (served with it)                                                                                                                             |
-| postMessage spoofing   | The page hears only its frame's own window and decodes every message; the frame hears only its parent; the page posts nothing to a frame that loaded a second document                                                                                                                     | `sandbox-host.test.ts`                                                                                                                                                                                  |
-| Exfiltration           | `connect-src`, images, fonts, media, forms and frames `'none'`, inherited by the trusted Worker; the drawing allowlist drops every element and attribute that loads or navigates, so the one navigation a CSP cannot forbid has nothing to start it                                        | `drawing.test.ts`; contract: no network                                                                                                                                                                 |
-| Prompt-injected writes | The grant names every action the code may call; each call is made as `script` and meets its grant at the call and at the commit; the guest cannot set `approved` or its actor; a snapshot refuses every write                                       | contract: outside the grant never reaches the invoke core, approval cannot be self-granted; `capability.test.ts`; `view-render.test.ts` (a snapshot's write is forbidden) |
-| Denial of service      | Turn deadline (interrupt, watchdog), heap and stack caps in QuickJS, message rate and size, waiting-call bound, drawing bound, the page's own rate limit on the frame                                                                                                                      | contract: infinite loop, loop in a handler, memory bomb, flood, oversized, waiting calls; QuickJS heap and stack tests; `sandbox-host.test.ts` (flood)                                                  |
-| Trust spoofing         | The digest is over exactly what runs, computed by the host from the code it runs; trust is local state, per machine, never committed; trusting is a call to `sandbox.trust`, which no guest can reach                                                                                                                          | `capability.test.ts` (digest covers every character and the grant); `trust.test.ts` (per machine)      |
-| Trust by a non-person | Core refuses unapproved required actions even with governance off. A shell can allocate a fake pty or write trust.json directly; accounts bound that power. GAP [[01M413SP3QSSQJMKKDK3W3J6G8]] | surfaceContract; CLI approval test |
-| Forged page Origin | Origin alone selects the person's page wire. A local process can forge it; this is a known limit, not browser authentication. GAP [[01M413SP3QSSQJMKKDK3W3J6G8]] | server/guard.ts; page-wire surface contract |
+| Threat                 | Fences                                                                                                                                                                                                                                                                                     | Pinned by                                                                                                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Escape from QuickJS    | The guest realm is QuickJS's alone, in its own WebAssembly instance per run, reaching the host only through the string pipe; in the browser a second fence, the opaque-origin frame and its CSP; on the server (snapshots) the WebAssembly sandbox alone, with only read actions behind it | contract: no network, no timers, no raw pipe (`sandboxContract`); `kb ui` serves the frame sandboxed (`request-guard.test.ts`)                                            |
+| Frame origin and CSP   | `sandbox="allow-scripts"` without `allow-same-origin`, repeated as the CSP's `sandbox`; `script-src 'self' 'wasm-unsafe-eval'`, no `'unsafe-inline'` script and no `'unsafe-eval'`; `frame-ancestors 'self'`                                                                               | `capability.test.ts` (the policy), `request-guard.test.ts` (served with it)                                                                                               |
+| postMessage spoofing   | The page hears only its frame's own window and decodes every message; the frame hears only its parent; the page posts nothing to a frame that loaded a second document                                                                                                                     | `sandbox-host.test.ts`                                                                                                                                                    |
+| Exfiltration           | `connect-src`, images, fonts, media, forms and frames `'none'`, inherited by the trusted Worker; the drawing allowlist drops every element and attribute that loads or navigates, so the one navigation a CSP cannot forbid has nothing to start it                                        | `drawing.test.ts`; contract: no network                                                                                                                                   |
+| Prompt-injected writes | The grant names every action the code may call; each call is made as `script` and meets its grant at the call and at the commit; the guest cannot set `approved` or its actor; a snapshot refuses every write                                                                              | contract: outside the grant never reaches the invoke core, approval cannot be self-granted; `capability.test.ts`; `view-render.test.ts` (a snapshot's write is forbidden) |
+| Denial of service      | Turn deadline (interrupt, watchdog), heap and stack caps in QuickJS, message rate and size, waiting-call bound, drawing bound, the page's own rate limit on the frame                                                                                                                      | contract: infinite loop, loop in a handler, memory bomb, flood, oversized, waiting calls; QuickJS heap and stack tests; `sandbox-host.test.ts` (flood)                    |
+| Trust spoofing         | The digest is over exactly what runs, computed by the host from the code it runs; trust is local state, per machine, never committed; trusting is a call to `sandbox.trust`, which no guest can reach                                                                                      | `capability.test.ts` (digest covers every character and the grant); `trust.test.ts` (per machine)                                                                         |
+| Trust by a non-person  | Core refuses unapproved required actions even with governance off. A shell can allocate a fake pty or write trust.json directly; accounts bound that power. GAP [[01M413SP3QSSQJMKKDK3W3J6G8]]                                                                                             | surfaceContract; CLI approval test                                                                                                                                        |
+| Forged page Origin     | Origin alone selects the person's page wire. A local process can forge it; this is a known limit, not browser authentication. GAP [[01M413SP3QSSQJMKKDK3W3J6G8]]                                                                                                                           | server/guard.ts; page-wire surface contract                                                                                                                               |
 
 What the sandbox does not promise: `approved` and the actor are declared,
 not proven (GAP [[01M413SP3QSSQJMKKDK3W3J6G8]]); a Worker's heap is not
@@ -8981,7 +9423,6 @@ Typed point-name references resolve through that same reader. The extension
 report shows declarations, their specs, contributors, and waiting point
 requirements.
 
-
 ### Capability admission
 
 An extension's digest-covered manifest can state `uses`, `replaces` and
@@ -9160,3 +9601,114 @@ CLI, MCP and page writes all wait for the local drain before receiving their
 response. A chain can add four rounds of listener budgets, plus the checked
 actions those listeners invoke. Page writes react in the server process. The
 registry stays alive through the drain.
+
+## Notifications
+
+A family describes what someone should hear about in a time window through
+the registry list point `kb.notifications`. Its pure reader takes the
+live graph (Trash and its descendants excluded from targets), inclusive
+`from` and exclusive `to` in Unix milliseconds. A past fact such as a failed
+sync uses the instant recorded on the fact. There is no schedule in the
+server. A hosted family can have a registry contribution in one-shot
+commands too, under the same switch, without loading its host machinery.
+
+`notifications.upcoming` reads that window (positive, at most seven days).
+It returns the earliest 128 items ordered by time then id. Each carries
+only `title` (up to 200 characters), `at`, `node` to open and an opaque
+`id` derived from the contribution and its stable local key. A change of
+time or title replaces a pending item. A new time can ring again. Clients
+scope ids to a store and remember delivery by id and instant. A missing
+item in a successful snapshot withdraws a pending alarm. A reader that
+throws loses its own results, malformed items and missing targets drop
+out, and the first valid item for a duplicate id wins. Readers run as
+trusted synchronous extension code. A non-returning reader can block the
+process. A failed request leaves the previous snapshot in place.
+
+Every paired device for the store may read this projection, including
+devices paired before this change. Everyone paired hears the same things.
+Unlike the proposed graph-wide read grant in the
+[phone record](docs/research/2026-11-20-phone-beyond-capture.md), this
+adds one declared capture-device action without requiring re-pairing.
+It grants no graph browsing or access to a node's fields. Titles are shared
+content. Revoke a lost device to stop future reads. Already fetched content
+can remain offline. Older apps ignore this additive action and newer ones
+keep capture working if a host lacks it.
+
+Core's **Remind at** (`sys.f.remindAt`) on any node holds one
+[instant](#field-types). Its key is the node id. Events uses
+the calendar's expansion, zone and DST rules. Repeats use the event and
+original day, including when moved. A one-off uses the event id. Done,
+skipped, removed and invalid events are silent. Google cancellations are
+the calendar's skips or removals. Events settings choose lead minutes
+(0–1440, default 10), an optional local time for all-day events (default
+silent, no lead), and whether to include Google calendars with sync on
+(default off). Lead is elapsed time before the projected start.
+
+### Phone delivery
+
+Android asks each paired store on opening, after pairing and through
+WorkManager (15 minutes minimum, best effort). It looks seven days ahead
+including a 30-minute lookback for recent facts. The device keeps a private
+snapshot of pending items and recent deliveries per store. One wakeup for
+the earliest item drains all due items, independent of connectivity. It
+replaces that wakeup after every change and rebuilds it from disk after
+boot, update or an exact-alarm grant. Removing a store removes its cache.
+Taps route to the node in the original pairing. A capture-only listener
+cannot serve that page.
+
+On Android 13 and later the app asks to show notifications. Its calendar
+reminders use [USE_EXACT_ALARM](https://developer.android.com/reference/android/Manifest.permission#USE_EXACT_ALARM),
+granted on install. The separate Play distribution restrictions would
+need review before publishing there. Android 12 and 12L use the special
+Alarms & reminders access (`SCHEDULE_EXACT_ALARM`). Older versions need
+neither. Without exact access kb uses inexact idle alarms. Revoking
+access clears exact alarms until the next refresh.
+Force-stop, Doze, vendor power limits and a phone kept offline can delay
+or prevent delivery. See [Android setup](apps/android/README.md#notifications).
+
+### Desktop delivery
+
+While running, desktop asks each open local store and each paired remote
+store for recent due items. It checks once a minute with a 30-minute
+lookback for short sleeps. The device keeps recent delivery receipts
+(store key, opaque id and instant) across restarts. A closed local store
+stays closed. Electrobun 1.18.1 can show a native alert with the store
+name but has no callback for a notification click.
+
+### Optional push
+
+The registry role `notifications.push` chooses one provider per store.
+The provider accepts a return address for one authenticated device and
+can wake the currently paired devices. It receives no notification
+content. Core supplies ntfy, off until configured on this host. Use
+`kb push --ntfy https://your-server` in the store, adding `--token-stdin`
+to supply a bearer token on standard input. `kb push --off` removes the
+configuration. Restart the serving host after changing setup. The host
+keeps the origin and token together and each endpoint separately in
+[writable host secrets](#writable-host-secrets), scoped to the root.
+There is no built-in server. Use an origin you trust with wakeup timing.
+
+Only a paired key may call `notifications.subscribe`. With no endpoint
+it asks whether push is enabled. With one it updates only its own
+registration. No call returns a destination or unlocks graph reads.
+ntfy accepts only its configured origin (HTTPS, or HTTP on loopback),
+a UnifiedPush topic and the fixed query. Redirects are refused. Only
+currently paired devices participate in sends. Revocation leaves an
+inert endpoint in host secrets.
+
+A running UI or capture host observes store changes, including writes
+by other processes. It compares successive answers to the phone's
+window and sends a fixed wakeup on change. The window moves between
+reads, so a boundary crossing can also prompt a refresh. This is a
+best-effort accelerator. A stopped host misses changes, restarts start
+a fresh comparison and multiple hosts can send redundant wakeups.
+Polling recovers the current answer and the same device receipts cover
+all paths. No job queue or deadline depends on the host.
+
+On Android install [ntfy](https://docs.ntfy.sh/subscribe/phone/), enable
+[UnifiedPush](https://unifiedpush.org/developers/spec/android/) and use
+that same server as its default. Each paired store gets its own
+registration. The distributor keeps the network connection and may
+need background and auto-start permission too. kb ignores message
+content and asks the paired hosts again. Without this app, with an
+older host, or during an outage, refresh and offline alarms still work.

@@ -225,7 +225,7 @@ describe("the seed's retirement table", () => {
         ? { ...n, props: { "sys.probe.f.look": [{ t: "ref" as const, v: "sys.probe.look.dim" }] } }
         : n,
     );
-    const merged = mergeNodeSets(base, ours, theirs, { year: 2026, month: 10, day: 27 }).nodes;
+    const merged = mergeNodeSets(base, ours, theirs, { year: 2026, month: 10, day: 27 }, []).nodes;
     const opened = ensureSystemSeed(merged, fold(AFTER));
     for (const old of OLD) expect(named(opened.nodes).has(old), old).toBe(false);
     expect(ensureSystemSeed(opened.nodes, fold(AFTER)).seeded).toBe(false);
@@ -233,6 +233,8 @@ describe("the seed's retirement table", () => {
 
   test("refuses a row the fold cannot honour", () => {
     const retiring = (rows: SeedSource["retires"]) => () => fold({ ...AFTER, retires: rows });
+    const deferred = { from: "sys.probe.note", after: "old.migration" };
+    expect(retiring([deferred])).toThrow("probe cannot defer retirement of sys.probe.note");
     expect(retiring([{ from: "sys.probe.f.tone" }])).toThrow(
       "probe retires sys.probe.f.tone, which the seed still holds",
     );

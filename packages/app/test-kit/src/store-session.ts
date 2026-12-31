@@ -2,7 +2,7 @@
  * What the store contract's properties share: an adapter factory, a scratch
  * root the scope releases, a session opened the way every surface opens one,
  * and the store's observable state. Split out of `store-contract.ts` so a
- * property that needs a file of its own (`view-migration-contract.ts`) uses
+ * property that needs a file of its own (`old-views-contract.ts`) uses
  * the same helpers rather than a copy.
  */
 import { Effect } from "effect";

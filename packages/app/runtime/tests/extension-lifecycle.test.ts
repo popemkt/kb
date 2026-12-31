@@ -24,7 +24,13 @@ import { SourceReader, marketplaceTree, type ObjectFile } from "@kb/extension-so
 import { memorySourceReader } from "@kb/source-git";
 import { extensionModule, pointHomeAt, writeTrustedExtension } from "@kb/test-kit";
 import { currentData, codeTrustLayer } from "@kb/workspace-fs";
-import { extensionUpdateDef, extensionOutdatedDef, extensionDiffDef } from "@kb/operations";
+import {
+  extensionRemovePreviewDef,
+  extensionRemoveDeleteDef,
+  extensionUpdateDef,
+  extensionOutdatedDef,
+  extensionDiffDef,
+} from "@kb/operations";
 import { openKb } from "../src/session.ts";
 import { invoke } from "../src/invoke.ts";
 import { invokeReceiptEffect, resetRegistryCache } from "../src/registry.ts";
@@ -101,6 +107,55 @@ beforeEach(async () => {
         },
       ],
       [
+        "owner/narrow",
+        {
+          refs,
+          revisions: new Map([
+            [
+              sha(1),
+              [
+                ...repository(1),
+                file(
+                  "extensions/hello/hello.manifest.json",
+                  JSON.stringify({ locks: { tags: { "hello.sample": { parts: ["node"] } } } }),
+                ),
+              ],
+            ],
+            [sha(2), repository(2)],
+          ]),
+          parents: new Map([[sha(2), [sha(1)]]]),
+        },
+      ],
+      [
+        "owner/bad-manifest",
+        {
+          refs,
+          revisions: new Map([
+            [
+              sha(1),
+              [
+                ...repository(1),
+                file(
+                  "extensions/hello/hello.manifest.json",
+                  JSON.stringify({ locks: { tags: { "hello.sample": { parts: ["node"] } } } }),
+                ),
+              ],
+            ],
+            [
+              sha(2),
+              [
+                ...repository(2),
+                file(
+                  "extensions/hello/hello.manifest.json",
+                  JSON.stringify({ locks: { tags: { "other.tag": { parts: ["node"] } } } }),
+                ),
+              ],
+            ],
+          ]),
+          parents: new Map([[sha(2), [sha(1)]]]),
+        },
+      ],
+      [
         "owner/metadata",
         {
           refs: metadataRefs,
@@ -155,7 +210,12 @@ afterEach(async () => {
 });
 function request(id: string, input: unknown = {}, on = ctx) {
   return Effect.runPromise(
-    invokeReceiptEffect(on, { id, input, actor: "agent" }).pipe(
+    invokeReceiptEffect(on, {
+      id,
+      input,
+      actor: "agent",
+      approved: id === "extension.remove" || id === "extension.remove.delete",
+    }).pipe(
       Effect.provide(
         Layer.mergeAll(
           kbRuntimeLayer(on),
@@ -228,6 +288,86 @@ test("a bare name offered by two indexes is refused with qualified alternatives"
   await call("extension.install", { source: "hello@other" });
   expect((await lock()).extensions.hello.original).toBe("hello@other");
 });
+test("confirmed deletion removes the selected install after the graph write", async () => {
+  const input = { name: "hello" };
+  await call("extension.install", { source: "github:owner/repo/extensions/hello@main" });
+  await trust("hello");
+  const reopened = await openKb(ctx.root);
+  try {
+    const selected = await lock(reopened);
+    expect(selected.extensions.hello).toBeDefined();
+    const plan = extensionRemovePreviewDef.outputSchema.parse(
+      await call("extension.remove.preview", input, reopened),
+    );
+    expect(plan.remove.map((r) => r.id)).toContain("hello.sample");
+    expect(await lock(reopened)).toEqual(selected);
+    const out = extensionRemoveDeleteDef.outputSchema.parse(
+      await call("extension.remove.delete", { ...input, confirm: plan.confirm }, reopened),
+    );
+    expect((await lock(reopened)).extensions.hello).toBeUndefined();
+    resetRegistryCache();
+    const after = await openKb(ctx.root);
+    try {
+      expect(after.index.getNode("hello.sample")).toBeUndefined();
+      expect(
+        await invoke(after, {
+          id: "store.restore",
+          input: { backup: out.backup.id },
+          approved: true,
+        }),
+      ).toMatchObject({ status: "succeeded" });
+      expect(after.index.getNode("hello.sample")?.text).toBe("synthetic seed");
+      expect((await lock(after)).extensions.hello).toBeUndefined();
+    } finally {
+      await Effect.runPromise(after.store.closeEffect);
+    }
+  } finally {
+    await Effect.runPromise(reopened.store.closeEffect);
+  }
+});
+
+test("an update discloses dropped protection before trust and removal leaves it active", async () => {
+  await call("extension.install", { source: "github:owner/narrow/extensions/hello@main" });
+  await trust("hello");
+  const reopened = await openKb(ctx.root);
+  try {
+    const counts = { notes: 0, tags: ["hello.sample"], fields: [], placed: 0 };
+    advance();
+    expect(await call("extension.update", { name: "hello" }, reopened)).toMatchObject({
+      updated: [{ name: "hello", trusted: false, retained: counts }],
+    });
+    expect(await call("extension.remove", { name: "hello" }, reopened)).toMatchObject({
+      locks: { protected: counts },
+    });
+  } finally {
+    await Effect.runPromise(reopened.store.closeEffect);
+  }
+});
+
+test("an update whose manifest fails namespace validation is refused by the single manifest reader", async () => {
+  const b = await openKb(join(root, "b-bad-manifest"));
+  try {
+    await call(
+      "extension.install",
+      { source: "github:owner/bad-manifest/extensions/hello@main" },
+      b,
+    );
+    await trust("hello", b);
+    const reopened = await openKb(b.root);
+    try {
+      advance();
+      expect(await request("extension.update", { name: "hello" }, reopened)).toMatchObject({
+        status: "failed",
+        code: "invalid_input",
+        message: expect.stringContaining("other.tag is not in hello's namespace"),
+      });
+    } finally {
+      await Effect.runPromise(reopened.store.closeEffect);
+    }
+  } finally {
+    await Effect.runPromise(b.store.closeEffect);
+  }
+});
 test("outdated is read-only; update refreshes the index and keeps approved bytes running until approval", async () => {
   await call("extension.marketplace.add", { source: "github:owner/repo@main" });
   await call("extension.install", { source: "hello" });
@@ -279,6 +419,12 @@ test("links preserve scope policy, shared trust, edited untrusted bytes, and mis
     trusted: true,
     enabled: true,
     origin: { kind: "link", scope: "local" },
+  });
+  expect(await call("extension.remove.preview", { name: "linked" })).toMatchObject({
+    facts: {
+      origin: { kind: "link", scope: "local" },
+      source: expect.stringContaining("linked.ts"),
+    },
   });
   await writeFile(
     join(path, "linked.ts"),

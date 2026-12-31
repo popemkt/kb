@@ -1,0 +1,8 @@
+{
+  "reason": "The page carries the row and title fixes through tag placement and protects extra references when a tag drops a layout rule (2,031,868 bytes).",
+  "raise": {
+    "page-eager": {
+      "bytes": 170
+    }
+  }
+}

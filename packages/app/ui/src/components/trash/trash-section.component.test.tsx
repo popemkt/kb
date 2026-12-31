@@ -12,7 +12,7 @@ import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import { nodePath } from "@kb/views";
 import { mutations } from "@/actions/mutations";
 import { Sidebar } from "@/components/sidebar/sidebar";
-import { declinedCommands } from "@/lib/commands";
+import { offeredCommands } from "@/lib/commands";
 import { useGraphStore } from "@/stores/graph.store";
 import { pageCommandContext, runKeyCommand } from "@/stores/page-commands";
 import { resetOutlineStore } from "@/test-support/outline-store";
@@ -37,7 +37,7 @@ const offersCommand = () => {
     { nodeId: null, nodeIds: [], frameId: null },
     { close: () => {}, openStep: () => {} },
   );
-  return !declinedCommands(context).has(SYSTEM_IDS.cmdGoTrash);
+  return offeredCommands(context).has(SYSTEM_IDS.cmdGoTrash);
 };
 
 describe("Trash in the sidebar", () => {

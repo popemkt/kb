@@ -21,7 +21,7 @@ import { ID } from "./memory-facts.ts";
 import { factsOf, node, outline } from "./outline.ts";
 
 const CHILD = ":node/child";
-const LEFT_OUT = { id: ID, member: CHILD, top: "bin" };
+const LEFT_OUT = { id: ID, member: CHILD, tops: ["bin"] };
 
 const programsOf = (query: string) => {
   const program = programOf(parse(query), DIALECT, [RULES]);

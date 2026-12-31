@@ -19,7 +19,7 @@ import {
 } from "@kb/model";
 import type { EffectStore, RootStore, StoreFingerprint } from "@kb/contracts";
 import { JsonlStore, jsonlStorePath } from "@kb/store-jsonl";
-import { loadSqliteStore, sqliteStorePath } from "@kb/store-sqlite";
+import { loadSqliteStore, sqliteStorePath, sqliteWarningPath } from "@kb/store-sqlite";
 import { createOwnStore, sessionOver } from "./own-write.ts";
 
 /** The backends a root can be stored in. Also the `--store` / `--to` values. */
@@ -67,12 +67,12 @@ const presentBackends = Effect.fn("kb.presentBackends")(function* (
 ): Effect.fn.Return<readonly StoreBackend[], DomainError, FileSystem> {
   const fs = yield* FileSystem;
   const found: StoreBackend[] = [];
+  const exists = (path: string) => fs.exists(path).pipe(Effect.mapError(ensureDomainError));
   for (const name of STORE_BACKENDS) {
-    const exists = yield* fs
-      .exists(BACKENDS[name].path(root))
-      .pipe(Effect.mapError(ensureDomainError));
-    if (exists) found.push(name);
+    if (yield* exists(BACKENDS[name].path(root))) found.push(name);
   }
+  // A moved database can leave only its log and warning. Do not seed a new store.
+  if (!found.length && (yield* exists(sqliteWarningPath(sqliteStorePath(root))))) return ["sqlite"];
   return found;
 });
 
@@ -80,9 +80,9 @@ function twoStoresError(root: string, found: readonly StoreBackend[]): DomainErr
   const paths = found.map((name) => BACKENDS[name].path(root));
   return domainError(
     "conflict",
-    `two stores under ${root}: ${paths.join(" and ")}. Keep one — ` +
-      `nothing can say which is authoritative, and a precedence rule would ` +
-      `silently strand the other's writes.`,
+    `two stores under ${root}: ${paths.join(" and ")}. Close kb. ` +
+      `Compare both stores for newer notes before choosing one. ` +
+      `Move the other store and its log aside.`,
     { root, paths },
   );
 }
@@ -185,7 +185,7 @@ const verifiedCopy = Effect.fn("kb.verifiedCopy")(function* (
   copy: RootStore,
   held: readonly KbNode[],
   source: { readonly store: RootStore; readonly read: StoreFingerprint | null },
-): Effect.fn.Return<readonly KbNode[], DomainError> {
+): Effect.fn.Return<StoreCopy, DomainError> {
   const nodes = yield* copy.loadEffect;
   if (canonicalJsonl(nodes) !== canonicalJsonl(held)) {
     return yield* domainError(
@@ -197,7 +197,7 @@ const verifiedCopy = Effect.fn("kb.verifiedCopy")(function* (
   if ((yield* source.store.fingerprint) !== source.read) {
     return yield* movedSourceError(source.store.path);
   }
-  return nodes;
+  return { fingerprint: source.read, nodes, path: copy.path };
 });
 
 /**
@@ -209,75 +209,66 @@ const verifiedCopy = Effect.fn("kb.verifiedCopy")(function* (
  * and all: a copy changes nothing a client can see, so it must not force
  * every client into a snapshot. The source is only read.
  *
- * The copy is read back, and is kept only when it holds what the source
- * held, and while the source is still in the state that was read: a source
- * written to meanwhile leaves no target behind, so a caller never holds a
- * copy of a state the source was never in.
+ * Read the copy back before accepting it. A failed verification can only
+ * take back the state this copy wrote.
  */
 export const copyStore = Effect.fn("kb.copyStore")(function* (
   from: StoreAt,
   to: StoreAt,
 ): Effect.fn.Return<StoreCopy, DomainError, Scope.Scope> {
-  const source = yield* acquireStore(from, true);
+  const { verify, takeBack } = yield* fillCopy(yield* acquireStore(from, true), to);
+  return yield* verify.pipe(Effect.tapError(() => takeBack));
+}, Effect.scoped);
+
+/** Until fill returns a mark we own nothing. Afterwards a newer write wins. */
+const fillCopy = Effect.fn("kb.fillCopy")(function* (source: RootStore, to: StoreAt) {
   const target = yield* acquireStore(to);
   const before = yield* source.fingerprint;
   const held = [...StoreState.of(yield* source.loadEffect).values()];
-  yield* target
-    .fillEffect({
-      nodes: held,
-      txs: source.txTail.entries(),
-      txsCurrent: source.txTail.isCurrent(),
-    })
-    .pipe(
-      // A `conflict` is another writer's store at the target, which stays.
-      Effect.tapError((err) =>
-        err.code === "conflict" ? Effect.void : Effect.ignore(target.removeEffect()),
-      ),
-    );
-  const nodes = yield* verifiedCopy(target, held, { store: source, read: before }).pipe(
-    Effect.tapError(() => Effect.ignore(target.removeEffect())),
-  );
-  return { fingerprint: before, nodes, path: target.path };
-}, Effect.scoped);
+  const written = yield* target.fillEffect({
+    nodes: held,
+    txs: source.txTail.entries(),
+    txsCurrent: source.txTail.isCurrent(),
+  });
+  return {
+    verify: verifiedCopy(target, held, { store: source, read: before }),
+    takeBack: target.removeEffect(written),
+  };
+});
 
 /**
- * Move a root from the store it has to the one it asked for: copy it into
- * the other backend ({@link copyStore}), then remove the source.
- *
- * The removal is the point. Selection is by presence, so leaving the old files
- * behind would leave the root in exactly the state the selector refuses to
- * read — the migration is not finished until only one store is there. It is
- * the source's own act (`RootStore.removeEffect`), under its write lock and
- * only while it holds what was copied: a write that landed since keeps the
- * source and takes the copy back, and one still waiting for the lock finds
- * the store gone, so no write goes to neither store. The copy is taken back
- * only while the source is there: a removal that failed half way may have
- * left the copy as the only store.
+ * Copy a root into the requested backend, then remove the source under
+ * its lock while it still matches what was copied. On failure take back
+ * the copy only if the source is still there: it may be the last store.
+ * Presence chooses the backend, so a completed move must leave just one.
  */
 export const migrateStore = Effect.fn("kb.migrateStore")(function* (
   root: string,
   to: StoreBackend,
 ): Effect.fn.Return<StoreMigration, DomainError, FileSystem | Scope.Scope> {
-  const found = yield* presentBackends(root);
-  if (found.length > 1) return yield* twoStoresError(root, found);
-
-  const [from] = found;
-  if (from === undefined) {
+  const from = yield* storeBackendAt(root);
+  if (from === null) {
     return yield* domainError("not_found", `no kb store under ${root}`, { root });
   }
   if (from === to) {
     return yield* domainError("conflict", `${root} is already a ${to} store`, { root, to });
   }
-  const copied = yield* copyStore({ root, backend: from }, { root, backend: to });
   const source = yield* acquireStore({ root, backend: from }, true);
-  yield* source.removeEffect(copied.fingerprint ?? undefined).pipe(
-    Effect.catch((err) =>
+  if (source.reserveRemovalEffect) yield* source.reserveRemovalEffect;
+  const { verify, takeBack } = yield* fillCopy(source, { root, backend: to });
+  const copied = yield* verify.pipe(
+    Effect.tap(({ fingerprint }) =>
+      source
+        .removeEffect(fingerprint ?? undefined)
+        .pipe(
+          Effect.mapError((err) => (err.code === "conflict" ? movedSourceError(source.path) : err)),
+        ),
+    ),
+    Effect.tapError(() =>
       Effect.gen(function* () {
         if ((yield* presentBackends(root)).includes(from)) {
-          const copy = yield* acquireStore({ root, backend: to }, true);
-          yield* copy.removeEffect();
+          yield* takeBack.pipe(Effect.tapError(() => storeBackendAt(root)));
         }
-        return yield* err.code === "conflict" ? movedSourceError(source.path) : err;
       }),
     ),
   );

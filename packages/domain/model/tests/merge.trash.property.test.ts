@@ -132,7 +132,7 @@ const scenario = fc
   });
 
 const merge = (base: Clone, ours: Clone, theirs: Clone): MergeResult =>
-  mergeNodeSets(base.nodes, ours.nodes, theirs.nodes, TODAY);
+  mergeNodeSets(base.nodes, ours.nodes, theirs.nodes, TODAY, []);
 
 /** A node set as this file reads it: what it holds, where, and whether that is in Trash. */
 class Read {
@@ -231,10 +231,14 @@ const touched = (base: Read, side: Read, id: NodeId): boolean =>
 const reported = ({ conflicts }: Judged, id: NodeId, reason?: string): boolean =>
   conflicts.some((c) => c.id === id && (reason === undefined || c.reason === reason));
 
-function holdsOver(runs: number, holds: (sides: Judged) => void): void {
+function holdsOver(
+  runs: number,
+  holds: (sides: Judged) => void,
+  replay?: { seed: number; path: string },
+): void {
   fc.assert(
     fc.property(scenario, (stores) => holds(judged(stores))),
-    { numRuns: runs },
+    { numRuns: runs, ...replay },
   );
 }
 
@@ -300,24 +304,63 @@ test("a node is gone only when one side deleted what the other left alone, and n
   });
 });
 
-test("work of one side is never put in Trash unsaid, and what is reported was deleted or trashed", () => {
-  holdsOver(600, (all) => {
-    const { base, sides, merged, conflicts } = all;
-    for (const [side, other] of sides)
-      for (const id of merged.nodes.keys()) {
-        if (!merged.inTrash(id) || !side.has(id) || side.inTrash(id)) continue;
-        const worked =
-          (base.content(id) !== side.content(id) && other.content(id) !== side.content(id)) ||
-          (base.place(id) !== side.place(id) && other.place(id) !== side.place(id));
-        if (worked)
-          expect([id, merged.above(id).some((at) => reported(all, at))]).toEqual([id, true]);
-        if (worked && base.content(id) !== side.content(id) && other.inTrash(id))
-          expect([id, reported(all, id, "deleted-and-modified")]).toEqual([id, true]);
+function reportsHiddenWork(all: Judged) {
+  const { base, sides, merged, conflicts } = all;
+  for (const [side, other] of sides)
+    for (const id of merged.nodes.keys()) {
+      if (!merged.inTrash(id) || !side.has(id) || side.inTrash(id)) continue;
+      const edited =
+        base.content(id) !== side.content(id) && other.content(id) !== side.content(id);
+      const moved = base.place(id) !== side.place(id) && other.place(id) !== side.place(id);
+      if (!edited && !moved) continue;
+      if (other.inTrash(id)) {
+        // A shared edit leaves only the move in dispute. A position conflict
+        // covers that move, but it cannot cover a separate edit.
+        const positionOnly = !edited && reported(all, id, "modified-both-position");
+        expect([id, positionOnly || reported(all, id, "deleted-and-modified")]).toEqual([id, true]);
+      } else {
+        expect([id, merged.above(id).some((at) => reported(all, at))]).toEqual([id, true]);
       }
-    for (const { id, reason } of conflicts)
-      if (reason === "deleted-and-modified")
-        expect([id, sides.some(([side]) => !side.has(id) || side.inTrash(id))]).toEqual([id, true]);
+    }
+  for (const { id, reason } of conflicts)
+    if (reason === "deleted-and-modified")
+      expect([id, sides.some(([side]) => !side.has(id) || side.inTrash(id))]).toEqual([id, true]);
+}
+
+test("work of one side is never put in Trash unsaid, and what is reported was deleted or trashed", () => {
+  holdsOver(600, reportsHiddenWork);
+});
+
+test("replay a shared edit and conflicting places", () => {
+  holdsOver(1, reportsHiddenWork, {
+    seed: 1877132134,
+    path: "14:3:2:2:2:4:4:4:6:6:9:10:10:10:14:13:18:19:19:18:21:24",
   });
+});
+
+test("both rename a note, one trashes it and the other moves it to the top level", () => {
+  const id = "01KNOTE";
+  const base = new Clone().with((store) => {
+    store.add("01KHOME", "Home", null);
+    store.add(id, "Note", "01KHOME");
+  });
+  const ours = base.with((store) => {
+    store.edit(id, "Plan");
+    store.trash(id, "2026-10-01");
+  });
+  for (const name of ["Plan", "Draft"]) {
+    const theirs = base.with((store) => {
+      store.edit(id, name, "2026-03-01T00:00:00.000Z");
+      store.move(id, null);
+    });
+    const all = judged({ base, ours, theirs });
+    expect(all.merged.inTrash(id)).toBe(true);
+    expect(all.merged.nodes.get(id)?.text).toBe(name);
+    const expected: MergeResult["conflicts"] = [{ id, reason: "modified-both-position" }];
+    if (name !== "Plan") expected.push({ id, reason: "deleted-and-modified" });
+    expect(all.conflicts).toEqual(expected);
+    reportsHiddenWork(all);
+  }
 });
 
 test("a root is in Trash since the later of the two days when both sides had it there, and all in it, else since today", () => {

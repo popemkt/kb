@@ -43,10 +43,6 @@ const STORED_QUERIES: { name: string; edn: string }[] = [
     name: "docs view rules",
     edn: '[:find ?id :where [?n :f/sys.f.type ?tag] [?tag :node/text "rule"] [?tag :f/sys.f.type ?tagType] [?tagType :node/id "sys.tag"] [?n :node/id ?id]]',
   },
-  {
-    name: "sys.f.targetQuery onto.extends",
-    edn: '[:find ?id :where [?n :f/sys.f.type ?t] [?t :node/id "sys.tag.ontology"] [?n :node/id ?id]]',
-  },
   { name: "LIST_FIELDS_QUERY", edn: LIST_FIELDS_QUERY },
   { name: "LIST_TAGS_QUERY", edn: LIST_TAGS_QUERY },
   { name: "LIST_ALL_NODES_QUERY", edn: LIST_ALL_NODES_QUERY },

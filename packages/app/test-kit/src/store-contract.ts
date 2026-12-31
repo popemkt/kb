@@ -1,3 +1,4 @@
+import { BUNDLED_RULES } from "@kb/bundled";
 /**
  * The store contract: what every {@link EffectStore} adapter must do, written
  * once and run against each of them.
@@ -30,6 +31,7 @@ import { onWire, STORE_CHANGES_POLL, WriteLockDeadline } from "@kb/contracts";
 import {
   applyTx,
   compareRootOrder,
+  domainError,
   isDomainError,
   mergeNodeSets,
   present,
@@ -53,12 +55,15 @@ import {
 } from "./store-session.ts";
 import {
   clearedSeedPropSurvivesOpening,
+  creationFieldReachesEarlierStoreOnce,
   removedSeedNodeSurvivesOpening,
   defaultViewTypeReachesEarlierStoreOnce,
   releaseLeavesStoreUnchanged,
   tagDefaultViewReachesEarlierStoreOnce,
   familyViewOrderOnOpening,
   goldenSeedOpensUnwritten,
+  tagsJoinEarlierStoreOnce,
+  lockReleaseFieldReachesEarlierStoreOnce,
   openingNeverWrites,
   personEditsToSeededNodesSurviveOpening,
   providerRolesReachEarlierStoreOnce,
@@ -84,7 +89,7 @@ import {
   aReplacedStoreKeepsItsOwn,
   aStorePutBackHasWhatItAcknowledges,
 } from "./gone-contract.ts";
-import { viewsMigrateRewritesLegacyShapes } from "./view-migration-contract.ts";
+import { oldViewsSurviveOpening } from "./old-views-contract.ts";
 import {
   commitAfterAnotherWriterMergesIntoIt,
   tailNamesCommitsSinceAState,
@@ -168,7 +173,13 @@ function mergedConcernsSurviveCommit(makeStore: StoreFactory): Promise<void> {
         const edited = base.map((n) =>
           n.id === "b" ? { ...n, text: "edited", updatedAt: "2026-02-01T00:00:00.000Z" } : n,
         );
-        const merged = mergeNodeSets(base, positioned, edited, { year: 2026, month: 2, day: 1 });
+        const merged = mergeNodeSets(
+          base,
+          positioned,
+          edited,
+          { year: 2026, month: 2, day: 1 },
+          BUNDLED_RULES.merges,
+        );
         expect(merged.conflicts).toEqual([]);
         yield* store.commitEffect({ upserts: merged.nodes, deletes: [] }, { at: AT });
         const loaded = yield* store.loadEffect;
@@ -252,10 +263,18 @@ const PROPERTIES: ReadonlyArray<readonly [string, (makeStore: StoreFactory) => P
     openingNeverWrites,
   ],
   ["closing twice leaves the store unchanged when reopened", releaseLeavesStoreUnchanged],
+  [
+    "a store seeded before the tags family gains just that family and its listing",
+    tagsJoinEarlierStoreOnce,
+  ],
   ["a store written by an earlier kb's seed opens without a write", goldenSeedOpensUnwritten],
   [
     "a store seeded before provider roles gains them in one write, then opens unwritten",
     providerRolesReachEarlierStoreOnce,
+  ],
+  [
+    "an older store gains the lock release field in one write, then opens unwritten",
+    lockReleaseFieldReachesEarlierStoreOnce,
   ],
   [
     "a store seeded before Trash gains it in one write, then opens unwritten",
@@ -264,6 +283,10 @@ const PROPERTIES: ReadonlyArray<readonly [string, (makeStore: StoreFactory) => P
   [
     "a store seeded before a capture's receipt was weak gains the mark in one write, then opens unwritten",
     weakReceiptReachesEarlierStoreOnce,
+  ],
+  [
+    "a store seeded before the creation record gains its field in one write, then opens unwritten",
+    creationFieldReachesEarlierStoreOnce,
   ],
   [
     "a store seeded before the default view type gains it on one write, then opens unwritten",
@@ -301,10 +324,7 @@ const PROPERTIES: ReadonlyArray<readonly [string, (makeStore: StoreFactory) => P
     freshSessionsAppendInOrder,
   ],
   ["an opening migration commits exactly the nodes it changed", openingMigrationIsMinimal],
-  [
-    "opening leaves a store written before view nodes as it is; views.migrate rewrites it once",
-    viewsMigrateRewritesLegacyShapes,
-  ],
+  ["old views survive opening and editing with an unfinished trim", oldViewsSurviveOpening],
   [
     "a cardinality-one field holds one value: set replaces in one transaction, two are refused",
     singleValuedFieldHoldsOne,
@@ -333,6 +353,10 @@ const PROPERTIES: ReadonlyArray<readonly [string, (makeStore: StoreFactory) => P
   [
     "a conditional commit lands only on the state it names, and a stale one leaves no trace",
     conditionalCommitNamesItsBase,
+  ],
+  [
+    "a commit validator sees the rank-repaired delta and a refusal writes nothing",
+    commitValidatorSeesFinalizedDelta,
   ],
   ["two conditional commits from one state: at most one lands", conditionalCommitsRace],
   ["a commit with an exhausted lock deadline leaves the store unchanged", exhaustedLockDeadline],
@@ -638,6 +662,59 @@ function conditionalCommitNamesItsBase(makeStore: StoreFactory): Promise<void> {
         expect(isDomainError(failure) && failure.code).toBe("conflict");
         expect((yield* makeStore(root).loadEffect).map((n) => n.id)).toEqual(["n-a", "n-b"]);
         expect(store.txTail.entries()).toHaveLength(entries);
+      }),
+    ),
+  );
+}
+
+function commitValidatorSeesFinalizedDelta(makeStore: StoreFactory): Promise<void> {
+  return Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const root = yield* scratchRoot;
+        const store = makeStore(root);
+        const locked = { ...plainNode("z.locked", "locked"), order: "a" };
+        const unlocked = { ...plainNode("a.unlocked", "unlocked"), order: "z" };
+        yield* store.commitEffect({ upserts: [locked, unlocked], deletes: [] }, { at: AT });
+        const beforeFingerprint = yield* store.fingerprint;
+        const beforeEntries = store.txTail.entries().length;
+
+        let sawRepairedLocked: KbNode | undefined;
+        const exit = yield* Effect.exit(
+          store.commitEffect(
+            { upserts: [{ ...unlocked, order: "a" }], deletes: [] },
+            { at: AT },
+            undefined,
+            (applied, base) => {
+              sawRepairedLocked = applied.upserts.find((n) => n.id === locked.id);
+              const prior = base.get(locked.id);
+              if (sawRepairedLocked !== undefined && sawRepairedLocked.order !== prior?.order) {
+                return domainError("forbidden", "locked sibling order changed");
+              }
+              return null;
+            },
+          ),
+        );
+        const failure = failureOf(exit);
+        expect(isDomainError(failure) && failure.code).toBe("forbidden");
+        expect(sawRepairedLocked?.order).toBeDefined();
+        expect(sawRepairedLocked?.order).not.toBe("a");
+        expect(yield* store.fingerprint).toBe(beforeFingerprint);
+        expect(store.txTail.entries()).toHaveLength(beforeEntries);
+        expect((yield* makeStore(root).loadEffect).find((n) => n.id === locked.id)?.order).toBe(
+          "a",
+        );
+
+        // A clean commit still lands after a refused one (no poisoned cache or lock).
+        yield* store.commitEffect(
+          { upserts: [{ ...unlocked, text: "edited" }], deletes: [] },
+          { at: AT },
+          undefined,
+          () => null,
+        );
+        expect((yield* makeStore(root).loadEffect).find((n) => n.id === unlocked.id)?.text).toBe(
+          "edited",
+        );
       }),
     ),
   );

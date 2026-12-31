@@ -1,3 +1,4 @@
+import { NotificationPoint, NotificationPush } from "./notifications.ts";
 import { ChannelPoint } from "./channel.ts";
 import { CORE_POINT_DEFINITIONS } from "./point-definitions.ts";
 import { Effect, Schema } from "effect";
@@ -169,6 +170,7 @@ export function provideTemplate(template: ExtensionTemplate): ContributionEntry<
  * extension never carries a copy. Its types are `@kb/ext-sdk`'s surface.
  */
 export const EXTENSION_SDK = {
+  validationChecks: true,
   Effect,
   Schema,
   definePlugin,
@@ -182,6 +184,8 @@ export const EXTENSION_SDK = {
   ChannelPoint,
   ActionGuardPoint,
   ActionInterceptorPoint,
+  NotificationPoint,
+  NotificationPushService: NotificationPush.service,
   TxAfterPoint,
   onCommit,
   invokeAction,

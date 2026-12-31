@@ -5,8 +5,8 @@
  * collapsed row's children are written.
  */
 import {
+  COMMIT_FIELDS,
   SYSTEM_IDS,
-  TRASH_FIELDS,
   chipTagsOf,
   fieldShowOf,
   fieldsInOrder,
@@ -26,6 +26,7 @@ import type { OutlineItem } from "./outline.ts";
 
 /** What the projection reads of the graph: a node by id, and its parent. */
 export interface OutlineGraph {
+  readonly ownFields: readonly NodeId[];
   readonly nodeOf: (id: NodeId) => NodeLike | undefined;
   readonly parentOf: (id: NodeId) => NodeId | null | undefined;
 }
@@ -42,17 +43,19 @@ export interface ProjectOptions {
 /** One item's parts, before its line in tree order is known. */
 type Parts = Pick<OutlineItem, "text" | "document" | "tags" | "fields">;
 
-/** The fields a row is written without: its kinds, written as tags, and where a node in Trash was, which is no copy's. */
-const UNWRITTEN: ReadonlySet<NodeId> = new Set([SYSTEM_IDS.typeField, ...TRASH_FIELDS]);
+/** The fields a row is written without: kinds written as tags, lock records and commit-written notes. */
+const UNWRITTEN: ReadonlySet<NodeId> = new Set([SYSTEM_IDS.typeField, ...COMMIT_FIELDS]);
 
 /** The fields a node holds that a row is written with, in the order fields are listed in. */
 function heldFields(
   node: NodeLike,
-  nodeOf: OutlineGraph["nodeOf"],
+  { nodeOf, ownFields }: OutlineGraph,
 ): [NodeId, NodeLike["props"][string]][] {
   return fieldsInOrder(node, nodeOf).flatMap((field) => {
     const values = node.props[field] ?? [];
-    return UNWRITTEN.has(field) || values.length === 0 ? [] : [[field, values]];
+    return UNWRITTEN.has(field) || ownFields.includes(field) || values.length === 0
+      ? []
+      : [[field, values]];
   });
 }
 
@@ -63,7 +66,7 @@ function reading({ shown }: ShownRow<NodeLike>, nodes: OutlineGraph, withMarks: 
   const document = isDocumentOf(shown, nodeOf);
   if (!withMarks) return { text, document, tags: [], fields: [] };
   const isGone = (id: NodeId): boolean => nodeOf(id) === undefined;
-  const drawn = heldFields(shown, nodeOf).filter(
+  const drawn = heldFields(shown, nodes).filter(
     ([field]) => fieldShowOf(nodeOf(field)?.props) !== "never",
   );
   return {
@@ -85,14 +88,15 @@ function reading({ shown }: ShownRow<NodeLike>, nodes: OutlineGraph, withMarks: 
 }
 
 /** A row as stored: its own text, every kind it declares, every field it holds, all by id. */
-function source({ row }: ShownRow<NodeLike>, { nodeOf }: OutlineGraph, withMarks: boolean): Parts {
+function source({ row }: ShownRow<NodeLike>, nodes: OutlineGraph, withMarks: boolean): Parts {
+  const { nodeOf } = nodes;
   const document = isDocumentOf(row, nodeOf);
   if (!withMarks) return { text: row.text, document, tags: [], fields: [] };
   return {
     text: row.text,
     document,
     tags: typeRefsOf(row),
-    fields: heldFields(row, nodeOf).map(([field, values]) => ({
+    fields: heldFields(row, nodes).map(([field, values]) => ({
       line: 0,
       name: field,
       values: values.map((value) => ({ line: 0, raw: valueSource(value) })),

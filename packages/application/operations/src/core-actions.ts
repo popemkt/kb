@@ -1,3 +1,10 @@
+import { subscribeDef, subscribeEffect, upcomingDef, upcomingEffect } from "./notifications.ts";
+import {
+  extensionRemoveDeleteDef,
+  extensionRemoveDeleteEffect,
+  extensionRemovePreviewDef,
+  extensionRemovePreviewEffect,
+} from "./extension-uninstall.ts";
 import { captureSubmitDef, captureSubmitEffect } from "./capture-submit.ts";
 import { capturePairCodeDef, captureRevokeDef } from "./capture-devices.ts";
 import {
@@ -32,7 +39,8 @@ import {
 } from "./extension-marketplace.ts";
 import { extensionDiffDef, extensionDiffEffect } from "./extension-review.ts";
 import { coreNative, type RegisteredAction } from "./invoke.ts";
-import { isomorphicActions } from "./isomorphic-actions.ts";
+import type { TextFormats } from "@kb/outline-paste";
+import { isomorphicActionsFor } from "./isomorphic-actions.ts";
 import { extensionInstallDef, extensionInstallEffect } from "./extension-install.ts";
 import { assetUploadDef, assetUploadEffect } from "./assets.ts";
 import {
@@ -60,7 +68,6 @@ import {
 } from "./extensions.ts";
 import { kbManifestDef, kbManifestEffect } from "./manifest.ts";
 import { nodePurgeDef, nodePurgeEffect } from "./node-purge.ts";
-import { viewsMigrateDef, viewsMigrateEffect } from "./views-migrate.ts";
 import {
   renderViewActionEffect,
   renderViewDef,
@@ -123,6 +130,8 @@ import {
 const portActions: readonly RegisteredAction[] = [
   coreNative(extensionUpdateDef, extensionUpdateEffect),
   coreNative(extensionOutdatedDef, extensionOutdatedEffect),
+  coreNative(extensionRemoveDeleteDef, extensionRemoveDeleteEffect),
+  coreNative(extensionRemovePreviewDef, extensionRemovePreviewEffect),
   coreNative(extensionRemoveDef, extensionRemoveEffect),
   coreNative(extensionLinkDef, extensionLinkEffect),
   coreNative(extensionUnlinkDef, extensionUnlinkEffect),
@@ -133,6 +142,8 @@ const portActions: readonly RegisteredAction[] = [
   coreNative(marketplaceListDef, marketplaceListEffect),
   coreNative(graphRunDef, graphRunEffect),
   coreNative(assetUploadDef, assetUploadEffect),
+  coreNative(subscribeDef, subscribeEffect),
+  coreNative(upcomingDef, upcomingEffect),
   coreNative(captureSubmitDef, captureSubmitEffect),
   coreNative(capturePairDef, capturePairEffect),
   coreNative(capturePairCodeDef, capturePairCodeEffect),
@@ -147,7 +158,6 @@ const portActions: readonly RegisteredAction[] = [
   coreNative(extensionListDef, extensionListEffect),
   coreNative(extensionDiffDef, extensionDiffEffect),
   coreNative(extensionSettingsDef, extensionSettingsEffect),
-  coreNative(viewsMigrateDef, viewsMigrateEffect),
   coreNative(trashListDef, trashListEffect),
   coreNative(nodePurgeDef, nodePurgeEffect),
   coreNative(storeBackupDef, storeBackupEffect),
@@ -174,4 +184,7 @@ const portActions: readonly RegisteredAction[] = [
   coreNative(sandboxTrustedDef, sandboxTrustedEffect),
 ];
 
-export const coreActions: readonly RegisteredAction[] = [...isomorphicActions, ...portActions];
+export const coreActionsFor = (formats: TextFormats): readonly RegisteredAction[] => [
+  ...isomorphicActionsFor(formats),
+  ...portActions,
+];

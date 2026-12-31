@@ -9,6 +9,12 @@
  * by id, and that is the unit a merge reasons about.
  */
 import { canonicalJson } from "./canonical.ts";
+import {
+  creationOf,
+  creationProps,
+  withoutCreationFields,
+  type CreationRecord,
+} from "./creation.ts";
 import { walkUp } from "./forest.ts";
 import { formatDay, type LocalDate } from "./local-date.ts";
 import type { KbNode, NodeId } from "./model.ts";
@@ -25,10 +31,7 @@ import {
 import { writtenIn } from "./written.ts";
 
 /** Why two sides could not be reconciled for one node id. */
-type MergeConflictReason =
-  | "deleted-and-modified"
-  | "modified-both-same-stamp"
-  | "modified-both-position";
+type MergeConflictReason = "deleted-and-modified" | `modified-both-${string}`;
 
 interface MergeConflict {
   id: string;
@@ -63,6 +66,7 @@ interface Merged {
   content: Content;
   updatedAt: string;
   position: Position;
+  creation: CreationRecord | null;
 }
 
 /** One side as the store would commit it: ranked, with each node's parent. */
@@ -102,10 +106,13 @@ class Side {
     if (node === undefined) return undefined;
     const { order, children: _children, updatedAt, props, ...rest } = node;
     const { was, held } = splitProvenance(props);
+    const creation = creationOf({ props: held });
+    const contentProps = withoutCreationFields({ props: held }).props;
     return {
-      content: { ...rest, props: held },
+      content: { ...rest, props: contentProps },
       updatedAt,
       position: { parent: this.parents.get(id) ?? null, order, was },
+      creation,
     };
   }
 }
@@ -148,10 +155,51 @@ function same(a: unknown, b: unknown): boolean {
 }
 
 /** Which side's value a concern takes: the one that changed it, or `both`. */
-function changedBy(base: unknown, ours: unknown, theirs: unknown): "ours" | "theirs" | "both" {
+export function changedBy(
+  base: unknown,
+  ours: unknown,
+  theirs: unknown,
+): "ours" | "theirs" | "both" {
   if (same(ours, theirs) || same(theirs, base)) return "ours";
   if (same(ours, base)) return "theirs";
   return "both";
+}
+
+/** The more careful answer of the two sides' creation records (DESIGN.md → Merge). */
+function mergedCreation(
+  ours: CreationRecord | null,
+  theirs: CreationRecord | null,
+): CreationRecord | null {
+  if (ours !== null && theirs !== null)
+    return ours.by === theirs.by ? { by: ours.by, changed: ours.changed || theirs.changed } : null;
+  const one = ours ?? theirs;
+  return one === null ? null : { by: one.by, changed: true };
+}
+
+/** A group of fields that settle together, independently of content timestamps. */
+export interface FieldMerge {
+  readonly ownFields: readonly NodeId[];
+  readonly merge: (
+    id: NodeId,
+    base: Content | undefined,
+    ours: Content,
+    theirs: Content,
+    conflict: (reason: MergeConflictReason) => void,
+  ) => Props;
+}
+
+function assignOwned(target: Props, ownFields: readonly NodeId[], fields: Props) {
+  for (const [field, values] of Object.entries(fields)) {
+    if (!ownFields.includes(field)) throw new Error("Merge returned unclaimed field " + field);
+    target[field] = values;
+  }
+}
+
+function withoutOwned(content: Content, fields: readonly NodeId[]): Content {
+  if (!fields.some((field) => field in content.props)) return content;
+  const props = { ...content.props };
+  for (const field of fields) delete props[field];
+  return { ...content, props };
 }
 
 /** Conflicts in the order found, each (id, reason) once. */
@@ -185,7 +233,11 @@ class NodeMerge {
   private readonly theirs: Side;
   private readonly items: readonly Item[];
 
-  constructor(base: Side, ours: Side, theirs: Side) {
+  private readonly fields: NodeId[];
+  private readonly merges: readonly FieldMerge[];
+  constructor(base: Side, ours: Side, theirs: Side, merges: readonly FieldMerge[]) {
+    this.merges = merges;
+    this.fields = merges.flatMap((part) => part.ownFields);
     this.base = base;
     this.ours = ours;
     this.theirs = theirs;
@@ -221,12 +273,27 @@ class NodeMerge {
     ours: Merged,
     theirs: Merged,
   ): Merged {
-    let contentFrom = changedBy(before?.content, ours.content, theirs.content);
+    const left = withoutOwned(ours.content, this.fields);
+    const right = withoutOwned(theirs.content, this.fields);
+    const prior = before === undefined ? undefined : withoutOwned(before.content, this.fields);
+    let contentFrom = changedBy(prior, left, right);
     if (contentFrom === "both") {
       if (ours.updatedAt === theirs.updatedAt) this.conflicts.add(id, "modified-both-same-stamp");
       contentFrom = theirs.updatedAt > ours.updatedAt ? "theirs" : "ours";
     }
-    const content = contentFrom === "theirs" ? theirs : ours;
+    const chosen = contentFrom === "theirs" ? right : left;
+    const content =
+      left === ours.content && right === theirs.content
+        ? chosen
+        : { ...chosen, props: { ...chosen.props } };
+    if (content !== chosen) {
+      for (const part of this.merges) {
+        const fields = part.merge(id, before?.content, ours.content, theirs.content, (reason) =>
+          this.conflicts.add(id, reason),
+        );
+        assignOwned(content.props, part.ownFields, fields);
+      }
+    }
     const later = theirs.updatedAt > ours.updatedAt ? theirs : ours;
 
     let positionFrom = changedBy(before?.position, ours.position, theirs.position);
@@ -236,9 +303,12 @@ class NodeMerge {
       positionFrom = bothInTrash ? this.laterInTrash(id, ours, theirs) : "ours";
     }
     return {
-      content: content.content,
-      updatedAt: same(ours.content, theirs.content) ? later.updatedAt : content.updatedAt,
+      content,
+      updatedAt: same(left, right)
+        ? later.updatedAt
+        : (contentFrom === "theirs" ? theirs : ours).updatedAt,
       position: positionFrom === "theirs" ? theirs.position : ours.position,
+      creation: mergedCreation(ours.creation, theirs.creation),
     };
   }
 
@@ -400,9 +470,12 @@ class NodeMerge {
   /** Whether `here` made, wrote or placed the node in a way `there` does not hold. */
   private workedOn(id: NodeId, here: Side, there: Side): boolean {
     const [before, now, other] = [this.base, here, there].map((side) => side.read(id));
-    const own = (concern: "content" | "position"): boolean =>
+    const changedHere = (concern: "content" | "position"): boolean =>
       !same(before?.[concern], now?.[concern]) && !same(other?.[concern], now?.[concern]);
-    return own("content") || (own("position") && !this.conflicts.has(id, "modified-both-position"));
+    return (
+      changedHere("content") ||
+      (changedHere("position") && !this.conflicts.has(id, "modified-both-position"))
+    );
   }
 
   /**
@@ -453,9 +526,13 @@ class NodeMerge {
       groups.set(position.parent, group);
     }
     const nodes = new Map<NodeId, KbNode>();
-    for (const [id, { content, updatedAt, position }] of this.living) {
+    for (const [id, { content, updatedAt, position, creation }] of this.living) {
       const children = (groups.get(id) ?? []).toSorted(compareRootOrder).map((c) => c.id);
-      const props = { ...content.props, ...position.was };
+      const props = {
+        ...content.props,
+        ...position.was,
+        ...(creation === null ? {} : creationProps(creation)),
+      };
       const node: KbNode = { ...content, props, updatedAt, children };
       if (position.order !== undefined) node.order = position.order;
       nodes.set(id, node);
@@ -476,8 +553,9 @@ export function mergeNodeSets(
   ours: readonly KbNode[],
   theirs: readonly KbNode[],
   today: LocalDate,
+  merges: readonly FieldMerge[],
 ): MergeResult {
-  const merge = new NodeMerge(new Side(base), new Side(ours), new Side(theirs));
+  const merge = new NodeMerge(new Side(base), new Side(ours), new Side(theirs), merges);
   merge.decideExistence();
   merge.closeForest();
   merge.settleTrash(formatDay(today));

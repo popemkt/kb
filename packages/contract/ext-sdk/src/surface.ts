@@ -214,6 +214,8 @@ export interface PointAbout {
   readonly at?: string;
   /** Where on the page to see it, for a point that is not on every page. */
   readonly seen?: PointSeen;
+  /** In-app address where a person can arrange this point’s contributions. */
+  readonly arrange?: string;
 }
 
 /** How a person gets a point on their screen; one of the two at least. */
@@ -431,6 +433,15 @@ export type ViewText<P> = NonNullable<ViewDef<P>["text"]>;
  * node under `sys.views`.
  */
 export interface ExtensionDeclaration {
+  /** Runs synchronously once before each write, while this extension is trusted and on. */
+  readonly graph?: {
+    readonly check: {
+      readonly kind: "validation";
+      readonly decide: (
+        write: ValidationWrite,
+      ) => { readonly code: "forbidden"; readonly rule: string; readonly message: string } | null;
+    };
+  };
   readonly colorTokens?: Readonly<Record<`--${string}`, string>>;
   /** The module's file name without `.ts`: its `ext.<name>` namespace and its node's name. */
   readonly name: string;
@@ -467,13 +478,6 @@ export interface ExtensionDeclaration {
    */
   readonly tagRowViews?: Readonly<Record<NodeId, ViewKey<unknown>>>;
   /**
-   * The locks this extension declares (DESIGN.md → Data model → Locks): each
-   * named by a local id (`sys.lock.<name>.<lock>`), held by this extension's
-   * node, filed under it, and attached to its own tags (`tags` →
-   * `sys.f.locks.tagged`) and fields (`values` → `sys.f.locks.values`).
-   */
-  readonly locks?: Readonly<Record<string, LockDeclaration>>;
-  /**
    * The declared options it contributes, by kind (a design system, a
    * backdrop): each named by the id its page contribution answers to.
    */
@@ -486,22 +490,6 @@ export interface ExtensionDeclaration {
   readonly retires?: readonly SeedRetirement[];
 }
 
-/** Every aspect a lock may keep (`sys.f.lock.keeps`). */
-export type LockAspect = "node" | "children" | "fields" | "values";
-
-/** A lock declared by an extension (`ExtensionDeclaration.locks`). */
-export interface LockDeclaration {
-  readonly keeps: readonly LockAspect[];
-  /** Which fields' values `values` keeps; absent means every field. */
-  readonly fields?: readonly NodeId[];
-  /** This extension's own tags whose nodes this lock keeps (`sys.f.locks.tagged`). */
-  readonly tags?: readonly NodeId[];
-  /** This extension's own fields whose values this lock keeps on every node (`sys.f.locks.values`). */
-  readonly values?: readonly NodeId[];
-  /** Local action id in this extension (`ext.<name>.<edit>`) invoked with `{ id }` on edit gestures. */
-  readonly edit?: string;
-}
-
 /**
  * One row of the seed's retirement table: `from` is retired; `to`, when
  * given, replaced it (`from` itself where only the label changed); `text`,
@@ -509,7 +497,6 @@ export interface LockDeclaration {
  */
 export interface SeedRetirement {
   readonly from: NodeId;
-  readonly after?: string;
   readonly to?: NodeId;
   readonly text?: string;
   /** What the seed wrote on `from` under each field before: a node that still holds it takes what it writes now. */
@@ -704,6 +691,15 @@ export interface NodeWrite {
   readonly after: KbNode | undefined;
 }
 
+export declare const validationChecks: true;
+
+/** Frozen copies. Each changed node appears once, as the store will save it. */
+export interface ValidationWrite {
+  readonly writes: readonly NodeWrite[];
+  readonly before: { readonly get: (id: NodeId) => KbNode | undefined };
+  readonly after: (id: NodeId) => KbNode | undefined;
+}
+
 /** What a guard decides about a call. */
 export type GuardVerdict =
   | { readonly decision: "allow" }
@@ -884,6 +880,22 @@ export declare function onAction(
   hooks: Omit<ActionInterceptor, "match">,
   id?: string,
 ): effect.Effect.Effect<void, PluginError>;
+/** A notification with a stable key within its contributor. */
+export interface Notice {
+  readonly key: string;
+  readonly title: string;
+  readonly at: number;
+  readonly node: string;
+}
+export interface NoticeWindow {
+  readonly from: number;
+  readonly to: number;
+}
+export type NoticeReader = (
+  nodes: ReadonlyMap<string, NodeLike>,
+  window: NoticeWindow,
+) => readonly Notice[];
+export declare const NotificationPoint: PointKey<NoticeReader>;
 /** Matching local commits, delivered after the outer invocation settles; no page-kernel reactions. */
 export declare const TxAfterPoint: PointKey<TxReaction>;
 /**
@@ -979,3 +991,10 @@ export declare const BACKDROP_OPTIONS: DeclaredOptions;
 export declare const BACKDROP_VARIANT_OPTIONS: DeclaredOptions;
 /** The variants of `backdrops` as options of {@link BACKDROP_VARIANT_OPTIONS}, each choosing its backdrop. */
 export declare function backdropVariantOptions(backdrops: readonly SeedBackdrop[]): SeedOption[];
+
+export interface PushTransport {
+  readonly subscribe: (device: string, endpoint: string) => effect.Effect.Effect<boolean>;
+  readonly wake: (devices: readonly string[]) => effect.Effect.Effect<void>;
+}
+export type PushProvider = (root: string) => effect.Effect.Effect<PushTransport | undefined>;
+export declare const NotificationPushService: ServiceKey<PushProvider>;

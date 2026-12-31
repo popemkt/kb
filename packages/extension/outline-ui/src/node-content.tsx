@@ -2,9 +2,13 @@ import { type ReactElement, useCallback, useMemo } from "react";
 import type { ViewKey } from "@kb/views";
 import {
   browserHost,
-  type Follow,
+  deleteOf,
+  restoreOf,
   lazy,
   LazyPart,
+  type SchemaIndex,
+  RowActions,
+  type Follow,
   NodeTextHost,
   type NodeTextHostBinding,
   type NodeTextHostProps,
@@ -23,9 +27,29 @@ import { useOutlineStore } from "./outline.store";
 import { RowView } from "./row-view";
 
 /** What a row of Trash offers, which no other row draws. */
-const TrashRowActions = lazy(() =>
-  import("./trash-row-actions").then((m) => ({ default: m.TrashRowActions })),
+const TrashRowAction = lazy(() =>
+  import("./trash-row-actions").then((m) => ({ default: m.TrashRowAction })),
 );
+
+/** A row in Trash by itself offers the same actions in a list and a table. */
+function trashActions(nodeId: string, instanceKey: string | undefined, schema: SchemaIndex) {
+  if (instanceKey === undefined || schema.trashRootOf(nodeId) !== nodeId) return null;
+  const action = (name: "restore" | "delete", item: { label: string } | null) =>
+    item === null ? null : (
+      <LazyPart>
+        <TrashRowAction
+          nodeId={nodeId}
+          instanceKey={instanceKey}
+          action={name}
+          label={item.label}
+        />
+      </LazyPart>
+    );
+  return {
+    restore: action("restore", restoreOf([nodeId], schema)),
+    delete: action("delete", deleteOf([nodeId], schema)),
+  };
+}
 
 /** The text host's `display`: the row's text, placed by the row view `view`. */
 function drawnAs(view: ViewKey<unknown>, nodeId: string, markdown: string) {
@@ -47,7 +71,7 @@ function drawnAs(view: ViewKey<unknown>, nodeId: string, markdown: string) {
  * target, which is what makes a reference edit the original in place. The
  * tag chips are the shown node's too (the surface passes `shownNode(…).tags`),
  * so removing one removes it from the node it is drawn on. Where the shown
- * node's tag names a row view (`useRowView`), the text is drawn inside it
+ * node's tag names a row view (`useRowPlan`), the text is drawn inside it
  * while no one edits the row. A follow that shows in place (Alt-click)
  * opens the reference under the row, or closes it, where the row opens
  * references in place (`open-references`). A row that is in Trash by itself
@@ -73,8 +97,8 @@ export function NodeContent({
   /** The view the shown node's row is drawn as, if its tag names one this page draws. */
   rowView?: ViewKey<unknown> | null;
 }) {
-  const { rowView, ...hostProps } = props;
   const binding = useNodeTextBinding(props.instanceKey);
+  const { rowView, ...hostProps } = props;
   const content = rowText(node, binding.schema);
   const textNodeId = shownNodeId(node);
   const ingest = useRowIngest(textNodeId, content);
@@ -103,6 +127,7 @@ export function NodeContent({
     },
     [inPlace, textNodeId, onFollow],
   );
+  const trash = props.renderLine ? null : trashActions(node.id, instanceKey, schema);
   const text = (
     <NodeTextHost
       {...hostProps}
@@ -130,13 +155,17 @@ export function NodeContent({
       }}
     />
   );
-  if (instanceKey === undefined || schema.trashRootOf(node.id) !== node.id) return text;
   return (
     <>
       {text}
-      <LazyPart>
-        <TrashRowActions nodeId={node.id} instanceKey={instanceKey} />
-      </LazyPart>
+      {trash !== null && (
+        <RowActions touch="focus">
+          {trash.restore}
+          {trash.delete}
+        </RowActions>
+      )}
     </>
   );
 }
+
+NodeContent.trashActions = trashActions;

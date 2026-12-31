@@ -2,7 +2,7 @@
  * The outline's own commands, contributed through `CommandPoint`: the
  * `sys.command` nodes "Expand all" and "Collapse all" open or close every
  * row under the zoom, which only the outline holds, and "Edit query" and
- * "Show view toolbar" open a node's query builder and its view toolbar from
+ * "View options" open a node's query builder and its view toolbar from
  * the node menu, the keyboard's way to what its view control opens; and for a node a tag opens in a view, "Show …" /
  * "Hide …" for each display option its opening offers (the preview, the
  * properties), the node's own toggle of it, leading the menu after "Open
@@ -17,14 +17,13 @@ import {
   ListBulletsIcon,
   MagnifyingGlassIcon,
   RowsIcon,
+  SquaresFourIcon,
 } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import {
   descriptionOf,
   DISPLAY_OPTIONS,
-  fieldValueLockOf,
   isWritableField,
-  lockGestureRefusal,
   queryTextOf,
   type DisplayOption,
   SYSTEM_IDS,
@@ -44,6 +43,7 @@ import {
   type CommandContext,
   type TagOpening,
 } from "@kb/ui-sdk";
+import { startLayout } from "./row-layout-session";
 import { openCopyAs } from "./copy-as-state";
 import { describe } from "./description-state";
 import { outlineNodes, useOutlineStore } from "./outline.store";
@@ -84,14 +84,14 @@ function targetDescription(ctx: CommandContext): { has: boolean; writable: boole
   const schema = browserHost().schema();
   const node = shownNode(row, schema);
   const field = SYSTEM_IDS.descriptionField;
-  const nodeOf = (id: string) => schema.get(id);
+  const nodeOf = schema.get;
   const has = descriptionOf(node) !== null;
   return {
     has,
     writable:
       isWritableField(node, field, schema.get(field)) &&
-      fieldValueLockOf(node, field, nodeOf) === null &&
-      (has || lockGestureRefusal({ kind: "addField", id: node.id }, nodeOf) === null),
+      browserHost().rules.gesture({ kind: "value", id: node.id, field }, nodeOf) === null &&
+      (has || browserHost().rules.gesture({ kind: "addField", id: node.id }, nodeOf) === null),
   };
 }
 
@@ -120,6 +120,13 @@ function displayCommand(option: DisplayOption): Command {
   };
 }
 
+/** The tags of the row the command is on, those that are still there. */
+function targetTags(ctx: CommandContext) {
+  const row = ctx.target.nodeId === null ? undefined : ctx.outline.nodes.get(ctx.target.nodeId);
+  if (row === undefined) return [];
+  return shownNode(row, browserHost().schema()).tags.filter(({ state }) => state === "live");
+}
+
 /** Whether the menu's node has its view toolbar on the page. */
 const toolbarOnPage = (ctx: { readonly target: { readonly nodeId: string | null } }): boolean =>
   ctx.target.nodeId !== null && document.getElementById(viewToolbarId(ctx.target.nodeId)) !== null;
@@ -141,6 +148,37 @@ function openRowOf(nodeId: string): void {
 }
 
 export const OUTLINE_COMMANDS: readonly Command[] = [
+  {
+    id: OUTLINE_IDS.arrangeCommand,
+    menu: { where: "global" },
+    run: () => startLayout(),
+  },
+  {
+    id: "outline.arrange-every-row",
+    faceOf: OUTLINE_IDS.arrangeCommand,
+    menu: nodeMenu("view", 32),
+    chrome: () => ({ label: "Arrange rows", icon: <SquaresFourIcon size={14} /> }),
+    run: (ctx) => {
+      ctx.palette.close();
+      startLayout();
+    },
+  },
+  {
+    id: "outline.arrange-tagged-rows",
+    menu: nodeMenu("view", 33),
+    chrome: (ctx) => ({
+      label: `Arrange ${targetTags(ctx)
+        .map(({ name }) => "#" + name)
+        .join(" and ")} rows`,
+      icon: <SquaresFourIcon size={14} />,
+    }),
+    when: (ctx) => targetTags(ctx).length > 0,
+    run: (ctx) => {
+      const tags = targetTags(ctx).map(({ id }) => id);
+      ctx.palette.close();
+      startLayout(tags);
+    },
+  },
   {
     id: SYSTEM_IDS.cmdExpandAll,
     menu: { where: "global" },
@@ -173,7 +211,7 @@ export const OUTLINE_COMMANDS: readonly Command[] = [
     id: "outline.view-toolbar",
     menu: nodeMenu("view", 29),
     chrome: (ctx) => ({
-      label: toolbarOnPage(ctx) ? "Hide view toolbar" : "Show view toolbar",
+      label: toolbarOnPage(ctx) ? "Hide view toolbar" : "View options",
       icon: <SlidersHorizontalIcon size={14} />,
     }),
     when: (ctx) => hasRows(ctx) || toolbarOnPage(ctx),

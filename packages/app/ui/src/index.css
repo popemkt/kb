@@ -123,6 +123,21 @@
   --spacing: calc(0.25rem * var(--density));
 }
 
+/* A tap can blur the row before the click, and an editor can replace
+ * its trigger before taking focus. Keep the control and its container
+ * visible through both handoffs. */
+@custom-variant in-use (&:is(:active, :has([data-editing], [aria-expanded="true"])));
+
+/* A field beside the words needs room for its editor as soon as it opens. */
+@utility kb-inline-field {
+  @apply max-w-full flex-none [--kb-field-label:auto] focus-within:min-w-[min(100%,8rem)] [&_.kb-text-row]:pl-0;
+}
+
+/* An empty field occupies no space until its row reveals it. */
+@utility kb-empty-field {
+  @apply in-use:flex group-hover/node:flex group-focus-within/node:flex group-hover/header:flex group-focus-within/header:flex;
+}
+
 /* The two states of an action its box shows on hover or focus: not to be seen
  * and not to be pressed, or both. One utility each, so no site can take the
  * one without the other. `Reveal` (`@kb/ui-sdk`) is their one user. */
@@ -224,6 +239,20 @@
   --icon-halo: none;
   --link-halo: none;
   text-shadow: none;
+}
+
+/* A tint is a ground of its own: laid on the page's ground where a backdrop
+ * is behind it (`--tint-ground`), so the words on it need no halo, which
+ * would only blotch it. The selected row's, and a value's the keyboard is on. */
+@utility kb-selected-ground {
+  background-color: color-mix(in oklab, var(--primary) 8%, var(--tint-ground));
+  @apply kb-no-halo;
+}
+
+/* The same of a quiet pill (a hidden field's chip), its tint `--chip-tint`. */
+@utility kb-chip-ground {
+  background-color: color-mix(in oklab, var(--foreground) var(--chip-tint, 5%), var(--tint-ground));
+  @apply kb-no-halo;
 }
 
 /* The one focus ring (DESIGN-UI.md → Design tokens → Focus): 2px of the

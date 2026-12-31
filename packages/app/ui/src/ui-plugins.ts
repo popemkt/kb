@@ -53,6 +53,9 @@ import { canvasExtension } from "@kb/canvas";
 import { chartExtension } from "@kb/chart";
 import { locationsExtension } from "@kb/locations";
 import { checkExtension } from "@kb/check";
+import { locksExtension } from "@kb/locks";
+import { tagsExtension } from "@kb/tags";
+import { tagsUiPlugin } from "@kb/tags-ui";
 import { themesExtension } from "@kb/themes";
 import { themesUiPlugin } from "@kb/themes-ui";
 import { transistorExtension } from "@kb/transistor";
@@ -86,7 +89,8 @@ import { canvasUiPlugin } from "@kb/canvas-ui";
 import { chartUiPlugin } from "@kb/chart-ui";
 import { codeUiPlugin } from "@kb/code-ui";
 import { layoutUiPlugin } from "@/components/layout/plugin";
-import { ontologyUiPlugin } from "@/components/ontology/plugin";
+import { ontologyUiPlugin } from "@kb/ontologies-ui";
+import { ontologiesExtension } from "@kb/ontologies";
 import { procedureUiPlugin } from "@/components/procedure/plugin";
 import { settingsUiPlugin } from "@/components/prefs/settings-plugin";
 import { servedModules } from "@/served-modules";
@@ -110,7 +114,6 @@ export const CORE_UI_PLUGINS: readonly Plugin[] = [
   paletteStepsPlugin,
   browserHostUiPlugin,
   designSystemsUiPlugin,
-  ontologyUiPlugin,
   settingsUiPlugin,
   procedureUiPlugin,
   layoutUiPlugin,
@@ -189,6 +192,7 @@ const browserEntries: Readonly<Record<string, BrowserExtension | null>> = {
   [governanceExtension.name]: { load: () => Promise.resolve(governancePlugin) },
   [outlineExtension.name]: { load: () => Promise.resolve(outlineUiPlugin) },
   [collectionsExtension.name]: { load: () => Promise.resolve(collectionsUiPlugin) },
+  [ontologiesExtension.name]: { load: () => Promise.resolve(ontologyUiPlugin) },
   [graphExtension.name]: { load: () => Promise.resolve(graphUiPlugin) },
   [docsExtension.name]: null,
   [canvasExtension.name]: { load: () => Promise.resolve(canvasUiPlugin) },
@@ -197,6 +201,10 @@ const browserEntries: Readonly<Record<string, BrowserExtension | null>> = {
   },
   [atlasExtension.name]: { load: () => Promise.resolve(atlasUiPlugin) },
   [checkExtension.name]: null,
+  [locksExtension.name]: {
+    load: () => import("@kb/locks-ui").then(({ locksUiPlugin }) => locksUiPlugin),
+  },
+  [tagsExtension.name]: { load: () => Promise.resolve(tagsUiPlugin) },
   [codeExtension.name]: { load: () => Promise.resolve(codeUiPlugin) },
   [chartExtension.name]: { load: () => Promise.resolve(chartUiPlugin) },
   [locationsExtension.name]: { load: () => Promise.resolve(locationsUiPlugin) },
@@ -413,6 +421,8 @@ const selectRoles = () => configureUiRoles((id) => useGraphStore.getState().inde
  * server's report when its catalog changes. Returns the unsubscribe.
  */
 export function startUiPlugins(): () => void {
+  // The first paint reads the host while a family may still be downloading.
+  syncUiPlugins([browserHostUiPlugin]);
   followColorTokens();
   selectRoles();
   void converging.ask();

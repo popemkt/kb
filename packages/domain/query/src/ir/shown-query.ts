@@ -1,11 +1,6 @@
-/**
- * A query and what is in Trash (DESIGN.md → Removal): a person is shown its
- * rows asked without it, the one place a query is made to know of Trash, and
- * a program is given them as it asks, with which of the nodes they name are
- * there.
- */
+/** Shown results leave out the contents of Trash and the roots a family names. Program queries see everything. */
 import { leavingOut, programOf, readEdn, type Program } from "@kb/datalog";
-import { SYSTEM_IDS, type NodeId } from "@kb/model";
+import { SYSTEM_IDS, subtreesOf, type NodeId } from "@kb/model";
 import type { NodeIndex } from "../index/index.ts";
 import { KB_DIALECT, parseEdn } from "./kb-dialect.ts";
 import { namedIn } from "./query-references.ts";
@@ -18,10 +13,9 @@ const TRASH: ReadonlySet<string> = new Set([
   SYSTEM_IDS.trashRankField,
 ]);
 
-const IN_TRASH = {
+const TREE = {
   id: ":node/id",
   member: KB_DIALECT.listing.member,
-  top: SYSTEM_IDS.trash,
 };
 
 /** Every text of `value`, a query's inputs or its rows as JSON. */
@@ -30,23 +24,23 @@ function textsIn(value: unknown): string[] {
   return typeof value === "object" && value !== null ? Object.values(value).flatMap(textsIn) : [];
 }
 
-/** Whether `text`, a query, or an input of one, names Trash: an id alone, or EDN that has it. */
-function namesTrash(text: string): boolean {
-  if (TRASH.has(text)) return true;
+/** The ids a query or input names, as an id alone or in EDN. */
+function namesIn(text: string): string[] {
   const form = readEdn(text);
-  return form !== null && namedIn(form).some((id) => TRASH.has(id));
+  return form === null ? [text] : [text, ...namedIn(form)];
 }
 
-/**
- * `edn`, asked with `inputs`, as a person is shown its rows: nothing in Trash
- * is in them (`leavingOut` says how). A query that itself names Trash, or one
- * of the fields that say where a node there was, asks about it and is left as
- * it is written. A program is given what it asks, so it does not ask through
- * this.
- */
-export function shownQuery(edn: string, inputs: readonly unknown[]): Program {
+/** A query that names a root includes its contents. Naming a Trash provenance field asks about Trash too. */
+export function shownQuery(
+  edn: string,
+  inputs: readonly unknown[],
+  roots: readonly NodeId[],
+): Program {
   const program = programOf(parseEdn(edn), KB_DIALECT, inputs);
-  return [edn, ...textsIn(inputs)].some(namesTrash) ? program : leavingOut(program, IN_TRASH);
+  const named = new Set([edn, ...textsIn(inputs)].flatMap(namesIn));
+  const tops = roots.filter((id) => !named.has(id));
+  if (![...TRASH].some((id) => named.has(id))) tops.push(SYSTEM_IDS.trash);
+  return tops.length === 0 ? program : leavingOut(program, { ...TREE, tops });
 }
 
 /**
@@ -59,4 +53,16 @@ export function trashedAmong(
 ): NodeId[] {
   if (trashed.size === 0) return [];
   return [...new Set(textsIn(rows))].filter((text) => trashed.has(text));
+}
+
+/** What listings and search omit, before counting hits. */
+export function omitted(
+  index: Pick<NodeIndex, "unlistedRoots" | "trashed"> & {
+    stored: Parameters<typeof subtreesOf>[0];
+  },
+  withTrash = false,
+) {
+  const children = index.unlistedRoots.flatMap((id) => index.stored.get(id)?.children ?? []);
+  const hidden = subtreesOf(index.stored, children);
+  return { has: (id: NodeId) => hidden.has(id) || (!withTrash && index.trashed.has(id)) };
 }

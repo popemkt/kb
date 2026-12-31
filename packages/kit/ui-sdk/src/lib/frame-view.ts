@@ -60,7 +60,7 @@ interface ViewCarrier {
  * frame view node.
  *
  * It is read from the schema, the whole graph: how a frame is shown is what
- * its content means, not content an ontology scope chooses, so a frame in a
+ * its content means, not content a scope chooses, so a frame in a
  * scope keeps a view node that is no member of it.
  */
 export function frameViewNodeOf(

@@ -12,16 +12,34 @@
  *   constant.
  */
 import { describe, expect, test } from "bun:test";
+import { BUNDLED_TEXT_FORMATS } from "@kb/bundled";
 import { Clock, DateTime, Effect } from "effect";
 import {
   IndexedNodes,
   SYSTEM_IDS,
   fieldTypeValue,
+  seededTag,
   type KbNode,
   type NodeGraph,
   type Slots,
 } from "@kb/model";
 import { planNodeAddTreeEffect } from "../src/node-add-tree.ts";
+
+test("the plan defines each field once, in order of appearance", () => {
+  const outline = "- a\n  - status:: x\n  - b\n    - owner:: y\n    - status:: z";
+  const plan = Effect.runSync(
+    planNodeAddTreeEffect(
+      { outline, parent: null, createFields: true },
+      IndexedNodes.of([]),
+      BUNDLED_TEXT_FORMATS,
+      { ownFields: [], onTagged: [] },
+    ),
+  );
+  expect(plan.upserts.filter((n) => !plan.ids.includes(n.id)).map((n) => n.text)).toEqual([
+    "status",
+    "owner",
+  ]);
+});
 
 const ROOTS = 5000;
 
@@ -60,7 +78,12 @@ function readsPerItem(items: number): number {
   graph.slots(null); // the one ordering, as the first placement would make it
   reads.n = 0;
   const outline = Array.from({ length: items }, (_, i) => `- top ${i}`).join("\n");
-  const plan = Effect.runSync(planNodeAddTreeEffect({ outline, parent: null }, graph));
+  const plan = Effect.runSync(
+    planNodeAddTreeEffect({ outline, parent: null }, graph, BUNDLED_TEXT_FORMATS, {
+      ownFields: [],
+      onTagged: [],
+    }),
+  );
   expect(plan.ids).toHaveLength(items);
   return reads.n / items;
 }
@@ -128,7 +151,12 @@ function underOneParent(items: number) {
   }));
   const { graph, work } = counting(IndexedNodes.of(store));
   const outline = Array.from({ length: items }, (_, i) => `- child ${i}`).join("\n");
-  const plan = Effect.runSync(planNodeAddTreeEffect({ outline, parent: "s0" }, graph));
+  const plan = Effect.runSync(
+    planNodeAddTreeEffect({ outline, parent: "s0" }, graph, BUNDLED_TEXT_FORMATS, {
+      ownFields: [],
+      onTagged: [],
+    }),
+  );
   expect(plan.ids).toHaveLength(items);
   expect(plan.upserts.find((n) => n.id === "s0")?.children).toEqual(plan.ids);
   return { readsPerItem: work.reads / items, puts: work.puts, files: work.files };
@@ -170,6 +198,8 @@ describe("an outline's date values", () => {
       planNodeAddTreeEffect(
         { outline: "- Ship it\n  - due:: tomorrow", parent: null },
         IndexedNodes.of([due]),
+        BUNDLED_TEXT_FORMATS,
+        { ownFields: [], onTagged: [] },
       ).pipe(
         Effect.provideService(Clock.Clock, clock),
         Effect.provide(DateTime.layerCurrentZoneNamed("Asia/Tokyo")),
@@ -179,3 +209,36 @@ describe("an outline's date values", () => {
     expect(item?.props["f.due"]).toEqual([{ t: "str", v: "2026-11-23" }]);
   });
 });
+
+test.each([false, true])(
+  "an outline's own children precede rows from its tags (import %p)",
+  async (copy) => {
+    const graph = IndexedNodes.of([seededTag("t.task", "task", [], "2026-12-31T00:00:00Z")]);
+    const plan = await Effect.runPromise(
+      planNodeAddTreeEffect(
+        {
+          outline: "- parent #task\n  - first\n  - second",
+          parent: null,
+          ...(copy ? { source: "import" as const } : {}),
+        },
+        graph,
+        BUNDLED_TEXT_FORMATS,
+        {
+          ownFields: [],
+          onTagged: [
+            ({ nodes, node, source, gained }) => {
+              if (source !== "add" || !gained.includes("t.task")) return { node };
+              nodes.put({ ...node, id: "generated", text: "extra" });
+              return { node: { ...node, children: ["generated"] }, written: ["generated"] };
+            },
+          ],
+        },
+      ),
+    );
+    expect(plan.upserts.find((n) => n.text === "parent")?.children).toEqual([
+      ...plan.ids.slice(1),
+      ...(copy ? [] : ["generated"]),
+    ]);
+    expect(plan.upserts.some((n) => n.id === "generated")).toBe(!copy);
+  },
+);

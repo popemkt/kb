@@ -76,6 +76,7 @@ sheet says so beside it.
 | `license` | An SPDX licence id. | `"MIT"`, `"Apache-2.0"` |
 | `capabilities` | What it reaches beyond what kb gives every extension. See below. | |
 | `replaces` | [Provider role claims](#replacing-provider-roles). | |
+| `locks` | What the extension protects: its own tags (parts and optionally field values) and its own fields. See [Declaring locks](#declaring-locks). | `{ "tags": { "sys.tag.kitty.expense": { "parts": ["node", "fields"] } } }` |
 
 kb works out two things itself, so a manifest never declares them:
 - **origin**: built in, linked, the store's own folder, or installed;
@@ -307,6 +308,7 @@ calls actions through `kb-ext-sdk/page`:
 | --- | --- |
 | `useNode(id)` | The node `id`, live: its text, parent, children, tag ids and field values by field id. |
 | `useQuery(edn)` | The rows a Datalog query answers, live. Name nodes by id in it, never by text. |
+| `NodeTags` | `<NodeTags nodeId={id} />` — draws the node's own tags with kb's shared tag pill (click, Shift/⌘-click, keyboard, and kb-gated removal). Takes only `nodeId`. |
 | `invokeAction(id, input)` | A call through the page's one invoke path, as the person, under every guard. Answers its receipt. |
 | `useActionAvailable(id)` | Whether the action is available to the person's calls; `null` until a server has answered. |
 
@@ -325,6 +327,10 @@ function Ledger() {
 }
 ```
 
+To leave an [outline row part](../../DESIGN-UI.md#outline-editor-i1) out
+of the **…** count, return `null`, an empty `span` or `div`, or an element
+with the `hidden` attribute. CSS alone can leave the part in the count.
+
 ## Seeding tags, fields and settings
 
 A repository extension seeds its own nodes the way a bundled family does:
@@ -337,61 +343,86 @@ its own node is seeded.
 ## Declaring locks
 
 When an extension owns data that should only change through its own actions
-(synced external ids, ledger records), declare locks in `defineExtension`:
+(synced external ids, ledger records), declare what it protects in its
+manifest, `<name>.manifest.json`, beside its entry (<name>.ts). The manifest
+is data: kb reads it before it trusts or runs any of the extension's code, and
+refuses ids outside the extension's namespace.
 
-```ts
-export const declaration = defineExtension({
-  name: "kitty",
-  label: "Kitty",
-  seed: (at) => [/* own tags and fields */],
-  locks: {
-    expense: {
-      keeps: ["node", "fields", "values"], // omit "children" so people can add notes underneath
-      fields: ["sys.f.kitty.amount"],      // optional; absent locks every field's values
-      tags: ["sys.tag.kitty.expense"],     // attaches sys.f.locks.tagged on own tags
-      edit: "edit",                        // local action id -> ext.kitty.edit invoked with { id }
+```json
+{
+  "description": "Tracks expenses only through its own actions.",
+  "author": "popemkt",
+  "license": "MIT",
+  "repository": "https://github.com/popemkt/kitty",
+  "locks": {
+    "tags": {
+      "sys.tag.kitty.expense": {
+        "parts": ["node", "fields", "values"],
+        "fields": ["sys.f.kitty.amount"],
+        "edit": "edit"
+      }
     },
-    externalId: {
-      keeps: ["values"],
-      values: ["sys.f.kitty.externalId"],  // attaches sys.f.locks.values on own fields (every node)
-    },
-  },
-});
+    "fields": {
+      "sys.f.kitty.externalId": { "edit": "setExternal" }
+    }
+  }
+}
 ```
 
-- Each declared lock seeds `sys.lock.<name>.<lock>` under `sys.extension.<name>`,
-  held by that extension node. A family may only attach `tags` and `values`
-  locks to tags and fields it seeds itself, and `fields` must name known
-  seeded field definitions.
-- Upgrading a declaration's `keeps`, `fields`, or `edit`, or adding new
-  `tags` / `values` attachments on seeded tags or fields, propagates
-  automatically to existing stores on the next open (`ensureSystemSeed`,
-  keeping person-edited labels; manual `--force` edits to those four
-  policy fields revert on the next open while the family is installed).
-  Removing a lock or detaching an existing lock attachment from a seeded
-  tag or field is done through an explicit family migration
-  (`MigrationPoint`, which holds its own locks) or `SeedRetirement`.
-- Writes covered by a lock succeed only inside the holder's own actions,
-  including nested `invokeAction` calls (checked via the sealed
-  `RunningCall.within` / `family` stack, also exposed read-only on
-  `GuardCall` and `CommitCall`), and inside the holder's own migrations.
-  Reactions run outside any action call and must go through one of the
-  family's own actions to write locked data.
-- To lock or unlock a single node from an action, write `sys.f.locks` via
-  `invokeAction("node.update", { id, setProps: [{ field: "sys.f.locks", value: { t: "ref", v: "sys.lock.<name>.<lock>" } }] })`
-  (or `unsetProps` to release it). Attaching and detaching are holder-only;
-  extensions, reactions, and migrations may attach `sys.f.locks.tagged` /
-  `sys.f.locks.values` only to nodes they own, and `sys.f.locks` cannot
-  target another family's `sys.*` node or a node already locked by another
-  holder.
-- Switching an extension off (`extension.switch` / Settings) releases its
-  locks so the owner can always reach their data; switching it back on
-  re-engages them. Extensions, reactions, and migrations cannot switch
-  any extension, delete another family's lock-carrying tag/field nodes,
-  or alter another family's lock nodes (even with `force`).
+- `tags` names the extension's own tags and which **parts** of every node of
+  that tag are kept (`node`, `children`, `fields`, `values`; extending tags
+  inherit them). `fields` inside a tag entry scopes `values` to those field
+  ids; absent means every field's values. `fields` at the top level names the
+  extension's own fields, whose value is kept on every node.
+- `edit` is a local action id (`edit` means `ext.kitty.edit`), invoked with
+  `{ id }` when a person chooses to edit a locked row, field or value.
+- `adopt` (optional, on `locks`) is a local read action id (`adopt` means
+  `ext.kitty.adopt`), invoked in read scope with `{ holder, releasedAt,
+  changed, added, gone }` when a person previews taking released data back;
+  it answers `{ problems: [{ id, message }] }` and never writes.
+- Ids must be in your namespace: `<name>.…`, or `sys.tag.<name>[.…]` for tags
+  and `sys.f.<name>[.…]` for fields. A manifest naming another namespace is
+  refused when kb reads the manifest, before any code runs.
+- There is no `locks` field in `defineExtension`: locks are declared in the
+  manifest file. A declaration that keeps `locks` in code is refused.
+- When kb opens a store with the extension installed, the host writes the
+  manifest's declaration as one record on the extension's own node
+  (`sys.f.extension.locks`). Every surface — the commit gate, the page's copy
+  of the store, the direct client, the CLI — reads that record; nobody loads
+  the extension or asks `kb.manifest` to learn about a lock. A manifest read
+  on open only adds protection, even while untrusted or when code fails to
+  bundle: what the store already holds stays protected when the extension is
+  uninstalled or its manifest narrows or drops `locks`, and `kb ext list` shows retained rules and
+  the release step (`kb ext release <name> --dropped` or
+  `kb ext release <name>`).
+- To lock or unlock a single node from an extension's own action, call the
+  core actions (`invokeAction("node.lock", { id, parts?, fields?, edit? })`
+  and `invokeAction("node.unlock", { id })`). The holder is never an input:
+  the host stamps your family; you may lock only a node that is not a
+  `sys.*` system node and that no other holder holds. Writing `sys.f.lock`,
+  `sys.f.extension.locks`, or `sys.f.extension.lockRelease` directly is
+  refused at the gate, `--force` included.
+- A person can lock any of their nodes by hand (`kb lock <id>`, `kb unlock
+  <id>`, with `--part` and `--field` options; whole means all four parts).
+  Their lock is held by `"people"`, stops the person too until unlocked, and
+  any person may release it. An extension, script or reaction never releases
+  a lock it does not hold; an agent needs a person's approval through kb's
+  existing approval path for locking and unlocking.
+- Writes covered by a lock succeed only inside the holder's own actions
+  (including nested `invokeAction` calls), its own migrations, and the host's
+  session-open reconcile. A lock holder's data changes only through its
+  actions; reactions run outside any action call and must go through one of
+  the family's own actions to write locked data.
+- Switching an extension off (`extension.switch` / Settings) or uninstalling
+  it leaves its data protected by default; turning it back on works as before.
+  A person releases an extension's data deliberately (`kb ext release <name>`
+  or `lock.release`), or narrows dropped manifest locks with `--dropped`.
+  Released data stays free even after turning the extension back on,
+  reinstalling, or updating, until the person takes it back (`kb ext adopt
+  <name>` or `lock.adopt`).
 - Page views contributed with `provideView` from `kb-ext-sdk/page` may pass
-  `frame: "scroll" | "fixed" | "full"` (default `"fixed"`) to control how
-  the pane frames the full-page view.
+  `frame: "scroll" | "fixed" | "full"` (default `"fixed"`) to control how the
+  pane frames the full-page view.
 
 ## Declared capability requirements
 
@@ -440,3 +471,37 @@ local node write; an empty list declares no reactions. For example:
 The [reaction contract](../../DESIGN.md#transaction-reactions) owns delivery
 and matching. Existing code-only requirements remain supported; a manifest
 field left out remains undeclared, while an empty list declares none.
+
+## Notifications
+
+Declare `{"point":"kb.notifications","kernel":"registry"}` in manifest
+`uses`. Import `NotificationPoint` from `kb-ext-sdk` and contribute a
+reader in the server plugin's apply function. For example, given a numeric
+field storing the instant a run failed in Unix milliseconds, this returns
+one item per failed run.
+
+```ts
+yield* ctx.contribute(NotificationPoint, {
+  id: "failures",
+  value(nodes, { from, to }) {
+    return Array.from(nodes.values()).flatMap(node => {
+      const value = node.props["ext.example.failedAt"]?.[0]
+      if (value?.t !== "num" || value.v < from || value.v >= to) return []
+      return [{ key: node.id, node: node.id, title: node.text, at: value.v }]
+    })
+  },
+})
+```
+
+Use a stable key within the contribution. Every paired device can see the
+title. See [the window and delivery contract](../../DESIGN.md#notifications).
+
+To supply [optional push](../../DESIGN.md#optional-push), claim
+`notifications.push` under [provider replacements](#replacing-provider-roles).
+Use `ctx.provide(NotificationPushService, provider)` with the key from
+`kb-ext-sdk`. A provider answers for one root with an Effect yielding
+`undefined` when unconfigured, or a `PushTransport`. Its `subscribe` accepts
+only destinations on the configured service and replaces that device's
+previous destination. Its `wake` signals only the listed devices. Keep
+destinations private, treat a bad destination independently and send no
+content. The current Android connector supplies ntfy UnifiedPush URLs.

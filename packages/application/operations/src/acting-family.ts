@@ -1,0 +1,370 @@
+/**
+ * Unforgeable, host-stamped execution frame carrying acting-family authority,
+ * caller provenance, and operation-specific host bypass grants
+ * (DESIGN.md → Data model → Locks).
+ *
+ * Private to `@kb/operations` — never exported to extensions or the SDK.
+ * One mechanism governs authority, caller classification, and host bypasses:
+ *
+ * - Every host-managed scope mints an opaque frozen `FrameToken` stored in the
+ *   module-private `LIVE_FRAMES` `WeakMap` and bound to Effect's
+ *   `Context.Reference` (`CurrentFrame`). Structured children (`forkChild`,
+ *   `forkScoped`, concurrent `Effect.all`) inherit the token automatically.
+ * - Leaving a scope deletes its token from `LIVE_FRAMES` in
+ *   `Effect.ensuring`, so detached fibers, unawaited promises, and captured
+ *   `Context` values lose authority and grants immediately when the action exits.
+ * - Every nested scope (another extension, read action, guard, interceptor,
+ *   reaction, script) opens a fresh frame with `grant: null` without mutating
+ *   enclosing frames, so sibling branches keep outer authority and nested
+ *   listeners never inherit a host bypass grant.
+ * - Legacy Promise handlers (`handler(ctx, input)`) bridge the live
+ *   `FrameToken` across `await` via an `AsyncFrameCarrier` installed once by
+ *   `@kb/runtime` (`AsyncLocalStorage`), keeping `@kb/operations` isomorphic.
+ */
+import { Context, Effect } from "effect";
+import {
+  CurrentActor,
+  hasPerson,
+  invocationCaller,
+  type ActionInvocation,
+  type WriteActor,
+} from "@kb/contracts";
+import { actorKind, domainError, type DomainError } from "@kb/model";
+
+const EXTENSION_SOURCE = "ext:";
+
+/** The family that provides an action from its registered `source`, or null for core's. */
+export function familyOfSource(source: string): string | null {
+  return source.startsWith(EXTENSION_SOURCE) ? source.slice(EXTENSION_SOURCE.length) : null;
+}
+
+/** Named host-only operations that may bypass per-node lock checks at the commit gate. */
+export type UpkeepOp = "store.restore" | "seed.reconcile";
+
+/** Positive caller classification; absent or revoked frames are never `"direct"` or `"host"`. */
+type CallerProvenance = "direct" | "host" | "unapproved" | "extension" | "automated";
+
+interface Removal {
+  readonly holder: string;
+  readonly removes: ReadonlySet<string>;
+}
+
+interface FrameState {
+  readonly via: string | null;
+  readonly action: string | null;
+  readonly holder: string | null;
+  readonly insideExtension: boolean;
+  readonly provenance: CallerProvenance;
+  readonly confirmed?: boolean;
+  readonly grant: UpkeepOp | null;
+  readonly removal: Removal | null;
+  readonly bundled?: boolean;
+  /** Nested core work may use the caller's rights only while that call is live. */
+  readonly lender?: FrameToken;
+}
+
+export function writeActor(state: FrameState | null): WriteActor {
+  const person = state?.provenance;
+  return {
+    family: state?.holder ?? null,
+    via: state?.via ?? null,
+    action: state?.action ?? null,
+    person: person === "direct" || person === "unapproved" ? person : "none",
+    leaving: state?.removal?.holder ?? null,
+  };
+}
+
+interface FrameToken {
+  readonly brand: unique symbol;
+}
+
+const LIVE_FRAMES = new WeakMap<object, FrameState>();
+const EXPECTED_BYPASS = Symbol("kb/internal/expectedHostBypass");
+
+/** Attach the package-private expected bypass op to a persist options object. */
+export function forHostBypass<const T extends object>(op: UpkeepOp, options: T): T {
+  return Object.assign({}, options, { [EXPECTED_BYPASS]: op });
+}
+
+/** Read the expected bypass op tagged by {@link forHostBypass}, or null. */
+export function expectedBypassOf(options: object): UpkeepOp | null {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- reading module-private symbol tag
+  const raw = (options as Record<symbol, unknown>)[EXPECTED_BYPASS];
+  return raw === "store.restore" || raw === "seed.reconcile" ? raw : null;
+}
+
+const CurrentFrame = Context.Reference<FrameToken | null>("kb/internal/ExecutionFrame", {
+  defaultValue: () => null,
+});
+
+function mintFrameToken(): FrameToken {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- opaque nominal token checked only against LIVE_FRAMES
+  return Object.freeze({}) as FrameToken;
+}
+
+/** Ambient async storage adapter installed once by `@kb/runtime` for legacy Promise handlers. */
+export interface AsyncFrameCarrier {
+  readonly run: <A>(value: unknown, fn: () => A) => A;
+  readonly get: () => unknown;
+}
+
+let asyncCarrier: AsyncFrameCarrier | null = null;
+
+/** Install the process's async-context carrier once (host-only: `@kb/runtime`). */
+export function installAsyncFrameCarrier(carrier: AsyncFrameCarrier): void {
+  if (asyncCarrier === null) asyncCarrier = carrier;
+}
+
+function liveFrameOf(token: unknown): FrameState | null {
+  if (typeof token !== "object" || token === null) return null;
+  const state = LIVE_FRAMES.get(token);
+  if (!state || (state.lender && !liveFrameOf(state.lender))) return null;
+  return state;
+}
+
+type FrameInspection =
+  | { readonly kind: "absent" }
+  | { readonly kind: "revoked" }
+  | { readonly kind: "live"; readonly token: FrameToken; readonly state: FrameState };
+
+/** Inspect the active host-stamped execution frame (Effect context first, then async carrier). */
+export const inspectFrame: Effect.Effect<FrameInspection> = Effect.gen(function* () {
+  const fromEffect = yield* CurrentFrame;
+  if (fromEffect !== null) {
+    const state = liveFrameOf(fromEffect);
+    return state !== null ? { kind: "live", token: fromEffect, state } : { kind: "revoked" };
+  }
+  const fromAsync = asyncCarrier?.get();
+  if (fromAsync === undefined) return { kind: "absent" };
+  const state = liveFrameOf(fromAsync);
+  if (state === null) return { kind: "revoked" };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- verified live member of LIVE_FRAMES
+  return { kind: "live", token: fromAsync as FrameToken, state };
+});
+
+/**
+ * Capture a live reader of the current execution frame: every call re-checks
+ * `LIVE_FRAMES`, so an in-flight write loses its rights the moment its action
+ * exits and revokes the frame.
+ */
+export const captureLiveFrame: Effect.Effect<() => FrameState | null> = Effect.map(
+  inspectFrame,
+  (frame) => (frame.kind === "live" ? () => liveFrameOf(frame.token) : () => null),
+);
+
+/** Run a legacy Promise handler with the currently live `FrameToken` carried across `await`. */
+export const tryPromiseInCurrentAsyncFrame = <A, E>(
+  fn: () => Promise<A>,
+  onError: (cause: unknown) => E,
+): Effect.Effect<A, E> =>
+  Effect.gen(function* () {
+    const inspected = yield* inspectFrame;
+    const carrier = asyncCarrier;
+    const invoke =
+      carrier === null || inspected.kind !== "live" ? fn : () => carrier.run(inspected.token, fn);
+    return yield* Effect.tryPromise({ try: invoke, catch: onError });
+  });
+
+/** Open a fresh host-stamped frame (defaulting to `grant: null`) and revoke it on exit. */
+function withFrame<A, E, R>(
+  spec: Pick<FrameState, "holder" | "insideExtension" | "provenance"> & Partial<FrameState>,
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> {
+  return Effect.gen(function* () {
+    const token = mintFrameToken();
+    const state: FrameState = {
+      via: null,
+      action: null,
+      ...spec,
+      grant: spec.grant ?? null,
+      removal: spec.removal ?? null,
+    };
+    LIVE_FRAMES.set(token, state);
+    return yield* effect.pipe(
+      Effect.provideService(CurrentFrame, token),
+      Effect.provideService(CurrentActor, writeActor(state)),
+      Effect.ensuring(
+        Effect.sync(() => {
+          LIVE_FRAMES.delete(token);
+        }),
+      ),
+    );
+  });
+}
+
+/** Run a family's migration with its owning family's lock authority (still subject to lock controls). */
+export const withMigrationFamily = Effect.fnUntraced(function* <A, E, R>(
+  family: string,
+  effect: Effect.Effect<A, E, R>,
+) {
+  const ambient = yield* inspectFrame;
+  const action = ambient.kind === "live" ? ambient.state.action : null;
+  return yield* withFrame(
+    { holder: family, insideExtension: false, provenance: "automated", action },
+    effect,
+  );
+});
+
+/**
+ * Run `effect` with no lock authority, no host bypass grant, and non-direct
+ * provenance (guards, interceptors, reactions, scripts, read scopes).
+ */
+export function withoutAuthority<A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+  options: { readonly insideExtension?: boolean } = {},
+): Effect.Effect<A, E, R> {
+  return Effect.gen(function* () {
+    const ambient = yield* inspectFrame;
+    const insideExtension =
+      options.insideExtension === true ||
+      (ambient.kind === "live" && ambient.state.insideExtension) ||
+      ambient.kind === "revoked";
+    return yield* withFrame(
+      { holder: null, insideExtension, provenance: insideExtension ? "extension" : "automated" },
+      effect,
+    );
+  });
+}
+
+function isDirectInvocation(invocation: ActionInvocation): boolean {
+  const caller = invocationCaller(invocation);
+  if (caller === "capture-device" || caller === "capture-pairing") return false;
+  const kind = actorKind(invocation.actor);
+  return kind === "human" || kind === "cli" || (kind === "agent" && invocation.approved === true);
+}
+
+/** Stamp the execution frame for an action's handler dispatch. */
+export function stampHandler<A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+  options: {
+    readonly write: boolean;
+    readonly family: string | null;
+    readonly via: string | null;
+    readonly bundled: boolean;
+    readonly invocation: ActionInvocation;
+    readonly enteringScript: boolean;
+  },
+): Effect.Effect<A, E, R> {
+  return Effect.gen(function* () {
+    const ambient = yield* inspectFrame;
+    const dispatch = { via: options.via, action: options.invocation.id, bundled: options.bundled };
+    if (ambient.kind === "revoked") {
+      return yield* withFrame(
+        { ...dispatch, holder: null, insideExtension: true, provenance: "automated" },
+        effect,
+      );
+    }
+    const ambientExt = ambient.kind === "live" && ambient.state.insideExtension;
+    if (!options.write) {
+      const insideExtension = options.family !== null || ambientExt;
+      return yield* withFrame(
+        {
+          ...dispatch,
+          holder: null,
+          insideExtension,
+          provenance: insideExtension ? "extension" : "automated",
+        },
+        effect,
+      );
+    }
+    if (options.family !== null) {
+      return yield* withFrame(
+        { ...dispatch, holder: options.family, insideExtension: true, provenance: "extension" },
+        effect,
+      );
+    }
+    if (options.enteringScript) {
+      return yield* withFrame(
+        { ...dispatch, holder: null, insideExtension: ambientExt, provenance: "automated" },
+        effect,
+      );
+    }
+    if (ambient.kind === "live") {
+      // A nested core action keeps its caller's rights, never its grants or action id.
+      const { holder, insideExtension, provenance, confirmed = false } = ambient.state;
+      return yield* withFrame(
+        { ...dispatch, holder, insideExtension, provenance, confirmed, lender: ambient.token },
+        effect,
+      );
+    }
+    const provenance = isDirectInvocation(options.invocation) ? "direct" : "unapproved";
+    // A CLI call is direct, but changing a setting that protects data still needs a yes.
+    const confirmed = provenance === "direct" && hasPerson(options.invocation);
+    return yield* withFrame(
+      { ...dispatch, holder: null, insideExtension: false, provenance, confirmed },
+      effect,
+    );
+  });
+}
+
+function bypassRefusal(op: UpkeepOp): DomainError {
+  return domainError(
+    "forbidden",
+    `${op} is a host-only operation and requires a direct caller outside any extension, script, or reaction`,
+    { rule: "lock_bypass", exception: op },
+  );
+}
+
+/** Grant a direct caller permission to restore the store until the call exits. */
+export function withStoreRestoreGrant<A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E | DomainError, R> {
+  return Effect.gen(function* () {
+    const frame = yield* inspectFrame;
+    if (
+      frame.kind !== "live" ||
+      frame.state.provenance !== "direct" ||
+      frame.state.insideExtension
+    ) {
+      return yield* bypassRefusal("store.restore");
+    }
+    return yield* withFrame(
+      { ...frame.state, removal: null, grant: "store.restore", lender: frame.token },
+      effect,
+    );
+  });
+}
+
+/**
+ * Authorize session-open seed reconciliation (`seed.reconcile`) on a fresh
+ * host frame revoked on exit. Restricted to `@kb/runtime` via
+ * `RESTRICTED_SYMBOLS`; refuses revoked ambient frames.
+ */
+export function withSeedReconcileGrant<A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E | DomainError, R> {
+  return Effect.gen(function* () {
+    const ambient = yield* inspectFrame;
+    if (ambient.kind === "revoked") return yield* bypassRefusal("seed.reconcile");
+    return yield* withFrame(
+      {
+        holder: null,
+        insideExtension: false,
+        provenance: "host",
+        grant: "seed.reconcile",
+      },
+      effect,
+    );
+  });
+}
+
+/** Only a confirmed uninstall may remove the exact set previewed for that holder. */
+export function withRemoval<A, E, R>(
+  removal: Removal,
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> {
+  return Effect.gen(function* () {
+    const ambient = yield* inspectFrame;
+    if (ambient.kind !== "live")
+      return yield* Effect.die("an uninstall needs a live execution frame");
+    const { state } = ambient;
+    return yield* withFrame(
+      {
+        ...state,
+        lender: ambient.token,
+        removal,
+      },
+      effect,
+    );
+  });
+}

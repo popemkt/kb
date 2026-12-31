@@ -1,10 +1,10 @@
 /**
  * The isomorphic node shape every reader is asked of, and the generic,
  * kind-agnostic readers over its props. They are the only place a prop is
- * decoded, so every resolution surface — ontology membership, ref-target
+ * decoded, so every resolution surface — ref-target
  * constraints, CLI receipts — reads the same bytes the same way.
  */
-import { sameValue, SYSTEM_IDS, type NodeId, type PropValue } from "./model.ts";
+import { COMMIT_FIELDS, sameValue, SYSTEM_IDS, type NodeId, type PropValue } from "./model.ts";
 import { own } from "./own.ts";
 
 /**
@@ -50,8 +50,8 @@ export function strValueOf(
  * It is deliberately NOT the same list a UI renders as `#tag` chips: the
  * badge list drops the kind refs (`sys.tag`, `sys.field`) because a chip
  * saying "#tag" on a tag's own page would be nonsense. That is a *display*
- * rule. Reading badges back as truth is what made `sys.f.onto.include`
- * (`targetTag → sys.tag`) resolve to the empty set and the field unfillable.
+ * rule. Resolving `targetTag → sys.tag` against badges would leave
+ * a field targeting all tags with no choices.
  */
 export function typeRefsOf(node: Pick<NodeLike, "props"> | undefined): NodeId[] {
   return refValuesOf(node, SYSTEM_IDS.typeField);
@@ -86,7 +86,9 @@ export function isEmptyRow(
     node.children.length === 0 &&
     Object.entries(node.props).every(
       ([field, values]) =>
-        (blank && field === SYSTEM_IDS.typeField) || values.every((value) => isMade(field, value)),
+        COMMIT_FIELDS.includes(field) ||
+        (blank && field === SYSTEM_IDS.typeField) ||
+        values.every((value) => isMade(field, value)),
     )
   );
 }

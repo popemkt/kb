@@ -54,6 +54,34 @@ describe("the manifest's shape", () => {
     ).toBe(false);
   });
 
+  test("declares locks on its own tags and fields, refusing malformed entries", () => {
+    const valid = ExtensionManifestSchema.safeParse({
+      locks: {
+        tags: {
+          "sys.tag.kitty.expense": {
+            parts: ["node", "fields", "values"],
+            fields: ["sys.f.kitty.amount"],
+            edit: "edit",
+          },
+        },
+        fields: { "sys.f.kitty.externalId": { edit: "setExternal" } },
+      },
+    });
+    expect(valid.success).toBe(true);
+    for (const locks of [
+      { tags: { tag: { parts: [] } } },
+      { tags: { tag: { parts: ["node", "node"] } } },
+      { tags: { tag: { parts: ["node"], fields: ["sys.f.kitty.amount"] } } },
+      { tags: { tag: { parts: ["node"], edit: "ext.other.edit" } } },
+      { fields: { field: { edit: "ext.other.edit" } } },
+      { unknown: {} },
+    ]) {
+      expect(ExtensionManifestSchema.safeParse({ locks }).success, JSON.stringify(locks)).toBe(
+        false,
+      );
+    }
+  });
+
   test("takes a secret's reference only as one of kb's secret references, and each name once", () => {
     for (const ref of ["env:FX_KEY", "keychain:kb/fx", "dotenv:/home/a/.env#FX", "sealed:fx"]) {
       expect(takesSecrets([{ name: "fx", why: "rates", ref }])).toBe(true);

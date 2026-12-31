@@ -22,9 +22,10 @@ type Declare = (program: Command) => void;
  */
 const COMMANDS: readonly {
   readonly names: readonly string[];
-  readonly load: () => Promise<Declare>;
+  readonly load: (root?: string) => Promise<Declare | null>;
 }[] = [
   { names: ["mcp"], load: () => import("./commands/mcp.ts").then((m) => m.mcpCommand) },
+  { names: ["push"], load: () => import("./commands/push.ts").then((m) => m.pushCommand) },
   { names: ["ui"], load: () => import("./commands/ui.ts").then((m) => m.uiCommand) },
   {
     names: ["init", "store"],
@@ -39,8 +40,16 @@ const COMMANDS: readonly {
     load: () => import("./commands/trash.ts").then((m) => m.trashCommands),
   },
   {
-    names: ["field", "tag", "ontology"],
+    names: ["lock", "unlock"],
+    load: () => import("./commands/locks.ts").then((m) => m.lockCommands),
+  },
+  {
+    names: ["field", "tag"],
     load: () => import("./commands/schema.ts").then((m) => m.schemaCommands),
+  },
+  {
+    names: ["ontology"],
+    load: (root) => import("./host-plugins.ts").then((m) => m.ontologyCommands(root)),
   },
   {
     names: ["query", "run", "search", "backlinks", "children"],
@@ -114,13 +123,20 @@ export function programFor(argv: readonly string[]): Promise<Command> {
       // Read the global options before selecting a module. Commander's
       // exit override can throw during this scan, so main handles it
       // through the same promise as the command's parse.
-      const [name] = baseProgram(argv).parseOptions(argv.slice(2)).operands;
+      const scan = baseProgram(argv);
+      const [name] = scan.parseOptions(argv.slice(2)).operands;
       const named = COMMANDS.filter(({ names }) => name !== undefined && names.includes(name));
-      return Promise.all((named.length > 0 ? named : COMMANDS).map((row) => row.load()));
+      const { root } = scan.opts<{ root?: string }>();
+      const load = (rows: typeof COMMANDS) => Promise.all(rows.map((row) => row.load(root)));
+      if (!named.length) return load(COMMANDS);
+      // A switched-off command is unknown. Give Commander the available names for suggestions.
+      return load(named).then((found) =>
+        found.some(Boolean) ? found : load(COMMANDS.filter((row) => !named.includes(row))),
+      );
     })
     .then((declares) => {
       const program = baseProgram(argv);
-      for (const declare of declares) declare(program);
+      for (const declare of declares) declare?.(program);
       return program;
     });
 }

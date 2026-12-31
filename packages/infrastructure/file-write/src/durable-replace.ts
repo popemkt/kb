@@ -66,7 +66,7 @@ function fsyncDir(dir: string): void {
  */
 interface FileReplacement {
   readonly path: string;
-  readonly body: string;
+  readonly body: string | Uint8Array;
   readonly backupPath?: string;
   readonly mode?: number;
 }

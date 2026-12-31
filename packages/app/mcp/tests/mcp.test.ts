@@ -1,4 +1,4 @@
-import { NO_SWITCHES, requiresApproval } from "@kb/contracts";
+import { listedOn, type DecidedEntry } from "@kb/contracts";
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { present } from "@kb/model";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -7,9 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { ACTION_META_KEY, createMcpServer } from "../src/mcp.ts";
+import { ACTION_META_KEY, createMcpServer, MCP_WIRE } from "../src/mcp.ts";
 import { Effect } from "effect";
-import { registryFor, bunFileSystemLayer } from "@kb/runtime";
+import { bunFileSystemLayer } from "@kb/runtime";
 
 const run = <A, E, R>(effect: Effect.Effect<A, E, R>): Promise<A> =>
   Effect.runPromise(effect.pipe(Effect.provide(bunFileSystemLayer)) as Effect.Effect<A, E>);
@@ -45,6 +45,19 @@ async function callJson(
     isError: result.isError === true,
     body: JSON.parse(present(first, "a text content").text),
   };
+}
+
+function expectActionToolsListed(
+  names: ReadonlySet<string>,
+  actions: readonly DecidedEntry[],
+): void {
+  for (const entry of actions) {
+    const tool = entry.id.replaceAll(".", "_");
+    expect({ tool, listed: names.has(tool) }).toEqual({
+      tool,
+      listed: listedOn(MCP_WIRE, entry),
+    });
+  }
 }
 
 describe("MCP surface", () => {
@@ -105,14 +118,23 @@ describe("MCP surface", () => {
     const listed = await client.listTools();
     const names = new Set(listed.tools.map((t) => t.name));
     expect(names.has("kb_manifest")).toBe(true);
+    expect(listed.tools.find((tool) => tool.name === "ontology_members")).toMatchObject({
+      _meta: { [ACTION_META_KEY]: { id: "ontology.members", mode: { kind: "read" } } },
+    });
     // A tool cannot carry a person's approval, and an alias is not listed beside its action.
-    for (const entry of (await run(registryFor(root, NO_SWITCHES))).manifestEntries()) {
-      const tool = entry.id.replaceAll(".", "_");
-      expect({ tool, listed: names.has(tool) }).toEqual({
-        tool,
-        listed: entry.aliasOf === undefined && !requiresApproval(entry.mode),
-      });
-    }
+    const manifest = await callJson(client, "kb_manifest", {});
+    const actions = (
+      manifest.body as {
+        actions: DecidedEntry[];
+      }
+    ).actions;
+    expectActionToolsListed(names, actions);
+    expect(names.has("notifications_subscribe")).toBe(false);
+    expect(names.has("notifications_upcoming")).toBe(true);
+    // Locking and unlocking require a person's approval, so an agent's MCP
+    // listing leaves them out even though the manifest names them.
+    expect(actions.find((entry) => entry.id === "node.lock")?.decision).toBe("ask");
+    expect(names.has("node_lock")).toBe(false);
 
     const nodeAddTool = listed.tools.find((t) => t.name === "node_add");
     expect(nodeAddTool?.annotations?.destructiveHint).toBe(true);
@@ -286,6 +308,21 @@ describe("MCP surface", () => {
       expect(described("node_get")).toContain(
         "Of a node in Trash, inTrash says which node went there",
       );
+    } finally {
+      await close();
+    }
+  });
+
+  test("node_add explains why an impossible reminder cannot be stored", async () => {
+    const { client, close } = await connect(root);
+    try {
+      const reply = await callJson(client, "node_add", {
+        text: "Dentist",
+        parent: null,
+        props: [{ field: "sys.f.remindAt", value: { t: "str", v: "2027-02-29T15:00:00Z" } }],
+      });
+      expect(reply.isError).toBe(true);
+      expect(JSON.stringify(reply.body)).toContain("real date and time");
     } finally {
       await close();
     }

@@ -10,7 +10,7 @@
  * "nothing", an absent one says nothing at all.
  */
 import { z } from "zod";
-import { parseSecretRef, secretRefLabel } from "@kb/model";
+import { schemaNamespaceIssue, type NodeId, parseSecretRef, secretRefLabel } from "@kb/model";
 import { KERNEL_HOSTS } from "@kb/plugin";
 import { PointNameSchema, RoleNameSchema } from "./point-names.ts";
 import { TxMatchSchema, describeTxMatch } from "./tx-match.ts";
@@ -88,6 +88,88 @@ const PointUseSchema = z.strictObject({
 });
 export type PointUse = z.infer<typeof PointUseSchema>;
 
+/** Every part a lock may protect, in canonical order. */
+export const LOCK_PARTS = ["node", "children", "fields", "values"] as const;
+export type LockPart = (typeof LOCK_PARTS)[number];
+
+export interface LockTagDeclaration {
+  readonly parts: readonly LockPart[];
+  readonly fields?: readonly NodeId[];
+  readonly edit?: string;
+}
+
+type LockFieldDeclaration = Pick<LockTagDeclaration, "edit">;
+/** A declaration record, stored on the extension node from its manifest. */
+export interface LockDeclaration {
+  readonly tags?: Readonly<Record<NodeId, LockTagDeclaration>>;
+  readonly fields?: Readonly<Record<NodeId, LockFieldDeclaration>>;
+}
+
+export function lockDeclarationIssue(
+  family: string,
+  declaration: LockDeclaration,
+  families: readonly string[] = [],
+  owners?: ReadonlyMap<NodeId, string>,
+): string | null {
+  const validate = (id: NodeId, kind: "tag" | "field"): string | null => {
+    const issue = schemaNamespaceIssue(id, family, kind, families);
+    if (issue !== null) return `locks: ${issue}`;
+    const owner = owners?.get(id);
+    return owner !== undefined && owner !== family ? `locks: ${id} is seeded by ${owner}` : null;
+  };
+  const fields = Object.keys(declaration.fields ?? {});
+  for (const [id, entry] of Object.entries(declaration.tags ?? {})) {
+    const issue = validate(id, "tag");
+    if (issue !== null) return issue;
+    fields.push(...(entry.fields ?? []));
+  }
+  for (const id of fields) {
+    const issue = validate(id, "field");
+    if (issue !== null) return issue;
+  }
+  return null;
+}
+
+const LockPartsSchema = z
+  .array(z.enum(LOCK_PARTS))
+  .min(1)
+  .refine((parts) => new Set(parts).size === parts.length, {
+    message: "a lock part may not be named twice",
+  });
+
+const localAction = Words.refine((id) => !id.startsWith("ext."), {
+  message: "expected a local action id, not an ext.* id",
+}).optional();
+
+const LockTagDeclarationSchema = z
+  .strictObject({
+    /** Which parts of a node of this tag are kept. */
+    parts: LockPartsSchema,
+    /** Which fields' values `values` keeps; absent keeps every field's values. */
+    fields: z.array(Words).optional(),
+    /** Local action id in this extension, invoked with `{ id }` on edit gestures. */
+    edit: localAction,
+  })
+  .refine(
+    (entry) =>
+      entry.fields === undefined || entry.fields.length === 0 || entry.parts.includes("values"),
+    { message: "fields scope the values part; add values to parts" },
+  );
+
+const LockFieldDeclarationSchema = z.strictObject({
+  /** Local action id in this extension, invoked with `{ id }` on edit gestures. */
+  edit: localAction,
+});
+
+const LockDeclarationSchema = z.strictObject({
+  /** This extension's own tags and which parts of their nodes are kept. */
+  tags: z.record(z.string(), LockTagDeclarationSchema).optional(),
+  /** This extension's own fields, whose value is kept on every node. */
+  fields: z.record(z.string(), LockFieldDeclarationSchema).optional(),
+  /** Local read action id in this extension, invoked on adopt preview with what changed since release. */
+  adopt: localAction,
+});
+
 const PointUsesSchema = z
   .array(PointUseSchema)
   .refine(
@@ -111,6 +193,13 @@ export const ExtensionManifestSchema = z.strictObject({
   uses: PointUsesSchema.optional(),
   /** Local transaction matches; requires the registry after-commit capability. */
   reacts: z.array(TxMatchSchema).optional(),
+  /**
+   * What this extension protects (DESIGN.md → Data model → Locks): its own
+   * tags (parts, and optionally which field values) and its own fields (their
+   * value on every node). Ids must be in its namespace. Readable before its
+   * code is trusted; the host writes it as one record on the extension node.
+   */
+  locks: LockDeclarationSchema.optional(),
 });
 export type ExtensionManifest = z.infer<typeof ExtensionManifestSchema>;
 

@@ -1,9 +1,10 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import {
   cn,
   focusPageIn,
   matchRoute,
   NotFound,
+  PanePageContext,
   RoutePoint,
   useContributions,
   ViewSlot,
@@ -14,9 +15,9 @@ import {
   ViewPoint,
 } from "@kb/ui-sdk";
 import { PageBackdropHost, ThemeArt } from "@kb/appearance-kit";
+import { paneSubjectAt, subjectOf } from "@/lib/pane-subject";
 import { pageEditor } from "@/stores/page-editor";
 import { scrollRegions } from "@/stores/pane-scroll";
-import { paneSubjectAt } from "@/lib/pane-subject";
 import { PaneTrash } from "./pane-trash";
 
 const NOT_FOUND = <NotFound what="Page" back={{ label: "Home", path: "/" }} />;
@@ -100,15 +101,22 @@ export function PageFrame({
  * down with it. A route whose view is not loaded is not found.
  */
 function RouteBody({ route, subject }: { route: ResolvedRoute; subject: string | undefined }) {
+  const nodeId = subjectOf(route.params);
+  const panePage = useMemo(
+    () => (nodeId === undefined ? null : { view: route.view.id, nodeId }),
+    [route.view.id, nodeId],
+  );
   return (
-    <ViewSlot
-      view={route.view}
-      params={route.params}
-      placement="page"
-      fallback={NOT_FOUND}
-      pending={<WorkspaceState title={route.pendingTitle} loading />}
-      {...(subject === undefined ? {} : { subject })}
-    />
+    <PanePageContext.Provider value={panePage}>
+      <ViewSlot
+        view={route.view}
+        params={route.params}
+        placement="page"
+        fallback={NOT_FOUND}
+        pending={<WorkspaceState title={route.pendingTitle} loading />}
+        {...(subject === undefined ? {} : { subject })}
+      />
+    </PanePageContext.Provider>
   );
 }
 
@@ -135,7 +143,7 @@ export function PaneFrame({ path, subject }: { readonly path: string; readonly s
   }, [path]);
   const routes = useContributions(RoutePoint);
   const route = matchRoute(routes, path);
-  const node = paneSubjectAt(routes, path, "") ?? "";
+  const node = paneSubjectAt(route, "") ?? "";
   const body = route === null ? NOT_FOUND : <RouteBody route={route} subject={subject} />;
   return (
     <div

@@ -1,4 +1,4 @@
-import { LEGACY_GRAPH_RETIREMENTS, VIEW_FAMILY_OPTIONS } from "@kb/model";
+import { VIEW_FAMILY_OPTIONS } from "@kb/model";
 import { GRAPH_POINT_DEFINITIONS } from "./point-definitions.ts";
 /**
  * The graph family's declaration and its shared plugin (DESIGN.md →
@@ -64,7 +64,6 @@ export const graphExtension = defineExtension({
   // The default perspective lost its `sys.` prefix, so the write guard
   // does not lock it.
   retires: [
-    ...LEGACY_GRAPH_RETIREMENTS,
     { from: "sys.lens.all-mentions", to: GRAPH_IDS.lensAllMentions },
     // An option's label the seed renamed in place: every reference field but the tag.
     {

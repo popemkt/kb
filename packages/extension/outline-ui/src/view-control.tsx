@@ -3,73 +3,67 @@ import { queryTextOf } from "@kb/model";
 import { browserHost, cn, IconButton, Reveal, useFrameViews } from "@kb/ui-sdk";
 import { type FrameViewKey, localIdOf } from "@kb/views";
 import { useOutlineNode } from "./outline.store";
-import { useViewToolbarShown, viewToolbarId } from "./view-toolbar-shown";
+import { type ToolbarShown, useViewToolbarShown, viewToolbarId } from "./view-toolbar-shown";
 import { queryBuilderId, setQueryBuilderOpen, useQueryBuilderOpen } from "./query-builder/open";
 
-/**
- * A frame's view control: one button, the view its rows are shown in, which
- * opens and closes the view toolbar over them (`view-toolbar`), and on a query node,
- * before it, the one that opens its query. It stands at the end of the
- * frame's own line, which keeps it room, so it covers nothing.
- *
- * It is quiet until the line is pointed at, holds focus or has the bar open
- * (`Reveal`). While the view is filtered it always shows, as a tinted
- * funnel: rows are missing, and this is what says so.
- */
-export function ViewControl({
-  frameId,
-  view,
-  by,
-}: {
-  frameId: string;
-  /** The view the frame's children are shown in now; null while none is provided. */
-  view: FrameViewKey | null;
-  /** The line that shows it (`Reveal`); null draws it at rest. */
-  by: "node" | "header" | null;
-}) {
-  const views = useFrameViews();
-  const frame = useOutlineNode(frameId);
-  const { shown: open, filtered } = useViewToolbarShown(frameId);
-  const query = queryTextOf(frame);
-  const queryOpen = useQueryBuilderOpen(frameId, query);
-  const shown = view === null ? undefined : views.find(({ key }) => key === view);
-  const Glyph = filtered ? FunnelIcon : (shown?.picker.icon ?? SlidersHorizontalIcon);
+export function QueryButton({ frameId, query }: { frameId: string; query: string }) {
+  const open = useQueryBuilderOpen(frameId, query);
+  return (
+    <IconButton
+      icon={MagnifyingGlassIcon}
+      size="md"
+      weight={open ? "bold" : "regular"}
+      label={open ? "Hide query" : "Edit query"}
+      className={cn(open && "text-foreground")}
+      data-query-toggle={frameId}
+      aria-expanded={open}
+      aria-controls={open ? queryBuilderId(frameId) : undefined}
+      onClick={() => setQueryBuilderOpen(frameId, !open)}
+    />
+  );
+}
 
+interface Frame {
+  frameId: string;
+  view: FrameViewKey | null;
+}
+
+/** A filtered view always shows its funnel, even when the toolbar is closed. */
+export function ViewButton({ frameId, view, toolbar }: Frame & { toolbar: ToolbarShown }) {
+  const views = useFrameViews();
+  const shown = view === null ? undefined : views.find(({ key }) => key === view);
+  const { shown: open, filtered } = toolbar;
+  return (
+    <IconButton
+      icon={filtered ? FunnelIcon : (shown?.picker.icon ?? SlidersHorizontalIcon)}
+      size="md"
+      weight={open ? "bold" : "regular"}
+      label={open ? "Hide view toolbar" : "Show view toolbar"}
+      className={cn(open && "text-foreground", filtered && "text-primary hover:text-primary")}
+      data-view-button="true"
+      data-frame-id={frameId}
+      aria-expanded={open}
+      aria-controls={open ? viewToolbarId(frameId) : undefined}
+      onClick={() => browserHost().viewToolbars.show(frameId, !open)}
+    />
+  );
+}
+
+/** The page's own controls stay in sight on touch screens. */
+export function ViewControl({ frameId, view, by }: Frame & { by: "header" | null }) {
+  const toolbar = useViewToolbarShown(frameId);
+  const query = queryTextOf(useOutlineNode(frameId));
   return (
     <Reveal
-      by={filtered ? null : by}
-      // A page draws one of these per open row: a finger sees the row's it is on.
-      touch={by === "node" ? "focus" : "rest"}
+      by={toolbar.filtered ? null : by}
+      touch="rest"
       className="kb-view-control select-none"
       data-view-control={frameId}
       data-active-mode={view === null ? undefined : localIdOf(view)}
       onClick={(e) => e.stopPropagation()}
     >
-      {query === null ? null : (
-        <IconButton
-          icon={MagnifyingGlassIcon}
-          size="md"
-          weight={queryOpen ? "bold" : "regular"}
-          label={queryOpen ? "Hide query" : "Edit query"}
-          className={cn(queryOpen && "text-foreground")}
-          data-query-toggle={frameId}
-          aria-expanded={queryOpen}
-          aria-controls={queryOpen ? queryBuilderId(frameId) : undefined}
-          onClick={() => setQueryBuilderOpen(frameId, !queryOpen)}
-        />
-      )}
-      <IconButton
-        icon={Glyph}
-        size="md"
-        weight={open ? "bold" : "regular"}
-        label={open ? "Hide view toolbar" : "Show view toolbar"}
-        className={cn(open && "text-foreground", filtered && "text-primary hover:text-primary")}
-        data-view-button="true"
-        data-frame-id={frameId}
-        aria-expanded={open}
-        aria-controls={open ? viewToolbarId(frameId) : undefined}
-        onClick={() => browserHost().viewToolbars.show(frameId, !open)}
-      />
+      {query !== null && <QueryButton frameId={frameId} query={query} />}
+      <ViewButton frameId={frameId} view={view} toolbar={toolbar} />
     </Reveal>
   );
 }

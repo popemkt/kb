@@ -1,5 +1,5 @@
 import { Context, type Effect, type Stream } from "effect";
-import type { DomainError, LegacyDocsView } from "@kb/model";
+import type { DomainError } from "@kb/model";
 import type { SavedQuery } from "./protocol.ts";
 
 /**
@@ -36,28 +36,6 @@ interface SavedQueriesPort {
 
 export class SavedQueries extends Context.Service<SavedQueries, SavedQueriesPort>()(
   "kb/SavedQueries",
-) {}
-
-/** What a root still keeps as `.kb/views/*.json`: the specs, and the ones that cannot be imported. */
-export interface LegacyDocsViewFiles {
-  readonly views: readonly LegacyDocsView[];
-  /** One line per spec file left out, naming it and why. */
-  readonly skipped: readonly string[];
-}
-
-/**
- * The docs view specs a root kept before docs views were view nodes: what
- * `views.migrate` imports, then retires. Nothing else reads them.
- * GAP [[01M3YM5YCHGX6S04KN4G75B9RF]]
- */
-interface LegacyDocsViewsPort {
-  readonly read: Effect.Effect<LegacyDocsViewFiles, DomainError>;
-  /** Remove the spec files of `names`, which an import has made view nodes of. */
-  retire(names: readonly string[]): Effect.Effect<void, DomainError>;
-}
-
-export class LegacyDocsViews extends Context.Service<LegacyDocsViews, LegacyDocsViewsPort>()(
-  "kb/LegacyDocsViews",
 ) {}
 
 interface AssetsPort {

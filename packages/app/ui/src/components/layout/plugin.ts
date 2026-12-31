@@ -18,7 +18,7 @@ import { HomeSection, HomeSurface } from "./home";
 import { LayoutViewSurface } from "./layout-view";
 import { NodeReadSurface } from "./node-read";
 import { NodeViewSurface } from "./node-view";
-import { matchHome, matchNode } from "./routes";
+import { matchNode } from "./routes";
 
 /** The graph as the page holds it now, for a route's frame, which is read outside a render. */
 const homeLookup = (id: string) => schemaOf(useGraphStore.getState()).get(id);
@@ -74,7 +74,7 @@ export const layoutUiPlugin = definePlugin({
           RoutePoint,
           provideRoute({
             view: HomeView,
-            match: matchHome,
+            match: (_path, matchOutline) => (matchOutline(null) ? {} : null),
             entry: "/",
             // Framed as the default view type says a page it is the whole of is.
             frame: () => defaultViewFrame(WORKSPACE_ROOT_ID, homeLookup),

@@ -1,7 +1,7 @@
 /**
  * Field values are in the outline's keyboard path: a row's values sit
  * between its text and the next row, and the arrows pass through them in the
- * order they are drawn, whether the row is an outline row, a table row or a
+ * order they are drawn, a caret as a caret and a selection as a selection, whether the row is an outline row, a table row or a
  * card. Driven through a real `NodeBlock` and the store.
  */
 import { framedAs, type FrameViewName, viewOptionNodes } from "@/fixtures/view-fields";
@@ -147,30 +147,52 @@ describe.each([
     return editor;
   }
 
-  it("↓ from a row's last line lands on its first value; on through the values; out to the next row", async () => {
-    const alpha = await editRow("n.a", 5);
-    await press(alpha, "ArrowDown");
-    expect(focused()).toBe(slots()[0]);
-    await press(present(focused(), "first value"), "ArrowDown");
-    expect(focused()).toBe(slots()[1]);
-    await press(present(focused(), "second value"), "ArrowDown");
-    const s = useOutlineStore.getState();
-    expect(s.activeNodeId).toBe("n.b");
-  });
+  const isEditing = (slot: HTMLElement | undefined) =>
+    slot?.contains(focused()) === true && focused()?.getAttribute("contenteditable") === "true";
+  const caretIn = () => slots().findIndex(isEditing);
+  /** The row selected, its values reached as the selection reaches them. */
+  async function selectRow(id: string) {
+    await act(async () => useOutlineStore.getState().selectNode(id, keyOf(id)));
+    await settle();
+  }
+  /** The keyboard on a value of Alpha, at rest. */
+  async function enter(value: 0 | 1) {
+    // Its parent opens for the edit, so its values are drawn.
+    await editRow("n.a", 5);
+    await act(async () => present(slots()[value], "a value").focus());
+  }
 
-  it("↑ from the next row comes back through the row above's values, to its text", async () => {
-    const beta = await editRow("n.b", 0);
-    await press(beta, "ArrowUp");
-    expect(focused()).toBe(slots()[1]);
-    await press(present(focused(), "last value"), "Tab", { shiftKey: true });
-    expect(focused()).toBe(slots()[0]);
+  it("↓ takes a caret from a row's text through its values to the next row, and ↑ back", async () => {
+    await press(await editRow("n.a", 5), "ArrowDown");
+    expect(caretIn()).toBe(0);
+    await press(present(focused(), "first value"), "ArrowDown");
+    expect(caretIn()).toBe(1);
+    await press(present(focused(), "second value"), "ArrowDown");
+    expect(useOutlineStore.getState().activeNodeId).toBe("n.b");
+    await press(present(focused(), "Beta"), "ArrowUp");
+    expect(caretIn()).toBe(1);
+    await press(present(focused(), "second value"), "ArrowUp");
     await press(present(focused(), "first value"), "ArrowUp");
     expect(useOutlineStore.getState().activeNodeId).toBe("n.a");
   });
 
+  it("the arrows from a value at rest go on through the values and select the row after or its own", async () => {
+    await selectRow("n.a");
+    await enter(0);
+    expect(focused()).toBe(slots()[0]);
+    await press(present(focused(), "first value"), "ArrowDown");
+    expect(focused()).toBe(slots()[1]);
+    await press(present(focused(), "second value"), "ArrowDown");
+    expect(useOutlineStore.getState()).toMatchObject({ selectedNodeId: "n.b", activeNodeId: null });
+    await enter(1);
+    await press(present(focused(), "second value"), "Tab", { shiftKey: true });
+    expect(focused()).toBe(slots()[0]);
+    await press(present(focused(), "first value"), "ArrowUp");
+    expect(useOutlineStore.getState()).toMatchObject({ selectedNodeId: "n.a", activeNodeId: null });
+  });
+
   it("Escape on a value hands the keyboard back to its row, selected", async () => {
-    const alpha = await editRow("n.a", 5);
-    await press(alpha, "ArrowDown");
+    await enter(0);
     await press(present(focused(), "value"), "Escape");
     const s = useOutlineStore.getState();
     expect(s.selectedNodeId).toBe("n.a");
@@ -178,16 +200,14 @@ describe.each([
   });
 
   it("Backspace on a value at rest takes it out and lands on its neighbour", async () => {
-    const alpha = await editRow("n.a", 5);
-    await press(alpha, "ArrowDown");
+    await enter(0);
     await press(present(focused(), "first value"), "Backspace");
     expect(outlineNodes().get("n.a")?.props["f.note"]).toEqual([{ t: "str", v: "two" }]);
     expect(focused()?.textContent).toBe("two");
   });
 
   it("a key typed on a value at rest opens it, replacing the value", async () => {
-    const alpha = await editRow("n.a", 5);
-    await press(alpha, "ArrowDown");
+    await enter(0);
     await press(present(focused(), "first value"), "z");
     const editor = present(
       container.querySelector<HTMLElement>('[data-value-slot="text"] [contenteditable="true"]'),

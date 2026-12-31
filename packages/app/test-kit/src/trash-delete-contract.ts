@@ -577,6 +577,30 @@ const aStaleViewLosesNothing = Effect.fn("trashContract.stale")(function* (world
   }
 });
 
+/** The session planned to discard an empty row, but another writer got there first. */
+const onlyWhileEmpty = Effect.fn("trashContract.onlyWhileEmpty")(function* (world: World) {
+  for (const [i, remove] of Object.values(DELETES).entries()) {
+    const id = `n-empty-${i}`;
+    const blank = plainNode(id, "");
+    yield* world.write({ upserts: [blank], deletes: [] });
+    // Bypass the session so the condition must hold on the store it reloads.
+    yield* world.ctx.store.commitEffect(
+      { upserts: [{ ...blank, text: "PEER" }], deletes: [] },
+      { at: blank.updatedAt },
+    );
+    const outcome = yield* remove(world, { id, when: "empty", made: {} }, PERSON);
+    expect(outcome).toBe("kept");
+    const inverse = yield* world.call({
+      id: "node.putBack",
+      input: { nodes: [blank], parent: null, when: "absent" },
+      ...PERSON,
+    });
+    expect(succeeded(inverse)).toEqual({ ids: [] });
+    expect((yield* world.stored).get(id)?.text).toBe("PEER");
+    expect(world.parentOf(id)).toBeNull();
+  }
+});
+
 /** A checkbox, as a write takes its value. */
 const flag = (field: NodeId, v: boolean) => [{ field, value: { t: "bool", v } }];
 
@@ -691,6 +715,8 @@ export const DELETE_PROPERTIES: readonly Property[] = [
   ],
   ["a merge keeps in Trash what it cannot take", "on", aMergeKeepsWhatItCannotTake],
   ["what was changed since it was seen is not lost", "on", aStaleViewLosesNothing],
+  ["automatic cleanup keeps a row written in since", "off", onlyWhileEmpty],
+  ["automatic cleanup keeps a row written in since", "on", onlyWhileEmpty],
   [
     "a script deletes what its subject holds, into Trash",
     "on",

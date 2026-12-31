@@ -1,3 +1,4 @@
+export { loadNtfy } from "./registry.ts";
 export { childProcessEnv, type ChildKind } from "./child-env.ts";
 export { closureOf } from "./extension-loader.ts";
 export { ownExtensionFolder } from "./extension-folder.ts";
@@ -35,6 +36,7 @@ export {
   migrateStore,
   selectStore,
   storeBackendAt,
+  storeSnapshot,
 } from "./store-selection.ts";
 export type { StoreBackend, StoreMigration } from "./store-selection.ts";
 export { openKb } from "./session.ts";

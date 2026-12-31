@@ -469,9 +469,6 @@ export interface IngestSite {
   readonly text: string;
 }
 
-/** The outline formats kb reads and writes (DESIGN.md → Outline formats), by id. */
-export type OutlineFormatId = "md" | "plain" | "html" | "tana" | "logseq" | "json";
-
 /**
  * What a claimed gesture makes, which kb writes at the row: a tree of nodes,
  * as text in an outline format, with that format, added after it in one
@@ -479,7 +476,7 @@ export type OutlineFormatId = "md" | "plain" | "html" | "tana" | "logseq" | "jso
  * put in at the caret the way typing is.
  */
 export type IngestOutcome =
-  | { readonly tree: string; readonly format: OutlineFormatId }
+  | { readonly tree: string; readonly format: string }
   | { readonly attach: File }
   | { readonly text: string };
 
@@ -835,6 +832,20 @@ export interface QueryRows {
  */
 export declare function useQuery(edn: string | null): QueryRows;
 
+/** What {@link NodeTags} draws: one node's own tag pills, by its id. */
+export interface NodeTagsProps {
+  readonly nodeId: string;
+}
+
+/**
+ * Draw a node's own tags with kb's shared tag pill: click opens the tag,
+ * Shift-click opens beside, ⌘/Ctrl-click reveals in place, and removal follows
+ * kb's own lock, virtuality and system-write rules. Takes only the node's id so
+ * an extension cannot alter pill behaviour or offer a removal kb would refuse.
+ * Renders nothing when the node does not exist or has no tags.
+ */
+export declare function NodeTags(props: NodeTagsProps): ReactNode;
+
 /**
  * Invoke the action `id` (core's, or `ext.<name>.<id>`) with `input`
  * through the page's one invoke path, as the person whose page it is,
@@ -863,7 +874,16 @@ export interface FieldRowProps {
   readonly label: string;
   readonly values: PropValue[];
   readonly valueOnly?: boolean;
-  readonly fieldType: "text" | "number" | "date" | "time" | "url" | "checkbox" | "ref" | "secret";
+  readonly fieldType:
+    | "text"
+    | "number"
+    | "date"
+    | "time"
+    | "instant"
+    | "url"
+    | "checkbox"
+    | "ref"
+    | "secret";
   readonly readOnly: boolean;
   readonly parse: (text: string) => { ok: true; value: PropValue } | { ok: false; reason: string };
   readonly update: (value: PropValue, previous?: PropValue) => Promise<void>;

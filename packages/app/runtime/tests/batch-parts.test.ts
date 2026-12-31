@@ -14,7 +14,7 @@ import { registryFor, unloadBrokenActions } from "../src/registry.ts";
 /** A plugin in the root namespace contributing `actions`, each `[id, batchOf?]`. */
 function plugin(
   name: string,
-  actions: ReadonlyArray<readonly [id: string, batchOf?: readonly string[]]>,
+  actions: ReadonlyArray<readonly [id: string, batchOf?: readonly string[], runsAs?: "caller"]>,
 ) {
   return definePlugin({
     name,
@@ -22,10 +22,11 @@ function plugin(
     apply: (ctx) =>
       Effect.forEach(
         actions,
-        ([id, batchOf]) =>
+        ([id, batchOf, runsAs]) =>
           ctx.contribute(ActionPoint, {
             id,
             value: {
+              ...(runsAs && { runsAs }),
               title: id,
               description: id,
               mode: { kind: "write" },
@@ -63,6 +64,16 @@ function check(...plugins: ReturnType<typeof plugin>[]) {
 }
 
 const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
+
+test("a repository action cannot claim its caller’s authority", async () => {
+  const out = await run(
+    check(plugin("core", [["p"]]), plugin("x", [["x.claim", undefined, "caller"]])),
+  );
+  expect(out.actions).toEqual(["p"]);
+  expect(out.failures).toEqual([
+    { file: "x.ts", error: expect.stringContaining("Only bundled actions") },
+  ]);
+});
 
 describe("a batch's parts are registered actions that are not batches", () => {
   test("a batch of a missing action is skipped with its plugin, and reported", async () => {

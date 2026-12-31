@@ -81,6 +81,8 @@ export interface EditHandle {
   softBreak: () => void;
   /** The words typed and not kept yet; null when there are none, or they are a secret's. */
   draft: () => string | null;
+  /** What was typed, where the kind cannot keep it (`ValueKindSpec.parse`); null where it can. */
+  refusal?: () => RejectedInput | null;
   /** The caret is at the end of a text that is not empty. */
   atEnd: () => boolean;
   /** Where the caret is in the text being edited, and how long that text is. */

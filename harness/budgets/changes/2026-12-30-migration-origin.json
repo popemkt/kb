@@ -1,0 +1,4 @@
+{
+  "reason": "Migration apply checks deleted nodes for changed or unrecorded content before marking its destinations.",
+  "raise": { "cli-closure": { "bytes": 100 } }
+}

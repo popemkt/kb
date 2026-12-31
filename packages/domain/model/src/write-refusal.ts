@@ -5,7 +5,7 @@
  * ({@link writeRefusalMessage} for an agent or a command line, the page for
  * a person), so the reason is stated once and read by each.
  *
- * A lock's write (`lockTxRefusal`, in lock.ts):
+ * The lock family’s receipt details, shared with the page:
  * - `kept`: `id` is kept by `lock` (held by `holder`, labelled `by`), and
  *   the write changes `part` (`text`, `tags`, `place`, `delete`, `children`,
  *   `fields`, `value`, or `lock`, naming `field` when one is involved and
@@ -37,6 +37,11 @@
  * ({@link writeRefusalOf}).
  */
 import { Schema } from "effect";
+import type { NodeId } from "./model.ts";
+
+export function unreadableLockMessage(id: NodeId): string {
+  return `${id} has a lock record this version of kb cannot read. Open the store with a compatible version.`;
+}
 
 const LOCK_REFUSAL_PARTS = [
   "text",
@@ -59,6 +64,7 @@ const LockRefusalSchema = Schema.Struct({
   part: Schema.Literals(LOCK_REFUSAL_PARTS),
   field: Schema.optionalKey(Schema.String),
   edit: Schema.optionalKey(Schema.String),
+  holderState: Schema.optionalKey(Schema.Literals(["off", "gone", "not_running", "unreadable"])),
 });
 export type LockRefusal = typeof LockRefusalSchema.Type;
 
@@ -88,11 +94,9 @@ const isWriteRefusal = Schema.is(WriteRefusalSchema);
 const refused = (sentence: string) => `${sentence} (use force to override)`;
 
 /** `refusal` as a sentence for an agent or a command line: what is kept, and the override. */
-export function writeRefusalMessage(refusal: WriteRefusal): string {
+export function writeRefusalMessage(refusal: Exclude<WriteRefusal, { rule: "kept" }>): string {
   const { id } = refusal;
   switch (refusal.rule) {
-    case "kept":
-      return `${id}: kept by ${refusal.by} — change it in ${refusal.by}`;
     case "virtual":
       return `${id} is read from its source file, not the store; change it there`;
     case "trash":

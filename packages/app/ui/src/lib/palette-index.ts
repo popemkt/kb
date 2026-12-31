@@ -5,6 +5,7 @@
  * remove a node last, then the nodes last stood at, then the others, the last
  * edited first.
  */
+import { BUNDLED_RULES } from "@kb/bundled";
 import { SHORTCUT_IDS } from "@kb/keybindings";
 import type { WireNode } from "@kb/contracts";
 import {
@@ -17,6 +18,7 @@ import {
 } from "@kb/model";
 import {
   type NodeMap,
+  omitted,
   orderCandidates,
   type PickerCandidate,
   type PickerRow,
@@ -28,7 +30,7 @@ import {
   viewHostsIn,
 } from "@kb/ui-sdk";
 
-/** What the palette offers, which is nothing in Trash: commands, then every other node. */
+/** Typed searches follow the same exclusions as shown queries. Recent can reopen an unlisted page. */
 export interface PaletteIndex {
   /** The commands of the node the palette acts on, in its menu's order (`withNodeCommands`). */
   readonly nodeCommands: readonly PickerCandidate[];
@@ -76,6 +78,7 @@ export function buildPaletteIndex(nodes: readonly WireNode[]): PaletteIndex {
   const nodeOf = (id: string) => byId.get(id);
   const schema = schemaOf({ wireNodes: nodes });
   const trashed = trashedOf(schema);
+  const hidden = omitted({ stored: byId, trashed, unlistedRoots: BUNDLED_RULES.unlisted });
   const hostOf = viewHostsIn(schema);
   const commands: WireNode[] = [];
   const own: WireNode[] = [];
@@ -84,7 +87,7 @@ export function buildPaletteIndex(nodes: readonly WireNode[]): PaletteIndex {
   const isArrangement = (node: WireNode) =>
     isViewNode(node) && node.text === "" && hostOf(node.id) !== undefined;
   for (const node of nodes) {
-    if (trashed.has(node.id) || isArrangement(node)) continue;
+    if (hidden.has(node.id) || isArrangement(node)) continue;
     if (!isCommandNode(node)) (isSysPrefixed(node.id) ? system : own).push(node);
     else if (node.props[SHORTCUT_IDS.commandContext] === undefined) commands.push(node);
   }
@@ -104,7 +107,12 @@ export function buildPaletteIndex(nodes: readonly WireNode[]): PaletteIndex {
     nodeCommands: [],
     removals: [],
     commands: commands
-      .map(offered)
+      .map((node) => {
+        const entry = offered(node);
+        return typeof entry.hint === "string" && entry.body === undefined
+          ? { ...entry, body: entry.hint }
+          : entry;
+      })
       .toSorted((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id)),
     nodes: listed(own),
     system: listed(system),
@@ -137,7 +145,7 @@ export function withRecent(index: PaletteIndex, recent: readonly string[]): Pale
  * it acts on. A node command stands in the place of the global
  * one it is: the one it is the face of (`faceOf`), and the one with its own
  * id (a node command a key binds is a command node too). So one act is one
- * row, and no two rows share an id.
+ * row, and no two rows share an id. What finds the global one finds its face.
  */
 export function withNodeCommands(
   index: PaletteIndex,
@@ -155,18 +163,16 @@ export function withNodeCommands(
   const offered = (removes: boolean) =>
     commands
       .filter((command) => command.removes === removes)
-      .map(({ id, label }) => ({ id, label, note: target }));
+      .map(({ id, label, faceOf }) => {
+        const body = index.commands.find((command) => command.id === faceOf)?.body;
+        return { id, label, note: target, ...(body === undefined ? {} : { body }) };
+      });
   return {
-    ...withoutCommands(index, faced),
+    ...index,
+    commands: index.commands.filter((c) => !faced.has(c.id)),
     nodeCommands: offered(false),
     removals: offered(true),
   };
-}
-
-/** `index` without the commands `ids`: the ones ⌘K does not offer here (`declinedCommands`). */
-export function withoutCommands(index: PaletteIndex, ids: ReadonlySet<string>): PaletteIndex {
-  if (ids.size === 0) return index;
-  return { ...index, commands: index.commands.filter((entry) => !ids.has(entry.id)) };
 }
 
 /** Every command `index` offers, in the order a tie keeps. */

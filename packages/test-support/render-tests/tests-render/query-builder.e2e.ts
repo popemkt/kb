@@ -252,3 +252,55 @@ test("a query that says something is tucked away: its results are the content, i
   await page.screenshot({ path: testInfo.outputPath("query-page-open.png") });
   expect(errors).toEqual([]);
 });
+
+test("a locked query keeps its padlock and offers the third control from the keyboard", async ({
+  page,
+  request,
+  harness,
+}) => {
+  const id = "locked.query";
+  for (const action of [
+    {
+      id: "node.add",
+      input: {
+        id,
+        text: "Locked query",
+        position: 0,
+        props: [
+          {
+            field: "sys.f.query",
+            value: {
+              t: "str",
+              v: '[:find ?id :where [?n :node/id ?id] [(= ?id "render.fixture.root")]]',
+            },
+          },
+        ],
+      },
+    },
+    { id: "node.lock", input: { id, parts: ["node"] } },
+  ]) {
+    const response = await request.post("/api/action", {
+      data: action,
+      headers: { Origin: harness.url },
+    });
+    expect((await response.json()).status).toBe("succeeded");
+  }
+  await page.goto("/");
+  const row = page.locator('[data-node-row][data-node-id="locked.query"]').first();
+  await row.getByRole("button", { name: "Expand results" }).click();
+  await expect(row.locator("[data-read-only]")).toBeVisible();
+  await expect(row.locator("[data-query-toggle]")).toBeVisible();
+  await expect(row.locator("[data-view-button]")).toHaveCount(0);
+  const more = row.getByRole("button", { name: "1 more" });
+  await more.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "1 more" });
+  await expect(dialog.locator("[data-view-button]")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(more).toBeFocused();
+  await more.click();
+  await dialog.getByText("View options").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('[data-view-toolbar="locked.query"]')).toBeVisible();
+});

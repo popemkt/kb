@@ -6,11 +6,13 @@ import {
   canonicalJson,
   decodeStoredNode,
   domainError,
+  present,
   rankTx,
   writesOf,
   StoreState,
   type DomainError,
   type KbNode,
+  type StoredGraph,
   type StoreTx,
 } from "@kb/model";
 import {
@@ -86,18 +88,31 @@ export class SqliteStore implements RootStore {
     tx: StoreTx,
     record: TxRecord,
     expected?: StoreFingerprint,
+    validate?: (applied: StoreTx, base: StoredGraph) => DomainError | null,
   ): Effect.Effect<StoreCommit, DomainError> {
-    return commitTx(this.connection, this.path, { tx, record, expected }, this.txTail, this.kept);
+    return commitTx(
+      this.connection,
+      this.path,
+      { tx, record, expected, validate },
+      this.txTail,
+      this.kept,
+    );
   }
 
-  fillEffect(image: StoreImage): Effect.Effect<void, DomainError> {
+  fillEffect(image: StoreImage): Effect.Effect<StoreFingerprint, DomainError> {
     return this.connection.write((db) => {
       if (db.query("SELECT 1 FROM nodes LIMIT 1").get() !== null) throw filledStoreError(this.path);
       const upsert = upsertNode(db);
       for (const node of image.nodes) upsert(node);
       // After the rows, whose triggers have moved the mark the tail is given.
-      this.txTail.replaceWithin(db, image.txs, image.txsCurrent ? (commitMark(db) ?? "") : "");
+      const mark = present(commitMark(db), "missing rev after filling the store");
+      this.txTail.replaceWithin(db, image.txs, image.txsCurrent ? mark : "");
+      return mark;
     });
+  }
+
+  get reserveRemovalEffect(): Effect.Effect<void, DomainError> {
+    return this.connection.reserveRemoval;
   }
 
   removeEffect(expected?: StoreFingerprint): Effect.Effect<void, DomainError> {
@@ -112,7 +127,7 @@ export class SqliteStore implements RootStore {
 
 /** Write one node as its row, over the one it has. */
 function upsertNode(db: Database): (node: KbNode) => void {
-  const row = db.prepare<unknown, [string, string]>(
+  const row = db.query<unknown, [string, string]>(
     `INSERT INTO nodes (id, body) VALUES (?, ?)
      ON CONFLICT(id) DO UPDATE SET body = excluded.body`,
   );
@@ -125,6 +140,7 @@ interface CommitRequest {
   readonly tx: StoreTx;
   readonly record: TxRecord;
   readonly expected: StoreFingerprint | undefined;
+  readonly validate: ((applied: StoreTx, base: StoredGraph) => DomainError | null) | undefined;
 }
 
 /**
@@ -137,14 +153,14 @@ interface CommitRequest {
 function commitTx(
   connection: SqliteConnection,
   path: string,
-  { tx, record, expected }: CommitRequest,
+  { tx, record, expected, validate }: CommitRequest,
   txTail: SqliteTxTail,
   kept: KeptState<StoreState>,
 ): Effect.Effect<StoreCommit, DomainError> {
   return connection
     .write((db) => {
       const read = db.query<NodeRow, [string]>("SELECT id, body FROM nodes WHERE id = ?");
-      const drop = db.prepare<unknown, [string]>("DELETE FROM nodes WHERE id = ?");
+      const drop = db.query<unknown, [string]>("DELETE FROM nodes WHERE id = ?");
       const upsert = upsertNode(db);
       const base = commitMark(db);
       const stale = staleCommitError(expected, base);
@@ -159,8 +175,15 @@ function commitTx(
           if (span === null) return null;
           for (const step of span.txs) held.apply(step);
           return held;
-        }) ?? (tx.upserts.length === 0 ? null : StoreState.of(storedNodes(db, path)));
+        }) ??
+        (tx.upserts.length === 0 && validate === undefined
+          ? null
+          : StoreState.of(storedNodes(db, path)));
       const applied = state === null ? tx : rankTx(state, tx);
+      if (validate !== undefined && state !== null) {
+        const refused = validate(applied, state);
+        if (refused !== null) throw refused;
+      }
       const writes = writesOf(applied, (id) => {
         if (state !== null) return state.get(id);
         const row = read.get(id);

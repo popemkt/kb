@@ -18,8 +18,7 @@
  * here from the browser: it is *resolution*, not display. While it sat in the
  * UI it could reach for a display-shaped list (the `#tag` badge array) and
  * did — so `targetTag → sys.tag` resolved to nothing. This module is pure and
- * isomorphic (no DOM, no query engine; the EDN runner is injected, exactly as in
- * `ontology.ts`), and its node shape carries no badges at all, so that class of
+ * isomorphic (no DOM, no query engine; the EDN runner is injected), and its node shape carries no badges at all, so that class of
  * leak is not expressible here.
  */
 import type { DeclaredOptions } from "./declared-option.ts";
@@ -30,7 +29,7 @@ import { tagChains } from "./tag-kinds.ts";
 
 /**
  * The field types' kind of declared option (DESIGN.md → Field types): the
- * children of `sys.f.fieldType`. Core seeds the built-in eight, and a
+ * children of `sys.f.fieldType`. Core seeds the built-in types, and a
  * family declares more under the same field, as it declares a backdrop.
  */
 export const FIELD_TYPE_OPTIONS: DeclaredOptions = {
@@ -48,24 +47,14 @@ export const FIELD_TYPE_OPTION_IDS = {
   checkbox: SYSTEM_IDS.ftCheckbox,
   ref: SYSTEM_IDS.ftRef,
   secret: SYSTEM_IDS.ftSecret,
+  instant: SYSTEM_IDS.ftInstant,
 } as const;
 
 export type FieldType = keyof typeof FIELD_TYPE_OPTION_IDS;
 
-/**
- * Declared order for CLI help and the seeded option nodes. Written out rather
- * than read back from `Object.keys`, which erases the literal types.
- */
-export const FIELD_TYPES: readonly FieldType[] = [
-  "text",
-  "number",
-  "date",
-  "time",
-  "url",
-  "checkbox",
-  "ref",
-  "secret",
-];
+/** CLI help and seed options follow the declaration order above. */
+export const FIELD_TYPES: readonly FieldType[] =
+  /* @__PURE__ */ Object.keys(FIELD_TYPE_OPTION_IDS).filter(isFieldType);
 
 /** Option node id → declared type. */
 const FIELD_TYPE_BY_OPTION_ID: Record<string, FieldType> = Object.fromEntries(
@@ -97,6 +86,7 @@ const FIELD_VALUE_KINDS: Record<FieldType, readonly PropValue["t"][]> = {
   // (`migrateDateValues`).
   date: ["str"],
   time: ["str"],
+  instant: ["str"],
   url: ["str"],
   checkbox: ["bool"],
   ref: ["ref"],
@@ -115,6 +105,7 @@ const SHOWS_REFUSED_VALUE: Record<FieldType, boolean> = {
   number: true,
   date: true,
   time: true,
+  instant: true,
   url: true,
   checkbox: true,
   ref: true,
@@ -330,8 +321,8 @@ function runTargetQuery(
  * a second answer to "which nodes may this field name".
  *
  * This is data, not display policy. No node is dropped for being seeded or
- * `sys.`-prefixed: `sys.f.fieldType` legitimately parents six `sys.ft.*`
- * options, and `sys.f.onto.include` legitimately targets every supertag,
+ * `sys.`-prefixed: `sys.f.fieldType` legitimately parents `sys.ft.*`
+ * options, and a reference field can target every supertag,
  * `sys.tag.*` ones included. Which of these a picker chooses to *show* is a
  * separate decision, made once in the UI's `nodeCandidates`, which takes
  * this set as an input.

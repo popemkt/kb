@@ -27,7 +27,7 @@ import {
   toast,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
-import { lockGestureRefusal, nodeLockOf, selectionRoots } from "@kb/model";
+import { selectionRoots } from "@kb/model";
 import type { SelectionKeyAction } from "./selection-keymap";
 import { useOutlineStore, outlineNodes } from "./outline.store";
 import { stepOnto } from "./section-lines";
@@ -99,9 +99,12 @@ function handleReadOnlyEdit(nodeId: string): boolean {
   );
   if (reason === null) return false;
   const shownId = node === undefined ? nodeId : shownNodeId(node);
-  const nodeOf = (id: string) => schema.get(id);
-  const lock = nodeLockOf(schema.get(shownId) ?? node, nodeOf, "node");
-  if (lock?.edit !== null && lock?.edit !== undefined) {
+  const nodeOf = schema.get;
+  const lock = browserHost().rules.gesture(
+    { kind: "text", id: shownId },
+    nodeOf(shownId) ? nodeOf : (key) => (key === shownId ? node : nodeOf(key)),
+  );
+  if (lock?.edit !== undefined) {
     void runKeyCall({ type: "runAction", action: lock.edit, input: { id: shownId } });
   } else {
     toast(reason, "info");
@@ -163,12 +166,14 @@ function arrange(
   const nodes = outlineNodes();
   if (!ids.every((id) => allows(nodes, id))) return;
   const schema = browserHost().schema();
-  const nodeOf = (id: string) => schema.get(id);
+  const nodeOf = schema.get;
   if (
     ids.some(
       (id) =>
-        lockGestureRefusal({ kind: "move", id, parentId: nodes.get(id)?.parentId }, nodeOf) !==
-        null,
+        browserHost().rules.gesture(
+          { kind: "move", id, parentId: nodes.get(id)?.parentId },
+          nodeOf,
+        ) !== null,
     )
   ) {
     return;
@@ -218,12 +223,14 @@ function deleteRow({ nodeId }: ActionOf<"delete">): void {
   const { ids } = topRows(nodeId);
   const nodes = outlineNodes();
   const schema = browserHost().schema();
-  const nodeOf = (id: string) => schema.get(id);
+  const nodeOf = schema.get;
   if (
     ids.some(
       (id) =>
-        lockGestureRefusal({ kind: "delete", id, parentId: nodes.get(id)?.parentId }, nodeOf) !==
-        null,
+        browserHost().rules.gesture(
+          { kind: "delete", id, parentId: nodes.get(id)?.parentId },
+          nodeOf,
+        ) !== null,
     )
   ) {
     return;

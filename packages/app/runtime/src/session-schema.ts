@@ -1,39 +1,45 @@
 /** The runtime owns reconciling a session with its families' folded schema. */
-import { Effect, Semaphore } from "effect";
+import { Effect, Logger, Semaphore } from "effect";
+import { canonicalJson, currentIso, present, type DomainError } from "@kb/model";
+import { foldSeed, type FoldedSeed } from "@kb/seed";
 import {
-  currentIso,
-  diffTx,
-  migrateDateValues,
-  migrateFieldTypeValues,
-  present,
-  type DomainError,
-  type KbNode,
-  type StoreTx,
-} from "@kb/model";
-import { foldSeed, ensureSystemSeed, type FoldedSeed } from "@kb/seed";
-import { KbStore, type KbContext, type ExtensionDeclaration } from "@kb/contracts";
+  KbStore,
+  type KbContext,
+  type GraphRules,
+  type ExtensionDeclaration,
+  type ExtensionManifest,
+} from "@kb/contracts";
 import type { FileSystem } from "effect/FileSystem";
-import { derivedOf } from "@kb/bundled";
-import { reloadEffect } from "@kb/operations";
+import { BUNDLED_DECLARATIONS, BUNDLED_RULES, derivedOf } from "@kb/bundled";
+import { graphRulesOf, reconcileSeedEffect, reloadEffect } from "@kb/operations";
 import { rootFamilies, type RootFamilies } from "./families.ts";
-import { persistOwnWrite } from "./own-write.ts";
 
-const applySessionSeed = Effect.fn("kb.applySessionSeed")(function* (
-  ctx: KbContext,
-  seed: FoldedSeed,
-): Effect.fn.Return<void, DomainError> {
-  if (migrationOf(ctx.nodes, seed) !== null)
-    yield* persistOwnWrite(ctx, (stored) =>
-      Effect.succeed(migrationOf([...stored.values()], seed)),
-    );
-});
+const BUNDLED_NAMES: ReadonlySet<string> = new Set(
+  BUNDLED_DECLARATIONS.map((declaration) => declaration.name),
+);
+
+/** Read manifests even for extensions whose code cannot be loaded. */
+function manifestsOf(families: RootFamilies) {
+  const manifests = new Map<string, ExtensionManifest>();
+  for (const { name, manifest } of families.declarations)
+    if (manifest) manifests.set(name, manifest);
+  for (const { name, manifest, shadowed } of families.inventory)
+    if (manifest && shadowed === undefined && !BUNDLED_NAMES.has(name))
+      manifests.set(name, manifest);
+  return manifests;
+}
 
 /** Serialize schema transitions for a session; a waiting refresh resolves the latest families. */
 const states = new WeakMap<
   KbContext,
   {
     gate: Semaphore.Semaphore;
-    current?: { readonly declarations: readonly ExtensionDeclaration[]; readonly fold: FoldedSeed };
+    current?: {
+      readonly declarations: readonly ExtensionDeclaration[];
+      readonly fold: FoldedSeed;
+      readonly rules: GraphRules;
+      readonly manifestKey: string;
+    };
   }
 >();
 export const reconcileSessionSchema = Effect.fn("kb.reconcileSessionSchema")(function* (
@@ -49,31 +55,37 @@ export const reconcileSessionSchema = Effect.fn("kb.reconcileSessionSchema")(fun
     Effect.gen(function* () {
       const families = yield* rootFamilies(ctx.root);
       const { declarations } = families;
-      if (held.current?.declarations === declarations) return families;
+      // An untrusted or broken extension can change its manifest without changing
+      // its seed (the same name-only placeholder in seededFrom).
+      const manifests = manifestsOf(families);
+      const manifestKey = canonicalJson([...manifests]);
+      if (held.current?.declarations === declarations && held.current.manifestKey === manifestKey)
+        return families;
       yield* reloadEffect(ctx).pipe(Effect.provideService(KbStore, ctx.store));
       const fold = foldSeed(declarations, yield* currentIso);
-      yield* applySessionSeed(ctx, fold);
+      // Keep open warnings out of JSON and protocol responses on stdout.
+      yield* reconcileSeedEffect(ctx, fold, manifests).pipe(
+        Effect.provideService(Logger.LogToStderr, true),
+      );
       ctx.index.setDerived(derivedOf(declarations, fold));
-      held.current = { declarations, fold };
+      const extensions = families.families.flatMap(({ source, declaration }) =>
+        source !== "bundled" && declaration.graph?.check ? [declaration] : [],
+      );
+      const rules = extensions.length
+        ? graphRulesOf([...BUNDLED_DECLARATIONS, ...extensions])
+        : BUNDLED_RULES;
+      held.current = { declarations, fold, manifestKey, rules };
       return families;
     }),
   );
 });
 
+/** Bare store sessions have the build's checks. A host also knows the extensions it trusted. */
+export function sessionRules(ctx: KbContext) {
+  return states.get(ctx)?.current?.rules ?? BUNDLED_RULES;
+}
+
 /** The one fold held after reconciling the session's schema. */
 export function sessionSeed(ctx: KbContext): FoldedSeed {
   return present(states.get(ctx)?.current?.fold, "the reconciled seed of the open session");
-}
-
-/**
- * What opening writes to a store holding `nodes`: the system seed's
- * additions and retirements, and field-type and legacy date values
- * rewritten, as the nodes that change; null when nothing does.
- */
-function migrationOf(nodes: readonly KbNode[], seed: FoldedSeed): StoreTx | null {
-  const { nodes: seeded, seeded: didSeed, deletes } = ensureSystemSeed([...nodes], seed);
-  const typed = migrateFieldTypeValues(seeded);
-  const dated = migrateDateValues(typed.nodes);
-  if (!didSeed && deletes.length === 0 && !typed.changed && !dated.changed) return null;
-  return diffTx([...nodes], dated.nodes);
 }

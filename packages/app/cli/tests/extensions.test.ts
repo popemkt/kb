@@ -9,6 +9,7 @@ import { openKb, invoke, registryFor, resetRegistryCache, bunFileSystemLayer } f
 import { BUNDLED_FAMILIES } from "@kb/bundled";
 import { kbManifestDef } from "@kb/operations";
 import { main } from "../src/cli.ts";
+import { removalLines, removalQuestion } from "../src/commands/extensions.ts";
 import {
   extensionModule,
   writeExtension as writeUntrustedExtension,
@@ -244,6 +245,8 @@ describe("kb ext list", () => {
     const human = await runCli(["--root", root, "ext", "list"]);
     expect(human.code).toBe(0);
     expect(human.out).toContain("docs (bundled)");
+    expect(human.out).toContain("locks (bundled)");
+    expect(human.out).toContain("tags (bundled)");
     expect(human.out).toContain("canvas (bundled)");
     expect(human.out).toContain("ext.docs.materialize (alias: docs.materialize)");
     expect(human.out).toContain("ext.canvas.tx.apply");
@@ -281,7 +284,10 @@ describe("kb ext list", () => {
       "hello",
       "lab",
       "locations",
+      "locks",
+      "ontologies",
       "outline",
+      "tags",
       "themes",
       "transistor",
       "yorha",
@@ -316,6 +322,7 @@ describe("kb ext list", () => {
           provides: string[];
         }[];
         points: { point: string; listeners: { owner: string; id: string; match: string }[] }[];
+        checks: { family: string; kind: string }[];
         failures: { file: string; error: string }[];
       };
     };
@@ -331,15 +338,26 @@ describe("kb ext list", () => {
     expect(tagsOf("governance")).toEqual(["governance"]);
     expect(tagsOf("canvas")).toEqual(["canvas"]);
     const guards = output.points.find(({ point }) => point === "action/guard")?.listeners;
-    // Core owns required approval, and who may change what Trash keeps; governance contributes no policy guard.
+    // Checks come from the composed rules. The guards here decide about calls.
     expect(guards?.map(({ id }) => id)).toEqual([
-      "trash-settings",
-      "ext.canvas.run-fields",
+      "node.lock-approval",
+      "node.unlock-approval",
+      "lock.release-approval",
+      "lock.adopt-approval",
+      "extension.remove-approval",
+      "extension.remove.delete-approval",
       "ext.code.script-run",
-      "ext.days.unique-key",
-      "ext.days.period-tag",
-      "ext.days.period-key",
     ]);
+    expect(output.checks).toEqual(
+      expect.arrayContaining([
+        { family: "core", kind: "validation" },
+        { family: "locks", kind: "permission" },
+        { family: "days", kind: "validation" },
+        { family: "canvas", kind: "validation" },
+        { family: "outline", kind: "validation" },
+      ]),
+    );
+    expect(output.checks).toHaveLength(5);
 
     resetRegistryCache();
     const human = await runCli(["--root", root, "ext", "list"]);
@@ -347,9 +365,13 @@ describe("kb ext list", () => {
     expect(human.out).toContain(
       "action/guard (registry): list, T3, registry/page; strictest verdict",
     );
-    expect(human.out).toContain("  1. trash-settings (core)");
-    expect(human.out).toContain("  2. ext.canvas.run-fields (canvas/canvas)");
-    expect(human.out).toContain("  3. ext.code.script-run (code)");
+    expect(human.out).toContain("  1. node.lock-approval (core) on node.lock");
+    expect(human.out).toContain("  2. node.unlock-approval (core) on node.unlock");
+    expect(human.out).toContain("  3. lock.release-approval (core) on lock.release");
+    expect(human.out).toContain("  4. lock.adopt-approval (core) on lock.adopt");
+    expect(human.out).toContain("  7. ext.code.script-run (code)");
+    for (const { family, kind } of output.checks)
+      expect(human.out).toContain(`check (${family}): ${kind}`);
   });
 });
 
@@ -540,4 +562,79 @@ test("marketplace add derives the explicit replace switch from its action schema
     code: "invalid_input",
     message: expect.stringContaining("expected github:"),
   });
+});
+
+test("remove says when the scope has no installation", async () => {
+  const root = await tempRoot();
+  await openKb(root);
+  for (const name of ["nosuch", "core", "constructor"]) {
+    const result = await runCli(["--root", root, "ext", "remove", name]);
+    expect(result.code).toBe(0);
+    expect(result.out).toContain(`Nothing to uninstall for ${name} in the store scope.`);
+  }
+});
+
+test("removalLines and removalQuestion render structured facts cleanly", () => {
+  const base = {
+    confirm: "sha256:abc",
+    trash: false,
+    remove: [
+      {
+        id: "n.1",
+        text: "Expense",
+        code: "untouched" as const,
+        reason: "not changed by others",
+        selectable: false,
+      },
+      {
+        id: "n.pin",
+        text: "",
+        code: "pin_of_removed" as const,
+        reason: "pin of removed note",
+        selectable: false,
+      },
+    ],
+    keep: [],
+    lift: [],
+    permanent: ["n.1", "n.pin"],
+    counts: { remove: 2, keep: 0 },
+    facts: {
+      backupExcludes: ["saved query files", "pages", "page settings", "extensions", "attachments"],
+      backupsKept: 3,
+      unseenEdits: ["edits by hand in nodes.jsonl", "edits by older kb versions"],
+      retainedLocks: false,
+      installed: true,
+    },
+  };
+  const lines = removalLines(base, "kitty").join("\n");
+  expect(lines).toContain("Delete for good (2)");
+  expect(lines).toContain('n.1  "Expense" — not changed by others');
+  expect(lines).toContain('n.pin  "" — pin of removed note');
+  expect(lines).toContain(
+    "excludes saved query files, pages, page settings, extensions, attachments",
+  );
+  expect(lines).toContain("gone once 3 newer backups exist unless pinned (backup pin)");
+  expect(lines).toContain("“Not changed by others” includes what you typed in kitty's own screens");
+  expect(lines).not.toContain("Retained locks stay in effect");
+  expect(lines).not.toContain("Local file");
+  expect(removalQuestion(base, "kitty")).toBe("Delete 2 nodes for good and uninstall kitty?");
+
+  const localPlan = {
+    ...base,
+    trash: true,
+    counts: { remove: 1, keep: 1 },
+    facts: {
+      ...base.facts,
+      installed: false,
+      retainedLocks: true,
+      origin: { kind: "own" as const },
+      source: "/repo/.kb/extensions/kitty.ts",
+    },
+  };
+  const localLines = removalLines(localPlan, "kitty").join("\n");
+  expect(localLines).toContain("Local file /repo/.kb/extensions/kitty.ts stays");
+  expect(localLines).toContain(
+    "Retained locks stay in effect. Run kb ext release kitty to release them.",
+  );
+  expect(removalQuestion(localPlan, "kitty")).toBe("Move 1 node to Trash for kitty?");
 });

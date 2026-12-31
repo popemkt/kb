@@ -1,0 +1,17 @@
+{
+  "reason": "The lock model, its actions and CLI, and #311 store conversion (PR 2 of 6): one evaluator in @kb/model (placed entries on sys.f.lock, manifest declarations on the extension node in sys.f.extension.locks, schema-dependency checks, Trash rules), legacy conversion in @kb/model, node.lock/node.unlock actions and the lock-write grant in @kb/operations, host manifest reconciliation at open, and kb lock/unlock with lock state shown by kb get. Measured deltas: surface @kb/model +10 exports, @kb/operations +3; cli-closure +29,452 bytes and +3 modules including the shared lock codec; page-eager +11,874 bytes and worker +296 bytes.",
+  "raise": {
+    "surface": {
+      "@kb/model": 10,
+      "@kb/operations": 3
+    },
+    "cli-closure": {
+      "bytes": 29452,
+      "modules": 3
+    },
+    "page-eager": {
+      "bytes": 11874,
+      "worker": 296
+    }
+  }
+}

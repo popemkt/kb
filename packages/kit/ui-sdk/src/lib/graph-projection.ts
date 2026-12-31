@@ -41,6 +41,8 @@ type Chip = Pick<TagBadge, "name" | "state">;
 interface Definitions {
   /** The `#tag` chips `node` shows (`chipTagsOf`), each with its name and colour. */
   readonly tagsOf: (node: WireNode) => TagBadge[];
+  /** The colour `node` paints as a tag; none for any other node. */
+  readonly tagColor: (node: WireNode) => string | undefined;
   /** Whether a row of `node` can open ({@link canOpen}). */
   readonly opens: (node: WireNode) => boolean;
 }
@@ -101,6 +103,7 @@ function workspaceRow(state: StoreState): OutlineNode {
 }
 
 function rowOf(node: WireNode, state: StoreState, definitions: Definitions): OutlineNode {
+  const tagColor = definitions.tagColor(node);
   return {
     id: node.id,
     text: node.text,
@@ -111,6 +114,7 @@ function rowOf(node: WireNode, state: StoreState, definitions: Definitions): Out
     createdAt: node.createdAt,
     updatedAt: node.updatedAt,
     tags: definitions.tagsOf(node),
+    ...(tagColor === undefined ? {} : { tagColor }),
   };
 }
 
@@ -210,6 +214,7 @@ export class GraphProjection {
         if (chip === null) return [];
         return [{ id, ...chip, color: tagColorOf(id, this.#palette) }];
       }),
+    tagColor: (node) => this.#palette.get(node.id),
     opens: (node) =>
       isContextualRef(node)
         ? this.#references.get(node.id)
@@ -234,9 +239,9 @@ export class GraphProjection {
     }
     const moved = [...tx.deletes, ...tx.upserts.map((node) => node.id)];
     const was = new Map(moved.map((id) => [id, this.#graph.get(id)]));
-    const { redefined, references } = this.#move(tx, moved, wire);
+    const { redefined, painted, references } = this.#move(tx, moved, wire);
 
-    const stale = new Set([...moved, ...references]);
+    const stale = new Set([...moved, ...painted, ...references]);
     const relatives = [...was.values(), ...tx.upserts].flatMap((node) => node?.children ?? []);
     for (const id of relatives) if (this.#stoodElsewhere(id)) stale.add(id);
     if (redefined.size > 0) for (const node of wire) if (names(node, redefined)) stale.add(node.id);
@@ -264,14 +269,18 @@ export class GraphProjection {
 
   /**
    * Apply `tx`, which moves `moved`, and answer what reads differently after
-   * it: the definitions, and the contextual references that can now open or
-   * no longer do.
+   * it: the definitions, the tags among them that paint another colour, and
+   * the contextual references that can now open or no longer do.
    */
   #move(
     tx: StoreTx,
     moved: readonly string[],
     wire: readonly WireNode[],
-  ): { readonly redefined: ReadonlySet<string>; readonly references: readonly string[] } {
+  ): {
+    readonly redefined: ReadonlySet<string>;
+    readonly painted: readonly string[];
+    readonly references: readonly string[];
+  } {
     const chips = this.#chips.forget(moved);
     const fields = this.#fields.forget(moved);
     const templates = this.#templates.forget(moved);
@@ -292,6 +301,7 @@ export class GraphProjection {
         ...this.#templates.changed(templates),
         ...painted,
       ]),
+      painted,
       references: this.#references.changed(references),
     };
   }
@@ -359,6 +369,7 @@ export function partOfGraph(
   const templates = new ReadMemo<boolean>((tag) => drawn.tag(tag), nodeOf);
   const definitions: Definitions = {
     tagsOf: (node) => schema.get(node.id)?.tags ?? [],
+    tagColor: (node) => schema.get(node.id)?.tagColor,
     opens: (node) =>
       canOpen(node, nodeOf, { field: drawn.field, tag: (tag) => templates.get(tag) }),
   };

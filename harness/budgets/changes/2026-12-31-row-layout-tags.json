@@ -1,0 +1,4 @@
+{
+  "reason": "The outline resolves differences on tags and their ancestors once per tag set and offers the shared layout editor on a tag’s page (2,031,294 eager bytes).",
+  "raise": { "page-eager": { "bytes": 428 } }
+}

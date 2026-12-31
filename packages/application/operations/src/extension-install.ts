@@ -78,7 +78,7 @@ export const extensionInstallEffect = Effect.fn("extension.install")(function* (
     marketplace?: PinnedMarketplace,
   ) {
     const tree = yield* tx.store({ kind: "extension", pin: plan.pin }, plan.source);
-    const digest = yield* compiler.compile(tree.dir, tree.name);
+    const { digest } = yield* compiler.compile(tree.dir, tree.name);
     installed.push({
       name: tree.name,
       rev: plan.pin.rev,

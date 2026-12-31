@@ -1,0 +1,8 @@
+{
+  "reason": "The page checks a part’s visibility and drawing before giving it space, and lets the outline place the shared controls directly (2,030,967 bytes).",
+  "raise": {
+    "page-eager": {
+      "bytes": 101
+    }
+  }
+}

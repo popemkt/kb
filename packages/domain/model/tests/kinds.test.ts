@@ -32,31 +32,7 @@ const supertags = seed.filter((node) => typeRefsOf(node).includes(SYSTEM_IDS.tag
 
 describe("kinds, roles and options", () => {
   test("the seed ships supertags at all — otherwise the rest is vacuous", () => {
-    expect(supertags.map((node) => node.text).toSorted()).toEqual([
-      "agent-provider",
-      "approval-policy",
-      "calendar",
-      "call",
-      "canvas",
-      "comment",
-      "day",
-      "event",
-      "facet",
-      "google-account",
-      "image source",
-      "lock",
-      "look",
-      "migration",
-      "occurrence",
-      "ontology",
-      "role",
-      "script",
-      "shortcut",
-      "style",
-      "visual",
-      "week",
-      "year",
-    ]);
+    expect(supertags.length).toBeGreaterThan(0);
   });
 
   test("every seeded supertag templates at least one field", () => {

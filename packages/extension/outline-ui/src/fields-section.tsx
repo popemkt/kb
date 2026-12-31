@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
 import { cardinalityOf, declaresOptionSet, type FieldType } from "@kb/model";
 import { PlusIcon, XIcon } from "@phosphor-icons/react";
 import {
@@ -18,13 +18,10 @@ import {
   refCreationOf,
   refStateIn,
   refSearchOf,
-  ManagedNote,
   type PropValue,
   Reveal,
   resolveFieldTypeById,
-  resolveVisibleProps,
-  rowTextOf,
-  useDebugFields,
+  type resolveVisibleProps,
   useFollow,
   useFieldEditor,
   useFieldWrite,
@@ -36,7 +33,7 @@ import {
 } from "@kb/ui-sdk";
 import { backToRow } from "./back-to-row";
 import { useOutlineHost } from "./outline-host";
-import { outlineSource, releaseOutlineKeyboard, useOutlineStore } from "./outline.store";
+import { releaseOutlineKeyboard } from "./outline.store";
 import { sectionLineBeside, stepOnto } from "./section-lines";
 import { rowAfter } from "./row-after";
 import { ValueSlot } from "./value-slot";
@@ -45,7 +42,10 @@ import { useSlotKind } from "./slot-kind";
 import { arriveAt, fieldSlot, pressBlank, slotAt } from "./value-slot-nav";
 import { HiddenFieldsChips } from "./hidden-fields-chips";
 import { useRowPart } from "./row-rest";
-import { useRowOpening } from "./row-opening";
+import { usePageFields } from "./row-plan";
+import { FieldForm, ClearValue, useFieldDrawing, type Form } from "./field-drawing";
+import { LayoutButton } from "./row-layout-button";
+import { layoutFields } from "./row-layout";
 import { fieldTargetsOf } from "./field-targets";
 import { pastedValues } from "./value-paste";
 
@@ -59,15 +59,13 @@ const OptionGallery = lazy(() =>
   import("./option-gallery").then((m) => ({ default: m.OptionGallery })),
 );
 
-/**
- * Close a field opened from its node's hidden fields back into them
- * (DESIGN-UI.md → Field values → hidden fields chips): the way back from
- * such a field while it is empty. True when `fieldId` was one, and closed.
- * Absent, no field under it was opened from a chip.
- */
-const CloseOpenedField = createContext<((fieldId: string) => boolean) | null>(null);
+/** Only a field opened from a chip has a way back to it. It stays in
+ * view from the moment its chip goes away, before its value takes focus. */
+const CloseOpenedField = createContext<((fieldId: string) => void) | null>(null);
 
 interface FieldsSectionProps {
+  form?: Form;
+  mark?: Readonly<Record<string, string>>;
   nodeId: string;
   depth: number;
   /** The row instance these fields are drawn under (the keyboard's way back). */
@@ -130,6 +128,7 @@ export function FieldValueStack({
   onFollow,
   instanceKey,
 }: FieldValueStackProps) {
+  const firstClearAtEnd = useContext(ClearValue) !== null;
   const { schema } = context;
   const { spec } = useSlotKind(fieldType, fieldId, schema);
   const many = cardinalityOf(schema.get(fieldId)?.props, (id) => schema.get(id)) === "many";
@@ -165,9 +164,12 @@ export function FieldValueStack({
         spec.layout === "inline" ? "flex-row flex-wrap items-start gap-x-1" : "flex-col",
       )}
       data-field-values={fieldId}
+      data-editing={picker !== null ? "true" : undefined}
       data-layout={spec.layout}
       onPaste={paste}
       onClick={(e) => {
+        // The value owns this click, even inside the editable row text.
+        e.stopPropagation();
         if (!readOnly) pressBlank(e.currentTarget, e.target);
       }}
     >
@@ -175,7 +177,7 @@ export function FieldValueStack({
         <ValueItem
           key={key}
           layout={spec.layout}
-          onRemove={readOnly ? null : () => field.remove(value)}
+          onRemove={readOnly || (i === 0 && firstClearAtEnd) ? null : () => field.remove(value)}
           onAdd={canAdd && i === values.length - 1 && pending.length === 0 ? field.addValue : null}
         >
           <ValueSlot
@@ -345,10 +347,10 @@ function valueKeys(values: readonly PropValue[]): Array<{ key: string; value: Pr
 
 /**
  * The keyboard leaves a node's fields for its row (`FieldHandle.leave`):
- * `back` goes back to the row from the focused value (`backToRow`), `up`
- * edits its text at the end, `down` edits the row after it (`rowAfter`,
- * drawn by outline host `host`), or is on the next its page's sections draw
- * (`sectionLineBeside`). Drawn under no row instance (a story, a
+ * `back` and `up` select the row (`backToRow`), `down` selects the row after
+ * it (`rowAfter`, drawn by outline host `host`), or is on the next its page's
+ * sections draw (`sectionLineBeside`): a value at rest is a selection, and
+ * its arrows stay one. Drawn under no row instance (a story, a
  * test), it stays.
  */
 function leaveFields(
@@ -358,19 +360,14 @@ function leaveFields(
   way: "up" | "down" | "back",
 ): void {
   if (instanceKey === undefined) return;
-  const s = useOutlineStore.getState();
-  if (way === "back") backToRow(document.activeElement, nodeId, instanceKey);
-  else if (way === "up")
-    s.activateNode(nodeId, rowTextOf(outlineSource(), nodeId).text.length, instanceKey);
-  else {
-    const next = rowAfter(instanceKey, nodeId, host);
-    if (next !== null) {
-      s.activateNode(next.nodeId, 0, next.instanceKey);
-      return;
-    }
-    const below = sectionLineBeside(instanceKey, 1);
-    if (below !== null) stepOnto(below);
+  if (way !== "down") {
+    backToRow({ nodeId, instanceKey });
+    return;
   }
+  const next = rowAfter(instanceKey, nodeId, host);
+  const below = sectionLineBeside(instanceKey, 1);
+  if (next !== null) backToRow(next);
+  else if (below !== null) stepOnto(below);
 }
 
 /**
@@ -432,7 +429,7 @@ function useFieldHandle({
     many,
     readOnly,
     add: (value) => void browserHost().writes.updateProp(nodeId, fieldId, value),
-    remove: (value) => void browserHost().writes.removeProp(nodeId, fieldId, value),
+    remove: (value) => removeValue(nodeId, fieldId, value),
     create: (creation, name) => browserHost().writes.createRefTarget(creation, name),
     openPicker: (query = "") => setPicker({ query }),
     addSlot: () => setPending((ids) => [...ids, (nextPending.current += 1)]),
@@ -441,7 +438,7 @@ function useFieldHandle({
     // Back from an empty field opened from its chip closes it into the chips;
     // from any other field, back is to the row.
     leave: (way) => {
-      if (way === "back" && values.length === 0 && closeOpened?.(fieldId) === true) return;
+      if (way === "back" && values.length === 0 && closeOpened) return closeOpened(fieldId);
       leaveFields(nodeId, instanceKey, host, way);
     },
     claimKeyboard: () =>
@@ -471,6 +468,40 @@ function useFieldHandle({
   };
 }
 
+function removeValue(nodeId: string, fieldId: string, value: PropValue) {
+  void browserHost().writes.removeProp(nodeId, fieldId, value);
+}
+
+/** The first remove travels with the field name and icon. Extra values
+ * keep their own button, as on the shared, unarranged field line. */
+function fieldClear(
+  nodeId: string,
+  fieldId: string,
+  values: readonly PropValue[],
+  readOnly: boolean,
+) {
+  const [first] = values;
+  return !readOnly && first ? (
+    <ClearButton onRemove={() => removeValue(nodeId, fieldId, first)} />
+  ) : null;
+}
+
+function ClearButton({ onRemove }: { onRemove: () => void }) {
+  return (
+    <IconButton
+      label="Remove this value"
+      onMouseDown={(e) => e.preventDefault()}
+      icon={XIcon}
+      // The keyboard's remove is Backspace on the value; this is the pointer's.
+      tabIndex={-1}
+      onClick={(e) => {
+        e.stopPropagation();
+        onRemove();
+      }}
+    />
+  );
+}
+
 /**
  * One value in a stack, and its actions at the end of its first line
  * (`.kb-value-actions`): the "×" that takes it out and, on the field's last
@@ -493,6 +524,7 @@ function ValueItem({
   children: React.ReactNode;
 }) {
   const inline = layout === "inline";
+  const clear = useContext(ClearValue) ?? "point";
   return (
     <div
       className={cn("group/value flex min-w-0 items-start", inline && "max-w-full")}
@@ -506,20 +538,12 @@ function ValueItem({
         onMouseDown={(e) => e.preventDefault()}
       >
         {onRemove !== null &&
+          clear !== "out" &&
           (inline ? (
-            <ChipRemoveButton onRemove={onRemove} />
+            <ChipRemoveButton onRemove={onRemove} when={clear} />
           ) : (
-            <Reveal by="value" touch="focus" className="h-6">
-              <IconButton
-                label="Remove this value"
-                icon={XIcon}
-                // The keyboard's remove is Backspace on the value; this is the pointer's.
-                tabIndex={-1}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onRemove();
-                }}
-              />
+            <Reveal by={clear === "always" ? null : "value"} touch="focus" className="h-6">
+              <ClearButton onRemove={onRemove} />
             </Reveal>
           ))}
         {onAdd !== null && <AddValueButton onAdd={onAdd} />}
@@ -534,9 +558,13 @@ function ValueItem({
  * rather than a button after the value. The badge is small, and the target
  * round it is 24px.
  */
-function ChipRemoveButton({ onRemove }: { onRemove: () => void }) {
+function ChipRemoveButton({ onRemove, when }: { onRemove: () => void; when: "point" | "always" }) {
   return (
-    <Reveal by="value" touch="focus" className="-mt-0.5 mr-1 self-start last:-mr-1">
+    <Reveal
+      by={when === "always" ? null : "value"}
+      touch="focus"
+      className="-mt-0.5 mr-1 self-start last:-mr-1"
+    >
       <button
         type="button"
         tabIndex={-1}
@@ -619,16 +647,21 @@ export function NodeField({
   instanceKey,
 }: NodeFieldProps) {
   const follow = useFollow();
+  const { readOnly, withNote } = useFieldWrite(nodeId, fieldId, context.schema, valueOnly);
+  const clear = fieldClear(nodeId, fieldId, values, readOnly);
+  const drawing = useFieldDrawing(nodeId, fieldId, context.schema, label, clear);
+  const onRow = drawing?.form === "row";
+  const opened = useContext(CloseOpenedField);
   const fieldType = resolveFieldTypeById(fieldId, context.schema);
   const { icon } = useSlotKind(fieldType, fieldId, context.schema);
   const fieldNode = context.schema.get(fieldId);
-  const { readOnly, managed } = useFieldWrite(nodeId, fieldId, context.schema, valueOnly);
   // An option field whose kind previews at card size is chosen by sight: its
   // options laid out at once (DESIGN-UI.md → Field values → option galleries).
   const card = useOptionPreview(fieldId, "card");
   const gallery =
     card !== null &&
     !valueOnly &&
+    !onRow &&
     declaresOptionSet(fieldNode) &&
     cardinalityOf(fieldNode?.props, (id) => context.schema.get(id)) === "one";
   const stack = (
@@ -646,7 +679,13 @@ export function NodeField({
   return (
     <FieldRow
       depth={depth}
-      valueOnly={valueOnly}
+      valueOnly={valueOnly || onRow}
+      arrange={drawing?.arrange}
+      valueTitle={drawing?.title}
+      className={cn(
+        onRow && "kb-inline-field",
+        !opened && onRow && values.length === 0 && "hidden kb-empty-field",
+      )}
       icon={icon}
       ink={fieldInkOn(context.schema.get(nodeId), fieldId, context.schema)}
       fieldId={fieldId}
@@ -656,39 +695,52 @@ export function NodeField({
       mismatch={values.some((v) => isValueMismatch(fieldType, v))}
       onFollow={follow}
     >
-      {gallery ? (
-        <LazyPart fallback={stack}>
-          <OptionGallery
-            nodeId={nodeId}
-            fieldId={fieldId}
-            label={label}
-            values={values}
-            context={context}
-            readOnly={readOnly}
-            card={card}
-          />
-        </LazyPart>
-      ) : (
-        stack
+      {withNote(
+        fieldId === layoutFields.rows ? (
+          <LayoutButton nodeId={nodeId} />
+        ) : gallery ? (
+          <LazyPart fallback={stack}>
+            <OptionGallery
+              nodeId={nodeId}
+              fieldId={fieldId}
+              label={label}
+              values={values}
+              context={context}
+              readOnly={readOnly}
+              card={card}
+            />
+          </LazyPart>
+        ) : (
+          stack
+        ),
       )}
-      {managed !== null && <ManagedNote managed={managed} />}
     </FieldRow>
   );
 }
 
 /** Inline field rows under a node (DESIGN-RESKIN §1.4), then its hidden fields' chips. */
-export function FieldsSection({ nodeId, depth, instanceKey }: FieldsSectionProps) {
+export function FieldsSection(section: FieldsSectionProps) {
+  const { outline, schema } = useGraphRead();
+  const { fields } = usePageFields(outline.get(section.nodeId), schema);
+  const entries = fields.get(undefined);
+  return entries ? <FieldGroup {...section} entries={entries} /> : null;
+}
+
+export function FieldGroup({
+  nodeId,
+  depth,
+  instanceKey,
+  mark,
+  entries: props,
+  form = "line",
+}: FieldsSectionProps & { entries: ReturnType<typeof resolveVisibleProps> }) {
   const Field = useFieldEditor();
   // Field definitions come from the whole graph, never the scoped projection;
   // the section depends on the definitions and values it reads, not the graph.
   const context = useGraphRead();
   const node = context.outline.get(nodeId);
-  // Debug rows are this node's own business (⌘K → "Show debug fields"), and
-  // so are the fields its tag opening's view draws, while its properties show.
-  const showDebugFields = useDebugFields(nodeId);
-  const revealed = useRowOpening(node)?.revealed;
   // The fields opened from a chip are this drawn row's passing state, written nowhere.
-  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  const [opened, setOpened] = useState<readonly string[]>([]);
   /** Where the keyboard lands once the section redraws: an opened field's value, or a closed one's chip. */
   const [landing, setLanding] = useState<{ on: "field" | "chip"; fieldId: string } | null>(null);
   const section = useRef<HTMLDivElement>(null);
@@ -702,54 +754,60 @@ export function FieldsSection({ nodeId, depth, instanceKey }: FieldsSectionProps
     setLanding(null);
   }, [landing]);
 
-  const close = useCallback(
-    (fieldId: string) => {
-      if (!opened.has(fieldId)) return false;
-      setOpened((ids) => new Set([...ids].filter((id) => id !== fieldId)));
-      setLanding({ on: "chip", fieldId });
-      return true;
-    },
-    [opened],
-  );
+  const close = (fieldId: string) => {
+    setOpened((ids) => ids.filter((id) => id !== fieldId));
+    setLanding({ on: "chip", fieldId });
+  };
 
   if (!node) return null;
-  const props = resolveVisibleProps(node, context.schema, { showDebugFields, revealed });
-  if (props.length === 0) return null;
-  const rows = props.filter((p) => p.placement === "row" || opened.has(p.fieldId));
-  const closed = (placement: "chip" | "tucked") =>
-    props
-      .filter((p) => p.placement === placement && !opened.has(p.fieldId))
-      .map((p) => ({ ...p, ink: fieldInkOn(node, p.fieldId, context.schema) }));
-  const chips = closed("chip");
-  const tucked = closed("tucked");
+  const rows = [];
+  const chips = [];
+  const tucked = [];
+  for (const p of props) {
+    const back = opened.includes(p.fieldId) ? close : null;
+    if (back || p.placement === "row") {
+      rows.push({ p, back });
+    } else {
+      const chip = { ...p, ink: fieldInkOn(node, p.fieldId, context.schema) };
+      if (p.placement === "chip") chips.push(chip);
+      else tucked.push(chip);
+    }
+  }
   const open = (fieldId: string) => {
-    setOpened((ids) => new Set([...ids, fieldId]));
+    setOpened((ids) => [...ids, fieldId]);
     setLanding({ on: "field", fieldId });
   };
 
   return (
     <div
-      className="fields-section"
+      {...mark}
+      className={cn(
+        "fields-section",
+        form === "row" &&
+          "inline-flex max-w-full flex-none flex-wrap items-start gap-x-2 align-top",
+      )}
+      data-field-form={form}
       {...fieldsSectionProps(nodeId, instanceKey)}
       {...part}
       aria-label={part.role === undefined ? undefined : "Fields"}
       ref={section}
     >
-      <CloseOpenedField.Provider value={close}>
-        {rows.map((p) => (
-          <Field
-            key={p.fieldId}
-            nodeId={nodeId}
-            fieldId={p.fieldId}
-            label={p.fieldName}
-            values={p.values}
-            context={context}
-            depth={depth}
-            instanceKey={instanceKey}
-            debug={p.debug ?? false}
-          />
+      <FieldForm.Provider value={form}>
+        {rows.map(({ p, back }) => (
+          <CloseOpenedField.Provider key={p.fieldId} value={back}>
+            <Field
+              nodeId={nodeId}
+              fieldId={p.fieldId}
+              label={p.fieldName}
+              values={p.values}
+              context={context}
+              depth={depth}
+              instanceKey={instanceKey}
+              debug={p.debug ?? false}
+            />
+          </CloseOpenedField.Provider>
         ))}
-      </CloseOpenedField.Provider>
+      </FieldForm.Provider>
       {chips.length + tucked.length > 0 && (
         <HiddenFieldsChips
           chips={chips}

@@ -1,0 +1,8 @@
+{
+  "reason": "The page finds each instance’s visible field sections in display order, names hidden-label groups and gives inline editors enough room to wrap (2,036,001 bytes).",
+  "raise": {
+    "page-eager": {
+      "bytes": 620
+    }
+  }
+}

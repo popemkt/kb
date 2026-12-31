@@ -11,6 +11,8 @@
  * only on that state (`persistPlannedEffect`), so a write another process
  * made meanwhile is never lost.
  */
+import { BUNDLED_RULES } from "@kb/bundled";
+import { sessionRules } from "./session-schema.ts";
 import { Effect } from "effect";
 import {
   CurrentCall,
@@ -20,14 +22,8 @@ import {
   type KbContext,
   type StoreFingerprint,
 } from "@kb/contracts";
-import {
-  clockSampler,
-  type DomainError,
-  type KbNode,
-  type StoredGraph,
-  type StoreTx,
-} from "@kb/model";
-import { noteStoreSynced, persistEffect, persistPlannedEffect } from "@kb/operations";
+import { clockSampler, type DomainError, type KbNode } from "@kb/model";
+import { noteStoreSynced, persistEffect } from "@kb/operations";
 import { GraphIndex, type DerivedRef, type TextCandidates } from "@kb/query";
 import { StoreTxLog } from "@kb/tx-log";
 
@@ -60,6 +56,7 @@ export const sessionOver = Effect.fn("kb.sessionOver")(function* (
   const clock = yield* clockSampler;
   const index = new GraphIndex([...read.nodes], {
     derived,
+    unlisted: BUNDLED_RULES.unlisted,
     clock,
     ...(textCandidates === undefined ? {} : { textCandidates }),
   });
@@ -67,6 +64,9 @@ export const sessionOver = Effect.fn("kb.sessionOver")(function* (
     root,
     store,
     index,
+    get rules() {
+      return sessionRules(ctx);
+    },
     log: new StoreTxLog(store.txTail),
     get nodes(): KbNode[] {
       return index.storedNodes();
@@ -86,18 +86,6 @@ function asOwnWrite<A>(
     Effect.provideService(CurrentCall, null),
     Effect.provideService(TxOrigin, undefined),
   );
-}
-
-/**
- * Commit what `plan` makes of the nodes `ctx`'s store holds as the commit
- * finds them, as kb's own write, planned again when the store moved first;
- * a plan answers null for nothing to write.
- */
-export function persistOwnWrite(
-  ctx: KbContext,
-  plan: (stored: StoredGraph) => Effect.Effect<StoreTx | null, DomainError>,
-): Effect.Effect<StoreTx | null, DomainError> {
-  return asOwnWrite(ctx, persistPlannedEffect(ctx, plan, { systemWrites: "system" }));
 }
 
 /** Make `ctx`'s store exist: commit nothing, which writes its files and records nothing. */

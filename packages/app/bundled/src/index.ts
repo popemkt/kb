@@ -3,12 +3,10 @@
  * every bundled family, and the seed they fold to (DESIGN.md → Extension
  * families → the seed is the bundled fold).
  *
- * This is the one list of kb's families. Which of them a host composes
- * itself is read from each declaration (its host part), not listed. The
- * server's registry pairs
- * each declaration here with its server entry (`runtime/src/bundled.ts`),
+ * A family's host part determines which host composes it. The server
+ * (`runtime/src/bundled.ts`) pairs each declaration with its entry
  * and fails at load on a family with no entry or an entry with no family,
- * so the two hosts cannot disagree on what is bundled. It is a composition
+ * so the two hosts cannot disagree on what is bundled. Its list is a composition
  * root (`EXTENSION_ROOTS`) that loads nothing: it reads each family's shared
  * package for its declaration only.
  *
@@ -16,65 +14,26 @@
  * the offline graph and the UI's fixtures are seeded from it. So a bundled
  * family declares itself in its shared package, never its server one.
  */
-import { routinesExtension } from "@kb/routines";
-import { agentExtension } from "@kb/agent";
-import { atlasExtension } from "@kb/atlas";
-import { backdropsExtension } from "@kb/backdrops";
-import { canvasExtension } from "@kb/canvas";
-import { chartExtension } from "@kb/chart";
-import { collectionsExtension } from "@kb/collections";
-import { checkExtension } from "@kb/check";
-import { codeExtension } from "@kb/code";
-import { hostCapabilities, type ExtensionDeclaration } from "@kb/contracts";
-import { docsExtension } from "@kb/docs";
-import { galleryExtension } from "@kb/gallery";
-import { governanceExtension } from "@kb/governance";
-import { graphExtension } from "@kb/graph";
-import { labExtension } from "@kb/lab";
-import { daysExtension } from "@kb/days";
-import { locationsExtension } from "@kb/locations";
+import { BUNDLED_DECLARATIONS, familyPageActions } from "./families.ts";
+export { BUNDLED_DECLARATIONS, lockRecords } from "./families.ts";
+import {
+  hostCapabilities,
+  type IsomorphicActionEnv,
+  type ExtensionDeclaration,
+} from "@kb/contracts";
 import { extensionNodeId, type KbNode, type NodeId } from "@kb/model";
+import { TextFormats } from "@kb/outline-paste";
 import { foldSeed, type FoldedSeed } from "@kb/seed";
-import { coreExtension } from "@kb/operations";
-import { outlineExtension } from "@kb/outline";
-import { themesExtension } from "@kb/themes";
-import { transistorExtension } from "@kb/transistor";
-import { yorhaExtension } from "@kb/yorha";
-import { zzzExtension } from "@kb/zzz";
+import {
+  graphRulesOf,
+  coreExtension,
+  isomorphicActionsFor,
+  type RegisteredAction,
+} from "@kb/operations";
 import { derivedWith, type DerivedRef, type DerivedSources } from "@kb/query";
-
-/**
- * Every family kb's build declares, in order. The order is data a fresh
- * store keeps: it orders the families' view types under `sys.views`, after
- * core's.
- */
-const FAMILIES: readonly ExtensionDeclaration[] = [
-  governanceExtension,
-  outlineExtension,
-  collectionsExtension,
-  graphExtension,
-  docsExtension,
-  canvasExtension,
-  labExtension,
-  checkExtension,
-  codeExtension,
-  chartExtension,
-  locationsExtension,
-  backdropsExtension,
-  themesExtension,
-  zzzExtension,
-  transistorExtension,
-  yorhaExtension,
-  galleryExtension,
-  daysExtension,
-  atlasExtension,
-  agentExtension,
-  routinesExtension,
-];
-
 /** The families the registry loads, in order: each one whose declaration has no host part. */
-export const BUNDLED_FAMILIES: readonly ExtensionDeclaration[] = FAMILIES.filter(
-  (family) => family.host === undefined,
+export const BUNDLED_FAMILIES: readonly ExtensionDeclaration[] = BUNDLED_DECLARATIONS.filter(
+  (family) => family !== coreExtension && family.host === undefined,
 );
 
 /**
@@ -85,17 +44,20 @@ export const BUNDLED_FAMILIES: readonly ExtensionDeclaration[] = FAMILIES.filter
  * every store holds the nodes their settings are written with, whichever
  * process opens it.
  */
-export const HOSTED_FAMILIES: readonly ExtensionDeclaration[] = FAMILIES.filter(
+export const HOSTED_FAMILIES: readonly ExtensionDeclaration[] = BUNDLED_DECLARATIONS.filter(
   (family) => family.host !== undefined,
 );
 
-/** Core's declaration first, then each bundled family's, then each hosted one's: what the seed folds. */
-export const BUNDLED_DECLARATIONS: readonly ExtensionDeclaration[] = [
-  coreExtension,
-  ...BUNDLED_FAMILIES,
-  ...HOSTED_FAMILIES,
-];
+/** Bind the same text formats to local and server actions before any family is loaded. */
+export const BUNDLED_TEXT_FORMATS = new TextFormats(BUNDLED_DECLARATIONS);
 
+/** Actions the page can run over its local store, with the same owners as on the server. */
+export const pageActions: ReadonlyMap<string, RegisteredAction<IsomorphicActionEnv>> = new Map(
+  [...isomorphicActionsFor(BUNDLED_TEXT_FORMATS), ...familyPageActions].map(
+    (action) => [action.def.id, action] as const,
+  ),
+);
+export const BUNDLED_RULES = graphRulesOf(BUNDLED_DECLARATIONS);
 export { BUNDLED_CARRIERS } from "./carriers.ts";
 export { BUNDLED_MARKETPLACES } from "./marketplace/index.ts";
 
@@ -159,8 +121,11 @@ export function derivedOf(...sources: Parameters<typeof derivedSourcesOf>): read
  * between the hosts.
  */
 // GAP [[01M549TK1WP4E6T4QHNDRSDYQA]] the page and client derive refs and ownership from the bundled fold only
-export function bundledSources(): DerivedSources {
-  return derivedSourcesOf(BUNDLED_DECLARATIONS, bundledFold());
+export function bundledSources() {
+  return {
+    ...derivedSourcesOf(BUNDLED_DECLARATIONS, bundledFold()),
+    unlisted: BUNDLED_RULES.unlisted,
+  };
 }
 
 /** The derived ref attributes of {@link bundledSources}. */

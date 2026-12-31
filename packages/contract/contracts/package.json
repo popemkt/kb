@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts"
   },
@@ -15,6 +16,7 @@
     "@kb/extension-source": "workspace:*",
     "@kb/keybindings": "workspace:*",
     "@kb/model": "workspace:*",
+    "@kb/outline-paste": "workspace:*",
     "@kb/plugin": "workspace:*",
     "@kb/query": "workspace:*",
     "@kb/views": "workspace:*",

@@ -7,7 +7,13 @@ import { ListFrameView } from "./frame-views";
 import { OutlineSurface, PinnedSection, RecentSection } from "./surfaces";
 import { findTagged } from "./query-steps";
 import { VIEW_SETTINGS_STEPS } from "./view-settings-steps";
-import { OutlineListView, OutlineSnippetView, OutlineView, DEFAULT_VIEW_CONFIG } from "@kb/views";
+import {
+  rowPart,
+  OutlineListView,
+  OutlineSnippetView,
+  OutlineView,
+  DEFAULT_VIEW_CONFIG,
+} from "@kb/views";
 import { OutlineSnippet } from "./outline-snippet";
 import {
   BrowserHostService,
@@ -26,6 +32,9 @@ import { outlineValueKindsPlugin } from "./slot-kind";
 import { outlineProjection, useOutlineStore } from "./outline.store";
 import { OUTLINE_COMMANDS } from "./outline-commands";
 import { OUTLINE_STEPS } from "./outline-steps";
+import { RowPartPoint, type RowPart } from "./row-plan";
+import type { OfferedPart } from "./installed-part";
+import { OUTLINE_ROW_PARTS } from "./row-parts";
 import { IngestPoint, OUTLINE_INGESTS } from "./ingest";
 
 const { filters } = DEFAULT_VIEW_CONFIG;
@@ -81,6 +90,10 @@ export const outlineUiPlugin = definePlugin({
       const paletteSteps = yield* ctx.point(PaletteStepPoint);
       // Its rows' pastes and drops: a chain it declares, its own handlers first in it.
       const ingests = yield* ctx.declare(IngestPoint, OUTLINE_POINT_DEFINITIONS.ingest.spec);
+      const rowParts = yield* ctx.declare<RowPart | OfferedPart>(
+        RowPartPoint,
+        OUTLINE_POINT_DEFINITIONS.rowPart.spec,
+      );
       yield* Effect.all(
         [
           ctx.plugin(outlinePlugin()),
@@ -116,6 +129,12 @@ export const outlineUiPlugin = definePlugin({
             { id: "find-tagged", value: findTagged },
             ...VIEW_SETTINGS_STEPS,
           ].map((step) => ctx.contribute(paletteSteps, step)),
+          ...OUTLINE_ROW_PARTS.map(({ id, value }) =>
+            ctx.contribute(rowParts, {
+              id,
+              value: rowPart(value),
+            }),
+          ),
           ...OUTLINE_INGESTS.map((handler) => ctx.contribute(ingests, handler)),
         ],
         { discard: true },

@@ -8,6 +8,7 @@
  * nodes states the model; DESIGN-UI.md → UI points: routes and views states
  * the contract a view keeps.
  */
+export { ROW_PLACES, rowPart } from "./row-place.ts";
 export {
   NoParams,
   localIdOf,
@@ -74,15 +75,6 @@ export {
   SettingsView,
   type SettingsPart,
 } from "./settings.ts";
-export {
-  ONTOLOGY_GRAPH_VIEW,
-  ONTOLOGY_NAMESPACE,
-  ONTOLOGY_VIEWS,
-  OntologyListView,
-  OntologyScopeParams,
-  OntologyScopeView,
-  type OntologyView,
-} from "./ontology.ts";
 export {
   DOCS_NAMESPACE,
   DocsMarkdownParams,

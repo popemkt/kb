@@ -20,7 +20,7 @@ export const viewButtonOf = (frameId: string): string =>
   `[data-view-button][data-frame-id="${CSS.escape(frameId)}"]`;
 
 /** Whether a frame's toolbar is shown, and whether its view leaves rows out. */
-interface ToolbarShown {
+export interface ToolbarShown {
   readonly shown: boolean;
   readonly filtered: boolean;
 }
@@ -32,17 +32,12 @@ function toolbarShown(view: FrameView | null, chosen: boolean | undefined): Tool
 }
 
 export function useViewToolbarShown(frameId: string): ToolbarShown {
-  return toolbarShown(useFrameView(useOutlineNode(frameId)), useViewToolbarChosen(frameId));
+  return useToolbarState(frameId, useFrameView(useOutlineNode(frameId)));
 }
 
-/**
- * Whether an open row shows its view control even as a plain list: its
- * toolbar is shown, and the control hides it; or its view (`view`) leaves
- * rows out, and the control says so.
- */
-export function useViewSaid(frameId: string, view: FrameView | null): boolean {
-  const { shown, filtered } = toolbarShown(view, useViewToolbarChosen(frameId));
-  return shown || filtered;
+/** Rows already resolved their frame view. */
+export function useToolbarState(frameId: string, view: FrameView | null): ToolbarShown {
+  return toolbarShown(view, useViewToolbarChosen(frameId));
 }
 
 /** A button of the bar: one box, so nothing in the bar moves as a setting is made. */

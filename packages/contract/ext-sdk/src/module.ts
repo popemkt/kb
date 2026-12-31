@@ -20,8 +20,9 @@ import {
   type ExtensionDeclaration,
   type ExtensionEntry,
   type ExtensionManifest,
+  type ValidationCheck,
 } from "@kb/contracts";
-import { KbNodeSchema, KnobSchema, LOCK_KEEPS, knobSchemaError } from "@kb/model";
+import { KbNodeSchema, KnobSchema, knobSchemaError } from "@kb/model";
 import { EXTENSION_NAME_PATTERN, bindPluginAuthority, isPlugin, type Plugin } from "@kb/plugin";
 
 /** One line, for a warning the loader prints per module: a `Schema` issue is an indented tree. */
@@ -73,18 +74,6 @@ const DeclarationData = Schema.Struct({
   refCarriers: Schema.optional(Schema.Array(DeclaredCarrier)),
   views: Schema.optional(Schema.Array(DeclaredView)),
   optional: Schema.optional(Schema.Struct({ byDefault: Schema.Literals(["on", "off"]) })),
-  locks: Schema.optional(
-    Schema.Record(
-      Schema.String,
-      Schema.Struct({
-        keeps: Schema.Array(Schema.Literals(LOCK_KEEPS)),
-        fields: Schema.optional(Schema.Array(Schema.String)),
-        tags: Schema.optional(Schema.Array(Schema.String)),
-        values: Schema.optional(Schema.Array(Schema.String)),
-        edit: Schema.optional(Schema.String),
-      }),
-    ),
-  ),
   declaredOptions: Schema.optional(
     Schema.Array(
       Schema.Struct({
@@ -100,6 +89,20 @@ const DeclarationData = Schema.Struct({
     ),
   ),
 });
+
+const decodeGraph = Schema.decodeUnknownResult(
+  Schema.UndefinedOr(
+    Schema.Struct({
+      check: Schema.Struct({
+        kind: Schema.Literal("validation"),
+        decide: Schema.declare(
+          (value): value is ValidationCheck["decide"] => typeof value === "function",
+        ),
+      }),
+    }),
+  ),
+  { onExcessProperty: "error" },
+);
 
 const decodeDeclarationData = Schema.decodeUnknownResult(DeclarationData);
 
@@ -167,6 +170,7 @@ export function decodeExtensionModule(
   if (declared.name !== name) {
     return Result.fail(`declaration: its name ${declared.name} must be its file's, ${name}`);
   }
+  if (declared.textFormats !== undefined) return Result.fail("text formats belong to the build");
   if (declared.points !== undefined)
     return Result.fail(
       "bundled point metadata is host-owned; declare extension points through ctx.declare",
@@ -180,17 +184,25 @@ export function decodeExtensionModule(
       "declaration: required is kb's own build's claim; an extension from a repository, a link or an install can always be switched off",
     );
   }
+  const { graph: rules, seed, ...rest } = declared;
+  const checked = decodeGraph(rules);
+  if (Result.isFailure(checked))
+    return Result.fail("declaration: graph accepts only a validation check with a decide function");
   if (declared.host !== undefined) {
     return Result.fail(
       "declaration: a host part is kb's own build's claim; no host composes an extension from a repository, a link or an install",
     );
   }
+  if (Predicate.hasProperty(declared, "locks")) {
+    return Result.fail(
+      `declaration: locks belong in ${name}${MANIFEST_SUFFIX}, beside it, which kb reads before anyone trusts the code`,
+    );
+  }
   if (
     declared.manifest !== undefined ||
-    Predicate.hasProperty(declared, "description") ||
-    Predicate.hasProperty(declared, "replaces") ||
-    Predicate.hasProperty(declared, "uses") ||
-    Predicate.hasProperty(declared, "reacts")
+    ["description", "replaces", "uses", "reacts"].some((key) =>
+      Predicate.hasProperty(declared, key),
+    )
   ) {
     return Result.fail(
       `declaration: what an extension says about itself belongs in ${name}${MANIFEST_SUFFIX}, beside it, which kb reads before anyone trusts the code`,
@@ -198,9 +210,11 @@ export function decodeExtensionModule(
   }
   const options = declaredOptionsIssue(declared);
   if (options !== null) return Result.fail(options);
-  const { seed } = declared;
-  const declaration: ExtensionDeclaration =
-    seed === undefined ? declared : { ...declared, seed: (at) => decodeSeedNodes(seed(at)) };
+  const declaration: ExtensionDeclaration = {
+    ...rest,
+    ...(checked.success && { graph: checked.success }),
+    ...(seed && { seed: (at: string) => decodeSeedNodes(seed(at)) }),
+  };
   const entry = Predicate.hasProperty(module, "default") ? module.default : undefined;
   return Result.map(
     decodeExtensionPlugin(entry === undefined ? declarationPlugin(declaration) : entry, name, code),

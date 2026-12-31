@@ -14,7 +14,7 @@ export const WORKSPACE_ROOT_ID = "__kb_root__";
  * unconstrained ref picker, the outline forest, the canvas card picker: offering
  * ~70 seeded nodes is useless) and it gates **writes** (`sys.*` nodes are
  * write-protected; core enforces it, `--force` overrides). It must never gate
- * **resolution** — a ref-target constraint, ontology membership, a datalog
+ * **resolution** — a ref-target constraint, a datalog
  * result or a validity check that hides seeded nodes reports the graph as
  * something it is not. Referencing a `sys.*` node as a *value* is not a write.
  */
@@ -48,6 +48,8 @@ export interface OutlineNode {
   updatedAt: string;
   /** Resolved tag badges (refs via sys.f.type that point at tag nodes). */
   tags: TagBadge[];
+  /** The colour this node paints when it is itself a tag (`tagPalette`), the one its chips wear. */
+  tagColor?: string;
 }
 
 export interface TagBadge {

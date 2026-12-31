@@ -48,7 +48,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 | Admission gate | AGENTS.md#gate-run-first | repo | Every commit is admitted through the one pre-commit gate; a missing tool is restored, never worked around. | prose | — |
 | Batch related changes in one reviewable PR | docs/ci.md#batches | repo | Related changes land together, with separate structural and behavior commits. | prose | — |
 | Canonical statements | AGENTS.md#canonical-statements | repo | Every rule, principle and decision has exactly one home; other files link to it and never restate it. Restatement is drift. | prose | — |
-| Data-plane freedom: constrain before you lock | AGENTS.md#data-plane-freedom | repo | A family protects its data first by the field's constraints, enforced at the commit on every surface: the type and its form, the option source (children, a tag, a query), a closed option set, the family's commit guard. It locks only three things: its identity and structure (its ids, its seeded nodes, what they ship), values that mirror something outside the person's hand which no constraint can check (such as a synced event's Google Calendar id), and records explicitly locked through kb's lock primitive (sys.tag.lock), releasing when the holding extension is switched off. A value its constraints keep valid is managed (sys.f.managedBy), not locked: days' period key is the example. | prose | The commit enforcing a ref field's target constraint; commit locks are enforced by lockTxRefusal and tested across runtime, MCP, HTTP, and UI suites. |
+| Data-plane freedom: constrain before you lock | AGENTS.md#data-plane-freedom | repo | A family protects its data first by the field's constraints, enforced at the commit on every surface: the type and its form, the option source (children, a tag, a query), a closed option set, the family's commit guard. It locks only three things: its identity and structure (its ids, its seeded nodes, what they ship), values that mirror something outside the person's hand which no constraint can check (such as a synced event's Google Calendar id), and records explicitly locked by hand (kb lock / node.lock) or through its manifest's locks entry or its own action. A locked node or value changes only through its holder's own actions (a person may release a person's lock), refuses everyone else with a reason naming the holder, and stays protected when the extension is switched off or uninstalled until the owner explicitly releases its data (lock.release / kb ext release), so the owner can always reach their data by a deliberate, visible step. A value its constraints keep valid is managed (sys.f.managedBy), not locked: days' period key is the example. | prose | The commit enforcing a ref field's target constraint; commit locks are enforced by lockTxRefusal and tested across runtime, MCP, HTTP, and UI suites. |
 | Domain typing — discriminator over optional | DESIGN.md#domain-typing--effect-schema | repo | If the rule for when a field appears is encodable, lift it into a discriminator instead of declaring an optional field. | prose | — |
 | Domain typing — literal discriminators | DESIGN.md#domain-typing--effect-schema | repo | A discriminator is a literal or an enum of literals, never a bare string. | prose | — |
 | Domain typing — one canonical schema | DESIGN.md#domain-typing--effect-schema | repo | A shared shape is declared once and referenced; an inline re-declaration of it is a divergence waiting to drop a field. | prose | — |
@@ -64,14 +64,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 | Spec-first changes | DESIGN.md#spec-first-changes | repo | The design doc is edited before the code it describes, in the same change and earlier in commit order. If the section cannot be written, the code cannot be written. | prose | — |
 
 ## Gaps
-
-### GAP: .kb/views/*.json docs view specs are still read, for the one-time import
-
-- **expected** — docs views exist only as view nodes; no .kb/views reader remains
-- **current** — LegacyDocsViewsPort reads .kb/views/*.json so views.migrate can import and retire them; opening only reports them
-- **impact** — a second docs-view reader stays in the workspace port for roots not yet migrated
-- **closes** — every known root has run views.migrate; then delete LegacyDocsViewsPort and readLegacyDocsViews
-- **node** — `01M3YM5YCHGX6S04KN4G75B9RF`
 
 ### GAP: ⌘K "Open location…" opens the home store instead of listing locations in the palette
 
@@ -250,6 +242,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — even with contribution keys in inject, this edge would read as missing in the registry while the call would succeed through kb ui
 - **closes** — P4 of docs/research/2026-10-29-plugin-codependency.md, after the owner chooses between resolving against the catalog the invoke core reaches and composing a needed family beside its caller
 - **node** — `01M63C0M1WRKY0Q09AGK9NK7NJ`
+
+### GAP: A desktop notification cannot open its node
+
+- **expected** — Selecting a desktop alert opens its node in the originating store.
+- **current** — Electrobun 1.18.1 Utils.showNotification exposes no click callback.
+- **impact** — A person must find the node manually after reading the alert.
+- **closes** — Route notification activation through the desktop store window and node link once the shell supports it.
+- **node** — `01MB3W6G0BEBGK8RT0V1K08NKG`
 
 ### GAP: a drag's drop line ignores a frame view's sort
 
@@ -601,6 +601,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Data-plane freedom: additive edits
 - **node** — `01M7ZP97P0FAAWC9NDQDWYAGK8`
 
+### GAP: A shared store sends the same notifications to everyone
+
+- **expected** — People sharing a store can choose which notices are meant for them.
+- **current** — Every paired device receives the same notification projection, including titles. A pairing identifies a device without assigning it to a person.
+- **impact** — A shared calendar can distract other people or disclose private appointment titles.
+- **closes** — Associate pairings with people and apply the same audience policy to reads and wakeups.
+- **node** — `01M7WZ0QV3HAB6YRKS8CHE1793`
+
 ### GAP: a shipped shortcut's row keeps the keys it was first seeded with
 
 - **expected** — A shipped #shortcut row describes the keys its family's declaration binds now, in every store: when a family changes a default chord, the row it seeded says the new one.
@@ -724,7 +732,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: a view node its host stops naming, or whose host is deleted, is never deleted
 
 - **expected** — a view node lives as long as some host names it in sys.f.views, or is explicitly kept as a saved view
-- **current** — view nodes are filed at the end of the Views list (planAddViewNode, view-migration frameViewNode) and nothing deletes them with their host
+- **current** — planAddViewNode files view nodes at the end of the Views list and nothing deletes them with their host
 - **impact** — orphaned view nodes accumulate in the Views list as hosts are edited and deleted
 - **closes** — host lifecycle owns its views: deleting a host or dropping a view from sys.f.views deletes view nodes nothing else names
 - **node** — `01M3YM5Y5XYDZ1C7G0PCQ1RMK8`
@@ -884,15 +892,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — noise in the pickers that grows with each optional family; a person can tag a node #visual in a store where nothing reads it
 - **closes** — the page's pickers filter seeded tags and fields by their owner family's switch (ownership is already derived from the bundled declarations), with a test that switching a family off removes its vocabulary from the pickers and switching it on restores it
 - **node** — `01M66PBRBD1S692MW017T9ERV3`
-
-### GAP: an undo cannot put a row back under an empty row that has since gone
-
-- **expected** — Undo and redo put a row back between the siblings it stood between, whatever has come or gone in the group since: a placement in the page's history names its place by a neighbour or by the row's own rank. What stood in an empty row that is gone goes back where that row stood.
-- **current** — restoreInvocations (packages/app/ui/src/actions/restore.ts) writes each placement as {parent, position}, and says which rows the position is counted over, so one that goes by itself is taken off the positions other entries hold (uncounted, packages/app/ui/src/lib/history-action.ts). An entry that puts a row back under an empty row that has gone still names that row as the parent.
-- **impact** — A row deleted from under a row made in the same session, which is then emptied and left, cannot be brought back by undo: the page says "Could not undo: what it changed has been changed since."
-- **closes** — Record a placement by neighbour or rank and have node.update and node.add take it, or, when a row is forgotten, put its own place in the stead of its id as a parent, read before the row is dropped. A unit test of a child deleted under an empty row that goes.
-- **rule** — Abstraction before addition (Rule 1)
-- **node** — `01MAP90YHHYEYJP51P76BY3HHJ`
 
 ### GAP: an untagged bullet is drawn in a share of the ink
 
@@ -1358,12 +1357,12 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — per-item origins in the gizmo
 - **node** — `01M41W57GRNCMBJG1RYJQTA68P`
 
-### GAP: locked field rows render read-only without exposing lock.edit inline
+### GAP: locked field rows render read-only without exposing LockRule.edit inline
 
-- **expected** — A locked field row exposes the lock holder's declared edit action (sys.f.lock.edit) inline in place of ManagedNote's Edit button, matching the refusal wording.
-- **current** — useFieldWrite returns readOnly: true with managed: null so locked field rows stay inert read-only with no extra chrome (per the outliner no-rerendering direction), while row-level Enter/typing invokes lock.edit.
+- **expected** — A locked field row exposes the lock holder's declared edit action (LockRule.edit) inline in place of ManagedNote's Edit button, matching the refusal wording.
+- **current** — useFieldWrite returns readOnly: true with managed: null so locked field rows stay inert read-only with no extra chrome (per the outliner no-rerendering direction), while row-level Enter/typing invokes LockRule.edit.
 - **impact** — A person inspecting a field-values-only lock (where the parent row itself is not node-locked) sees a read-only field without an inline trigger to the holder's edit action.
-- **closes** — Expose lock.edit on locked field rows (e.g. a hover action or compact trigger beside the field value) without adding an always-visible owner chip, then remove this gap.
+- **closes** — Expose LockRule.edit on locked field rows (e.g. a hover action or compact trigger beside the field value) without adding an always-visible owner chip, then remove this gap.
 - **rule** — Data-plane freedom: constrain before you lock
 - **node** — `01M9V3QSDEHH7BYN31MXQHBNDN`
 
@@ -1911,15 +1910,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — axesOf reads facets of facets from the library (a facet's nearest #facet ancestor), the starter groups its facets that way, AXIS_SPECS is deleted, and Reflect keys its JSON by an axis's name. Articulate, Remix and Scene keep calling axesOf, so all three follow.
 - **node** — `01M6BYQEZ6BC91MBTXM9NF1ZVX`
 
-### GAP: the core legacy view migration spells a graph-owned seed id
-
-- **expected** — The graph family owns the migration that depends on its seeded renderer field.
-- **current** — The core legacy view migration retains the renderer field id. The graph seed test checks it against GRAPH_IDS.
-- **impact** — Renaming the field requires editing both the family and the core migration.
-- **closes** — Move the graph-specific legacy conversion into a family-owned migration, or retire the legacy path when supported stores no longer need it.
-- **rule** — Core names no feature
-- **node** — `01M7WXS471S9B2FYXWQZV52PKD`
-
 ### GAP: the data-plane promises are not properties over the store (Phase 3)
 
 - **expected** — Referential closure (P1b), rename invariance (P2) and constrain-before-lock (P5) are storeContract properties, run over every store backend and each stated from its rejecting side (docs/research/2026-11-13-philosophy-as-checks.md, Phase 3).
@@ -2068,14 +2058,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — The fastest way to capture on a phone, speaking, is missing; a voice note recorded in another app can only be shared if the host admits its format.
 - **closes** — A record action in the shell (widget and Capture view) writing an audio file into the queue, with RECORD_AUDIO asked when first used, and the asset upload rules admitting the recorder's format, proven by a raw-capture test.
 - **node** — `01M7WZ0Q5ZJ2NZ36T3JNWXJNVE`
-
-### GAP: the phone hears only what its own delivery runs find
-
-- **expected** — The host can tell the phone about events on its side (a capture filed, a reminder due) through a self-hosted push service such as ntfy or UnifiedPush, with no third-party account.
-- **current** — Notifications are local: the delivery worker posts one when a capture is refused or a store stops accepting the phone. Nothing reaches the phone from the host.
-- **impact** — Host-side events (reminders, a run that needs attention) cannot reach the phone; the person has to open the app or the web UI.
-- **closes** — A push channel chosen at pairing (a UnifiedPush distributor or an ntfy topic), a host action that publishes to it, and the shell posting what arrives.
-- **node** — `01M7WZ0QV3HAB6YRKS8CHE1793`
 
 ### GAP: the routines calendar names an event by its synced title, the node's stored text, so its chips show markup
 
@@ -2241,6 +2223,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — mcpToolResult sends image content
 - **node** — `01M42Q9HJJ0H5GDGXKJ2CW5HEC`
 
+### GAP: undo can reverse two rows after someone removes a sibling
+
+- **expected** — Undo and redo put a row back between its surviving neighbours even if someone has added or removed a sibling since.
+- **current** — restoreInvocations (packages/app/ui/src/actions/restore.ts) records the parent and the numbered position of a row. When another person removes an earlier sibling, that position can fall after the next row.
+- **impact** — Start with A, B, C. At the start of B press Enter, Tab, Shift+Tab and Escape. If another person removes A, three undos leave C before B.
+- **closes** — Place the row by a surviving neighbour or its rank. Test the order of B and C at every undo and redo after the other person removes A.
+- **rule** — Abstraction before addition (Rule 1)
+- **node** — `01MAP90YHHYEYJP51P76BY3HHJ`
+
 ### GAP: Unicorn reads its cursor position from the window, not the pointer source
 
 - **expected** — Every backdrop that answers the pointer reads it from BackdropProps.pointer (frame-local, in the frame's own pixels, correct under a CSS scale such as Studio's zoom)
@@ -2315,6 +2306,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — a failed add, outline paste or set leaves the minted fields behind, and minting several fields is not atomic
 - **closes** — a pure planFieldDefine shared by field.define and the write actions, with create moved into the actions' input
 - **node** — `01M52F7X4YQ7W3TJHVPBBXARGP`
+
+### GAP: .kb/views/*.json docs view specs are still read, for the one-time import
+
+- **expected** — docs views exist only as view nodes; no .kb/views reader remains
+- **current** — LegacyDocsViewsPort reads .kb/views/*.json so views.migrate can import and retire them; opening only reports them
+- **impact** — a second docs-view reader stays in the workspace port for roots not yet migrated
+- **closes** — every known root has run views.migrate; then delete LegacyDocsViewsPort and readLegacyDocsViews
+- **node** — `01M3YM5YCHGX6S04KN4G75B9RF`
 
 ### GAP: /api/action does not check Origin
 
@@ -3943,6 +3942,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — a view extension cannot say itself in text without editing core, and core carries code-fence policy
 - **closes** — codeText moves to @kb/code with its key (E8)
 - **node** — `01M41H2ZG7C0SV1DYZE6MMKPFE`
+
+### GAP: the core legacy view migration spells a graph-owned seed id
+
+- **expected** — The graph family owns the migration that depends on its seeded renderer field.
+- **current** — The core legacy view migration retains the renderer field id. The graph seed test checks it against GRAPH_IDS.
+- **impact** — Renaming the field requires editing both the family and the core migration.
+- **closes** — Move the graph-specific legacy conversion into a family-owned migration, or retire the legacy path when supported stores no longer need it.
+- **rule** — Core names no feature
+- **node** — `01M7WXS471S9B2FYXWQZV52PKD`
 
 ### GAP: the date editor's Enter and Tab skip the value keymap
 

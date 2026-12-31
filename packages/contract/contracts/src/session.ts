@@ -1,6 +1,7 @@
 import { Context, Layer } from "effect";
-import type { KbNode, SeedRetirement } from "@kb/model";
+import type { KbNode } from "@kb/model";
 import type { KbIndex, NodeIndex } from "@kb/query";
+import type { GraphRules } from "./graph-writes.ts";
 import type { EffectStore } from "./store.ts";
 import type { KbTxLog } from "./tx-log.ts";
 
@@ -10,6 +11,7 @@ import type { KbTxLog } from "./tx-log.ts";
  */
 export interface KbContext<Index extends NodeIndex = KbIndex> {
   root: string;
+  readonly rules: GraphRules;
   /** The session's one persistence capability. */
   store: EffectStore;
   /**
@@ -39,6 +41,7 @@ export interface KbContext<Index extends NodeIndex = KbIndex> {
 export function inProcess(ctx: KbContext<NodeIndex>, index: KbIndex): KbContext {
   return {
     root: ctx.root,
+    rules: ctx.rules,
     store: ctx.store,
     log: ctx.log,
     index,
@@ -57,11 +60,10 @@ export class KbStore extends Context.Service<KbStore, EffectStore>()("kb/KbStore
 /** Live kb session as every action reads it: its node set, wherever its engine runs. */
 export class KbCtx extends Context.Service<KbCtx, KbContext<NodeIndex>>()("kb/KbCtx") {}
 
-/** The fold the current session used to seed and retire schema. */
-export class SessionSeed extends Context.Service<
-  SessionSeed,
-  { readonly nodes: readonly KbNode[]; readonly retired: readonly SeedRetirement[] }
->()("kb/SessionSeed") {}
+/** The nodes the current session seeded. */
+export class SessionSeed extends Context.Service<SessionSeed, readonly KbNode[]>()(
+  "kb/SessionSeed",
+) {}
 
 export function kbStoreLayer(store: EffectStore): Layer.Layer<KbStore> {
   return Layer.succeed(KbStore, store);

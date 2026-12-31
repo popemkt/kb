@@ -1,13 +1,13 @@
+import { REMIND_AT } from "./reminders.ts";
 import { CAPTURE_IDS, captureSeed } from "./capture-model.ts";
 import { keyboardSchemaNodes, SHORTCUT_IDS } from "@kb/keybindings";
+import { trashSettingsCheck } from "./trash.ts";
 import { CORE_KEYBOARD } from "./keyboard.ts";
-import { trimBreaksMigration } from "./trim-breaks-migration.ts";
 /**
  * Core declared as the families are (DESIGN.md → Extension families): its
  * own system nodes, the views the shell is built from, in the order the
  * seed derives their options under `sys.views`, with the text a view says
- * itself in where it has one, and its one design system, the default. It is the first declaration the seed fold
- * reads, and both hosts load its views through `declarationPlugin`. A
+ * itself in where it has one, and its one design system, the default. Both hosts load its views through `declarationPlugin`. A
  * feature's views are its family's declaration's, never core's: the outline's,
  * and the default view type it provides, are `@kb/outline`'s, and the
  * graph's, with its seed, are `@kb/graph`'s. Core's own are those that make
@@ -15,6 +15,7 @@ import { trimBreaksMigration } from "./trim-breaks-migration.ts";
  * a node opens in where the default view type is not loaded (`NodeReadView`).
  */
 import {
+  NotificationPush,
   CAPTURE_TARGET_ROLE,
   LANDING_ROLE,
   DATE_TARGET_ROLE,
@@ -23,7 +24,7 @@ import {
   viewDef,
 } from "@kb/contracts";
 import { DESIGN_SYSTEM_OPTIONS } from "@kb/appearance";
-import { LEGACY_FRAME_RETIREMENTS, SYSTEM_IDS, extensionNodeId, type SeedOption } from "@kb/model";
+import { seededField, SYSTEM_IDS, extensionNodeId, type SeedOption } from "@kb/model";
 import { QUERY_CARRIER } from "@kb/query";
 import { systemSeedNodes } from "@kb/seed";
 import {
@@ -32,8 +33,6 @@ import {
   LayoutView,
   NodeReadView,
   NodeView,
-  OntologyListView,
-  OntologyScopeView,
   SettingsView,
   ProcedureView,
   FILTER_CARRIER,
@@ -52,17 +51,21 @@ const AS_CHIP = { [SYSTEM_IDS.showField]: [{ t: "ref" as const, v: SYSTEM_IDS.sh
 
 export const coreExtension = defineExtension({
   name: "core",
+  graph: { check: trashSettingsCheck },
   label: "Core",
   manifest: {
     description: "The graph itself: nodes, fields, tags, search, views and these settings.",
   },
   tags: ["core"],
   required: "Everything else is built on it; without it there is no graph to extend.",
-  seed: (at) => [...systemSeedNodes(at), ...keyboardSchemaNodes(at), ...captureSeed(at)],
+  seed: (at) => [
+    ...systemSeedNodes(at),
+    ...keyboardSchemaNodes(at),
+    ...captureSeed(at),
+    seededField(REMIND_AT, "Remind at", "instant", at, { one: true, show: "filled" }),
+  ],
   keyboard: CORE_KEYBOARD,
   views: [
-    viewDef(OntologyListView),
-    viewDef(OntologyScopeView),
     viewDef(DocsMarkdownView),
     viewDef(LayoutView),
     viewDef(NodeView),
@@ -88,9 +91,8 @@ export const coreExtension = defineExtension({
   // loads at the root opens: core's page half answers the top level and
   // home, and a family may replace either (days answers today). Where a
   // followed date leads: core's leads nowhere, and days answers its day.
-  roles: [CAPTURE_TARGET_ROLE, LANDING_ROLE, DATE_TARGET_ROLE],
+  roles: [NotificationPush.role, CAPTURE_TARGET_ROLE, LANDING_ROLE, DATE_TARGET_ROLE],
   retires: [
-    ...LEGACY_FRAME_RETIREMENTS,
     // ⌘K's Preferences became Settings with the page that replaced the popover.
     { from: "sys.cmd.preferences", to: SYSTEM_IDS.cmdSettings, text: "Preferences" },
     // The Extensions page became Settings' Extensions part, and its command followed.
@@ -103,7 +105,4 @@ export const coreExtension = defineExtension({
     { from: SYSTEM_IDS.trashRankField, to: SYSTEM_IDS.trashRankField, values: AS_CHIP },
   ],
   context: CORE_CONTEXT_REFERENCES,
-  // What core migrates of a person's data: line breaks an earlier editor
-  // stored at the end of node text.
-  migrations: [trimBreaksMigration],
 });

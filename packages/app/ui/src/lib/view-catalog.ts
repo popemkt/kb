@@ -13,12 +13,11 @@
  * manifest arrives — the page is its own server, and its kernel's views are
  * the catalog its own actions run against.
  */
-import { useSyncExternalStore } from "react";
 import { ViewKeyPoint, type ViewDef } from "@kb/contracts";
 import type { Contribution } from "@kb/plugin";
 import { viewCatalogOf, type ViewCatalogEntry, type ViewCatalogOf } from "@kb/views";
-import { logWarn, pointReader, subscribeUiKernel } from "@kb/ui-sdk";
-import { servedManifest, subscribeManifest } from "@/lib/manifest";
+import { logWarn, pointReader } from "@kb/ui-sdk";
+import { servedManifest } from "@/lib/manifest";
 
 type PageCatalog = ViewCatalogOf<ViewDef<unknown>>;
 
@@ -75,20 +74,6 @@ export function pageCatalog(): PageCatalog {
     };
   }
   return memo.catalog;
-}
-
-function subscribe(listener: () => void): () => void {
-  const unsubscribeManifest = subscribeManifest(listener);
-  const unsubscribeKernel = subscribeUiKernel(listener);
-  return () => {
-    unsubscribeManifest();
-    unsubscribeKernel();
-  };
-}
-
-/** The page's catalog, re-read whenever the kernel or the server's list moves. */
-export function usePageCatalog(): PageCatalog {
-  return useSyncExternalStore(subscribe, pageCatalog, pageCatalog);
 }
 
 /**

@@ -1,3 +1,4 @@
+import { ontologyScope } from "@kb/ontologies-ui";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -186,8 +187,8 @@ describe("stored shortcuts through the real page keyboard point", () => {
     syncPagePlugins([native, storedShortcutsUiPlugin]);
     expect(press("x")?.value.run).toEqual({ intent: "second" });
     expect(currentRow("free")?.state).toBe("active");
-    useGraphStore.getState().setOntologyScope("o.1");
-    expect(useGraphStore.getState().ontologyId).toBe("o.1");
+    useGraphStore.getState().setScope(ontologyScope("o.1"));
+    expect(useGraphStore.getState().pageScope?.root).toBe("o.1");
     const changed = editedKeys("free", { key: "y", mod: false });
     useGraphStore.getState().applyTx([changed], []);
     expect(press("x")).toBeUndefined();

@@ -40,6 +40,32 @@ const tagged = () => outlineNodes().get("n.root-a")?.props["sys.f.type"];
 describe("undo / redo (D19)", () => {
   beforeEach(seed);
 
+  it("a gesture already preparing keeps its own undo step while the editor steps its changes", async () => {
+    await mutations.deleteNode("n.root-b");
+    const pending = mutations.together(async (writes) => writes.setNodeText("n.root-c", "Note"));
+    const session = mutations.beginEdit();
+    try {
+      expect(await pending).toBe(true);
+      expect(text("n.root-c")).toBe("Note");
+      expect(await mutations.undo()).toBe(false);
+      expect(undoSteps()).toBe(0);
+      await session.writes.together((writes) => writes.deleteNode("n.root-a"));
+      expect(text("n.root-a")).toBeUndefined();
+      expect(await mutations.undo()).toBe(true);
+      expect(await mutations.undo()).toBe(false);
+      expect(await mutations.redo()).toBe(true);
+    } finally {
+      session.close();
+    }
+    expect(await mutations.undo()).toBe(true);
+    expect(text("n.root-c")).not.toBe("Note");
+    expect(await mutations.undo()).toBe(true);
+    expect(text("n.root-b")).toBeDefined();
+    expect(text("n.root-a")).toBeUndefined();
+    await session.writes.deleteNode("n.root-b");
+    expect(text("n.root-b")).toBeDefined();
+  });
+
   it("restores a deleted subtree with Cmd+Z", async () => {
     const before = useGraphStore.getState().wireNodes.length;
     await mutations.deleteNode("n.root-b");

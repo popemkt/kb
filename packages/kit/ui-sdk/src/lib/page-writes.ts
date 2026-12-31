@@ -11,7 +11,6 @@
  */
 import type { FieldType, Writable } from "@kb/model";
 import type { FrameViewKey, ViewConfig, ViewFilter, ViewKey } from "@kb/views";
-import type { OutlineFormatId } from "@kb/outline-paste";
 import type { RefCreation } from "./refs";
 import type { CaretSpot, PageHistory } from "./text-history";
 import type { PropValue } from "./types";
@@ -68,7 +67,8 @@ export interface TakenRow {
 
 /** What `addMatchingNode` gives the node it mints: `node.add`'s place and carriers. */
 export interface MatchingAdd extends HeldFromStart {
-  readonly parent?: string;
+  /** Null means the workspace root. Omission uses the capture target. */
+  readonly parent?: string | null;
   /** Its text; empty when left out, for the person to write. */
   readonly text?: string;
 }
@@ -104,6 +104,12 @@ export interface DocumentWrite {
 }
 
 export interface PageWrites {
+  /** Lend writes to one editor. All page undo and redo commands now step
+   * that handle's history. Closing it resumes the page's earlier history. */
+  readonly beginEdit: () => { writes: PageWrites; close: () => void };
+  readonly inEdit: () => boolean;
+  /** Run a local family write as one undo step. Reads and server-only actions return false without sending. */
+  readonly writeAction: (id: string, input: unknown) => Promise<boolean>;
   /**
    * A keystroke's text: local text action first; coalesce its ordered remote
    * confirmation. While a row is edited its text undo is the editor's own;
@@ -366,7 +372,7 @@ export interface PageWrites {
    */
   readonly addTree: (
     tree: string,
-    format: OutlineFormatId,
+    format: string,
     place: {
       readonly parent: string | null;
       readonly position?: number;
@@ -375,20 +381,6 @@ export interface PageWrites {
   ) => Promise<AddedTree | null>;
   /** W4: root node tagged #query with a starter sys.f.query definition. */
   readonly newQueryNode: (text?: string) => Promise<string | null>;
-  /** Mint an ontology node (#ontology) and return its id. */
-  readonly defineOntology: (name?: string) => Promise<string | null>;
-  readonly ontologyAddInclude: (ontoId: string, tagId: string) => Promise<void>;
-  readonly ontologyRemoveInclude: (ontoId: string, tagId: string) => Promise<void>;
-  readonly ontologyAddMember: (ontoId: string, nodeId: string) => Promise<void>;
-  readonly ontologyRemoveMember: (ontoId: string, nodeId: string) => Promise<void>;
-  /** Veto a node; drops a matching pin in the same plan. */
-  readonly ontologyExclude: (ontoId: string, nodeId: string) => Promise<void>;
-  readonly ontologyUnexclude: (ontoId: string, nodeId: string) => Promise<void>;
-  /** Refuses (and says so) when the edge would close an extends cycle. */
-  readonly ontologyAddExtends: (ontoId: string, parentId: string) => Promise<boolean>;
-  readonly ontologyRemoveExtends: (ontoId: string, parentId: string) => Promise<void>;
-  readonly ontologySetQuery: (ontoId: string, edn: string) => Promise<void>;
-  readonly ontologySetClosure: (ontoId: string, mode: "none" | "descendants") => Promise<void>;
   /** Make `viewId` `hostId`'s default view: move it first in the host's `sys.f.views`. */
   readonly makeDefaultView: (hostId: string, viewId: string) => Promise<void>;
   /** Show a frame's children in `view`: its frame view node names the view's option. */

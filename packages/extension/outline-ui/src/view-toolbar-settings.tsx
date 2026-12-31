@@ -463,7 +463,7 @@ function FilterSetting({
 }
 
 /** The settings `params` declares, in the order they are reached for. */
-export function ViewToolbarSettings({
+export default function ViewToolbarSettings({
   frame,
   params,
 }: {

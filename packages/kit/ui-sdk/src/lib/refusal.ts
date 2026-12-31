@@ -13,12 +13,23 @@
  * refusal reads the same from the outline, a field, a canvas or an
  * extension's page.
  */
+import { Service } from "@kb/plugin";
+import type { ReactNode } from "react";
 import { Predicate } from "effect";
-import { writeRefusalOf, type NodeId, type WriteRefusal } from "@kb/model";
+import { unreadableLockMessage, writeRefusalOf, type NodeId, type WriteRefusal } from "@kb/model";
 import type { NodeIndex } from "@kb/query";
 import { BrowserHostService } from "../host";
 import { currentService } from "./plugins.ts";
 import { FROM_SOURCE, keptByReason } from "./contextual-ref";
+
+/** A permission family explains its decision at the write and beside the affected content. */
+export const WriteHelp = Service<{
+  mark(row: string, field?: string, reason?: string | null): ReactNode;
+  open(id: string, field?: string): boolean;
+  words(refusal: WriteRefusal): string | undefined;
+}>()("ui.write-help");
+
+export const writeHelp = () => currentService(WriteHelp);
 
 /** The names a refusal is worded with, read from the graph. */
 export interface RefusalNames {
@@ -45,12 +56,16 @@ export function refusalNames(index: NodeIndex | null): RefusalNames {
 
 /** `refusal` as a person reads it: what is kept, by whom, and what they can do instead. */
 export function personRefusal(refusal: WriteRefusal, names: RefusalNames): string {
+  const words = writeHelp()?.words(refusal);
+  if (words !== undefined) return words;
   const node = names.label(refusal.id);
   // A node no family seeds (an extension's own node) comes with kb itself.
   const owner = names.owner(refusal.id) ?? "kb";
   switch (refusal.rule) {
     case "kept":
-      return keptByReason(refusal.by);
+      return refusal.holderState === "unreadable"
+        ? unreadableLockMessage(refusal.id)
+        : keptByReason(refusal.by);
     case "virtual":
       return `${node} is read ${FROM_SOURCE}.`;
     case "trash":

@@ -2,7 +2,7 @@
  * Tag extension (DESIGN.md → Data model → Tags): a tag's chain is breadth
  * first in declared order, each tag once, and cycle-safe; a node is every
  * tag of its chains, so membership, a template, a tag's views, a ref
- * field's targets and an ontology's tag members all reach a subtype's
+ * field's targets all reach a subtype's
  * nodes; and the seed grows a seeded tag's additive lists without dropping
  * what a person put there.
  */
@@ -13,7 +13,6 @@ import {
   SYSTEM_IDS,
   type KbNode,
   type NodeId,
-  resolveOntology,
   systemWriteRefusal,
   isA,
   kindsOf,
@@ -70,10 +69,9 @@ describe("a tag's chain", () => {
 });
 
 describe("an extends field", () => {
-  test("is acyclic, a tag's and an ontology's", () => {
+  test("is acyclic", () => {
     const seeded = new Map(systemSeedNodes().map((seed) => [seed.id, seed]));
     expect(isAcyclicField(seeded.get(SYSTEM_IDS.extendsField))).toBe(true);
-    expect(isAcyclicField(seeded.get(SYSTEM_IDS.ontoExtendsField))).toBe(true);
     expect(isAcyclicField(seeded.get(SYSTEM_IDS.typeField))).toBe(false);
   });
 });
@@ -127,16 +125,9 @@ describe("a node of a tag that extends another", () => {
     ]);
   });
 
-  test("is a target of a ref field that targets the ancestor, and a member of its ontology", () => {
+  test("is a target of a ref field that targets the ancestor", () => {
     const field = node("f.when", { [SYSTEM_IDS.targetTagField]: refs("event") });
     expect([...(allowedRefIdsOf(field, byId) ?? [])].toSorted()).toEqual(["call", "walk"]);
-    const onto = node("onto", {
-      [SYSTEM_IDS.typeField]: refs(SYSTEM_IDS.ontologyTag),
-      [SYSTEM_IDS.ontoIncludeField]: refs("event"),
-    });
-    const members = resolveOntology([...GRAPH, onto], "onto").members;
-    expect(["walk", "call"].every((id) => members.has(id))).toBe(true);
-    expect(members.has("chore")).toBe(false);
   });
 });
 

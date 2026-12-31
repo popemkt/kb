@@ -4,9 +4,16 @@
  * back to. What being in Trash means is `trash.ts`'s.
  */
 import { Effect } from "effect";
+import { creationProps, type CreationChanges } from "./creation.ts";
 import { sameIds } from "./kept-order.ts";
 import { formatDay } from "./local-date.ts";
-import { currentLocalDate, SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
+import {
+  CREATION_FIELDS,
+  currentLocalDate,
+  SYSTEM_IDS,
+  type KbNode,
+  type NodeId,
+} from "./model.ts";
 import type { NodeGraph } from "./node-graph.ts";
 import { planNodeMove } from "./node-write.ts";
 import { positionOf } from "./order.ts";
@@ -92,15 +99,27 @@ export function removedBy(tx: StoreTx, before: StoredGraph): readonly NodeId[] {
 export interface JudgedWrite {
   readonly upserts: readonly KbNode[];
   readonly removes: readonly NodeId[];
+  /**
+   * The nodes the write actually deletes, a subset of `removes`; `removes`
+   * also names nodes moved into Trash, which still exist after the write.
+   * Absent when a caller states only what it removes.
+   */
+  readonly deletes?: readonly NodeId[];
 }
 
 /** `tx` over `before` as the rules about it judge it. */
 export function judgedWrite(tx: StoreTx, before: StoredGraph): JudgedWrite {
-  return { upserts: tx.upserts, removes: removedBy(tx, before) };
+  return { upserts: tx.upserts, deletes: tx.deletes, removes: removedBy(tx, before) };
 }
 
 /** What the commit says of where nodes were: the fields of Trash each of them then holds, none for one that left. */
 export type Provenances = ReadonlyMap<NodeId, KbNode["props"]>;
+
+/** What the commit writes on nodes besides what the caller wrote. */
+export interface CommitNotes {
+  readonly trash: Provenances;
+  readonly creation: CreationChanges;
+}
 
 /**
  * What the commit of `tx` over `before` says of the nodes it takes over the
@@ -136,21 +155,32 @@ export const provenancesOf = Effect.fnUntraced(function* (tx: StoreTx, before: S
   return says;
 });
 
-/**
- * `tx` over `before` with what the commit `says` laid over it. It may write a
- * node the caller did not: one whose parent alone was written. A write of which
- * it says nothing is given back as it is.
- */
-export function withProvenances(tx: StoreTx, before: StoredGraph, says: Provenances): StoreTx {
-  if (says.size === 0) return tx;
+const NO_CREATION: CreationChanges = new Map();
+
+/** `tx` over `before` with the commit's `notes` (Trash provenance and creation records) laid over it. */
+export function withCommitNotes(tx: StoreTx, before: StoredGraph, notes: CommitNotes): StoreTx {
+  if (notes.trash.size === 0 && notes.creation.size === 0) return tx;
   const after = new TxOver(before, tx);
   const written = new Map(after.written);
-  for (const [id, was] of says) {
+  for (const id of new Set([...notes.trash.keys(), ...notes.creation.keys()])) {
     const node = after.get(id);
     if (node === undefined) continue;
-    written.set(id, { ...node, props: { ...splitProvenance(node.props).held, ...was } });
+    const was = notes.trash.get(id);
+    const props =
+      was === undefined ? { ...node.props } : { ...splitProvenance(node.props).held, ...was };
+    if (notes.creation.has(id)) {
+      const record = notes.creation.get(id) ?? null;
+      for (const field of CREATION_FIELDS) delete props[field];
+      if (record !== null) Object.assign(props, creationProps(record));
+    }
+    written.set(id, { ...node, props });
   }
   return { upserts: [...written.values()], deletes: tx.deletes };
+}
+
+/** `tx` over `before` with Trash provenance `says` laid over it. */
+export function withProvenances(tx: StoreTx, before: StoredGraph, says: Provenances): StoreTx {
+  return withCommitNotes(tx, before, { trash: says, creation: NO_CREATION });
 }
 
 /**

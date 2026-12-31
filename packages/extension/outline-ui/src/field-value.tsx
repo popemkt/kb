@@ -45,10 +45,10 @@ import {
   useRowTab,
 } from "@kb/ui-sdk";
 import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import { parseDateInput, parseDay, type RefState } from "@kb/model";
+import type { RefState } from "@kb/model";
 import { WarningIcon } from "@phosphor-icons/react";
 import { FieldPicker } from "./field-picker";
-import { longDateLabel, relativeDateLabel } from "./date-display";
+import { dayFormat, instantFormat, type CalendarFormat } from "./date-display";
 import { formatNumber } from "./number-format";
 import { urlLabel } from "./url-label";
 import { DateEditor } from "./date-editor";
@@ -122,7 +122,7 @@ function CaretValue({
 
   useRevealMarkup(editRef, editing);
 
-  useCaretHandle({ handleRef, editRef, viewRef, stored, shownAs, refs });
+  useCaretHandle({ handleRef, editRef, viewRef, stored, shownAs, refs, parse: spec.parse });
 
   const finish = () => {
     const next = editRef.current === null ? text : serializeEditable(editRef.current);
@@ -216,6 +216,7 @@ function useCaretHandle({
   stored,
   shownAs,
   refs,
+  parse,
 }: {
   handleRef: React.Ref<EditHandle>;
   editRef: React.RefObject<HTMLDivElement | null>;
@@ -223,6 +224,7 @@ function useCaretHandle({
   stored: string;
   shownAs: CaretDisplay;
   refs: RefLook;
+  parse: ValueSurfaceProps["spec"]["parse"];
 }) {
   useImperativeHandle(
     handleRef,
@@ -239,6 +241,12 @@ function useCaretHandle({
         if (editRef.current === null || shownAs === "reference") return null;
         const typed = serializeEditable(editRef.current);
         return typed === stored ? null : typed;
+      },
+      refusal: () => {
+        const text = editRef.current === null ? stored : serializeEditable(editRef.current);
+        if (text === stored || text.trim() === "") return null;
+        const parsed = parse(text);
+        return parsed.ok ? null : { text, reason: parsed.reason };
       },
       caret: () => {
         const el = editRef.current;
@@ -260,7 +268,7 @@ function useCaretHandle({
         return offsetFromPoint(el, x, y) ?? "end";
       },
     }),
-    [editRef, viewRef, stored, shownAs, refs],
+    [editRef, viewRef, stored, shownAs, refs, parse],
   );
 }
 
@@ -578,14 +586,9 @@ export function CheckboxSurface({ value, field }: ValueSurfaceProps) {
   );
 }
 
-/**
- * A date value: at rest its label near today (`Today`, `Fri`, `Oct 12`),
- * read from its local calendar day, with the full date as the title; while
- * the slot edits, the date editor — typed phrases or the calendar — seeded
- * with the stored date, or with input the slot kept, and keyed by the slot
- * as every value is (its arrows aside).
- */
+/** One editor and slot lifecycle for the kinds that use the calendar. */
 export function DateSurface({
+  format = dayFormat,
   value,
   spec,
   editing,
@@ -593,16 +596,14 @@ export function DateSurface({
   rejected,
   onEnd,
   handleRef,
-}: ValueSurfaceProps) {
-  const stored = spec.text(value);
-  // A stored date in an older form (an ISO timestamp) still reads as its day.
-  const canonical = stored === "" ? "" : (parseDateInput(stored) ?? stored);
-  const date = parseDay(canonical);
+}: ValueSurfaceProps & { format?: CalendarFormat }) {
+  const { edit, label, title } = format.display(spec.text(value));
 
   if (editing) {
     return (
       <DateEditor
-        initialText={seed ?? rejected?.text ?? canonical}
+        format={format}
+        initialText={seed ?? rejected?.text ?? edit}
         onCommit={(text) => onEnd(spec.parse(text), text)}
         onCancel={() => onEnd()}
         handleRef={handleRef}
@@ -610,7 +611,7 @@ export function DateSurface({
     );
   }
 
-  const shown = rejected?.text ?? (date === null ? stored : relativeDateLabel(date));
+  const shown = rejected?.text ?? label;
   return (
     <span className="flex min-w-0 items-start">
       <span
@@ -625,7 +626,7 @@ export function DateSurface({
         )}
         data-empty-placeholder={shown === "" ? "true" : undefined}
         data-rejected={rejected !== null ? "true" : undefined}
-        title={rejected?.reason ?? (date === null ? undefined : longDateLabel(date))}
+        title={rejected?.reason ?? title}
       >
         {shown}
       </span>
@@ -640,6 +641,10 @@ export function DateSurface({
       )}
     </span>
   );
+}
+
+export function InstantSurface(props: ValueSurfaceProps) {
+  return <DateSurface {...props} format={instantFormat} />;
 }
 
 export function ColorSurface({ value, spec, field, onEnd }: ValueSurfaceProps) {
@@ -796,15 +801,7 @@ function ResolvedRefRow({
             >
               <RefName name={name || "​"} state={state} />
             </span>
-            {target.tags.length > 0 && (
-              <TagChipGroup
-                tags={target.tags}
-                onTagClick={(tag, e) => {
-                  e.stopPropagation();
-                  onFollow(nodeTarget(tag.id), "open");
-                }}
-              />
-            )}
+            {target.tags.length > 0 && <TagChipGroup tags={target.tags} onFollow={onFollow} />}
           </div>
         }
       />

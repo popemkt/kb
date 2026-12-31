@@ -7,9 +7,10 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import fc from "fast-check";
-import type { KbNode, StoreTx } from "@kb/model";
+import { SYSTEM_IDS, type KbNode, type StoreTx } from "@kb/model";
 import {
   GraphIndex,
+  liveNodes,
   derivedWith,
   type EnginePort,
   type FromEngine,
@@ -103,6 +104,48 @@ const opArb: fc.Arbitrary<Op> = fc.oneof(
 
 for (const [name, spawn] of Object.entries(PORTS)) {
   describe(`RemoteIndex over a port ${name}`, () => {
+    test("shown queries, totals and search omit the contents of each declared root and follow moves", async () => {
+      const trash = SYSTEM_IDS.trash;
+      const nodes = [
+        node("archive", ["folder"]),
+        node("folder", ["row-hidden"]),
+        node("row-hidden"),
+        node(trash, ["row-deleted"]),
+        node("row-deleted"),
+        node("row-visible"),
+      ];
+      const remote = new RemoteIndex(nodes, { unlisted: ["archive"] }, spawn, timers);
+      open.push(remote);
+      const query = (edn: string, shown = true) =>
+        remote.transport.run({ edn, shown, budgetMs: 10_000 }).then(sorted);
+      const total = "[:find (count ?n) :where [?n :node/id ?id]]";
+      expect(await query(total)).toEqual(["3"]);
+      expect(await query(total, false)).toEqual(["6"]);
+      expect(await query(IDS)).toEqual(["archive", "row-visible", trash].toSorted());
+      expect(await query(IDS, false)).toContain("row-hidden");
+      expect(remote.search("row").map((n) => n.id)).toEqual(["row-visible"]);
+      expect(
+        remote
+          .search("row", 10, true)
+          .map((n) => n.id)
+          .toSorted(),
+      ).toEqual(["row-deleted", "row-visible"]);
+      expect(
+        liveNodes(remote)
+          .map((n) => n.id)
+          .toSorted(),
+      ).toEqual(["archive", "row-visible", trash].toSorted());
+      remote.applyTx({ upserts: [node("folder")], deletes: [] });
+      expect(await query(total)).toEqual(["4"]);
+      expect(await query(IDS)).toContain("row-hidden");
+      expect(
+        remote
+          .search("row")
+          .map((n) => n.id)
+          .toSorted(),
+      ).toEqual(["row-hidden", "row-visible"]);
+    });
+
     test("answers as an in-process index driven by the same transactions", async () => {
       await fc.assert(
         fc.asyncProperty(fc.array(txArb, { maxLength: 5 }), async (txs) => {

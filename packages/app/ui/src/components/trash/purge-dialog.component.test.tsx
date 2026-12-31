@@ -248,17 +248,20 @@ describe("the question before a node is deleted for good", () => {
     expect(part("items").at(-1)).toBe("+15");
   });
 
-  it("leaves in Trash what cannot go, with why, and purges the rest", async () => {
-    items = [item("n.plan", "Plan", { refused: "n.x uses it as a tag" }), item("n.memo", "Memo")];
-    await ask("n.plan", "n.memo");
-    expect(part("stays")).toEqual(["Plann.x uses it as a tag"]);
-    expect(part("items")).toEqual(["Memo"]);
-    // Who refers to what goes, and whether it can, depend on what goes with it.
-    expect(listed).toEqual([["n.plan", "n.memo"], ["n.memo"]]);
-    await press("Delete for good");
-    await until(isClosed);
-    expect(purges).toMatchObject([{ input: { ids: ["n.memo"] } }]);
-  });
+  it.each(["n.x uses it as a tag", "n.step: kept by Kitty"])(
+    "leaves in Trash what cannot go (%s) and purges the rest",
+    async (refused) => {
+      items = [item("n.plan", "Plan", { nodes: 2, refused }), item("n.memo", "Memo")];
+      await ask("n.plan", "n.memo");
+      expect(part("stays")).toEqual([`Plan${refused}`]);
+      expect(part("items")).toEqual(["Memo"]);
+      // Who refers to what goes, and whether it can, depend on what goes with it.
+      expect(listed).toEqual([["n.plan", "n.memo"], ["n.memo"]]);
+      await press("Delete for good");
+      await until(isClosed);
+      expect(purges).toMatchObject([{ input: { ids: ["n.memo"] } }]);
+    },
+  );
 
   describe.each(["agent", "script"] as const)("a call the %s makes", (actor) => {
     const answer = vi.fn();

@@ -25,8 +25,8 @@ import {
   type KbNode,
   type NodeId,
   present,
-  type Removal,
   type StoredGraph,
+  type TagRules,
   type StoreTx,
 } from "@kb/model";
 import type { NodeIndex } from "@kb/query";
@@ -143,7 +143,8 @@ export const nodeBatchDef = {
 type NodeBatchInput = z.infer<typeof nodeBatchDef.inputSchema>;
 type BatchAnswer = z.infer<typeof nodeBatchDef.outputSchema>;
 /** One call planned: its node, what it writes, and what became of the node when it takes it away. */
-interface PlannedCall extends Partial<Pick<Removal, "outcome">> {
+interface PlannedCall {
+  readonly outcome?: z.infer<typeof RemovedSchema>["outcome"];
   readonly id: NodeId;
   readonly write: PlannedWrite;
 }
@@ -189,17 +190,18 @@ function deletesFrom(calls: readonly BatchCall[], index: number) {
  */
 const planCall = Effect.fn("node.batch.call")(function* (
   stored: StoredGraph,
-  reads: RemovalReads,
+  reads: RemovalReads & { rules: TagRules },
   call: BatchCall,
   at: string,
   given: NodeId | undefined,
 ): Effect.fn.Return<PlannedCall, DomainError> {
+  const { rules } = reads;
   if (call.action === "node.update") {
-    const write = yield* planNodeUpdate(stored, call.input, at, reads.nodeOf);
+    const write = yield* planNodeUpdate(stored, call.input, at, reads.nodeOf, rules);
     return { id: call.input.id, write };
   }
   if (call.action === "node.delete") {
-    const { outcome, ...write } = yield* planNodeDelete(stored, call.input.id, reads, at);
+    const { outcome, ...write } = yield* planNodeDelete(stored, call.input, reads, at);
     return { id: call.input.id, write, outcome };
   }
   if (call.action === "node.restore") {
@@ -219,10 +221,16 @@ const planCall = Effect.fn("node.batch.call")(function* (
   const graph = IndexedNodes.over(stored);
   const defined =
     call.action === "node.add"
-      ? yield* planMissingFields(graph, call.input.createFields, fieldsNamed(input.props), at)
+      ? yield* planMissingFields(
+          graph,
+          call.input.createFields,
+          fieldsNamed(input.props),
+          at,
+          rules,
+        )
       : [];
   const { written } = yield* syncDomain(() =>
-    planNodeAdd(graph, { ...input, parent: input.parent ?? undefined }, id, at),
+    planNodeAdd(graph, { ...input, parent: input.parent ?? undefined }, id, at, rules),
   );
   return { id, write: { upserts: graph.upserts([...defined, ...written]), deletes: [] } };
 });
@@ -266,6 +274,7 @@ const saidBy = (working: StoreState, id: NodeId): KbNode["props"] =>
 const planNodeBatch = Effect.fn("node.batch.plan")(function* (
   input: NodeBatchInput,
   graph: NodeIndex,
+  rules: TagRules,
 ): Effect.fn.Return<PlannedWrite & { readonly answer: BatchAnswer }, DomainError> {
   const at = yield* currentIso;
   if (input.ids !== undefined && input.ids.length !== input.calls.length) {
@@ -293,7 +302,7 @@ const planNodeBatch = Effect.fn("node.batch.plan")(function* (
   for (const [index, call] of input.calls.entries()) {
     if (call.action !== "node.delete" || !going.has(call.input.id))
       going = yield* goingIn(deletesFrom(input.calls, index));
-    const reads = { nodeOf, going, referrersOf };
+    const reads = { nodeOf, going, referrersOf, rules };
     const { id, write, outcome } = yield* planCall(
       working,
       reads,
@@ -333,7 +342,7 @@ export const nodeBatchEffect = Effect.fn("node.batch")(function* (
   const ctx = yield* KbCtx;
   const planned = yield* persistPlannedEffect(
     ctx,
-    () => planNodeBatch(input, ctx.index),
+    () => planNodeBatch(input, ctx.index, ctx.rules),
     forcedBy(input),
   );
   return present(planned, "a batch has a call").answer;

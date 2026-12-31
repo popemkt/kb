@@ -7,20 +7,22 @@ import { present } from "@kb/model";
 import type { APIRequestContext, Locator, Page } from "playwright/test";
 import { expect, pressQuiet, test } from "./harness-test.ts";
 
-// Each child count is drawn only when the outline's setting asks for it
-// (DESIGN-UI.md → "A collapsed parent's halo says it is closed; its count is
-// a setting"), so every page here shows them.
+// Exercise every page with the child count in the left gutter.
 test.beforeEach(async ({ request }) => {
-  const response = await request.post("/api/action", {
-    data: {
-      id: "node.update",
-      input: {
-        id: "sys.extension.outline",
-        setProps: [{ field: "sys.f.outline.child-counts", value: { t: "bool", v: true } }],
-      },
-    },
+  const id = "layout.counts";
+  await invokeGrid(request, "node.add", {
+    id,
+    text: "Number of rows inside",
+    parent: "sys.extension.outline",
+    props: [
+      { field: "sys.f.outline.part", value: { t: "str", v: "outline.count" } },
+      { field: "sys.f.outline.place", value: ref("sys.f.outline.place.gutter") },
+    ],
   });
-  expect((await response.json()).status).toBe("succeeded");
+  await invokeGrid(request, "node.update", {
+    id: "sys.extension.outline",
+    setProps: [{ field: "sys.f.outline.layout", value: ref(id) }],
+  });
 });
 
 async function home(page: Page, width: number) {

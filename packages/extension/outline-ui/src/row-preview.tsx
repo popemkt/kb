@@ -14,36 +14,13 @@
  * scrolls inside itself and a one-line view is one line; either mounts only
  * once on screen, so it pays for no preview it never shows.
  */
-import { useEffect, useState } from "react";
+import { useSeen } from "./use-seen";
 import { Result } from "effect";
 import type { NodeId } from "@kb/model";
 import { ignoreReport, paramsFromProps } from "@kb/views";
 import { indentStyle, OutlineLine, usePane, ViewSlot, useRowTab } from "@kb/ui-sdk";
 import { releaseOutlineKeyboard } from "./outline.store";
 import { openIn, type RowOpening } from "./row-opening";
-
-/**
- * Whether the element given to the returned ref has come near the viewport;
- * once it has, it stays true. The element is state, so one that mounts after
- * its component (a preview opened later) is observed when it does.
- */
-function useSeen(): readonly [(el: HTMLElement | null) => void, boolean] {
-  const [el, setEl] = useState<HTMLElement | null>(null);
-  // Where nothing can tell (no IntersectionObserver), everything counts as seen.
-  const [seen, setSeen] = useState(() => typeof IntersectionObserver === "undefined");
-  useEffect(() => {
-    if (seen || el === null) return undefined;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) setSeen(true);
-      },
-      { rootMargin: "200px 0px" },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [el, seen]);
-  return [setEl, seen];
-}
 
 /**
  * The preview under the row, when it is on: the opening's view at placement

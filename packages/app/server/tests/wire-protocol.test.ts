@@ -195,9 +195,34 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // in (`restored`), which an earlier page ignores: no new protocol.
 // `capture.pairCode` and `capture.revoke` ask for a person's approval, where
 // they were the host CLI's alone. An earlier page calls neither: no new protocol.
+// `node.lock` and `node.unlock` are new actions a previous page never calls;
+// `node.get` adds an optional `locks` summary a previous page ignores. The
+// lock fields and guard listeners live in the graph and are never sent to a
+// previous page, so the wire stays protocol 17.
+// Protocol 18: extension.switch no longer releases locks. A page of protocol
+// 17 treats a disabled holder as inactive and cannot interpret a release mark.
+// An older server would release data a new page expects to stay protected.
+// Neither page calls `extension.remove.preview` or `extension.remove.delete`.
+// Both send `extension.remove` to keep data protected, so protocol 18 still fits.
+// Extension reports now describe family data as open properties. Both builds
+// send the same keys and values, including the retained lock counts.
+// extension.list adds checks. Older pages ignore them and newer ones read an absent list as empty.
+// Protocol 19: an earlier server ignores the empty-row condition on
+// node.delete and can delete a row a newer page expects it to keep.
+// Its inverse node.putBack can now require the row to be absent.
+// notifications.upcoming and notifications.subscribe are additive. Existing apps never request them.
+// Protocol 20: extension.settings may carry the instant field type. An older
+// page rejects that answer and would edit a reminder as unconstrained text.
+// Protocol 21: an older server would reapply tag defaults on undo and redo.
+// An older page sends paste as an ordinary add, so the server would supply
+// extra template rows the page could not undo together.
+// Neither page calls views.migrate. Both discover migrations through
+// migration.list, and the remaining actions keep their wire shapes.
+// Template counts can include a list of skipped notes. Older pages omit it,
+// so a partial update they did not see is refused at confirmation.
 const RECORDED = {
-  protocol: 17,
-  fingerprint: "1c6c5563e33dcdab611058fa2f9e7b00c1f264fa0d10a54c8b98befb44544547",
+  protocol: 21,
+  fingerprint: "9f4510bdca6e18ee21a1cf4af8802743d333f96bbfd2675029e7c3cae56f9ad1",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */
@@ -218,10 +243,14 @@ interface ManifestAction {
   readonly outputSchema: unknown;
 }
 
-async function callPageAction(url: string, invocation: ActionRequest): Promise<unknown> {
+async function callAction(
+  url: string,
+  invocation: ActionRequest,
+  origin: string | null = new URL(url).origin,
+): Promise<unknown> {
   const res = await fetch(`${url}/api/action`, {
     method: "POST",
-    headers: { "content-type": "application/json", origin: new URL(url).origin },
+    headers: { "content-type": "application/json", ...(origin === null ? {} : { origin }) },
     body: JSON.stringify(invocation),
   });
   return res.json();
@@ -229,7 +258,7 @@ async function callPageAction(url: string, invocation: ActionRequest): Promise<u
 
 /** Every action the server offers, as its manifest lists them, each by what a call to it carries. */
 async function offered(url: string): Promise<unknown[]> {
-  const receipt = (await callPageAction(url, { id: "kb.manifest", input: {} })) as {
+  const receipt = (await callAction(url, { id: "kb.manifest", input: {} })) as {
     output: { actions: ManifestAction[] };
   };
   return receipt.output.actions
@@ -277,21 +306,49 @@ describe("the wire protocol", () => {
     expect(now, "the wire changed: see the comment at the top of this file").toEqual(RECORDED);
   });
 
+  test("an unidentified page can replay ordinary edits but cannot accidentally apply a tag rule twice", async () => {
+    const id = "n.page-history";
+    const parent = "n.history-parent";
+    for (const row of [parent, id])
+      expect(
+        await callAction(handle.url, {
+          id: "node.add",
+          input: { id: row, text: "Edited", parent: null },
+        }),
+      ).toMatchObject({ status: "succeeded" });
+
+    // Without a named person the server uses the same wire as a request without Origin.
+    const undo = (input: unknown, action = "node.update") =>
+      callAction(handle.url, { id: action, history: "undo", input }, null);
+    expect(await undo({ id, text: "Original", parent })).toMatchObject({ status: "succeeded" });
+    const setProps = [{ field: "sys.f.type", value: { t: "ref", v: "sys.tag" } }];
+    expect(await undo({ id, text: "Changed", setProps })).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      message: expect.stringContaining("who you are"),
+    });
+    expect(await callAction(handle.url, { id: "node.get", input: { id } })).toMatchObject({
+      status: "succeeded",
+      output: { node: { text: "Original" } },
+    });
+    expect(await undo({ id }, "node.delete")).toMatchObject({ status: "succeeded" });
+  });
+
   test("carries the source text precondition from the page to the update planner", async () => {
     const id = "n.changed-before-link";
     expect(
-      await callPageAction(handle.url, {
+      await callAction(handle.url, {
         id: "node.add",
         input: { id, text: "newer source text", parent: null },
       }),
     ).toMatchObject({ status: "succeeded" });
     expect(
-      await callPageAction(handle.url, {
+      await callAction(handle.url, {
         id: "node.update",
         input: { id, text: "linked text", expectedText: "older source text" },
       }),
     ).toMatchObject({ status: "failed", code: "conflict" });
-    expect(await callPageAction(handle.url, { id: "node.get", input: { id } })).toMatchObject({
+    expect(await callAction(handle.url, { id: "node.get", input: { id } })).toMatchObject({
       status: "succeeded",
       output: { node: { text: "newer source text" } },
     });

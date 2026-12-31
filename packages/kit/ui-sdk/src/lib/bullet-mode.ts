@@ -1,3 +1,5 @@
+import { currentContributions } from "./plugins";
+import { RoutePoint } from "./route-point";
 import { textHasAssetRef, typeRefsOf, SYSTEM_IDS } from "@kb/model";
 import { isSysPrefixed, type OutlineNode } from "./types";
 import { commandKey } from "./keychord";
@@ -14,7 +16,7 @@ export type BulletKind =
   | "command"
   | "media"
   | "canvas"
-  | "ontology";
+  | "scope";
 
 /**
  * The canvas family's tag, by its frozen id. The kit may not import a
@@ -47,7 +49,7 @@ export interface BulletModeInput {
 
 /**
  * Map node metadata → bullet kind.
- * Priority: override → tag/field/command type → query field → canvas/ontology
+ * Priority: override → tag/field/command type → query field → canvas/scope
  * type → media asset ref → parent → plain.
  */
 export function resolveBulletKind(input: BulletModeInput): BulletKind {
@@ -67,12 +69,8 @@ export function resolveBulletKind(input: BulletModeInput): BulletKind {
   if (refs.includes(CANVAS_TAG) || input.tagNames.some((n) => n.toLowerCase() === "canvas")) {
     return "canvas";
   }
-  // r5: #ontology tag — a lens over the graph, not ordinary content
-  if (
-    refs.includes(SYSTEM_IDS.ontologyTag) ||
-    input.tagNames.some((n) => n.toLowerCase() === "ontology")
-  ) {
-    return "ontology";
+  for (const { value: route } of currentContributions(RoutePoint)) {
+    if (route.scope && refs.includes(route.scope.tag)) return "scope";
   }
 
   // W6a: ▣ when node text embeds an assets/ markdown image
@@ -96,7 +94,7 @@ export function resolveBulletKind(input: BulletModeInput): BulletKind {
 export type BulletShape = "supertag" | "query" | "ref-ring" | "glyph" | "dot";
 
 /**
- * What paints one surface: the node's tag colours, dividing a filled surface
+ * What paints one surface: the node's colours (`nodeTagColors`), dividing a filled surface
  * equally from the centre (a stroke or a glyph carries only the first), or
  * the ink when the node has no tag, each at a strength in percent.
  */
@@ -223,7 +221,7 @@ export interface BulletAppearanceInput extends BulletModeInput {
    * fields are expandable content the bullet cannot see.
    */
   collapsible?: boolean;
-  /** The node's resolved tag colors, in order (see lib/tag-color). */
+  /** The colors the node is drawn in: a tag's own, else its tags' (`nodeTagColors`). */
   tagColors?: readonly string[];
   /**
    * Whether a collapsed parent shows how many children it has beside its
@@ -255,7 +253,7 @@ const KIND_GLYPH: Partial<Record<BulletKind, string>> = {
   command: "\u2699",
   media: "\u25A3",
   canvas: "\u25C7",
-  ontology: "\u2B21",
+  scope: "\u2B21",
 };
 
 /** Every glyph a bullet may show, in a fixed order: what a renderer that sets glyphs ahead of time sets. */

@@ -4,6 +4,7 @@
  * provides it to the UI kernel. Feature plugins inject it, so they apply only
  * once it is there, and they reach the shell through it alone.
  */
+import { BUNDLED_RULES, BUNDLED_TEXT_FORMATS } from "@kb/bundled";
 import { coreExtension } from "@kb/operations";
 import { familyTags, replacesWithoutApproval } from "@kb/contracts";
 import { definePlugin, rootPluginName } from "@kb/plugin";
@@ -48,6 +49,8 @@ export function replacementApproved(owner: string): boolean {
 }
 
 const host: BrowserHost = {
+  textFormats: BUNDLED_TEXT_FORMATS,
+  rules: BUNDLED_RULES,
   // A node text port is what the shell binds its own text hosts through, so
   // the host is that port, listened to over every store its reads answer from.
   ...nodeTextPort,
@@ -85,13 +88,13 @@ const host: BrowserHost = {
   zoomHome: () => useGraphStore.getState().zoomHome(),
   graph: {
     state: () => useGraphStore.getState(),
+    setScope: (scope) => useGraphStore.getState().setScope(scope),
+    leaveScope: () => useGraphStore.getState().leaveScope(),
     subscribe: (listener) => useGraphStore.subscribe(listener),
     reach: (id) => useGraphStore.getState().reach(id),
     reached: reachedState,
     drop: (id, madeWith) => {
-      void dropEmptyRow(id, madeWith).then((gone) => {
-        if (gone !== null) useGraphStore.getState().forgetNode(id);
-      });
+      void dropEmptyRow(id, madeWith);
     },
   },
   debugFields: {
@@ -105,8 +108,8 @@ const host: BrowserHost = {
   nodePaletteOpen: () => useUiStore.getState().nodePaletteOpen,
   nodePaletteStep: () => useUiStore.getState().nodePaletteStep,
   nodeCommands: (target, palette) => listNodeCommands(pageCommandContext(target, palette)),
-  activateNode: (nodeId, cursorPos, instanceKey) =>
-    pageEditor().getState().activateNode(nodeId, cursorPos, instanceKey),
+  activateNode: (nodeId, cursorPos, instanceKey, source) =>
+    pageEditor().getState().activateNode(nodeId, cursorPos, instanceKey, undefined, source),
   expandAncestors: (...nodeIds) =>
     pageEditor()
       .getState()

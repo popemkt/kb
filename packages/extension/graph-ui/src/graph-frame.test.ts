@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { graphViewKey } from "./graph-frame";
 
 const view = { id: "lens.a", query: "", focus: null as string | null };
-const scope = { includeSystemNodes: false, ontologyId: null as string | null };
+const scope = { includeSystemNodes: false, scopeRootId: null as string | null };
 
 describe("a graph view's identity", () => {
   it("is the same for the same view, whatever else changed", () => {
@@ -17,7 +17,7 @@ describe("a graph view's identity", () => {
       graphViewKey({ ...view, focus: "n.root" }, scope),
       graphViewKey({ ...view, focus: "n.other" }, scope),
       graphViewKey(view, { ...scope, includeSystemNodes: true }),
-      graphViewKey(view, { ...scope, ontologyId: "onto.a" }),
+      graphViewKey(view, { ...scope, scopeRootId: "onto.a" }),
     ])
       expect(other).not.toBe(base);
     expect(graphViewKey({ ...view, focus: "n.root" }, scope)).not.toBe(

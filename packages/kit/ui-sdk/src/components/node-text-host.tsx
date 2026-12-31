@@ -7,7 +7,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { LockSimpleIcon } from "@phosphor-icons/react";
+import { writeHelp } from "../lib/refusal";
 import { cn } from "../lib/cn";
 import { putFlavours } from "../lib/copy";
 import { ingestedOf, type IngestPort } from "../lib/ingest";
@@ -27,13 +27,14 @@ import {
   setCaretSerializedOffset,
   type RefLook,
 } from "../lib/md-edit.ts";
-import { nodeTarget, routePointerClick, type Follow } from "../lib/follow";
+import { routePointerClick, type Follow } from "../lib/follow";
 import type { OpenTrigger, TextTrigger, TriggerPick } from "../lib/text-triggers";
-import { lockGestureRefusal, type RefState } from "@kb/model";
-import { rowTextReadOnlyReason, shownNodeId } from "../lib/contextual-ref";
+import type { RefState } from "@kb/model";
+import { rowTextReadOnlyReason, shownNode, shownNodeId } from "../lib/contextual-ref";
 import { refLookOf } from "../lib/ref-look";
 import { refStateLook } from "../lib/ref-state";
 import type { SchemaIndex } from "../lib/schema";
+import type { TagOpening } from "../lib/tag-opening";
 import type { NodeMap, TagBadge } from "../lib/types";
 import type { PageWrites } from "../lib/page-writes";
 import type { CaretSpot } from "../lib/text-history";
@@ -43,10 +44,10 @@ import { useRevealMarkup } from "./use-reveal-markup";
 import { useTextHistory } from "./use-text-history";
 import { useTextTriggers } from "./use-text-triggers";
 import { nearestOffsetForX, offsetFromPoint } from "../lib/caret";
-import { TagChipGroup, type TagChipAction } from "./tag-chip";
+import { BoundNodeTagChips } from "./tag-chip";
 
 /** Where a caret placement puts the caret: an offset, the end, or a column to keep. */
-export type CaretAt = number | "end" | { x: number };
+export type CaretAt = number | "end" | { x: number; line?: "first" | "last" };
 
 /**
  * A one-shot request for the text host mounted in `instanceKey` to place its
@@ -86,8 +87,6 @@ export interface NodeTextHostProps extends NodeTextHostBinding {
   content: string;
   isActive: boolean;
   tags: TagBadge[];
-  /** The action segment of one of `tags`' chips (`TagChipGroup`'s `tagAction`). */
-  tagAction?: (TagChipAction & { readonly tag: string }) | undefined;
   /** Explicit local placement for non-outline hosts such as a page title. */
   initialCaret?: "end";
   /**
@@ -109,8 +108,15 @@ export interface NodeTextHostProps extends NodeTextHostBinding {
    */
   state?: RefState;
   textClassName?: string;
-  /** The surface's own control at the end of the first line, after the tags. */
-  trailing?: ReactNode;
+  /** The surface may arrange the words and their controls together. Only the
+   * text host knows which chips and lock belong to the text being edited. */
+  renderLine?:
+    | ((pieces: {
+        words: (trailing: ReactNode, after?: ReactNode) => ReactNode;
+        notice: ReactNode;
+        pills: ReactNode;
+      }) => ReactNode)
+    | undefined;
   onBlur?: () => void;
   zoomTitleEditor?: boolean;
   onActivate: (cursorPos?: number) => void;
@@ -137,6 +143,8 @@ export interface NodeTextHostProps extends NodeTextHostBinding {
   ingest: IngestPort;
   /** The surface's writes: the text's node is the surface's to name (`shownNodeId`). */
   onRemoveTag: (tagId: string) => void;
+  /** Pre-resolved `tagOpeningOf` when the row already computed it for row chrome. */
+  tagOpening?: TagOpening | null | undefined;
   /**
    * The surface's own triggers, beside the `[[` every text has
    * (DESIGN-UI.md → Triggers in the text), first open first.
@@ -159,7 +167,7 @@ function seatCaret(el: HTMLElement, at: CaretAt, length: number): number {
   // Column preservation across vertical navigation (D11): nudge the caret to
   // the character whose visual x best matches the previous row.
   if (typeof at === "object") {
-    const adjusted = nearestOffsetForX(el, at.x, "first") ?? nearestOffsetForX(el, at.x, "last");
+    const adjusted = nearestOffsetForX(el, at.x, at.line ?? "first");
     if (adjusted !== null) {
       setCaretSerializedOffset(el, adjusted);
       placed = adjusted;
@@ -206,19 +214,32 @@ function useOpenPills(
   });
 }
 
+const textLine: NonNullable<NodeTextHostProps["renderLine"]> = ({ words, notice, pills }) =>
+  words(
+    notice === null && pills === null ? null : (
+      <>
+        {notice !== null && (
+          <Reveal by="node" touch="focus">
+            {notice}
+          </Reveal>
+        )}
+        {pills}
+      </>
+    ),
+  );
+
 export function NodeTextHost({
   nodeId,
   instanceKey,
   content,
   isActive,
   tags,
-  tagAction,
   initialCaret,
   display,
   shown = content,
   state: worn = "live",
   textClassName,
-  trailing,
+  renderLine = textLine,
   onBlur,
   zoomTitleEditor,
   onActivate,
@@ -237,6 +258,7 @@ export function NodeTextHost({
   unregisterTextHost,
   ingest,
   onRemoveTag,
+  tagOpening,
   triggers: own,
   openReferences,
 }: NodeTextHostProps) {
@@ -262,6 +284,8 @@ export function NodeTextHost({
   const taken = useRef<CaretIntent | null>(null);
   const [cursor, setCursor] = useState(0);
   const node = nodes.get(nodeId);
+  const targetId = node === undefined ? nodeId : shownNodeId(node);
+  const targetNode = node === undefined ? schema.get(targetId) : shownNode(node, schema);
   const readOnlyReason = rowTextReadOnlyReason(nodeId, node, schema, isVirtual);
   /** How the text's references are inked, from the graph they point into. */
   const refs = refLookOf(schema);
@@ -372,8 +396,8 @@ export function NodeTextHost({
         const host = browserHost();
         const stepped = await (direction === "undo" ? host.writes.undo() : host.writes.redo());
         if (!stepped) return false;
-        if (spot.at === undefined) host.selectNode(spot.nodeId, spot.instanceKey);
-        else host.activateNode(spot.nodeId, spot.at, spot.instanceKey);
+        if (spot.at === undefined) host.selectNode(spot.nodeId, spot.instanceKey, "restore");
+        else host.activateNode(spot.nodeId, spot.at, spot.instanceKey, "restore");
         return true;
       },
     }),
@@ -581,17 +605,36 @@ export function NodeTextHost({
   );
 
   const { attrs, said } = refStateLook(worn, shown);
-  const showPadlock = readOnly && !isActive;
-  const textClass = cn(
-    KB_TEXT_CLASS,
-    "kb-text-row kb-md-view min-h-6 min-w-0 outline-none text-foreground",
-    textClassName,
-  );
+  const notice = editing ? null : (writeHelp()?.mark(nodeId, undefined, readOnlyReason) ?? null);
+  const pills =
+    tags.length === 0 ? null : (
+      <BoundNodeTagChips
+        nodeId={targetId}
+        node={targetNode}
+        tags={tags}
+        schema={schema}
+        isVirtual={isVirtual}
+        onFollow={onFollow}
+        onRemoveTag={onRemoveTag}
+        tagOpening={tagOpening}
+      />
+    );
+  const words = (end: ReactNode, after: ReactNode = null) => {
+    // Reading and editing need the same line box. Otherwise blur can
+    // move the field before a tap on its value reaches it.
+    const textClass = cn(
+      KB_TEXT_CLASS,
+      "kb-text-row kb-md-view min-h-6 min-w-0 outline-none text-foreground",
+      textClassName,
+      after !== null && "inline",
+    );
 
-  return (
-    <>
+    return (
       <div
-        className="relative min-h-6 min-w-0 flex-1"
+        className={cn(
+          "relative min-h-6 min-w-0 flex-1",
+          after !== null && "kb-text-beside leading-(--kb-text-line)",
+        )}
         onClick={handleClick}
         onDragOver={handleDragOver}
         onDrop={handleDrop}
@@ -602,42 +645,12 @@ export function NodeTextHost({
           gives Tana's behaviour: the pill shortens the first line and every
           later line runs full width. As a flex sibling it narrowed all of them.
         */}
-        {(showPadlock || tags.length > 0 || trailing !== undefined) && (
-          <span className="kb-text-trailing flex items-center gap-1.5" data-node-trailing="true">
-            {showPadlock && (
-              <Reveal
-                by="node"
-                touch="focus"
-                className="shrink-0 text-mark-foreground"
-                title={readOnlyReason}
-                data-read-only="true"
-              >
-                <LockSimpleIcon size={12} weight="bold" />
-              </Reveal>
-            )}
-            <TagChipGroup
-              tags={tags}
-              onTagClick={(tag, e) => {
-                e.stopPropagation();
-                onFollow(nodeTarget(tag.id), "open");
-              }}
-              onTagRemove={(tag, e) => {
-                e.stopPropagation();
-                onRemoveTag(tag.id);
-              }}
-              canRemoveTag={(tag) =>
-                lockGestureRefusal(
-                  {
-                    kind: "untag",
-                    id: node === undefined ? nodeId : shownNodeId(node),
-                    tagId: tag.id,
-                  },
-                  (id) => schema.get(id),
-                ) === null
-              }
-              tagAction={tagAction}
-            />
-            {trailing}
+        {end !== null && end !== undefined && (
+          <span
+            className="kb-text-trailing flex flex-wrap items-center justify-end gap-x-1.5"
+            data-node-trailing="true"
+          >
+            {end}
           </span>
         )}
 
@@ -670,8 +683,20 @@ export function NodeTextHost({
           )
         )}
 
+        {after !== null && (
+          <>
+            {" "}
+            <span
+              className="kb-text-after inline-flex max-w-full not-has-[.kb-description-short]:flex-wrap items-start align-top empty:hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {after}
+            </span>
+          </>
+        )}
         {triggers.list}
       </div>
-    </>
-  );
+    );
+  };
+  return renderLine({ words, notice, pills });
 }

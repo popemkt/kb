@@ -9,7 +9,9 @@
  * against. `validate` is admission (`admitExtensions`): it fails while any
  * of the root's extensions would be skipped, so a gate can refuse one.
  */
-import type { Command } from "commander";
+import { lockLifecycle } from "../host-plugins.ts";
+import { dirname } from "node:path";
+import { Option, type Command } from "commander";
 import { kernelHosts } from "@kb/plugin";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -26,10 +28,12 @@ import {
   waitingForPoint,
   type ExtensionReport,
   type ExtensionImpact,
+  ExtensionLockStateSchema,
   type ExtensionReportRow,
   type ExtensionSettings,
   type FootprintRow,
   type KbContext,
+  type LockCounts,
 } from "@kb/contracts";
 import { ensureDomainError, schemaToJsonSchema } from "@kb/model";
 import {
@@ -37,6 +41,8 @@ import {
   extensionUpdateDef,
   extensionOutdatedDef,
   extensionRemoveDef,
+  extensionRemoveDeleteDef,
+  extensionRemovePreviewDef,
   extensionLinkDef,
   extensionUnlinkDef,
   extensionGcDef,
@@ -131,7 +137,9 @@ function settingsLines(output: unknown): readonly string[] {
 /** `extension.list`'s report, as the action answers it; empty when it answers otherwise. */
 function reportOf(output: unknown): ExtensionReport {
   const parsed = ExtensionReportSchema.safeParse(output);
-  return parsed.success ? parsed.data : { extensions: [], points: [], roles: [], failures: [] };
+  return parsed.success
+    ? parsed.data
+    : { extensions: [], points: [], checks: [], roles: [], failures: [] };
 }
 
 /** Each ordered point's listeners, in the order a host asks them. */
@@ -174,6 +182,33 @@ function organisationLines(row: ExtensionReportRow): string[] {
   ];
 }
 
+function countsSummary(counts: LockCounts): string {
+  const parts = [`${counts.notes} note${counts.notes === 1 ? "" : "s"}`];
+  if (counts.tags.length > 0) parts.push(`tags: ${counts.tags.join(", ")}`);
+  if (counts.fields.length > 0) parts.push(`fields: ${counts.fields.join(", ")}`);
+  if (counts.placed > 0)
+    parts.push(`${counts.placed} placed lock${counts.placed === 1 ? "" : "s"}`);
+  return parts.join("; ");
+}
+
+function lockStateLines(name: string, state: unknown): string[] {
+  const locks = ExtensionLockStateSchema.optional().parse(state);
+  const lines: string[] = [];
+  if (locks?.releasedAt !== undefined)
+    lines.push(
+      `  Data released on ${locks.releasedAt} stays free. Run kb ext adopt ${name} to protect it again.`,
+    );
+  if (locks?.protected)
+    lines.push(
+      `  Data stays protected (${countsSummary(locks.protected)}). Run kb ext release ${name} to release it.`,
+    );
+  if (locks?.retained)
+    lines.push(
+      `  The manifest no longer covers some stored locks (${countsSummary(locks.retained)}). Run kb ext release ${name} --dropped to release just those.`,
+    );
+  return lines;
+}
+
 function impactLines(impact: ExtensionImpact): readonly string[] {
   const { name, on, blockedBy, pauses, degrades, resumes, restores, unresolved } = impact;
   const lines = [
@@ -191,6 +226,7 @@ function impactLines(impact: ExtensionImpact): readonly string[] {
       ({ plugin, source, keys }) =>
         `  Unresolved for ${plugin} (${source}) with ${keys.join(", ")}`,
     ),
+    ...lockStateLines(name, impact.locks),
   ];
   const direction = `Switch ${name} ${on ? "on" : "off"}`;
   return lines.length === 0 ? [`${direction}: no dependent changes`] : [direction, ...lines];
@@ -202,7 +238,7 @@ function listLines(
     readonly contributes: number;
     readonly actions: readonly RegisteredAction[];
   })[],
-  { points, roles, failures }: ExtensionReport,
+  { points, checks, roles, failures }: ExtensionReport,
 ): string[] {
   const lines: string[] = [];
   for (const e of listed) {
@@ -214,6 +250,7 @@ function listLines(
     if (e.digest !== undefined)
       lines.push(`  ${e.trusted === true ? "trusted" : "untrusted"}: ${e.digest}`);
     if (e.reach !== undefined) lines.push(`  reach: ${JSON.stringify(e.reach)}`);
+    lines.push(...lockStateLines(e.name, e.locks));
     lines.push(...organisationLines(e));
     for (const a of e.actions) {
       const alias = a.aliases.length > 0 ? ` (alias: ${a.aliases.join(", ")})` : "";
@@ -221,6 +258,7 @@ function listLines(
     }
   }
   lines.push(...pointLines(points));
+  for (const { family, kind } of checks) lines.push(`check (${family}): ${kind}`);
   for (const role of roles) {
     lines.push(
       `${role.role} (${role.source}): elected ${role.elected ?? "nobody"}; selected ${role.selected ?? "best approved"}`,
@@ -411,6 +449,7 @@ function extensionVerb(
   parent: Command,
   verb: string,
   definition: Pick<ActionDefinition, "id" | "description" | "inputSchema">,
+  notes?: (output: unknown) => readonly string[],
 ): void {
   const schema = z
     .object({
@@ -450,16 +489,166 @@ function extensionVerb(
           },
         }),
       ).pipe(
-        Effect.map((receipt) => report(receipt, globals, (output) => [JSON.stringify(output)])),
+        Effect.map((receipt) =>
+          report(receipt, globals, (output) => [JSON.stringify(output)], notes),
+        ),
       );
     }),
   );
 }
+type RemovalPlan = z.infer<typeof extensionRemovePreviewDef.outputSchema>;
+
+function sourceLines({ origin, source }: RemovalPlan["facts"]) {
+  if (source === undefined) return [];
+  if (origin?.kind === "link")
+    return [
+      `The folder stays linked. To unlink it, run kb ext unlink ${Bun.$.escape(dirname(source))} --scope ${origin.scope}`,
+    ];
+  return origin?.kind === "own"
+    ? [`Local file ${source} stays and will load again until you delete it.`]
+    : [];
+}
+
+export function removalLines(plan: RemovalPlan, name: string) {
+  const permanent = new Set(plan.permanent);
+  const { facts } = plan;
+  return [
+    `${plan.trash ? "Move to Trash" : "Delete for good"} (${plan.counts.remove})`,
+    ...plan.remove.map(
+      (r) =>
+        `  ${r.id}  ${JSON.stringify(r.text)} — ${r.reason}${plan.trash && permanent.has(r.id) ? " (empty, deleted for good)" : ""}`,
+    ),
+    `Keep (${plan.counts.keep})`,
+    ...plan.keep.map(
+      (r) =>
+        `  ${r.id}  ${JSON.stringify(r.text)} — ${r.reason}${r.selectable ? " (select with --also " + r.id + ")" : ""}`,
+    ),
+    ...plan.lift.map((id) => `Keep ${id} at the top level with its children.`),
+    ...sourceLines(facts),
+    `The backup covers the graph only (excludes ${facts.backupExcludes.join(", ")}). It is gone once ${facts.backupsKept} newer backups exist unless pinned (backup pin).`,
+    plan.remove.some((r) => r.code === "referenced")
+      ? "Explicitly deleting a referenced note can break links."
+      : "",
+    `“Not changed by others” includes what you typed in ${name}'s own screens. kb cannot see ${facts.unseenEdits.join(" or ")}.`,
+    facts.retainedLocks
+      ? `Retained locks stay in effect. Run kb ext release ${name} to release them.`
+      : "",
+  ].filter(Boolean);
+}
+
+export const removalQuestion = ({ counts, trash, facts }: RemovalPlan, name: string) =>
+  `${trash ? "Move" : "Delete"} ${counts.remove} node${counts.remove === 1 ? "" : "s"} ${trash ? "to Trash" : "for good"}${facts.installed ? " and uninstall" : " for"} ${name}?`;
+
+interface RemoveOptions {
+  scope?: string;
+  release?: boolean;
+  delete?: boolean;
+  also?: string[];
+  preview?: boolean;
+}
+function removeCommand(ext: Command) {
+  ext
+    .command("remove")
+    .argument("<name>")
+    .description("Uninstall and keep protected data by default")
+    .addOption(new Option("--scope <scope>").choices(EXTENSION_SCOPES))
+    .addOption(
+      new Option("--release", "keep data and release protection after confirmation").conflicts([
+        "delete",
+        "preview",
+        "also",
+      ]),
+    )
+    .addOption(
+      new Option("--delete", "preview and confirm deleting extension data").conflicts("preview"),
+    )
+    .option("--preview", "show the deletion plan without uninstalling")
+    .addOption(new Option("--also <ids...>", "select individual retained notes for deletion"))
+    .action(
+      kbAction((ctx, globals, [name, opts]: [string, RemoveOptions]) =>
+        Effect.gen(function* () {
+          const input = { name, scope: opts.scope };
+          const run = (id: string, args: unknown, shown?: string[], question?: string) =>
+            invokeCliEffect(ctx, onWire(ACTION_INVOKE_WIRE, { id, input: args }), shown, question);
+          if (opts.delete === true || opts.preview === true || opts.also) {
+            const selection = { ...input, also: opts.also };
+            const pre = yield* run(extensionRemovePreviewDef.id, selection);
+            const show = (p: RemovalPlan) => removalLines(p, name);
+            if (pre.status !== "succeeded" || opts.delete !== true)
+              return report(pre, globals, outputLines(extensionRemovePreviewDef, show));
+            const plan = extensionRemovePreviewDef.outputSchema.parse(pre.output);
+            const result = yield* run(
+              extensionRemoveDeleteDef.id,
+              { ...selection, confirm: plan.confirm },
+              show(plan),
+              removalQuestion(plan, name),
+            );
+            if (result.status === "failed" && globals.json !== true) {
+              const next = z
+                .object({ preview: extensionRemovePreviewDef.outputSchema })
+                .safeParse(result.details);
+              if (next.success) writeErr(show(next.data.preview).join("\n"));
+            }
+            const exit = report(
+              result,
+              globals,
+              outputLines(extensionRemoveDeleteDef, (out) => [
+                `${out.uninstalled ? `Uninstalled ${name}` : `Removed data for ${name}`}. Removed ${out.plan.counts.remove}, kept ${out.plan.counts.keep}.`,
+                ...sourceLines(out.plan.facts),
+                `Backup ${out.backup.path}`,
+                `Restore the graph with ${out.restore}`,
+                ...lockStateLines(name, out.locks),
+              ]),
+            );
+            if (
+              globals.json !== true &&
+              result.status === "failed" &&
+              result.code === "approval_required"
+            )
+              writeOut("Nothing was deleted");
+            return exit;
+          }
+          if (opts.release === true) {
+            const pre = yield* run(lockLifecycle.release.preview.id, { holder: name });
+            if (pre.status !== "succeeded") return report(pre, globals, () => []);
+            const out = lockLifecycle.release.preview.outputSchema.parse(pre.output);
+            const lines = releaseLines(out);
+            if (lines.shown) {
+              const result = yield* run(
+                lockLifecycle.release.action.id,
+                { holder: name, snapshot: out.snapshot },
+                lines.shown,
+              );
+              if (result.status !== "succeeded") return report(result, globals, () => []);
+            }
+          }
+          return report(
+            yield* run(extensionRemoveDef.id, input),
+            globals,
+            outputLines(extensionRemoveDef, (out) => [
+              out.uninstalled
+                ? JSON.stringify(out)
+                : `Nothing to uninstall for ${name} in the ${out.scope} scope.`,
+            ]),
+            outputLines(extensionRemoveDef, (out) => lockStateLines(name, out.locks)),
+          );
+        }),
+      ),
+    );
+}
+
 function lifecycleCommands(ext: Command): void {
+  extensionVerb(
+    ext,
+    "update",
+    extensionUpdateDef,
+    outputLines(extensionUpdateDef, ({ updated }) =>
+      updated.flatMap(({ name, retained }) => lockStateLines(name, { retained })),
+    ),
+  );
+  removeCommand(ext);
   for (const [verb, definition] of [
-    ["update", extensionUpdateDef],
     ["outdated", extensionOutdatedDef],
-    ["remove", extensionRemoveDef],
     ["link", extensionLinkDef],
     ["unlink", extensionUnlinkDef],
     ["gc", extensionGcDef],
@@ -473,6 +662,78 @@ function lifecycleCommands(ext: Command): void {
     ["list", marketplaceListDef],
   ] as const)
     extensionVerb(marketplace, verb, definition);
+}
+
+function releaseLines(out: z.infer<typeof lockLifecycle.release.preview.outputSchema>) {
+  const { by, counts, releasedAt } = out;
+  if (releasedAt !== undefined) return { skip: `${by} was already released on ${releasedAt}.` };
+  const dropped = out.scope === "dropped";
+  if (!counts.tags.length && !counts.fields.length && !counts.placed)
+    return { skip: `${by} has no ${dropped ? "dropped " : ""}locks to release.` };
+  return {
+    shown: [
+      `Release ${by}${dropped ? " (only locks dropped by the manifest)" : ""} — ${countsSummary(counts)}`,
+      `Anyone can edit the released data. ${by} may not understand it afterwards.`,
+    ],
+  };
+}
+
+function adoptLines(out: z.infer<typeof lockLifecycle.adopt.preview.outputSchema>) {
+  const { by, releasedAt, changed, added, gone, review } = out;
+  if (releasedAt === undefined) return { skip: `${by} has no released data.` };
+  const shown = [
+    `Adopt ${by} data released on ${releasedAt} (${out.covered} covered)`,
+    `  ${changed.length} changed, ${added.length} new, about ${gone} no longer covered`,
+    ...changed.map((n) => `  ~ ${n.id}  ${n.text}`),
+    ...added.map((n) => `  + ${n.id}  ${n.text}`),
+  ];
+  if (review?.status === "ok") {
+    shown.push(`  ${review.action} reported ${review.problems.length} problems`);
+    for (const problem of review.problems) shown.push(`    ! ${problem.id}  ${problem.message}`);
+  } else if (review) shown.push(`  ${review.action} ${review.status} — ${review.message}`);
+  return { shown };
+}
+
+function lockLifecycleCommands(ext: Command): void {
+  for (const [verb, { preview, action }] of Object.entries(lockLifecycle)) {
+    const command = ext
+      .command(verb)
+      .description(action.description)
+      .argument("<holder>", "extension name or sys.extension.<name> id");
+    if (verb === "release")
+      command.option("--dropped", "release only rules no longer in the installed manifest");
+    command.action(
+      kbAction((ctx, globals, [holder, opts]: [string, { dropped?: boolean }]) =>
+        Effect.gen(function* () {
+          const input = { holder, ...(opts.dropped === true ? { scope: "dropped" } : {}) };
+          const pre = yield* invokeCliEffect(
+            ctx,
+            onWire(ACTION_INVOKE_WIRE, { id: preview.id, input }),
+          );
+          if (pre.status !== "succeeded") return report(pre, globals, () => []);
+          const out = preview.outputSchema.parse(pre.output);
+          const lines = "scope" in out ? releaseLines(out) : adoptLines(out);
+          if (lines.skip !== undefined) return report(pre, globals, () => [lines.skip]);
+          const receipt = yield* invokeCliEffect(
+            ctx,
+            onWire(ACTION_INVOKE_WIRE, {
+              id: action.id,
+              input: { ...input, snapshot: out.snapshot },
+            }),
+            lines.shown,
+          );
+          const exit = report(receipt, globals, () => [
+            verb === "release"
+              ? `Released ${out.by}.`
+              : `Adopted ${out.by}. Its protection holds again.`,
+          ]);
+          if (globals.json !== true && receipt.status === "failed")
+            writeOut(verb === "release" ? "Nothing was released" : "Nothing was adopted");
+          return exit;
+        }),
+      ),
+    );
+  }
 }
 
 export function extensionCommands(program: Command): void {
@@ -512,7 +773,7 @@ export function extensionCommands(program: Command): void {
           const extensionReport = reportOf(listing.status === "succeeded" ? listing.output : null);
           // The report's rows, each with the actions it registered when loaded
           // and how many footprint rows it has.
-          const { points, failures } = extensionReport;
+          const { points, checks, failures } = extensionReport;
           const listed = extensionReport.extensions.map((family) => ({
             ...family,
             actions: registry.extensions.find(({ name }) => name === family.name)?.actions ?? [],
@@ -545,6 +806,7 @@ export function extensionCommands(program: Command): void {
                   })),
                   failures,
                   points,
+                  checks,
                 },
               }),
             );
@@ -572,6 +834,7 @@ export function extensionCommands(program: Command): void {
   installCommand(ext);
   reviewCommands(ext);
   lifecycleCommands(ext);
+  lockLifecycleCommands(ext);
   settingsCommand(ext);
   ext
     .command("validate")

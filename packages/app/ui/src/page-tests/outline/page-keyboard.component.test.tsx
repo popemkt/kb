@@ -269,14 +269,17 @@ describe("the page's keyboard", () => {
     expect(document.activeElement).toBe(column());
   });
 
-  it("goes to the title from the first row being edited, at its start", async () => {
+  it("takes the caret from the first row up through the page's values into its title", async () => {
     await open();
     const first = present(rowsOf(PAGE)[0], "the first row");
     await act(async () => store().activateNode(first, 0, keyOf(first)));
     await settle();
     await press("ArrowUp");
-    expect(store()).toMatchObject({ activeNodeId: null, selectedNodeId: PAGE });
-    expect(document.activeElement).toBe(title());
+    const editor = document.activeElement;
+    expect(editor?.getAttribute("contenteditable")).toBe("true");
+    expect(editor?.closest("[data-fields-for]")?.getAttribute("data-fields-for")).toBe(PAGE);
+    await press("ArrowUp");
+    expect(store().activeNodeId).toBe(PAGE);
   });
 
   it("goes back to the row, or to the text edited in it, when what was pressed goes away", async () => {

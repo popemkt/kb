@@ -3,20 +3,14 @@
  * its default view, each row with what can be done with it, and the bar a
  * pane has over it and over a page that is in it. Drawn as a pane draws them.
  */
+import type { WireNode } from "@kb/contracts";
+import { extensionNodeId, present, type PropValue, SYSTEM_IDS } from "@kb/model";
+import { LOCK_PEOPLE, LOCK_IDS } from "@kb/locks";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { bundledSeed } from "@kb/bundled";
 import { collectionsUiPlugin } from "@kb/collections-ui";
-import type { WireNode } from "@kb/contracts";
-import {
-  extensionNodeId,
-  LOCK_KEEPS_OPTION_IDS,
-  lockNodeId,
-  present,
-  type PropValue,
-  SYSTEM_IDS,
-} from "@kb/model";
 import { useOutlineStore } from "@kb/outline-ui";
 import { browserHost, syncUiPlugins } from "@kb/ui-sdk";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
@@ -47,7 +41,6 @@ const wire = (id: string, text: string, order: string, children: string[] = []):
 const nameOf = (each: Element) => each.getAttribute("aria-label") ?? each.textContent;
 const asked = () => useUiStore.getState().purgeAsked;
 
-const ref = (v: string): PropValue[] => [{ t: "ref", v }];
 /** What the menu of row `id` lists last: what takes it away or puts it back. */
 const offered = (id: string) =>
   browserHost()
@@ -229,34 +222,39 @@ describe("Trash on the page", () => {
     expect(useUiStore.getState().toasts).toMatchObject([{ text: "Restored to Garden plan" }]);
   });
 
-  it("offers neither for a row a lock keeps, on the row, in its menu or over its page", async () => {
-    const { wireNodes, refreshFromWire } = useGraphStore.getState();
-    const [holder, lock] = [extensionNodeId("kitty"), lockNodeId("kitty", "kept")];
-    const kept: WireNode = {
-      ...wire(lock, "kept", "x"),
-      props: {
-        [SYSTEM_IDS.typeField]: ref(SYSTEM_IDS.lockTag),
-        [SYSTEM_IDS.lockHolderField]: ref(holder),
-        [SYSTEM_IDS.lockKeepsField]: ref(LOCK_KEEPS_OPTION_IDS.node),
-      },
-    };
-    const locked = wireNodes.map((node) =>
-      node.id === "n.memo"
-        ? { ...node, props: { ...node.props, [SYSTEM_IDS.locksField]: ref(lock) } }
-        : node,
-    );
-    refreshFromWire([...locked, wire(holder, "Kitty", "x"), kept], 2);
-    const both = ["Restore", "Delete for good"];
-    expect([offered("n.beds"), offered("n.memo")]).toEqual([both, []]);
-    await draw(TRASH, () => offers("Restore"));
-    const named = (id: string) =>
-      [...drawnRow(id).querySelectorAll("button")]
-        .map(nameOf)
-        .filter((name) => both.includes(name));
-    expect([named("n.beds"), named("n.memo")]).toEqual([both, []]);
-    await draw(nodePath("n.memo"), () => container.textContent.includes("In Trash"));
-    expect(both.some(offers)).toBe(false);
-  });
+  it.each([
+    ["Kitty", extensionNodeId("kitty")],
+    ["people", LOCK_PEOPLE],
+  ] as const)(
+    "offers neither for a row %s keeps, on the row, in its menu or over its page",
+    async (_, holder) => {
+      const { wireNodes, refreshFromWire } = useGraphStore.getState();
+      const locked = wireNodes.map((node) =>
+        node.id === "n.memo"
+          ? {
+              ...node,
+              props: {
+                ...node.props,
+                [LOCK_IDS.lockField]: [
+                  { t: "str" as const, v: JSON.stringify({ holder, parts: ["node"] }) },
+                ],
+              },
+            }
+          : node,
+      );
+      refreshFromWire(holder === LOCK_PEOPLE ? locked : [...locked, wire(holder, "Kitty", "x")], 2);
+      const both = ["Restore", "Delete for good"];
+      expect([offered("n.beds"), offered("n.memo")]).toEqual([both, []]);
+      await draw(TRASH, () => offers("Restore"));
+      const named = (id: string) =>
+        [...drawnRow(id).querySelectorAll("button")]
+          .map(nameOf)
+          .filter((name) => both.includes(name));
+      expect([named("n.beds"), named("n.memo")]).toEqual([both, []]);
+      await draw(nodePath("n.memo"), () => container.textContent.includes("In Trash"));
+      expect(both.some(offers)).toBe(false);
+    },
+  );
 
   it("asks before a row is deleted for good, and before all of it is", async () => {
     await draw(TRASH, () => offers("Restore") && offers("Empty Trash"));

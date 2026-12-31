@@ -5,6 +5,7 @@ import {
   logWarn,
   NotFound,
   pageFrameOf,
+  PanePageContext,
   RoutePoint,
   schemaOf,
   useContributions,
@@ -15,9 +16,9 @@ import {
   WorkspaceState,
   type ResolvedRoute,
   type ViewProps,
+  usePageCatalog,
 } from "@kb/ui-sdk";
 import { PageFrame } from "./pane-frame";
-import { usePageCatalog } from "@/lib/view-catalog";
 import { useGraphStore } from "@/stores/graph.store";
 
 /**
@@ -42,7 +43,11 @@ export function NodeViewSurface({ params }: ViewProps<NodeParams>) {
     );
     return nodePage(params, target, routes, views);
   }, [params, catalog, schema, routes, views]);
-  return <PageFrame frame={page.frame}>{page.body}</PageFrame>;
+  return (
+    <PanePageContext.Provider value={page.panePage}>
+      <PageFrame frame={page.frame}>{page.body}</PageFrame>
+    </PanePageContext.Provider>
+  );
 }
 
 /**
@@ -58,10 +63,15 @@ function nodePage(
   target: Result.Result<NodeViewTarget, string>,
   routes: Parameters<typeof pageFrameOf>[0],
   views: Parameters<typeof pageFrameOf>[1],
-): { readonly frame: ResolvedRoute["frame"]; readonly body: ReactNode } {
+): {
+  readonly frame: ResolvedRoute["frame"];
+  readonly panePage: { readonly view: string; readonly nodeId: string } | null;
+  readonly body: ReactNode;
+} {
   if (Result.isFailure(target))
     return {
       frame: "scroll",
+      panePage: null,
       body: <NotFound what="Node" id={params.node} back={{ label: "Home", path: "/" }} />,
     };
   const found = target.success;
@@ -69,6 +79,7 @@ function nodePage(
   if (found.key === null)
     return {
       frame: "scroll",
+      panePage: null,
       body:
         "broken" in found ? (
           <ViewUnavailable why={found.broken} placement="page" />
@@ -80,10 +91,12 @@ function nodePage(
   if (Result.isFailure(decoded))
     return {
       frame: "scroll",
+      panePage: null,
       body: <WorkspaceState title="This view cannot be shown" description={decoded.failure} />,
     };
   return {
     frame: pageFrameOf(routes, views, found.key, decoded.success) ?? "fixed",
+    panePage: found.viewNode === undefined ? { view: found.key.id, nodeId: params.node } : null,
     body: (
       <ViewSlot
         view={found.key}

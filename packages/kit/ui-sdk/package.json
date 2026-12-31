@@ -27,6 +27,8 @@
     "tailwind-merge": "catalog:"
   },
   "devDependencies": {
+    "@kb/bundled": "workspace:*",
+    "@kb/ui-test-kit": "workspace:*",
     "@types/bun": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",

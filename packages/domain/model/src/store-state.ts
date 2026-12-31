@@ -5,7 +5,7 @@ import { typeRefsOf } from "./node-like.ts";
 import { compareRootOrder, isWellRanked, type Slots } from "./order.ts";
 import { own } from "./own.ts";
 import type { StoreTx } from "./tx.ts";
-import { TxOver } from "./tx-over.ts";
+import { nodesAfter, TxOver } from "./tx-over.ts";
 
 /** Where each node sits: who lists it as a child, and the nodes nobody does. */
 interface Places {
@@ -50,7 +50,9 @@ export class StoreState {
 
   static of(nodes: Iterable<KbNode>): StoreState {
     const state = new StoreState();
-    for (const node of nodes) state.#nodes.set(node.id, node);
+    for (const node of nodes) {
+      state.#nodes.set(node.id, node);
+    }
     return state;
   }
 
@@ -163,8 +165,7 @@ export class StoreState {
    * moved. So the part ({@link nodesOf}) before and after is all `tx` did.
    */
   around(tx: StoreTx): ReadonlySet<NodeId> {
-    const written = new Map(tx.upserts.map((node) => [node.id, node]));
-    const deleted = new Set(tx.deletes);
+    const { written, deleted, get } = nodesAfter((id) => this.get(id), tx);
     const listed = new Set(tx.upserts.flatMap((node) => node.children));
     const wrote = [...deleted, ...written.keys()];
     const part = new Set([
@@ -178,7 +179,7 @@ export class StoreState {
     };
     const movesAtTop = (id: NodeId): boolean => {
       const was = this.get(id);
-      const is = written.get(id) ?? (deleted.has(id) ? undefined : was);
+      const is = get(id);
       const wasRoot = was !== undefined && this.parentOf(id) === undefined;
       const isRoot = is !== undefined && !listed.has(id) && lostParent(id);
       return wasRoot !== isRoot || (isRoot && was?.order !== is.order);

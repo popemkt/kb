@@ -250,6 +250,9 @@ const FACETS: readonly FacetSeed[] = [
   ["Era", ["1920s", "1950s", "1970s", "1980s", "1990s", "Y2K", "2000s digicam"]],
 ];
 
+/** The syntax the starter writes, independent of the build's default reader. */
+export const STARTER_FORMAT = "tana";
+
 /** The starter as outline paste, with the line each node it names is on, for the ids `node.addTree` answers by line. */
 export interface StarterOutline {
   readonly text: string;

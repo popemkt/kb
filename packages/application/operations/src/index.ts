@@ -1,3 +1,6 @@
+export { observeUpcoming } from "./notifications.ts";
+export { reminders } from "./reminders.ts";
+export { extensionRemovePreviewDef, extensionRemoveDeleteDef } from "./extension-uninstall.ts";
 export {
   extensionUpdateDef,
   extensionOutdatedDef,
@@ -26,7 +29,7 @@ export {
 } from "./actions.ts";
 
 export { KB_DESIGN_SYSTEM, coreExtension } from "./core-extension.ts";
-export { nodeAddTreeDef, nodeAddTreeEffect } from "./node-add-tree.ts";
+export { nodeAddTreeResult, nodeAddTreeEffect } from "./node-add-tree.ts";
 export { ASSET_BYTES_INPUT_MAX, ASSET_MAX_BYTES, assetUploadEffect } from "./assets.ts";
 export { GENERATED_HEADER } from "./docs/docs.ts";
 export { DocsError } from "./docs/views.ts";
@@ -37,7 +40,6 @@ export {
   familyFootprint,
 } from "./extensions.ts";
 export { kbManifestDef } from "./manifest.ts";
-export { ontologyMembersEffect } from "./ontology.ts";
 export {
   listViewNamesEffect,
   mapRenderErr,
@@ -48,6 +50,8 @@ export {
 } from "./render.ts";
 export { graphWritesLayer } from "./graph-writes.ts";
 export { noteStoreSynced, persistEffect, persistPlannedEffect, reloadEffect } from "./session.ts";
+export { reconcileSeedEffect } from "./seed-reconcile.ts";
+export { installAsyncFrameCarrier } from "./acting-family.ts";
 export { uiCaptureDef, uiNavigateDef, uiScreenDef, uiSelectDef } from "./ui.ts";
 export {
   MAX_CALL_DEPTH,
@@ -61,25 +65,22 @@ export { interceptionFrom, interceptionOf } from "./interception.ts";
 
 export { extensionInstallDef } from "./extension-install.ts";
 
-export { coreActions } from "./core-actions.ts";
+export { coreActionsFor } from "./core-actions.ts";
 export { procedureListDef, procedureStatusDef, procedureStepDef } from "./procedure.ts";
 export { migrationListDef, migrationPlanDef } from "./migration.ts";
-export {
-  storeBackupDef,
-  storeBackupsDef,
-  storeRestoreDef,
-  storeRestoreEffect,
-} from "./store-backup.ts";
+export { storeBackupDef, storeBackupsDef, storeRestoreDef } from "./store-backup.ts";
 export { nodePurgeDef } from "./node-purge.ts";
-export { nodeRestoreDef, trashSettingsGuard } from "./trash.ts";
+export { nodeRestoreDef } from "./trash.ts";
 export { trashListDef } from "./trash-list.ts";
-export { isomorphicActions } from "./isomorphic-actions.ts";
+export { removeApproval } from "./extension-lifecycle.ts";
+export { deleteApproval } from "./extension-uninstall.ts";
+export { isomorphicActionsFor } from "./isomorphic-actions.ts";
 
 export { sandboxTrustDef } from "./trust.ts";
 
 export { reactionsFrom } from "./reactions.ts";
 export { MAX_REACTION_DEPTH } from "./commit-frame.ts";
-export { personWriteRefusal } from "./write-refusal.ts";
+export { graphRulesOf, personWriteRefusal } from "./write-refusal.ts";
 
 export { matchSpecificity } from "./action-match.ts";
 export { PAGE_CONTEXT_ID } from "./keyboard.ts";

@@ -54,6 +54,8 @@ describe("surface error-boundary wiring (App)", () => {
     expect(
       readFileSync(path.join(browserSource("@kb/canvas-ui"), "surfaces.tsx"), "utf8"),
     ).toContain('title="Canvas crashed"');
-    expect(read("components/ontology/surfaces.tsx")).toContain('title="Ontology crashed"');
+    expect(
+      readFileSync(path.join(browserSource("@kb/ontologies-ui"), "surfaces.tsx"), "utf8"),
+    ).toContain('title="Ontology crashed"');
   });
 });

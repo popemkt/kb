@@ -147,12 +147,13 @@ on them as they work on their own.
   ids, the existence of its seeded nodes and what they ship), values that
   mirror something outside the person's hand which no constraint can check
   (such as a synced event's Google Calendar id), and records a family
-  explicitly locks through kb's lock primitive (`sys.tag.lock`, declared on
-  its own tags, fields, or individual nodes). A locked node or value
-  changes only inside its holder's own action calls, refuses everyone else
-  with a reason naming the holder, and releases when the owner switches the
-  holding extension off so the owner can always reach their data by a
-  deliberate, visible step. A value the family's constraints keep valid is
+  explicitly locks by hand (`kb lock` / `node.lock`) or through its
+  manifest's `locks` entry or its own action. A locked node or value changes
+  only through its holder's own actions (a person may release a person's
+  lock), refuses everyone else with a reason naming the holder, and stays
+  protected when the extension is switched off or uninstalled until the
+  owner explicitly releases its data (`lock.release` / `kb ext release`),
+  so the owner can always reach their data by a deliberate, visible step. A value the family's constraints keep valid is
   managed, not locked (`sys.f.managedBy`): days' period key is kept to one
   real period by its guards, so a person may re-key a day after the page's
   one deliberate step.
@@ -377,7 +378,7 @@ once, in `DESIGN.md` →
 
 ## Extensions
 
-`@kb/ext-check` owns the `ext.check.audit` read action and `ext.check.sync` apply action: it proves that every `rule.check` points to a `#check` whose evidence exists and whose invocation is wired into its declared surface (a surface's files are the `files` of its `enforcement` option node, so each repository says where its hook and CI live. See [the invocation grammar](docs/ci.md#what-triggers-what)), rejects stale enforcement, simultaneous `gate` and `check`, broken rule homes (a home is a file in this repository, with an optional heading anchor, or an `https:` URL into another one, which is checked for its form only), and a stored reference by text (`ref-by-text`: a stored query, lens query or saved query with a clause that matches `:node/text` against a literal, by pattern or by `=`/`not=`, or a view filter that names its field, or a reference field's value, by text instead of id; matching by contains, starts-with or ends-with is search and is allowed), and derives `rule.enforcement` from the check surface. To remove it, delete `packages/extension/ext-check` and `packages/extension/check`, the family's `BUNDLED_FAMILIES` entry in `packages/app/bundled/src/index.ts` (`checkExtension`) and its server entry in `packages/app/runtime/src/bundled.ts` (`checkPlugin`), `kb check audit` in `packages/app/cli/src/commands/gates.ts`, and the `check:audit` script plus its `verify` mention; remove the `@kb/ext-check` and `@kb/check` manifest dependencies and refresh `bun.lock`; the `check` tag, the `enforcement` field's option children and `rule.check` refs are data and may stay or be removed with `kb rm`, after which the rules index is hand-typed again.
+`@kb/ext-check` owns the `ext.check.audit` read action and `ext.check.sync` apply action: it proves that every `rule.check` points to a `#check` whose evidence exists and whose invocation is wired into its declared surface (a surface's files are the `files` of its `enforcement` option node, so each repository says where its hook and CI live. See [the invocation grammar](docs/ci.md#what-triggers-what)), rejects stale enforcement, simultaneous `gate` and `check`, broken rule homes (a home is a file in this repository, with an optional heading anchor, or an `https:` URL into another one, which is checked for its form only), and a stored reference by text (`ref-by-text`: a stored query, lens query or saved query with a clause that matches `:node/text` against a literal, by pattern or by `=`/`not=`, or a view filter that names its field, or a reference field's value, by text instead of id; matching by contains, starts-with or ends-with is search and is allowed), and derives `rule.enforcement` from the check surface. To remove it, delete `packages/extension/ext-check` and `packages/extension/check`, the family's `BUNDLED_FAMILIES` entry in `packages/app/bundled/src/families.ts` (`checkExtension`) and its server entry in `packages/app/runtime/src/plugins.ts` (`checkPlugin`), `kb check audit` in `packages/app/cli/src/commands/gates.ts`, and the `check:audit` script plus its `verify` mention; remove the `@kb/ext-check` and `@kb/check` manifest dependencies and refresh `bun.lock`; the `check` tag, the `enforcement` field's option children and `rule.check` refs are data and may stay or be removed with `kb rm`, after which the rules index is hand-typed again.
 
 ### Effect
 

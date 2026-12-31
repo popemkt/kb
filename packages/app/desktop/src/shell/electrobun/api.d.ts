@@ -72,6 +72,7 @@ declare module "electrobun/bun" {
 
   export const Utils: {
     quit(): void;
+    showNotification(options: { title: string; body?: string }): void;
     showMessageBox(options: {
       type?: "info" | "warning" | "error" | "question";
       title?: string;

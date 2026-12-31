@@ -8,10 +8,12 @@ import type {
   CallerKind,
   EXTENSION_SDK,
   ExtensionDeclaration,
+  ValidationCheck,
+  ValidationWrite,
   ChannelPeer,
   Person,
 } from "@kb/contracts";
-import type { Actor, FailureCode, Knob, LockDeclaration, NumberKnob, PersonRef } from "@kb/model";
+import type { Actor, FailureCode, Knob, NumberKnob, PersonRef } from "@kb/model";
 import type { BackdropVariant, SeedBackdrop } from "@kb/appearance";
 import type {
   Plugin,
@@ -66,9 +68,7 @@ const people: [
 void people;
 const modes: Same<Surface.ActionMode, ActionMode> = true;
 const frames: Same<Surface.ActionFrame, ActionFrame> = true;
-const locks: Same<Surface.LockDeclaration, LockDeclaration> = true;
 void frames;
-void locks;
 const callers: Same<Surface.CallerKind, CallerKind> = true;
 void callers;
 const codes: Same<Surface.FailureCode, FailureCode> = true;
@@ -100,6 +100,7 @@ type HostDeclarationKeys =
   | "manifest"
   | "required"
   | "keyboard"
+  | "textFormats"
   | "roles"
   | "points"
   | "context"
@@ -107,7 +108,22 @@ type HostDeclarationKeys =
   | "refCarriers"
   | "migrations"
   | "host";
-type PublicDeclaration = Omit<ExtensionDeclaration, HostDeclarationKeys>;
+// A repository can only refuse. Its two users look up stored and resulting nodes by id.
+type PublicWrite = Pick<ValidationWrite, "writes" | "after"> & {
+  readonly before: Pick<ValidationWrite["before"], "get">;
+};
+type PublicRefusal = NonNullable<ReturnType<ValidationCheck["decide"]>> & {
+  readonly code: "forbidden";
+};
+type PublicCheck = Pick<ValidationCheck, "kind"> & {
+  readonly decide: (write: PublicWrite) => PublicRefusal | null;
+};
+type PublicDeclaration = Omit<
+  ExtensionDeclaration<{ readonly check: PublicCheck }>,
+  HostDeclarationKeys
+>;
+const validationData: Same<Surface.ValidationWrite, PublicWrite> = true;
+void validationData;
 type RuntimeViewKey = NonNullable<ExtensionDeclaration["defaultView"]>;
 type PublicViewKey = Omit<RuntimeViewKey, "page">;
 type ViewDeclarationKeys = "views" | "familyDefaultViews" | "tagDefaultViews" | "tagRowViews";
@@ -140,9 +156,18 @@ type Providers = "provideAction" | "provideTemplate";
  * interception helpers and `readSecret` take the surface's `PluginContext`,
  * a part of the kernel's, `viewDef`'s text reads the surface's `KbContext`, a
  * part of the host's, and `NoParams` is declared as the decoder it is, not as the
- * schema class that implements it.
+ * schema class that implements it. Declaration helpers accept the public
+ * graph part, whose shape is checked above.
  */
-type Projected = "guardAction" | "onAction" | "NoParams" | "readSecret" | "viewDef";
+type Projected =
+  | "defineExtension"
+  | "declarationPlugin"
+  | "familyTags"
+  | "guardAction"
+  | "onAction"
+  | "NoParams"
+  | "readSecret"
+  | "viewDef";
 /**
  * The library the module re-exports as it is (`effect`'s `Effect` and
  * `Schema`): its shape is the library's on both sides, not kb's to

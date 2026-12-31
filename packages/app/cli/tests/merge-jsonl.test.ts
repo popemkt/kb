@@ -10,12 +10,6 @@
  * Red case: swap `%A` and `%B` in the driver line below — the "their append"
  * case then loses their node.
  */
-import { describe, expect, test, beforeEach, afterEach } from "bun:test";
-import { realpathSync } from "node:fs";
-import { mkdtemp, rm, writeFile, readFile, mkdir, symlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { Effect } from "effect";
 import {
   canonicalJsonl,
   currentLocalDate,
@@ -25,6 +19,13 @@ import {
   trashProvenanceOf,
   type KbNode,
 } from "@kb/model";
+import { LOCK_IDS } from "@kb/locks";
+import { describe, expect, test, beforeEach, afterEach } from "bun:test";
+import { realpathSync } from "node:fs";
+import { mkdtemp, rm, writeFile, readFile, mkdir, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { Effect } from "effect";
 
 /** What a clone registers: the wrapper, which runs the id-based driver when it can. */
 const DRIVER = resolve(import.meta.dir, "../../../../bin/merge-jsonl");
@@ -406,19 +407,18 @@ describe("nodes.jsonl merge driver", () => {
       ...node("sys.extension.kitty", "Kitty"),
       props: {},
     };
-    const lock: KbNode = {
-      ...node("sys.lock.kitty.expense", "Kitty: expense"),
-      props: {
-        "sys.f.type": [{ t: "ref", v: "sys.tag.lock" }],
-        "sys.f.lock.holder": [{ t: "ref", v: "sys.extension.kitty" }],
-        "sys.f.lock.keeps": [{ t: "ref", v: "sys.lock.keeps.node" }],
-      },
-    };
     const exp: KbNode = {
       ...node("01EXP", "Lunch"),
-      props: { "sys.f.locks": [{ t: "ref", v: lock.id }] },
+      props: {
+        [LOCK_IDS.lockField]: [
+          {
+            t: "str",
+            v: JSON.stringify({ holder: "sys.extension.kitty", parts: ["node"] }),
+          },
+        ],
+      },
     };
-    await writeStore([ext, lock, exp]);
+    await writeStore([ext, exp]);
     await git("add", "-A");
     await git("commit", "-qm", "base");
 
@@ -426,7 +426,6 @@ describe("nodes.jsonl merge driver", () => {
     // is file-level with no runtime call-chain provenance (DESIGN.md → Locks).
     await branchWith("theirs-clean", [
       ext,
-      lock,
       { ...exp, text: "Team lunch", updatedAt: "2026-02-01T00:00:00.000Z" },
     ]);
     const clean = await git("merge", "--no-edit", "theirs-clean");
@@ -436,17 +435,83 @@ describe("nodes.jsonl merge driver", () => {
     // Two-sided conflicting edit to a locked node stops with a conflict for a human decision.
     await branchWith("theirs-conflict", [
       ext,
-      lock,
       { ...exp, text: "Theirs edit", updatedAt: "2026-03-01T00:00:00.000Z" },
     ]);
-    await writeStore([
-      ext,
-      lock,
-      { ...exp, text: "Ours edit", updatedAt: "2026-03-01T00:00:00.000Z" },
-    ]);
+    await writeStore([ext, { ...exp, text: "Ours edit", updatedAt: "2026-03-01T00:00:00.000Z" }]);
     await git("commit", "-qam", "ours-conflict");
     const conflicted = await git("merge", "--no-edit", "theirs-conflict");
     expect(conflicted.code).toBe(1);
     expect(conflicted.stderr).toContain("01EXP: modified-both-same-stamp");
+  });
+
+  test("falls back to a text merge and preserves an unreadable lock record", async () => {
+    const unknown = '{"holder":"people","parts":["future"]}';
+    const base: KbNode = {
+      ...node("01FUT", "Original"),
+      props: { [LOCK_IDS.lockField]: [{ t: "str", v: unknown }] },
+    };
+    await writeStore([base]);
+    await git("add", "-A");
+    await git("commit", "-qm", "base");
+
+    await branchWith("theirs-future", [
+      { ...base, text: "Edited on theirs", updatedAt: "2026-02-01T00:00:00.000Z" },
+    ]);
+    await writeStore([base, node("01OURS", "Ours")]);
+    await git("commit", "-qam", "ours");
+
+    const merge = await git("merge", "--no-edit", "theirs-future");
+    expect(merge.code).toBe(1);
+    expect(merge.stderr).toContain("01FUT");
+    const contents = await readStore();
+    expect(contents).toContain('\\"future\\"');
+  });
+
+  test("a release racing a newly added declaration stays protected and reports a conflict", async () => {
+    const root: KbNode = {
+      ...node(SYSTEM_IDS.extensionsRoot, "Extensions"),
+      children: ["sys.extension.kitty"],
+    };
+    const plainExt = node("sys.extension.kitty", "Kitty");
+    const declared: KbNode = {
+      ...plainExt,
+      props: {
+        [LOCK_IDS.extensionLocksField]: [
+          {
+            t: "str",
+            v: JSON.stringify({ tags: { "sys.tag.kitty.expense": { parts: ["node"] } } }),
+          },
+        ],
+      },
+      updatedAt: "2026-02-01T00:00:00.000Z",
+    };
+    const released: KbNode = {
+      ...declared,
+      props: {
+        ...declared.props,
+        [LOCK_IDS.extensionLockReleaseField]: [
+          { t: "str", v: JSON.stringify({ at: "2026-02-02T00:00:00.000Z", count: 1 }) },
+        ],
+      },
+      updatedAt: "2026-02-02T00:00:00.000Z",
+    };
+    await writeStore([root, plainExt]);
+    await git("add", "-A");
+    await git("commit", "-qm", "base");
+
+    await branchWith("theirs-release", [root, released]);
+    await writeStore([root, declared]);
+    await git("commit", "-qam", "ours-declare");
+
+    const merge = await git("merge", "--no-edit", "theirs-release");
+    expect(merge.code).toBe(1);
+    expect(merge.stderr).toContain("sys.extension.kitty: modified-both-lock");
+    const merged = (await readStore())
+      .trimEnd()
+      .split("\n")
+      .map((line) => JSON.parse(line) as KbNode);
+    const ext = merged.find((n) => n.id === "sys.extension.kitty");
+    expect(ext?.props[LOCK_IDS.extensionLocksField]).toBeDefined();
+    expect(ext?.props[LOCK_IDS.extensionLockReleaseField]).toBeUndefined();
   });
 });

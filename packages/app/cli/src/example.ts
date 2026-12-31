@@ -21,6 +21,7 @@
  * The `ex.` id prefix is deliberate: it makes every example node obvious in
  * `nodes.jsonl` and trivially greppable when clearing them out.
  */
+import { exampleOntologies } from "./host-plugins.ts";
 import { present, fieldTypeValue, SYSTEM_IDS, type KbNode, nowIso, ranksFor } from "@kb/model";
 
 export const EXAMPLE_IDS = {
@@ -170,25 +171,7 @@ export function exampleSeedNodes(at: string = nowIso()): KbNode[] {
       [SYSTEM_IDS.queryField]: [{ t: "str", v: EXAMPLE_OPEN_TASKS_EDN }],
     }),
 
-    /*
-     * Two ontologies, because inheritance and veto are the parts worth seeing.
-     * Work draws its members from two supertags plus one explicit pin; Active
-     * inherits all of that and then vetoes one member. `exclude` is absolute —
-     * it beats tag-, query-, extends- and closure-derived membership.
-     */
-    mk(EXAMPLE_IDS.ontoWork, "Work", {
-      ...typed(SYSTEM_IDS.ontologyTag),
-      [SYSTEM_IDS.ontoIncludeField]: [
-        { t: "ref", v: EXAMPLE_IDS.taskTag },
-        { t: "ref", v: EXAMPLE_IDS.personTag },
-      ],
-      [SYSTEM_IDS.ontoMemberField]: [{ t: "ref", v: EXAMPLE_IDS.note }],
-    }),
-    mk(EXAMPLE_IDS.ontoActive, "Active work", {
-      ...typed(SYSTEM_IDS.ontologyTag),
-      [SYSTEM_IDS.ontoExtendsField]: [{ t: "ref", v: EXAMPLE_IDS.ontoWork }],
-      [SYSTEM_IDS.ontoExcludeField]: [{ t: "ref", v: EXAMPLE_IDS.task3 }],
-    }),
+    ...exampleOntologies(EXAMPLE_IDS, mk, typed),
   ];
 
   // Rank the roots here, so their order is the one written below rather than

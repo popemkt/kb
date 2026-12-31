@@ -1,0 +1,15 @@
+{
+  "reason": "The host stamps the acting family and grants exceptions for individual operations. One commit gate checks locks after Trash provenance and rank repairs, before guards and again under write exclusion in the browser, JSONL and SQLite stores. The gate checks removal of whole subtrees and distinguishes moves from rank repairs. The operations package exposes one more runtime hook. Measured with main’s delete-to-Trash planner and purge action.",
+  "raise": {
+    "surface": {
+      "@kb/operations": 1
+    },
+    "cli-closure": {
+      "bytes": 16322,
+      "modules": 2
+    },
+    "page-eager": {
+      "bytes": 8397
+    }
+  }
+}

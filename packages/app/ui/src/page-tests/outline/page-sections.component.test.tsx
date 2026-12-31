@@ -156,12 +156,14 @@ describe("the rows under a page's rows", () => {
     expect(useOutlineStore.getState().selectedNodeId).toBe("n.last");
   });
 
-  it("are found from the last row while the section is closed, and from the bottom of its text", async () => {
+  it("are found from the last row while the section is closed, and not by a caret in its text", async () => {
     await draw("n.spec", 0);
     await act(async () => heading("References").click());
     expect(links()).toHaveLength(0);
     await act(async () => useOutlineStore.getState().activateNode("n.last", "end"));
+    await press("ArrowDown");
     expect(useOutlineStore.getState().activeNodeId).toBe("n.last");
+    await press("Escape");
     await press("ArrowDown");
     expect(document.activeElement).toBe(heading("References"));
     expect(useOutlineStore.getState().activeNodeId).toBeNull();

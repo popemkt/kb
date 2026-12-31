@@ -689,8 +689,12 @@
   "@kb/locations" = copyPathToStore ./packages/extension/locations;
   "@kb/locations-fs" = copyPathToStore ./packages/extension/locations-fs;
   "@kb/locations-ui" = copyPathToStore ./packages/extension/locations-ui;
+  "@kb/locks" = copyPathToStore ./packages/extension/locks;
+  "@kb/locks-ui" = copyPathToStore ./packages/extension/locks-ui;
   "@kb/mcp" = copyPathToStore ./packages/app/mcp;
   "@kb/model" = copyPathToStore ./packages/domain/model;
+  "@kb/ontologies" = copyPathToStore ./packages/extension/ontologies;
+  "@kb/ontologies-ui" = copyPathToStore ./packages/extension/ontologies-ui;
   "@kb/operations" = copyPathToStore ./packages/application/operations;
   "@kb/outline" = copyPathToStore ./packages/extension/outline;
   "@kb/outline-paste" = copyPathToStore ./packages/domain/outline-paste;
@@ -713,6 +717,8 @@
   "@kb/source-git" = copyPathToStore ./packages/infrastructure/source-git;
   "@kb/store-jsonl" = copyPathToStore ./packages/infrastructure/store-jsonl;
   "@kb/store-sqlite" = copyPathToStore ./packages/infrastructure/store-sqlite;
+  "@kb/tags" = copyPathToStore ./packages/extension/tags;
+  "@kb/tags-ui" = copyPathToStore ./packages/extension/tags-ui;
   "@kb/test-kit" = copyPathToStore ./packages/app/test-kit;
   "@kb/themes" = copyPathToStore ./packages/extension/themes;
   "@kb/themes-ui" = copyPathToStore ./packages/extension/themes-ui;

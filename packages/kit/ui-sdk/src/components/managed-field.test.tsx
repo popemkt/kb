@@ -3,15 +3,17 @@
  * and edits after the person's one step, which they can take back; a field
  * nobody manages edits as ever, and a system node's field stays closed.
  */
+import { lockRecords } from "@kb/bundled";
+import { SYSTEM_IDS, extensionNodeId } from "@kb/model";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Window } from "happy-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { LOCK_KEEPS_OPTION_IDS, SYSTEM_IDS, extensionNodeId } from "@kb/model";
+import { testBrowserHost, testHostPlugin } from "@kb/ui-test-kit";
+import { syncUiPlugins } from "../lib/plugins";
 import { schemaOfGraph, type SchemaIndex } from "../lib/schema";
 import type { OutlineNode } from "../lib/types";
 import { useFieldWrite } from "../lib/field-write";
-import { ManagedNote } from "./managed-field";
 
 function node(id: string, text: string, props: OutlineNode["props"] = {}): OutlineNode {
   const at = "2026-11-11T00:00:00.000Z";
@@ -34,30 +36,32 @@ const schema: SchemaIndex = schemaOfGraph(
     [
       node("fam.days", "Days"),
       node(KITTY, "Kitty"),
-      node("sys.lock.kitty.amount", "Kitty: amount", {
-        [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
-        [SYSTEM_IDS.lockHolderField]: [{ t: "ref", v: KITTY }],
-        [SYSTEM_IDS.lockKeepsField]: [{ t: "ref", v: LOCK_KEEPS_OPTION_IDS.values }],
-      }),
       node("f.key", "period", { [SYSTEM_IDS.managedByField]: [{ t: "ref", v: "fam.days" }] }),
       node("f.locked", "amount", {
         [SYSTEM_IDS.managedByField]: [{ t: "ref", v: KITTY }],
-        [SYSTEM_IDS.locksValuesField]: [{ t: "ref", v: "sys.lock.kitty.amount" }],
       }),
       node("f.note", "note"),
-      node("day", "Wed, Nov 11"),
+      node("day", "Wed, Nov 11", {
+        [lockRecords.ids.lockField]: [
+          {
+            t: "str",
+            v: JSON.stringify({ holder: KITTY, parts: ["values"], fields: ["f.locked"] }),
+          },
+        ],
+      }),
     ].map((n) => [n.id, n]),
   ),
 );
 
 /** A row as an editor draws one: its writing, and the note when managed. */
 function Row(props: { nodeId: string; fieldId: string; valueOnly?: boolean }) {
-  const { readOnly, managed } = useFieldWrite(props.nodeId, props.fieldId, schema, props.valueOnly);
-  return createElement(
-    "div",
-    { "data-read-only": String(readOnly) },
-    managed === null ? null : createElement(ManagedNote, { managed }),
+  const { readOnly, withNote } = useFieldWrite(
+    props.nodeId,
+    props.fieldId,
+    schema,
+    props.valueOnly,
   );
+  return createElement("div", { "data-read-only": String(readOnly) }, withNote(null));
 }
 
 describe("a managed field's row", () => {
@@ -76,6 +80,7 @@ describe("a managed field's row", () => {
   });
 
   beforeEach(() => {
+    syncUiPlugins([testHostPlugin(testBrowserHost())]);
     container = dom.document.createElement("div") as unknown as HTMLDivElement;
     dom.document.body.appendChild(container as unknown as never);
     root = createRoot(container);
@@ -84,6 +89,7 @@ describe("a managed field's row", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    syncUiPlugins([]);
   });
 
   const draw = (nodeId: string, fieldId: string, valueOnly = false) =>

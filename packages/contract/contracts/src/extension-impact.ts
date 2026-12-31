@@ -17,16 +17,32 @@ const PluginImpactSchema = z.object({
 
 const ReferenceGroupSchema = z.object({ kind: SeedKindSchema, count: z.number().int().positive() });
 
-export const ExtensionImpactSchema = z.object({
-  name: z.string(),
-  on: z.boolean(),
-  blockedBy: z.array(z.string()),
-  pauses: z.array(PluginImpactSchema),
-  degrades: z.array(ReferenceGroupSchema),
-  resumes: z.array(PluginImpactSchema),
-  restores: z.array(ReferenceGroupSchema),
-  unresolved: z.array(PluginImpactSchema),
+export const LockCountsSchema = z.object({
+  notes: z.number().int().nonnegative(),
+  tags: z.array(z.string()),
+  fields: z.array(z.string()),
+  placed: z.number().int().nonnegative(),
 });
 
+export const ExtensionLockStateSchema = z.object({
+  protected: LockCountsSchema.optional(),
+  releasedAt: z.string().optional(),
+  retained: LockCountsSchema.optional(),
+});
+
+export const ExtensionImpactSchema = z
+  .object({
+    name: z.string(),
+    on: z.boolean(),
+    blockedBy: z.array(z.string()),
+    pauses: z.array(PluginImpactSchema),
+    degrades: z.array(ReferenceGroupSchema),
+    resumes: z.array(PluginImpactSchema),
+    restores: z.array(ReferenceGroupSchema),
+    unresolved: z.array(PluginImpactSchema),
+  })
+  .catchall(z.unknown());
+
+export type LockCounts = z.infer<typeof LockCountsSchema>;
 export type ExtensionImpact = z.infer<typeof ExtensionImpactSchema>;
 export type SeedReference = z.infer<typeof SeedReferenceSchema>;

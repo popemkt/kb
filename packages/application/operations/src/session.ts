@@ -1,28 +1,35 @@
 import type { NodeIndex } from "@kb/query";
 import { seedRemovalNodes } from "@kb/seed";
-import { Clock, Effect, Random, Result } from "effect";
+import { Clock, Effect, Option, Random, Result } from "effect";
 import {
   currentIso,
+  isDomainError,
+  creationChangesOf,
   extensionNameOf,
+  extensionNodeId,
   judgedWrite,
+  nodesAfter,
   provenancesOf,
+  rankTx,
   SYSTEM_IDS,
   type DomainError,
   domainError,
   seenError,
   txIntegrityError,
+  withCommitNotes,
   writeRefusalMessage,
-  withProvenances,
   writesOf,
   type KbNode,
   type NodeId,
   type Provenances,
   type StoredGraph,
+  type TagRules,
   type StoreTx,
 } from "@kb/model";
 import {
   CurrentCall,
   CurrentInterception,
+  ExtensionCatalog,
   KbStore,
   TxOrigin,
   WriteLockDeadline,
@@ -30,18 +37,30 @@ import {
   writeLockEnd,
   type ActionInvocation,
   type KbContext,
+  type CheckedWrite,
   type StoreCommit,
   type StoreFingerprint,
   type TxRecord,
 } from "@kb/contracts";
+import {
+  captureLiveFrame,
+  expectedBypassOf,
+  forHostBypass,
+  inspectFrame,
+  writeActor,
+  withoutAuthority,
+} from "./acting-family.ts";
 import { CurrentCommitFrame, isRepeat } from "./commit-frame.ts";
 import { guardCommit, refusalOf } from "./interception.ts";
 import { scriptWriteRefusal } from "@kb/sandbox";
 import {
-  holdsFor,
-  keptTxRefusal,
-  lockControlRefusal,
-  personWriteRefusal,
+  actionDetail,
+  checkPermissions,
+  checkValidations,
+  storeRefusal,
+  switchRefusal,
+  nonLockPersonWriteRefusal,
+  trashRemovalRefusal,
 } from "./write-refusal.ts";
 
 /**
@@ -59,6 +78,9 @@ import {
  * memory of the store, not part of the session's contract.
  */
 const seen = new WeakMap<KbContext<NodeIndex>, StoreFingerprint>();
+
+/** A preview identifies the snapshot it read, even across processes. */
+export const snapshotOf = (ctx: KbContext<NodeIndex>) => seen.get(ctx);
 
 /**
  * Record that this session's index holds the store's state as `synced`
@@ -120,9 +142,11 @@ export const reloadEffect = Effect.fn("kb.reload")(function* (
  * Who answers for a commit's writes to system nodes: a person's write is
  * `checked` against the system-write rule; the owner's force (`forced`) and
  * kb's own code writing the schema it owns (`system`: a migration, a family
- * minting its nodes, a fixture) are not.
+ * minting its nodes, a fixture) are not. Locks are enforced on every write
+ * regardless of `systemWrites`, unless private host code supplies a live
+ * operation-specific {@link HostBypassGrant}.
  */
-type SystemWrites = "checked" | "forced" | "system";
+type SystemWrites = "checked" | "forced" | "system" | "bundled";
 
 export interface PersistOptions {
   readonly systemWrites?: SystemWrites;
@@ -147,6 +171,8 @@ export interface PersistOptions {
    * Without it, the commit works it out of the transaction.
    */
   readonly says?: Provenances;
+  /** Nodes whose creation record must be marked changed (`node.merge`, `migration.apply`). */
+  readonly markedChanged?: readonly NodeId[];
 }
 
 /**
@@ -162,7 +188,7 @@ export interface PersistOptions {
  * commit is conditional on the state the checks below read (the store's
  * conditional commit): a commit's integrity, system-write rule and guards
  * hold for the state it lands on, whoever else writes at the same time, and
- * a guard's "one node per key" is a promise across processes, not a hope.
+ * a check's "one node per key" is a promise across processes, not a hope.
  * For a transaction authored independently of the graph, the same write is checked and
  * committed again under the session retry policy (DESIGN.md → Storage). A
  * caller that names its own `expected` (a write planned from what it read)
@@ -192,15 +218,14 @@ export interface PersistOptions {
  * transaction and the page's own copy say it alike. It is after the
  * refusals, which judge what the caller wrote, and after the seed choices, which record
  * what a person cleared. A store put back whole is as it was.
+ * The creation record (`creationChangesOf`) is written the same way, beside
+ * Trash provenance (`withCommitNotes`), and only the commit writes it.
  *
  * Inside a script's invocation, what the commit writes is bounded to the
  * script's subject (`scriptWriteRefusal`), so no action can write past it.
  *
- * Inside an invocation, the guards are asked again with what the commit
- * writes (`guardCommit`), and a refusal is made here, before the store is
- * touched, as a guard reads what is written (the governance family's
- * approval guard would refuse a write to an approval policy with no person
- * behind the call; it is not contributed for now).
+ * Validation checks run once per attempt after script reach. A plugin
+ * that still has a commit guard is asked next, for actions only.
  */
 export const persistEffect = Effect.fn("kb.persist")(function* (
   ctx: KbContext<NodeIndex>,
@@ -273,8 +298,103 @@ function graphRefusal(
 }
 
 /**
- * One attempt of {@link persistEffect}: catch up, check, and commit on the
- * state the checks read, or on the caller's `expected`.
+ * Build the synchronous single-gate lock validator over a finalized delta
+ * (`applied` against `base`). Re-reads the live execution frame on every call
+ * so an in-flight write loses authority and grants the instant its action
+ * exits, and passes the caller's `authored` delta so `lockTxRefusal` can
+ * distinguish a benign rank repair from moving a locked node and judge the
+ * caller's own Trash provenance edits apart from the commit's.
+ */
+const makeCommitValidator = Effect.fnUntraced(function* (
+  rules: KbContext["rules"],
+  options: PersistOptions,
+  authored: StoreTx,
+): Effect.fn.Return<(applied: StoreTx, base: StoredGraph) => DomainError | CheckedWrite | null> {
+  const readFrame = yield* captureLiveFrame;
+  const catalog = Option.getOrUndefined(yield* Effect.serviceOption(ExtensionCatalog));
+  const expectedGrant = expectedBypassOf(options);
+
+  return (applied: StoreTx, base: StoredGraph) => {
+    const live = readFrame();
+    const by = writeActor(live);
+    const action = actionDetail(by.action);
+    const missing = storeRefusal(rules, base);
+    if (missing) return missing;
+    const judged = judgedWrite(applied, base);
+    const trash = trashRemovalRefusal(judged);
+    if (trash !== null) {
+      return domainError("forbidden", writeRefusalMessage(trash), { ...trash, ...action });
+    }
+    if (expectedGrant !== null && live?.grant === expectedGrant) {
+      return null;
+    }
+    if (options.systemWrites === "bundled" && live?.bundled !== true)
+      return domainError("forbidden", "Only a bundled action can make a system write.");
+    const uninstall = live?.removal;
+    if (
+      uninstall &&
+      (by.action !== "extension.remove.delete" ||
+        judged.removes.length !== uninstall.removes.size ||
+        judged.removes.some((id) => !uninstall.removes.has(id)))
+    )
+      return domainError("conflict", "The removal no longer matches the confirmed nodes.");
+    const canSwitch = live !== null && !live.insideExtension && live.provenance !== "automated";
+    const controlRefused = canSwitch ? null : switchRefusal(judged, (id) => base.get(id));
+    if (controlRefused !== null) {
+      return domainError("forbidden", controlRefused.message, {
+        ...controlRefused.details,
+        ...action,
+      });
+    }
+    const checked = {
+      before: base,
+      after: nodesAfter((id) => base.get(id), applied).get,
+      change: judged,
+      asked: authored,
+      by,
+      confirmed: live?.confirmed === true,
+      catalog,
+    };
+    return checkPermissions(rules, checked) ?? checked;
+  };
+});
+
+const creationContextOf = Effect.fnUntraced(function* (options: PersistOptions) {
+  const actingFrame = yield* inspectFrame;
+  const live = actingFrame.kind === "live" ? actingFrame.state : null;
+  return {
+    actor: live !== null && live.holder !== null ? extensionNodeId(live.holder) : null,
+    hostUpkeep: live?.grant === "seed.reconcile" && expectedBypassOf(options) === "seed.reconcile",
+    ...(options.putsBack === undefined || options.putsBack === "state"
+      ? {}
+      : { putBack: new Set(options.putsBack.map((node) => node.id)) }),
+    ...(options.markedChanged === undefined
+      ? {}
+      : { markedChanged: new Set(options.markedChanged) }),
+  };
+});
+
+function withSeedChoices(index: NodeIndex, tx: StoreTx, options: PersistOptions, at: string) {
+  const { systemWrites } = options;
+  // GAP [[01M549TK1WP4E6T4QHNDRSDYQA]]: a direct client's index knows only bundled owners.
+  if (systemWrites === "system" || systemWrites === "bundled") return tx;
+  const choices = seedRemovalNodes(
+    tx,
+    (id) => index.getNode(id),
+    (id) =>
+      index.related(id, ":node/owner").length > 0 ||
+      (extensionNameOf(id) !== undefined &&
+        index.getNode(SYSTEM_IDS.extensionsRoot)?.children.includes(id) === true),
+    at,
+  );
+  return choices.length === 0 ? tx : { ...tx, upserts: [...tx.upserts, ...choices] };
+}
+
+/**
+ * One attempt of {@link persistEffect}: catch up, finalize (seed choices +
+ * rank repairs), check the gate and commit guards against the finalized delta,
+ * and commit on the state the checks read with the same validator enforced
+ * inside the store's write exclusion.
  */
 const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   ctx: KbContext<NodeIndex>,
@@ -293,24 +413,27 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
     return yield* domainError("internal", `${call.invocation.id} was committed already`);
   }
   const { systemWrites = "checked" } = options;
-  if (systemWrites !== "system") {
-    const holds = holdsFor(call);
-    const judged = judgedWrite(tx, ctx.index.stored);
-    const controlRefused = lockControlRefusal(judged, ctx.index, call, holds);
-    if (controlRefused !== null) {
-      return yield* domainError("forbidden", controlRefused.message, {
-        ...controlRefused.details,
-        ...(call === null ? {} : { action: call.invocation.id }),
-      });
-    }
-    const refused =
-      systemWrites === "checked"
-        ? personWriteRefusal(judged, ctx.index, holds)
-        : keptTxRefusal(judged, (id) => ctx.index.getNode(id), holds);
+  const action = call === null ? {} : { action: call.invocation.id };
+  const at = yield* currentIso;
+  const chosen = withSeedChoices(ctx.index, tx, options, at);
+  const { stored } = ctx.index;
+  const write =
+    options.putsBack === "state"
+      ? chosen
+      : withCommitNotes(chosen, stored, {
+          trash: options.says ?? (yield* provenancesOf(chosen, stored)),
+          creation: creationChangesOf(tx, stored, yield* creationContextOf(options)),
+        });
+  const finalized = rankTx(stored, write);
+  const validate = yield* makeCommitValidator(ctx.rules, options, tx);
+  const gated = validate(finalized, stored);
+  if (isDomainError(gated)) return yield* gated;
+  if (systemWrites === "checked") {
+    const refused = nonLockPersonWriteRefusal(judgedWrite(tx, stored), ctx.index);
     if (refused !== null) {
       return yield* domainError("forbidden", writeRefusalMessage(refused), {
         ...refused,
-        ...(call === null ? {} : { action: call.invocation.id }),
+        ...action,
       });
     }
   }
@@ -319,43 +442,37 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
     if (outOfReach !== null) {
       return yield* domainError("forbidden", outOfReach.message, outOfReach.details);
     }
-    const writes = writesOf(tx, (id) => ctx.index.getNode(id));
-    // The commit's guards decide about it as the call, at read scope: a call
-    // one of them makes cannot commit in the middle of this one (`RunningCall`).
-    const outcome = yield* guardCommit(yield* CurrentInterception, {
-      ctx,
-      ...call,
-      writes,
-      nodeOf: (id) => ctx.index.getNode(id),
-    }).pipe(Effect.provideService(CurrentCall, Object.freeze({ ...call, scope: "read" as const })));
+  }
+  if (gated !== null) {
+    const invalid = checkValidations(ctx.rules, gated);
+    if (invalid) return yield* invalid;
+  }
+  if (call !== null) {
+    const writes = writesOf(finalized, (id) => ctx.index.getNode(id));
+    // The commit's guards decide about it as the call, at read scope and with no
+    // acting family: a guard cannot write or claim the enclosing family's lock authority.
+    const outcome = yield* withoutAuthority(
+      guardCommit(yield* CurrentInterception, {
+        ctx,
+        ...call,
+        writes,
+        nodeOf: (id) => ctx.index.getNode(id),
+      }).pipe(
+        Effect.provideService(CurrentCall, Object.freeze({ ...call, scope: "read" as const })),
+      ),
+    );
     const refusal = refusalOf(outcome, call.invocation);
     if (refusal !== null) return yield* domainError(refusal.code, refusal.message, refusal.details);
   }
   const caughtUpTo = seen.get(ctx) ?? null;
-  const at = yield* currentIso;
-  // GAP [[01M549TK1WP4E6T4QHNDRSDYQA]]: a direct client's index knows only bundled owners.
-  const choices =
-    systemWrites === "system"
-      ? []
-      : seedRemovalNodes(
-          tx,
-          (id) => ctx.index.getNode(id),
-          (id) =>
-            ctx.index.related(id, ":node/owner").length > 0 ||
-            (extensionNameOf(id) !== undefined &&
-              ctx.index.getNode(SYSTEM_IDS.extensionsRoot)?.children.includes(id) === true),
-          at,
-        );
-  const chosen = choices.length === 0 ? tx : { ...tx, upserts: [...tx.upserts, ...choices] };
-  const { stored } = ctx.index;
-  const write =
-    options.putsBack === "state"
-      ? chosen
-      : withProvenances(chosen, stored, options.says ?? (yield* provenancesOf(chosen, stored)));
   const commit = yield* store.commitEffect(
     write,
     { at, origin, ...callRecord(call?.invocation) },
     checkedOn,
+    (applied, base) => {
+      const judged = validate(applied, base);
+      return isDomainError(judged) ? judged : null;
+    },
   );
   // Once durable, reconciliation and receipt capture finish even if the caller is interrupted.
   yield* Effect.uninterruptible(
@@ -385,7 +502,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
  * store held them, and what the commit says of it where the plan knows
  * ({@link PersistOptions.says}).
  */
-export interface PlannedWrite extends Pick<PersistOptions, "says"> {
+export interface PlannedWrite extends Pick<PersistOptions, "says" | "markedChanged"> {
   readonly upserts: readonly KbNode[];
   readonly deletes: readonly NodeId[];
   readonly putBack?: readonly KbNode[];
@@ -419,16 +536,17 @@ export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
   R = never,
 >(
   ctx: KbContext<NodeIndex>,
-  plan: (stored: StoredGraph) => Effect.Effect<W | null, E, R>,
+  plan: (stored: StoredGraph, rules: TagRules) => Effect.Effect<W | null, E, R>,
   options: PersistOptions = {},
 ): Effect.fn.Return<W | null, DomainError | E, KbStore | R> {
+  const expectedGrant = expectedBypassOf(options);
   return yield* retryCommit(
     Effect.gen(function* () {
       yield* reloadEffect(ctx);
       const expected = seen.get(ctx);
       const { stored } = ctx.index;
       const { version } = stored;
-      const planned = yield* Effect.exit(plan(stored));
+      const planned = yield* Effect.exit(plan(stored, ctx.rules));
       if (ctx.index.stored !== stored || stored.version !== version)
         return Result.fail(
           domainError("conflict", "the graph changed while this write was planned from it"),
@@ -444,14 +562,20 @@ export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
         return yield* domainError("conflict", message, where);
       }
       const putsBack = write.putBack ?? options.putsBack;
+      const nextOptions: PersistOptions = {
+        ...options,
+        expected,
+        ...(putsBack === undefined ? {} : { putsBack }),
+        ...(write.says === undefined ? {} : { says: write.says }),
+        ...(write.markedChanged === undefined ? {} : { markedChanged: write.markedChanged }),
+      };
       return yield* Effect.result(
         Effect.as(
-          persistAttempt(ctx, tx, {
-            ...options,
-            expected,
-            ...(putsBack === undefined ? {} : { putsBack }),
-            ...(write.says === undefined ? {} : { says: write.says }),
-          }),
+          persistAttempt(
+            ctx,
+            tx,
+            expectedGrant === null ? nextOptions : forHostBypass(expectedGrant, nextOptions),
+          ),
           write,
         ),
       );

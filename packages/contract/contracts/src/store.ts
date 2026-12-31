@@ -5,6 +5,7 @@ import {
   type KbNode,
   type KbTx,
   type NodeWrite,
+  type StoredGraph,
   type StoreTx,
 } from "@kb/model";
 import type { TxRecord, TxTail } from "./tx-log.ts";
@@ -62,8 +63,8 @@ export interface StoreCommit {
  * a value, not a nullary function — an Effect is already the deferred call.
  *
  * A store can go: be removed, converted to another backend, or have another
- * file put in its place, while an instance has it. A commit that succeeds is
- * in the store that is there, never in one that is not. An instance whose
+ * file put in its place between operations. Among kb writers a commit that
+ * succeeds is in the store that is there (DESIGN.md → Storage). An instance whose
  * store is gone refuses every load and commit in words
  * ({@link goneStoreError}), its {@link fingerprint} is null, and it never
  * makes the store anew; what is there now is opened by a new instance. A
@@ -137,11 +138,16 @@ export interface EffectStore {
    * commit merges into whatever is there, which is what a session that
    * reconciles through {@link StoreCommit.base} wants; with it a caller that
    * decided on a state it read gets "that state is gone" instead of a merge.
+   * When `validate` is supplied, the store calls it inside the same exclusion
+   * with the finalized `applied` transaction (after `rankTx` against the live
+   * `base` state) before writing anything. A non-null `DomainError` aborts the
+   * commit with that error and leaves the store and tail untouched.
    */
   commitEffect(
     tx: StoreTx,
     record: TxRecord,
     expected?: StoreFingerprint,
+    validate?: (applied: StoreTx, base: StoredGraph) => DomainError | null,
   ): Effect.Effect<StoreCommit, DomainError>;
 }
 
@@ -168,8 +174,11 @@ export interface RootStore extends EffectStore {
    * tail becomes the image's, marked with this store's own fingerprint. One
    * act inside the adapter's exclusion; a store that holds nodes by then is
    * another writer's, so it is left alone and the failure is a `conflict`.
+   * Return the fingerprint of the copy under that same lock, for rollback.
    */
-  fillEffect(image: StoreImage): Effect.Effect<void, DomainError>;
+  fillEffect(image: StoreImage): Effect.Effect<StoreFingerprint, DomainError>;
+  /** Reserve exclusive access before copying a store whose open handles prevent removal. */
+  readonly reserveRemovalEffect?: Effect.Effect<void, DomainError>;
   /**
    * Remove this store, every file of it, inside the adapter's exclusion, so
    * a writer waiting for its turn finds the store gone. Only while it is in
@@ -180,17 +189,17 @@ export interface RootStore extends EffectStore {
 
 /**
  * The one refusal of a store that was at `path` and is not there any more
- * ({@link EffectStore}); `keptAt` is where the adapter kept what it held.
+ * ({@link EffectStore}).
  * GAP [[01MAQ6JB5HHNQE0889WS560FH4]]: a running host does not go on to the
  * store that is there now.
  */
-export function goneStoreError(path: string, keptAt?: string): DomainError {
-  const kept = keptAt === undefined ? "" : ` What it held is kept in ${keptAt}.`;
-  return domainError(
-    "not_found",
-    `the store at ${path} is not there any more: it was removed, replaced or changed to another backend. Nothing was read or written; start kb again to open what is there now.${kept}`,
-    { path },
-  );
+export function goneStoreError(path: string, recovery?: string): DomainError {
+  const reason =
+    recovery ??
+    "it was removed, replaced or changed to another backend. Nothing was read or written; start kb again to open what is there now.";
+  return domainError("not_found", `the store at ${path} is not there any more: ${reason}`, {
+    path,
+  });
 }
 
 /** The one refusal of a {@link RootStore.fillEffect} whose store holds nodes already. */

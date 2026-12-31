@@ -7,6 +7,7 @@ import {
   type SelectedSource,
   type SourceTree,
 } from "@kb/extension-source";
+import type { ExtensionManifest } from "./extension-manifest.ts";
 import type { ExtensionFailure } from "./extension.ts";
 import type { DomainError } from "@kb/model";
 
@@ -126,6 +127,12 @@ export class ExtensionStorage extends Context.Service<
 export class ExtensionCompiler extends Context.Service<
   ExtensionCompiler,
   {
-    compile(dir: string, name: string): Effect.Effect<string, DomainError>;
+    compile(
+      dir: string,
+      name: string,
+    ): Effect.Effect<
+      { readonly digest: string; readonly manifest: ExtensionManifest | null },
+      DomainError
+    >;
   }
 >()("kb/ExtensionCompiler") {}

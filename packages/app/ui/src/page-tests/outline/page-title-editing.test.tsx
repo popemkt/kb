@@ -45,6 +45,14 @@ function Probe() {
   return null;
 }
 
+async function arrowDown(editor: HTMLElement): Promise<void> {
+  await act(async () => {
+    editor.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+  });
+}
+
 describe("the page title's edit", () => {
   let dom: Window;
   let container: HTMLDivElement;
@@ -166,14 +174,11 @@ describe("the page title's edit", () => {
     expect(useOutlineStore.getState().activeNodeId).toBe("n.bare-row");
   });
 
-  it("goes back to the title from an empty description on a page with no fields or rows", async () => {
+  it("keeps the caret in the description on a page with no fields or rows", async () => {
     await drawPage(BARE, []);
-    await arrowOutOfEmptyDescription(BARE);
-    const { activeNodeId, activeInstanceKey } = useOutlineStore.getState();
-    expect([activeNodeId, activeInstanceKey]).toEqual([
-      BARE,
-      pageTitleInstanceKey(BARE, MAIN_OUTLINE_HOST),
-    ]);
+    const editor = await editNewDescription(BARE);
+    await arrowDown(editor);
+    expect(document.activeElement).toBe(editor);
   });
 
   /** Page `id`, with no fields, holding rows `rows`, drawn as the outline's root. */
@@ -203,8 +208,8 @@ describe("the page title's edit", () => {
     });
   }
 
-  /** ⌘K → Add description on page `id`'s title, then Tab out of it, empty. */
-  async function arrowOutOfEmptyDescription(id: string): Promise<void> {
+  /** ⌘K → Add description on page `id`'s title: its editor, open and empty. */
+  async function editNewDescription(id: string): Promise<HTMLElement> {
     const addDescription = browserHost()
       .nodeCommands(
         { nodeId: id, frameId: id, nodeIds: [id] },
@@ -220,11 +225,13 @@ describe("the page title's edit", () => {
     );
     if (editor?.getAttribute("contenteditable") !== "true")
       throw new Error("the description did not open for editing");
-    await act(async () => {
-      editor.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
-      );
-    });
+    return editor;
+  }
+
+  /** Down out of page `id`'s new description, empty: it leaves nothing behind. */
+  async function arrowOutOfEmptyDescription(id: string): Promise<void> {
+    const editor = await editNewDescription(id);
+    await arrowDown(editor);
     // happy-dom does not always dispatch the editor's blur: complete it.
     if (editor.isConnected)
       await act(async () => {

@@ -23,6 +23,7 @@ import {
 import { isVocabulary } from "./vocabulary.ts";
 import {
   canonicalJson,
+  nodesAfter,
   removedBy,
   SYSTEM_IDS,
   type KbNode,
@@ -208,19 +209,22 @@ export function scriptWriteRefusal(
 ): { readonly message: string; readonly details: unknown } | null {
   if (!madeByScript(invocation)) return null;
   const subject = invocation.script?.subject ?? null;
-  const removes = new Set(removedBy(tx, ctx.index.stored));
-  const written = new Map(tx.upserts.map((node) => [node.id, node]));
-  const deleted = new Set(tx.deletes);
   const before = (id: NodeId) => ctx.index.getNode(id);
-  const after = (id: NodeId): KbNode | undefined =>
-    deleted.has(id) ? undefined : (written.get(id) ?? before(id));
+  const { written, deleted, get: after } = nodesAfter(before, tx);
+  // A replacement survives. Only a node actually gone or moved into
+  // Trash may be outside the subject after the write.
+  const final = {
+    upserts: [...written.values()],
+    deletes: [...deleted].filter((id) => !written.has(id)),
+  };
+  const removes = new Set(removedBy(final, ctx.index.stored));
   const was = subjectReach({ subject, node: before });
   const willBe = subjectReach({ subject, node: after });
   const refuse = (what: string, ids: NodeId[]) => ({
     message: `${invocation.id} ${what} ${ids.join(", ")}, outside this script's subject ${subject ?? "(none)"}`,
     details: { subject, outside: ids },
   });
-  const upserts = tx.upserts.filter((node) => !takesIn(before(node.id), node, removes));
+  const upserts = final.upserts.filter((node) => !takesIn(before(node.id), node, removes));
   const touched = beyond(was, [
     ...removes,
     ...upserts.flatMap((node) => (before(node.id) === undefined ? [] : [node.id])),

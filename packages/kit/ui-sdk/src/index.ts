@@ -48,14 +48,17 @@ export {
 
 export {
   browserHost,
+  nodeArrived,
   type BrowserHost,
   BrowserHostService,
   followToPage,
   keepEditing,
 } from "./host";
-// What a repository extension's page half reads and calls (`kb-ext-sdk/page`).
+// What a repository extension's page half reads, draws and calls (`kb-ext-sdk/page`).
 export {
   invokeAction,
+  NodeTags,
+  type NodeTagsProps,
   type PageNode,
   useActionAvailable,
   usePageNode,
@@ -167,6 +170,8 @@ export {
   slotRenders,
 } from "./lib/view-key";
 export { useSlotChain } from "./components/slot-chain";
+export { usePageCatalog } from "./lib/page-catalog";
+export { DefaultViewSlot } from "./components/default-view";
 export { ViewSlot } from "./components/view-slot";
 
 export { HoldStill } from "./components/hold-still";
@@ -178,10 +183,11 @@ export { Bullet, BulletMark } from "./components/bullet";
 export { EdnEditor } from "./components/edn-editor";
 export { type EnumOption, EnumSelect } from "./components/enum-select";
 export { FieldRow } from "./components/field-row";
-export { ManagedNote } from "./components/managed-field";
 export { useFieldWrite } from "./lib/field-write";
 export { Button } from "./components/button";
 export { Dialog } from "./components/dialog";
+export { Segmented } from "./components/segmented";
+export { iconOf, type IconName } from "./lib/form-icons";
 export { IconButton } from "./components/icon-button";
 export { KnobControl } from "./components/deferred-parts";
 export { MENU_ROW, MENU_SURFACE, useMenuKeys } from "./components/menu";
@@ -210,7 +216,6 @@ export { useTextTriggers } from "./components/use-text-triggers";
 export { Reveal, RowActions } from "./components/reveal";
 export { PrefFieldRow } from "./components/pref-field-row";
 export { SETTING_VALUE_CLASS } from "./components/setting-value";
-export { OntologyPicker } from "./components/ontology-picker";
 export { type SidebarNavItem, SidebarRow, SidebarSection } from "./components/sidebar-row";
 export { OptionChip, TagChip, TagChipGroup } from "./components/tag-chip";
 export { ViewOptionsGlyph } from "./components/view-options-glyph";
@@ -239,7 +244,14 @@ export {
   shownNodeId,
   showsAncestor,
 } from "./lib/contextual-ref";
-export { failureText, isMissing, personRefusal, refusalNames } from "./lib/refusal";
+export {
+  WriteHelp,
+  writeHelp,
+  failureText,
+  isMissing,
+  personRefusal,
+  refusalNames,
+} from "./lib/refusal";
 export {
   clearAllowedRefIdsCache,
   emptyValueForType,
@@ -393,7 +405,7 @@ export { type GraphRead, type GraphSource } from "./lib/graph-read";
 export {
   type GraphChange,
   inScope,
-  listOntologyItems,
+  type PageScope,
   type PageGraphState,
   type ScopeSource,
   scopedWireOf,
@@ -459,6 +471,7 @@ export {
   queryFamilyViewNodes,
   queryRecords,
   type QueryRecords,
+  omitted,
   referrersInto,
   RemoteIndex,
   type Timers,
@@ -530,7 +543,7 @@ export { type GraphLabelFace, graphLabelFont, wrapGraphLabel } from "./lib/graph
 export { GLYPH_COLUMN, guideLineStyle, HANGING_GLYPH, indentStyle } from "./lib/indent";
 export { keptLoad } from "./lib/kept-load";
 export { openAsQuery } from "./lib/open-as-query";
-export { keepTabIn } from "./lib/keep-tab-in";
+export { keepTabIn, tabStopsIn } from "./lib/keep-tab-in";
 export { commandKey, isCompositionKey, keyChordEvent, keyHint } from "./lib/keychord";
 export { currentKeymap, type KeyCall, keyCallOf, runKeyCall, tellKeymaps } from "./lib/keybindings";
 export {
@@ -561,7 +574,7 @@ export {
 export { isImageFile } from "./lib/image-files";
 export { assetSrcUrl, KB_TEXT_CLASS } from "./lib/md-inline";
 export { HeldStill, prefersReducedMotion, useReducedMotion } from "./lib/motion";
-export { MAIN_PANE, PaneContext, usePane } from "./lib/pane";
+export { MAIN_PANE, PaneContext, PanePageContext, usePane } from "./lib/pane";
 export {
   type PaneReport,
   type PaneScreenPort,
@@ -594,8 +607,6 @@ export {
   getPath,
   go,
   navigate,
-  ontologyPath,
-  outlineLocationOf,
   type OutlineLocation,
   outlinePath,
   replacePath,

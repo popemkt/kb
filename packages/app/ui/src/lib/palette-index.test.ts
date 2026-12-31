@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bundledSeed } from "@kb/bundled";
+import { TAG_IDS } from "@kb/tags";
 import { SHORTCUT_IDS } from "@kb/keybindings";
 import { SYSTEM_IDS, viewOptionId } from "@kb/model";
 import type { WireNode } from "@kb/contracts";
@@ -80,6 +81,19 @@ const ASKED: readonly (readonly [query: string, means: string])[] = [
 ];
 
 describe("palette index", () => {
+  it("keeps template source rows out of typed search and the template page in Recent", () => {
+    const index = buildPaletteIndex([
+      { ...node(TAG_IDS.templates, "Templates"), children: ["page"] },
+      { ...node("page", "Trip template"), children: ["heading"] },
+      { ...node("heading", "Notes"), children: ["source"] },
+      node("source", "ZephyrDraftOnly"),
+      node("copy", "ZephyrDraftOnly"),
+    ]);
+    expect(idsOf(index, "ZephyrDraftOnly")).toEqual(["copy"]);
+    expect(idsOf(index, "Trip template")).toEqual([]);
+    expect(browsePalette(index, ["page"], []).map((row) => row.id)).toEqual(["page"]);
+  });
+
   it("offers the commands, the person's nodes and kb's own apart", () => {
     const nodes = [
       node(SYSTEM_IDS.field, "sys.field"),
