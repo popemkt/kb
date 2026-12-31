@@ -9,11 +9,6 @@
  * - field-set (`fields`) and field-contents (`values`) locks enforce cleanly;
  * - switching a holder off keeps its locks until release.
  */
-import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { Effect } from "effect";
 import {
   ActionPoint as ActionPointFromContracts,
   declarationPlugin,
@@ -24,6 +19,12 @@ import {
   type MigrationGraph,
 } from "@kb/contracts";
 import { SYSTEM_IDS, extensionNodeId, present, writeRefusalOf } from "@kb/model";
+import { LOCK_IDS } from "@kb/locks";
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Effect } from "effect";
 import { makeKernel } from "@kb/plugin";
 import { writeExtension, writeTrustedExtension } from "@kb/test-kit";
 import { IN_PROCESS_WIRE, invoke } from "../src/invoke.ts";
@@ -494,7 +495,7 @@ describe("core locks across callers and nested invokeAction chains", () => {
       id: "node.update",
       input: {
         id: plainId,
-        setProps: [{ field: SYSTEM_IDS.lockField, value: { t: "str", v: "{}" } }],
+        setProps: [{ field: LOCK_IDS.lockField, value: { t: "str", v: "{}" } }],
       },
       actor: "cli",
     });
@@ -702,11 +703,11 @@ describe("core locks across callers and nested invokeAction chains", () => {
       "custom field",
     ).id;
     for (const attempt of [
-      { target: EXPENSE, field: SYSTEM_IDS.lockField, force: true },
-      { target: customFieldId, field: SYSTEM_IDS.lockField, force: false },
-      { target: EXPENSE, field: SYSTEM_IDS.extensionLocksField, force: true },
-      { target: extensionNodeId("kitty"), field: SYSTEM_IDS.extensionLocksField, force: true },
-      { target: expenseId, field: SYSTEM_IDS.lockField, force: true },
+      { target: EXPENSE, field: LOCK_IDS.lockField, force: true },
+      { target: customFieldId, field: LOCK_IDS.lockField, force: false },
+      { target: EXPENSE, field: LOCK_IDS.extensionLocksField, force: true },
+      { target: extensionNodeId("kitty"), field: LOCK_IDS.extensionLocksField, force: true },
+      { target: expenseId, field: LOCK_IDS.lockField, force: true },
     ]) {
       const res = await invoke(ctx, {
         id: "ext.rival.writeLockField",
@@ -763,7 +764,7 @@ describe("core locks across callers and nested invokeAction chains", () => {
                 ...node,
                 props: {
                   ...node.props,
-                  [SYSTEM_IDS.extensionLockReleaseField]: [
+                  [LOCK_IDS.extensionLockReleaseField]: [
                     { t: "str" as const, v: JSON.stringify({ at: graph.at, count: 0 }) },
                   ],
                 },
@@ -806,7 +807,7 @@ describe("core locks across callers and nested invokeAction chains", () => {
                 ...node,
                 props: {
                   ...node.props,
-                  [node.id === EXPENSE ? SYSTEM_IDS.lockField : SYSTEM_IDS.extensionLocksField]: [
+                  [node.id === EXPENSE ? LOCK_IDS.lockField : LOCK_IDS.extensionLocksField]: [
                     { t: "str" as const, v: "{}" },
                   ],
                 },
@@ -860,7 +861,7 @@ describe("core locks across callers and nested invokeAction chains", () => {
           rule: "kept",
           id: extensionNodeId("kitty"),
           part: "lock",
-          field: SYSTEM_IDS.extensionLockReleaseField,
+          field: LOCK_IDS.extensionLockReleaseField,
         },
       ],
       [
@@ -870,7 +871,7 @@ describe("core locks across callers and nested invokeAction chains", () => {
           id: EXPENSE,
           by: "Kitty",
           part: "lock",
-          field: SYSTEM_IDS.extensionLocksField,
+          field: LOCK_IDS.extensionLocksField,
         },
       ],
       [
@@ -880,7 +881,7 @@ describe("core locks across callers and nested invokeAction chains", () => {
           id: EXPENSE,
           by: "Kitty",
           part: "lock",
-          field: SYSTEM_IDS.extensionLocksField,
+          field: LOCK_IDS.extensionLocksField,
         },
       ],
       ["rival.delete-trash", { rule: "trash", id: SYSTEM_IDS.trash }],

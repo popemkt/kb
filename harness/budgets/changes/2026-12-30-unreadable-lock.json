@@ -1,0 +1,8 @@
+{
+  "reason": "The commit gate protects every part of a note whose lock became unreadable after open. It shares the opening error message with seed reconciliation. The CLI measures 2,675,078 bytes and the page 2,021,037.",
+  "raise": {
+    "surface": { "@kb/model": 1 },
+    "cli-closure": { "bytes": 528 },
+    "page-eager": { "bytes": 686 }
+  }
+}

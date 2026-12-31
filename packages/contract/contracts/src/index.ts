@@ -25,6 +25,11 @@ export {
 export { installMarketplace, isKbOrigin, replacesWithoutApproval } from "./extension-review.ts";
 export type { ExtensionOrigin, ExtensionReach } from "./extension-review.ts";
 export {
+  LOCK_PARTS,
+  lockDeclarationIssue,
+  type LockPart,
+  type LockTagDeclaration,
+  type LockDeclaration,
   ExtensionManifestSchema,
   MANIFEST_SUFFIX,
   PAGE_CODE_TIERS,
@@ -134,12 +139,7 @@ export {
   ExtensionLockStateSchema,
   LockCountsSchema,
 } from "./extension-impact.ts";
-export type {
-  ExtensionImpact,
-  ExtensionLockState,
-  LockCounts,
-  SeedReference,
-} from "./extension-impact.ts";
+export type { ExtensionImpact, LockCounts, SeedReference } from "./extension-impact.ts";
 export { ExtensionSettingsSchema } from "./extension-settings.ts";
 export type { ExtensionSettings } from "./extension-settings.ts";
 export type { NodeLookup } from "./extension-switch.ts";
@@ -297,13 +297,22 @@ export { KbCtx, KbStore, SessionSeed, inProcess, kbCtxLayer, kbStoreLayer } from
 export { HostSecrets, NO_SECRETS, SecretError, readSecret } from "./secrets.ts";
 export { actionAvailable, invokeAction } from "./invoke-within.ts";
 export type { SecretSource, SecretSink, SecretStore } from "./secrets.ts";
-export {
-  CreateFieldsSchema,
-  GraphWrites,
-  NodeUpdateInputSchema,
-  PropInputSchema,
+export { CurrentActor, GraphWrites } from "./graph-writes.ts";
+export { CreateFieldsSchema, NodeUpdateInputSchema, PropInputSchema } from "./node-inputs.ts";
+export type {
+  GraphWritesPort,
+  WriteActor,
+  WriteCheck,
+  CheckedWrite,
+  ValidationWrite,
+  ValidationCheck,
+  CheckRefusal,
+  GraphPart,
+  GraphRules,
+  Gesture,
+  HeldData,
+  OpenStep,
 } from "./graph-writes.ts";
-export type { GraphWritesPort } from "./graph-writes.ts";
 export {
   TX_TAIL_KEEP_ENTRIES,
   TX_TAIL_MAX_ENTRIES,
@@ -425,3 +434,4 @@ export {
   type CaptureReceipt,
   type CaptureSubmit,
 } from "./capture.ts";
+export { personOnly } from "./person-only.ts";

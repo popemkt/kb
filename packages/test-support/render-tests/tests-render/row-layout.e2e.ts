@@ -338,6 +338,10 @@ test.describe("a phone gutter", () => {
       if (await fold.count()) await fold.click();
       await row.locator(".kb-text-row").tap();
       const last = limit === "Show all" ? "[data-row-check]" : 'button[aria-label="1 more"]';
+      if (limit !== "Show all") {
+        const first = row.locator("[data-read-only], [data-bullet-count]").first();
+        await expect(first).toHaveAttribute("data-read-only");
+      }
       for (const sel of ["[data-read-only]", "[data-bullet-count]", last]) {
         const item = row.locator(sel);
         await expect(item).toBeInViewport({ ratio: 1 });

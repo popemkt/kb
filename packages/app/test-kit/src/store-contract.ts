@@ -1,3 +1,4 @@
+import { BUNDLED_RULES } from "@kb/bundled";
 /**
  * The store contract: what every {@link EffectStore} adapter must do, written
  * once and run against each of them.
@@ -61,6 +62,7 @@ import {
   tagDefaultViewReachesEarlierStoreOnce,
   familyViewOrderOnOpening,
   goldenSeedOpensUnwritten,
+  tagsJoinEarlierStoreOnce,
   lockReleaseFieldReachesEarlierStoreOnce,
   openingNeverWrites,
   personEditsToSeededNodesSurviveOpening,
@@ -171,7 +173,13 @@ function mergedConcernsSurviveCommit(makeStore: StoreFactory): Promise<void> {
         const edited = base.map((n) =>
           n.id === "b" ? { ...n, text: "edited", updatedAt: "2026-02-01T00:00:00.000Z" } : n,
         );
-        const merged = mergeNodeSets(base, positioned, edited, { year: 2026, month: 2, day: 1 });
+        const merged = mergeNodeSets(
+          base,
+          positioned,
+          edited,
+          { year: 2026, month: 2, day: 1 },
+          BUNDLED_RULES.merges,
+        );
         expect(merged.conflicts).toEqual([]);
         yield* store.commitEffect({ upserts: merged.nodes, deletes: [] }, { at: AT });
         const loaded = yield* store.loadEffect;
@@ -255,6 +263,10 @@ const PROPERTIES: ReadonlyArray<readonly [string, (makeStore: StoreFactory) => P
     openingNeverWrites,
   ],
   ["closing twice leaves the store unchanged when reopened", releaseLeavesStoreUnchanged],
+  [
+    "a store seeded before the tags family gains just that family and its listing",
+    tagsJoinEarlierStoreOnce,
+  ],
   ["a store written by an earlier kb's seed opens without a write", goldenSeedOpensUnwritten],
   [
     "a store seeded before provider roles gains them in one write, then opens unwritten",

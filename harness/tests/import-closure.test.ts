@@ -89,6 +89,25 @@ test("CLI measurements match the ledger, fit budgets and retain the lazy fence",
   expect(problems, problems.join("\n")).toEqual([]);
 }, 30000);
 
+test("what a direct save and query load fits the CLI closure budget", async () => {
+  const { metafile } = await Bun.build({
+    entrypoints: ["packages/app/runtime/tests/save-and-query.ts"],
+    target: "bun",
+    metafile: true,
+  });
+  if (!metafile) throw new Error("No save-and-query build manifest");
+  // All modules Bun emitted, including dependencies. Bytes count only kb's code.
+  const inputs = Object.values(metafile.outputs).flatMap((output) => Object.entries(output.inputs));
+  const saveBytes = inputs.reduce(
+    (sum, [file, part]) => sum + (file.startsWith("packages/") ? part.bytesInOutput : 0),
+    0,
+  );
+  expect(saveBytes).toBeGreaterThan(0);
+  expect(
+    budgetExceeded({ saveModules: inputs.length, saveBytes }, currentLedger(), "cli-closure"),
+  ).toEqual([]);
+});
+
 test("forbidden imports remain debt", () => {
   expect(ratchetRises({}, { "file imports forbidden engine": 1 }, "lazy-fence")).toHaveLength(1);
 });

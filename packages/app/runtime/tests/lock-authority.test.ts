@@ -10,11 +10,6 @@
  *   family authority across `await` and loses it after exit, while a rival
  *   Promise handler is refused.
  */
-import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { Effect } from "effect";
 import {
   ActionPoint,
   declarationPlugin,
@@ -25,7 +20,13 @@ import {
   type KbContext,
   type MigrationGraph,
 } from "@kb/contracts";
-import { SYSTEM_IDS, canonicalJson, extensionNodeId, placedLocksOf, present } from "@kb/model";
+import { SYSTEM_IDS, canonicalJson, extensionNodeId, present } from "@kb/model";
+import { placedLocksOf, LOCK_IDS } from "@kb/locks";
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Effect } from "effect";
 import { makeKernel } from "@kb/plugin";
 import { codeDigest } from "@kb/sandbox";
 import { writeExtension, writeTrustedExtension } from "@kb/test-kit";
@@ -127,7 +128,7 @@ import {
 } from "kb-ext-sdk";
 
 const KITTY_EXT_NODE = ${JSON.stringify(extensionNodeId("kitty"))};
-const EXTENSION_LOCKS_FIELD = ${JSON.stringify(SYSTEM_IDS.extensionLocksField)};
+const EXTENSION_LOCKS_FIELD = ${JSON.stringify(LOCK_IDS.extensionLocksField)};
 
 export const declaration = defineExtension({ name: "probe", label: "Probe" });
 const any = { parse: (v) => v };
@@ -426,7 +427,7 @@ describe("authority lineage, caller classification, and host bypass grants", () 
         id: extensionNodeId("kitty"),
         setProps: [
           {
-            field: SYSTEM_IDS.extensionLocksField,
+            field: LOCK_IDS.extensionLocksField,
             value: { t: "str", v: "{}" },
           },
         ],
@@ -802,7 +803,7 @@ describe("authority lineage, caller classification, and host bypass grants", () 
       text: "Locked legacy perspective",
       props: {
         [SYSTEM_IDS.typeField]: [{ t: "ref" as const, v: "sys.tag.graph-perspective" }],
-        [SYSTEM_IDS.lockField]: [
+        [LOCK_IDS.lockField]: [
           {
             t: "str" as const,
             v: JSON.stringify({ holder: extensionNodeId("kitty"), parts: ["node"] }),

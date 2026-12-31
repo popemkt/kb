@@ -1,8 +1,0 @@
-{
-  "reason": "The store and the transaction overlay share nodesAfter from #368. The model exports one more name. On main this brings the CLI to 2,674,653 bytes, the page to 2,020,402 bytes and the query worker to 214,651 bytes.",
-  "raise": {
-    "surface": { "@kb/model": 1 },
-    "cli-closure": { "bytes": 103 },
-    "page-eager": { "bytes": 51, "worker": 53 }
-  }
-}

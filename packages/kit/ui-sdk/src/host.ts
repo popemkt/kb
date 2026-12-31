@@ -14,6 +14,7 @@
 import type { TextFormats } from "@kb/outline-paste";
 import { Service } from "@kb/plugin";
 import type {
+  GraphRules,
   ViewDef,
   ActionInvocation,
   ActionReceipt,
@@ -44,6 +45,7 @@ import type { ViewCatalogOf } from "@kb/views";
  */
 export interface BrowserHost extends NodeTextPort {
   readonly textFormats: TextFormats;
+  readonly rules: Pick<GraphRules, "gesture" | "ownFields" | "onTagged">;
   /** A node of the graph, as the page shows it: a row of the projection it stands in. */
   readonly node: (id: string) => OutlineNode | undefined;
   /** Whether a node is being edited in this instance (`instanceKey`). */
@@ -192,6 +194,28 @@ export function browserHost(): BrowserHost {
   const host = currentService(BrowserHostService);
   if (host === undefined) throw new Error("no BrowserHost: the shell's host plugin is not loaded");
   return host;
+}
+
+/**
+ * Once the page's replica holds `id` outside Trash: a node the family made or
+ * brought out arrives through the page's live connection, however long a slow
+ * machine or connection takes, so this waits for it, not for a clock. A caller
+ * that must answer sooner bounds it with its own role's budget.
+ */
+export function nodeArrived(id: string): Promise<void> {
+  const host = browserHost();
+  const isLive = () => {
+    const schema = host.schema();
+    return schema.has(id) && schema.trashRootOf(id) === undefined;
+  };
+  if (isLive()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const stop = host.subscribe(() => {
+      if (!isLive()) return;
+      stop();
+      resolve();
+    });
+  });
 }
 
 /**

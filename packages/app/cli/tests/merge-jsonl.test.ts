@@ -10,12 +10,6 @@
  * Red case: swap `%A` and `%B` in the driver line below — the "their append"
  * case then loses their node.
  */
-import { describe, expect, test, beforeEach, afterEach } from "bun:test";
-import { realpathSync } from "node:fs";
-import { mkdtemp, rm, writeFile, readFile, mkdir, symlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { Effect } from "effect";
 import {
   canonicalJsonl,
   currentLocalDate,
@@ -25,6 +19,13 @@ import {
   trashProvenanceOf,
   type KbNode,
 } from "@kb/model";
+import { LOCK_IDS } from "@kb/locks";
+import { describe, expect, test, beforeEach, afterEach } from "bun:test";
+import { realpathSync } from "node:fs";
+import { mkdtemp, rm, writeFile, readFile, mkdir, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { Effect } from "effect";
 
 /** What a clone registers: the wrapper, which runs the id-based driver when it can. */
 const DRIVER = resolve(import.meta.dir, "../../../../bin/merge-jsonl");
@@ -409,7 +410,7 @@ describe("nodes.jsonl merge driver", () => {
     const exp: KbNode = {
       ...node("01EXP", "Lunch"),
       props: {
-        [SYSTEM_IDS.lockField]: [
+        [LOCK_IDS.lockField]: [
           {
             t: "str",
             v: JSON.stringify({ holder: "sys.extension.kitty", parts: ["node"] }),
@@ -447,7 +448,7 @@ describe("nodes.jsonl merge driver", () => {
     const unknown = '{"holder":"people","parts":["future"]}';
     const base: KbNode = {
       ...node("01FUT", "Original"),
-      props: { [SYSTEM_IDS.lockField]: [{ t: "str", v: unknown }] },
+      props: { [LOCK_IDS.lockField]: [{ t: "str", v: unknown }] },
     };
     await writeStore([base]);
     await git("add", "-A");
@@ -475,7 +476,7 @@ describe("nodes.jsonl merge driver", () => {
     const declared: KbNode = {
       ...plainExt,
       props: {
-        [SYSTEM_IDS.extensionLocksField]: [
+        [LOCK_IDS.extensionLocksField]: [
           {
             t: "str",
             v: JSON.stringify({ tags: { "sys.tag.kitty.expense": { parts: ["node"] } } }),
@@ -488,7 +489,7 @@ describe("nodes.jsonl merge driver", () => {
       ...declared,
       props: {
         ...declared.props,
-        [SYSTEM_IDS.extensionLockReleaseField]: [
+        [LOCK_IDS.extensionLockReleaseField]: [
           { t: "str", v: JSON.stringify({ at: "2026-02-02T00:00:00.000Z", count: 1 }) },
         ],
       },
@@ -510,7 +511,7 @@ describe("nodes.jsonl merge driver", () => {
       .split("\n")
       .map((line) => JSON.parse(line) as KbNode);
     const ext = merged.find((n) => n.id === "sys.extension.kitty");
-    expect(ext?.props[SYSTEM_IDS.extensionLocksField]).toBeDefined();
-    expect(ext?.props[SYSTEM_IDS.extensionLockReleaseField]).toBeUndefined();
+    expect(ext?.props[LOCK_IDS.extensionLocksField]).toBeDefined();
+    expect(ext?.props[LOCK_IDS.extensionLockReleaseField]).toBeUndefined();
   });
 });

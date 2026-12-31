@@ -19,6 +19,7 @@ import {
   syncUiPlugins,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
+import { lockRecords } from "@kb/bundled";
 import { SYSTEM_IDS } from "@kb/model";
 import type { WireNode } from "@kb/contracts";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
@@ -168,7 +169,7 @@ describe("row chrome", () => {
               ...node,
               props: {
                 ...node.props,
-                [SYSTEM_IDS.lockField]: [
+                [lockRecords.ids.lockField]: [
                   { t: "str" as const, v: JSON.stringify({ holder: "person", parts: ["node"] }) },
                 ],
               },

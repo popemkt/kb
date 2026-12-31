@@ -1,0 +1,8 @@
+{
+  "reason": "Each host verifies required checks and preserves records with future keys. The locks family shares the holding and manifest readers with release until that action moves. The CLI measures 2,682,737 bytes and the eager page measures 2,031,442 bytes.",
+  "raise": {
+    "surface": { "@kb/contracts": 1, "@kb/model": 2 },
+    "cli-closure": { "bytes": 3004 },
+    "page-eager": { "bytes": 1888 }
+  }
+}

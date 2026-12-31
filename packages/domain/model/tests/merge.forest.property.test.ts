@@ -189,7 +189,7 @@ const modified = (before: Draft | undefined, after: Draft | undefined) =>
   (before === undefined || before.text !== after.text || !samePosition(before, after));
 
 function merge(base: Store, ours: Store, theirs: Store): MergeResult {
-  return mergeNodeSets(toNodes(base), toNodes(ours), toNodes(theirs), TODAY);
+  return mergeNodeSets(toNodes(base), toNodes(ours), toNodes(theirs), TODAY, []);
 }
 
 /** A merge result, read the way the survival property asks about it. */

@@ -9,14 +9,12 @@
  * graph, and among all its siblings where one of them moved. Each is read
  * through one index (`IndexedNodes`), never scanned per node it places.
  */
+import { lockRecords } from "@kb/bundled";
 import type { ActionRequest, WireNode } from "@kb/contracts";
 import {
   COMMIT_FIELDS,
   IndexedNodes,
-  LOCK_PEOPLE,
-  SYSTEM_IDS,
   TRASH_FIELDS,
-  placedLocksOf,
   trashRootOf,
   walkUp,
   type Made,
@@ -213,8 +211,8 @@ interface Edit {
  * `node.unlock`. A change to an extension-held entry is left to the generic
  * path so the commit's lock refusal says why undo cannot replay it.
  */
-function nonPeopleEntries(entries: ReturnType<typeof placedLocksOf>): string {
-  return JSON.stringify(entries.filter((entry) => entry.holder !== LOCK_PEOPLE));
+function nonPeopleEntries(entries: ReturnType<typeof lockRecords.placed>): string {
+  return JSON.stringify(entries.filter((entry) => entry.holder !== lockRecords.people));
 }
 
 /** What a lock diff replays as: lock actions, and the field the node.update must leave alone. */
@@ -225,16 +223,16 @@ function lockRestore(
   readonly left: string[];
   readonly actions: ActionRequest[];
 } {
-  const fromEntries = placedLocksOf(from);
-  const toEntries = placedLocksOf(to);
+  const fromEntries = lockRecords.placed(from);
+  const toEntries = lockRecords.placed(to);
   if (nonPeopleEntries(fromEntries) !== nonPeopleEntries(toEntries)) {
     return { left: [], actions: [] };
   }
-  if (saysSame(from.props[SYSTEM_IDS.lockField], to.props[SYSTEM_IDS.lockField])) {
+  if (saysSame(from.props[lockRecords.ids.lockField], to.props[lockRecords.ids.lockField])) {
     return { left: [], actions: [] };
   }
-  const before = fromEntries.find((entry) => entry.holder === LOCK_PEOPLE);
-  const target = toEntries.find((entry) => entry.holder === LOCK_PEOPLE);
+  const before = fromEntries.find((entry) => entry.holder === lockRecords.people);
+  const target = toEntries.find((entry) => entry.holder === lockRecords.people);
   const actions: ActionRequest[] = [];
   type Entry = (typeof fromEntries)[number];
   // Named fields can be subtracted individually. Narrowing all values must
@@ -265,7 +263,7 @@ function lockRestore(
   };
   diff("node.unlock", before, target);
   diff("node.lock", target, before);
-  return { left: [SYSTEM_IDS.lockField], actions };
+  return { left: [lockRecords.ids.lockField], actions };
 }
 
 /**

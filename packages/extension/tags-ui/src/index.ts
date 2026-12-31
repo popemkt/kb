@@ -1,0 +1,1 @@
+export { tagsUiPlugin } from "./plugin";

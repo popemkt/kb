@@ -115,11 +115,15 @@ function CreateStrip({ parentId }: { readonly parentId: string }) {
 
 /** While arranging a definition, show the rows that use it above
  * the definition's own settings, where the dock cannot cover them. */
-function instancesOf(root: OutlineNode, target?: string) {
+function sectionsOf(root: OutlineNode, target?: string) {
   const kind = schemaZoomKind(root);
-  if (!kind) return {};
+  // Tag contributions (including Template) follow the fields in SchemaSection.
+  const contributions = kind !== "tag" && <NodeSections nodeId={root.id} />;
+  if (!kind) return { contributions };
   const instances = <SchemaSection nodeId={root.id} kind={kind} />;
-  return root.id === target ? { first: <LazyPart>{instances}</LazyPart> } : { after: instances };
+  return root.id === target
+    ? { first: <LazyPart>{instances}</LazyPart>, contributions }
+    : { after: instances, contributions };
 }
 
 /**
@@ -144,7 +148,7 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
     return () => setOutlineHost(host, null);
   }, [host, rootProp, slotChain, open]);
   const leads = useLeadsOutlines();
-  const session = useLayoutPage(host);
+  const { active, target, preview } = useLayoutPage(host);
 
   if (!root) {
     return (
@@ -159,20 +163,19 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
     );
   }
 
+  const sections = sectionsOf(root, target);
   const rootRows = <RootRows root={root} view={rootView?.key ?? null} />;
 
-  const arranging = session?.host === host;
-  const instances = instancesOf(root, arranging ? session.target : undefined);
   return (
     <div className="outline-editor px-2">
-      {arranging && <LayoutEditor nodeId={session.target} onClose={endLayout} />}
-      <PreviewContext.Provider value={arranging ? (session.preview ?? null) : null}>
+      {target !== undefined && <LayoutEditor nodeId={target} onClose={endLayout} />}
+      <PreviewContext.Provider value={preview}>
         <div
           data-outline-page=""
-          inert={arranging && !session.preview}
+          inert={target !== undefined && !preview}
           className="peer-data-[arrange]:pb-52 peer-data-[width=phone]:mx-auto peer-data-[width=phone]:max-w-sm"
         >
-          {instances.first}
+          {sections.first}
           {rootNodeId !== WORKSPACE_ROOT_ID ? (
             <PageBackdrop
               color={nodeTagColors(root)[0] ?? "var(--primary)"}
@@ -189,10 +192,10 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
                 {/* One boundary, so what follows the rows appears once, in its place; it is this node's. */}
                 <LazyPart key={rootNodeId}>
                   {/* GAP [[01M7ZKJGQ06YDE93NSCCP49VR0]] drawn beside ui.node-sections, not contributed to it */}
-                  {instances.after}
+                  {sections.after}
                   <ReferencesSection nodeId={rootNodeId} />
                 </LazyPart>
-                <NodeSections nodeId={rootNodeId} />
+                {sections.contributions}
               </PageSections>
             </PageBackdrop>
           ) : (
@@ -204,7 +207,7 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
           )}
         </div>
       </PreviewContext.Provider>
-      {leads && !session ? <OutlinePageKeys /> : null}
+      {leads && !active ? <OutlinePageKeys /> : null}
     </div>
   );
 }

@@ -298,9 +298,14 @@ namespace as one name); `family-names` counts AST string and identifier
 occurrences equal to a declared family id or beginning with its dotted
 prefix, under the core layers in `CORE_NAME_LAYERS`. Comments do not count.
 Property access names and property declarations/signatures do not count.
-Object-literal keys and shorthand remain counted, preserving family vocabulary. String types used as indexed-access keys, Pick/Omit keys or the
+Shorthand and computed names count. Plain object keys do not, so a
+table keyed by family names can go undetected. String types used as indexed-access keys, Pick/Omit keys or the
 excluded keys of an Exclude over keyof do not count; value strings still do. Family ids come from the same
-declaration reader as `extension-families`.
+declaration reader as `extension-families`. The same lane also checks the
+`sys.*` ids that a family seeds or retires. It compares each file in the
+five core layers with its source at the fork using the same words on
+both sides. The harness warns about production line growth and names the
+contributing files separately for core and the page toolkit (`kit`).
 `surface` is a size, not debt, so it is not a ledger lane: a package's width
 fits the `surface` budget ([Budgets](#budgets)), whose default for a package
 without an entry is the budget's declared default.
@@ -353,7 +358,9 @@ metafile output fails the collector. This check does not change release layout.
 ### Budgets
 
 A budget is a reviewed ceiling on a size that may grow: a package's public
-surface (`surface`), the CLI's eager graph (`cli-closure`), what every visit
+surface (`surface`), the CLI's eager graph and the cost of saving and querying
+directly (`cli-closure`, whose `saveModules` counts all emitted inputs and
+`saveBytes` counts their kb workspace bytes), what every visit
 to the page downloads (`page-eager`: its eager bundle's `bytes` and
 `files`, and its query engine's `worker`). It is not debt, so it is not a ratchet lane, and the
 ledger holds no copy of what it measures; the measure is computed where it
@@ -691,12 +698,24 @@ type PropValue =
 - **A tag shapes the nodes it is on** (tag behaviours). Six settings,
   fields like any other, say how; five are on every tag (`sys.tag`'s
   template) and one on every field (`sys.field`'s). Each is read along a
-  node's kinds, nearest first (`kindsOf`), as templates are, by
-  `@kb/model`'s `tag-behaviour.ts`, the one reader. Child tag and fill
-  from act inside the write that makes the node or tags it, so they land
-  in the same transaction and undo with it; title and check are read
-  where the node is drawn. No rule engine runs them: they are part of
-  what an add, a tagging and a field's value mean.
+  node's kinds, nearest first (`kindsOf`), as templates are. Title and
+  check are read where the node is drawn. The required `tags` family owns
+  child tag and fill from.
+- **On tagged.** A family's declaration can add values and child rows
+  through `graph.onTagged`. Adds (including imports) and edits that change
+  tags run each enabled family's rule once in declaration order. The
+  initial edit decides whether the rules run. Each sees the original node
+  and the preceding result, even if a rule restored the old tags. A family may also remove rows
+  when a tag goes. The new rows do not trigger the rules themselves.
+  The page and server plan with the same rules. Locks and other checks
+  see the whole change, which saves and undoes together. Pasting existing
+  rows and importing a canvas name their source as `import`. Adding an
+  outline by command or action is an ordinary add. The planners leave
+  complete records alone on undo, restore, merge and raw `@kb/client`
+  commits. Undo or redo travels on the page's action envelope. Only
+  a person's own history may replay a change of tags. An unidentified
+  page can still undo ordinary edits. The update input cannot switch
+  off the rules.
   - **child tag** (`sys.f.tag.childTag`, on a tag; many, its values tags).
     A node added under a node of the tag also gets these tags, after the
     ones the add names, each once. It is part of `planNodeAdd`, so every
@@ -715,6 +734,35 @@ type PropValue =
     (`sys.f.days.key`) takes the day the node sits under, since a week's
     or year's key is not a date and the walk goes on past it. Core names
     no family: it reads the field it is told to.
+  - **Template rows** belong to the required `tags` family. A tag's
+    template page (`ext.tags.template`) names the tag by id. It is an outline under
+    `sys.tags.templates`. Its children keep their real tags. Shown queries
+    and search leave this tree out. The tag's own children and field list
+    stay where the person put them. Giving the action a row as `from`
+    copies the row and its children onto the page. When the parent has
+    the tag it remembers the originals as its own rows. Update leaves
+    them alone and taking off the tag keeps them. Offering a supplied row
+    makes it and its children personal across all tags.
+    Gaining a tag appends its rows after the note's own. Ancestors come
+    first, then direct tags in order. A contextual reference keeps its
+    target, once across all the templates. Imports and rows under Templates
+    do not expand templates. A template cannot supply itself again through
+    its copies, even through a second tag.
+    `ext.tags.preview` counts additions, edits, removals and affected
+    notes. `ext.tags.update` takes those counts and checks again at the
+    write, for one note or for all notes of one tag. It applies that tag
+    and its ancestors, or every tag on the one note. An untouched copy follows
+    the source’s text, fields, order and nesting, keeping its id. One whose
+    source went away, as when its tag is taken off, goes through ordinary
+    removal. A row the person added or changed keeps its
+    place and its ancestors. Those headings still receive new children,
+    and an untouched heading can still follow its own text and field changes.
+    The note remembers source and copy ids in `sys.f.tags.supplied`, even
+    when a person deleted the copy. That row stays gone. Each copy's
+    `sys.f.tags.source` records the content and placement last supplied,
+    including its own sibling rank but ignoring folding and commit stamps.
+    These hidden text values keep no
+    node alive. A mismatch never authorises overwriting the row.
   - **title** (`sys.f.tag.title`, on a tag; one, text). How a node of the
     tag is named on the page: a template whose `[[id]]` references name
     fields (`[[sys.f.node.text]]` is the node's own text) and whose other
@@ -938,7 +986,7 @@ type PropValue =
 - **A family may say it manages a field** (`sys.f.managedBy`, a ref to its
   extension's node, on the field node): the field holds data the family
   keeps, such as a day's period. Managing is a declaration, not a lock. The
-  family keeps the data valid with constraints its commit guards enforce on
+  family keeps the data valid with constraints its checks enforce on
   every write, whoever makes it (data-plane freedom: constrain before you
   lock), and a person may still write the field, as a deliberate step: the
   page shows its values at rest under a note naming the family, with an
@@ -1158,7 +1206,15 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     nodes and fields are retired. Anything not expressible (a holder that is
     not an extension, conflicting edit actions) is kept protected as placed
     entries and warned about. A non-extension holder becomes `people`. Opening twice changes nothing and a cut-off
-    open is safe to repeat. An unreadable lock record stops reconciliation before it writes anything and identifies the affected node.
+    open is safe to repeat. A malformed lock record stops reconciliation before it writes anything
+    and identifies the affected node. With unknown keys, opening warns
+    and preserves the record. If conversion would overwrite it, the
+    store opens for reading only and keeps the old attachments for a
+    compatible version to convert.
+    If one appears while a session is open, the gate protects the note and
+    its place alongside any inherited rules. An unreadable extension record
+    stops every gated write until the record is readable again, since its
+    coverage is unknown.
   - **Holder-only writes via host-stamped acting family.** `RunningCall`
     carries `family` (derived from the action's registered `source` via the
     single helper `familyOfSource`, shared by `invokeCall` and `kb.manifest`
@@ -1201,14 +1257,55 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     `kb unlock <id>` for people's locks, or who can make the change.
   - **One commit gate, named exceptions, force, switched-off holder, lock
     controls, merge driver, undo, edit action, and rank.** `persistAttempt`
-    runs `lockControlRefusal` and `keptTxRefusal` (which asks
-    `lockTxRefusal` with `judgedWrite` and refuses removing `sys.trash`) on
-    every write whatever `systemWrites` says (`checked`, `forced`, or
-    `system`), against the finalized delta after seed choices, the commit's
-    Trash provenance and store rank repairs, before guards and again inside
-    `EffectStore.commitEffect` under each store's write exclusion, so
-    `--force` does **not** bypass a lock and refusals never suggest it. The
-    only lock exceptions are one short, named, host-only list, each
+    checks Trash, the confirmed uninstall set, extension switches and lock
+    field grants through the permission checks in `KbContext.rules`.
+    The same static graph declarations supply the page's gesture question,
+    the fields omitted from outline exports, their three-way merges and
+    the data held for each extension. Their open steps convert old data
+    before retirement and apply manifests after seeding, in one commit.
+    Only one merge rule may claim a field. Returning a field the rule
+    did not claim throws. A throw stops the merge driver with a conflict.
+    Each check reads the final nodes through the transaction overlay the
+    store validates (deletes first, upserts last). An upkeep grant preserves
+    the running action's name for any ordinary write in that scope, including
+    the migration record after a rollback.
+    `graphRulesOf` composes those checks from the build's declarations,
+    independent of deployment and kernel loading. The page, direct client,
+    CLI and server use the same list. A repository module cannot add one.
+    The required `locks` family declares the lock check. Every required
+    family that checks permissions has a hidden checkbox
+    `sys.f.extension.required` on its extension node. Only host upkeep may
+    change the mark or remove that node. If a check is missing, opening
+    skips upkeep and the gate refuses writes with the name of the
+    missing family. A person can still read the store.
+    A permission check sees the stored graph, the final change (`judgedWrite`, including
+    seed choices, Trash provenance and rank repairs), the resulting nodes,
+    the caller's request and the live
+    frame's rights. It may refuse, never grant. A missing list or a throwing
+    check stops the write with `check-failed`. These checks run before
+    guards and again inside `EffectStore.commitEffect` under the store's
+    write exclusion with fresh rights, on every write whatever
+    `systemWrites` says (`checked`, `forced`, or `system`). `--force` never
+    bypasses a lock and a refusal never suggests it.
+
+    Validation checks run once per attempt after the system and script
+    rules, before the store takes its write lock. They judge writes without
+    an action too. Each reads frozen copies of the final edits and can look
+    up nodes before and after the write. A refusal or a failed check stops
+    the write. Days checks periods, canvas checks run fields, and core
+    requires a person’s confirmation for changes to Trash settings, including
+    from the CLI. The switch as
+    stored before the write decides whether a family participates.
+    `kb ext list` lists each active check by family and kind.
+
+    Trusted extensions can declare only `graph.check` with kind
+    `validation`. Its synchronous `decide` returns null or a refusal.
+    These run in the CLI and server while trusted and enabled. The page
+    and direct client know the bundled rules only
+    (GAP [[01M549TK1WP4E6T4QHNDRSDYQA]]). The server judges page writes
+    again. Existing commit guards still run for calls.
+
+    The only lock exceptions are one short, named, host-only list, each
     authorized by an operation-specific grant in the private execution frame
     and unreachable from an extension, script, reaction, or listener: at the
     commit gate, `store.restore` (replacing an existing store from a
@@ -1853,7 +1950,7 @@ index.
 
 ### Merge
 
-`mergeNodeSets(base, ours, theirs)` is the one three-way merge of two node
+`mergeNodeSets(base, ours, theirs, today, merges)` is the one three-way merge of two node
 sets against their common ancestor; the git driver for `nodes.jsonl` is only
 its boundary (AGENTS.md → merging `nodes.jsonl`). It resolves by node
 id and, within a node, by **concern**: a concern that only one side changed
@@ -2270,6 +2367,13 @@ Each place is a row of one contract, over every store
 has no row there fails it.
 
 #### Out of sight
+
+A bundled family may name roots in `graph.unlisted`. The contents below
+each root stay out of shown queries, counts, lists and search, just as
+the contents of Trash do. A shown query naming one root includes its
+contents and still omits the others. Program queries and reads by id
+always include them. Asking search for Trash includes only Trash in
+addition to its ordinary results.
 
 **What is in Trash turns up in no result.** Trash changes what is shown, never
 what is meant: a list, a search and a query a person is shown leave it out,
@@ -8682,14 +8786,13 @@ is optional and on by default. Its browser half is DESIGN-UI.md →
     merge into one node ([Merge](#merge) resolves by id). The id is where
     a period is made, not how it is found.
   - A commit that would leave two nodes holding one key is refused, from
-    every surface (`ext.days.unique-key`, a commit guard on every write).
+    every surface (`days.unique-key`).
     This is what stops a person hand-keying a duplicate.
-  - A key is a real period of its node (`ext.days.period-key`, a commit
-    guard on every write): only a node that is one `#day`, `#week` or
+  - A key is a real period of its node (`days.period-key`). Only a node that is one `#day`, `#week` or
     `#year` (or a tag extending one) holds a key, in that period's form, a
     date `2026-11-10`, an ISO week of its year `2026-W46` or a year `2026`.
     The key is judged as stored, never trimmed, so a blank or padded key
-    is a malformed one. The guard reads a write that changes a node's key
+    is a malformed one. The check reads a write that changes a node's key
     or tags; a write that changes what a tag extends (or deletes a tag that
     extended one) has every holder judged again over the graph after it,
     so a tag that stops extending `#day` cannot leave its nodes keyed. A
@@ -8731,7 +8834,7 @@ is optional and on by default. Its browser half is DESIGN-UI.md →
   the sections a `#day`'s page shows come with it through the chain
   ([Data model](#data-model--everything-is-a-node), "A tag extends tags"). A commit that
   points a setting at a tag that does not reach its base is refused with
-  why (`ext.days.period-tag`, a commit guard). A chosen tag that later
+  why (`days.period-tag`). A chosen tag that later
   stops extending the base, or is deleted, reads as the base, as a
   `journal` naming a deleted node reads as empty. Existing days keep their
   tags; years stay `#year`.

@@ -39,6 +39,7 @@ const keyOf = ({ edn, shown }: AskedQuery): string => (shown === true ? `shown $
  */
 export class GraphIndex implements KbIndex {
   readonly #table: NodeTable;
+  readonly unlistedRoots: readonly NodeId[];
   /** The table as relations, and the walks taken over them, from the first run after a rebuild. */
   #read: { readonly facts: NodeFacts; readonly keptWalks: KeptWalks } | null = null;
   /** The derived ref attributes this index builds (`DerivedRef`). */
@@ -58,7 +59,8 @@ export class GraphIndex implements KbIndex {
   constructor(nodes: ReadonlyArray<KbNode>, options: IndexOptions) {
     this.#derived = options.derived;
     this.#clock = options.clock;
-    this.#table = new NodeTable(nodes, options.derived, options.textCandidates);
+    this.#table = new NodeTable(nodes, options.derived, options.textCandidates, options.unlisted);
+    this.unlistedRoots = this.#table.unlistedRoots;
   }
 
   get generation(): number {
@@ -164,7 +166,9 @@ export class GraphIndex implements KbIndex {
     const { edn, inputs = [], shown } = asked;
     const run = (): Run =>
       this.#answer(
-        shown === true ? shownQuery(edn, inputs) : programOf(parseEdn(edn), KB_DIALECT, inputs),
+        shown === true
+          ? shownQuery(edn, inputs, this.unlistedRoots)
+          : programOf(parseEdn(edn), KB_DIALECT, inputs),
       );
     if (inputs.length > 0) return run().answer;
     const key = keyOf(asked);

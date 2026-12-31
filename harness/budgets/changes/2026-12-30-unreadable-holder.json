@@ -1,0 +1,4 @@
+{
+  "reason": "The write gate checks extension records before granting any write and shares one decode between coverage and readability. The CLI measures 2,676,206 bytes and the page 2,021,745 including the compatibility message.",
+  "raise": { "cli-closure": { "bytes": 1128 }, "page-eager": { "bytes": 708 } }
+}

@@ -27,7 +27,7 @@ import {
   toast,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
-import { lockGestureRefusal, nodeLockOf, selectionRoots } from "@kb/model";
+import { selectionRoots } from "@kb/model";
 import type { SelectionKeyAction } from "./selection-keymap";
 import { useOutlineStore, outlineNodes } from "./outline.store";
 import { stepOnto } from "./section-lines";
@@ -100,8 +100,11 @@ function handleReadOnlyEdit(nodeId: string): boolean {
   if (reason === null) return false;
   const shownId = node === undefined ? nodeId : shownNodeId(node);
   const nodeOf = (id: string) => schema.get(id);
-  const lock = nodeLockOf(schema.get(shownId) ?? node, nodeOf, "node");
-  if (lock?.edit !== null && lock?.edit !== undefined) {
+  const lock = browserHost().rules.gesture(
+    { kind: "text", id: shownId },
+    (key) => nodeOf(key) ?? (key === shownId ? node : undefined),
+  );
+  if (lock?.edit !== undefined) {
     void runKeyCall({ type: "runAction", action: lock.edit, input: { id: shownId } });
   } else {
     toast(reason, "info");
@@ -167,8 +170,10 @@ function arrange(
   if (
     ids.some(
       (id) =>
-        lockGestureRefusal({ kind: "move", id, parentId: nodes.get(id)?.parentId }, nodeOf) !==
-        null,
+        browserHost().rules.gesture(
+          { kind: "move", id, parentId: nodes.get(id)?.parentId },
+          nodeOf,
+        ) !== null,
     )
   ) {
     return;
@@ -222,8 +227,10 @@ function deleteRow({ nodeId }: ActionOf<"delete">): void {
   if (
     ids.some(
       (id) =>
-        lockGestureRefusal({ kind: "delete", id, parentId: nodes.get(id)?.parentId }, nodeOf) !==
-        null,
+        browserHost().rules.gesture(
+          { kind: "delete", id, parentId: nodes.get(id)?.parentId },
+          nodeOf,
+        ) !== null,
     )
   ) {
     return;

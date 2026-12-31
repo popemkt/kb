@@ -91,6 +91,21 @@ const question = (ids: readonly string[], answer: string): string[] => [
   `Approve this call? [y/N] ${answer}`,
 ];
 
+test("changing the Trash setting requires a yes, even from the CLI", async () => {
+  await inStore({ on: false, nodes: PLAN }, async ({ piped, asked }) => {
+    const args = ["set", "sys.extension.core", "sys.f.trash.enabled", "true"];
+    expect(await piped(...args)).toMatchObject({
+      code: 1,
+      lines: expect.arrayContaining([expect.stringContaining("approval_required")]),
+    });
+    expect(await asked("n", args)).toMatchObject({ code: 1 });
+    expect(await piped("rm", "n.draft")).toMatchObject({
+      code: 0,
+      lines: [expect.stringContaining("deleted")],
+    });
+  });
+}, 60_000);
+
 test("rm says what became of a node where Trash is on", async () => {
   await inStore({ on: true, nodes: [...PLAN, { id: "n.empty", text: "" }] }, async ({ piped }) => {
     const moved = "moved to Trash: Old draft (4 nodes) · kb restore n.draft";

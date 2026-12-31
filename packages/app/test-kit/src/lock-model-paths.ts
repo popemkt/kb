@@ -3,11 +3,12 @@
  * locks, for each of the four parts, across the commit gate and the delivery
  * surfaces. Split from the PR 1 contract so both files stay readable.
  */
+import { lockRecords } from "@kb/bundled";
+import type { ActionReceipt, ActionRequest } from "@kb/contracts";
+import { extensionNodeId, SYSTEM_IDS, present, trashRootOf } from "@kb/model";
 import { expect } from "bun:test";
 import { Effect } from "effect";
 import { z } from "zod";
-import type { ActionReceipt, ActionRequest } from "@kb/contracts";
-import { declaredLocksOf, extensionNodeId, SYSTEM_IDS, present, trashRootOf } from "@kb/model";
 import {
   commitFixtureNodes,
   declareLockInStore,
@@ -35,6 +36,46 @@ const innerSucceeded = (outer: ActionReceipt): ActionReceipt => {
 };
 
 export const LOCK_MODEL_WRITE_PATHS: readonly WritePathRow[] = [
+  {
+    id: "replace-tag-extending-locked",
+    expect: { kind: "refused" },
+    run: (surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx, root } = yield* openLockFixture(backend);
+        const tag = mkNode("n.derived", "Derived", {
+          [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+        });
+        yield* commitFixtureNodes(ctx, [
+          tag,
+          mkNode("n.instance", "Instance", { [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }] }),
+        ]);
+        const before = yield* snapshotOf(ctx);
+        for (const deletes of [[], [tag.id]]) {
+          const result = yield* Effect.promise(() =>
+            surfaces.commitDirectClient(root, (nodes) => {
+              const current = present(
+                nodes.find((node) => node.id === tag.id),
+                "tag",
+              );
+              return {
+                deletes,
+                upserts: [
+                  {
+                    ...current,
+                    props: {
+                      ...current.props,
+                      [SYSTEM_IDS.extendsField]: [{ t: "ref", v: EXPENSE_TAG }],
+                    },
+                  },
+                ],
+              };
+            }),
+          );
+          expect(result).toMatchObject({ ok: false, code: "forbidden" });
+          yield* expectUnchanged(ctx, before);
+        }
+      }),
+  },
   {
     id: "recreate-tag-extending-locked",
     expect: { kind: "refused" },
@@ -239,8 +280,8 @@ export const LOCK_MODEL_WRITE_PATHS: readonly WritePathRow[] = [
       Effect.gen(function* () {
         const ctx = yield* dottedHolders(backend);
         const id = extensionNodeId("review.family");
-        expect(declaredLocksOf(ctx.index.getNode(id))).not.toBeNull();
-        expect(declaredLocksOf(ctx.index.getNode(extensionNodeId("review")))).toBeNull();
+        expect(lockRecords.declared(ctx.index.getNode(id))).not.toBeNull();
+        expect(lockRecords.declared(ctx.index.getNode(extensionNodeId("review")))).toBeNull();
         const moved = yield* runInProcess(ctx, {
           id: "node.update",
           actor: "agent",
@@ -743,7 +784,7 @@ export const LOCK_MODEL_WRITE_PATHS: readonly WritePathRow[] = [
               force: true,
               setProps: [
                 {
-                  field: SYSTEM_IDS.extensionLockReleaseField,
+                  field: lockRecords.ids.extensionLockReleaseField,
                   value: {
                     t: "str",
                     v: JSON.stringify({ at: "2026-01-01T00:00:00.000Z", count: 1 }),

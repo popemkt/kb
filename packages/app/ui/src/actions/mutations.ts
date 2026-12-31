@@ -1,3 +1,4 @@
+import { BUNDLED_RULES, pageActions } from "@kb/bundled";
 /**
  * Mutation action layer — optimistic local tx → POST /api/action.
  */
@@ -142,8 +143,12 @@ function wire(): WireNode[] {
  */
 function landsAhead(tx: StoreTx): boolean {
   const { index } = useGraphStore.getState();
-  const refused = index === null ? null : personWriteRefusal(judgedWrite(tx, index.stored), index);
-  if (refused !== null) toast(personRefusal(refused, refusalNames(index)));
+  const refused =
+    index === null ? null : personWriteRefusal(judgedWrite(tx, index.stored), index, BUNDLED_RULES);
+  if (refused !== null)
+    toast(
+      "message" in refused ? failureText(refused) : personRefusal(refused, refusalNames(index)),
+    );
   return refused === null;
 }
 
@@ -275,7 +280,7 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
     /** Taken again or back since, or its write refused: that write says what became of it. */
     const passed = () => step.inverse !== back;
     // oxlint-disable-next-line eslint/no-await-in-loop -- one step is taken: the next is tried only when this one is refused
-    const result = await runOptimistic({ actions: [...inverse] }, (failure) => {
+    const result = await runOptimistic({ actions: [...inverse], history: direction }, (failure) => {
       const said = `Could not ${direction}: ${SINCE.get(failure.code) ?? failureText(failure)}`;
       if (passed()) return null;
       if (step.refused === undefined) return said;
@@ -869,7 +874,7 @@ function assetAndQueryWrites({ applyPlan, writes }: WriteScope) {
       const from = placeNow();
       const added = await madeHere({
         id: "node.addTree",
-        input: { outline: tree, format, unresolved: "text", ...place },
+        input: { outline: tree, format, source: "import", unresolved: "text", ...place },
       });
       if (added === null) return null;
       const last = AddedTreeSchema.parse(added.receipt.output).ids.at(-1);
@@ -1006,6 +1011,11 @@ function writesIn(gesture: Gesture | null): PageWrites {
     writes: () => bound,
   };
   const bound: PageWrites = {
+    writeAction: async (id, input) => {
+      if (pageActions.get(id)?.def.mode.kind !== "write") return false;
+      const result = await runPlan({ actions: [{ id, input }] });
+      return result.confirmed ?? result.ok;
+    },
     ...textAndCreateWrites(scope),
     ...schemaWrites(scope),
     ...treeStructureWrites(scope),
