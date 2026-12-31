@@ -66,6 +66,7 @@ function current(plan: Resolved<unknown>, schema: SchemaIndex) {
 }
 
 export interface LayoutPart {
+  readonly kind?: "info" | "button" | "field";
   readonly label: string;
   readonly required?: boolean;
   readonly when?: When;

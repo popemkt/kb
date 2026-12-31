@@ -32,7 +32,7 @@ export default definePlugin({
     }});
     for (const name of ["A","B","C","Failed","Empty","Hidden"]) {
       yield* ctx.contribute(parts, { id:"part"+name, value: {
-        label:"Draw "+name, places:["end"], Component: ({row}) => {
+        label:"Draw "+name, places:["end"], kind:name==="B"?"button":undefined, Component: ({row}) => {
           if (name==="Empty") return <span />;
           if (name==="Hidden") return <span hidden>wait</span>;
           if (name==="Failed") throw new Error("this part failed");
@@ -199,4 +199,39 @@ test("an installed drawing waits for its row and follows the editor from Atlas",
   await page.goto("/node/charts");
   await expect(chart("top")).toHaveAttribute("data-place", "below");
   await hitTargets();
+});
+
+test("an installed action, text or drawing has one place in the dock even if nothing draws", async ({
+  page,
+}) => {
+  await page.goto("/atlas/at/outline.row-part");
+  await page
+    .locator('[data-atlas-point="outline.row-part"]')
+    .getByRole("button", { name: "Arrange", exact: true })
+    .click();
+  const editor = page.getByRole("region", { name: "Row layout" });
+  await editor.getByRole("button", { name: "With slots" }).click();
+  const dock = editor.getByRole("region", { name: "Not on the row" });
+  const pick = (name: string) => editor.getByRole("button", { name, exact: true });
+  for (const name of ["Note", "Draw Empty", "Star this", "Draw B"]) {
+    await pick(name).click();
+    await pick("Take off the row").click();
+    await expect(dock.getByRole("button", { name, exact: true })).toBeVisible();
+  }
+  await dock.getByRole("searchbox").fill("probe");
+  await pick("Filter by Buttons").click();
+  await expect(dock.locator("[data-row-part]")).toHaveCount(2);
+  await expect(dock).toContainText("Star this");
+  await expect(dock).toContainText("Draw B");
+  await pick("Filter by Info").click();
+  await expect(dock.locator("[data-row-part]")).toHaveCount(2);
+  await expect(dock).toContainText("Note");
+  await expect(dock).toContainText("Draw Empty");
+  await pick("Filter by All").click();
+  await expect(dock.locator("[data-row-part]")).toHaveCount(4);
+  await dock.getByRole("searchbox").fill("Star this");
+  await expect(dock.locator("[data-row-part]")).toHaveCount(1);
+  await pick("Star this").dragTo(editor.locator('[data-row-destination="end"]'));
+  await expect(dock.locator("[data-row-part]")).toHaveCount(0);
+  await expect(editor.locator('[data-row-destination="end"]')).toContainText("Star this");
 });

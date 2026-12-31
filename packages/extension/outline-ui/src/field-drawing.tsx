@@ -34,7 +34,14 @@ function parts(form: Form): Contribution<FieldPart>[] {
   return [
     part({ piece: "icon", label: "Icon", places: ["before", "end"], startsOut }),
     part({ piece: "name", label: "Name", places: ["before", "end"], startsOut }),
-    part({ piece: "clear", label: "Clear", places: ["end"], when: "point", startsOut }),
+    part({
+      piece: "clear",
+      kind: "button",
+      label: "Clear",
+      places: ["end"],
+      when: "point",
+      startsOut,
+    }),
   ];
 }
 

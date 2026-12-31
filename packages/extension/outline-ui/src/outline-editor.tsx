@@ -113,6 +113,15 @@ function CreateStrip({ parentId }: { readonly parentId: string }) {
   );
 }
 
+/** While arranging a definition, show the rows that use it above
+ * the definition's own settings, where the dock cannot cover them. */
+function instancesOf(root: OutlineNode, target?: string) {
+  const kind = schemaZoomKind(root);
+  if (!kind) return {};
+  const instances = <SchemaSection nodeId={root.id} kind={kind} />;
+  return root.id === target ? { first: <LazyPart>{instances}</LazyPart> } : { after: instances };
+}
+
 /**
  * Home (`__kb_root__`) is a virtual node with empty props — view.mode cannot
  * persist there, so home always renders the list of forest roots. Projected
@@ -150,10 +159,10 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
     );
   }
 
-  const definition = schemaZoomKind(root);
   const rootRows = <RootRows root={root} view={rootView?.key ?? null} />;
 
   const arranging = session?.host === host;
+  const instances = instancesOf(root, arranging ? session.target : undefined);
   return (
     <div className="outline-editor px-2">
       {arranging && <LayoutEditor nodeId={session.target} onClose={endLayout} />}
@@ -161,8 +170,9 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
         <div
           data-outline-page=""
           inert={arranging && !session.preview}
-          className="peer-data-[width=phone]:mx-auto peer-data-[width=phone]:max-w-sm"
+          className="peer-data-[arrange]:pb-52 peer-data-[width=phone]:mx-auto peer-data-[width=phone]:max-w-sm"
         >
+          {instances.first}
           {rootNodeId !== WORKSPACE_ROOT_ID ? (
             <PageBackdrop
               color={nodeTagColors(root)[0] ?? "var(--primary)"}
@@ -179,7 +189,7 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
                 {/* One boundary, so what follows the rows appears once, in its place; it is this node's. */}
                 <LazyPart key={rootNodeId}>
                   {/* GAP [[01M7ZKJGQ06YDE93NSCCP49VR0]] drawn beside ui.node-sections, not contributed to it */}
-                  {definition !== null && <SchemaSection nodeId={rootNodeId} kind={definition} />}
+                  {instances.after}
                   <ReferencesSection nodeId={rootNodeId} />
                 </LazyPart>
                 <NodeSections nodeId={rootNodeId} />

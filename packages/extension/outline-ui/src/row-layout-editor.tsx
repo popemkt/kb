@@ -1,8 +1,26 @@
-import { typeRefsOf, fieldShowOf, tagAncestors, SYSTEM_IDS, firstStr } from "@kb/model";
+import { Dock, type Sources } from "./layout-dock";
+import {
+  extensionNodeId,
+  kindsOf,
+  nodesOfKind,
+  refValuesOf,
+  typeRefsOf,
+  fieldShowOf,
+  tagAncestors,
+  SYSTEM_IDS,
+  firstStr,
+} from "@kb/model";
 import { useDrag, type Drag } from "./layout-drag";
 import { useUndoRedoKeymap } from "./outline-host";
 import { ColorSwatchEditor } from "./field-value";
-import { useLayoutEffect, useRef, useState, useMemo, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useMemo,
+  useSyncExternalStore,
+} from "react";
 
 import {
   ArrowCounterClockwiseIcon,
@@ -23,6 +41,7 @@ import {
   RowTabProvider,
   useFieldWrite,
   type OutlineNode,
+  type SchemaIndex,
 } from "@kb/ui-sdk";
 import { fieldLayout, type Form } from "./field-drawing";
 import { RowPartPoint, rowLayout } from "./row-plan";
@@ -49,12 +68,14 @@ type Move = (part: Placement, to: Destination, before?: string | null) => void;
 
 function Part({
   part,
+  source,
   selected,
   different,
   inherited,
   choose,
 }: {
   part: Placement;
+  source?: string | undefined;
   selected: boolean;
   different: boolean;
   inherited: boolean;
@@ -84,6 +105,11 @@ function Part({
         <DotsSixVerticalIcon className="shrink-0 text-faint-foreground" size={13} />
       )}
       <span className="min-w-0 truncate">{part.value.label}</span>
+      {source !== undefined && (
+        <small className="min-w-0 max-w-32 truncate text-caption text-muted-foreground">
+          {source}
+        </small>
+      )}
       {different && (
         <span
           data-row-difference=""
@@ -96,6 +122,7 @@ function Part({
 }
 
 function Slots({
+  draw,
   field,
   layout,
   selection,
@@ -107,8 +134,9 @@ function Slots({
   selection: Selection | null;
   choose: (selection: Selection) => void;
   drag: Drag | null;
+  draw: (part: Placement) => ReactNode;
 }) {
-  const zone = (place: Destination) => {
+  const zone = (place: Place) => {
     const here = layout.placements.filter(
       (part) => part.value.fixed !== true && part.place === place,
     );
@@ -124,10 +152,9 @@ function Slots({
             : selected || drag?.hit?.place === place
               ? "border-primary bg-primary/10"
               : "border-border",
-          place === "out" && "bg-foreground/[0.03]",
         )}
       >
-        {place === "out" || field ? (
+        {field ? (
           <span className="px-1 text-caption text-muted-foreground">{label}</span>
         ) : (
           <button
@@ -143,16 +170,7 @@ function Slots({
           </button>
         )}
         <div className="flex flex-wrap items-center gap-1">
-          {here.map((part) => (
-            <Part
-              key={part.id}
-              part={part}
-              inherited={!field && layout.target !== familyId && part.rule === undefined}
-              different={!field && layout.target !== familyId && part.rule !== undefined}
-              selected={!!selection && "part" in selection && selection.part === part.id}
-              choose={() => choose({ part: part.id })}
-            />
-          ))}
+          {here.map((part) => draw(part))}
           {here.length === 0 && (
             <span aria-hidden className="px-2 text-faint-foreground">
               +
@@ -170,7 +188,6 @@ function Slots({
           <span className="flex-1 px-2 text-center text-ui font-medium">Value</span>
           {zone("end")}
         </div>
-        {zone("out")}
       </div>
     );
   return (
@@ -196,7 +213,6 @@ function Slots({
         {zone("under")}
         {zone("below")}
       </div>
-      {zone("out")}
     </div>
   );
 }
@@ -428,7 +444,24 @@ const toggle = (label: string, active: boolean, change: () => void) => (
     {label}
   </Button>
 );
-function useEmptyPage(nodeId: string) {
+/** Read the templates once when the editor opens. Keep one entry even
+ * when several tags offer a field, searchable under every one of them. */
+function fieldSources(schema: SchemaIndex, page: readonly string[]) {
+  const local = new Set(page.flatMap((id) => kindsOf(schema.get(id), (key) => schema.get(key))));
+  const sources = new Map<string, { tags: string[]; here: boolean }>();
+  for (const tag of nodesOfKind(schema, SYSTEM_IDS.tag)) {
+    for (const id of refValuesOf(tag, SYSTEM_IDS.fieldsField)) {
+      const source = sources.get(id) ?? { tags: [], here: false };
+      source.tags.push("#" + tag.text);
+      source.here ||= local.has(tag.id);
+      sources.set(id, source);
+    }
+  }
+  return sources;
+}
+
+function useExamples(nodeId: string) {
+  const [pageRows, setRows] = useState<string[]>([]);
   const [empty, setEmpty] = useState(false);
   const controls = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -437,17 +470,33 @@ function useEmptyPage(nodeId: string) {
     const selector =
       (nodeId === familyId ? "" : '[data-instances-of="' + CSS.escape(nodeId) + '"] ') +
       "[data-node-block]";
-    const check = () => setEmpty(page.querySelector(selector) === null);
+    let found = false;
+    const check = () => {
+      const missing = page.querySelector(selector) === null;
+      setEmpty(missing);
+      if (!missing && !found) {
+        found = true;
+        setRows(
+          Array.from(
+            page.querySelectorAll(selector),
+            (row) => row.getAttribute("data-node-id") ?? "",
+          ),
+        );
+      }
+    };
     check();
     const observer = new MutationObserver(check);
     observer.observe(page, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, [nodeId]);
 
-  return { controls, empty };
+  return { controls, empty, pageRows };
 }
 
+const emptySources: Sources = new Map();
+
 export function LayoutParts({
+  sources = emptySources,
   field,
   layout,
   withSlots,
@@ -457,6 +506,7 @@ export function LayoutParts({
   field: boolean;
   layout: RowLayout;
   withSlots: boolean;
+  sources?: Sources;
   say: (text: string) => void;
   onMove: Move;
 }) {
@@ -493,13 +543,33 @@ export function LayoutParts({
         : "place" in selected && selected.place === choice.place);
     select(same === true ? null : choice);
   };
+  const local = !field && layout.target !== familyId;
+  const draw = (part: Placement, source?: string) => (
+    <Part
+      key={part.id}
+      part={part}
+      source={source}
+      inherited={local && !part.rule}
+      different={local && !!part.rule}
+      selected={!!selected && "part" in selected && selected.part === part.id}
+      choose={() => choose({ part: part.id })}
+    />
+  );
   const drag = useDrag(layout, move, (part, source) => choose({ part, anchor: source }));
   return (
     <>
       {drag && <DragMarks drag={drag} />}
       {withSlots && (
-        <Slots field={field} layout={layout} selection={selected} choose={choose} drag={drag} />
+        <Slots
+          draw={draw}
+          field={field}
+          layout={layout}
+          selection={selected}
+          choose={choose}
+          drag={drag}
+        />
       )}
+      <Dock layout={layout} sources={sources} draw={draw} carried={drag?.part} />
       {selected && (
         <div
           data-layout-options=""
@@ -514,7 +584,7 @@ export function LayoutParts({
   );
 }
 
-function useLayout(nodeId: string) {
+function useLayout(nodeId: string, page: readonly string[]) {
   const { schema } = useGraphRead();
   const entries = useContributions(RowPartPoint);
   const lookup = (id: string) => schema.get(id);
@@ -528,19 +598,40 @@ function useLayout(nodeId: string) {
   const form: Form = ["after", "right", "under"].includes(ownPlace ?? inherited ?? "below")
     ? "row"
     : "line";
-  const layout = field
+  const templates = useMemo(() => fieldSources(schema, page), [schema, page]);
+  const layout: RowLayout = field
     ? fieldLayout(nodeId, form, lookup)
-    : rowLayout(entries, lookup, owner ? tagAncestors(nodeId, lookup) : []);
+    : owner
+      ? rowLayout(entries, lookup, tagAncestors(nodeId, lookup))
+      : rowLayout(entries, lookup, [], [...templates.keys()]);
+  // A field that still travels with Fields has no independent position yet.
+  const arranged: RowLayout = owner
+    ? layout
+    : {
+        ...layout,
+        placements: layout.placements.map((part): Placement => {
+          const id = part.value.fieldId;
+          return id !== undefined && !layout.separate.has(id) ? { ...part, place: "out" } : part;
+        }),
+      };
 
-  return { field, owner, layout, form, ownPlace };
+  const sources: Sources = new Map();
+  for (const { id, owner: plugin, value } of arranged.placements) {
+    const origin = value.fieldId !== undefined ? templates.get(value.fieldId) : undefined;
+    sources.set(id, {
+      label: origin?.tags.join(" · ") ?? lookup(extensionNodeId(plugin))?.text ?? plugin,
+      here: origin?.here ?? true,
+    });
+  }
+  return { field, owner, layout: arranged, form, ownPlace, sources };
 }
 
 export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onClose: () => void }) {
-  const { field, owner, layout, form, ownPlace } = useLayout(nodeId);
+  const { controls, empty, pageRows } = useExamples(nodeId);
+  const { field, owner, layout, form, ownPlace, sources } = useLayout(nodeId, pageRows);
 
   const [phone, setPhone] = useState(() => window.innerWidth < 640);
   const [slots, setSlots] = useState<boolean | null>(null);
-  const { controls, empty } = useEmptyPage(nodeId);
   const withSlots = slots ?? (field || empty);
   const undo = useLayoutUndo();
   const [message, say] = useState("");
@@ -609,7 +700,7 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
           <ArrowCounterClockwiseIcon size={14} />
           Undo
         </Button>
-        <Button variant="primary" onClick={onClose}>
+        <Button className="ml-auto sm:ml-0" variant="primary" onClick={onClose}>
           Done
         </Button>
       </div>
@@ -623,12 +714,15 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
           (empty
             ? "No row on this page shows this layout."
             : withSlots
-              ? "Press a slot’s name for its options."
-              : "Arrange rows on this page.")}
+              ? field
+                ? "Move the parts around the value."
+                : "Press a slot’s name for its options."
+              : "Press a part for its options or drag it to a new place.")}
         <span className="sr-only">{moved}</span>
       </p>
       <LayoutParts
         key={form}
+        sources={sources}
         field={field}
         layout={layout}
         withSlots={withSlots}

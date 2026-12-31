@@ -1634,6 +1634,16 @@ A slot owns its options. An empty page starts with the slots open.
 While arranging, notes stay read-only. Each change takes effect at once.
 Undo stops at the start of this session. Done leaves the layout in place.
 
+Press a part for its options, or drag it on a row or between slots. On a
+touchscreen, hold briefly to pick it up. The rows in view show the proposed
+position until the drop or Escape. The arrow keys move the focused part
+and Enter opens its options. With no matching row, the slots still work.
+
+**Not on the row** sits at the bottom of the window and opens as a sheet on
+a phone. It lists omitted parts and offers individual fields from the tags
+on this page. Search by part, plugin or tag to find the others. Taking a
+field off the row puts it back in this list.
+
 **Rows of one tag.** On a tag's page, **Arrange rows** edits its own
 differences and its colour. Read each choice independently, following the
 first tag and the tags it extends, then the next tag and its ancestors
@@ -1676,7 +1686,9 @@ to point. In `under` and `below` a part always shows so the next row stays
 still. Moving it back onto the row restores its `when` setting.
 A part provides `text`, an `icon` (the same names as commands) and
 `action` together, or a React `Component`. A text function, action or component
-receives `{ row, place, locked }`. Leaving a button out puts its action in
+receives `{ row, place, locked }`. The list puts actions under Buttons and
+text under Info. A component appears under Info unless it declares
+`kind: "button"`. Leaving a button out puts its action in
 the row menu with its starting place. Both offer it only on a writable row.
 The component first mounts on screen. The count behind **…** skips
 `null`, empty `span` and `div` elements, elements with the `hidden` attribute

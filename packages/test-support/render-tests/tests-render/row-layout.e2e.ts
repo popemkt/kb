@@ -56,7 +56,7 @@ test("place and undo on the Outline card", async ({ page, request }, info) => {
   await mode.getByRole("button", { name: "Phone", exact: true }).click();
   await expect(mode).toHaveAttribute("data-width", "phone");
   expect((await page.locator("[data-outline-page]").boundingBox())?.width).toBeLessThanOrEqual(390);
-  await mode.getByRole("button", { name: "Done" }).click();
+  await mode.getByRole("button", { name: "Done", exact: true }).click();
   await page.goto("/");
   const row = page.locator('[data-node-row][data-node-id="layout.trip"]').first();
   await expect(row.locator("[data-tag-chip]")).toBeVisible();
@@ -251,7 +251,7 @@ test("layout Undo leaves earlier changes alone, including after reopening @webki
   await page.locator('[data-settings-part-link="extensions"]').click();
   const mode = await openFromCard(page);
   const undo = mode.getByRole("button", { name: "Undo" });
-  const done = mode.getByRole("button", { name: "Done" });
+  const done = mode.getByRole("button", { name: "Done", exact: true });
   const tags = mode.getByRole("button", { name: "Tags", exact: true });
   const under = mode.locator('[data-row-destination="under"]');
   await expect(undo).toBeDisabled();
@@ -320,6 +320,7 @@ test.describe("a phone gutter", () => {
     await perform(request, "node.lock", { id: "g.parent", parts: ["node"] }, harness.url);
     const mode = await arrange(page);
     const pick = (name: string) => mode.getByRole("button", { name, exact: true });
+    await pick("Not on the row").click();
     for (const name of ["Number of rows inside", "Checkbox", "Padlock"]) {
       await pick(name).click();
       await pick("Left gutter").click();
@@ -633,6 +634,14 @@ test("a field keeps independent line and row drawings and a tag can move only th
   );
   await expect(preview).toContainText("18 euros");
   await expect(preview.locator("[data-field-name]")).toHaveText("Fare");
+  // The real example must be usable above the dock when the editor opens.
+  await expect
+    .poll(async () => {
+      const box = await preview.boundingBox();
+      const dock = await mode.locator('[data-row-destination="out"]').boundingBox();
+      return !!box && !!dock && box.y > 0 && box.y + box.height <= dock.y;
+    })
+    .toBe(true);
   const realName = preview.locator('[data-row-part="line.name"]');
   await expect(realName).toBeVisible();
   await realName.dragTo(mode.locator('[data-row-destination="end"]'));
@@ -1099,4 +1108,86 @@ test.describe("a short hold on a phone", () => {
     await expect(tags).toHaveAttribute("data-row-place", "before");
     await expect(label).toHaveCount(0);
   });
+});
+
+test("the dock finds fields by tag, puts this page first and keeps a field taken off @webkit", async ({
+  page,
+  request,
+}) => {
+  const add = await fieldRows(request);
+  await add("walk.duration", "Duration", [
+    optionOf("sys.f.type", "sys.field"),
+    optionOf("sys.f.fieldType", "sys.ft.text"),
+  ]);
+  await add("walk", "Walking", [
+    optionOf("sys.f.type", "sys.tag"),
+    optionOf("sys.f.fields", "walk.duration"),
+  ]);
+  await add("train", "Train", [
+    optionOf("sys.f.type", "travel.t"),
+    { field: "travel.Fare", value: { t: "str", v: "18 euros" } },
+  ]);
+  const mode = await arrange(page);
+  const dock = mode.getByRole("region", { name: "Not on the row" });
+  const fare = dock.getByRole("button", { name: "Fare", exact: true });
+  await dock.getByRole("button", { name: "Filter by Fields", exact: true }).click();
+  await expect(dock.locator("[data-row-part]").first()).toContainText("Fare");
+  await expect(fare).toContainText("Trip");
+  const find = dock.getByRole("searchbox");
+  await find.fill("Walking");
+  await expect(dock.getByRole("button", { name: "Duration" })).toBeVisible();
+  await expect(fare).toHaveCount(0);
+  await find.fill("Trip");
+  await fare.click();
+  await mode.getByRole("button", { name: "After", exact: true }).click();
+  const row = page.locator('[data-node-row][data-node-id="train"]');
+  await expect(row).toContainText("18 euros");
+  await expect(fare).toHaveCount(0);
+  await row.locator('[data-row-part="outline.fields.travel.Fare"]').click();
+  await mode.getByRole("button", { name: "Take off the row" }).click();
+  await expect(fare).toBeVisible();
+  await expect(row).not.toContainText("18 euros");
+  await mode.getByRole("button", { name: "Undo" }).click();
+  await expect(row).toContainText("18 euros");
+});
+
+test.describe("the dock on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  test("the sheet opens over the page and offers the same actions @webkit", async ({ page }) => {
+    const mode = await arrange(page);
+    await mode.getByRole("button", { name: "On the page" }).tap();
+    const dock = mode.getByRole("region", { name: "Not on the row" });
+    const toggle = dock.getByRole("button", { name: "Not on the row" });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.tap();
+    await dock.getByRole("button", { name: "Filter by Info", exact: true }).tap();
+    await dock.getByRole("searchbox").fill("outline");
+    await dock.getByRole("button", { name: "Last edited" }).tap();
+    await mode.getByRole("button", { name: "Under", exact: true }).tap();
+    await expect(dock).not.toContainText("Last edited");
+    await toggle.tap();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(mode.getByRole("button", { name: "Done", exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
+  });
+});
+
+test("a tag with no examples still exposes every slot and the dock @webkit", async ({
+  page,
+  request,
+}) => {
+  await perform(request, "tag.define", { id: "empty.t", name: "Empty" });
+  await page.goto("/node/empty.t");
+  await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
+  const mode = page.locator("[data-arrange]");
+  await expect(mode.getByRole("button", { name: "With slots" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(mode.getByRole("status")).toContainText("No row on this page");
+  await mode.getByRole("button", { name: "Last edited" }).click();
+  await mode.getByRole("button", { name: "Under", exact: true }).click();
+  await expect(mode.locator('[data-row-destination="under"]')).toContainText("Last edited");
 });

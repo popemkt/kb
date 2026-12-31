@@ -30,6 +30,7 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: "check",
     value: {
       label: "Checkbox",
+      kind: "button",
       places: ["before", "gutter", "right", "end", "rightGutter"],
       draw: ({ node, instanceKey, check }, _pieces, _place, mark) =>
         check === null ? null : (
@@ -68,6 +69,7 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: "query",
     value: {
       label: "Edit query",
+      kind: "button",
       places: ["end", "after"],
       when: "point",
       draw: ({ chrome, shown }) => {
@@ -81,6 +83,7 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: "view",
     value: {
       label: "View options",
+      kind: "button",
       places: ["end", "after"],
       when: "point",
       atRest: ({ toolbar }) => toolbar.shown || toolbar.filtered,
@@ -148,6 +151,7 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     id: "fields",
     value: {
       label: "Fields",
+      kind: "field",
       places: ["below", "after", "right", "under"],
       members: ({ id, owner }, fields, lookup) =>
         fields.flatMap((fieldId) => {
