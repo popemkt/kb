@@ -1004,7 +1004,29 @@ test("the switch follows a step that was taken, to what was arranged as it was m
   await page.keyboard.press("Escape");
   await expect(partOf(page, "outline.tags")).not.toHaveAttribute("data-row-place", "after");
 
-  // So does a press in the same moment as Undo, before anything is written.
+  // Nor does it reach into the editor opened next.
+  await carry(page, "outline.tags", "after");
+  await page.mouse.up();
+  const late = Promise.withResolvers<void>();
+  await expect(partOf(page, "outline.tags")).toHaveAttribute("data-row-place", "after");
+  await page.waitForLoadState("networkidle");
+  await page.route("**/api/action", async (route) => {
+    const response = await route.fetch();
+    await late.promise;
+    await route.fulfill({ response });
+  });
+  await undo.click();
+  await editor.getByRole("button", { name: "Done" }).click();
+  await openArrange(page);
+  await expect(on("Every row")).toBeVisible();
+  late.resolve();
+  await page.unrouteAll({ behavior: "wait" });
+  await expect(on("Every row")).toBeVisible();
+  await scope.getByRole("button", { name: "Tags to arrange" }).click();
+  await page.getByRole("option", { name: "Walk" }).click();
+  await page.keyboard.press("Escape");
+
+  // A press in the same moment as Undo is a newer one too, before anything is written.
   await carry(page, "outline.tags", "after");
   await page.mouse.up();
   await scope.getByRole("button", { name: "Field to arrange" }).click();
