@@ -231,6 +231,7 @@ test("on a page: its view toolbar and what that opens, and a tag's list of field
   await page.goto("/node/esc.tag");
   await closesOnEscape(page, page.getByRole("listbox"), async () => {
     await page.getByRole("button", { name: "Type a row, or > for a field" }).click();
+    await editing(page, "");
     await page.keyboard.type(">a field nobody wants");
   });
   await expect(page.locator("[data-tag-field]")).toHaveCount(0);
