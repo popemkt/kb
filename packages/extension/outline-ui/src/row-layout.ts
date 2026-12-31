@@ -387,6 +387,15 @@ export function moveIn(
   return changes.length > 0 ? changes : undefined;
 }
 
+/** When the newest of the choices these owners hold was made. Undefined when they hold none. */
+export function lastChange(targets: readonly string[], lookup: Lookup) {
+  return targets
+    .flatMap((target) => refValuesOf(lookup(target), layoutFields.rows))
+    .flatMap((id) => lookup(id)?.updatedAt ?? [])
+    .toSorted()
+    .at(-1);
+}
+
 /** Whether owners arranged together disagree about a part they have or a place's limit. */
 export function differ(owners: readonly RowLayout[]) {
   const seen = new Map<string, string>();

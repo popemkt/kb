@@ -75,7 +75,7 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
       label: "Edit query",
       icon: MagnifyingGlassIcon,
       kind: "button",
-      places: ["end", "after"],
+      places: ["end", "after", "right", "before", "gutter", "rightGutter"],
       when: "point",
       draw: ({ chrome, shown }) => {
         if (!chrome.showsViewControl) return null;
@@ -90,7 +90,7 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
       label: "View options",
       icon: SlidersHorizontalIcon,
       kind: "button",
-      places: ["end", "after"],
+      places: ["end", "after", "right", "before", "gutter", "rightGutter"],
       when: "point",
       atRest: ({ toolbar }) => toolbar.shown || toolbar.filtered,
       draw: ({ chrome, shown, view, toolbar }) =>

@@ -32,6 +32,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { instantFormat } from "./date-display";
 import { fieldLayout, type Form } from "./field-drawing";
 import { Dock } from "./layout-dock";
 import { useDrag } from "./layout-drag";
@@ -44,6 +45,7 @@ import {
   destinations,
   differ,
   fieldPlace,
+  lastChange,
   layoutFields,
   moveIn,
   option as refOption,
@@ -56,7 +58,7 @@ import {
   type RowLayout,
 } from "./row-layout";
 import { layoutWrites } from "./row-layout-session";
-import { saveMoves } from "./row-layout-write";
+import { resetLayout, saveMoves } from "./row-layout-write";
 import { RowPartPoint, rowLayout } from "./row-plan";
 
 const { places } = layoutFields;
@@ -328,6 +330,79 @@ export function LayoutParts({
   );
 }
 
+function EditorBar({
+  field,
+  tags,
+  targets,
+  phone,
+  setPhone,
+  announce,
+  onClose,
+}: {
+  readonly field: string | undefined;
+  readonly tags: readonly string[];
+  readonly targets: readonly string[];
+  readonly phone: boolean;
+  readonly setPhone: (phone: boolean) => void;
+  readonly announce: (text: string) => void;
+  readonly onClose: () => void;
+}) {
+  const { schema } = useGraphRead();
+  const undo = useLayoutUndo();
+  const undoButton = useRef<HTMLButtonElement>(null);
+  const changed = lastChange(targets, (id) => schema.get(id));
+  const reset = async () => {
+    if ((await resetLayout(targets)) === null) return;
+    announce("Layout reset.");
+    undoButton.current?.focus();
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2 py-2">
+      {field === undefined ? (
+        <Scope tags={tags} />
+      ) : (
+        <b className="min-w-0 truncate text-ui font-semibold">{schema.get(field)?.text}</b>
+      )}
+      <time
+        dateTime={changed}
+        className="min-w-0 flex-1 truncate text-right text-meta text-muted-foreground max-sm:hidden"
+      >
+        {changed !== undefined && "Last changed " + instantFormat.display(changed).label}
+      </time>
+      <Segmented
+        label="Width"
+        // A phone shows its own width.
+        className="hidden sm:flex"
+        options={[
+          { id: "desktop", label: "Desktop" },
+          { id: "phone", label: "Phone" },
+        ]}
+        value={phone ? "phone" : "desktop"}
+        onChange={(width) => setPhone(width === "phone")}
+      />
+      {/* Its room is kept, so the page stays where it is when it comes. */}
+      <Button
+        variant="ghost"
+        className={cn("max-sm:ml-auto", changed === undefined && "invisible")}
+        title={
+          tags.length === 0 && field === undefined
+            ? "Put every part back where kb has it"
+            : "Let go of everything set only here"
+        }
+        onClick={() => void reset()}
+      >
+        Reset
+      </Button>
+      <Button ref={undoButton} disabled={!undo} onClick={undo}>
+        Undo
+      </Button>
+      <Button variant="primary" onClick={onClose}>
+        Done
+      </Button>
+    </div>
+  );
+}
+
 export default function LayoutEditor({
   field,
   tags,
@@ -337,11 +412,9 @@ export default function LayoutEditor({
   readonly tags: readonly string[];
   readonly onClose: () => void;
 }) {
-  const { schema } = useGraphRead();
   const { form, ownPlace, ...arrangement } = useArrangement(field, tags);
   const { arrange, owners, example } = arrangement;
   const [phone, setPhone] = useState(() => window.innerWidth < 640);
-  const undo = useLayoutUndo();
   const [moved, announce] = useState("");
   const bar = useRef<HTMLElement>(null);
   // On a low window the editor scrolls away with the page, so it may start out of sight.
@@ -389,30 +462,15 @@ export default function LayoutEditor({
       // The page follows below while the editor stays, where the window has room for both.
       className="peer z-20 bg-background pb-2 [@media(min-height:44rem)]:sticky [@media(min-height:44rem)]:top-0"
     >
-      <div className="flex flex-wrap items-center gap-2 py-2">
-        {field === undefined ? (
-          <Scope tags={tags} />
-        ) : (
-          <b className="min-w-0 truncate text-ui font-semibold">{schema.get(field)?.text}</b>
-        )}
-        <Segmented
-          label="Width"
-          // A phone shows its own width.
-          className="ml-auto hidden sm:flex"
-          options={[
-            { id: "desktop", label: "Desktop" },
-            { id: "phone", label: "Phone" },
-          ]}
-          value={phone ? "phone" : "desktop"}
-          onChange={(width) => setPhone(width === "phone")}
-        />
-        <Button className="max-sm:ml-auto" disabled={!undo} onClick={undo}>
-          Undo
-        </Button>
-        <Button variant="primary" onClick={onClose}>
-          Done
-        </Button>
-      </div>
+      <EditorBar
+        field={field}
+        tags={tags}
+        targets={owners.map(({ target }) => target)}
+        phone={phone}
+        setPhone={setPhone}
+        announce={announce}
+        onClose={onClose}
+      />
       <div className={cn(phone && "mx-auto max-w-sm")}>
         {field !== undefined && <FieldChoice nodeId={field} form={form} ownPlace={ownPlace} />}
         <LayoutParts

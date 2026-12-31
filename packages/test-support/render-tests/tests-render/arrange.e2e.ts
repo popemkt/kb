@@ -1,5 +1,5 @@
 import type { APIRequestContext, Locator, Page } from "playwright/test";
-import { carry, glided, namesIn, partOf, placeAt, toPlace } from "./arrange-page.ts";
+import { carry, glided, namesIn, openArrange, partOf, placeAt, toPlace } from "./arrange-page.ts";
 import { Fingers } from "./fingers.ts";
 import { expect, test } from "./harness-test.ts";
 
@@ -32,12 +32,9 @@ for (const phone of [false, true]) {
       await mode.getByRole("button", { name: "Done" }).click();
       await expect(mode).toHaveCount(0);
       await page.getByRole("button", { name: "Show view toolbar" }).first().click();
-      await page
-        .getByRole("toolbar", { name: "View options" })
-        .getByRole("button", { name: "Arrange rows" })
-        .click();
-      await expect(mode).toBeVisible();
-      await expect(page).toHaveURL(path);
+      const toolbar = page.getByRole("toolbar", { name: "View options" });
+      await expect(toolbar).toBeVisible();
+      await expect(toolbar.getByRole("button", { name: "Arrange rows" })).toHaveCount(0);
     });
   });
 }
@@ -133,9 +130,8 @@ test("a drag on the example row previews every row, Escape restores them and a d
 
 test("one saved rank moves just that part between two neighbours", async ({ page }) => {
   await page.goto("/node/render.fixture.root");
-  await page.locator("[data-zoomed-root-header]").first().hover();
-  await page.getByRole("button", { name: "Show view toolbar" }).first().click();
-  await page.getByRole("button", { name: "Arrange rows" }).click();
+  await expect(page.locator("[data-node-row]").first()).toBeVisible();
+  await openArrange(page);
   const labels = placeAt(page, "end").locator("[data-row-part]");
   const old = ["Padlock", "Edit query", "View options"];
   const changed = ["Padlock", "View options", "Edit query"];
@@ -144,9 +140,8 @@ test("one saved rank moves just that part between two neighbours", async ({ page
   await expect.poll(() => namesIn(labels)).toEqual(changed);
   await page.getByRole("button", { name: "Done" }).click();
   await page.reload();
-  await page.locator("[data-zoomed-root-header]").first().hover();
-  await page.getByRole("button", { name: "Show view toolbar" }).first().click();
-  await page.getByRole("button", { name: "Arrange rows" }).click();
+  await expect(page.locator("[data-node-row]").first()).toBeVisible();
+  await openArrange(page);
   await expect.poll(() => namesIn(labels)).toEqual(changed);
 });
 
@@ -154,9 +149,8 @@ test("a place that shows two keeps the padlock first, for a drag and for the key
   page,
 }) => {
   await page.goto("/node/render.fixture.root");
-  await page.locator("[data-zoomed-root-header]").first().hover();
-  await page.getByRole("button", { name: "Show view toolbar" }).first().click();
-  await page.getByRole("button", { name: "Arrange rows" }).click();
+  await expect(page.locator("[data-node-row]").first()).toBeVisible();
+  await openArrange(page);
   const editor = page.locator("[data-arrange]");
   const labels = editor.locator('[data-row-destination="end"] [data-row-part]');
   await expect.poll(() => namesIn(labels)).toEqual(["Padlock", "Edit query", "View options"]);
@@ -451,6 +445,80 @@ test("a part let go beside the editor stays where it was", async ({ page, reques
     await expect(tags).toHaveAttribute("data-row-place", "right");
     await expect(editor.getByRole("button", { name: "Undo" })).toBeDisabled();
   }
+});
+
+test("a part drawn elsewhere leaves its old place as wide as it is seen", async ({
+  page,
+  request,
+}) => {
+  await makeTrips(page, request);
+  await carry(page, "outline.view", "after");
+  await expect(partOf(page, "outline.view")).toHaveAttribute("data-row-place", "after");
+  // Right has moved up into the room the part left in End.
+  await toPlace(page, "right");
+  await expect(page.locator("[data-drag-label]")).toHaveText("View optionsRight");
+  await page.mouse.up();
+  await expect
+    .poll(() => namesIn(placeAt(page, "right").locator("[data-row-part]")))
+    .toContain("View options");
+});
+
+test("a Reset that is refused is not announced and leaves Undo alone", async ({
+  page,
+  request,
+  harness,
+}) => {
+  await makeTrips(page, request);
+  const editor = page.locator("[data-arrange]");
+  await editor.getByRole("button", { name: "Tags to arrange" }).click();
+  await page.getByRole("option", { name: "Walk" }).click();
+  await page.keyboard.press("Escape");
+  await carry(page, "outline.tags", "after");
+  await page.mouse.up();
+  const reset = editor.getByRole("button", { name: "Reset" });
+  await expect(reset).toBeVisible();
+  const input = { id: "trip.tag", parts: ["values"], fields: ["sys.f.outline.layout"] };
+  const locked = await request.post("/api/action", {
+    data: { id: "node.lock", input },
+    headers: { Origin: harness.url },
+  });
+  const receipt = await locked.json();
+  expect(receipt.status, receipt.message).toBe("succeeded");
+  const answer = page.waitForResponse((r) => r.url().endsWith("/api/action"));
+  await reset.click();
+  await answer;
+  await expect(partOf(page, "outline.tags")).toHaveAttribute("data-row-place", "after");
+  await expect(editor.getByText("Layout reset.")).toHaveCount(0);
+  await expect(editor.getByRole("button", { name: "Undo" })).not.toBeFocused();
+});
+
+test("Reset goes back to the default in one Undo step, and is there only for a change @webkit", async ({
+  page,
+  request,
+}) => {
+  await makeTrips(page, request);
+  const editor = page.locator("[data-arrange]");
+  const reset = editor.getByRole("button", { name: "Reset" });
+  const undo = editor.getByRole("button", { name: "Undo" });
+  const tags = page.locator('[data-outline-page] [data-row-part="outline.tags"]').first();
+  const gutter = placeAt(page, "rightGutter").locator("[data-row-part]");
+  await expect(reset).toHaveCount(0);
+  await carry(page, "outline.tags", "after");
+  await page.mouse.up();
+  await expect(undo).toBeEnabled();
+  await carry(page, "outline.view", "rightGutter");
+  await page.mouse.up();
+  await expect.poll(() => namesIn(gutter)).toEqual(["View options"]);
+  await expect(editor.locator("time", { hasText: "Last changed" })).toBeVisible();
+  await reset.click();
+  await expect(tags).toHaveAttribute("data-row-place", "right");
+  await expect(gutter).toHaveCount(0);
+  await expect(reset).toHaveCount(0);
+  await expect(undo).toBeFocused();
+  await undo.click();
+  await expect(tags).toHaveAttribute("data-row-place", "after");
+  await expect.poll(() => namesIn(gutter)).toEqual(["View options"]);
+  await expect(reset).toBeVisible();
 });
 
 test("two tags take one move and one Undo, and each keeps a rule of its own", async ({

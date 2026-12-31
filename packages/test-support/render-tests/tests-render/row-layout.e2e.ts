@@ -1,4 +1,4 @@
-import { held, namesIn, partOf, placeAt, placeOf, putIn } from "./arrange-page.ts";
+import { held, namesIn, openArrange, partOf, placeAt, placeOf, putIn } from "./arrange-page.ts";
 import { expect, test, uncaughtOn } from "./harness-test.ts";
 import type { APIRequestContext, Locator, Page } from "playwright/test";
 
@@ -281,35 +281,20 @@ test("the palette and the page can only change the open layout @webkit", async (
   await expect(check).not.toBeChecked();
 });
 
-for (const way of ["palette", "toolbar"]) {
-  test("the tag is the target from the " + way + " @webkit", async ({ page, request }) => {
-    await perform(request, "tag.define", { id: "layout.tag", name: "Walk" });
-    await page.goto("/node/layout.tag");
-    await expect(page.getByRole("button", { name: "Arrange rows", exact: true })).toBeVisible();
-    if (way === "palette") {
-      await page.keyboard.press("ControlOrMeta+k");
-      await page.getByRole("combobox", { name: "Search and open" }).fill("arrange rows");
-      await page.getByRole("option", { name: /Arrange rows/ }).click();
-    } else {
-      await page.getByRole("button", { name: "Show view toolbar" }).first().press("Enter");
-      await page
-        .getByRole("toolbar", { name: "View options" })
-        .getByRole("button", { name: "Arrange rows" })
-        .click();
-    }
-    const mode = page.locator("[data-arrange]");
-    await expect(mode.getByRole("button", { name: "#Walk" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await mode.getByRole("button", { name: "Tags", exact: true }).click();
-    await putIn(mode, "Under");
-    await expect(held(mode.locator('[data-row-destination="under"]'), "Tags")).toHaveCount(1);
-    await page.reload();
-    await page.getByRole("button", { name: "Arrange rows", exact: true }).first().click();
-    await expect(held(mode.locator('[data-row-destination="under"]'), "Tags")).toHaveCount(1);
-  });
-}
+test("the tag is the target from the palette @webkit", async ({ page, request }) => {
+  await perform(request, "tag.define", { id: "layout.tag", name: "Walk" });
+  await page.goto("/node/layout.tag");
+  await expect(page.getByRole("button", { name: "Arrange rows", exact: true })).toBeVisible();
+  await openArrange(page);
+  const mode = page.locator("[data-arrange]");
+  await expect(mode.getByRole("button", { name: "#Walk" })).toHaveAttribute("aria-pressed", "true");
+  await mode.getByRole("button", { name: "Tags", exact: true }).click();
+  await putIn(mode, "Under");
+  await expect(held(mode.locator('[data-row-destination="under"]'), "Tags")).toHaveCount(1);
+  await page.reload();
+  await page.getByRole("button", { name: "Arrange rows", exact: true }).first().click();
+  await expect(held(mode.locator('[data-row-destination="under"]'), "Tags")).toHaveCount(1);
+});
 
 test("the slots on a line stay in order beside the words", async ({ page }) => {
   await page.setViewportSize({ width: 1360, height: 900 });

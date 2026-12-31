@@ -53,6 +53,7 @@ function pickup(editor: HTMLElement, { layout }: Hand, part: Placement) {
   // Its own place closes up without it, by as much as the part is wide. Half of
   // that keeps it where it was until the pointer really passes a neighbour.
   const half = (own?.getBoundingClientRect().width ?? 0) / 2;
+  const home = own?.closest("[data-row-destination]")?.getBoundingClientRect();
   if (own) own.style.display = "none";
   const { top, right, bottom, left } = example.getBoundingClientRect();
   const wells = [...example.querySelectorAll<HTMLElement>("[data-row-destination]")].flatMap(
@@ -73,7 +74,10 @@ function pickup(editor: HTMLElement, { layout }: Hand, part: Placement) {
     },
   );
   own?.style.removeProperty("display");
-  return ({ clientX: x, clientY }: Pointer): Spot | undefined => {
+  // While the part is drawn at home, its place reaches as far as it is seen to.
+  const nearHome = (x: number, y: number) =>
+    home !== undefined && x >= home.left && x <= home.right && y >= home.top && y <= home.bottom;
+  return ({ clientX: x, clientY }: Pointer, atHome: boolean): Spot | undefined => {
     const list = dock.getBoundingClientRect();
     const listed = x >= list.left && x <= list.right;
     if (listed && clientY >= list.top && clientY <= list.bottom) return { place: "out" };
@@ -83,7 +87,9 @@ function pickup(editor: HTMLElement, { layout }: Hand, part: Placement) {
     if (x < left - REACH || x > right + REACH) return undefined;
     const away = ({ box }: (typeof wells)[number]) =>
       Math.max(box.left - x, 0, x - box.right) + STEEP * Math.max(box.top - y, 0, y - box.bottom);
-    const [well] = wells.toSorted((a, b) => away(a) - away(b));
+    const well =
+      (atHome && nearHome(x, y) ? wells.find(({ place }) => place === part.place) : undefined) ??
+      wells.toSorted((a, b) => away(a) - away(b))[0];
     if (!well) return undefined;
     const boxes = well.gaps.flatMap((gap) => gap.box ?? []);
     const line = Math.max(
@@ -168,7 +174,7 @@ function dragIn(editor: HTMLElement, { preview, hand, show, draft, drop }: Act) 
     if (!pressed) return;
     const { part } = pressed;
     aim ??= pickup(editor, hand(), part);
-    const spot = aim(point);
+    const spot = aim(point, !live?.spot || live.spot.place === part.place);
     const moved = !live || live.spot?.place !== spot?.place || live.spot?.before !== spot?.before;
     const next = { part, point, spot };
     live = next;
