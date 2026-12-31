@@ -58,7 +58,7 @@ interface RevealProps extends HTMLAttributes<HTMLSpanElement> {
 
 /**
  * Actions their box shows while it is hovered or holds focus, and while
- * something they opened is open (one of them is `aria-expanded`). Hidden, it
+ * an editor or expanded control inside is open. Hidden, it
  * takes no press; it is still a Tab stop, and Tab onto it shows it. Showing
  * it moves nothing: it keeps its place, unless `className` lays it over. An
  * icon button in it is a finger wide to a finger (`kb-finger-targets`).
@@ -74,11 +74,7 @@ export function Reveal({ by, touch, className, children, ...rest }: RevealProps)
       {...rest}
       className={cn(
         "inline-flex items-center kb-finger-targets transition-opacity duration-100",
-        by !== null && [
-          "kb-hidden has-[[aria-expanded=true]]:kb-shown",
-          SHOWN_BY[by],
-          ON_TOUCH[touch],
-        ],
+        by !== null && ["kb-hidden in-use:kb-shown", SHOWN_BY[by], ON_TOUCH[touch]],
         className,
       )}
       data-reveal={by ?? undefined}

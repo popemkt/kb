@@ -50,6 +50,16 @@ await writeFile(
 // of its own, removed with the scratch root, never in the person's.
 process.env.KB_HOME = join(scratchRoot, "home");
 process.env.KB_DATA = join(scratchRoot, "data");
+const kb = join(import.meta.dir, "../../../../../bin/kb");
+if (process.env["KB_RENDER_STORE"] === "sqlite") {
+  const migration = Bun.spawnSync(
+    [kb, "--root", scratchRoot, "store", "migrate", "--to", "sqlite"],
+    {
+      env: { ...process.env },
+    },
+  );
+  if (!migration.success) throw new Error(migration.stderr.toString());
+}
 
 // A spec that asks for it (`HarnessOptions.example`) sees the example
 // repository extension, trusted in this scratch home's trust store.
@@ -72,7 +82,6 @@ const serve = async (): Promise<() => Promise<void>> => {
     // the source as it is, so it does not build its own over it.
     const dist = process.env["KB_UI_DIST"];
     if (dist !== undefined) await Effect.runPromise(markUiBuilt(dist));
-    const kb = join(import.meta.dir, "../../../../../bin/kb");
     const child = Bun.spawn([kb, "--root", scratchRoot, "ui", "--port", port, "--no-open"], {
       stdout: "inherit",
       stderr: "inherit",

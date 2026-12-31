@@ -169,6 +169,7 @@ export function FieldValueStack({
         spec.layout === "inline" ? "flex-row flex-wrap items-start gap-x-1" : "flex-col",
       )}
       data-field-values={fieldId}
+      data-editing={picker !== null ? "true" : undefined}
       data-layout={spec.layout}
       onPaste={paste}
       onClick={(e) => {
@@ -667,7 +668,7 @@ export function NodeField({
           "max-w-full flex-none [--kb-field-label:auto] focus-within:min-w-[min(100%,8rem)] [&_.kb-text-row]:pl-0",
         onRow &&
           values.length === 0 &&
-          "hidden group-hover/node:flex group-focus-within/node:flex group-hover/header:flex group-focus-within/header:flex",
+          "hidden in-use:flex group-hover/node:flex group-focus-within/node:flex group-hover/header:flex group-focus-within/header:flex",
       )}
       icon={icon}
       ink={fieldInkOn(context.schema.get(nodeId), fieldId, context.schema)}

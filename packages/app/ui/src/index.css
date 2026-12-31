@@ -123,6 +123,11 @@
   --spacing: calc(0.25rem * var(--density));
 }
 
+/* A tap can blur the row before the click, and an editor can replace
+ * its trigger before taking focus. Keep the control and its container
+ * visible through both handoffs. */
+@custom-variant in-use (&:is(:active, :has([data-editing], [aria-expanded="true"])));
+
 /* The two states of an action its box shows on hover or focus: not to be seen
  * and not to be pressed, or both. One utility each, so no site can take the
  * one without the other. `Reveal` (`@kb/ui-sdk`) is their one user. */
