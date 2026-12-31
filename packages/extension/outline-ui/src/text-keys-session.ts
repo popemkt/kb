@@ -32,8 +32,9 @@ function wayBack(): (() => void) | null {
     let own: Element = slot;
     // What was typed is kept first: it is the page's write, and no step of the editor's Undo.
     text?.blur();
-    // A value that was changed is drawn anew as it is saved, and is that one from then on.
-    if (stack)
+    // A value that was changed is drawn anew as it is saved, and is that one from then on. One
+    // that was emptied is not: what is drawn next is somebody else's.
+    if (stack && !emptied)
       whenDrawn(
         () => slotsIn(stack).find((one) => !before.has(one)) ?? null,
         stack,

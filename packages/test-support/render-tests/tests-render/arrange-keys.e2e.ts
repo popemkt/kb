@@ -381,3 +381,28 @@ test("Done goes back into a number that is saved in other words, whoever adds on
   await expect(value).toBeFocused();
   await expect(value).toHaveText("3");
 });
+
+const note = (v: string) => ({ field: "keys.note", value: { t: "str", v } });
+
+test("Done after a value was emptied opens a new one, never the one somebody adds meanwhile", async ({
+  page,
+  request,
+}) => {
+  const { dock, keys } = await arranging(page, request);
+  await dock.getByRole("button", { name: "Done" }).tap();
+  await act(request, "field.define", { id: "keys.note", name: "note" });
+  await act(request, "node.update", { id: "keys.day", setProps: ["calm", "warm"].map(note) });
+  const values = page.locator('[data-field-values="keys.note"]');
+  await values.getByText("calm").tap();
+  const value = values.locator('[contenteditable="true"]');
+  await expect(value).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await keys.getByRole("button", { name: "Arrange keys" }).tap();
+  await expect(values.locator("[data-value-slot]")).toHaveCount(1);
+  await act(request, "node.update", { id: "keys.day", setProps: [note("theirs")] });
+  await expect(values.getByText("theirs")).toBeVisible();
+  await dock.getByRole("button", { name: "Done" }).tap();
+  await expect(value).toBeFocused();
+  await expect(value).toHaveText("");
+});
