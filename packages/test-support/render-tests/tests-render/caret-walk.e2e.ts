@@ -176,8 +176,12 @@ test("a number that cannot be kept stays under the caret, its stored value untou
   await page.keyboard.type("x");
   await page.keyboard.press("ArrowDown");
   expect(await held(page)).toBe("caret 1x7");
+  // Kept at rest instead, Backspace takes out the refused words, not the value.
+  await page.keyboard.press("Enter");
+  expect(await held(page)).toBe("value 1x7");
   await page.keyboard.press("Backspace");
-  expect(await held(page)).toBe("caret 17");
+  expect(await held(page)).toBe("value 17");
+  await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowDown");
   expect(await held(page)).toBe("caret delta");
   await expect(page.getByText("17", { exact: true })).toBeVisible();
@@ -199,9 +203,11 @@ test("at the page's last text the browser takes the caret to the line's end", as
   if (process.platform === "darwin") expect((await caret(page)).x).toBeGreaterThan(start.x + 40);
 });
 
-test("a window of another width starts the column anew", async ({ page, request }) => {
+test("only a window of another width starts the column anew", async ({ page, request }) => {
   for (const name of ["one", "two", "three"])
     await add(request, `cw.same.${name}`, "the very same words");
+  await add(request, "cw.same.short", "x");
+  await add(request, "cw.same.last", "the very same words");
   await page.setViewportSize({ width: 1280, height: 900 });
   await row(page, "cw.same.one").locator(".kb-text-row").first().click();
   await page.keyboard.press("Home");
@@ -210,7 +216,14 @@ test("a window of another width starts the column anew", async ({ page, request 
   await page.setViewportSize({ width: 1600, height: 900 });
   const second = await caret(page);
   await page.keyboard.press("ArrowDown");
-  expect(Math.abs((await caret(page)).x - second.x)).toBeLessThan(2);
+  const third = await caret(page);
+  expect(Math.abs(third.x - second.x)).toBeLessThan(2);
+  // One of another height keeps it, over a row too short to hold it.
+  await page.keyboard.press("ArrowDown");
+  expect(await held(page)).toBe("caret x");
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.keyboard.press("ArrowDown");
+  expect(Math.abs((await caret(page)).x - third.x)).toBeLessThan(2);
 });
 
 for (const [name, view] of [

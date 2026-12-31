@@ -31,6 +31,8 @@ interface Stop {
 
 /** The column a walk by ↑ and ↓ began in, while it goes on. */
 let column: number | null = null;
+/** The window's width as the walk began: its height is no matter (a phone's keyboard changes it). */
+let width = 0;
 
 const ENDS_WALK = ["keydown", "pointerdown", "resize"] as const;
 
@@ -38,6 +40,7 @@ const ENDS_WALK = ["keydown", "pointerdown", "resize"] as const;
 function endWalk(event: Event): void {
   if (event instanceof KeyboardEvent && (event.key === "ArrowUp" || event.key === "ArrowDown"))
     return;
+  if (event.type === "resize" && window.innerWidth === width) return;
   column = null;
   for (const name of ENDS_WALK) window.removeEventListener(name, endWalk, true);
 }
@@ -46,6 +49,7 @@ function endWalk(event: Event): void {
 function columnFrom(x: number | null): number | null {
   if (x === null || column !== null) return column;
   column = x;
+  width = window.innerWidth;
   for (const name of ENDS_WALK) window.addEventListener(name, endWalk, true);
   return x;
 }

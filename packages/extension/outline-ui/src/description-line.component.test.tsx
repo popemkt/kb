@@ -114,7 +114,13 @@ describe("a node's description line", () => {
           createElement(
             "div",
             { "data-node-block": "true" },
-            createElement("div", { role: "treeitem", tabIndex: -1, "data-row": "true" }),
+            createElement("div", {
+              role: "treeitem",
+              tabIndex: -1,
+              "data-row": "true",
+              "data-node-row": "true",
+              "data-instance-key": AT,
+            }),
             createElement(DescriptionLine, { rowId: NODE, nodeId: NODE, instanceKey: AT }),
             createElement(
               "div",

@@ -348,6 +348,7 @@ function useSlotIntents({
   commitThen,
   cancelThen,
   setRejected,
+  hidesValue,
   follow,
   lines,
 }: {
@@ -359,6 +360,8 @@ function useSlotIntents({
   commitThen: (after: AfterEdit) => void;
   cancelThen: (after: AfterEdit) => void;
   setRejected: (next: RejectedInput | null) => void;
+  /** It shows refused words over the value it holds: taking those out brings the value back. */
+  hidesValue: boolean;
   follow: () => void;
   lines: () => CaretGeometry;
 }): Readonly<Record<ValueSlotIntent, (e: React.KeyboardEvent) => void>> {
@@ -390,6 +393,7 @@ function useSlotIntents({
     toggle: () => begin(),
     type: (e) => begin("end", e.key),
     remove: () => {
+      if (hidesValue) return setRejected(null);
       const { afterRemoval } = landings();
       onRemove();
       afterRemoval();
@@ -469,8 +473,7 @@ function linesAround(slot: Element | null, hasCaret: boolean): CaretGeometry {
 function useSlotGestures(args: SlotArgs) {
   const { spec, shown, field, onRemove, onFollow } = args;
   const element = useRef<HTMLDivElement>(null);
-  const { mode, entry, rejected, setRejected, handle, begin, end, commitThen, cancelThen } =
-    useSlotEditing(args, element);
+  const { mode, entry, rejected, handle, begin, end, ...ends } = useSlotEditing(args, element);
   const editing = entry !== null;
   const blank = spec.isBlank(shown);
   const composing = useRef(false);
@@ -504,9 +507,8 @@ function useSlotGestures(args: SlotArgs) {
     field,
     onRemove,
     begin,
-    commitThen,
-    cancelThen,
-    setRejected,
+    ...ends,
+    hidesValue: rejected !== null && !args.isNew,
     follow,
     lines,
   });
