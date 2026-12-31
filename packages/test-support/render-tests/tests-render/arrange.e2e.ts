@@ -670,11 +670,14 @@ test("a description after the words is one line, cut where the row ends @webkit"
 }) => {
   await makeTrips(page, request);
   const text = "Take the high path past the lighthouse. ".repeat(6).trim();
+  const tag = { id: "tag.define", input: { id: "coast.tag", name: "Coast" } };
+  const defined = await (await request.post("/api/action", { data: tag })).json();
+  expect(defined.status, defined.message).toBe("succeeded");
   const input = {
     id: "described",
     text: "Described",
     parent: "trips",
-    tags: ["trip.tag"],
+    tags: ["trip.tag", "coast.tag"],
     props: [{ field: "sys.f.description", value: { t: "str", v: text } }],
   };
   const receipt = await (
@@ -696,7 +699,7 @@ test("a description after the words is one line, cut where the row ends @webkit"
   expect(await cut.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   const [end, chip] = [
     await description.boundingBox(),
-    await row.locator("[data-tag-chip]").boundingBox(),
+    await row.locator("[data-tag-chip]").first().boundingBox(),
   ];
   if (!end || !chip) throw Error("Missing part");
   expect(end.x + end.width).toBeLessThanOrEqual(chip.x);
@@ -707,7 +710,7 @@ test("a description after the words is one line, cut where the row ends @webkit"
   await carry(page, "outline.tags", "after");
   await page.mouse.up();
   await page.getByRole("button", { name: "Done" }).click();
-  await expect(row.locator(".kb-text-after [data-tag-chip]")).toBeVisible();
+  await expect(row.locator(".kb-text-after [data-tag-chip]")).toHaveCount(2);
   await expect.poll(() => height(row)).toBe(await height(plain));
   expect(await cut.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   // To write in it, all of it opens.

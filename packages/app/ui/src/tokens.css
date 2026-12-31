@@ -180,10 +180,13 @@
       min-width: min(6rem, 15%);
       margin-left: 0.5rem;
 
-      /* What stands beside it keeps its width, and the description is cut. */
-      & > :is(.kb-description-short, :has(.kb-description-short)) {
-        flex-shrink: 1000;
+      /* It starts small and grows into what is left, so what stands beside it
+       * keeps its width. Its box may be inside one that has none. */
+      & > :is(.kb-description-short, :has(> .kb-description-short)),
+      & > .contents > .kb-description-short {
+        flex: 1 1 3rem;
         min-width: 3rem;
+        max-width: max-content;
       }
     }
   }
