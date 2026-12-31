@@ -85,6 +85,17 @@ test("the keys stand on the keyboard and act on the row without taking its caret
   await expect(page.locator("[contenteditable]")).toHaveCount(0);
 });
 
+test("a keyboard that opens while the keys still load is one they stand on @webkit", async ({
+  page,
+  request,
+}) => {
+  const { keyboard, keys } = await writing(page, request);
+  const end = await keyboard.open(336);
+  await expect
+    .poll(() => keys.evaluate((el) => el.getBoundingClientRect().bottom))
+    .toBeCloseTo(end, 0);
+});
+
 test("a trigger offers its picks among the keys, typed or pressed @webkit", async ({
   page,
   request,
