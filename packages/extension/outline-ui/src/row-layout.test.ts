@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { kindsOf, SYSTEM_IDS } from "@kb/model";
 import type { Contribution } from "@kb/plugin";
 import type { OutlineNode } from "@kb/ui-sdk";
-import { familyId, layoutFields as f, layoutOf, option } from "./row-layout";
+import { familyId, layoutFields as f, layoutOf, rankAt, option } from "./row-layout";
 import type { RowPart } from "./row-plan";
 
 const references = (...ids: string[]) => ids.map((v) => ({ t: "ref" as const, v }));
@@ -160,5 +160,32 @@ describe("row layout data", () => {
     expect(forTags("short").placements[0]).toMatchObject({ place: "after", when: "point" });
     nodes.set("all", node("all", { ...forPart, [f.place]: [option(f.place, "out")] }));
     expect(forTags("short").placements[0]).toMatchObject({ place: "out", when: "point" });
+  });
+
+  it("ranks just the moved contribution, with one independent position for a tag", () => {
+    const next = { ...part, id: "notes.day" };
+    const last = { ...part, id: "notes.week" };
+    const entries = [part, next, last];
+    const rule = (id: string, order: string) =>
+      node(id, {
+        [f.part]: [{ t: "str", v: last.id }],
+        [f.place]: [option(f.place, "after")],
+        [f.rank]: [{ t: "str", v: order }],
+      });
+    const rules = new Map<string, OutlineNode>();
+    const read = (...tags: string[]) => layoutOf(entries, (id) => rules.get(id), tags).placements;
+    const ids = (...tags: string[]) => read(...tags).map(({ id }) => id);
+    expect(ids()).toEqual([part.id, next.id, last.id]);
+    const earlier = rankAt(read(), last.id, "after", next.id);
+    rules.set("shared", rule("shared", earlier));
+    rules.set(familyId, node(familyId, { [f.rows]: references("shared") }));
+    expect(ids()).toEqual([part.id, last.id, next.id]);
+    const first = rankAt(read(), last.id, "after", part.id);
+    rules.set("own", rule("own", first));
+    rules.set("trip", node("trip", { [f.rows]: references("own") }));
+    expect(ids("trip")).toEqual([last.id, part.id, next.id]);
+    expect(ids("other")).toEqual([part.id, last.id, next.id]);
+    rules.set("own", rule("own", rankAt(read("trip"), last.id, "after")));
+    expect(ids("trip")).toEqual([part.id, next.id, last.id]);
   });
 });

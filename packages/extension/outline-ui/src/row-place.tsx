@@ -19,6 +19,7 @@ export interface DrawnPart {
   readonly label: string;
   readonly content: ReactNode;
   readonly component?: boolean;
+  readonly rank?: string | undefined;
   readonly quiet: boolean;
   readonly required: boolean;
 }
@@ -212,9 +213,12 @@ export function CountingPlace({ parts, ...place }: PlaceProps) {
  * and the others keep their own controls inside the popover. */
 export function RowPlace({ parts, limited, place, header = false }: PlaceProps) {
   const end = place === "end";
+  const ranked = parts.some((part) => part.rank !== undefined);
   const ordered = limited
     ? parts.toSorted(
-        (a, b) => Number(b.required) - Number(a.required) || Number(a.quiet) - Number(b.quiet),
+        (a, b) =>
+          Number(b.required) - Number(a.required) ||
+          (ranked ? 0 : Number(a.quiet) - Number(b.quiet)),
       )
     : parts;
   // A quiet padlock has room in the margin. Keeping it out of the

@@ -37,13 +37,14 @@ async function writeRule(
 export function placePart(
   owner: string,
   part: Placement,
-  change: { place?: Destination; when?: When; show?: string },
+  change: { place?: Destination; rank?: string; when?: When; show?: string },
 ) {
   return browserHost().writes.together(async (writes) => {
     const { place, when } = change;
     const changes: Change[] = [];
     if (!part.rule) changes.push([fields.part, { t: "str", v: part.id }]);
     if (place) changes.push([fields.place, option(fields.place, place)]);
+    if (change.rank !== undefined) changes.push([fields.rank, { t: "str", v: change.rank }]);
     if (when) changes.push([fields.when, option(fields.when, when)]);
     if (change.show !== undefined)
       changes.push([SYSTEM_IDS.showField, { t: "ref", v: change.show }]);
@@ -75,7 +76,7 @@ function disposable(owner: string, id: string, label: string) {
   if (rule.children.length > 0 || rule.text !== label) return false;
   const allowed = new Set<string>(
     rule.props[fields.part]
-      ? [fields.part, fields.place, fields.when, SYSTEM_IDS.showField]
+      ? [fields.part, fields.place, fields.rank, fields.when, SYSTEM_IDS.showField]
       : [fields.place, fields.limit],
   );
   if (

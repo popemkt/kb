@@ -1,4 +1,7 @@
 import {
+  compareRootOrder,
+  rankBetween,
+  rankForInsert,
   extensionNodeId,
   SYSTEM_IDS,
   fieldShowOf,
@@ -77,6 +80,7 @@ export interface LayoutPart {
 }
 
 interface Rule {
+  readonly rank?: string | undefined;
   readonly show?: string | undefined;
   readonly id: string;
   readonly place: Destination | undefined;
@@ -84,6 +88,8 @@ interface Rule {
 }
 export interface Placement<P extends LayoutPart = LayoutPart> extends Contribution<P> {
   readonly place: Destination;
+  readonly rank: string | undefined;
+  readonly order: string;
   /** Keep the preference even on its own line, for a later move back. */
   readonly when: When;
   readonly rule: Rule | undefined;
@@ -128,6 +134,7 @@ function rulesOf(owner: OutlineNode | undefined, lookup: Lookup) {
       parts.set(part, {
         id,
         place,
+        rank: firstStr(fields.rank)(node.props),
         when: selected(node, fields.when, times),
         show: refValuesOf(node, SYSTEM_IDS.showField)[0],
       });
@@ -171,12 +178,15 @@ export function layoutOf<P extends LayoutPart>(
   const groups = new Map<string, Placement<P>>();
   const showByField = new Map<string, ReturnType<typeof fieldShowOf>>();
   const separate = new Set<string>();
+  let fallback: string | undefined;
   const placements = entries.map((entry): Placement<P> => {
     const { id, value } = entry;
     const rules = value.fixed === true ? [] : layers.map((layer) => layer.parts.get(id));
-    const requested = rules.find(
-      (rule) => rule?.place !== undefined && fits(value, rule.place),
-    )?.place;
+    const position = rules.find((rule) => rule?.place !== undefined && fits(value, rule.place));
+    const requested = position?.place;
+    const rank = position?.rank;
+    // An unranked contribution keeps its place in registration order.
+    fallback = rankBetween(fallback);
     const parent = value.group === undefined ? undefined : groups.get(value.group);
     const when =
       rules.find((rule) => rule?.when !== undefined)?.when ??
@@ -191,15 +201,51 @@ export function layoutOf<P extends LayoutPart>(
           value.fieldId,
           fieldShowOf({ [SYSTEM_IDS.showField]: [{ t: "ref", v: show }] }),
         );
-      if (parent && (parent.place !== place || (!onOwnLine(place) && parent.when !== when)))
+      if (
+        parent &&
+        (rank !== undefined ||
+          parent.place !== place ||
+          (!onOwnLine(place) && parent.when !== when))
+      )
         separate.add(value.fieldId);
     }
     const title = titlePlace(value, place, requested !== undefined);
-    const resolved = { ...entry, rule: rules[0], place, when, title, show };
+    const resolved = {
+      ...entry,
+      rule: rules[0],
+      place,
+      rank,
+      order: rank ?? fallback,
+      when,
+      title,
+      show,
+    };
     groups.set(id, resolved);
     return resolved;
   });
-  return { placements, slots, separate, showByField, target: tags[0] ?? source };
+  return {
+    placements: placements.some((p) => p.rank !== undefined)
+      ? placements.toSorted(compareRootOrder)
+      : placements,
+    slots,
+    separate,
+    showByField,
+    target: tags[0] ?? source,
+  };
+}
+
+/** Only the moved part is written, even between two inherited neighbours. */
+export function rankAt(
+  placements: readonly Placement[],
+  id: string,
+  place: Destination,
+  before?: string,
+) {
+  const others = placements.filter(
+    (p) => p.place === place && p.id !== id && p.value.fixed !== true,
+  );
+  const at = others.findIndex((p) => p.id === before);
+  return rankForInsert(others, at < 0 ? others.length : at);
 }
 
 /** A value left out of a list is still available on its page. A title has

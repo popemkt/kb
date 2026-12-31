@@ -140,7 +140,7 @@ export function rowLayout(
 /** Decide whether there is anything to place before reserving a column.
  * Drawing or deciding visibility can fail here, and its children can fail later in React. */
 function drawContribution(
-  { id, owner, value: part, when }: Placement<RowPart>,
+  { id, owner, value: part, when, rank }: Placement<RowPart>,
   ...args: Parameters<RowPart["draw"]>
 ) {
   const [row, , place, mark] = args;
@@ -153,6 +153,7 @@ function drawContribution(
       mark,
       component: installed && typeof content !== "string",
       label: part.label,
+      rank,
       required: part.required === true || row.editing === id,
       quiet:
         row.editing !== id &&

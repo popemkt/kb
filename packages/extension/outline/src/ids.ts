@@ -10,6 +10,7 @@ export const OUTLINE_IDS = {
   layout: {
     rows: "sys.f.outline.layout",
     part: "sys.f.outline.part",
+    rank: "sys.f.outline.rank",
     place: "sys.f.outline.place",
     when: "sys.f.outline.when",
     limit: "sys.f.outline.limit",

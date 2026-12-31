@@ -38,6 +38,7 @@ import {
   fieldPlace,
   option as refOption,
   fits,
+  rankAt,
   isDestination,
   onOwnLine,
   layoutFields,
@@ -617,7 +618,10 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
     }
     say("");
     if (part.place === place) return;
-    void placePart(layout.target, part, { place }).then(() => {
+    void placePart(layout.target, part, {
+      place,
+      rank: rankAt(layout.placements, part.id, place),
+    }).then(() => {
       if (!movingWithKeys) return;
       announce(part.value.label + " moved to " + places[place] + ".");
       requestAnimationFrame(() =>
