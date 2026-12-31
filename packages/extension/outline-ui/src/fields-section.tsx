@@ -1,4 +1,3 @@
-import { PreviewContext } from "./layout-preview";
 import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
 import { cardinalityOf, declaresOptionSet, type FieldType } from "@kb/model";
 import { PlusIcon, XIcon } from "@phosphor-icons/react";
@@ -131,6 +130,7 @@ export function FieldValueStack({
   onFollow,
   instanceKey,
 }: FieldValueStackProps) {
+  const firstClearAtEnd = useContext(ClearValue) !== null;
   const { schema } = context;
   const { spec } = useSlotKind(fieldType, fieldId, schema);
   const many = cardinalityOf(schema.get(fieldId)?.props, (id) => schema.get(id)) === "many";
@@ -179,7 +179,7 @@ export function FieldValueStack({
         <ValueItem
           key={key}
           layout={spec.layout}
-          onRemove={readOnly ? null : () => field.remove(value)}
+          onRemove={readOnly || (i === 0 && firstClearAtEnd) ? null : () => field.remove(value)}
           onAdd={canAdd && i === values.length - 1 && pending.length === 0 ? field.addValue : null}
         >
           <ValueSlot
@@ -436,7 +436,7 @@ function useFieldHandle({
     many,
     readOnly,
     add: (value) => void browserHost().writes.updateProp(nodeId, fieldId, value),
-    remove: (value) => void browserHost().writes.removeProp(nodeId, fieldId, value),
+    remove: (value) => removeValue(nodeId, fieldId, value),
     create: (creation, name) => browserHost().writes.createRefTarget(creation, name),
     openPicker: (query = "") => setPicker({ query }),
     addSlot: () => setPending((ids) => [...ids, (nextPending.current += 1)]),
@@ -475,6 +475,40 @@ function useFieldHandle({
   };
 }
 
+function removeValue(nodeId: string, fieldId: string, value: PropValue) {
+  void browserHost().writes.removeProp(nodeId, fieldId, value);
+}
+
+/** The first remove travels with the field name and icon. Extra values
+ * keep their own button, as on the shared, unarranged field line. */
+function fieldClear(
+  nodeId: string,
+  fieldId: string,
+  values: readonly PropValue[],
+  readOnly: boolean,
+) {
+  const [first] = values;
+  return !readOnly && first ? (
+    <ClearButton onRemove={() => removeValue(nodeId, fieldId, first)} />
+  ) : null;
+}
+
+function ClearButton({ onRemove }: { onRemove: () => void }) {
+  return (
+    <IconButton
+      label="Remove this value"
+      onMouseDown={(e) => e.preventDefault()}
+      icon={XIcon}
+      // The keyboard's remove is Backspace on the value; this is the pointer's.
+      tabIndex={-1}
+      onClick={(e) => {
+        e.stopPropagation();
+        onRemove();
+      }}
+    />
+  );
+}
+
 /**
  * One value in a stack, and its actions at the end of its first line
  * (`.kb-value-actions`): the "×" that takes it out and, on the field's last
@@ -497,11 +531,7 @@ function ValueItem({
   children: React.ReactNode;
 }) {
   const inline = layout === "inline";
-  const control = useContext(ClearValue);
-  const preview = useContext(PreviewContext);
-  const clear = typeof control === "string" ? control : "always";
-  const draw = (button: React.ReactNode) =>
-    preview && typeof control === "object" ? preview.handle(control.id, "end", button) : button;
+  const clear = useContext(ClearValue) ?? "point";
   return (
     <div
       className={cn("group/value flex min-w-0 items-start", inline && "max-w-full")}
@@ -516,24 +546,13 @@ function ValueItem({
       >
         {onRemove !== null &&
           clear !== "out" &&
-          draw(
-            inline ? (
-              <ChipRemoveButton onRemove={onRemove} when={clear} />
-            ) : (
-              <Reveal by={clear === "always" ? null : "value"} touch="focus" className="h-6">
-                <IconButton
-                  label="Remove this value"
-                  icon={XIcon}
-                  // The keyboard's remove is Backspace on the value; this is the pointer's.
-                  tabIndex={-1}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onRemove();
-                  }}
-                />
-              </Reveal>
-            ),
-          )}
+          (inline ? (
+            <ChipRemoveButton onRemove={onRemove} when={clear} />
+          ) : (
+            <Reveal by={clear === "always" ? null : "value"} touch="focus" className="h-6">
+              <ClearButton onRemove={onRemove} />
+            </Reveal>
+          ))}
         {onAdd !== null && <AddValueButton onAdd={onAdd} />}
       </span>
     </div>
@@ -635,13 +654,14 @@ export function NodeField({
   instanceKey,
 }: NodeFieldProps) {
   const follow = useFollow();
-  const drawing = useFieldDrawing(nodeId, fieldId, context.schema, label);
+  const { readOnly, managed } = useFieldWrite(nodeId, fieldId, context.schema, valueOnly);
+  const clear = fieldClear(nodeId, fieldId, values, readOnly);
+  const drawing = useFieldDrawing(nodeId, fieldId, context.schema, label, clear);
   const onRow = drawing?.form === "row";
   const opened = useContext(CloseOpenedField);
   const fieldType = resolveFieldTypeById(fieldId, context.schema);
   const { icon } = useSlotKind(fieldType, fieldId, context.schema);
   const fieldNode = context.schema.get(fieldId);
-  const { readOnly, managed } = useFieldWrite(nodeId, fieldId, context.schema, valueOnly);
   // An option field whose kind previews at card size is chosen by sight: its
   // options laid out at once (DESIGN-UI.md → Field values → option galleries).
   const card = useOptionPreview(fieldId, "card");

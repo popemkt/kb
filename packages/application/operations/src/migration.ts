@@ -50,7 +50,7 @@ import {
   type NodeId,
 } from "@kb/model";
 import { trustDigest } from "@kb/sandbox";
-import { withDirectHostGrant, withMigrationFamily } from "./acting-family.ts";
+import { withStoreRestoreGrant, withMigrationFamily } from "./acting-family.ts";
 import { persistPlannedEffect, reloadEffect } from "./session.ts";
 import { currentBackup, storeRestoreEffect } from "./store-backup.ts";
 
@@ -841,8 +841,7 @@ export const migrationRollbackEffect = Effect.fn("migration.rollback")(function*
   DomainError,
   KbCtx | KbStore | KbRoots | FamilyKernels
 > {
-  return yield* withDirectHostGrant(
-    "store.restore",
+  return yield* withStoreRestoreGrant(
     Effect.gen(function* () {
       const id = input.migration;
       const migration = yield* migrationOf(id);

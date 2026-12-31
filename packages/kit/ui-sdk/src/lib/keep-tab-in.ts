@@ -11,6 +11,8 @@ const FOCUSABLE = [
   .map((control) => `${control}:not([tabindex="-1"])`)
   .join();
 
+export const tabStopsIn = (panel: HTMLElement) => panel.querySelectorAll<HTMLElement>(FOCUSABLE);
+
 /**
  * A panel's keydown: Tab and Shift+Tab go round its controls, never out to
  * the page behind it, whatever the panel is: a dialog, a palette, a menu.
@@ -19,7 +21,7 @@ const FOCUSABLE = [
 export function keepTabIn(event: KeyboardEvent<HTMLElement>): boolean {
   if (event.key !== "Tab") return false;
   const panel = event.currentTarget;
-  const controls = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)];
+  const controls = [...tabStopsIn(panel)];
   const active = panel.ownerDocument.activeElement;
   const [first, last] = [controls[0], controls.at(-1)];
   // Between its ends the browser moves the focus, over what is drawn.

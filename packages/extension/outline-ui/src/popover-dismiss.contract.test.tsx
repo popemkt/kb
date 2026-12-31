@@ -11,6 +11,7 @@ dismissContract({
         <LayoutParts
           field
           withSlots
+          sources={new Map()}
           layout={fieldLayout("field", "line", () => undefined)}
           say={() => {}}
           onMove={() => {}}

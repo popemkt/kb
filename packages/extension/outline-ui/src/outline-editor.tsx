@@ -167,7 +167,7 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
   const rootRows = <RootRows root={root} view={rootView?.key ?? null} />;
 
   return (
-    <div className="outline-editor px-2">
+    <div className="outline-editor px-2 has-[[data-arrange]]:@container">
       {target !== undefined && <LayoutEditor nodeId={target} onClose={endLayout} />}
       <PreviewContext.Provider value={preview}>
         <div

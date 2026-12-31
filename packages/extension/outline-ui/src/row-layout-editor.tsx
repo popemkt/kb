@@ -11,10 +11,12 @@ import {
   firstStr,
 } from "@kb/model";
 import { useDrag, type Drag } from "./layout-drag";
+import { layoutWrites } from "./row-layout-session";
 import { useUndoRedoKeymap } from "./outline-host";
 import { ColorSwatchEditor } from "./field-value";
 import {
   type ReactNode,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -81,12 +83,14 @@ function Part({
   inherited: boolean;
   choose: () => void;
 }) {
+  const sourceId = useId();
   return (
     <button
       type="button"
       data-row-part={part.id}
       data-row-place={part.place}
       aria-label={part.value.label}
+      aria-describedby={source === undefined ? undefined : sourceId}
       title={different ? "Changed for this tag" : undefined}
       aria-pressed={selected}
       className={cn(
@@ -106,7 +110,10 @@ function Part({
       )}
       <span className="min-w-0 truncate">{part.value.label}</span>
       {source !== undefined && (
-        <small className="min-w-0 max-w-32 truncate text-caption text-muted-foreground">
+        <small
+          id={sourceId}
+          className="min-w-0 max-w-32 truncate text-caption text-muted-foreground"
+        >
           {source}
         </small>
       )}
@@ -192,7 +199,7 @@ function Slots({
     );
   return (
     <div className="flex flex-col gap-2" role="group" aria-label="Row slots">
-      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:flex lg:flex-wrap lg:items-stretch">
+      <div className="flex items-stretch gap-1.5 overflow-x-auto [&>[data-row-destination]]:min-w-min">
         {zone("gutter")}
         <span
           className="flex items-center justify-center text-heading text-muted-foreground"
@@ -201,7 +208,7 @@ function Slots({
           •
         </span>
         {zone("before")}
-        <span className="flex flex-1 items-center justify-center whitespace-nowrap px-2 text-ui font-medium">
+        <span className="flex flex-1 items-center justify-center whitespace-nowrap px-1 text-ui font-medium">
           Words
         </span>
         {zone("after")}
@@ -249,7 +256,7 @@ function FieldShow({ id, part, owner }: { id: string; part?: Placement; owner: s
             onClick={() => {
               if (active) return;
               if (part) void placePart(owner, part, { show: option });
-              else void browserHost().writes.replaceField(id, field, [{ t: "ref", v: option }]);
+              else void layoutWrites().replaceField(id, field, [{ t: "ref", v: option }]);
             }}
           >
             {schema.get(option)?.text}
@@ -363,7 +370,7 @@ function TagColor({ tag }: { tag: OutlineNode }) {
         <ColorSwatchEditor
           readOnly={readOnly}
           value={firstStr(SYSTEM_IDS.colorField)(tag.props) ?? ""}
-          onCommit={(color) => void browserHost().writes.setTagColor(tag.id, color || null)}
+          onCommit={(color) => void layoutWrites().setTagColor(tag.id, color || null)}
         />
       </RowTabProvider>
     </div>
@@ -382,7 +389,7 @@ function FieldChoice({
   const { schema } = useGraphRead();
   const { readOnly } = useFieldWrite(nodeId, layoutFields.place, schema);
   const setPlace = (place?: "after" | "below") =>
-    browserHost().writes.replaceField(
+    layoutWrites().replaceField(
       nodeId,
       layoutFields.place,
       place ? [refOption(layoutFields.place, place)] : [],
@@ -415,28 +422,13 @@ function FieldChoice({
   );
 }
 
-/** History entries keep their identity across undo and redo. The session can
- * move either way among new entries, never into either stack it found. */
 function useLayoutUndo() {
   const { graph, writes } = browserHost();
-  const [session] = useState(() => {
-    const { undo, redo } = writes.history();
-    const earlier = new Set([...undo, ...redo]);
-    const available = (way: "undo" | "redo") => {
-      const next = writes.history()[way].findLast((entry) => !isSpent(entry));
-      return next !== undefined && !earlier.has(next);
-    };
-    const step = (way: "undo" | "redo") => {
-      if (available(way)) void writes[way]();
-    };
-    return {
-      canUndo: () => available("undo"),
-      undo: () => step("undo"),
-      redo: () => step("redo"),
-    };
-  });
-  useUndoRedoKeymap(document, session);
-  return useSyncExternalStore(graph.subscribe, session.canUndo) ? session.undo : undefined;
+  useUndoRedoKeymap(document, writes);
+  const canUndo = useSyncExternalStore(graph.subscribe, () =>
+    writes.history().undo.some((entry) => !isSpent(entry)),
+  );
+  return canUndo ? () => void writes.undo() : undefined;
 }
 
 const toggle = (label: string, active: boolean, change: () => void) => (
@@ -493,10 +485,8 @@ function useExamples(nodeId: string) {
   return { controls, empty, pageRows };
 }
 
-const emptySources: Sources = new Map();
-
 export function LayoutParts({
-  sources = emptySources,
+  sources,
   field,
   layout,
   withSlots,
@@ -506,7 +496,7 @@ export function LayoutParts({
   field: boolean;
   layout: RowLayout;
   withSlots: boolean;
-  sources?: Sources;
+  sources: Sources;
   say: (text: string) => void;
   onMove: Move;
 }) {
@@ -530,6 +520,10 @@ export function LayoutParts({
   );
   const position = useAnchoredPosition(anchor, panel, !!selected);
   useDismiss(!!selected, { inside: [panel], trigger: anchor }, () => select(null));
+  useLayoutEffect(() => {
+    if (selected && "part" in selected && selected.anchor === document.activeElement)
+      panel.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
+  }, [selected]);
   const move: Move = (part, place, before) => {
     select(null);
     onMove(part, place, before);

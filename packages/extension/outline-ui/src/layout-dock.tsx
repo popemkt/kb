@@ -50,7 +50,7 @@ export function Dock({
       aria-label="Not on the row"
       data-row-destination="out"
       className={cn(
-        "fixed inset-x-0 bottom-0 z-20 mx-auto max-w-4xl rounded-t-xl border border-border bg-background p-2 shadow-floating sm:p-3",
+        "fixed bottom-0 z-20 w-[100cqw] rounded-t-xl border border-border bg-background p-2 shadow-floating sm:p-3",
         carried && (fits(carried.value, "out") ? "border-primary" : "opacity-30"),
       )}
     >

@@ -2,7 +2,7 @@ import { isAbsolute, join, normalize, relative, resolve } from "node:path";
 import { isValidWorkspaceName } from "@kb/contracts";
 
 /**
- * Where the three workspace ports keep their bytes, and the one rule they all
+ * Where the workspace ports keep their bytes, and the one rule they all
  * enforce: a name is an id, never a path. Every resolver below turns a name
  * into an absolute path inside its own directory or returns null — traversal,
  * absolute names, nested segments and separator tricks all land on null.
@@ -16,10 +16,6 @@ export const ASSETS_URL_PREFIX = "assets/";
 
 export function queriesDir(root: string): string {
   return resolve(root, ".kb", "queries");
-}
-
-export function viewsDir(root: string): string {
-  return resolve(root, ".kb", "views");
 }
 
 export function assetsDir(root: string): string {
@@ -45,15 +41,11 @@ export function resolveSavedQueryFile(root: string, name: string): string | null
   return resolveInDir(queriesDir(root), name, ".edn");
 }
 
-export function resolveViewFile(root: string, name: string): string | null {
-  return resolveInDir(viewsDir(root), name, ".json");
-}
-
 /**
  * Resolve `GET /assets/<name>` (or bare `assets/<name>`) to an absolute file
  * path under `.kb/assets`. Returns null on traversal / empty name.
  *
- * Unlike a saved query or a view, an asset name may be nested: the store is
+ * Unlike a saved query, an asset name may be nested: the store is
  * opaque and Logseq-style layouts put files in subdirectories.
  */
 export function resolveAssetFile(root: string, pathname: string): string | null {

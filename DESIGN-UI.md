@@ -1499,9 +1499,7 @@ gives a trailing `\n` and the placeholder a browser leaves in a row it
 emptied (Backspace on the last character, or select all and delete), which
 typing then goes in front of. Read as `\n`, that placeholder would store a
 newline nobody typed, and Enter at the end would carry it into every row it
-opens. Text stored that way before this rule is trimmed by core's migration
-`core.trim-trailing-breaks`
-([DESIGN.md → Plugin data migrations](DESIGN.md#plugin-data-migrations)).
+opens. Existing text keeps its trailing line breaks.
 While editing, the DOM is the text: it is rebuilt from `content` on mount and
 when `content` moved on its own (a merge), never from a `content` still behind
 the editor's own writes. Text undo inside the row is the host's
@@ -1632,12 +1630,19 @@ Settings and Atlas return to the last outline or Home. The bar switches
 between the page and a view with labelled slots above the same rows.
 A slot owns its options. An empty page starts with the slots open.
 While arranging, notes stay read-only. Each change takes effect at once.
-Undo stops at the start of this session. Done leaves the layout in place.
+The bar, keyboard and command palette all step the open layout's history.
+Done keeps the layout and resumes the note history at the point it left.
+On a tag page each entry point arranges the rows tagged with that tag.
 
 Press a part for its options, or drag it on a row or between slots. On a
-touchscreen, hold briefly to pick it up. The rows in view show the proposed
-position until the drop or Escape. The arrow keys move the focused part
-and Enter opens its options. With no matching row, the slots still work.
+touchscreen, hold briefly to pick it up. Rows keep their positions and
+heights throughout the drag. The rows in view show an inline move together.
+Under and Below preview only over the row under the pointer. Dropping
+applies the move to all matching rows. Escape cancels it.
+
+Tab visits the rows once, at the last part used. The arrow keys move the
+focused part and Enter opens its options. Escape returns to the part.
+With no matching row, the slots still work.
 
 **Not on the row** sits at the bottom of the window and opens as a sheet on
 a phone. It lists omitted parts and offers individual fields from the tags

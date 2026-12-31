@@ -45,6 +45,12 @@ test("place and undo on the Outline card", async ({ page, request }, info) => {
   await expect(target("end")).toContainText("Padlock");
   await tags.focus();
   await page.keyboard.press("Enter");
+  await expect(tags).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(mode.locator("[data-layout-options] :focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(tags).toBeFocused();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowRight");
   await expect(target("under")).toContainText("Tags");
   await expect(tags).toBeFocused();
@@ -233,6 +239,108 @@ async function addCheckbox(request: APIRequestContext) {
   ]);
   await add("g.parent", [optionOf("sys.f.type", "g.task")]);
 }
+
+test("the palette and the page can only change the open layout @webkit", async ({
+  page,
+  request,
+}) => {
+  await addCheckbox(request);
+  await page.goto("/");
+  const check = page
+    .locator('[data-node-row][data-node-id="g.parent"]')
+    .getByRole("checkbox")
+    .first();
+  await check.click();
+  await expect(check).toBeChecked();
+  const mode = await openBySearch("Arrange rows");
+  async function search(words: string) {
+    await page.getByRole("button", { name: "Open search palette" }).click();
+    await page.getByRole("combobox", { name: "Search and open" }).fill(words);
+    return page.getByRole("option", { name: new RegExp("^" + words + "\\b") });
+  }
+  async function openBySearch(words: string) {
+    await (await search(words)).click({ timeout: 4000 });
+    return page.locator("[data-arrange]");
+  }
+  const pick = (name: string) => mode.getByRole("button", { name, exact: true });
+  await expect(pick("Undo")).toBeDisabled();
+  await search("Undo");
+  await expect(page.locator('[data-picker-id="sys.cmd.undo"]')).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await search("Add node");
+  await expect(page.locator('[data-picker-id="sys.cmd.add-node"]')).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-create-child-zone]")).toHaveCount(0);
+  await pick("With slots").click();
+  await pick("Tags").click();
+  await pick("Under").click();
+  await expect(pick("Undo")).toBeEnabled();
+  await openBySearch("Undo");
+  await expect(pick("Undo")).toBeDisabled();
+  await openBySearch("Redo");
+  await expect(pick("Undo")).toBeEnabled();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(pick("Undo")).toBeDisabled();
+  await page.keyboard.press("ControlOrMeta+z");
+  await pick("Done").click();
+  await expect(check).toBeChecked();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(check).not.toBeChecked();
+});
+
+for (const way of ["palette", "toolbar"]) {
+  test("the tag is the target from the " + way + " @webkit", async ({ page, request }) => {
+    await perform(request, "tag.define", { id: "layout.tag", name: "Walk" });
+    await page.goto("/node/layout.tag");
+    await expect(page.getByRole("button", { name: "Arrange rows", exact: true })).toBeVisible();
+    if (way === "palette") {
+      await page.keyboard.press("ControlOrMeta+k");
+      await page.getByRole("combobox", { name: "Search and open" }).fill("arrange rows");
+      await page.getByRole("option", { name: /Arrange rows/ }).click();
+    } else {
+      await page.getByRole("button", { name: "Show view toolbar" }).first().press("Enter");
+      await page
+        .getByRole("toolbar", { name: "View options" })
+        .getByRole("button", { name: "Arrange rows" })
+        .click();
+    }
+    const mode = page.locator("[data-arrange]");
+    await expect(mode).toHaveAccessibleName("Rows tagged Walk");
+    await mode.getByRole("button", { name: "With slots" }).click();
+    await mode.getByRole("button", { name: "Tags", exact: true }).click();
+    await mode.getByRole("button", { name: "Under", exact: true }).click();
+    await expect(mode.locator('[data-row-destination="under"]')).toContainText("Tags");
+    await page.reload();
+    await page.getByRole("button", { name: "Arrange rows", exact: true }).first().click();
+    await mode.getByRole("button", { name: "With slots" }).click();
+    await expect(mode.locator('[data-row-destination="under"]')).toContainText("Tags");
+  });
+}
+
+test("the slots on a line stay in order beside the words", async ({ page }) => {
+  await page.setViewportSize({ width: 1360, height: 900 });
+  const mode = await arrange(page);
+  const slots = mode.locator(
+    '[data-row-destination="gutter"],[data-row-destination="before"],[data-row-destination="after"],[data-row-destination="right"],[data-row-destination="end"],[data-row-destination="rightGutter"]',
+  );
+  await expect(slots).toHaveCount(6);
+  for (const width of [1360, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    if (width === 1360)
+      expect(
+        await slots.first().evaluate((el) => {
+          const line = el.parentElement;
+          return line && line.scrollWidth - line.clientWidth;
+        }),
+      ).toBe(0);
+    const boxes = await slots.evaluateAll((items) => items.map((el) => el.getBoundingClientRect()));
+    expect(new Set(boxes.map((b) => b.y)).size).toBe(1);
+    expect(boxes.every((b, i) => i === 0 || b.left >= (boxes[i - 1]?.right ?? 0))).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  }
+});
 
 test("layout Undo leaves earlier changes alone, including after reopening @webkit", async ({
   page,
@@ -606,6 +714,47 @@ async function fieldRows(request: APIRequestContext) {
   ]);
   return add;
 }
+
+test("Name and Clear keep the slot order on the field after reload @webkit", async ({
+  page,
+  request,
+}) => {
+  const add = await fieldRows(request);
+  await add("train", "Train", [
+    optionOf("sys.f.type", "travel.t"),
+    { field: "travel.Fare", value: { t: "str", v: "18 euros" } },
+  ]);
+  const open = async () => {
+    await page.goto("/node/travel.Fare");
+    await page.getByRole("button", { name: "Arrange field", exact: true }).click();
+  };
+  await open();
+  const mode = page.locator("[data-arrange]");
+  const slot = mode.locator('[data-row-destination="end"]');
+  const instance = page
+    .locator(
+      '[data-instances-of] [data-node-block][data-node-id="train"] [data-field="travel.Fare"]',
+    )
+    .first();
+  const order = async () => {
+    await expect(slot.locator("[data-row-part]")).toHaveText(["Name", "Clear"]);
+    await expect(
+      instance.locator('[data-row-part="line.name"],[data-row-part="line.clear"]'),
+    ).toHaveCount(2);
+    expect(
+      await instance
+        .locator('[data-row-place="end"][data-row-part]')
+        .evaluateAll((items) => items.map((i) => i.getAttribute("data-row-part"))),
+    ).toEqual(["line.name", "line.clear"]);
+  };
+  await mode
+    .getByRole("button", { name: "Name", exact: true })
+    .dragTo(slot.locator("[data-row-part]"), { targetPosition: { x: 1, y: 7 } });
+  await order();
+  await mode.getByRole("button", { name: "Done" }).click();
+  await open();
+  await order();
+});
 
 test("a field keeps independent line and row drawings and a tag can move only that field", async ({
   page,
@@ -1114,11 +1263,55 @@ test.describe("a short hold on a phone", () => {
   });
 });
 
+test("previewing a field from the dock leaves each line at its original height @webkit", async ({
+  page,
+  request,
+}) => {
+  const add = await fieldRows(request);
+  for (const id of ["bus", "train", "boat"])
+    await add(id, id, [
+      optionOf("sys.f.type", "travel.t"),
+      { field: "travel.Fare", value: { t: "str", v: "18 euros" } },
+    ]);
+  const mode = await arrange(page);
+  await mode.getByRole("button", { name: "On the page", exact: true }).click();
+  const fare = mode.getByRole("button", { name: "Fare", exact: true });
+  await fare.hover();
+  const rows = page.locator("[data-outline-page] [data-row-line]");
+  const bounds = () =>
+    rows.evaluateAll((items) =>
+      items.map((item) => {
+        const { top, height } = item.getBoundingClientRect();
+        return [top, height];
+      }),
+    );
+  const target = await page
+    .locator('[data-node-row][data-node-id="boat"] .kb-text-row')
+    .first()
+    .boundingBox();
+  if (!target) throw Error("Missing boat");
+  const original = await bounds();
+  await page.mouse.down();
+  await page.mouse.move(target.x + target.width / 2, target.y + 11);
+  await expect(
+    rows.locator('[data-row-part="outline.fields.travel.Fare"][data-row-place="after"]'),
+  ).toHaveCount(3);
+  expect(await bounds()).toEqual(original);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(fare).toBeVisible();
+  expect(await bounds()).toEqual(original);
+});
+
 test("the dock finds fields by tag, puts this page first and keeps a field taken off @webkit", async ({
   page,
   request,
 }) => {
   const add = await fieldRows(request);
+  await add("walk.time", "Time", [
+    optionOf("sys.f.type", "sys.field"),
+    optionOf("sys.f.fieldType", "sys.ft.text"),
+  ]);
   await add("walk.duration", "Duration", [
     optionOf("sys.f.type", "sys.field"),
     optionOf("sys.f.fieldType", "sys.ft.text"),
@@ -1126,6 +1319,7 @@ test("the dock finds fields by tag, puts this page first and keeps a field taken
   await add("walk", "Walking", [
     optionOf("sys.f.type", "sys.tag"),
     optionOf("sys.f.fields", "walk.duration"),
+    optionOf("sys.f.fields", "walk.time"),
   ]);
   await add("train", "Train", [
     optionOf("sys.f.type", "travel.t"),
@@ -1138,6 +1332,11 @@ test("the dock finds fields by tag, puts this page first and keeps a field taken
   await expect(dock.locator("[data-row-part]").first()).toContainText("Fare");
   await expect(fare).toContainText("Trip");
   const find = dock.getByRole("searchbox");
+  await find.fill("Time");
+  const times = dock.getByRole("button", { name: "Time", exact: true });
+  await expect(times).toHaveCount(2);
+  await expect(times.first()).toHaveAccessibleDescription(/Trip/);
+  await expect(times.last()).toHaveAccessibleDescription(/Walking/);
   await find.fill("Walking");
   await expect(dock.getByRole("button", { name: "Duration" })).toBeVisible();
   await expect(fare).toHaveCount(0);

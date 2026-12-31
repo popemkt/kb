@@ -10,7 +10,6 @@ import {
   type LayoutPart,
   type Lookup,
   type PlacementChange,
-  type Placement,
   type When,
 } from "./row-layout";
 
@@ -20,8 +19,8 @@ interface FieldPart extends LayoutPart {
   readonly piece: Piece;
 }
 export const FieldForm = createContext<Form | null>(null);
-type Clear = When | "out" | Placement;
-export const ClearValue = createContext<Clear>("point");
+type Clear = When | "out";
+export const ClearValue = createContext<Clear | null>(null);
 
 function parts(form: Form): Contribution<FieldPart>[] {
   const startsOut = () => form === "row";
@@ -68,6 +67,7 @@ export function useFieldDrawing(
   fieldId: string,
   schema: SchemaIndex,
   label: string,
+  clearButton: ReactNode,
 ) {
   const form = useContext(FieldForm);
   const preview = useContext(PreviewContext);
@@ -85,7 +85,7 @@ export function useFieldDrawing(
     ? fieldLayout(fieldId, form, (id) => schema.get(id), change)
     : planIn(cache, form, schema, (lookup) => fieldLayout(fieldId, form, lookup));
   const clear = placements.find((p) => p.value.piece === "clear");
-  const control = clear && clear.place !== "out" ? (handle ? clear : clear.when) : "out";
+  const control = clear?.place === "end" ? clear.when : "out";
   const arrange: NonNullable<Parameters<typeof FieldRow>[0]["arrange"]> = ({
     icon,
     name,
@@ -93,8 +93,9 @@ export function useFieldDrawing(
   }) => {
     const at = (place: "before" | "end") =>
       placements.flatMap(({ id, value: { piece }, place: where, when }) => {
-        if (place !== where || piece === "clear") return [];
-        const part = piece === "icon" ? icon : name;
+        if (place !== where) return [];
+        const part = { icon, name, clear: clearButton }[piece];
+        if (part === null || part === undefined) return [];
         return [
           <Fragment key={id}>{handle ? handle(id, place, part) : shown(part, when)}</Fragment>,
         ];

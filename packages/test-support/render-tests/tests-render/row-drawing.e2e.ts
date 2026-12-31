@@ -235,3 +235,48 @@ test("an installed action, text or drawing has one place in the dock even if not
   await expect(dock.locator("[data-row-part]")).toHaveCount(0);
   await expect(editor.locator('[data-row-destination="end"]')).toContainText("Star this");
 });
+
+const ref = (field: string, v: string) => ({ field, value: { t: "ref", v } });
+
+test("a slot with fields and a row without them keep the same order after reload @webkit", async ({
+  page,
+  request,
+}) => {
+  const add = async (id: string, props: unknown[] = []) => {
+    const data = { id: "node.add", input: { id, text: id, position: 0, props } };
+    const receipt = await (await request.post("/api/action", { data })).json();
+    expect(receipt.status, receipt.message).toBe("succeeded");
+  };
+  await add("extras.field", [
+    ref("sys.f.type", "sys.field"),
+    ref("sys.f.fieldType", "sys.ft.text"),
+  ]);
+  await add("extras.tag", [ref("sys.f.type", "sys.tag"), ref("sys.f.fields", "extras.field")]);
+  await add("gap0");
+  await page.goto("/");
+  const row = page.locator('[data-node-row][data-node-id="gap0"]').first();
+  await expect(row).toBeVisible();
+  const open = async () => {
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("combobox", { name: "Search and open" }).fill("row layout");
+    await page.getByRole("option", { name: /Arrange rows/ }).click();
+    await page.getByRole("button", { name: "With slots" }).click();
+  };
+  await open();
+  const end = page.locator('[data-row-destination="end"]');
+  await end.getByRole("button", { name: "End options" }).click();
+  await page.getByRole("button", { name: "Show all", exact: true }).click();
+  await page.keyboard.press("Escape");
+  const parts = end.getByRole("button", { name: /^Draw [ABC]$/ });
+  await expect(parts).toHaveText(["Draw A", "Draw B", "Draw C"]);
+  await parts.first().dragTo(parts.last(), { targetPosition: { x: 1, y: 6 } });
+  const expected = ["Draw B", "Draw A", "Draw C"];
+  await expect(parts).toHaveText(expected);
+  const rendered = row.getByText(/^Visible [ABC]$/);
+  await expect(rendered).toHaveText(["Visible B", "Visible A", "Visible C"]);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.reload();
+  await expect(rendered).toHaveText(["Visible B", "Visible A", "Visible C"]);
+  await open();
+  await expect(parts).toHaveText(expected);
+});

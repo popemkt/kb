@@ -4,39 +4,64 @@
  * runtime's `KbRoots` adapter) and the runtime layer over this one both build
  * on it without importing each other.
  */
-import { Effect, Exit } from "effect";
-import type { FileSystem } from "effect/FileSystem";
-import { legacyViewShapes, type DomainError, type KbNode, type SeedRetirement } from "@kb/model";
+import { Effect, Exit, Logger } from "effect";
+import { join } from "node:path";
+import { FileSystem } from "effect/FileSystem";
+import { isViewNode, SYSTEM_IDS, type DomainError, type KbNode } from "@kb/model";
 import { derivedWith, type TextCandidates } from "@kb/query";
 import type { KbContext } from "@kb/contracts";
-import { readLegacyDocsViews, savedQueriesLayer } from "@kb/workspace-fs";
+import { savedQueriesLayer } from "@kb/workspace-fs";
 import { sessionOver } from "./own-write.ts";
 import { holdSavedQueries } from "./saved-queries.ts";
-import { reconcileSessionSchema, sessionSeed } from "./session-schema.ts";
+import { reconcileSessionSchema } from "./session-schema.ts";
 import { selectStore } from "./store-selection.ts";
 
-/**
- * Warn, and only warn, that a store or its root still holds what came before
- * view nodes: the shapes `views.migrate` rewrites and the spec files it
- * imports.
- */
-const reportLegacyViews = Effect.fn("kb.open.legacyViews")(function* (
-  root: string,
-  nodes: KbNode[],
-  retirements: readonly SeedRetirement[],
-) {
-  const files = yield* readLegacyDocsViews(root);
-  const held = [
-    ...legacyViewShapes(nodes, retirements),
-    ...(files.views.length > 0
-      ? [`.kb/views spec(s) ${files.views.map((view) => view.name).join(", ")}`]
-      : []),
-    ...files.skipped,
-  ];
-  if (held.length > 0)
-    yield* Effect.logWarning(
-      `kb: ${root} holds shapes from before view nodes; run the views.migrate action: ${held.join("; ")}`,
-    );
+// These ids can survive in keys, refs or child lists even after the definition is gone.
+const oldViewIds = new Set([
+  "sys.tag.graph-perspective",
+  "sys.graph.renderer.force2d",
+  "sys.graph.renderer.tree",
+  "sys.graph.renderer.cluster",
+  "sys.graph.renderer.force3d",
+  "sys.graph.renderer.treemap",
+  "sys.f.view.mode",
+  "sys.f.view.placement",
+  "sys.view-placement.inline",
+  "sys.view-placement.beside",
+  "sys.view-placement.float",
+]);
+
+// These settings still belong on view nodes. Older stores put them directly on lists.
+const listSettings = new Set<string>([
+  SYSTEM_IDS.viewSortField,
+  SYSTEM_IDS.viewSortDirField,
+  SYSTEM_IDS.viewDisplayField,
+  SYSTEM_IDS.viewColwidthField,
+  SYSTEM_IDS.viewPagesizeField,
+  SYSTEM_IDS.viewGroupField,
+  SYSTEM_IDS.viewFilterField,
+]);
+
+function hasOldView(node: KbNode): boolean {
+  if (oldViewIds.has(node.id) || node.children.some((id) => oldViewIds.has(id))) return true;
+  for (const [field, values] of Object.entries(node.props)) {
+    if (oldViewIds.has(field) || (listSettings.has(field) && !isViewNode(node))) return true;
+    if (values.some((value) => value.t === "ref" && oldViewIds.has(value.v))) return true;
+  }
+  return false;
+}
+
+const reportOldViews = Effect.fn("kb.open.oldViews")(function* (root: string, nodes: KbNode[]) {
+  if (!nodes.some(hasOldView)) {
+    const fs = yield* FileSystem;
+    const files = yield* fs
+      .readDirectory(join(root, ".kb", "views"))
+      .pipe(Effect.orElseSucceed(() => []));
+    if (!files.some((name) => name.endsWith(".json"))) return;
+  }
+  yield* Effect.logWarning(
+    `kb: To convert the old views in ${root}, run views.migrate with kb 0.3.1-nightly.20261231035820.`,
+  ).pipe(Effect.provideService(Logger.LogToStderr, true));
 });
 
 /**
@@ -54,10 +79,7 @@ const reportLegacyViews = Effect.fn("kb.open.legacyViews")(function* (
  * in memory and ranked by the store on the next commit that writes its
  * sibling group (DESIGN.md → Sibling ranks), so reopening a store leaves its
  * bytes, its fingerprint and its tail alone.
- *
- * A store written before view nodes, or a root still keeping `.kb/views`
- * specs, is not rewritten here: that is `views.migrate`, an action a person
- * or agent runs. Opening says so, as a warning in the log.
+ * Old views and `.kb/views` files get a warning only.
  */
 export const openKbEffect = Effect.fn("kb.open")(function* (
   root: string,
@@ -79,7 +101,7 @@ export const openKbEffect = Effect.fn("kb.open")(function* (
         );
         yield* reconcileSessionSchema(ctx);
         yield* holdSavedQueries(ctx).pipe(Effect.provide(savedQueriesLayer(root)));
-        yield* reportLegacyViews(root, ctx.nodes, sessionSeed(ctx).retired);
+        yield* reportOldViews(root, ctx.nodes);
         return ctx;
       }),
     (store, exit) => (Exit.isFailure(exit) ? store.closeEffect : Effect.void),

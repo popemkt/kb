@@ -39,7 +39,7 @@ export function familyOfSource(source: string): string | null {
 }
 
 /** Named host-only operations that may bypass per-node lock checks at the commit gate. */
-export type UpkeepOp = "store.restore" | "seed.reconcile" | "views.migrate";
+export type UpkeepOp = "store.restore" | "seed.reconcile";
 
 /** Positive caller classification; absent or revoked frames are never `"direct"` or `"host"`. */
 type CallerProvenance = "direct" | "host" | "unapproved" | "extension" | "automated";
@@ -90,9 +90,7 @@ export function forHostBypass<const T extends object>(op: UpkeepOp, options: T):
 export function expectedBypassOf(options: object): UpkeepOp | null {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- reading module-private symbol tag
   const raw = (options as Record<symbol, unknown>)[EXPECTED_BYPASS];
-  return raw === "store.restore" || raw === "seed.reconcile" || raw === "views.migrate"
-    ? raw
-    : null;
+  return raw === "store.restore" || raw === "seed.reconcile" ? raw : null;
 }
 
 const CurrentFrame = Context.Reference<FrameToken | null>("kb/internal/ExecutionFrame", {
@@ -307,12 +305,8 @@ function bypassRefusal(op: UpkeepOp): DomainError {
   );
 }
 
-/**
- * Authorize a host-only direct operation (`store.restore` or `views.migrate`)
- * once and bind its operation-specific grant on a fresh frame revoked on exit.
- */
-export function withDirectHostGrant<A, E, R>(
-  op: "store.restore" | "views.migrate",
+/** Grant a direct caller permission to restore the store until the call exits. */
+export function withStoreRestoreGrant<A, E, R>(
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E | DomainError, R> {
   return Effect.gen(function* () {
@@ -322,39 +316,12 @@ export function withDirectHostGrant<A, E, R>(
       frame.state.provenance !== "direct" ||
       frame.state.insideExtension
     ) {
-      return yield* bypassRefusal(op);
+      return yield* bypassRefusal("store.restore");
     }
     return yield* withFrame(
-      { ...frame.state, removal: null, grant: op, lender: frame.token },
+      { ...frame.state, removal: null, grant: "store.restore", lender: frame.token },
       effect,
     );
-  });
-}
-
-/**
- * Authorize `views.migrate`: a direct caller gets the host lock-bypass grant;
- * a top-level unapproved agent outside any extension, script, or reaction runs
- * without the grant (checked by the lock gate like any other write); extensions,
- * scripts, reactions, and missing/revoked frames are refused.
- */
-export function withViewsMigrateGrant<A, E, R>(
-  run: (granted: boolean) => Effect.Effect<A, E, R>,
-): Effect.Effect<A, E | DomainError, R> {
-  return Effect.gen(function* () {
-    const frame = yield* inspectFrame;
-    if (frame.kind !== "live" || frame.state.insideExtension) {
-      return yield* bypassRefusal("views.migrate");
-    }
-    if (frame.state.provenance === "direct") {
-      return yield* withFrame(
-        { ...frame.state, removal: null, grant: "views.migrate", lender: frame.token },
-        run(true),
-      );
-    }
-    if (frame.state.provenance === "unapproved") {
-      return yield* run(false);
-    }
-    return yield* bypassRefusal("views.migrate");
   });
 }
 
