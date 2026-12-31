@@ -1,7 +1,24 @@
 import { dismissContract, renderPopover } from "@kb/ui-test-kit";
+import { LayoutParts } from "./row-layout-editor";
+import { fieldLayout } from "./field-drawing";
 import { RowPlace } from "./row-place";
 
 dismissContract({
+  "packages/extension/outline-ui/src/row-layout-editor.tsx": (host) =>
+    renderPopover(
+      host,
+      <section data-arrange="">
+        <LayoutParts
+          field
+          withSlots
+          layout={fieldLayout("field", "line", () => undefined)}
+          say={() => {}}
+          onMove={() => {}}
+        />
+      </section>,
+      () => document.querySelector("[data-layout-options]"),
+      () => document.querySelector<HTMLButtonElement>('[data-row-part="line.name"]'),
+    ),
   "packages/extension/outline-ui/src/row-place.tsx": (host) =>
     renderPopover(
       host,

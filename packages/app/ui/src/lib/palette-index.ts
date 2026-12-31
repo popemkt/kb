@@ -104,7 +104,12 @@ export function buildPaletteIndex(nodes: readonly WireNode[]): PaletteIndex {
     nodeCommands: [],
     removals: [],
     commands: commands
-      .map(offered)
+      .map((node) => {
+        const entry = offered(node);
+        return typeof entry.hint === "string" && entry.body === undefined
+          ? { ...entry, body: entry.hint }
+          : entry;
+      })
       .toSorted((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id)),
     nodes: listed(own),
     system: listed(system),

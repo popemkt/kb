@@ -43,6 +43,8 @@ import { ViewToolbar } from "./view-toolbar";
 import { useToolbarState } from "./view-toolbar-shown";
 
 interface NodeBlockProps {
+  /** A projection can hold the row open without changing the node's expansion. */
+  readonly expanded?: boolean;
   nodeId: string;
   depth: number;
   /**
@@ -66,6 +68,7 @@ function rowShows(
 }
 
 export const NodeBlock = memo(function NodeBlock({
+  expanded,
   nodeId,
   depth,
   instanceKey: instanceKeyProp,
@@ -95,9 +98,10 @@ export const NodeBlock = memo(function NodeBlock({
     (s) => s.selectedNodeId === nodeId && s.selectedInstanceKey === instanceKey,
   );
   // Open or closed is this place's: a row re-renders when its own choice moves.
-  const open = useOutlineStore(
+  const opened = useOutlineStore(
     (s) => node !== undefined && isRowOpen(node, instanceKey, s.expansion),
   );
+  const open = expanded ?? opened;
   // A row of a range the selection's head is elsewhere in.
   // A row of a range of several rows, the head among them: drawn as one band.
   const inRange = useOutlineStore(

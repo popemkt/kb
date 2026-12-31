@@ -13,10 +13,12 @@ async function openFromCard(page: Page) {
     .first();
   await expect(card).toBeVisible();
   if (await expand.count()) await expand.click();
+  await expect(card.getByText("show child counts", { exact: true })).toHaveCount(0);
   await card.getByRole("button", { name: "Arrange rows" }).click({ timeout: 5000 });
-  const dialog = page.getByRole("dialog", { name: "Row layout" });
-  await expect(dialog).toBeVisible();
-  return dialog;
+  const mode = page.getByRole("region", { name: "Row layout" });
+  await expect(mode).toBeVisible();
+  await mode.getByRole("button", { name: "With slots" }).click();
+  return mode;
 }
 
 test("place and undo on the Outline card", async ({ page, request }, info) => {
@@ -32,28 +34,29 @@ test("place and undo on the Outline card", async ({ page, request }, info) => {
     tags: ["layout.tag"],
     position: 0,
   });
-  const dialog = await arrange(page);
+  const mode = await arrange(page);
   await page.screenshot({ path: info.outputPath("editor.png") });
-  const tags = dialog.getByRole("button", { name: "Tags", exact: true });
-  const target = (place: string) => dialog.locator('[data-row-destination="' + place + '"]');
+  const tags = mode.getByRole("button", { name: "Tags", exact: true });
+  const target = (place: string) => mode.locator('[data-row-destination="' + place + '"]');
   await expect(target("right")).toContainText("Tags");
-  const lock = dialog.getByRole("button", { name: "Padlock" });
+  const lock = mode.getByRole("button", { name: "Padlock" });
   await lock.dragTo(target("out"));
-  await expect(dialog.getByRole("status")).toContainText("Padlock fits in");
+  await expect(mode.getByRole("status")).toContainText("Padlock fits in");
   await expect(target("end")).toContainText("Padlock");
   await tags.focus();
   await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowRight");
   await expect(target("under")).toContainText("Tags");
   await expect(tags).toBeFocused();
-  await expect(dialog.getByRole("status")).toContainText("Tags moved to Under");
-  await dialog.getByRole("button", { name: "Undo" }).click();
+  await expect(mode.getByRole("status")).toContainText("Tags moved to Under");
+  await mode.getByRole("button", { name: "Undo" }).click();
   await expect(target("right")).toContainText("Tags");
   await tags.dragTo(target("under"));
   await expect(target("under")).toContainText("Tags");
-  await dialog.getByRole("button", { name: "Phone", exact: true }).click();
-  await expect(dialog.locator('[data-layout-preview="phone"]')).toBeVisible();
-  await dialog.getByRole("button", { name: "Done" }).click();
+  await mode.getByRole("button", { name: "Phone", exact: true }).click();
+  await expect(mode).toHaveAttribute("data-width", "phone");
+  expect((await page.locator("[data-outline-page]").boundingBox())?.width).toBeLessThanOrEqual(390);
+  await mode.getByRole("button", { name: "Done" }).click();
   await page.goto("/");
   const row = page.locator('[data-node-row][data-node-id="layout.trip"]').first();
   await expect(row.locator("[data-tag-chip]")).toBeVisible();
@@ -69,19 +72,20 @@ test("place and undo on the Outline card", async ({ page, request }, info) => {
 test.describe("the Outline card on a phone", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, colorScheme: "dark" });
   test("tap to place a part and set what a crowded place shows", async ({ page }, info) => {
-    const dialog = await arrange(page);
-    const choose = (name: string) => dialog.getByRole("button", { name, exact: true });
+    const mode = await arrange(page);
+    const choose = (name: string) => mode.getByRole("button", { name, exact: true });
     await choose("Padlock").tap();
-    await expect(choose("Left out")).toHaveCount(0);
+    await expect(choose("Take off the row")).toHaveCount(0);
     await choose("Before").tap();
-    await expect(dialog.locator('[data-row-destination="before"]')).toContainText("Padlock");
+    await expect(mode.locator('[data-row-destination="before"]')).toContainText("Padlock");
     await choose("Before options").tap();
     await choose("Two, then …").tap();
     await expect(choose("Two, then …")).toHaveAttribute("aria-pressed", "true");
     await expect(choose("Before options")).toContainText("2…");
     await page.screenshot({ path: info.outputPath("phone.png") });
-    expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    expect(await mode.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
     await choose("Undo").tap();
+    await choose("Before options").tap();
     await expect(choose("Show all")).toHaveAttribute("aria-pressed", "true");
   });
 });
@@ -143,26 +147,23 @@ test("a lock keeps the tag edge and one-line parts share the same baseline and h
   await expect(row("locked").locator("[data-read-only]")).toBeVisible();
   expect(await edge("locked")).toBeCloseTo(right);
 
-  const dialog = await arrange(page);
-  await expect(
-    page.getByTestId("extension-outline").getByText("show child counts", { exact: true }),
-  ).toHaveCount(0);
-  const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
+  const mode = await arrange(page);
+  const pick = (name: string) => mode.getByRole("button", { name, exact: true });
   await expect(pick("Restore")).toHaveCount(0);
   await expect(pick("Delete for good")).toHaveCount(0);
   const top = () =>
-    dialog.getByText("Plan a trip").evaluate((el) => el.getBoundingClientRect().top);
+    mode.getByText("Words", { exact: true }).evaluate((el) => el.getBoundingClientRect().top);
   const before = await top();
-  await pick("Padlock").dragTo(dialog.locator('[data-row-destination="out"]'));
-  await expect(dialog.getByRole("status")).toContainText("Padlock fits in");
+  await pick("Padlock").dragTo(mode.locator('[data-row-destination="out"]'));
+  await expect(mode.getByRole("status")).toContainText("Padlock fits in");
   expect(await top()).toBeCloseTo(before);
   await pick("Tags").click();
   expect(await top()).toBeCloseTo(before);
   await pick("After").click();
-  await expect(dialog.locator('[data-row-destination="after"]')).toContainText("Tags");
+  await expect(mode.locator('[data-row-destination="after"]')).toContainText("Tags");
   await pick("Number of rows inside").click();
   await pick("Right").click();
-  await expect(dialog.locator('[data-row-destination="right"]')).toContainText(
+  await expect(mode.locator('[data-row-destination="right"]')).toContainText(
     "Number of rows inside",
   );
   await page.screenshot({ path: info.outputPath("after-settings.png") });
@@ -248,11 +249,11 @@ test("layout Undo leaves earlier changes alone, including after reopening @webki
   // Keep the page history alive on the way to Settings.
   await page.getByRole("button", { name: /^Settings/ }).click();
   await page.locator('[data-settings-part-link="extensions"]').click();
-  const dialog = await openFromCard(page);
-  const undo = dialog.getByRole("button", { name: "Undo" });
-  const done = dialog.getByRole("button", { name: "Done" });
-  const tags = dialog.getByRole("button", { name: "Tags", exact: true });
-  const under = dialog.locator('[data-row-destination="under"]');
+  const mode = await openFromCard(page);
+  const undo = mode.getByRole("button", { name: "Undo" });
+  const done = mode.getByRole("button", { name: "Done" });
+  const tags = mode.getByRole("button", { name: "Tags", exact: true });
+  const under = mode.locator('[data-row-destination="under"]');
   await expect(undo).toBeDisabled();
   await tags.click();
   await expect(undo).toBeDisabled();
@@ -272,6 +273,8 @@ test("layout Undo leaves earlier changes alone, including after reopening @webki
   await tags.dragTo(under);
   await expect(under).toContainText("Tags");
   await done.click();
+  await page.getByRole("button", { name: /^Settings/ }).click();
+  await page.locator('[data-settings-part-link="extensions"]').click();
   await openFromCard(page);
   await expect(undo).toBeDisabled();
   await page.keyboard.press("ControlOrMeta+z");
@@ -315,12 +318,12 @@ test.describe("a phone gutter", () => {
       text: "The ferry to the bay and the footpath along the shore",
     });
     await perform(request, "node.lock", { id: "g.parent", parts: ["node"] }, harness.url);
-    const dialog = await arrange(page);
-    const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
+    const mode = await arrange(page);
+    const pick = (name: string) => mode.getByRole("button", { name, exact: true });
     for (const name of ["Number of rows inside", "Checkbox", "Padlock"]) {
       await pick(name).click();
       await pick("Left gutter").click();
-      await expect(dialog.locator('[data-row-destination="gutter"]')).toContainText(name);
+      await expect(mode.locator('[data-row-destination="gutter"]')).toContainText(name);
     }
     for (const limit of ["Two, then …", "Show all"]) {
       await pick("Left gutter options").click();
@@ -364,14 +367,16 @@ for (const touch of [false, true])
         position: 0,
         props: [{ field: "pointer.f", value: { t: "str", v: "18 euros" } }],
       });
-      const dialog = await arrange(page);
-      const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
+      const mode = await arrange(page);
+      const pick = (name: string) => mode.getByRole("button", { name, exact: true });
       await pick("Fields").click();
       await expect(pick("On pointing")).toHaveCount(0);
       await pick("After").click();
+      await pick("Fields").click();
       await pick("On pointing").click();
       await expect(pick("On pointing")).toHaveAttribute("aria-pressed", "true");
       await pick("Below").click();
+      await pick("Fields").click();
       await expect(pick("On pointing")).toHaveCount(0);
       await pick("Done").click();
       await page.goto("/");
@@ -391,6 +396,7 @@ for (const touch of [false, true])
       await arrange(page);
       await pick("Fields").click();
       await pick("After").click();
+      await pick("Fields").click();
       await expect(pick("On pointing")).toHaveAttribute("aria-pressed", "true");
     });
   });
@@ -403,15 +409,18 @@ test("Add description opens its editor even when left out", async ({ page, reque
     tags: ["tag.trip"],
     position: 0,
   });
-  const dialog = await arrange(page);
-  const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
+  const mode = await arrange(page);
+  const pick = (name: string) => mode.getByRole("button", { name, exact: true });
   for (const name of ["Tags", "Last edited"]) {
     await pick(name).click();
     await pick("Under").click();
-    await expect(dialog.locator('[data-row-destination="under"]')).toContainText(name);
+    await expect(mode.locator('[data-row-destination="under"]')).toContainText(name);
+    await pick(name).click();
     await expect(pick("On pointing")).toHaveCount(0);
+    if (name === "Tags") await page.keyboard.press("Escape");
   }
   await pick("Right").click();
+  await pick("Last edited").click();
   await expect(pick("On pointing")).toHaveAttribute("aria-pressed", "true");
   await pick("Under").click();
   await pick("Under options").click();
@@ -426,8 +435,8 @@ test("Add description opens its editor even when left out", async ({ page, reque
   await expect(row.getByRole("button", { name: /more$/ })).toHaveCount(0);
   await arrange(page);
   await pick("Description").click();
-  await pick("Left out").click();
-  await expect(dialog.locator('[data-row-destination="out"]')).toContainText("Description");
+  await pick("Take off the row").click();
+  await expect(mode.locator('[data-row-destination="out"]')).toContainText("Description");
   await pick("Done").click();
   await page.goto("/");
   await row.locator(".bullet-container").click({ button: "right" });
@@ -473,15 +482,20 @@ test("a tag changes its own rows and can take back one difference", async ({
   const open = async () => {
     await page.goto("/node/trip.walk");
     await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
-    return page.getByRole("dialog", { name: "Rows tagged Walk" });
+    await page.getByRole("button", { name: "With slots" }).click();
+    return page.getByRole("region", { name: "Rows tagged Walk" });
   };
   const original = await layoutChildren(request);
-  const dialog = await open();
-  const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
-  const target = (place: string) => dialog.locator('[data-row-destination="' + place + '"]');
-  await expect(dialog.getByText("Coastal path", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("Bus", { exact: true })).toHaveCount(0);
-  const swatch = dialog.getByRole("button", { name: /^Set color/ }).first();
+  const mode = await open();
+  const pick = (name: string) => mode.getByRole("button", { name, exact: true });
+  const target = (place: string) => mode.locator('[data-row-destination="' + place + '"]');
+  await expect(
+    page.locator("[data-instances-of]").getByText("Coastal path", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("[data-instances-of]").getByText("Bus", { exact: true })).toHaveCount(
+    0,
+  );
+  const swatch = mode.getByRole("button", { name: /^Set color/ }).first();
   await swatch.click();
   await expect(swatch).toHaveAttribute("aria-pressed", "true");
   await pick("Tags").click();
@@ -503,20 +517,20 @@ test("a tag changes its own rows and can take back one difference", async ({
   expect(await place("trip.bus")).toBe("right");
   await open();
   await pick("Tags").click();
-  await pick("Same as every row").click();
+  await pick("Same as everywhere").click();
   await expect(target("right")).toContainText("Tags");
-  await expect(pick("Same as every row")).toHaveCount(0);
+  await expect(pick("Same as everywhere")).toHaveCount(0);
   await expect.poll(async () => (await layoutChildren(request)).length).toBe(original.length + 1);
   await pick("Undo").click();
   await expect.poll(async () => (await layoutChildren(request)).length).toBe(original.length + 2);
   await expect(target("under")).toContainText("Tags");
   await pick("End options").click();
   await expect(pick("Show all")).toHaveAttribute("aria-pressed", "true");
-  await pick("Same as every row").click();
+  await pick("Same as everywhere").click();
   await expect(pick("Two, then …")).toHaveAttribute("aria-pressed", "true");
   await expect(swatch).toHaveAttribute("aria-pressed", "true");
   await pick("Tags").click();
-  await pick("Same as every row").click();
+  await pick("Same as everywhere").click();
   await expect.poll(() => layoutChildren(request)).toEqual(original);
 });
 
@@ -535,17 +549,20 @@ test("a child tag names its inherited reset, wraps a long heading and preserves 
   const open = async (id: string) => {
     await page.goto("/node/" + id);
     await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: "Tags", exact: true }).click();
-    return dialog;
+    await page.getByRole("button", { name: "With slots" }).click();
+    const mode = page.locator("[data-arrange]");
+    await expect(mode).toBeVisible();
+    await mode.getByRole("button", { name: "Tags", exact: true }).click();
+    return mode;
   };
   const before = await layoutChildren(request);
-  const dialog = await open("child.tag");
-  await expect(dialog).toHaveAccessibleName("Rows tagged " + longName);
-  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
-  const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
+  const mode = await open("child.tag");
+  await expect(mode).toHaveAccessibleName("Rows tagged " + longName);
+  await expect(mode).toContainText("No row on this page");
+  expect(await mode.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  const pick = (name: string) => mode.getByRole("button", { name, exact: true });
   await pick("Under").click();
+  await pick("Tags").click();
   await expect(pick("Use inherited settings")).toBeVisible();
   await expect.poll(() => layoutChildren(request)).toHaveLength(before.length + 1);
   const id = (await layoutChildren(request)).find((key) => !before.includes(key));
@@ -561,8 +578,8 @@ test("a child tag names its inherited reset, wraps a long heading and preserves 
   expect(await layoutChildren(request)).toContain(id);
   await perform(request, "node.add", { text: "Keep this note", parent: id });
   await open("base");
-  await pick("Same as every row").click();
-  await expect(pick("Same as every row")).toHaveCount(0);
+  await pick("Same as everywhere").click();
+  await expect(pick("Same as everywhere")).toHaveCount(0);
   expect(await layoutChildren(request)).toContain(id);
 });
 
@@ -599,13 +616,16 @@ test("a field keeps independent line and row drawings and a tag can move only th
   ]);
   await page.goto("/node/travel.Fare");
   await page.getByRole("button", { name: "Arrange field", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
-  const preview = dialog
-    .locator('[data-layout-preview] [data-field="travel.Fare"]')
+  const mode = page.locator("[data-arrange]");
+  const pick = (name: string) => mode.getByRole("button", { name, exact: true });
+  const instance = page
+    .locator('[data-instances-of] [data-node-block][data-node-id="train"]')
+    .first();
+  const preview = instance
+    .locator(' [data-field="travel.Fare"]')
     .filter({ hasText: "18 euros" })
     .first();
-  const showChoices = dialog.getByRole("group", { name: "Show field" });
+  const showChoices = mode.getByRole("group", { name: "Show field" });
   await showChoices.getByRole("button", { name: "when filled" }).click();
   await expect(showChoices.getByRole("button", { name: "when filled" })).toHaveAttribute(
     "aria-pressed",
@@ -614,7 +634,7 @@ test("a field keeps independent line and row drawings and a tag can move only th
   await expect(preview).toContainText("18 euros");
   await expect(preview.locator("[data-field-name]")).toHaveText("Fare");
   await pick("Name").click();
-  await pick("Left out").click();
+  await pick("Take off the row").click();
   await expect(preview.locator("[data-field-name]")).toHaveCount(0);
   await expect(preview.locator("[data-field-configure]")).toHaveCount(1);
   await pick("On the row").click();
@@ -631,9 +651,9 @@ test("a field keeps independent line and row drawings and a tag can move only th
   await expect(preview.locator("[data-field-name]")).toHaveCount(0);
   await pick("On the row").click();
   await expect(pick("On the row")).toHaveAttribute("aria-pressed", "true");
-  await pick("Same as every row").click();
+  await pick("Same as everywhere").click();
   await expect(pick("On its own line")).toHaveAttribute("aria-pressed", "true");
-  await expect(pick("Same as every row")).toHaveCount(0);
+  await expect(pick("Same as everywhere")).toHaveCount(0);
   await pick("Undo").click();
   await expect(pick("On the row")).toHaveAttribute("aria-pressed", "true");
   await pick("Done").click();
@@ -644,8 +664,9 @@ test("a field keeps independent line and row drawings and a tag can move only th
   await expect(inRow("cab")).toContainText("13 euros");
   await page.goto("/node/travel.t");
   await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
+  await page.getByRole("button", { name: "With slots" }).click();
   await pick("Fare").click();
-  await expect(dialog.getByRole("button", { name: "when filled", exact: true })).toHaveAttribute(
+  await expect(mode.getByRole("button", { name: "when filled", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -660,24 +681,23 @@ test("a field keeps independent line and row drawings and a tag can move only th
   await expect(inRow("cab")).toContainText("13 euros");
   await page.goto("/node/travel.t");
   await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
+  await page.getByRole("button", { name: "With slots" }).click();
   await pick("Fare").click();
-  await pick("Same as every row").click();
+  await pick("Same as everywhere").click();
   await expect(pick("After")).toHaveAttribute("aria-pressed", "true");
   await expect(pick("Fare").locator("[data-row-difference]")).toHaveCount(0);
   await pick("On pointing").click();
   await expect(pick("Fare").locator("[data-row-difference]")).toBeVisible();
   await expect(pick("Time").locator("[data-row-difference]")).toHaveCount(0);
   await pick("Always").click();
-  await expect(dialog.locator('[data-layout-preview] [data-field-form="row"]')).toContainText(
-    "18 euros",
-  );
-  await dialog
+  await expect(instance.locator('[data-field-form="row"]')).toContainText("18 euros");
+  await mode
     .getByRole("group", { name: "Show field" })
     .getByRole("button", { name: "never", exact: true })
     .click();
-  await expect(dialog.locator("[data-layout-preview]")).not.toContainText("18 euros");
+  await expect(instance).not.toContainText("18 euros");
   await pick("Undo").click();
-  await expect(dialog.locator("[data-layout-preview]")).toContainText("18 euros");
+  await expect(instance).toContainText("18 euros");
   await pick("Done").click();
   await page.goto("/node/train");
   const header = page.locator("[data-zoomed-root-header]").first();
@@ -862,7 +882,7 @@ test("empty fields appear on pointing and a wrapped value starts under the first
   await page.goto("/node/travel.Fare");
   await page.getByRole("button", { name: "Arrange field", exact: true }).click();
   const pick = (name: string) =>
-    page.getByRole("dialog").getByRole("button", { name, exact: true });
+    page.locator("[data-arrange]").getByRole("button", { name, exact: true });
   await pick("On the row").click();
   await expect(pick("On the row")).toHaveAttribute("aria-pressed", "true");
   await pick("Done").click();
@@ -1025,9 +1045,10 @@ test("thirty values wrap as whole fields and an unbroken field name fits its edi
   }
   await page.goto("/node/price.tag");
   await page.getByRole("button", { name: "Arrange rows", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  const part = dialog.getByRole("button", { name: longName, exact: true });
+  await page.getByRole("button", { name: "With slots" }).click();
+  const mode = page.locator("[data-arrange]");
+  const part = mode.getByRole("button", { name: longName, exact: true });
   await part.click();
   expect(await part.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
-  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  expect(await mode.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 });

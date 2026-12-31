@@ -4,6 +4,7 @@
  * nodes that hold a value of the field.
  */
 import {
+  childInstanceKey,
   OutlineLine,
   projectedRowKey,
   queryFieldCarriers,
@@ -16,6 +17,8 @@ import {
   usePageGraph,
   usePane,
 } from "@kb/ui-sdk";
+import { NodeBlock } from "./node-block";
+import { useLayoutSession } from "./row-layout-session";
 import { LinkedRow } from "./linked-row";
 import { instancesQuery } from "./listed-query";
 import { OpenAsQuery } from "./row-action-button";
@@ -35,6 +38,7 @@ export function SchemaSection({
   readonly kind: "tag" | "field";
 }) {
   const schema = usePageGraph(schemaOf);
+  const arranging = useLayoutSession((session) => session?.target === nodeId);
   const parentKey = projectedRowKey(`instances:${usePane()}`, nodeId);
   const { value, settled, failure } = useAnsweredPart(
     nodeId,
@@ -76,6 +80,16 @@ export function SchemaSection({
           kept={parentKey}
           renderRows={(shown) =>
             shown.map(({ id, text }) => {
+              if (arranging)
+                return (
+                  <NodeBlock
+                    expanded
+                    nodeId={id}
+                    key={id}
+                    depth={0}
+                    instanceKey={childInstanceKey(parentKey, id)}
+                  />
+                );
               const node = schema.get(id);
               // Every row is an instance: the page's own tag would only say so again on each.
               const tags = node === undefined ? [] : shownNode(node, schema).tags;

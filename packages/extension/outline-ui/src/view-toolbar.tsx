@@ -16,6 +16,7 @@ import {
   useFrameViews,
   useRowTab,
 } from "@kb/ui-sdk";
+import { OUTLINE_IDS } from "@kb/outline";
 import { localIdOf } from "@kb/views";
 import { useOutlineNode } from "./outline.store";
 import type { ToolbarFrame } from "./view-toolbar-settings";
@@ -81,6 +82,18 @@ export function ViewToolbar({ frameId, rowIds, depth }: ToolbarFrame & { readonl
     >
       <Views frameId={frameId} shown={view?.key.id ?? null} />
       <span className="mx-1.5 h-3.5 w-px shrink-0 bg-foreground/10" aria-hidden />
+      {depth === 0 && (
+        <button
+          type="button"
+          className={cn(
+            TOOLBAR_BUTTON,
+            "w-auto whitespace-nowrap px-2 text-caption pointer-coarse:w-auto",
+          )}
+          onClick={() => void browserHost().runCommand(OUTLINE_IDS.arrangeCommand, frameId)}
+        >
+          Arrange rows
+        </button>
+      )}
       {view === null ? null : (
         <LazyPart>
           <ViewToolbarSettings frame={{ frameId, rowIds }} params={view.params} />

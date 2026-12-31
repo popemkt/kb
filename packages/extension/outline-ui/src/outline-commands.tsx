@@ -44,6 +44,7 @@ import {
   type CommandContext,
   type TagOpening,
 } from "@kb/ui-sdk";
+import { startLayout } from "./row-layout-session";
 import { openCopyAs } from "./copy-as-state";
 import { describe } from "./description-state";
 import { outlineNodes, useOutlineStore } from "./outline.store";
@@ -141,6 +142,11 @@ function openRowOf(nodeId: string): void {
 }
 
 export const OUTLINE_COMMANDS: readonly Command[] = [
+  {
+    id: OUTLINE_IDS.arrangeCommand,
+    menu: { where: "global" },
+    run: () => startLayout(),
+  },
   {
     id: SYSTEM_IDS.cmdExpandAll,
     menu: { where: "global" },

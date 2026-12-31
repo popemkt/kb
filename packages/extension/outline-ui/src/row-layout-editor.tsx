@@ -1,8 +1,15 @@
-import { typeRefsOf, fieldShowOf, tagAncestors, tagChains, SYSTEM_IDS, firstStr } from "@kb/model";
+import { typeRefsOf, fieldShowOf, tagAncestors, SYSTEM_IDS, firstStr } from "@kb/model";
 import { useUndoRedoKeymap } from "./outline-host";
 import { ColorSwatchEditor } from "./field-value";
-import { useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
-import { createPortal } from "react-dom";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  useMemo,
+  useSyncExternalStore,
+  type PointerEvent,
+} from "react";
+
 import {
   ArrowCounterClockwiseIcon,
   DotsSixVerticalIcon,
@@ -12,19 +19,18 @@ import {
   browserHost,
   Button,
   cn,
-  Dialog,
+  MENU_SURFACE,
+  anchorAt,
+  useDismiss,
+  useAnchoredPosition,
   isSpent,
-  projectedRowKey,
   useContributions,
   useGraphRead,
   RowTabProvider,
   useFieldWrite,
-  WORKSPACE_ROOT_ID,
   type OutlineNode,
 } from "@kb/ui-sdk";
-import { NodeBlock } from "./node-block";
-import { fieldLayout, FieldForm, type Form } from "./field-drawing";
-import { NodeField } from "./fields-section";
+import { fieldLayout, type Form } from "./field-drawing";
 import { RowPartPoint, rowLayout } from "./row-plan";
 import {
   destinations,
@@ -61,6 +67,7 @@ function Part({
   part,
   selected,
   different,
+  inherited,
   choose,
   point,
   move,
@@ -68,11 +75,13 @@ function Part({
   part: Placement;
   selected: boolean;
   different: boolean;
+  inherited: boolean;
   choose: () => void;
   point: (place: Destination | null) => void;
   move: Move;
 }) {
   const start = useRef<{ x: number; y: number } | null>(null);
+  const carried = useRef(false);
   const [dragging, setDragging] = useState(false);
   const stop = () => {
     start.current = null;
@@ -91,9 +100,12 @@ function Part({
         selected
           ? "border-primary bg-primary/10 text-primary"
           : "border-border bg-background text-foreground hover:border-foreground/30",
+        inherited && "text-muted-foreground",
         dragging ? "cursor-grabbing" : "cursor-grab",
       )}
-      onClick={choose}
+      onClick={(e) => {
+        if (e.detail === 0 || !carried.current) choose();
+      }}
       onKeyDown={(e) => {
         if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
         e.preventDefault();
@@ -105,6 +117,7 @@ function Part({
       }}
       onPointerDown={(e) => {
         if (!e.isPrimary || e.button !== 0) return;
+        carried.current = false;
         e.currentTarget.setPointerCapture(e.pointerId);
         start.current = { x: e.clientX, y: e.clientY };
       }}
@@ -112,6 +125,7 @@ function Part({
         if (!start.current) return;
         if (!dragging && Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) < 5)
           return;
+        carried.current = true;
         setDragging(true);
         point(destinationAt(e));
       }}
@@ -141,7 +155,7 @@ function Part({
   );
 }
 
-function Sample({
+function Slots({
   field,
   layout,
   selection,
@@ -150,7 +164,7 @@ function Sample({
 }: {
   field: boolean;
   layout: RowLayout;
-  selection: Selection;
+  selection: Selection | null;
   choose: (selection: Selection) => void;
   move: Move;
 }) {
@@ -159,7 +173,7 @@ function Sample({
     const here = layout.placements.filter(
       (part) => part.value.fixed !== true && part.place === place,
     );
-    const selected = "place" in selection && selection.place === place;
+    const selected = !!selection && "place" in selection && selection.place === place;
     const label = places[place];
     return (
       <div
@@ -177,6 +191,7 @@ function Sample({
             type="button"
             aria-label={label + " options"}
             aria-pressed={selected}
+            data-slot={place}
             className="self-start whitespace-nowrap px-1 text-caption font-medium text-muted-foreground hover:text-foreground pointer-coarse:min-h-8"
             onClick={() => choose({ place })}
           >
@@ -189,8 +204,9 @@ function Sample({
             <Part
               key={part.id}
               part={part}
+              inherited={!field && layout.target !== familyId && part.rule === undefined}
               different={!field && layout.target !== familyId && part.rule !== undefined}
-              selected={"part" in selection && selection.part === part.id}
+              selected={!!selection && "part" in selection && selection.part === part.id}
               choose={() => choose({ part: part.id })}
               point={point}
               move={move}
@@ -207,7 +223,7 @@ function Sample({
   };
   if (field)
     return (
-      <div className="flex flex-col gap-2" role="group" aria-label="Sample field">
+      <div className="flex flex-col gap-2" role="group" aria-label="Field slots">
         <div className="flex flex-wrap items-center gap-2">
           {zone("before")}
           <span className="flex-1 px-2 text-center text-ui font-medium">Value</span>
@@ -217,7 +233,7 @@ function Sample({
       </div>
     );
   return (
-    <div className="flex flex-col gap-2" role="group" aria-label="Sample row">
+    <div className="flex flex-col gap-2" role="group" aria-label="Row slots">
       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:flex lg:flex-wrap lg:items-stretch">
         {zone("gutter")}
         <span
@@ -228,7 +244,7 @@ function Sample({
         </span>
         {zone("before")}
         <span className="flex flex-1 items-center justify-center whitespace-nowrap px-2 text-ui font-medium">
-          Plan a trip
+          Words
         </span>
         {zone("after")}
         {zone("right")}
@@ -251,7 +267,7 @@ function Inherit({ owner, id, label }: { owner: string; id?: string | undefined;
     <Button variant="ghost" onClick={() => void inherit(owner, id, label)}>
       {tagAncestors(owner, (key) => schema.get(key)).length > 1
         ? "Use inherited settings"
-        : "Same as every row"}
+        : "Same as everywhere"}
     </Button>
   );
 }
@@ -288,6 +304,7 @@ function FieldShow({ id, part, owner }: { id: string; part?: Placement; owner: s
 }
 
 function Options({
+  choose,
   field,
   layout,
   selection,
@@ -296,6 +313,7 @@ function Options({
   field: boolean;
   layout: RowLayout;
   selection: Selection;
+  choose: (selection: Selection) => void;
   move: Move;
 }) {
   if ("place" in selection) {
@@ -354,10 +372,20 @@ function Options({
               aria-pressed={part.place === to}
               onClick={() => move(part, to)}
             >
-              {places[to]}
+              {to === "out" ? "Take off the row" : places[to]}
             </Button>
           ))}
       </div>
+      {!field && part.place !== "out" && (
+        <Button
+          variant="ghost"
+          onClick={() => {
+            if (part.place !== "out") choose({ place: part.place });
+          }}
+        >
+          {places[part.place]} slot options
+        </Button>
+      )}
       {part.value.fieldId !== undefined && (
         <FieldShow id={part.value.fieldId} owner={layout.target} part={part} />
       )}
@@ -365,107 +393,6 @@ function Options({
         <span className="text-caption text-muted-foreground">The padlock always has a place.</span>
       )}
     </div>
-  );
-}
-
-function previewRows(
-  nodes: Iterable<OutlineNode>,
-  accept: ((node: OutlineNode) => boolean) | null,
-) {
-  const rows: OutlineNode[] = [];
-  const kinds = new Set<string>();
-  for (const node of nodes) {
-    if (
-      node.id === WORKSPACE_ROOT_ID ||
-      node.id.startsWith("sys.") ||
-      !node.text ||
-      node.props[layoutFields.part] ||
-      node.props[layoutFields.limit] ||
-      node.parentId === familyId
-    )
-      continue;
-    const kind = node.tags[0]?.id ?? "plain";
-    if (accept ? !accept(node) : kinds.has(kind)) continue;
-    kinds.add(kind);
-    rows.push(node);
-    if (rows.length === 5) break;
-  }
-  return rows;
-}
-
-function Preview({ target, form }: { target: string; form: Form | null }) {
-  const [phone, setPhone] = useState(() => window.innerWidth < 640);
-  const context = useGraphRead();
-  const { outline, schema } = context;
-  const chains = tagChains((id) => schema.get(id));
-  const rows = previewRows(
-    outline.values(),
-    form
-      ? (node) => (node.props[target]?.length ?? 0) > 0
-      : target === familyId
-        ? null
-        : (node) => chains.isA(node, target),
-  );
-  return (
-    <>
-      <div className="flex items-center gap-1">
-        <span className="mr-auto text-label font-medium text-muted-foreground">
-          Rows from this kb
-        </span>
-        <Button
-          aria-pressed={!phone}
-          variant={phone ? "ghost" : "secondary"}
-          onClick={() => setPhone(false)}
-        >
-          Desktop
-        </Button>
-        <Button
-          aria-pressed={phone}
-          variant={phone ? "secondary" : "ghost"}
-          onClick={() => setPhone(true)}
-        >
-          Phone
-        </Button>
-      </div>
-      <div className="overflow-x-auto">
-        <div
-          data-layout-preview={phone ? "phone" : "desktop"}
-          className={cn(
-            "mx-auto rounded-md border border-border bg-background px-8 py-3",
-            phone ? "max-w-sm" : "min-w-2xl",
-          )}
-          inert
-        >
-          {rows.map(({ id, props, text }) =>
-            form ? (
-              <FieldForm.Provider key={id} value={form}>
-                <div className={form === "row" ? "flex items-center gap-2" : ""}>
-                  <span className="kb-text">{text}</span>
-                  <NodeField
-                    nodeId={id}
-                    fieldId={target}
-                    label={schema.get(target)?.text ?? target}
-                    values={props[target] ?? []}
-                    context={context}
-                    depth={-1}
-                  />
-                </div>
-              </FieldForm.Provider>
-            ) : (
-              <NodeBlock
-                key={id}
-                nodeId={id}
-                depth={0}
-                instanceKey={projectedRowKey("row-layout", id)}
-              />
-            ),
-          )}
-          {rows.length === 0 && (
-            <span className="text-meta text-muted-foreground">Add a row to see it here.</span>
-          )}
-        </div>
-      </div>
-    </>
   );
 }
 
@@ -490,12 +417,10 @@ function FieldChoice({
   nodeId,
   form,
   ownPlace,
-  onChange,
 }: {
   nodeId: string;
   form: Form;
   ownPlace: ReturnType<typeof fieldPlace>;
-  onChange: () => void;
 }) {
   const { schema } = useGraphRead();
   const { readOnly } = useFieldWrite(nodeId, layoutFields.place, schema);
@@ -518,7 +443,6 @@ function FieldChoice({
             onClick={() => {
               const place = mode === "line" ? "below" : "after";
               if (ownPlace !== place) void setPlace(place);
-              onChange();
             }}
           >
             {mode === "line" ? "On its own line" : "On the row"}
@@ -526,7 +450,7 @@ function FieldChoice({
         ))}
         {ownPlace !== undefined && (
           <Button disabled={readOnly} variant="ghost" onClick={() => void setPlace()}>
-            Same as every row
+            Same as everywhere
           </Button>
         )}
       </div>
@@ -534,7 +458,7 @@ function FieldChoice({
   );
 }
 
-/** History entries keep their identity across undo and redo. The dialog can
+/** History entries keep their identity across undo and redo. The session can
  * move either way among new entries, never into either stack it found. */
 function useLayoutUndo() {
   const { graph, writes } = browserHost();
@@ -558,7 +482,95 @@ function useLayoutUndo() {
   return useSyncExternalStore(graph.subscribe, session.canUndo) ? session.undo : undefined;
 }
 
-export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onClose: () => void }) {
+const toggle = (label: string, active: boolean, change: () => void) => (
+  <Button variant={active ? "secondary" : "ghost"} aria-pressed={active} onClick={change}>
+    {label}
+  </Button>
+);
+function useEmptyPage(nodeId: string) {
+  const [empty, setEmpty] = useState(false);
+  const controls = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const page = controls.current?.nextElementSibling;
+    if (!page) return undefined;
+    const selector =
+      (nodeId === familyId ? "" : '[data-instances-of="' + CSS.escape(nodeId) + '"] ') +
+      "[data-node-block]";
+    const check = () => setEmpty(page.querySelector(selector) === null);
+    check();
+    const observer = new MutationObserver(check);
+    observer.observe(page, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [nodeId]);
+
+  return { controls, empty };
+}
+
+export function LayoutParts({
+  field,
+  layout,
+  withSlots,
+  say,
+  onMove,
+}: {
+  field: boolean;
+  layout: RowLayout;
+  withSlots: boolean;
+  say: (text: string) => void;
+  onMove: Move;
+}) {
+  const [selected, select] = useState<Selection | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const anchor = useMemo(
+    () =>
+      anchorAt(() => {
+        const bar = document.querySelector<HTMLElement>("[data-arrange]");
+        if (!bar || !selected) return null;
+        return (
+          bar.querySelector<HTMLElement>(
+            "part" in selected
+              ? '[data-row-part="' + CSS.escape(selected.part) + '"]'
+              : '[data-slot="' + selected.place + '"]',
+          ) ?? bar
+        );
+      }),
+    [selected],
+  );
+  const position = useAnchoredPosition(anchor, panel, !!selected);
+  useDismiss(!!selected, { inside: [panel], trigger: anchor }, () => select(null));
+  const move: Move = (part, place) => {
+    select(null);
+    onMove(part, place);
+  };
+  const choose = (choice: Selection) => {
+    say("");
+    const same =
+      selected &&
+      ("part" in choice
+        ? "part" in selected && selected.part === choice.part
+        : "place" in selected && selected.place === choice.place);
+    select(same === true ? null : choice);
+  };
+  return (
+    <>
+      {withSlots && (
+        <Slots field={field} layout={layout} selection={selected} choose={choose} move={move} />
+      )}
+      {selected && (
+        <div
+          data-layout-options=""
+          ref={panel}
+          style={position}
+          className={cn(MENU_SURFACE, "w-80 max-w-full overflow-y-auto p-2")}
+        >
+          <Options field={field} layout={layout} selection={selected} move={move} choose={choose} />
+        </div>
+      )}
+    </>
+  );
+}
+
+function useLayout(nodeId: string) {
   const { schema } = useGraphRead();
   const entries = useContributions(RowPartPoint);
   const lookup = (id: string) => schema.get(id);
@@ -575,18 +587,24 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
   const layout = field
     ? fieldLayout(nodeId, form, lookup)
     : rowLayout(entries, lookup, owner ? tagAncestors(nodeId, lookup) : []);
-  const [picked, select] = useState<Selection>(field ? { part: form + ".icon" } : { place: "end" });
-  const selected =
-    field && "part" in picked && !picked.part.startsWith(form + ".")
-      ? { part: form + ".icon" }
-      : picked;
+
+  return { field, owner, layout, form, ownPlace };
+}
+
+export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onClose: () => void }) {
+  const { field, owner, layout, form, ownPlace } = useLayout(nodeId);
+
+  const [phone, setPhone] = useState(() => window.innerWidth < 640);
+  const [slots, setSlots] = useState<boolean | null>(null);
+  const { controls, empty } = useEmptyPage(nodeId);
+  const withSlots = slots ?? (field || empty);
   const undo = useLayoutUndo();
   const [message, say] = useState("");
   const [moved, announce] = useState("");
-  const settings = useRef<HTMLDivElement>(null);
+
   const move: Move = (part, place) => {
     const movingWithKeys = document.activeElement?.getAttribute("data-row-part") === part.id;
-    select({ part: part.id });
+
     announce("");
     if (!fits(part.value, place)) {
       say(
@@ -609,62 +627,56 @@ export default function LayoutEditor({ nodeId, onClose }: { nodeId: string; onCl
       );
     });
   };
-  return createPortal(
-    <Dialog
-      title={owner ? (field ? "Field layout · " : "Rows tagged ") + owner.text : "Row layout"}
-      onClose={onClose}
-      className="h-160 sm:max-w-5xl [&_h2]:truncate"
-      actions={
-        <>
-          <Button
-            variant="ghost"
-            className="mr-auto flex items-center gap-1"
-            disabled={!undo}
-            onClick={undo}
-          >
-            <ArrowCounterClockwiseIcon size={14} />
-            Undo
-          </Button>
-          <Button variant="primary" onClick={onClose}>
-            Done
-          </Button>
-        </>
-      }
+
+  const title = owner ? (field ? "Field layout · " : "Rows tagged ") + owner.text : "Row layout";
+  return (
+    <section
+      aria-label={title}
+      ref={controls}
+      data-arrange=""
+      data-width={phone ? "phone" : "desktop"}
+      className="peer contents"
     >
-      <div className="flex flex-col gap-3">
-        <p className="text-meta text-muted-foreground">
-          Drag a part or press it to choose a place.{" "}
-          {field
-            ? "The value stays in the middle."
-            : "Press a place’s name to limit how much it shows."}
-        </p>
-        {field ? (
-          <FieldChoice nodeId={nodeId} form={form} ownPlace={ownPlace} onChange={() => say("")} />
-        ) : (
-          owner && <TagColor tag={owner} />
-        )}
-        <Sample
-          field={field}
-          layout={layout}
-          selection={selected}
-          choose={(choice) => {
-            if ("place" in choice || !("part" in selected) || choice.part !== selected.part)
-              say("");
-            select(choice);
-            requestAnimationFrame(() => settings.current?.scrollIntoView({ block: "nearest" }));
-          }}
-          move={move}
-        />
-        <div ref={settings} className="flex min-h-36 flex-col gap-2 border-y border-border py-3">
-          <p role="status" className="min-h-5 text-meta text-destructive">
-            {message}
-            <span className="sr-only">{moved}</span>
-          </p>
-          <Options field={field} layout={layout} selection={selected} move={move} />
+      <div className="sticky top-0 z-20 flex flex-wrap items-center gap-1 border-b border-border bg-background py-1">
+        <span className="mr-auto min-w-0 truncate text-ui font-medium">{title}</span>
+        <div className="flex">
+          {toggle("On the page", !withSlots, () => setSlots(false))}
+          {toggle("With slots", withSlots, () => setSlots(true))}
         </div>
-        <Preview target={layout.target} form={field ? form : null} />
+        <div className="flex">
+          {toggle("Desktop", !phone, () => setPhone(false))}
+          {toggle("Phone", phone, () => setPhone(true))}
+        </div>
+        <Button variant="ghost" className="flex items-center gap-1" disabled={!undo} onClick={undo}>
+          <ArrowCounterClockwiseIcon size={14} />
+          Undo
+        </Button>
+        <Button variant="primary" onClick={onClose}>
+          Done
+        </Button>
       </div>
-    </Dialog>,
-    document.body,
+      {field ? (
+        <FieldChoice nodeId={nodeId} form={form} ownPlace={ownPlace} />
+      ) : (
+        owner && <TagColor tag={owner} />
+      )}
+      <p role="status" className="min-h-5 truncate text-caption text-muted-foreground">
+        {message ||
+          (empty
+            ? "No row on this page shows this layout."
+            : withSlots
+              ? "Press a slot’s name for its options."
+              : "Arrange rows on this page.")}
+        <span className="sr-only">{moved}</span>
+      </p>
+      <LayoutParts
+        key={form}
+        field={field}
+        layout={layout}
+        withSlots={withSlots}
+        onMove={move}
+        say={say}
+      />
+    </section>
   );
 }

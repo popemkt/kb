@@ -109,6 +109,7 @@ function copySeed(at: string): KbNode[] {
 /** Each change is a normal node. The family links to its changes in one field. */
 function layoutSeed(at: string): KbNode[] {
   const { rows, part, place, when, limit, places, times } = OUTLINE_IDS.layout;
+  const arrange = seededCommand(OUTLINE_IDS.arrangeCommand, "Arrange rows", at);
   const choices = (field: string, label: string, options: Record<string, string>) =>
     choiceField(
       field,
@@ -118,6 +119,13 @@ function layoutSeed(at: string): KbNode[] {
       {},
     );
   return [
+    {
+      ...arrange,
+      props: {
+        ...arrange.props,
+        [SYSTEM_IDS.descriptionField]: [{ t: "str", v: "Change the row layout" }],
+      },
+    },
     seededField(rows, "Row layout", "ref", at, { props: CONFIGURES_OUTLINE, show: "never" }),
     seededField(part, "Row part", "text", at, { one: true }),
     ...choices(place, "Place", places),

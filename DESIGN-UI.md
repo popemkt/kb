@@ -1627,11 +1627,18 @@ stays first in a limited place and cannot be left out. The bullet and the
 words are fixed. A missing part leaves no space and its rule survives.
 The editor writes the rule and its reference in one undoable change.
 
+**Arrange rows** in ⌘K or the page’s view toolbar opens on that page.
+Settings and Atlas return to the last outline or Home. The bar switches
+between the page and a view with labelled slots above the same rows.
+A slot owns its options. An empty page starts with the slots open.
+While arranging, notes stay read-only. Each change takes effect at once.
+Undo stops at the start of this session. Done leaves the layout in place.
+
 **Rows of one tag.** On a tag's page, **Arrange rows** edits its own
 differences and its colour. Read each choice independently, following the
 first tag and the tags it extends, then the next tag and its ancestors
 (`kindsOf`), then the outline family. A tag links only the rules it changes
-in the same layout field. **Same as every row** takes back the selected
+in the same layout field. **Same as everywhere** takes back the selected
 rule so its inherited choices apply again. A dot marks each part with
 a local choice. A tag's template fields start with Fields and can move
 individually. Their show setting follows the same inheritance order and
@@ -1641,7 +1648,7 @@ otherwise comes from each field's own `sys.f.show`.
 same show setting. Choosing **On the row** puts this field after the words,
 even on a row where someone added it by hand. **On its own line** places
 it below. The field stores that choice in `sys.f.outline.place`. A tag’s
-choice for this field wins. **Same as every row** clears the field’s choice
+choice for this field wins. **Same as everywhere** clears the field’s choice
 so it follows Fields again. The field’s layout links to separate rules for its own
 line and for its value on a row. Both use the field's editor. The value
 stays in place, the icon and name can go before or after it, and Clear

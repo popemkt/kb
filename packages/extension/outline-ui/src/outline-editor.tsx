@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect } from "react";
 import {
   browserHost,
+  deferred,
   lazy,
   LazyPart,
   nodeTagColors,
@@ -36,7 +37,10 @@ import { setOutlineHost } from "./outline-hosts";
 import { useLeadsOutlines, useOutlineHost, useUndoRedoKeymap } from "./outline-host";
 import { takesRows } from "./takes-rows";
 import { GhostRow } from "./ghost-row";
+import { useLayoutPage, endLayout } from "./row-layout-session";
 import { RowTree } from "./row-tree";
+
+const LayoutEditor = deferred(async () => (await import("./row-layout-editor")).default);
 
 /** What only a definition's page draws, loaded when one is open. */
 const SchemaSection = lazy(() =>
@@ -130,6 +134,7 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
     return () => setOutlineHost(host, null);
   }, [host, rootProp, slotChain, open]);
   const leads = useLeadsOutlines();
+  const session = useLayoutPage(host);
 
   if (!root) {
     return (
@@ -147,50 +152,49 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
   const definition = schemaZoomKind(root);
   const rootRows = <RootRows root={root} view={rootView?.key ?? null} />;
 
-  if (rootNodeId !== WORKSPACE_ROOT_ID) {
-    return (
-      <div className="outline-editor px-2">
-        {/* The head's space holds the breadcrumbs over the backdrop; the title stands under it.
-            Its colour is an ambient wash, not an identity readout: one tag colour is enough, and
-            which one comes from the tag-colour owner. */}
-        <PageBackdrop
-          color={nodeTagColors(root)[0] ?? "var(--primary)"}
-          node={root}
-          className="pb-2"
-          head={<Breadcrumbs root={rootProp} />}
-        >
-          <ZoomedRootHeader node={root} view={rootView?.key ?? null} />
-
-          {rootRows}
-
-          {takesRows(root, rootView?.key ?? null) && <CreateStrip parentId={rootNodeId} />}
-          <PageSections>
-            {/* One boundary, so what follows the rows appears once, in its place; it is this node's. */}
-            <LazyPart key={rootNodeId}>
-              {/* GAP [[01M7ZKJGQ06YDE93NSCCP49VR0]] drawn beside ui.node-sections, not contributed to it */}
-              {definition !== null && <SchemaSection nodeId={rootNodeId} kind={definition} />}
-              <ReferencesSection nodeId={rootNodeId} />
-            </LazyPart>
-            <NodeSections nodeId={rootNodeId} />
-          </PageSections>
-        </PageBackdrop>
-        {leads ? <OutlinePageKeys /> : null}
-      </div>
-    );
-  }
-
+  const arranging = session?.host === host;
   return (
     <div className="outline-editor px-2">
-      <PageBackdrop color="var(--primary)" head={<Breadcrumbs root={rootProp} />}>
-        {rootRows}
+      {arranging && <LayoutEditor nodeId={session.target} onClose={endLayout} />}
+      <div
+        data-outline-page=""
+        inert={arranging}
+        className="peer-data-[width=phone]:mx-auto peer-data-[width=phone]:max-w-sm"
+      >
+        {rootNodeId !== WORKSPACE_ROOT_ID ? (
+          <PageBackdrop
+            color={nodeTagColors(root)[0] ?? "var(--primary)"}
+            node={root}
+            className="pb-2"
+            head={<Breadcrumbs root={rootProp} />}
+          >
+            <ZoomedRootHeader node={root} view={rootView?.key ?? null} />
 
-        <CreateStrip parentId={WORKSPACE_ROOT_ID} />
-      </PageBackdrop>
-      {leads ? <OutlinePageKeys /> : null}
+            {rootRows}
+
+            {takesRows(root, rootView?.key ?? null) && <CreateStrip parentId={rootNodeId} />}
+            <PageSections>
+              {/* One boundary, so what follows the rows appears once, in its place; it is this node's. */}
+              <LazyPart key={rootNodeId}>
+                {/* GAP [[01M7ZKJGQ06YDE93NSCCP49VR0]] drawn beside ui.node-sections, not contributed to it */}
+                {definition !== null && <SchemaSection nodeId={rootNodeId} kind={definition} />}
+                <ReferencesSection nodeId={rootNodeId} />
+              </LazyPart>
+              <NodeSections nodeId={rootNodeId} />
+            </PageSections>
+          </PageBackdrop>
+        ) : (
+          <PageBackdrop color="var(--primary)" head={<Breadcrumbs root={rootProp} />}>
+            {rootRows}
+
+            <CreateStrip parentId={WORKSPACE_ROOT_ID} />
+          </PageBackdrop>
+        )}
+      </div>
+      {leads && !session ? <OutlinePageKeys /> : null}
     </div>
   );
 }
-
 /**
  * What editing an outline adds to the page once, however many outlines are
  * on screen: the selection keymap, undo and redo, the copy and cut of rows,

@@ -142,14 +142,15 @@ test("an installed drawing waits for its row and follows the editor from Atlas",
   const card = page.locator('[data-atlas-point="outline.row-part"]');
   await expect(card).toContainText("Outline rows");
   await card.getByRole("button", { name: "Arrange", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Row layout" });
+  const dialog = page.getByRole("region", { name: "Row layout" });
   await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "With slots" }).click();
   const pick = (name: string) => dialog.getByRole("button", { name, exact: true });
   for (const name of ["Invalid", "Internal", "Bad places"]) await expect(pick(name)).toHaveCount(0);
   await pick("Details").click();
   await expect(pick("On pointing")).toHaveCount(0);
   await pick("Star this").click();
-  await pick("Left out").click();
+  await pick("Take off the row").click();
   await pick("Chart").click();
   await pick("Under").click();
   await expect(dialog.locator('[data-row-destination="under"]')).toContainText("Chart");
@@ -191,6 +192,7 @@ test("an installed drawing waits for its row and follows the editor from Atlas",
   await expect(page.getByText("Could not run Star this", { exact: true }).first()).toBeVisible();
   await page.goto("/atlas/at/outline.row-part");
   await card.getByRole("button", { name: "Arrange", exact: true }).click();
+  await pick("With slots").click();
   await pick("Chart").click();
   await pick("Below").click();
   await pick("Done").click();
