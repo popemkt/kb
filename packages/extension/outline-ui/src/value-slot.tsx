@@ -21,6 +21,7 @@ import {
 } from "@kb/ui-sdk";
 import type { FieldType, ParsedValue } from "@kb/model";
 import { FieldForm } from "./field-drawing";
+import { SlotComposing, useSlotComposing } from "./slot-composing";
 import { useSlotKind } from "./slot-kind";
 import { EDITOR_MODES, toggledValue } from "./value-kind";
 import { valueSlotIntent, type ValueSlotIntent } from "./value-slot-keymap";
@@ -191,23 +192,25 @@ export function ValueSlot({
       data-editing={slot.editing ? "true" : undefined}
       {...slot.props}
     >
-      <Surface
-        value={shown}
-        blank={slot.blank}
-        editing={slot.editing}
-        caretAt={slot.caretAt}
-        seed={slot.seed}
-        rejected={slot.rejected}
-        spec={spec}
-        display={display}
-        fieldId={fieldId}
-        context={context}
-        onEnd={slot.end}
-        handleRef={slot.handle}
-        field={field}
-        placeholder={placeholder}
-        onFollow={onFollow}
-      />
+      <SlotComposing value={slot.composing}>
+        <Surface
+          value={shown}
+          blank={slot.blank}
+          editing={slot.editing}
+          caretAt={slot.caretAt}
+          seed={slot.seed}
+          rejected={slot.rejected}
+          spec={spec}
+          display={display}
+          fieldId={fieldId}
+          context={context}
+          onEnd={slot.end}
+          handleRef={slot.handle}
+          field={field}
+          placeholder={placeholder}
+          onFollow={onFollow}
+        />
+      </SlotComposing>
     </div>
   );
 }
@@ -476,7 +479,7 @@ function useSlotGestures(args: SlotArgs) {
   const { mode, entry, rejected, handle, begin, end, ...ends } = useSlotEditing(args, element);
   const editing = entry !== null;
   const blank = spec.isBlank(shown);
-  const composing = useRef(false);
+  const { composing, heard } = useSlotComposing();
   const target = spec.follow(shown);
 
   useLayoutEffect(() => {
@@ -544,12 +547,7 @@ function useSlotGestures(args: SlotArgs) {
       // The caret lands where the click did, as it does in node text.
       begin(handle.current?.caretAtPoint(e.clientX, e.clientY) ?? "end");
     },
-    onCompositionStart: () => {
-      composing.current = true;
-    },
-    onCompositionEnd: () => {
-      composing.current = false;
-    },
+    ...heard,
     onKeyDown: (e: React.KeyboardEvent) => {
       // A key inside an open picker, or a date editor's move, is theirs; it only
       // reaches here if they let it.
@@ -584,6 +582,7 @@ function useSlotGestures(args: SlotArgs) {
     rejected,
     handle,
     end,
+    composing,
     props,
   };
 }
