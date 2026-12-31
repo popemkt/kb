@@ -1613,7 +1613,8 @@ to show.
 **The bullet is one definition.** `lib/bullet-mode.ts` decides everything a
 bullet shows — its kind and shape, its glyph, whether it has a halo, the
 paints of its halo, dot and ring (a node's tag colours, or the ink at a
-stated strength when it has none) and its geometry (the 24px box, the 4px
+stated strength when it has none; a tag's own colour for the tag itself, so
+its `#`, its page and a link to it match its chips) and its geometry (the 24px box, the 4px
 leaf and 5px parent dot, the halo inset, the 18px ring with its stroke and
 its dashes fitted whole to the circle, and the query magnifier as a lens and
 a handle rather than a copied path) — as one record,

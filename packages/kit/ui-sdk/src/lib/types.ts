@@ -48,6 +48,8 @@ export interface OutlineNode {
   updatedAt: string;
   /** Resolved tag badges (refs via sys.f.type that point at tag nodes). */
   tags: TagBadge[];
+  /** The colour this node paints when it is itself a tag (`tagPalette`), the one its chips wear. */
+  tagColor?: string;
 }
 
 export interface TagBadge {

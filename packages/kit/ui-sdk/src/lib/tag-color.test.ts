@@ -13,7 +13,7 @@ import {
   tagColorFill,
 } from "./tag-color.ts";
 import type { WireNode } from "@kb/contracts";
-import { partOfGraph, wireToOutlineMap } from "./graph-projection";
+import { GraphProjection, partOfGraph, wireToOutlineMap } from "./graph-projection";
 import { schemaOf } from "./schema";
 import type { TagBadge } from "./types";
 import { SYSTEM_IDS } from "@kb/model";
@@ -102,6 +102,38 @@ describe("a node's tag colors (the list, not the first)", () => {
     expect(nodeTagColors({ tags: [] })).toEqual([]);
     expect(nodeTagColors(null)).toEqual([]);
     expect(nodeTagColors(undefined)).toEqual([]);
+  });
+
+  it("draws a tag in its own colour, and follows it as it changes", () => {
+    const blue = { [SYSTEM_IDS.colorField]: [{ t: "str" as const, v: "#3b82f6" }] };
+    const kind = tagNode("tag.kind");
+    const plain = { ...tagNode("n.note"), props: {} };
+    // The tag wears a tag of its own too: that one does not paint it.
+    const typed = [SYSTEM_IDS.tag, "tag.kind"].map((v) => ({ t: "ref" as const, v }));
+    const trip = tagNode("tag.trip", { [SYSTEM_IDS.typeField]: typed });
+    const wire = [kind, trip, plain];
+    const projection = new GraphProjection();
+    const before = projection.carry(wire);
+    expect(nodeTagColors(before.get("tag.trip"))).toEqual([
+      tagColorOf("tag.trip", tagPalette(wire)),
+    ]);
+    expect(nodeTagColors(before.get("n.note"))).toEqual([]);
+    const repainted = { ...trip, props: { ...trip.props, ...blue } };
+    const after = projection.carry([kind, repainted, plain]);
+    expect(nodeTagColors(after.get("tag.trip"))).toEqual(["#3b82f6"]);
+    const part = partOfGraph([repainted], schemaOf({ wireNodes: [kind, repainted, plain] }));
+    expect(nodeTagColors(part.get("tag.trip"))).toEqual(["#3b82f6"]);
+  });
+
+  it("redraws a tag whose slot another tag took", () => {
+    const projection = new GraphProjection();
+    const trip = tagNode("tag.trip");
+    const slot = nodeTagColors(projection.carry([trip]).get("tag.trip"))[0] ?? "";
+    const taken = tagNode("tag.new", { [SYSTEM_IDS.colorField]: [{ t: "str", v: slot }] });
+    const wire = [trip, taken];
+    const [now] = nodeTagColors(projection.carry(wire).get("tag.trip"));
+    expect(now).toBe(tagColorOf("tag.trip", tagPalette(wire)));
+    expect(now).not.toBe(slot);
   });
 });
 
