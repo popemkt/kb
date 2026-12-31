@@ -99,10 +99,10 @@ function handleReadOnlyEdit(nodeId: string): boolean {
   );
   if (reason === null) return false;
   const shownId = node === undefined ? nodeId : shownNodeId(node);
-  const nodeOf = (id: string) => schema.get(id);
+  const nodeOf = schema.get;
   const lock = browserHost().rules.gesture(
     { kind: "text", id: shownId },
-    (key) => nodeOf(key) ?? (key === shownId ? node : undefined),
+    nodeOf(shownId) ? nodeOf : (key) => (key === shownId ? node : nodeOf(key)),
   );
   if (lock?.edit !== undefined) {
     void runKeyCall({ type: "runAction", action: lock.edit, input: { id: shownId } });
@@ -166,7 +166,7 @@ function arrange(
   const nodes = outlineNodes();
   if (!ids.every((id) => allows(nodes, id))) return;
   const schema = browserHost().schema();
-  const nodeOf = (id: string) => schema.get(id);
+  const nodeOf = schema.get;
   if (
     ids.some(
       (id) =>
@@ -223,7 +223,7 @@ function deleteRow({ nodeId }: ActionOf<"delete">): void {
   const { ids } = topRows(nodeId);
   const nodes = outlineNodes();
   const schema = browserHost().schema();
-  const nodeOf = (id: string) => schema.get(id);
+  const nodeOf = schema.get;
   if (
     ids.some(
       (id) =>

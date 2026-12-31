@@ -98,6 +98,45 @@ for (const backend of STORE_BACKENDS)
       expect(await write(ctx, [{ ...day, id: "two" }])).toBeNull();
     });
 
+    for (const fault of ["refuses", "throws"]) {
+      test(
+        "a check that always " + fault + " explains how to recover when switching it off",
+        async () => {
+          const root = await fresh(backend);
+          const decide =
+            fault === "throws"
+              ? 'throw new Error("broken")'
+              : 'return {code:"forbidden",rule:"all",message:"No changes."}';
+          await writeExtension(
+            root,
+            "stuck.ts",
+            `
+          export const declaration={name:"stuck",label:"Stuck",graph:{check:{
+            kind:"validation",decide(){${decide}}
+          }}};
+        `,
+          );
+          const digest = await trustExtension(root, "stuck.ts");
+          const ctx = await openKb(root);
+          const add = () => invoke(ctx, { id: "node.add", input: { id: "entry", text: "A note" } });
+          expect((await add()).status).toBe("failed");
+          const result = await invoke(ctx, {
+            id: "extension.switch",
+            input: { name: "stuck", on: false },
+          });
+          expect(result.status).toBe("failed");
+          if (result.status !== "failed") return;
+          expect(result.message).toContain("stop trusting");
+          expect(result.message).toContain("stuck");
+          expect(ctx.index.getNode("entry")).toBeUndefined();
+          const untrust = { id: "sandbox.untrust", input: { digest } };
+          expect(result.message).toContain(`kb action-invoke '${JSON.stringify(untrust)}'`);
+          expect((await invoke(ctx, untrust)).status).toBe("succeeded");
+          expect((await add()).status).toBe("succeeded");
+        },
+      );
+    }
+
     test("a trusted check follows trust and the store switch, on sealed final values once per attempt", async () => {
       const root = await fresh(backend);
       // Extension modules are cached by trusted digest. Each fixture starts untrusted.

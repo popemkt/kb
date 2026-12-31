@@ -107,7 +107,9 @@ function Slot({
   const refused = drag !== null && !fits(drag.part.value, place);
   // A limited slot shows its padlock first, wherever it is ranked.
   const shown = limited
-    ? parts.toSorted((a, b) => Number(b.value.required) - Number(a.value.required))
+    ? parts.toSorted(
+        (a, b) => Number(b.value.required === true) - Number(a.value.required === true),
+      )
     : parts;
   const behind = limited ? shown.slice(SHOWN) : [];
   return (

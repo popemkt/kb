@@ -183,7 +183,6 @@ export { Bullet, BulletMark } from "./components/bullet";
 export { EdnEditor } from "./components/edn-editor";
 export { type EnumOption, EnumSelect } from "./components/enum-select";
 export { FieldRow } from "./components/field-row";
-export { ManagedNote } from "./components/managed-field";
 export { useFieldWrite } from "./lib/field-write";
 export { Button } from "./components/button";
 export { Dialog } from "./components/dialog";
@@ -245,7 +244,14 @@ export {
   shownNodeId,
   showsAncestor,
 } from "./lib/contextual-ref";
-export { failureText, isMissing, personRefusal, refusalNames } from "./lib/refusal";
+export {
+  WriteHelp,
+  writeHelp,
+  failureText,
+  isMissing,
+  personRefusal,
+  refusalNames,
+} from "./lib/refusal";
 export {
   clearAllowedRefIdsCache,
   emptyValueForType,

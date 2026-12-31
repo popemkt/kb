@@ -373,8 +373,7 @@ function layoutOf(ctx: CommandContext): LayoutTree | null {
 
 /** Node lookup over the whole graph: a lock, a name or a way to open a node is not the page's scope. */
 function graphLookup() {
-  const schema = browserHost().schema();
-  return (id: string) => schema.get(id);
+  return browserHost().schema().get;
 }
 
 /** Whether `gesture` is allowed for every target id (none refused by an active lock). */

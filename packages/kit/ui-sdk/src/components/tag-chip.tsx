@@ -350,10 +350,7 @@ function canRemoveNodeTag(
   if (!isWritableField(node, SYSTEM_IDS.typeField, schema.get(SYSTEM_IDS.typeField))) {
     return false;
   }
-  return (
-    browserHost().rules.gesture({ kind: "untag", id: nodeId, tagId }, (id) => schema.get(id)) ===
-    null
-  );
+  return browserHost().rules.gesture({ kind: "untag", id: nodeId, tagId }, schema.get) === null;
 }
 
 /**

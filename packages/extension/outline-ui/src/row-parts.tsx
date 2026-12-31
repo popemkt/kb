@@ -41,16 +41,6 @@ export const OUTLINE_ROW_PARTS: readonly ContributionEntry<RowPart>[] = [
     },
   },
   {
-    id: "lock",
-    value: {
-      label: "Padlock",
-      when: "point",
-      required: true,
-      places: ["end", "gutter", "before", "after", "rightGutter"],
-      draw: (_, { padlock }) => padlock,
-    },
-  },
-  {
     id: "tags",
     value: {
       label: "Tags",

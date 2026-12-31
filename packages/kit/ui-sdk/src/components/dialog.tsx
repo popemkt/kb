@@ -9,13 +9,22 @@
  * leave the pickers and popovers a modal opens, which render outside it,
  * inert behind it.
  */
-import { useInsertionEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import {
+  useInsertionEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { XIcon } from "@phosphor-icons/react";
 import { cn } from "../lib/cn";
 import { asInstance } from "../lib/dom";
 import { keepTabIn } from "../lib/keep-tab-in";
-import { useVisibleFrame } from "../lib/viewport";
+import { useNarrowViewport, useVisibleFrame } from "../lib/viewport";
 import { IconButton } from "./icon-button";
+import { MENU_SURFACE } from "./menu";
+import { useAnchoredPosition } from "./use-anchored-position";
 import { useDismiss } from "./use-dismiss";
 
 /**
@@ -44,9 +53,12 @@ export function Dialog({
   onClose,
   children,
   actions,
+  anchor,
   testId,
   className,
 }: {
+  /** Small details float by their button on wide screens and use the same sheet on a phone. */
+  readonly anchor?: HTMLElement | undefined;
   readonly title: string;
   readonly onClose: () => void;
   /** The body, which scrolls when the panel cannot hold it. */
@@ -59,26 +71,47 @@ export function Dialog({
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const frame = useVisibleFrame();
-  useDismiss(true, { inside: [panel], trigger: null }, onClose);
+  const trigger = useMemo(() => ({ current: anchor ?? null }), [anchor]);
+  useLayoutEffect(() => {
+    if (!anchor) return undefined;
+    anchor.setAttribute("aria-expanded", "true");
+    return () => anchor.removeAttribute("aria-expanded");
+  }, [anchor]);
+  const floats = !useNarrowViewport() && anchor !== undefined;
+  const position = useAnchoredPosition(trigger, panel, floats);
+  useDismiss(true, { inside: [panel], trigger }, onClose);
   useFocusBack(panel);
   return (
-    <div className="fixed z-50 flex items-end justify-center sm:items-center" style={frame}>
-      <div aria-hidden className="fixed inset-0 bg-scrim/40" />
+    <div
+      className={floats ? "contents" : "fixed z-50 flex items-end justify-center sm:items-center"}
+      style={floats ? undefined : frame}
+    >
+      {!floats && <div aria-hidden className="fixed inset-0 bg-scrim/40" />}
       <div
         ref={panel}
         role="dialog"
-        aria-modal="true"
+        aria-modal={floats ? undefined : true}
+        style={position}
         aria-label={title}
         data-testid={testId}
         onKeyDown={keepTabIn}
         className={cn(
-          "relative flex max-h-[90%] w-full flex-col overflow-hidden rounded-t-xl border border-border bg-popover text-popover-foreground shadow-modal sm:max-w-md sm:rounded-xl",
+          "flex flex-col overflow-hidden",
+          floats
+            ? [MENU_SURFACE, "w-80 p-0"]
+            : "relative max-h-[90%] w-full rounded-t-xl border border-border bg-popover text-popover-foreground shadow-modal sm:max-w-md sm:rounded-xl",
           className,
         )}
       >
         <div className="flex shrink-0 items-center gap-2 px-4 pt-4 pb-3">
           <h2 className="min-w-0 flex-1 text-heading text-foreground">{title}</h2>
-          <IconButton label="Close" icon={XIcon} size="md" onClick={onClose} />
+          <IconButton
+            autoFocus={anchor !== undefined}
+            label="Close"
+            icon={XIcon}
+            size="md"
+            onClick={onClose}
+          />
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
           {children}

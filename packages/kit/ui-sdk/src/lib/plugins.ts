@@ -13,7 +13,7 @@
  * points: routes and views.
  */
 import { useCallback, useMemo, useSyncExternalStore, type ComponentType } from "react";
-import { Cause, Effect } from "effect";
+import { Cause, Effect, Scheduler } from "effect";
 import { runtimeFootprint, type FamilyKernel, type FootprintRow } from "@kb/contracts";
 import {
   makeKernel,
@@ -43,7 +43,9 @@ const uiKernel = makeKernel({ host: "page" });
  * loads.
  */
 export function syncUiPlugins(plugins: readonly Plugin[]): void {
-  for (const { name, verb, cause } of Effect.runSync(uiKernel.sync(plugins))) {
+  // A large synchronous unload can exhaust the scheduler budget inside a finalizer.
+  const sync = Effect.provideService(uiKernel.sync(plugins), Scheduler.PreventSchedulerYield, true);
+  for (const { name, verb, cause } of Effect.runSync(sync)) {
     toast(`UI plugin ${name} failed to ${verb}: ${wordsOf(Cause.squash(cause))}`);
   }
 }

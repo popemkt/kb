@@ -223,8 +223,8 @@ export function RowPlace({ parts, limited, place, header = false }: PlaceProps) 
           (ranked ? 0 : Number(a.quiet) - Number(b.quiet)),
       )
     : parts;
-  // A quiet padlock has room in the margin. Keeping it out of the
-  // float leaves the tags on the same edge, even while the lock shows.
+  // Only wide pages have room in the margin for a quiet control.
+  // On a phone it stays in the row alongside the other controls.
   const beside =
     !header && end && parts.length === 1 && parts[0]?.required === true && parts[0].quiet;
   const visible = limited ? ordered.slice(0, 2) : ordered;
@@ -236,7 +236,7 @@ export function RowPlace({ parts, limited, place, header = false }: PlaceProps) 
         "shrink-0 gap-1 select-none",
         onOwnLine(place) ? "flex w-full items-start" : "inline-flex items-center",
         end ? "h-(--kb-text-line)" : "max-w-full flex-wrap",
-        beside && "absolute top-0 left-full ml-1",
+        beside && "md:absolute md:top-0 md:left-full md:ml-1",
       )}
       onClick={(event) => event.stopPropagation()}
     >

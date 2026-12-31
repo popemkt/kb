@@ -1,4 +1,4 @@
 {
-  "reason": "Segmented, the one joined control for a choice among a few: the calendars, an ontology's closure and Copy as… drew their own, two of them from class lists @kb/calendar-kit exported, which go.",
-  "raise": { "surface": { "@kb/ui-sdk": 1 } }
+  "reason": "Segmented, the one joined control for a choice among a few: the calendars, an ontology's closure and Copy as… drew their own, two of them from class lists @kb/calendar-kit exported, which go. tabStopsIn, which keeps Tab in the row editor, had the last free place, and the locks page took the same one with WriteHelp.",
+  "raise": { "surface": { "@kb/ui-sdk": 2 } }
 }

@@ -68,16 +68,18 @@ export interface ValidationCheck {
 /** Only permissions see a live store and run again inside the write exclusion. */
 interface PermissionCheck {
   readonly kind: "permission";
+  /** Pass the same lookup for one immutable snapshot and a new one when it changes. */
   readonly gesture: (
     gesture: Gesture,
     nodeOf: (id: NodeId) => KbNode | undefined,
-  ) => { readonly by: string; readonly edit?: string } | null;
+  ) => { readonly id: NodeId; readonly by: string; readonly edit?: string } | null;
   readonly decide: (write: CheckedWrite) => CheckRefusal | null;
 }
 export type WriteCheck = PermissionCheck | ValidationCheck;
 
-/** A planned UI gesture checked against the commit’s permission checks. */
+/** Preview a planned edit or a gesture against the commit’s permission checks. */
 export type Gesture =
+  | { readonly kind: "change"; readonly id: NodeId; readonly change: JudgedWrite }
   | { readonly kind: "text"; readonly id: NodeId }
   | { readonly kind: "value"; readonly id: NodeId; readonly field: NodeId }
   | { readonly kind: "delete"; readonly id: NodeId; readonly parentId?: NodeId | null }

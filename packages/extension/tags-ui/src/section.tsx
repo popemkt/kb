@@ -1,4 +1,11 @@
-import { browserHost, Button, Dialog, type NodeSectionProps, OutlineLine } from "@kb/ui-sdk";
+import {
+  browserHost,
+  Button,
+  LazyPart,
+  lazy,
+  type NodeSectionProps,
+  OutlineLine,
+} from "@kb/ui-sdk";
 import { openTemplate, update, usePreview } from "./template";
 
 export function TemplateSection({ id }: NodeSectionProps) {
@@ -23,29 +30,15 @@ export function TemplateSection({ id }: NodeSectionProps) {
 
 const close = () => usePreview.setState(null);
 
+const Preview = lazy(() => import("./preview"));
+
 export function PreviewDialog() {
   const preview = usePreview();
-  if (!preview) return null;
   return (
-    <Dialog
-      title="Update from template"
-      onClose={close}
-      actions={
-        <>
-          <Button onClick={close}>Cancel</Button>
-          <Button
-            variant="primary"
-            onClick={() => {
-              close();
-              void preview.apply();
-            }}
-          >
-            Update
-          </Button>
-        </>
-      }
-    >
-      {preview.question}
-    </Dialog>
+    preview && (
+      <LazyPart onAway={close}>
+        <Preview {...preview} close={close} />
+      </LazyPart>
+    )
   );
 }

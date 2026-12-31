@@ -83,7 +83,7 @@ function targetDescription(ctx: CommandContext): { has: boolean; writable: boole
   const schema = browserHost().schema();
   const node = shownNode(row, schema);
   const field = SYSTEM_IDS.descriptionField;
-  const nodeOf = (id: string) => schema.get(id);
+  const nodeOf = schema.get;
   const has = descriptionOf(node) !== null;
   return {
     has,

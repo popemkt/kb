@@ -251,11 +251,20 @@ export function fieldValueLockOf(
   nodeOf: LockLookup,
   holds: HoldsLock = () => false,
 ): LockRule | null {
-  if (IGNORED_LOCK_FIELDS.has(fieldId)) return null;
   const policy = lockPolicyOf(nodeOf);
   const chains = tagChains(nodeOf);
+  return valueLock(effectiveLocks(node, nodeOf, chains, policy), policy, fieldId, holds);
+}
+
+function valueLock(
+  locks: readonly LockRule[],
+  policy: LockPolicy,
+  fieldId: string,
+  holds: HoldsLock,
+) {
+  if (IGNORED_LOCK_FIELDS.has(fieldId)) return null;
   return (
-    firstFieldLock(effectiveLocks(node, nodeOf, chains, policy), fieldId, holds) ??
+    firstFieldLock(locks, fieldId, holds) ??
     firstFieldLock(policy.field.get(fieldId) ?? [], fieldId, holds)
   );
 }
@@ -433,15 +442,18 @@ function unionRules(first: readonly LockRule[], second: readonly LockRule[]): Lo
 
 type FullNodeOf = (id: NodeId) => KbNode | undefined;
 
-interface GraphDelta {
+interface LockSnapshot {
   readonly nodeOf: FullNodeOf;
-  readonly afterNodeOf: FullNodeOf;
   readonly beforeChains: TagChains;
-  readonly afterChains: TagChains;
   readonly beforePolicy: LockPolicy;
+  readonly beforeLocksCache: Map<NodeId, LockRule[]>;
+}
+
+interface GraphDelta extends LockSnapshot {
+  readonly afterNodeOf: FullNodeOf;
+  readonly afterChains: TagChains;
   readonly afterPolicy: LockPolicy;
 
-  readonly beforeLocksCache: Map<NodeId, LockRule[]>;
   readonly afterLocksCache: Map<NodeId, LockRule[]>;
   readonly stored: StoredGraph | undefined;
   readonly tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] };
@@ -501,19 +513,24 @@ function schemaImpact(delta: GraphDelta, removes: readonly NodeId[]) {
 
 /** For one decision only. The same lock text can occur on both sides of a
  * change, in the holder policy and again when checking a sibling list. */
-function recordsForWrite(
+function snapshotForWrite(
+  nodeOf: FullNodeOf,
   stored: StoredGraph | undefined,
   upserts: readonly KbNode[],
-): typeof lockRecordsOf | null {
+): LockSnapshot | null {
   if (
     stored !== undefined &&
     LOCK_FIELDS.every((field) => stored.holding(field).next().done === true) &&
     !upserts.some(carriesLocks)
   )
     return null;
+  return readLocks(memoizedNodeOf(nodeOf), stored);
+}
+
+function readLocks(nodeOf: FullNodeOf, stored?: StoredGraph): LockSnapshot {
   const cache = new Map<string, ReturnType<typeof lockRecordsOf>>();
   const empty = lockRecordsOf(undefined);
-  return (node) => {
+  const records: typeof lockRecordsOf = (node) => {
     if (!node || !LOCK_FIELDS.some((field) => (node.props[field]?.length ?? 0) > 0)) return empty;
     const key = JSON.stringify(LOCK_FIELDS.map((field) => node.props[field]));
     const prior = cache.get(key);
@@ -521,6 +538,12 @@ function recordsForWrite(
     const result = lockRecordsOf(node);
     cache.set(key, result);
     return result;
+  };
+  return {
+    nodeOf,
+    beforePolicy: lockPolicyOf(nodeOf, records, stored),
+    beforeChains: tagChains(nodeOf),
+    beforeLocksCache: new Map(),
   };
 }
 
@@ -542,7 +565,7 @@ const unreadable: LockRule = placedRule({
   fields: [],
 });
 
-function cachedBeforeLocks(node: KbNode | undefined, delta: GraphDelta): LockRule[] {
+function cachedBeforeLocks(node: KbNode | undefined, delta: LockSnapshot): LockRule[] {
   if (node === undefined) return [];
   const hit = delta.beforeLocksCache.get(node.id);
   if (hit !== undefined) return hit;
@@ -1074,6 +1097,7 @@ export function lockTxRefusal(
   holds: HoldsLock,
   stored?: StoredGraph,
   options: {
+    readonly snapshot?: LockSnapshot;
     readonly after?: FullNodeOf;
     readonly authored?: {
       readonly upserts: readonly KbNode[];
@@ -1087,24 +1111,18 @@ export function lockTxRefusal(
     upserts,
     deletes: write.deletes ?? removes,
   };
-  const records = recordsForWrite(stored, upserts);
-  if (records === null) return null;
-  const readBefore = memoizedNodeOf(nodeOf);
-  const afterNodeOf = options.after ?? nodesAfter(readBefore, tx).get;
-  const beforePolicy = lockPolicyOf(readBefore, records, stored);
+  const snapshot = options.snapshot ?? snapshotForWrite(nodeOf, stored, upserts);
+  if (!snapshot) return null;
+  const { nodeOf: readBefore, beforePolicy } = snapshot;
   const invalid = beforePolicy.unreadableHolder;
   if (invalid !== undefined) return lockRefusalFor(invalid, unreadable, "lock", readBefore);
-  const beforeChains = tagChains(readBefore);
-  const afterChains = tagChains(afterNodeOf);
+  const afterNodeOf = options.after ?? nodesAfter(readBefore, tx).get;
   const delta: GraphDelta = {
-    nodeOf: readBefore,
+    ...snapshot,
     afterNodeOf,
-    beforeChains,
-    afterChains,
-    beforePolicy,
-    afterPolicy: lockPolicyOf(afterNodeOf, records),
-
-    beforeLocksCache: new Map(),
+    afterChains: tagChains(afterNodeOf),
+    // A page gesture never changes the declarations.
+    afterPolicy: options.snapshot ? beforePolicy : lockPolicyOf(afterNodeOf, beforePolicy.records),
     afterLocksCache: new Map(),
     stored,
     tx,
@@ -1115,11 +1133,19 @@ export function lockTxRefusal(
     catalog: options.catalog,
   };
 
+  return judgeDelta(delta, holds, removes);
+}
+
+function judgeDelta(
+  delta: GraphDelta,
+  holds: HoldsLock,
+  removes: readonly string[],
+): LockRefusal | null {
   const removal = removalRefusal(removes, delta, holds);
   if (removal !== null) return removal;
 
-  for (const next of upserts) {
-    const before = readBefore(next.id);
+  for (const next of delta.tx.upserts) {
+    const before = delta.nodeOf(next.id);
     const judged = withCallerProvenance(next, before, delta.authoredUpserts);
     const beforeLocks = cachedBeforeLocks(before, delta);
     const nextLocks = cachedAfterLocks(judged, delta);
@@ -1152,6 +1178,30 @@ export function lockTxRefusal(
 
 const PERSON_HOLDS: HoldsLock = () => false;
 
+// One immutable lookup per page graph state. Server checks always build
+// from the live store, including a second read inside the write exclusion.
+const snapshots = new WeakMap<FullNodeOf, LockSnapshot>();
+function snapshotOf(nodeOf: FullNodeOf): LockSnapshot {
+  let read = snapshots.get(nodeOf);
+  if (!read) {
+    read = readLocks(nodeOf);
+    snapshots.set(nodeOf, read);
+  }
+  return read;
+}
+
+export function pageLocks(nodeOf: FullNodeOf, id: string, field?: string): readonly LockRule[] {
+  const snapshot = snapshotOf(nodeOf);
+  const rules = cachedBeforeLocks(nodeOf(id), snapshot);
+  if (field === undefined) return rules;
+  const rule = valueLock(rules, snapshot.beforePolicy, field, PERSON_HOLDS);
+  return rule ? [rule] : [];
+}
+
+function gestureChange(write: JudgedWrite, nodeOf: FullNodeOf) {
+  return lockTxRefusal(write, nodeOf, PERSON_HOLDS, undefined, { snapshot: snapshotOf(nodeOf) });
+}
+
 function parentNodeOf(
   parentId: NodeId | null | undefined,
   nodeOf: (id: NodeId) => KbNode | undefined,
@@ -1168,14 +1218,13 @@ function moveGestureRefusal(
   if (node === undefined) return null;
   const parent = parentNodeOf(parentId, nodeOf);
   if (parent !== undefined && parent.children.includes(id)) {
-    return lockTxRefusal(
+    return gestureChange(
       { upserts: [{ ...parent, children: parent.children.filter((c) => c !== id) }], removes: [] },
       nodeOf,
-      PERSON_HOLDS,
     );
   }
-  const lock = nodeLockOf(node, nodeOf, "node", PERSON_HOLDS);
-  return lock === null ? null : lockRefusalFor(node.id, lock, "place", nodeOf);
+  const lock = pageLocks(nodeOf, id).find((rule) => rule.parts.includes("node"));
+  return lock ? lockRefusalFor(node.id, lock, "place", nodeOf) : null;
 }
 
 function untagGestureRefusal(
@@ -1191,7 +1240,7 @@ function untagGestureRefusal(
   const props = { ...node.props };
   if (kept.length === 0) delete props[SYSTEM_IDS.typeField];
   else props[SYSTEM_IDS.typeField] = kept;
-  return lockTxRefusal({ upserts: [{ ...node, props }], removes: [] }, nodeOf, PERSON_HOLDS);
+  return gestureChange({ upserts: [{ ...node, props }], removes: [] }, nodeOf);
 }
 
 /**
@@ -1203,14 +1252,23 @@ export function lockGestureRefusal(
   nodeOf: (id: NodeId) => KbNode | undefined,
 ): LockRefusal | null {
   switch (gesture.kind) {
+    case "change":
+      return gestureChange(gesture.change, nodeOf);
     case "text":
     case "value": {
-      const node = nodeOf(gesture.id);
+      const field = gesture.kind === "value" ? gesture.field : undefined;
+      const rules = pageLocks(nodeOf, gesture.id, field);
       const rule =
-        gesture.kind === "text"
-          ? nodeLockOf(node, nodeOf, "node")
-          : fieldValueLockOf(node, gesture.field, nodeOf);
-      return rule && lockRefusalFor(gesture.id, rule, gesture.kind, nodeOf);
+        field === undefined ? rules.find((part) => part.parts.includes("node")) : rules[0];
+      return rule
+        ? lockRefusalFor(
+            gesture.id,
+            rule,
+            gesture.kind,
+            nodeOf,
+            field === undefined ? {} : { field },
+          )
+        : null;
     }
     case "delete": {
       const parent = parentNodeOf(gesture.parentId, nodeOf);
@@ -1218,7 +1276,7 @@ export function lockGestureRefusal(
         parent === undefined
           ? []
           : [{ ...parent, children: parent.children.filter((child) => child !== gesture.id) }];
-      return lockTxRefusal({ upserts, removes: [gesture.id] }, nodeOf, PERSON_HOLDS);
+      return gestureChange({ upserts, removes: [gesture.id] }, nodeOf);
     }
     case "move":
       return moveGestureRefusal(gesture.id, gesture.parentId, nodeOf);
@@ -1234,7 +1292,7 @@ export function lockGestureRefusal(
           { t: "ref" as const, v: "__kb_lock_probe_tag__" },
         ],
       };
-      return lockTxRefusal({ upserts: [{ ...node, props }], removes: [] }, nodeOf, PERSON_HOLDS);
+      return gestureChange({ upserts: [{ ...node, props }], removes: [] }, nodeOf);
     }
     case "addField": {
       const node = nodeOf(gesture.id);
@@ -1243,7 +1301,7 @@ export function lockGestureRefusal(
         ...node.props,
         __kb_lock_probe_field__: [{ t: "str" as const, v: "" }],
       };
-      return lockTxRefusal({ upserts: [{ ...node, props }], removes: [] }, nodeOf, PERSON_HOLDS);
+      return gestureChange({ upserts: [{ ...node, props }], removes: [] }, nodeOf);
     }
     default:
       return null;

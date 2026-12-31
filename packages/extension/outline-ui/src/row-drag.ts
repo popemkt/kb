@@ -422,7 +422,7 @@ class RowDrag {
 export function carryRow(press: CarryPress, nodeId: string, instanceKey: string): void {
   const nodes = outlineNodes();
   const schema = browserHost().schema();
-  const nodeOf = (id: string) => schema.get(id);
+  const nodeOf = schema.get;
   const kept = pickedUp(nodeId, instanceKey).ids.some(
     (id) =>
       browserHost().rules.gesture(

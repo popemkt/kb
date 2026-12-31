@@ -18,7 +18,6 @@ import {
   refCreationOf,
   refStateIn,
   refSearchOf,
-  ManagedNote,
   type PropValue,
   Reveal,
   resolveFieldTypeById,
@@ -654,7 +653,7 @@ export function NodeField({
   instanceKey,
 }: NodeFieldProps) {
   const follow = useFollow();
-  const { readOnly, managed } = useFieldWrite(nodeId, fieldId, context.schema, valueOnly);
+  const { readOnly, withNote } = useFieldWrite(nodeId, fieldId, context.schema, valueOnly);
   const clear = fieldClear(nodeId, fieldId, values, readOnly);
   const drawing = useFieldDrawing(nodeId, fieldId, context.schema, label, clear);
   const onRow = drawing?.form === "row";
@@ -702,24 +701,25 @@ export function NodeField({
       mismatch={values.some((v) => isValueMismatch(fieldType, v))}
       onFollow={follow}
     >
-      {fieldId === layoutFields.rows ? (
-        <LayoutButton nodeId={nodeId} />
-      ) : gallery ? (
-        <LazyPart fallback={stack}>
-          <OptionGallery
-            nodeId={nodeId}
-            fieldId={fieldId}
-            label={label}
-            values={values}
-            context={context}
-            readOnly={readOnly}
-            card={card}
-          />
-        </LazyPart>
-      ) : (
-        stack
+      {withNote(
+        fieldId === layoutFields.rows ? (
+          <LayoutButton nodeId={nodeId} />
+        ) : gallery ? (
+          <LazyPart fallback={stack}>
+            <OptionGallery
+              nodeId={nodeId}
+              fieldId={fieldId}
+              label={label}
+              values={values}
+              context={context}
+              readOnly={readOnly}
+              card={card}
+            />
+          </LazyPart>
+        ) : (
+          stack
+        ),
       )}
-      {managed !== null && <ManagedNote managed={managed} />}
     </FieldRow>
   );
 }
