@@ -334,6 +334,7 @@ function later(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
     u.middles[0]?.set(KEEPER.x, KEEPER.y, now.keeper.z, KEEPER.radius);
     u.faces[0]?.set(0, 0, 1, KEEPER.band);
     u.hours[0]?.set(now.keeper.hours, 0, 0, 0);
+    u.almanac.reckon(u.hour.value, { each: hoursEach, day: now.keeper.hours }, elapsed);
   };
 
   return {

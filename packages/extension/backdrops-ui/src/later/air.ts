@@ -35,6 +35,7 @@ import { gnoise } from "../gpu/noise";
 import type { Hand } from "../open-sky/hand";
 import type { OpenSky } from "../open-sky/open-sky";
 import { coated, glare, haze, type Light } from "../open-sky/painter";
+import { almanac, nthOf } from "./almanac";
 import { RINGS } from "./plan";
 
 export type F = TslNode<"float">;
@@ -84,6 +85,8 @@ export function laterUniforms() {
     frame: uniform(new Vector4(1, 0, 1, 0)),
     ripples: uniform(1),
     lamps: uniform(1),
+    /** What is going on at every hour that can be seen. */
+    almanac: almanac(),
   };
 }
 export type Later = ReturnType<typeof laterUniforms>;
@@ -91,9 +94,9 @@ export type Later = ReturnType<typeof laterUniforms>;
 /** Whether this is the mirror's picture: its eye lies under the water. */
 const mirrorsEye = cameraPosition.y.lessThan(0);
 
-/** Every ring between two points adds its hours, or takes them back where it is seen from behind. */
-function passed(u: Later, from: V3, to: V3): F {
-  const sum = float(0).toVar();
+/** How many rings there are between two points, less those seen from behind: of the standing ones, and of the keeper. */
+function passed(u: Later, from: V3, to: V3): V2 {
+  const sum = vec2(0, 0).toVar();
   const among = ringsTo(min(from.z, to.z)).toVar();
   Loop({ start: int(0), end: among, type: "int", condition: "<" }, ({ i }) => {
     const middle = u.middle.element(i).toVar();
@@ -103,18 +106,19 @@ function passed(u: Later, from: V3, to: V3): F {
     If(near.mul(far).lessThan(0), () => {
       const at = mix(from, to, near.div(near.sub(far))).sub(middle.xyz);
       If(at.dot(at).lessThan(middle.w.mul(middle.w)), () => {
-        sum.addAssign(u.across.element(i).x.mul(sign(near.sub(far))));
+        const way_ = sign(near.sub(far));
+        sum.addAssign(select(i.equal(0), vec2(0, way_), vec2(way_, 0)));
       });
     });
   });
   return sum;
 }
 
-/** How many hours are between the eye that draws it and a point. */
-export const hoursTo = (u: Later, to: V3): F =>
+/** How many rings there are between the eye that draws it and a point, as `passed` counts them. */
+const ringsBefore = (u: Later, to: V3): V2 =>
   Fn(() => {
     const eye = vec3(cameraPosition).toVar();
-    const sum = float(0).toVar();
+    const sum = vec2(0, 0).toVar();
     // Under the water is the mirror's eye: what it sees, the real one sees by way of the surface.
     If(mirrorsEye, () => {
       const water = mix(eye, to, eye.y.div(eye.y.sub(to.y))).toVar();
@@ -124,6 +128,12 @@ export const hoursTo = (u: Later, to: V3): F =>
     });
     return sum;
   })();
+
+/** How many hours are between the eye that draws it and a point, and which of those that can be seen that is (`almanac`). */
+export function hoursTo(u: Later, to: V3): { readonly hours: F; readonly nth: F } {
+  const { x: rings_, y: keepers } = ringsBefore(u, to).toVar();
+  return { hours: rings_.mul(u.each).add(keepers.mul(u.day)), nth: nthOf(rings_, keepers) };
+}
 
 /** How far in from an outline `deep` metres are, `far` off, in the painter's hundredths of the picture's height (`Surface.inside`). */
 export const insetOf = (u: Later, deep: F, far: F): F =>
@@ -189,7 +199,7 @@ const lightThrough = (u: Later, at: V3, towards: V3): { readonly hours: F; reado
 };
 
 /** The hour a point is seen at from the eye that draws it. */
-export const hourAt = (u: Later, to: V3): F => u.hour.add(hoursTo(u, to));
+export const hourAt = (u: Later, to: V3): F => u.hour.add(hoursTo(u, to).hours);
 
 /** The light on a point at the hour it is seen at: that of whatever hour it came through a ring from, and how much of it the ring's own band lets by. */
 export function lightOn(

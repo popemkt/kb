@@ -17,7 +17,6 @@ import {
   abs,
   cameraPosition,
   clamp,
-  cos,
   float,
   floor,
   instanceIndex,
@@ -39,7 +38,6 @@ import {
 } from "three/tsl";
 import type { OpenSky } from "../open-sky/open-sky";
 import { painted } from "../open-sky/painter";
-import { TAU } from "../scene/math";
 import {
   aired,
   hoursTo,
@@ -50,22 +48,21 @@ import {
   type Later,
   type Show,
   type V3,
-  type V4,
 } from "./air";
-import { standsAt, whoIsHere, type Someone } from "./clock";
-import { figure, onHead, PART, posture, type Posture } from "./figure";
+import { hoursAbout } from "./almanac";
+import { figure, onHead, PART, type Held } from "./figure";
 import { STATION } from "./plan";
+import { BUILD, LARGE } from "./posture";
+import { flaked, meetingLight } from "./seam";
 import { lampLight, underRoof } from "./station";
 
 /** The card someone is seen on: how wide and how high, and how far to the eye's side of them it hangs. */
 const CARD = { wide: 2.7, tall: 2.35, before: 0.6 } as const;
 /** How many hours off they can be seen at: an hour back, now and an hour on, and the same past the keeper. */
-const SEEN = { back: 1, each: 3 } as const;
-/** They are drawn a little larger than life: it is them one looks for. */
-const LARGE = 1.1;
-/** As far as a head turns from its body. */
-const NECK = 1.15;
+const SEEN = { back: 1, on: 1 } as const;
 
+/** Her case, whoever has it. */
+const LOAD = { case: [0.71, 0.4, 0.25], strap: [0.96, 0.84, 0.63] } as const;
 const INK = {
   her: {
     skin: [1, 0.83, 0.74],
@@ -74,6 +71,7 @@ const INK = {
     legs: [0.25, 0.2, 0.36],
     shoes: [0.45, 0.23, 0.22],
     scarf: [1, 0.95, 0.86],
+    ...LOAD,
   },
   him: {
     skin: [0.98, 0.8, 0.69],
@@ -82,27 +80,12 @@ const INK = {
     legs: [0.34, 0.33, 0.46],
     shoes: [0.94, 0.92, 0.94],
     scarf: [0.97, 0.72, 0.3],
+    ...LOAD,
   },
 } as const satisfies Record<
   string,
   Readonly<Record<keyof typeof PART, readonly [number, number, number]>>
 >;
-
-/** Which way someone's head is turned from their body: about, and now and then to the other, if they are by. */
-function glanceOf(who: Someone, other: Someone, time: F): F {
-  const to = standsAt(other).sub(standsAt(who)).toVar();
-  const off = to.y.atan(to.x).sub(who.way).toVar();
-  // The short way round.
-  const round = off.sub(floor(off.div(TAU).add(0.5)).mul(TAU));
-  const now = time.mul(0.33).add(who.place.x.mul(0.4));
-  const seeking = smoothstep(-0.1, 0.35, sin(now).add(sin(now.mul(2.3)).mul(0.5)))
-    .mul(other.here)
-    .mul(smoothstep(4, 2.5, length(to)));
-  const about = sin(time.mul(0.21))
-    .mul(0.3)
-    .add(sin(time.mul(0.57)).mul(0.1));
-  return mix(about, clamp(round, -NECK, NECK), seeking);
-}
 
 /** The colour of a part of one of them. */
 function inkOf(part: F, him: F): V3 {
@@ -117,17 +100,17 @@ function inkOf(part: F, him: F): V3 {
   return ink;
 }
 
-/** One of them as they are turned and hold themselves: between the world's axes and their own, and their shape in them. */
-function posed(
-  u: Later,
-  { facing, doing, gaze }: { readonly facing: V2; readonly doing: V4; readonly gaze: F },
-) {
-  const way = facing.normalize().toVar();
+/** One of them at an hour as they are turned and hold themselves: between the world's axes and their own, and their shape in them. */
+function posed(u: Later, nth: F, him: F) {
+  const row = (name: Parameters<Later["almanac"]["row"]>[2]) =>
+    u.almanac.row(nth, him, name).toVar();
+  const { x: cs, y: sn, z: walk } = row("facing");
+  const { w: sit } = row("spot");
+  const more = row("more");
   /** From the world's axes to their own, and back. */
   const turned = (v: V3): V3 =>
-    vec3(v.x.mul(way.x).add(v.z.mul(way.y)), v.y, v.z.mul(way.x).sub(v.x.mul(way.y)));
-  const back = (v: V3): V3 =>
-    vec3(v.x.mul(way.x).sub(v.z.mul(way.y)), v.y, v.x.mul(way.y).add(v.z.mul(way.x)));
+    vec3(v.x.mul(cs).add(v.z.mul(sn)), v.y, v.z.mul(cs).sub(v.x.mul(sn)));
+  const back = (v: V3): V3 => vec3(v.x.mul(cs).sub(v.z.mul(sn)), v.y, v.x.mul(sn).add(v.z.mul(cs)));
   const gust = sin(u.time.mul(0.43))
     .mul(0.22)
     .add(sin(u.time.mul(1.13)).mul(0.1))
@@ -135,19 +118,24 @@ function posed(
   const wind = turned(vec3(-0.96, 0, 0.3))
     .xz.mul(gust)
     .toVar();
-  const who = step(0.5, doing.w).toVar();
-  const held = posture({
-    step: doing.x,
-    stride: doing.y.div(LARGE),
-    sit: doing.z,
-    him: who,
-    gaze,
-    time: u.time,
-  });
+  const held: Held = {
+    legs: [row("legA"), row("legB")],
+    arms: [row("armA"), row("armB")],
+    feet: row("feet"),
+    drawn: more.xy,
+    surge: more.z,
+    trunk: row("trunk"),
+    head: row("head"),
+    // Nothing on one of them stirs as it does on the other.
+    who: vec4(sit, him, walk, u.time.add(him.mul(BUILD.him.apart[0]))).toVar(),
+    load: row("load"),
+  };
   // What they walk into is a wind too.
-  const body = figure(held, wind.sub(vec2(doing.y.mul(0.22), 0)));
-  const shape = (p: V3) => body(p.div(LARGE)).mul(vec2(LARGE, 1));
-  return { turned, back, who, held, shape };
+  const body = figure(held, wind.sub(vec2(walk.mul(0.26), 0)));
+  /** A point in their own measure. */
+  const own = (p: V3): V3 => p.div(LARGE).sub(vec3(held.surge, 0, 0));
+  const shape = (p: V3) => body(own(p)).mul(vec2(LARGE, 1));
+  return { turned, back, sit, held, own, shape };
 }
 
 /** Walk a line of sight into one of them: the point it meets, how much of the pixel that covers, and which way it faces there. */
@@ -159,7 +147,7 @@ function walkedInto(
     look,
     pixel,
     feet,
-    hours,
+    nth,
     sit,
     turned,
     back,
@@ -168,7 +156,8 @@ function walkedInto(
     readonly look: V3;
     readonly pixel: F;
     readonly feet: V3;
-    readonly hours: F;
+    /** The hour this one of them is for. */
+    readonly nth: F;
     readonly sit: F;
     readonly turned: (v: V3) => V3;
     readonly back: (v: V3) => V3;
@@ -176,7 +165,7 @@ function walkedInto(
 ) {
   // Where the whole of them would be at another hour than this one of them is, there is nobody.
   const nearest = on.sub(look.mul(0.1)).toVar();
-  const off = (at: V3) => abs(hoursTo(u, at).sub(hours)).greaterThan(0.01);
+  const off = (at: V3) => abs(hoursTo(u, at).nth.sub(nth)).greaterThan(0.5);
   Discard(off(nearest).and(off(nearest.add(look.mul(1.4)))));
   const start = turned(on.sub(look.mul(0.7)).sub(feet)).toVar();
   const along = turned(look).toVar();
@@ -202,8 +191,8 @@ function walkedInto(
   Discard(least.greaterThan(pixel));
   const p = start.add(along.mul(best)).toVar();
   const at = back(p).add(feet).toVar();
-  const here = hoursTo(u, at).toVar();
-  Discard(abs(here.sub(hours)).greaterThan(0.01));
+  const seen = hoursTo(u, at);
+  Discard(abs(seen.nth.sub(nth)).greaterThan(0.5));
   const cover = smoothstep(pixel, pixel.mul(0.15), least);
 
   const e = max(pixel.mul(0.35), 0.0025).toVar();
@@ -218,7 +207,7 @@ function walkedInto(
     slope.addAssign(corner.mul(shape(p.add(corner.mul(e))).x));
   }
   const normal = back(slope.normalize()).toVar();
-  return { p, at, here, cover, slope, normal };
+  return { p, at, hour: u.hour.add(seen.hours).toVar(), cover, slope, normal };
 }
 
 /** A face, as far as one sees it from here: two eyes under the fringe, and the blood in the cheeks. */
@@ -229,9 +218,14 @@ function faced(
     p,
     held,
     pixel,
-  }: { readonly part: F; readonly p: V3; readonly held: Posture; readonly pixel: F },
+  }: {
+    readonly part: F;
+    /** In their own measure. */ readonly p: V3;
+    readonly held: Held;
+    readonly pixel: F;
+  },
 ): V3 {
-  const u_ = onHead(p.div(LARGE), held.head, held.feet.w).toVar();
+  const u_ = onHead(p, held.head, held.feet.w).toVar();
   const skin = step(part, 1.5).mul(step(0.03, u_.x)).mul(step(-0.2, u_.y));
   const eye = length(vec2(abs(u_.z).sub(0.05).div(0.016), u_.y.add(0.018).div(0.026)));
   const soft = pixel.div(0.03);
@@ -243,23 +237,10 @@ function faced(
 
 export function folk(u: Later, sky: OpenSky, show: Show): Mesh {
   const index = float(instanceIndex);
-  const him = index.mod(2).toVar();
-  const nth = floor(index.div(2));
-  const meant = nth
-    .mod(SEEN.each)
-    .sub(SEEN.back)
-    .mul(u.each)
-    .add(floor(nth.div(SEEN.each)).mul(u.day));
-  /** One of them, by this instance's hour. */
-  const one = (of: (who: Someone, other: Someone) => V4) =>
-    Fn(() => {
-      const { her, him: he } = whoIsHere(mod(u.hour.add(meant), 24));
-      return mix(of(her, he), of(he, her), him);
-    })();
-  /** Where their middle is, whether they are here at all, and which way their head is turned. */
-  const spot = one((who, other) =>
-    vec4(standsAt(who), who.here, glanceOf(who, other, u.time)),
-  ).toVar();
+  const hours = hoursAbout(SEEN.back, SEEN.on);
+  const [him, nth] = [index.mod(2), hours.nth(floor(index.div(2)))];
+  /** Where their middle is, and whether they are here at all. */
+  const spot = u.almanac.row(nth, him, "spot").toVar();
   const stand = vec3(spot.x, STATION.deck, spot.y).toVar();
   const towards = cameraPosition.sub(stand).toVar();
   const level = vec2(towards.x, towards.z).normalize().toVar();
@@ -278,34 +259,30 @@ export function folk(u: Later, sky: OpenSky, show: Show): Mesh {
     .add(vec3(level.x, 0, level.y).mul(CARD.before));
 
   const feet = varying(stand);
-  const hours = varying(meant);
-  /** Where in their stride they are, how long it is, how far they sit, and who it is. */
-  const doing = varying(
-    vec4(one(({ step: turn, stride, sit }) => vec4(turn, stride, sit, 0)).xyz, him),
-  );
-  const facing = varying(one(({ way }) => vec4(cos(way), sin(way), 0, 0)).xy);
-  const gaze = varying(spot.w);
+  const which = varying(vec2(nth, him));
 
   const paint = Fn(() => {
     const on = vec3(positionWorld).toVar();
     const look = on.sub(cameraPosition).normalize().toVar();
     const far = length(on.sub(cameraPosition)).toVar();
     const pixel = u.pixel.mul(far).toVar();
-    const { turned, back, who, held, shape } = posed(u, { facing, doing, gaze });
+    const { x: nth_, y: him_ } = which;
+    const { turned, back, sit, held, own, shape } = posed(u, nth_, him_);
 
-    const { p, at, here, cover, slope, normal } = walkedInto(u, shape, {
+    const { p, at, hour, cover, slope, normal } = walkedInto(u, shape, {
       on,
       look,
       pixel,
       feet,
-      hours,
-      sit: doing.z,
+      nth: nth_,
+      sit,
       turned,
       back,
     });
     const part = shape(p).y.toVar();
+    const { gone, burning } = flaked(u, at, pixel);
+    Discard(gone.greaterThan(0.5));
 
-    const hour = u.hour.add(here).toVar();
     const clock = mod(hour, 24).toVar();
     const { light, reached } = lightOn(u, sky, at, hour);
     // What they keep of it from themselves.
@@ -320,7 +297,7 @@ export function folk(u: Later, sky: OpenSky, show: Show): Mesh {
         ),
       );
     });
-    const ink = faced(inkOf(part, who).toVar(), { part, p, held, pixel });
+    const ink = faced(inkOf(part, step(0.5, him_)).toVar(), { part, p: own(p), held, pixel });
 
     const shelter = underRoof(at, light.towards);
     const graze = clamp(look.dot(normal).negate(), 0, 1);
@@ -334,15 +311,21 @@ export function folk(u: Later, sky: OpenSky, show: Show): Mesh {
       open: shelter.open,
     }).toVar();
     shown.addAssign(
-      ink.mul(lampLight(u, at, normal, clock).add(spilt(u, sky, at, normal, hour).mul(0.3))),
+      ink.mul(
+        lampLight(u, { at, normal, clock, nth: nth_ }).add(
+          spilt(u, sky, at, normal, hour).mul(0.3),
+        ),
+      ),
     );
+    // Who steps through a ring goes as everything does that it stands in: in flakes, lit by where they are bound.
+    shown.assign(mix(shown, meetingLight(sky, hour), burning));
     const seen = show(aired(light, shown, look, far)).toVar();
     return vec4(seen.rgb, cover);
   })();
   material.colorNode = paint;
   const mesh = new Mesh(new PlaneGeometry(1, 1), material);
   mesh.frustumCulled = false;
-  mesh.count = SEEN.each * 2 * 2;
+  mesh.count = hours.count * 2;
   mesh.renderOrder = 2;
   return mesh;
 }

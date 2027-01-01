@@ -2,7 +2,7 @@
  * Someone, as a shape in space: how far a point is from them, and from which
  * part. A tall slim body in a coat the wind has hold of, a scarf on it, and
  * hair. They face +x and their feet are on y = 0. How they stand, walk or sit
- * is worked out once (`posture`); the shape is one shader function
+ * is reckoned elsewhere (`posture.ts`); the shape is one shader function
  * (`setLayout`), called wherever a line of sight steps.
  */
 import {
@@ -13,7 +13,6 @@ import {
   cos,
   dot,
   float,
-  fract,
   length,
   max,
   min,
@@ -26,13 +25,21 @@ import {
   sqrt,
   vec2,
   vec3,
-  vec4,
 } from "three/tsl";
-import { TAU } from "../scene/math";
 import type { F, V2, V3, V4 } from "./air";
+import { HEAD } from "./posture";
 
 /** What a part of them is. */
-export const PART = { skin: 1, hair: 2, coat: 3, legs: 4, shoes: 5, scarf: 6 } as const;
+export const PART = {
+  skin: 1,
+  hair: 2,
+  coat: 3,
+  legs: 4,
+  shoes: 5,
+  scarf: 6,
+  case: 7,
+  strap: 8,
+} as const;
 
 const smin = (a: F, b: F, k: number): F => {
   const h = max(float(k).sub(abs(a.sub(b))), 0).div(k);
@@ -81,151 +88,29 @@ const egg = (p: V3, r: readonly [number, number, number]): F => {
   return k.mul(k.sub(1)).div(max(length(p.div(half.mul(half))), 1e-4));
 };
 
-const HEAD = 0.13;
-
-/** How high their hips are as they stand, and sitting; and from there to the neck. */
-const HIPS = { her: 0.86, him: 0.93, sat: 0.47 } as const;
-const TRUNK = { her: 0.5, him: 0.52 } as const;
-/** An ankle over the ground, with its foot flat on it. */
-const ANKLE = 0.075;
-/** How much of a stride a foot is down for. */
-const DOWN = 0.62;
-
-/** So far along a limb that hangs `angle` forward of straight down. */
-const hung = (angle: F, by: number) => vec2(sin(angle), cos(angle).negate()).mul(by);
-
-/** What someone is doing. */
-export interface Doing {
-  /** Where in their stride they are (a turn is two steps), and how far a whole one goes, in their own metres. */
-  readonly step: F;
-  readonly stride: F;
-  readonly sit: F;
-  /** 0 her, 1 him. */
-  readonly him: F;
-  /** Which way their head is turned from their body, toward the left. */
-  readonly gaze: F;
-  readonly time: F;
-}
-
-/** How they hold themselves, as `figure` takes it. */
-export interface Posture {
+/** How someone holds themselves, as the shader has it from their rows (`almanac.ts`). */
+export interface Held {
   /** Each leg's knee and ankle, and each arm's elbow and wrist: how far forward and how high. */
   readonly legs: readonly [V4, V4];
   readonly arms: readonly [V4, V4];
-  /** How far each foot is tipped onto its toes; how far the arms are drawn in; how far to one side the hips are. */
+  /** How far each foot is tipped onto its toes, how far the near shoulder is ahead of the other, and how far to one side the hips are. */
   readonly feet: V4;
-  /** How high the hips and the neck are, how far they lean, and how far the legs reach ahead of them and behind. */
+  /** How far each arm is drawn in. */
+  readonly drawn: V2;
+  /** How far all of them is ahead of an even pace. */
+  readonly surge: F;
+  /** How high the hips and the neck are, how far they lean, and how far the legs reach ahead of them. */
   readonly trunk: V4;
   /** Where the middle of the head is, which way it is turned, and how far it is bent. */
   readonly head: V4;
   /** How far they sit, who it is, how much they walk, and the time. */
   readonly who: V4;
+  /** Where the middle of what they carry is, and whether they do. */
+  readonly load: V4;
 }
 
-/**
- * How someone holds themselves. A foot that is down stays where it is put,
- * comes off the ground over its ball and swings past the other; the knees go
- * where hip and ankle put them. The hips ride up over the standing leg and
- * lean to it, and each arm goes with the other side's leg, a little late.
- */
-export function posture({ step: turn, stride, sit, him, gaze, time }: Doing): Posture {
-  const walk = clamp(stride, 0, 1).toVar();
-  const reach = stride.mul(DOWN / 2).toVar();
-  const settling = sit.mul(sit.oneMinus()).mul(4).toVar();
-  const breath = sin(time.mul(1.7).add(him.mul(2))).mul(0.5);
-  const upright = mix(float(HIPS.her), HIPS.him, him).toVar();
-  const hips = mix(
-    upright.sub(walk.mul(0.03)).add(
-      cos(turn.sub(0.31 * TAU).mul(2))
-        .mul(walk)
-        .mul(0.017),
-    ),
-    HIPS.sat,
-    sit,
-  ).toVar();
-  const long = upright.sub(ANKLE).div(2).add(0.002);
-  const lean = settling.mul(0.42).add(walk.mul(0.05)).sub(sit.mul(0.04)).toVar();
-  const neck = hips
-    .add(mix(TRUNK.her, TRUNK.him, him))
-    .add(breath.mul(0.005))
-    .toVar();
-  const swayed = cos(turn.sub(0.31 * TAU))
-    .mul(walk)
-    .mul(0.02);
-
-  const legOf = (ahead: number) => {
-    const c = fract(turn.div(TAU).add(ahead)).toVar();
-    const swung = clamp(c.sub(DOWN).div(1 - DOWN), 0, 1).toVar();
-    // Down heel first, flat, then up onto the ball; through the air it comes level again.
-    const tip = mix(
-      smoothstep(0.34, DOWN, c)
-        .mul(0.95)
-        .sub(smoothstep(0.09, 0, c).mul(0.3)),
-      float(-0.3),
-      smoothstep(0, 0.85, swung),
-    )
-      .mul(walk)
-      .toVar();
-    const over = max(tip, 0).toVar();
-    const down = reach.sub(stride.mul(min(c, DOWN))).toVar();
-    // What tipping it over its ball does to the ankle.
-    const ball = { x: 0.11, y: ANKLE } as const;
-    const [cs, sn] = [cos(over).toVar(), sin(over).toVar()];
-    const x = mix(down, reach, swung.mul(swung).mul(swung.mul(-2).add(3)))
-      .add(float(ball.x).sub(cs.mul(ball.x)).add(sn.mul(ball.y)))
-      .add(0.02);
-    const y = sn
-      .mul(ball.x)
-      .add(cs.mul(ball.y))
-      .add(sin(swung.mul(Math.PI)).mul(swung.mul(-0.55).add(1)).mul(walk).mul(0.075));
-    const sat = ahead * 0.14 - 0.03;
-    const idle = sin(time.mul(0.8))
-      .mul(0.5)
-      .add(0.5)
-      .mul(him.oneMinus())
-      .mul(ahead * 0.06);
-    const ankle = mix(vec2(x, y), vec2(idle.add(0.5 - sat), ANKLE), sit).toVar();
-    const from = vec2(0, hips);
-    const away = ankle.sub(from).toVar();
-    const far = length(away).max(0.05).toVar();
-    const bent = sqrt(max(long.mul(long).sub(far.mul(far).mul(0.25)), 0));
-    const knee = from.add(away.mul(0.5)).add(vec2(away.y.negate(), away.x).div(far).mul(bent));
-    return { leg: vec4(knee, ankle).toVar(), tip };
-  };
-  const armOf = (ahead: number) => {
-    const swing = cos(turn.add(ahead * TAU).sub(0.35))
-      .mul(walk)
-      .negate()
-      .toVar();
-    const shoulder = vec2(swing.mul(0.025).add(lean.mul(0.42)).sub(0.005), neck.sub(0.085)).toVar();
-    // She stands with her hands together before her; his hang.
-    const folded = walk.oneMinus().mul(him.oneMinus()).toVar();
-    const upper = swing.mul(0.4).add(0.04).add(lean.mul(0.6)).toVar();
-    const fore = upper.add(max(swing, 0).mul(0.45)).add(0.2).add(folded.mul(0.62));
-    const elbow = shoulder.add(hung(upper, 0.245)).toVar();
-    return mix(
-      vec4(elbow, elbow.add(hung(fore, 0.225))),
-      vec4(lean.mul(0.2).sub(0.01), neck.sub(0.3), float(0.29).sub(ahead * 0.08), hips.add(0.125)),
-      sit,
-    ).toVar();
-  };
-
-  const [near, off] = [legOf(0), legOf(0.5)];
-  const drawn = max(walk.oneMinus().mul(him.oneMinus()).mul(0.86), sit.mul(0.82));
-  return {
-    legs: [near.leg, off.leg],
-    arms: [armOf(0), armOf(0.5)],
-    feet: vec4(near.tip, off.tip, drawn, swayed.add(breath.mul(0.004))).toVar(),
-    trunk: vec4(hips, neck, lean, max(near.leg.x, off.leg.x)).toVar(),
-    head: vec4(
-      lean.mul(0.56).add(sit.mul(0.02)).add(0.025),
-      neck.add(HEAD + 0.055),
-      gaze,
-      walk.mul(0.04).add(settling.mul(0.25)).add(sit.mul(0.05)),
-    ).toVar(),
-    who: vec4(sit, him, walk, time).toVar(),
-  };
-}
+/** What is carried, by its half sizes. */
+const CASE = [0.273, 0.182, 0.091] as const;
 
 /** A point as the head has it: from its middle, its face toward +x. */
 export const onHead = (p: V3, head: V4, aside: F): V3 => {
@@ -272,13 +157,16 @@ function coat(
   put: Put,
   {
     p,
-    leant,
+    leant: upright,
+    turned,
     trunk,
     who,
     wind,
   }: {
     readonly p: V3;
     readonly leant: V3;
+    /** How far the near shoulder is ahead of the other. */
+    readonly turned: F;
     readonly trunk: V4;
     readonly who: V4;
     readonly wind: V2;
@@ -290,6 +178,13 @@ function coat(
   const hem = mix(mix(h.sub(0.43), h.sub(0.2), him), h.sub(0.05), sit).toVar();
   const below = clamp(neck.sub(p.y).div(neck.sub(hem)), 0, 1).toVar();
   const loose = below.mul(below).mul(sit.mul(-0.7).add(1)).toVar();
+  // The hips go against the shoulders, and the coat is wrung a little between them.
+  const wrung = turned.mul(below.mul(-1.6).add(1)).toVar();
+  const leant = vec3(
+    upright.x.sub(upright.z.mul(wrung)),
+    upright.y,
+    upright.z.add(upright.x.mul(wrung)),
+  ).toVar();
   const flap = sin(time.mul(3.1).add(p.y.mul(6)))
     .mul(0.25)
     .add(1)
@@ -341,6 +236,7 @@ function armed(
     armA,
     armB,
     feet,
+    drawn,
     neck,
     lean,
   }: {
@@ -348,17 +244,25 @@ function armed(
     readonly armA: V4;
     readonly armB: V4;
     readonly feet: V4;
+    readonly drawn: V2;
     readonly neck: F;
     readonly lean: F;
   },
 ) {
-  for (const [s, arm] of [
-    [1, armA],
-    [-1, armB],
+  for (const [s, arm, close] of [
+    [1, armA, drawn.x],
+    [-1, armB, drawn.y],
   ] as const) {
-    const shoulder = vec3(lean.mul(0.42).sub(0.005), neck.sub(0.085), feet.w.add(0.135 * s));
-    const elbow = vec3(arm.xy, feet.w.add(feet.z.mul(-0.015).add(0.178).mul(s))).toVar();
-    const wrist = vec3(arm.zw, feet.w.add(feet.z.mul(-0.128).add(0.158).mul(s))).toVar();
+    const shoulder = vec3(
+      lean
+        .mul(0.42)
+        .sub(0.005)
+        .add(feet.z.mul(0.135 * s)),
+      neck.sub(0.085),
+      feet.w.add(0.135 * s),
+    );
+    const elbow = vec3(arm.xy, feet.w.add(close.mul(-0.015).add(0.178).mul(s))).toVar();
+    const wrist = vec3(arm.zw, feet.w.add(close.mul(-0.128).add(0.158).mul(s))).toVar();
     put(
       smin(limbOf(p, shoulder, elbow, 0.058, 0.048), limbOf(p, elbow, wrist, 0.049, 0.046), 0.02),
       PART.coat,
@@ -431,7 +335,7 @@ function hair(
   ]).toVar();
   // Cut back far enough that from the side there is still a face.
   const open = length(u.sub(vec3(HEAD * 1.02, -HEAD * 0.5, 0)).mul(vec3(1, 0.84, 0.8))).sub(
-    HEAD * 1.06,
+    him.mul(HEAD * 0.1).add(HEAD * 1.06),
   );
   cap.assign(smax(cap, open.negate(), HEAD * 0.12));
   for (const [z, x, y] of [
@@ -445,7 +349,8 @@ function hair(
         limbOf(
           u,
           vec3(HEAD * 0.56, HEAD * 0.78, HEAD * z * 0.5),
-          vec3(HEAD * x, HEAD * y, HEAD * z),
+          // His is cut short of his eyes.
+          vec3(him.mul(-HEAD * 0.1).add(HEAD * x), him.mul(HEAD * 0.42).add(HEAD * y), HEAD * z),
           HEAD * 0.32,
           HEAD * 0.05,
         ),
@@ -566,13 +471,14 @@ function scarf(
  * part is nearest. `wind`: where it blows to along the deck in their own axes.
  */
 const shape = Fn(
-  ([p, legA, legB, armA, armB, feet, trunk, head, who, wind]: readonly [
+  ([p, legA, legB, armA, armB, feet, drawn, trunk, head, who, wind]: readonly [
     V3,
     V4,
     V4,
     V4,
     V4,
     V4,
+    V2,
     V4,
     V4,
     V4,
@@ -591,8 +497,8 @@ const shape = Fn(
     // The trunk leans from the hips and sways with them; the head stays over the line they walk.
     const leant = vec3(p.x.sub(max(p.y.sub(h), 0).mul(lean)), p.y, p.z.sub(feet.w)).toVar();
 
-    coat(put, { p, leant, trunk, who, wind });
-    armed(put, { p, armA, armB, feet, neck, lean });
+    coat(put, { p, leant, turned: feet.z, trunk, who, wind });
+    armed(put, { p, armA, armB, feet, drawn, neck, lean });
     const u = onHead(p, head, feet.w).toVar();
     neckAndFace(put, { p, u, feet, head, neck, lean });
     hair(put, { u, head, him, time, wind });
@@ -609,6 +515,7 @@ const shape = Fn(
     { name: "armA", type: "vec4" },
     { name: "armB", type: "vec4" },
     { name: "feet", type: "vec4" },
+    { name: "drawn", type: "vec2" },
     { name: "trunk", type: "vec4" },
     { name: "head", type: "vec4" },
     { name: "who", type: "vec4" },
@@ -616,8 +523,37 @@ const shape = Fn(
   ],
 });
 
+/** How far a point is from what they carry, and from which part of it: a case, strapped round, with a hoop to hold. */
+const carried = (p: V3, { xyz, w }: V4): V2 => {
+  const q = p.sub(xyz).toVar();
+  const out = abs(q)
+    .sub(vec3(...CASE))
+    .toVar();
+  const box = length(max(out, vec3(0, 0, 0)))
+    .add(min(max(out.x, max(out.y, out.z)), 0))
+    .sub(0.008);
+  const hoop = length(vec2(length(vec2(q.x, q.y.sub(CASE[1]))).sub(0.085), q.z)).sub(0.015);
+  const part = select(abs(q.x).lessThan(0.042).or(hoop.lessThan(box)), PART.strap, PART.case);
+  return vec2(min(box, hoop).add(w.oneMinus().mul(1e3)), part);
+};
+
 /** Someone who holds themselves so, in that wind: how far a point is from them, and from which part. */
 export const figure =
-  ({ legs, arms, feet, trunk, head, who }: Posture, wind: V2) =>
-  (p: V3): V2 =>
-    shape(p, legs[0], legs[1], arms[0], arms[1], feet, trunk, head, who, wind);
+  ({ legs, arms, feet, drawn, trunk, head, who, load }: Held, wind: V2) =>
+  (p: V3): V2 => {
+    const body = shape(
+      p,
+      legs[0],
+      legs[1],
+      arms[0],
+      arms[1],
+      feet,
+      drawn,
+      trunk,
+      head,
+      who,
+      wind,
+    ).toVar();
+    const held = carried(p, load).toVar();
+    return select(held.x.lessThan(body.x), held, body);
+  };

@@ -25,11 +25,11 @@ import { hash } from "../gpu/noise";
 import type { Hand } from "../open-sky/hand";
 import type { OpenSky } from "../open-sky/open-sky";
 import type { F, Later, Show, V2, V3 } from "./air";
-import { catIsHere, SPOTS, standsAt, whoIsHere } from "./clock";
+import { CASE, SPOTS } from "./clock";
 import { mould, type Mould, type Stuff, type Vec } from "./mould";
 import { STATION } from "./plan";
 import { isKind, on, shines, solid, type Paint, type Spot } from "./solid";
-import { windowLight } from "./train";
+import { besideTrain, windowLight } from "./train";
 
 const TAU = Math.PI * 2;
 const { deck: DECK, z: MID, deep: DEEP, from: LEFT, to: RIGHT } = STATION;
@@ -273,10 +273,10 @@ function furniture(m: Mould) {
   rail([RIGHT - 0.1, 0, back], [RIGHT - 0.1, 0, MID + DEEP - 0.1]);
 }
 
-/** Who has the bench when nobody does, and what she brings. */
+/** Who has the end of the bench, and what she brings. */
 function left(m: Mould) {
   const fur: Stuff = { ink: "f0a04c", kind: ON.cat };
-  const [x, y, z] = [SPOTS.bench + 0.25, DECK + 0.47, -15.82];
+  const [x, y, z] = [SPOTS.bench + 0.92, DECK + 0.47, -15.82];
   m.ball([x, y + 0.13, z], [0.23, 0.14, 0.15], fur, 7);
   m.ball([x + 0.2, y + 0.27, z + 0.05], [0.1, 0.092, 0.095], fur, 7);
   for (const d of [-0.05, 0.055]) {
@@ -295,11 +295,11 @@ function left(m: Mould) {
   );
 
   const hers = (ink: string): Stuff => ({ ink, kind: ON.hers });
-  const at = SPOTS.bench - 1.9;
-  m.box([at, DECK + 0.27, -15.3], [0.3, 0.2, 0.1], hers("b5663f"));
-  m.box([at, DECK + 0.27, -15.3], [0.045, 0.206, 0.106], hers("f4d6a0"));
+  const [at, near] = CASE;
+  m.box([at, DECK + 0.27, near], [0.3, 0.2, 0.1], hers("b5663f"));
+  m.box([at, DECK + 0.27, near], [0.045, 0.206, 0.106], hers("f4d6a0"));
   m.pipe(
-    arc([at - 0.1, DECK + 0.47, -15.3], [at, DECK + 0.66, -15.3], [at + 0.1, DECK + 0.47, -15.3]),
+    arc([at - 0.1, DECK + 0.47, near], [at, DECK + 0.66, near], [at + 0.1, DECK + 0.47, near]),
     0.016,
     hers("5a3848"),
   );
@@ -313,7 +313,8 @@ const lampsOn = (u: Later, clock: F): F =>
     .mul(u.lamps);
 
 /** What the station's lamps, and the train's windows, throw on a point that faces `normal`. */
-export function lampLight(u: Later, at: V3, normal: V3, clock: F): V3 {
+export function lampLight(u: Later, spot: Pick<Spot, "at" | "normal" | "clock" | "nth">): V3 {
+  const { at, normal, clock } = spot;
   const warm = vec3(1, 0.66, 0.34);
   const lamp = (from: Vec, reach: number, strong: number) => {
     const way = vec3(...from)
@@ -337,7 +338,7 @@ export function lampLight(u: Later, at: V3, normal: V3, clock: F): V3 {
     );
     sum.mulAssign(lit);
   });
-  return sum.add(windowLight(u, at, normal, clock));
+  return sum.add(windowLight(u, spot));
 }
 
 /** How much of the sun's light the shelter lets by to a point, `towards` the sun. */
@@ -375,30 +376,34 @@ export function underRoof(at: V3, towards: V3): { readonly sun: F; readonly open
   };
 }
 
-/** What someone's body keeps of the sun from a point on the deck. */
-function shadowOf(at: V3, towards: V3, clock: F): F {
-  const { her, him } = whoIsHere(clock);
+/** What is left of the sun at a point on the deck that somebody stands before, and of everything else close about their feet. */
+function shadowOf(
+  u: Later,
+  { at, nth, light: { towards } }: Spot,
+): { readonly sun: F; readonly about: F } {
   const level = towards.xz.div(max(length(towards.xz), 0.05)).toVar();
   const rise = towards.y.div(max(length(towards.xz), 0.05)).toVar();
-  let lit: F = float(1);
-  for (const [who, tall] of [
-    [her, 1.62],
-    [him, 1.76],
-  ] as const) {
-    const from = standsAt(who).sub(at.xz).toVar();
+  let sun: F = float(1);
+  let about: F = float(1);
+  for (const [i, tall] of [1.62, 1.76].entries()) {
+    const spot = u.almanac.row(nth, i, "spot").toVar();
+    const { z: here, w: sit } = spot;
+    const from = spot.xy.sub(at.xz).toVar();
     const ahead = from.dot(level).toVar();
     const aside = abs(from.x.mul(level.y).sub(from.y.mul(level.x)));
     const high = ahead.mul(rise).add(at.y.sub(DECK));
-    const top = mix(float(tall), float(1.25), who.sit);
+    const top = mix(float(tall), float(1.25), sit);
     const wide = mix(0.2, 0.1, smoothstep(top.mul(0.3), top, high));
     const soft = max(ahead.mul(0.02), 0.02);
     const hidden = smoothstep(wide.add(soft), wide.sub(soft), aside)
       .mul(smoothstep(-0.15, 0.05, ahead))
       .mul(smoothstep(top, top.sub(0.15), high))
-      .mul(who.here);
-    lit = lit.mul(hidden.oneMinus());
+      .mul(here);
+    sun = sun.mul(hidden.oneMinus());
+    const close = length(from.mul(vec2(1, 1.25))).div(0.3);
+    about = about.mul(exp(close.mul(close).negate()).mul(here).mul(-0.62).add(1));
   }
-  return lit;
+  return { sun, about };
 }
 
 /** The light the water throws up under a roof: a few bright lines that waver and break, never still. */
@@ -447,7 +452,8 @@ const FEET = [
 ] as const;
 
 /** The deck: boards, a yellow line along the train's edge, and every foot on it. */
-function planks({ at, clock, light }: Spot, paint: Paint) {
+function planks(u: Later, spot: Spot, paint: Paint) {
+  const { at } = spot;
   const board = floor(at.x.sub(LEFT).div(0.381)).add(floor(at.z.div(1.05)).mul(17));
   paint.ink.mulAssign(hash(vec2(board, 3)).mul(0.1).add(0.93));
   paint.ink.assign(
@@ -461,8 +467,10 @@ function planks({ at, clock, light }: Spot, paint: Paint) {
     const off = length(max(abs(at.xz.sub(vec2(x, z))).sub(vec2(w, d)), vec2(0, 0)));
     foot = max(foot, exp(off.mul(-5)));
   }
-  paint.ink.mulAssign(foot.mul(-0.55).add(1));
-  paint.reached.mulAssign(shadowOf(at, light.towards, clock));
+  const { sun, about } = shadowOf(u, spot);
+  paint.ink.mulAssign(foot.mul(-0.55).add(1).mul(about));
+  paint.reached.mulAssign(sun);
+  paint.open.mulAssign(besideTrain(u, spot));
   // Worn smooth, and a little wet: it has the sky in it.
   paint.gloss.assign(0.5);
 }
@@ -523,13 +531,13 @@ function signed({ face }: Spot, paint: Paint) {
 }
 
 function drawn(u: Later, spot: Spot, paint: Paint) {
-  const { at, face, kind, normal, clock, light, far } = spot;
+  const { at, face, kind, clock, light, far } = spot;
   const pixel = u.pixel.mul(far).toVar();
   const shade = underRoof(at, light.towards);
   paint.reached.mulAssign(shade.sun);
   paint.open.mulAssign(shade.open);
   const lamps = lampsOn(u, clock).toVar();
-  on(kind, ON.planks, () => planks(spot, paint));
+  on(kind, ON.planks, () => planks(u, spot, paint));
   on(kind, ON.boards, () => paint.ink.mulAssign(groove(at.x, 0.16, 0.014, pixel).mul(-0.4).add(1)));
   on(kind, ON.slats, () => {
     paint.ink.mulAssign(groove(at.z, 0.22, 0.016, pixel).mul(-0.35).add(1));
@@ -550,7 +558,7 @@ function drawn(u: Later, spot: Spot, paint: Paint) {
       .mul(step(face.y, 0));
     paint.ink.assign(mix(paint.ink, vec3(1, 0.98, 0.94), lines.mul(0.7)));
   });
-  paint.lamp.addAssign(lampLight(u, at, normal, clock));
+  paint.lamp.addAssign(lampLight(u, spot));
 }
 
 export function station(u: Later, sky: OpenSky, show: Show): Mesh {
@@ -561,10 +569,8 @@ export function station(u: Later, sky: OpenSky, show: Show): Mesh {
   left(m);
   return solid(u, sky, show, m.geometry(), {
     detail: (spot, paint) => drawn(u, spot, paint),
-    there: ({ kind, clock }) =>
-      // She brings her case, and it goes home with her.
-      mix(float(1), catIsHere(clock), isKind(kind, ON.cat)).mul(
-        mix(float(1), step(14.62, clock).mul(step(clock, 20.02)), isKind(kind, ON.hers)),
-      ),
+    there: ({ kind, nth }) =>
+      // Her case, while it is not in her hand.
+      mix(float(1), u.almanac.row(nth, 0, "facing").w, isKind(kind, ON.hers)),
   });
 }
