@@ -27,6 +27,11 @@ private data class Schedule(
     val delivered: Map<String, Long> = emptyMap(),
 )
 
+private sealed interface Read {
+    data class Success(val items: List<Notice>) : Read
+    data class Failure(val answer: Answer) : Read
+}
+
 private const val ACTION = "notifications.upcoming"
 private const val RECENT = 30 * 60_000L
 
@@ -43,15 +48,16 @@ class Agenda(
     private val refreshLock = Mutex()
     private val json = PayloadWriter.json
 
-    private fun fetch(store: Pairing): List<Notice>? {
+    private fun fetch(store: Pairing): Read {
         val from = now() - RECENT
         val to = from + 7 * 86_400_000L
         val body = CaptureHost.body(ACTION, buildJsonObject { put("from", from); put("to", to) })
         val answer = host.call(store.url, pairings.token(store), ACTION, body)
-        if (answer !is Answer.Ok) return null
-        return json.decodeFromJsonElement<Snapshot>(answer.output).items.takeIf { items ->
+        if (answer !is Answer.Ok) return Read.Failure(answer)
+        val items = runCatching { json.decodeFromJsonElement<Snapshot>(answer.output).items }.getOrNull()
+        return if (items != null &&
             items.size <= 128 && items.all { it.at in from until to && it.id.isNotBlank() && it.node.isNotBlank() }
-        }
+        ) Read.Success(items) else Read.Failure(answer)
     }
 
     /** Serialise refreshes, never holding up an alarm on network I/O. */
@@ -59,16 +65,16 @@ class Agenda(
         wake()
         for (store in pairings.all.value) {
             if (store.paused != null) continue
-            val items = runCatching { fetch(store) }.getOrNull() ?: continue
-            if (pairings.byKey(store.key) == store) reconcile(store.key to items)
+            val read = runCatching { fetch(store) }.getOrNull() as? Read.Success ?: continue
+            if (pairings.byKey(store.key) == store) reconcile { key, pending -> if (key == store.key) read.items else pending }
         }
     }
 
-    fun wake() = reconcile(null)
+    fun wake() = reconcile { _, pending -> pending }
 
     /** Alarm intents have no payload. A late or repeated intent consults the newest schedule. */
     @Synchronized
-    private fun reconcile(update: Pair<String, List<Notice>>?) {
+    private fun reconcile(update: (String, List<Notice>) -> List<Notice>) {
         val before = runCatching { json.decodeFromString<Schedule>(disk.read(file).decodeToString()) }.getOrDefault(Schedule())
         val time = now()
         val delivered = before.delivered.filterValues { it >= time - RECENT }.toMutableMap()
@@ -76,7 +82,7 @@ class Agenda(
         val due = mutableListOf<Pair<Pairing, Notice>>()
         for (store in pairings.all.value) {
             if (store.paused != null) continue
-            val items = if (update?.first == store.key) update.second else before.pending[store.key].orEmpty()
+            val items = update(store.key, before.pending[store.key].orEmpty())
             val future = mutableListOf<Notice>()
             for (item in items) {
                 val key = "${store.key}/${item.id}/${item.at}"

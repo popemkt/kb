@@ -129,7 +129,7 @@ class Deliverer(
     }
 
     private fun checkContract(pairing: Pairing): ContractCheck =
-        when (val answer = host.call(pairing.url, pairings.token(pairing), MANIFEST, CaptureHost.body(MANIFEST, JsonObject(emptyMap())))) {
+        when (val answer = host.manifest(pairing.url, pairings.token(pairing))) {
             is Answer.Ok -> {
                 val versions = CaptureHost.acceptedContracts(answer.output)
                 pairings.update(pairing.key) { it.copy(accepts = versions) }
@@ -159,8 +159,6 @@ class Deliverer(
     }
 
     companion object {
-        const val MANIFEST = "kb.manifest"
-
         fun versionReason(store: String, accepts: List<Int>, version: Int): String =
             "$store accepts ${accepts.joinToString(", ") { "v$it" }}. This capture uses v$version."
     }
@@ -196,7 +194,7 @@ class Pairer(
                 val name = store?.get("name")?.jsonPrimitive?.contentOrNull ?: key
                 var accepts = CaptureHost.acceptedContracts(output)
                 if (accepts.isEmpty()) {
-                    val manifest = host.call(url.trim(), token, Deliverer.MANIFEST, CaptureHost.body(Deliverer.MANIFEST, JsonObject(emptyMap())))
+                    val manifest = host.manifest(url.trim(), token)
                     if (manifest is Answer.Ok) accepts = CaptureHost.acceptedContracts(manifest.output)
                 }
                 val pairing = pairings.save(key, name, url.trim().trimEnd('/'), token, accepts, isoWithOffset(now()))

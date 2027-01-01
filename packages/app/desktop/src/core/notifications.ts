@@ -25,10 +25,10 @@ const read = Effect.fn("desktop.notifications.read")(
       { from: now - recent, to: now + 1 },
     );
     const answer = Option.getOrUndefined(decodeAnswer(body));
-    if (answer?.status !== "succeeded") return [];
-    return Upcoming.outputSchema.safeParse(answer.output).data?.items ?? [];
+    if (answer?.status !== "succeeded") return undefined;
+    return Upcoming.outputSchema.safeParse(answer.output).data?.items;
   },
-  Effect.orElseSucceed(() => []),
+  Effect.orElseSucceed(() => undefined),
 );
 
 export const pollNotifications = Effect.fn("desktop.notifications.poll")(
@@ -40,14 +40,12 @@ export const pollNotifications = Effect.fn("desktop.notifications.poll")(
       if (remote.deviceId !== undefined)
         targets.push({ store: { kind: "remote", ...remote }, origin: remote.origin });
     }
-    if (targets.length === 0) return;
-    const delivered = config.deliveries(now - recent);
-    yield* Effect.forEach(
+    return yield* Effect.forEach(
       targets,
       Effect.fnUntraced(function* (target) {
         const { store } = target;
         const items = yield* read(stores, target, now);
-        if (ctx.quitting) return;
+        if (ctx.quitting) return undefined;
         if (
           store.kind === "local"
             ? !windows.has(store.key)
@@ -55,7 +53,10 @@ export const pollNotifications = Effect.fn("desktop.notifications.poll")(
                 (r) => r.key === store.key && r.deviceId === store.deviceId,
               )
         )
-          return;
+          return undefined;
+        if (items === undefined) return { store, read: false };
+        // Read and save receipts together, after the last asynchronous step.
+        const delivered = config.deliveries(now - recent);
         for (const { id, at, title } of items) {
           const key = JSON.stringify([store.key, id, at]);
           if (at <= now && at >= now - recent && !delivered.has(key)) {
@@ -64,8 +65,9 @@ export const pollNotifications = Effect.fn("desktop.notifications.poll")(
             config.saveDeliveries(delivered);
           }
         }
+        return { store, read: true };
       }),
-      { concurrency: 4, discard: true },
+      { concurrency: 4 },
     );
   },
   Effect.catchCause(() => Effect.logWarning("Could not deliver desktop notifications")),

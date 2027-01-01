@@ -26,11 +26,13 @@ class Alarm : BroadcastReceiver() {
     }
 
     companion object {
+        fun exact(manager: AlarmManager): Boolean = Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms()
+
         fun arm(context: Context, at: Long?) {
             val manager = context.getSystemService(AlarmManager::class.java)
             val wake = PendingIntent.getBroadcast(context, 0, Intent(context, Alarm::class.java), PendingIntent.FLAG_IMMUTABLE)
             if (at == null) return manager.cancel(wake)
-            if (Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms()) {
+            if (exact(manager)) {
                 try {
                     return manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, wake)
                 } catch (_: SecurityException) {
