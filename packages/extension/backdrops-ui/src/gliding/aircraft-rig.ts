@@ -41,7 +41,6 @@ import {
   TextureLoader,
   Vector3,
 } from "three/webgpu";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { TslNode } from "@kb/scene-gpu";
 import { darkGrade } from "../gpu/dark-grade";
 import type { Grounds } from "../gpu/gpu-scene";
@@ -54,6 +53,7 @@ import {
   shadowBlendIndex,
   type OceanWaveUniforms,
 } from "./ocean-wave";
+import { readModel } from "../gpu/model";
 import wb027Url from "./wb027.glb?url&inline";
 import shadowUrl from "./wb027-shadow.png?url&inline";
 
@@ -742,8 +742,8 @@ async function loadAircraftAssets(opts: {
   readonly onShadowReplaced: (nextMat: MeshBasicNodeMaterial, nextTex: Texture) => void;
   readonly onPartsReady: (parts: MovingParts) => void;
 }): Promise<void> {
-  const [glbBuf, loadedShadow] = await Promise.all([
-    fetch(wb027Url).then((r) => r.arrayBuffer()),
+  const [{ scene }, loadedShadow] = await Promise.all([
+    readModel(wb027Url),
     new TextureLoader().loadAsync(shadowUrl).catch(() => null),
   ]);
   if (isAborted(opts.signal)) {
@@ -759,8 +759,6 @@ async function loadAircraftAssets(opts: {
     opts.onShadowReplaced(nextShadowMat, loadedShadow);
     opts.ownedTextures.push(loadedShadow);
   }
-  const { scene } = await new GLTFLoader().parseAsync(glbBuf, "");
-  if (isAborted(opts.signal)) return;
   scene.rotation.set(Math.PI * 0.5, 0, 0);
   scene.scale.setScalar(MODEL_UNIT_SCALE);
   applyAircraftMaterials(scene, opts.u, opts.grounds, opts.ownedMaterials, opts.ownedTextures);

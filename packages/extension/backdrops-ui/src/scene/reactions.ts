@@ -74,6 +74,21 @@ export interface Reactions {
   readonly sinceNavigate: () => number;
 }
 
+/** What has just happened on the page: something written, the owner gone to another page, or a word from elsewhere. */
+export type Happened = "write" | "move" | "word";
+
+/** Hears each thing that happens once, in the frame it does; null while nothing has. */
+export function hearing() {
+  let heard = { stir: 0, count: 0 };
+  return (dt: number, { stir, startle, noticed, sinceNavigate }: Reactions): Happened | null => {
+    const before = heard;
+    heard = { stir, count: noticed.count };
+    if (sinceNavigate() <= dt) return "move";
+    if (startle > 0 && noticed.count !== before.count) return "word";
+    return stir > before.stir + 0.08 ? "write" : null;
+  };
+}
+
 /** The least time between two impulses (s): writes in between merge into the next. */
 export const IMPULSE_EVERY = 0.15;
 /** What one keystroke's write adds, against a full write's 1. */

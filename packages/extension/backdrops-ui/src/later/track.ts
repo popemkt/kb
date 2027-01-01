@@ -5,8 +5,9 @@
  */
 import type { Mesh } from "three/webgpu";
 import { max, mix, screenUV, smoothstep, step, vec3 } from "three/tsl";
+import type { Show } from "../open-sky/easel";
 import type { OpenSky } from "../open-sky/open-sky";
-import { crossing, ebb, type Later, type Show } from "./air";
+import { crossing, ebb, type Later } from "./air";
 import { mould, type Stuff, type Vec } from "./mould";
 import { LINE } from "./plan";
 import { isKind, shines, solid } from "./solid";

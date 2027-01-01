@@ -28,8 +28,9 @@ import {
   vec2,
   vec3,
 } from "three/tsl";
+import type { Show } from "../open-sky/easel";
 import type { OpenSky } from "../open-sky/open-sky";
-import type { F, Later, Show, V3, V4 } from "./air";
+import type { F, Later, V3, V4 } from "./air";
 import { hoursAbout } from "./almanac";
 import type { Cast } from "./cast";
 import { SPOTS } from "./clock";

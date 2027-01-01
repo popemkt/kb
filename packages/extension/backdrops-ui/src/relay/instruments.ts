@@ -8,8 +8,8 @@ import {
   Mesh,
   type Object3D,
 } from "three/webgpu";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { instrumentFinish, quayProbe } from "./machine-finish";
+import { readModel } from "../gpu/model";
 import modelUrl from "./instruments.glb?url&inline";
 import type { Finishes } from "./finishes";
 
@@ -35,8 +35,7 @@ export function instruments(parent: Group, finishes: Finishes) {
   const commonFinishes = new Map<string, Material>(Object.entries(finishes));
   const fabric: number[][] = [];
   async function load() {
-    const buffer = await (await fetch(modelUrl)).arrayBuffer();
-    const { scene } = await new GLTFLoader().parseAsync(buffer, "");
+    const { scene } = await readModel(modelUrl);
     parent.add(scene);
     const lever = part(scene, "CallLever");
     const needle = part(scene, "GaugeNeedle");

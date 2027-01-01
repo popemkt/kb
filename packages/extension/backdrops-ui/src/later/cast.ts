@@ -3,7 +3,7 @@
  * two hung on bones by name. `rig.ts` says where the bones go, `folk.ts` paints them.
  */
 import { Mesh, SkinnedMesh, Uint8BufferAttribute, type BufferGeometry } from "three/webgpu";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { readModel } from "../gpu/model";
 import castUrl from "./folk.glb?url&inline";
 import { JOINTS } from "./rig";
 
@@ -35,8 +35,7 @@ export interface Cast {
 }
 
 export async function loadCast(): Promise<Cast> {
-  const buffer = await (await fetch(castUrl)).arrayBuffer();
-  const { scene } = await new GLTFLoader().parseAsync(buffer, "");
+  const { scene } = await readModel(castUrl);
   const moulded = (name: keyof Cast): Mesh => {
     const mesh = scene.getObjectByName(name);
     if (!(mesh instanceof Mesh)) throw new Error(`Nobody is moulded as ${name}`);

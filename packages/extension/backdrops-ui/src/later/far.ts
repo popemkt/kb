@@ -9,33 +9,22 @@ import {
   Fn,
   If,
   cameraPosition,
-  cameraProjectionMatrixInverse,
-  cameraWorldMatrix,
   floor,
   fract,
   length,
   max,
   mix,
-  positionGeometry,
   sin,
   smoothstep,
   step,
-  varying,
   vec2,
   vec3,
-  vec4,
 } from "three/tsl";
 import { screenFill } from "@kb/scene-gpu";
 import { gnoise, hash } from "../gpu/noise";
-import type { OpenSky } from "../open-sky/open-sky";
-import { hourAt, type F, type Later, type V3, type Show } from "./air";
-
-/** Which way a pixel of whatever camera draws it looks (unit). */
-function lookOf(): V3 {
-  // The quad's corners, unprojected: across it they blend straight, as the picture plane does.
-  const ahead = cameraProjectionMatrixInverse.mul(vec4(positionGeometry.xy, 0.5, 1)).xyz;
-  return varying(cameraWorldMatrix.mul(vec4(ahead, 0)).xyz).normalize();
-}
+import type { Show } from "../open-sky/easel";
+import { lookOf, type OpenSky } from "../open-sky/open-sky";
+import { hourAt, type F, type Later, type V3 } from "./air";
 
 /** The ridges, farthest first: how far off each one's shape is drawn from, how high it stands, and how much of the air is before it. */
 const RIDGES = [

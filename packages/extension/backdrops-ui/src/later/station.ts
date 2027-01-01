@@ -22,9 +22,10 @@ import {
   vec3,
 } from "three/tsl";
 import { hash } from "../gpu/noise";
+import type { Show } from "../open-sky/easel";
 import type { Hand } from "../open-sky/hand";
 import type { OpenSky } from "../open-sky/open-sky";
-import type { F, Later, Show, V2, V3 } from "./air";
+import type { F, Later, V2, V3 } from "./air";
 import { SPOTS } from "./clock";
 import { mould, type Mould, type Stuff, type Vec } from "./mould";
 import { STATION } from "./plan";

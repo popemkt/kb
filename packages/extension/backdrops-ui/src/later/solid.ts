@@ -35,6 +35,7 @@ import {
   vec2,
   vec3,
 } from "three/tsl";
+import type { Show } from "../open-sky/easel";
 import type { OpenSky } from "../open-sky/open-sky";
 import { painted, type Light } from "../open-sky/painter";
 import { flaked, letGo, meetingLight } from "./seam";
@@ -46,7 +47,6 @@ import {
   spilt,
   type F,
   type Later,
-  type Show,
   type V2,
   type V3,
   type V4,

@@ -7,8 +7,9 @@
 import type { Mesh } from "three/webgpu";
 import { abs, exp, float, fract, instanceIndex, max, smoothstep, step, vec3 } from "three/tsl";
 import { hoursAbout } from "./almanac";
+import type { Show } from "../open-sky/easel";
 import type { OpenSky } from "../open-sky/open-sky";
-import type { F, Later, Show, V3 } from "./air";
+import type { F, Later, V3 } from "./air";
 import { CAR, CREAM, lightsOn, NOSE, ON, painted, SHOULDER, SILL, WIDE } from "./livery";
 import { mould, type Mould, type Stuff, type Vec } from "./mould";
 import { LINE } from "./plan";

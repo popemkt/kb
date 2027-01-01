@@ -23,9 +23,10 @@ import {
   varying,
   vec3,
 } from "three/tsl";
+import type { Show } from "../open-sky/easel";
 import type { OpenSky } from "../open-sky/open-sky";
 import { painted } from "../open-sky/painter";
-import { aired, hoursTo, lightOn, spilt, type F, type Later, type Show, type V3 } from "./air";
+import { aired, hoursTo, lightOn, spilt, type F, type Later, type V3 } from "./air";
 import { PART, type Part } from "./cast";
 import { flaked, meetingLight } from "./seam";
 import { lampLight, underRoof } from "./station";
