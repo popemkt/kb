@@ -1,6 +1,6 @@
 /**
  * The scene contract (`sceneContract`, `@kb/ui-test-kit`) over the GPU
- * backdrops' scenes, Lens, each of Black hole's looks, Toon sea, Silk, Floating geometry, Gradient orbs, Wolf medallion, Light trails, each of the two Astrals' compositions and Disc field, each on a dark
+ * backdrops' scenes, Lens, each of Black hole's looks, Toon sea, The Blue Migration, Silk, Floating geometry, Gradient orbs, Wolf medallion, Light trails, each of the two Astrals' compositions and Disc field, each on a dark
  * page and a light one: each draws an offscreen pass (the nebula, the hole,
  * the sky, the silk), so the stand-in renderer counts those too, and a
  * hidden scene must still draw nothing.
@@ -53,6 +53,7 @@ const init = (dark: boolean, reducedMotion: boolean): GpuBackdropInit => ({
 const mounts: Record<string, () => Promise<GpuBackdropMount>> = {
   "rain relay": () => import("../relay/relay-scene").then((m) => m.mountRelay),
   lens: () => import("../lens/lens-scene").then((m) => m.mountLens),
+  "blue migration": () => import("../blue-migration/scene").then((m) => m.mountMigration),
   "toon sea": () => import("../toon-sea/toon-sea-scene").then((m) => m.mountToonSea),
   silk: () => import("../silk/silk-scene").then((m) => m.mountSilk),
   "floating geometry": () =>

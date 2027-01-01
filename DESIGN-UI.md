@@ -8393,6 +8393,8 @@ A PR for a backdrop reports a score against each criterion.
   - `backdrops.toon-sea` is an open sea under anime-game cumulus,
     cel-shaded: a day sea, and at night a moonlit indigo with
     bioluminescent wakes;
+  - `backdrops.blue-migration` is a mother and calf crossing the sky
+    between two hanging seas. Their wake lights constellations in the water.
   - `backdrops.silk` is silk ribbons in three depths, lit on a stage that
     opens onto a faint cosmos;
   - `backdrops.floating-geometry` suspends a long glass octahedron among
@@ -8891,7 +8893,7 @@ WebGL leaves the wash it paints over. Rendering needs no external requests.
 
 #### GPU scenes
 
-Lens, Black hole, Toon sea, Silk, Floating geometry, Gradient orbs, Wolf medallion, Light trails, Astral, Astral schematic and Disc field are shaders on the scene kit (`@kb/scene-gpu`, T1: TSL,
+Lens, Black hole, Toon sea, The Blue Migration, Silk, Floating geometry, Gradient orbs, Wolf medallion, Light trails, Astral, Astral schematic and Disc field are shaders on the scene kit (`@kb/scene-gpu`, T1: TSL,
 WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
 
 - **Two lazy boundaries.** The plugin's eager module holds only the
@@ -9003,7 +9005,7 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
   centre, heights up from the frame's middle, and its scale.
 - **A frame that spans the region.** A backdrop whose field should reach
   past the content (Floating geometry, Gradient orbs, Wolf medallion, Astral,
-  Astral schematic) has
+  Astral schematic, The Blue Migration) has
   the span `reach: "region"`: its
   frame is a breakout (`BREAKOUT_CLASS`, `useBreakoutShift`), as wide as the
   scroll region whatever the content width, and the hero is still placed
@@ -9138,6 +9140,19 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     whole and thinning over its reach, with no edge; the gas inked by its
     heat, violet, crimson, orange and amber, so its streaks show; the stars
     fine ink arcs. Its lens has even grain and no sparkle.
+- **The Blue Migration.** A mother whale climbs out of one sea and
+  into another. A calf follows her through the gap. A small red sail
+  gives the crossing its scale. On a narrow head the climb steepens and
+  the two animals leave the water further apart. Still frames hold them
+  halfway through the crossing. On the light page daylight pours through
+  the upper sea, turning the stars in their wake into refracted light.
+  The water pass carries the distance to its surface in alpha. The second
+  pass uses it to change the drawing's colours exactly where each swimmer
+  enters the water. The pointer moves the camera and a press frees a rising
+  drop. A write lights the wake, moving between pages sends light along
+  the tide, and editing slows the swim. Crossing pace controls the passage
+  separately from the waves. Luminous tide, Sunlight and Constellations
+  set the three lights.
 - **Toon sea.** A low view across the open water. A warm sun lights the
   day sea. At night a crescent shines over indigo swells and luminous
   plankton gathers along the crests.

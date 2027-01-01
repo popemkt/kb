@@ -24,6 +24,7 @@ import { MOVING_KNOBS } from "./knobs.ts";
 import { THREAD_KNOBS, KNOT_KNOBS, LOOM_KNOBS } from "./knobs/red-string.ts";
 import { BackdropStudioView } from "./view.ts";
 import { LENS_KNOBS } from "./knobs/lens.ts";
+import { MIGRATION } from "./knobs/blue-migration.ts";
 import { TOON_SEA_KNOBS } from "./knobs/toon-sea.ts";
 import { SILK_KNOBS } from "./knobs/silk.ts";
 import { FLOATING_GEOMETRY_KNOBS } from "./knobs/floating-geometry.ts";
@@ -95,6 +96,14 @@ export const TOON_SEA_BACKDROP: SeedBackdrop = {
   id: "backdrops.toon-sea",
   label: "Toon sea",
   knobs: [...MOVING_KNOBS, ...TOON_SEA_KNOBS],
+};
+
+/** Two suspended seas exchange their whales and their stars. */
+export const BLUE_MIGRATION_BACKDROP: SeedBackdrop = {
+  id: "backdrops.blue-migration",
+  label: "The Blue Migration",
+  strength: "vivid",
+  knobs: [...MOVING_KNOBS, ...Object.values(MIGRATION)],
 };
 
 /** Layered silk ribbons on a stage before a faint cosmos; the owner's activity runs a shimmer along them. */
@@ -210,6 +219,7 @@ const BACKDROPS: readonly SeedBackdrop[] = [
   LENS_BACKDROP,
   BLACK_HOLE_BACKDROP,
   TOON_SEA_BACKDROP,
+  BLUE_MIGRATION_BACKDROP,
   SILK_BACKDROP,
   FLOATING_GEOMETRY_BACKDROP,
   GRADIENT_ORBS_BACKDROP,

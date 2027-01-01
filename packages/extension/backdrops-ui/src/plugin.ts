@@ -20,6 +20,7 @@ import {
   SILK_BACKDROP,
   SKY_BACKDROP,
   TOON_SEA_BACKDROP,
+  BLUE_MIGRATION_BACKDROP,
   UNICORN_BACKDROP,
   WOLF_MEDALLION_BACKDROP,
   BackdropStudioView,
@@ -60,6 +61,7 @@ import {
   LightTrailsBackdrop,
   SilkBackdrop,
   ToonSeaBackdrop,
+  BlueMigrationBackdrop,
   WolfMedallionBackdrop,
 } from "./gpu/backdrops.tsx";
 import { HEAD_HEIGHT } from "./gpu/head";
@@ -206,6 +208,18 @@ const toonSea: Omit<Backdrop, "key"> = {
     { cue: "writes", does: "a swell of glints travels along the reflection" },
   ],
   Component: ToonSeaBackdrop,
+};
+
+const migration: Omit<Backdrop, "key"> = {
+  presentation: { ...regionSceneFrame, space: 286, minSpace: 268 },
+  budget: BACKDROP_BUDGETS.gpu,
+  interactions: [
+    { cue: "pointer", does: "lean into the crossing or tap to send water skyward" },
+    { cue: "editing", does: "the passage slows" },
+    { cue: "writes", does: "the stars in the water brighten" },
+    { cue: "navigation", does: "a wave of light runs along the tide" },
+  ],
+  Component: BlueMigrationBackdrop,
 };
 
 /** Silk ribbons in three depths on a stage before a faint cosmos. */
@@ -441,6 +455,7 @@ export const backdropsUiPlugin = definePlugin({
         ctx.contribute(BackdropPoint, provideBackdrop(LENS_BACKDROP, lens)),
         ctx.contribute(BackdropPoint, provideBackdrop(BLACK_HOLE_BACKDROP, blackHole)),
         ctx.contribute(BackdropPoint, provideBackdrop(TOON_SEA_BACKDROP, toonSea)),
+        ctx.contribute(BackdropPoint, provideBackdrop(BLUE_MIGRATION_BACKDROP, migration)),
         ctx.contribute(BackdropPoint, provideBackdrop(SILK_BACKDROP, silk)),
         ctx.contribute(
           BackdropPoint,

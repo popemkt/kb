@@ -934,6 +934,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Reproduce the synchronous spawn stall in CI, make fixture commands finish or fail within their own deadlines, and restore the file to the parallel core suite once verified.
 - **node** — `01M7ZBVT9HEJAB68AG8QBTBCQG`
 
+### GAP: breadcrumb ink follows the page even over dark art
+
+- **expected** — A head can keep its breadcrumbs legible when the artwork under them has the opposite lightness to the page.
+- **current** — Breadcrumbs inherit the page ink and halo regardless of the painting underneath. The Blue Migration opens the upper sea to daylight on a light page.
+- **impact** — Dark breadcrumb ink is harder to read where the upper sea stays dark, especially in a narrow head. The shared contrast check passes for the tested paths.
+- **closes** — Give the shared head a contrast treatment for opposing artwork and test long paths on wide and narrow pages under both head styles.
+- **node** — `01MB834J22D5QEH9Z9R3B0FKZ4`
+
 ### GAP: browser tests duplicate polling loops with independent deadlines
 
 - **expected** — Browser tests waiting for an observable result share a helper in @kb/ui-test-kit and use the owning test timeout.

@@ -10,7 +10,7 @@
  *   framed by its route and a page that frames itself among them (the
  *   outline's home and a node's page stand in two different scroll
  *   regions), and the host keeps the instance it mounted;
- * - a GPU backdrop (Lens, Black hole, Toon sea, Silk, Floating geometry,
+ * - a GPU backdrop (Lens, Black hole, Toon sea, The Blue Migration, Silk, Floating geometry,
  *   Gradient orbs, Wolf medallion, Light trails, Astral, Disc field) mounts
  *   its scene exactly once, with one renderer, and the scene's clock only
  *   moves forward.
@@ -87,6 +87,7 @@ const GPU_BACKDROPS = new Set([
   "backdrops.lens",
   "backdrops.black-hole",
   "backdrops.toon-sea",
+  "backdrops.blue-migration",
   "backdrops.silk",
   "backdrops.floating-geometry",
   "backdrops.gradient-orbs",
