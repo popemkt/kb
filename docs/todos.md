@@ -145,3 +145,4 @@
 ### (no status)
 
 - Make head-band-contrast.e2e.ts cheaper: it is 495 s of the macOS render shards' ~1,360 s (Validate 48706210569), the longest file in the critical path of every PR. Each case photographs the band in four looks over every backdrop × head × page × scheme; measure before cutting (fewer round trips per case, or one page per backdrop), keeping what each assertion reads.
+- Offer the three drawing styles (painted, cel, pixel art) to other backdrops. Today only Later takes them (DRAWN_VARIANTS in @kb/backdrops): its lights all fall off through a hand (open-sky/hand.ts), and its pixel art draws the world small and keeps it to a palette (open-sky/pixels.ts). Pixel art should fit any scene as it is. Cel needs a scene to light through a hand, or a stage finish that steps its tones and draws its contours. Decide whether a style is a backdrop's variant, drawn per load as in Later, or one setting over every backdrop that can take it.

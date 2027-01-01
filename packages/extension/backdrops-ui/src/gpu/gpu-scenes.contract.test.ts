@@ -1,12 +1,17 @@
 /**
  * The scene contract (`sceneContract`, `@kb/ui-test-kit`) over the GPU
- * backdrops' scenes, Lens, each of Black hole's looks, Toon sea, Silk, Floating geometry, Gradient orbs, Wolf medallion, Light trails, each of the two Astrals' compositions and Disc field, each on a dark
+ * backdrops' scenes, Lens, each of Black hole's looks, Toon sea, Silk, Floating geometry, Gradient orbs, Wolf medallion, Light trails, each of the two Astrals' compositions, Later by each hand and Disc field, each on a dark
  * page and a light one: each draws an offscreen pass (the nebula, the hole,
  * the sky, the silk), so the stand-in renderer counts those too, and a
  * hidden scene must still draw nothing.
  */
 import { expect, it, vi } from "vitest";
-import { BLACK_HOLE_BACKDROP, RED_STRING_BACKDROP, ASTRAL_VARIANTS } from "@kb/backdrops";
+import {
+  BLACK_HOLE_BACKDROP,
+  RED_STRING_BACKDROP,
+  ASTRAL_VARIANTS,
+  DRAWN_VARIANTS,
+} from "@kb/backdrops";
 import type { ScenePalette } from "@kb/scene";
 import { BACKDROP_BUDGETS, TIMING_FALLBACK } from "@kb/ui-sdk";
 import { gpu, installDomGlobals, sceneContract } from "@kb/ui-test-kit";
@@ -103,6 +108,17 @@ const mounts: Record<string, () => Promise<GpuBackdropMount>> = {
           (m): GpuBackdropMount =>
             (host, given) =>
               m.mountAstralSchematic(host, { ...given, variant }),
+        ),
+    ]),
+  ),
+  ...Object.fromEntries(
+    DRAWN_VARIANTS.map(({ id: variant }) => [
+      `later ${variant}`,
+      () =>
+        import("../later/later-scene").then(
+          (m): GpuBackdropMount =>
+            (host, given) =>
+              m.mountLater(host, { ...given, variant }),
         ),
     ]),
   ),

@@ -13,6 +13,7 @@ import {
   GLASSHOUSE_BACKDROP,
   RED_STRING_BACKDROP,
   ICHIRAKU_BACKDROP,
+  LATER_BACKDROP,
   LIGHT_TRAILS_BACKDROP,
   LENS_BACKDROP,
   ROOST_BACKDROP,
@@ -55,6 +56,7 @@ import {
   GlasshouseBackdrop,
   RedStringBackdrop,
   IchirakuBackdrop,
+  LaterBackdrop,
   LensBackdrop,
   RainRelayBackdrop,
   LightTrailsBackdrop,
@@ -348,6 +350,24 @@ const astralSchematic: Omit<Backdrop, "key"> = {
   Component: AstralSchematicBackdrop,
 };
 
+/** A stop out on the water: sky and sea run past the scroll region's sides, the stop placed from the content. */
+const later: Omit<Backdrop, "key"> = {
+  presentation: regionSceneFrame,
+  budget: BACKDROP_BUDGETS.gpu,
+  interactions: [
+    {
+      cue: "pointer",
+      does: "brush a ring to swing it, press one to turn it right over, and ripple the water",
+    },
+    { cue: "writes", does: "light runs out along the rings to the horizon" },
+    { cue: "navigation", does: "light runs out along the rings to the horizon" },
+    { cue: "arrivals", does: "light runs out along the rings to the horizon" },
+    { cue: "errors", does: "light runs out along the rings to the horizon" },
+    { cue: "turns", does: "light runs out along the rings to the horizon" },
+  ],
+  Component: LaterBackdrop,
+};
+
 /**
  * A vineyard lane painted in overlapping discs on the page's own ground: it
  * spans the scroll region, the painting placed from the content and
@@ -453,6 +473,7 @@ export const backdropsUiPlugin = definePlugin({
         ctx.contribute(BackdropPoint, provideBackdrop(LIGHT_TRAILS_BACKDROP, lightTrails)),
         ctx.contribute(BackdropPoint, provideBackdrop(ASTRAL_BACKDROP, astral)),
         ctx.contribute(BackdropPoint, provideBackdrop(ASTRAL_SCHEMATIC_BACKDROP, astralSchematic)),
+        ctx.contribute(BackdropPoint, provideBackdrop(LATER_BACKDROP, later)),
         ctx.contribute(BackdropPoint, provideBackdrop(DISC_FIELD_BACKDROP, discField)),
         ctx.contribute(BackdropPoint, provideBackdrop(GLIDING_BACKDROP, gliding)),
         ctx.contribute(BackdropPoint, provideBackdrop(ICHIRAKU_BACKDROP, ichiraku)),

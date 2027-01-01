@@ -36,6 +36,8 @@ import { SKY_KNOBS } from "./knobs/sky.ts";
 import { ROOST_KNOBS } from "./knobs/roost.ts";
 import { BLACK_HOLE_KNOBS, GARGANTUA_KNOBS, WARP_KNOBS } from "./knobs/black-hole.ts";
 import { ASTRAL_KNOBS, ASTRAL_VARIANTS } from "./knobs/astral.ts";
+import { DRAWN_VARIANTS } from "./knobs/drawn.ts";
+import { LATER_KNOBS } from "./knobs/later.ts";
 import { GLIDING_KNOBS, PAINT_METHOD } from "./knobs/gliding.ts";
 import { ICHIRAKU_KNOBS } from "./knobs/ichiraku.ts";
 
@@ -162,6 +164,14 @@ export const ASTRAL_SCHEMATIC_BACKDROP: SeedBackdrop = {
   ...ASTRAL_DECLARATION,
 };
 
+/** A railway stop out on the water, among great rings: through each one it is an hour later. Drawn three ways. */
+export const LATER_BACKDROP: SeedBackdrop = {
+  id: "backdrops.later",
+  label: "Later",
+  knobs: [...MOVING_KNOBS, ...LATER_KNOBS],
+  variants: DRAWN_VARIANTS,
+};
+
 /** A vineyard lane painted in overlapping discs, dissolving into the page by its own spray. */
 export const DISC_FIELD_BACKDROP: SeedBackdrop = {
   id: "backdrops.disc-field",
@@ -219,6 +229,7 @@ const BACKDROPS: readonly SeedBackdrop[] = [
   LIGHT_TRAILS_BACKDROP,
   ASTRAL_BACKDROP,
   ASTRAL_SCHEMATIC_BACKDROP,
+  LATER_BACKDROP,
   DISC_FIELD_BACKDROP,
   GLIDING_BACKDROP,
   ICHIRAKU_BACKDROP,

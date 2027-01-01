@@ -80,6 +80,11 @@ export function AstralSchematicBackdrop(props: BackdropProps) {
   return <GpuBackdropHost scene="astralSchematic" backdrop={props} />;
 }
 
+/** A railway stop on the water among rings, an hour later through each (`later/`). */
+export function LaterBackdrop(props: BackdropProps) {
+  return <GpuBackdropHost scene="later" backdrop={props} />;
+}
+
 export function RainRelayBackdrop(props: BackdropProps) {
   return <GpuBackdropHost scene="rainRelay" backdrop={props} />;
 }
