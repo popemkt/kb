@@ -10,6 +10,7 @@ import {
   HalfFloatType,
   Mesh,
   MeshBasicNodeMaterial,
+  NoBlending,
   PerspectiveCamera,
   PlaneGeometry,
   RenderTarget,
@@ -29,6 +30,7 @@ import {
   mix,
   positionWorld,
   pow,
+  screenUV,
   smoothstep,
   texture,
   uniform,
@@ -41,7 +43,7 @@ import { offscreenPass } from "@kb/scene-gpu";
 import { gnoise } from "../gpu/noise";
 import type { OpenSky } from "../open-sky/open-sky";
 import { coated, spent } from "../open-sky/painter";
-import { aired, hourAt, type F, type Later, type V2, type V3, type Show } from "./air";
+import { aired, ebb, hourAt, type F, type Later, type V2, type V3, type Show } from "./air";
 
 /** How the frame looks at the world: what the mirror has to look at from below. */
 export interface View {
@@ -86,14 +88,14 @@ export function waterMirror(renderer: WebGPURenderer, scene: Scene) {
       const perTangent = height / 2 / half;
       fit.value.set(perTangent / width, ahead.x / width, -perTangent / tall, 1);
     },
-    /** Draw the mirror, `sea` itself left out. */
-    render: (sea: Mesh) => {
-      sea.visible = false;
+    /** Draw the mirror, without the sea itself and what is never seen in it. */
+    render: (without: readonly Mesh[]) => {
+      for (const mesh of without) mesh.visible = false;
       const before = renderer.getRenderTarget();
       renderer.setRenderTarget(target);
       renderer.render(scene, eye);
       renderer.setRenderTarget(before);
-      sea.visible = true;
+      for (const mesh of without) mesh.visible = true;
       kept.render();
     },
     /** What is mirrored along `way`, softened over `wide` of the frame's pixels. */
@@ -185,7 +187,8 @@ export function water(
   mirror: WaterMirror,
   touched: Touches,
 ): Mesh {
-  const material = new MeshBasicNodeMaterial();
+  // Not blended: its alpha says how much of it is the page already, for who draws it in dots to read.
+  const material = new MeshBasicNodeMaterial({ transparent: true, blending: NoBlending });
   material.fog = false;
   material.colorNode = Fn(() => {
     const at = vec3(positionWorld).toVar();
@@ -239,12 +242,14 @@ export function water(
       }),
     );
 
-    return show(aired(light, colour, look, far.mul(0.4)));
+    // Toward the page it runs out in ripples; what stands in it does not.
+    return show(aired(light, colour, look, far.mul(0.4)), ebb(u, screenUV, light.hand));
   })();
   const geometry = new PlaneGeometry(9000, 6000);
   geometry.rotateX(-Math.PI / 2);
   geometry.translate(0, 0, -2990);
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
+  mesh.renderOrder = 1;
   return mesh;
 }

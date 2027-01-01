@@ -20,11 +20,11 @@ describe("nowAt", () => {
   it("keeps a page to its own half of the day", () => {
     for (let t = 0; t < STRETCH * 2; t += 1.3) {
       const noon = nowAt(t, false).hour;
-      expect(noon).toBeGreaterThan(8);
-      expect(noon).toBeLessThan(18);
+      expect(noon).toBeGreaterThan(13);
+      expect(noon).toBeLessThan(18.3);
       const night = nowAt(t, true).hour;
       expect(night).toBeGreaterThan(18);
-      expect(night).toBeLessThan(28.5);
+      expect(night).toBeLessThan(28.7);
     }
   });
 

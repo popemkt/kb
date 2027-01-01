@@ -36,36 +36,32 @@ const ring = (
 ): RingPlan => ({ x, y, z, radius, band, yaw, pitch, drift });
 
 /**
- * The rings, none higher in the frame than the sky under the breadcrumbs:
- * two that frame the bench, the line's own, one inside another to the
- * horizon, a low arch in the water before the title, some standing about on
- * their own, and two lying on the air.
+ * The rings. The first two stand where people are: one sweeps past the
+ * reader, seen almost edge on, and one is set in the deck, across the way
+ * out, so that whoever walks along it walks an hour on. Then the line's own,
+ * one inside another to the horizon, and a few far out on the water.
  */
 export const RINGS: readonly RingPlan[] = [
-  ring([5.6, 2.95, -13.6], [2.95, 0.13], [-0.3, 0.03, 0.1]),
-  ring([8.5, 3.1, -16.2], [3.2, 0.14], [0.3, -0.06, 0.13]),
-  ring([-1.7, 5.4, -38], [6.4, 0.3], [0.14, 0.02, 0.05]),
-  ring([-1.5, 7.4, -60], [9.2, 0.38], [-0.2, 0, 0.05]),
-  ring([-3, 10, -94], [13, 0.52], [0.16, 0, 0.05]),
-  ring([-1.4, 14, -140], [18, 0.7], [-0.12, 0, 0.04]),
-  ring([-3, 18, -210], [24, 0.95], [0.1, 0, 0.04]),
-  ring([-1, 24, -320], [32, 1.3], [0, 0, 0.03]),
-  ring([-2, 34, -500], [45, 1.8], [0, 0, 0.03]),
-  ring([-2, 48, -800], [66, 2.6], [0, 0, 0.02]),
-  ring([-20, -8.9, -15], [15.2, 0.3], [0.34, 0.02, 0.04]),
-  ring([39, 7.2, -66], [10.4, 0.44], [-0.5, 0.04, 0.06]),
-  ring([74, 10, -98], [13.5, 0.55], [0.35, 0.06, 0.05]),
-  ring([-52, 8.6, -98], [14, 0.56], [0.62, 0.05, 0.06]),
-  ring([34, 25, -118], [17, 0.6], [0.3, 1.24, 0.03]),
-  ring([-62, 38, -170], [24, 0.8], [-0.3, 1.2, 0.03]),
-  ring([112, 20, -240], [30, 1.1], [0.5, 0, 0.04]),
-  ring([-156, 24, -330], [34, 1.3], [0.3, 0, 0.03]),
-  ring([196, 32, -520], [48, 1.9], [-0.3, 0, 0.02]),
-  ring([-350, 36, -760], [60, 2.4], [0.4, 0, 0.02]),
+  ring([-19.5, 9, -14], [15, 0.78], [1.16, 0.06, 0.04]),
+  ring([11.7, 4.6, -15.1], [4.1, 0.32], [-1.12, 0.02, 0.05]),
+  ring([-4.6, 8.4, -38], [11, 0.56], [0.14, 0.02, 0.05]),
+  ring([-4.2, 9, -60], [13, 0.66], [-0.2, 0, 0.05]),
+  ring([-5.6, 10, -94], [15, 0.74], [0.16, 0, 0.05]),
+  ring([-4.2, 12, -140], [18, 0.84], [-0.12, 0, 0.04]),
+  ring([-5.2, 16, -210], [23, 1.05], [0.1, 0, 0.04]),
+  ring([-4.2, 22, -320], [30, 1.35], [0, 0, 0.03]),
+  ring([-5.2, 30, -500], [42, 1.9], [0, 0, 0.03]),
+  ring([132, 17, -112], [25, 1.1], [-0.5, 0.05, 0.05]),
+  ring([30, 50, -124], [30, 1], [0.3, 1.24, 0.03]),
+  ring([-250, 30, -330], [40, 1.6], [0.5, 0, 0.03]),
+  ring([150, 32, -420], [46, 1.9], [-0.3, 0, 0.02]),
 ];
 
-/** Where the platform stands. */
-export const PLATFORM_AT = { x: 7.5, z: -20 } as const;
+/** The station: how high its deck is over the water, and how far off its middle, how deep to either side, and how far it runs. */
+export const STATION = { deck: 1.3, z: -15.1, deep: 2.5, from: -3.95, to: 18.6 } as const;
+
+/** The line beside it, laid in the water: where its middle runs, and how high its rails are. */
+export const LINE = { x: -5.6, rail: 0.24 } as const;
 
 /** Which way a ring turned by `yaw` and `pitch` faces: toward the eye at rest. */
 export const facing = (yaw: number, pitch: number): readonly [number, number, number] => [
@@ -74,13 +70,37 @@ export const facing = (yaw: number, pitch: number): readonly [number, number, nu
   Math.cos(yaw) * Math.cos(pitch),
 ];
 
-/** The hours a page's picture keeps to: from, and how many. */
+/**
+ * The hours a page's picture keeps to, each at its part of the stretch: a
+ * light page's day runs from the cat on the bench to the sun on the water,
+ * and is long in the late afternoon; a dark page's from there, long at dusk
+ * while they stand on the deck, to the last dark before dawn.
+ */
 const KEPT = {
-  /** From the cat on the bench to the sun low over the water. */
-  light: { from: 8.9, hours: 8.7 },
-  /** From the first lamp to the last dark before dawn. */
-  dark: { from: 18.35, hours: 10 },
-} as const;
+  light: [
+    [0, 13.1],
+    [0.14, 15.6],
+    [0.28, 16.45],
+    [0.6, 16.98],
+    [0.9, 17.75],
+    [1, 18.2],
+  ],
+  dark: [
+    [0, 18.15],
+    [0.5, 19.9],
+    [0.68, 20.5],
+    [0.84, 24.4],
+    [1, 28.6],
+  ],
+} as const satisfies Record<string, readonly (readonly [part: number, hour: number])[]>;
+
+/** The hour `part` of the way through a page's stretch. */
+function hourOf(kept: (typeof KEPT)[keyof typeof KEPT], part: number): number {
+  const next = kept.findIndex(([at]) => at > part);
+  const [from, to] = [kept[next - 1] ?? kept[0], kept[next] ?? kept[kept.length - 1]];
+  if (!to || to[0] === from[0]) return to?.[1] ?? 12;
+  return lerp(from[1], to[1], (part - from[0]) / (to[0] - from[0]));
+}
 
 /** A page's stretch of the day, in seconds of the scene's own time. */
 export const STRETCH = 156;
@@ -101,11 +121,11 @@ export interface Now {
 
 /**
  * Where the picture is in its day after `elapsed` seconds: the hour at the
- * eye runs on evenly, and the keeper's hours are what is left of the day, so
+ * eye runs on, and the keeper's hours are what is left of the day, so
  * the moment it passes the eye nothing changes but what it stood before.
  */
 export function nowAt(elapsed: number, dark: boolean): Now {
-  const { from, hours } = dark ? KEPT.dark : KEPT.light;
+  const kept = dark ? KEPT.dark : KEPT.light;
   const t = ((elapsed % STRETCH) + STRETCH) % STRETCH;
   // It passes the eye as the stretch ends, and is let go behind it as the next begins.
   const left = STRETCH - t;
@@ -113,7 +133,8 @@ export function nowAt(elapsed: number, dark: boolean): Now {
   const coming = clamp01(1 - left / CROSSING);
   const passing = t * speed * 0.35;
   const z = passing < BEHIND ? passing : lerp(-FAR, 0, coming === 0 ? 0 : approach(coming));
-  return { hour: from + (t / STRETCH) * hours, keeper: { z, hours: 24 - hours } };
+  const hours = hourOf(kept, 1) - hourOf(kept, 0);
+  return { hour: hourOf(kept, t / STRETCH), keeper: { z, hours: 24 - hours } };
 }
 
 /** The keeper comes fast out of the distance and slowly over the eye. */

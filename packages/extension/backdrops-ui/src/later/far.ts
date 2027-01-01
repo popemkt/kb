@@ -5,6 +5,7 @@
  */
 import type { Mesh } from "three/webgpu";
 import {
+  Discard,
   Fn,
   If,
   cameraPosition,
@@ -94,9 +95,11 @@ export function far(u: Later, sky: OpenSky, show: Show): Mesh {
   return screenFill(
     Fn(() => {
       const look = way.normalize().toVar();
+      // The water is drawn after this, and covers all below.
+      Discard(look.y.lessThan(-0.002));
       const hour = hourAt(u, vec3(cameraPosition).add(look.mul(2e4))).toVar();
       const shown = shore(sky.toward(look, hour, u.pixel), look, sky, hour, u);
-      return show(shown);
+      return show(shown).rgb;
     })(),
   );
 }

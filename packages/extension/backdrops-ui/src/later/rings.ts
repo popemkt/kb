@@ -92,17 +92,19 @@ export function rings(u: Later, sky: OpenSky, show: Show): Mesh {
   const up = cross(across, face.xyz);
   const radial = across.mul(turn.cos()).add(up.mul(turn.sin()));
   const side = attribute<"vec3">("face", "vec3");
+  // However far off, a ring is a whole line.
+  const band = max(face.w, u.pixel.mul(length(middle.xyz.sub(cameraPosition))));
 
   const material = new MeshBasicNodeMaterial();
   material.fog = false;
   material.side = DoubleSide;
   material.positionNode = middle.xyz
-    .add(radial.mul(middle.w.add(positionGeometry.y.mul(face.w))))
-    .add(face.xyz.mul(positionGeometry.z.mul(face.w).mul(DEEP)));
+    .add(radial.mul(middle.w.add(positionGeometry.y.mul(band))))
+    .add(face.xyz.mul(positionGeometry.z.mul(band).mul(DEEP)));
   const normal = varying(radial.mul(side.x).add(face.xyz.mul(side.y)));
   const where = varying(vec3(positionGeometry.x, side.z, side.y.abs()));
   // Its way round it, the radius it has there, its band, and its lamps' light.
-  const own = varying(vec3(middle.w, face.w, u.across.element(instanceIndex).y));
+  const own = varying(vec3(middle.w, band, u.across.element(instanceIndex).y));
   const way = varying(face.xyz);
   const radius = varying(radial);
   const index = varying(float(instanceIndex));
@@ -149,6 +151,7 @@ export function rings(u: Later, sky: OpenSky, show: Show): Mesh {
       look,
       inside: insetOf(u, inset, far),
       gloss: brass.mul(0.7).add(0.3),
+      bends: true,
     }).toVar();
 
     // The other hour leaks round the inner edge.

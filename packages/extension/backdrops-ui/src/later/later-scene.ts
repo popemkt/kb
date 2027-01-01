@@ -3,7 +3,8 @@
  * now, and what the page and the pointer do to them. One world, drawn by
  * whichever hand the load has drawn (`open-sky/hand.ts`).
  */
-import { PerspectiveCamera, Scene } from "three/webgpu";
+import { PerspectiveCamera, Scene, type Mesh } from "three/webgpu";
+import { float, step, vec4 } from "three/tsl";
 import { LATER } from "@kb/backdrops";
 import { knobValue } from "@kb/model";
 import type { SceneStage } from "@kb/scene-gpu";
@@ -25,7 +26,7 @@ import type { Rng } from "../scene/rng";
 import { variation, type Variation } from "../scene/seed";
 import { exposed, laterUniforms, type Later, type Show } from "./air";
 import { far } from "./far";
-import { line } from "./line";
+import { folk } from "./folk";
 import {
   chime,
   facing,
@@ -33,81 +34,157 @@ import {
   KEEPER,
   missOf,
   nowAt,
-  PLATFORM_AT,
   RINGS,
   settle,
+  STATION,
   STRETCH,
   sway,
   waterUnder,
   type Ray,
   type Standing,
 } from "./plan";
-import { platform } from "./platform";
 import { rings } from "./rings";
+import { sparks } from "./seam";
+import { station } from "./station";
+import { track } from "./track";
+import { train } from "./train";
 import { touches, water, waterMirror, type Touches, type View } from "./water";
 
 /** The tangent of half the frame's height. */
 const HALF = 0.37;
 /** How high over the water the eye is. */
 const EYE = 2.75;
-/** Where the platform stands from straight ahead, in frame heights. */
-const ASIDE = PLATFORM_AT.x / -PLATFORM_AT.z / (HALF * 2);
+/** Where the picture's middle is from straight ahead, in frame heights: between the line and the far end of the deck. */
+const ASIDE = 7.5 / -STATION.z / (HALF * 2);
 
 /** What the day's own colours lack: the train and the machine, a lamp, skin, and the dark of a line. */
-const KEPT = ["d8404a", "8a2440", "ffd27a", "fff6d8", "f0b898", "1a1838", "ffffff", "58b88a"].map(
-  inkOf,
-);
+const KEPT = ["d8404a", "ffd27a", "fff6d8", "f0b898", "1a1838", "ffffff", "58b88a"].map(inkOf);
 
 /** How often pixel art moves: on fours, as it was always animated. */
 const BEAT = 1 / 15;
 
+/** A drawing of the world: lay it out, draw it, let it go. */
+interface Drawn {
+  readonly size: (view: View, quality: number) => void;
+  readonly draw: (view: View, dt: number) => void;
+  readonly dispose: () => void;
+}
+
+/** What the world is drawn on, and how that comes to the stage. */
+interface Easel {
+  readonly world: Scene;
+  readonly eye: PerspectiveCamera;
+  readonly show: Show;
+  /** What the stage has of it, when it is not the world itself. */
+  readonly fill: Mesh | null;
+  /** How long a drawing of it stands, in seconds. */
+  readonly beat: number;
+  /** Lay it over a frame: how many of its points there are to a CSS pixel, and how much of the world it covers, in CSS pixels. */
+  readonly size: (view: View, ratio: number) => { readonly fine: number; readonly pane: Pane };
+  readonly render: () => void;
+  readonly dispose: () => void;
+}
+interface Pane {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The stage itself. */
+const straight = (stage: SceneStage, u: Later): Easel => ({
+  world: stage.scene,
+  eye: stage.camera,
+  show: (shown, gone = float(0)) => vec4(exposed(u, groundsOf(stage), shown, gone), 1),
+  fill: null,
+  beat: 0,
+  size: (view, ratio) => ({ fine: ratio, pane: view }),
+  render: () => {},
+  dispose: () => {},
+});
+
+const ownEye = () => new PerspectiveCamera(40, 1, 0.3, 7000);
+
+/** A few dots and fewer colours. */
+function inDots(stage: SceneStage, u: Later): Easel {
+  const [world, eye, grounds] = [new Scene(), ownEye(), groundsOf(stage)];
+  // Dots go over to the page whole: nearly all of a ripple at once, its rim one after another.
+  const dots = pixelPicture(stage.renderer, world, paletteOf(56, KEPT), (shown, gone, turn) =>
+    exposed(u, grounds, shown, step(turn.mul(0.3).add(0.35), gone)),
+  );
+  return {
+    world,
+    eye,
+    show: (shown, gone = float(0)) => vec4(shown, gone.oneMinus()),
+    fill: dots.fill,
+    beat: BEAT,
+    size: ({ width, height }, ratio) => {
+      const { columns, rows, dot } = dots.setSize(width, height, ratio);
+      // Past the frame's edge by what the last dots stick out.
+      return { fine: 1 / dot, pane: { width: columns * dot, height: rows * dot } };
+    },
+    render: () => dots.render(eye),
+    dispose: dots.dispose,
+  };
+}
+
+/** Where the sun goes over this water. */
+const PATH = { noon: 0.16, swing: 0.62 } as const;
+
 /** The world in one hand: what the stage shows of it, and how to lay it out and draw it. */
-function drawnBy(medium: Medium, stage: SceneStage, u: Later, touched: Touches, vary: Variation) {
-  const grounds = groundsOf(stage);
+function drawnBy(
+  medium: Medium,
+  stage: SceneStage,
+  u: Later,
+  touched: Touches,
+  vary: Variation,
+): Drawn {
   const sky = openSky(stage.renderer, {
-    path: { noon: 0.16, swing: 0.5 },
+    path: PATH,
     clouds: skyful(vary.stream("clouds"), { great: vary.range("great", -0.85, -0.6), cover: 1 }),
     vary,
     medium,
   });
-  const onPage: Show = (shown) => exposed(u, grounds, shown);
-  const dotted = medium === "pixel";
-  const world = dotted ? new Scene() : stage.scene;
-  const show: Show = dotted ? (shown) => shown : onPage;
-  const eye = dotted ? new PerspectiveCamera(40, 1, 0.3, 7000) : stage.camera;
+  const easel = { painted: straight, cel: straight, pixel: inDots }[medium](stage, u);
+  const { world, eye, show, fill } = easel;
   const mirror = waterMirror(stage.renderer, world);
   const sea = water(u, sky, show, mirror, touched);
+  // They stand back on the deck, too far up it for the water in the frame to show them.
+  const unseen = [folk(u, sky, show), sparks(u, sky, show)];
   const meshes = [
     rings(u, sky, show),
     sea,
     far(u, sky, show),
-    line(u, sky, show),
-    platform(u, sky, show),
+    track(u, sky, show),
+    station(u, sky, show),
+    train(u, sky, show),
+    ...unseen,
   ];
   world.add(...meshes);
-  const dots = dotted ? pixelPicture(stage.renderer, world, paletteOf(56, KEPT), onPage) : null;
-  if (dots) stage.scene.add(dots.fill);
+  if (fill) stage.scene.add(fill);
   let sinceBeat = Infinity;
-  /** The window on the picture, past the frame's edge by what the last dots stick out. */
-  let pane = { width: 1, height: 1 };
+  let pane: Pane = { width: 1, height: 1 };
 
   return {
     size: (view: View, quality: number) => {
       const ratio = Math.min(2, window.devicePixelRatio || 1);
-      const { width, height, half } = view;
-      const laid = dots?.setSize(width, height, ratio);
-      const fine = laid ? 1 / laid.dot : ratio;
-      pane = laid
-        ? { width: laid.columns * laid.dot, height: laid.rows * laid.dot }
-        : { width, height };
-      u.pixel.value = (2 * half) / (height * fine);
-      u.lines.value = height * fine;
-      mirror.size(view, laid ? fine : 0.35 * ratio * (0.5 + 0.5 * quality));
+      const { height, half } = view;
+      const laid = easel.size(view, ratio);
+      pane = laid.pane;
+      u.pixel.value = (2 * half) / (height * laid.fine);
+      u.lines.value = height * laid.fine;
+      const each = (2 * half) / height;
+      u.frame.value.set(
+        pane.width * each,
+        -view.ahead.x * each,
+        pane.height * each,
+        -view.ahead.y * each,
+      );
+      // No finer than the picture it lies in.
+      mirror.size(view, Math.min(laid.fine, 0.35 * ratio * (0.5 + 0.5 * quality)));
       sinceBeat = Infinity;
     },
     draw: (view: View, dt: number) => {
       sinceBeat += dt;
-      if (dots && dt > 0 && sinceBeat < BEAT) return;
+      if (dt > 0 && sinceBeat < easel.beat) return;
       sinceBeat = 0;
       const { width, height, half, ahead, eye: from } = view;
       eye.fov = (Math.atan(half) * 360) / Math.PI;
@@ -122,8 +199,8 @@ function drawnBy(medium: Medium, stage: SceneStage, u: Later, touched: Touches, 
       );
       eye.updateMatrixWorld();
       mirror.aim(view);
-      mirror.render(sea);
-      dots?.render(eye);
+      mirror.render([sea, ...unseen]);
+      easel.render();
     },
     dispose: () => {
       for (const mesh of meshes) {
@@ -131,8 +208,8 @@ function drawnBy(medium: Medium, stage: SceneStage, u: Later, touched: Touches, 
         mesh.geometry.dispose();
         for (const material of [mesh.material].flat()) material.dispose();
       }
-      if (dots) stage.scene.remove(dots.fill);
-      dots?.dispose();
+      if (fill) stage.scene.remove(fill);
+      easel.dispose();
       mirror.dispose();
       sky.dispose();
     },
@@ -205,7 +282,7 @@ function later(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
   const vary = variation(init.seed);
   const u = laterUniforms();
   const touched = touches();
-  let medium = mediumOf(init.variant);
+  let medium = mediumOf(init.variant ?? null);
   let drawn = drawnBy(medium, stage, u, touched, vary);
 
   const standing: Standing[] = RINGS.map((plan) => ({ plan, turn: 0, spin: 0 }));
@@ -240,24 +317,25 @@ function later(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
     const now = nowAt(elapsed + start * STRETCH, dark);
     u.hour.value = now.hour;
     u.time.value = elapsed;
+    u.each.value = hoursEach;
+    u.day.value = now.keeper.hours;
     for (const [i, { plan, turn }] of standing.entries()) {
       const swaying = sway(plan, i, elapsed);
       const yaw = plan.yaw + turn + swaying.yaw;
       const pitch = plan.pitch + swaying.pitch;
       const bob = Math.sin(elapsed * 0.2 + i) * plan.radius * 0.008;
-      u.middles[i]?.set(plan.x, plan.y + bob, plan.z, plan.radius);
-      u.faces[i]?.set(...facing(yaw, pitch), plan.band);
-      u.hours[i]?.set(hoursEach, chime(i, sinceWrite), 0, 0);
+      u.middles[i + 1]?.set(plan.x, plan.y + bob, plan.z, plan.radius);
+      u.faces[i + 1]?.set(...facing(yaw, pitch), plan.band);
+      u.hours[i + 1]?.set(hoursEach, chime(i, sinceWrite), 0, 0);
     }
-    const last = RINGS.length;
-    u.middles[last]?.set(KEEPER.x, KEEPER.y, now.keeper.z, KEEPER.radius);
-    u.faces[last]?.set(0, 0, 1, KEEPER.band);
-    u.hours[last]?.set(now.keeper.hours, 0, 0, 0);
+    u.middles[0]?.set(KEEPER.x, KEEPER.y, now.keeper.z, KEEPER.radius);
+    u.faces[0]?.set(0, 0, 1, KEEPER.band);
+    u.hours[0]?.set(now.keeper.hours, 0, 0, 0);
   };
 
   return {
-    panel: { x: 0.2, y: 0.55, scale: 0.8, presence: 1 },
-    wide: { x: 0.52, y: 0.55, scale: 1, presence: 1 },
+    panel: { x: 0.2, y: 0.64, scale: 0.8, presence: 1 },
+    wide: { x: 0.85, y: 0.655, scale: 1, presence: 1 },
     layout: ({ width, height, anchor, ...laid }) => {
       quality = laid.quality;
       view.width = width;
@@ -276,14 +354,15 @@ function later(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
       hoursEach = knobValue(next.knobs, LATER.hours);
       u.ripples.value = knobValue(next.knobs, LATER.ripples);
       u.lamps.value = knobValue(next.knobs, LATER.lamps);
-      const asked = mediumOf(next.variant);
+      const asked = mediumOf(next.variant ?? null);
       if (asked !== medium) {
         drawn.dispose();
         medium = asked;
         drawn = drawnBy(medium, stage, u, touched, vary);
         drawn.size(view, quality);
       }
-      stage.setBloom(dark ? 0.16 : 0.05);
+      // Nothing blooms on a light page, or the page that shows between the ripples would.
+      stage.setBloom(dark ? 0.16 : 0);
     },
     frame: (dt, reactions) => {
       const { calm, pointer } = reactions;
@@ -322,7 +401,7 @@ export function mountLater(host: HTMLElement, init: GpuBackdropInit): Promise<Gp
       bloom: { strength: 0.16, radius: 0.5 },
       lens: { aberration: 0, streak: 0, grain: 0.01 },
       fadeSpace: "display",
-      feather: { sides: 0, top: 0, bottom: 0.142 },
+      feather: { sides: 0, top: 0, bottom: 0.03 },
     },
     later,
   );
