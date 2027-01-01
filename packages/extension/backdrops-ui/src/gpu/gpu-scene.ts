@@ -164,18 +164,17 @@ export interface BackdropParts {
   readonly ready?: Promise<unknown>;
 }
 
-/** The stage a backdrop asks for beyond the kit's shared frame. */
 /**
- * A backdrop's stage: its bloom and lens, its projection (a 40° perspective
+ * The stage a backdrop asks for beyond the kit's shared frame: its bloom and lens, its projection (a 40° perspective
  * unless it asks for another, as a flat technical drawing asks for an
- * orthographic one), its depth of field if it has one, and how its frame fades into the
+ * orthographic one), how near and how far it sees, its depth of field if it has one, and how its frame fades into the
  * page: a painted, high-key scene fades as a CSS mask would (`fadeSpace`),
  * and one whose subject reaches low in the frame (a sea under its horizon)
  * may fade later than the frame's own (`FRAME_FEATHER`).
  */
 export type BackdropStageOptions = Pick<
   StageOptions,
-  "bloom" | "lens" | "fadeSpace" | "feather" | "focus" | "finish"
+  "bloom" | "lens" | "fadeSpace" | "feather" | "focus" | "finish" | "near" | "far"
 > &
   Partial<Pick<StageOptions, "projection">>;
 

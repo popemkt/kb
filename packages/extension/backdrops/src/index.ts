@@ -18,6 +18,7 @@ export {
   LIGHT_TRAILS_BACKDROP,
   ASTRAL_BACKDROP,
   ASTRAL_SCHEMATIC_BACKDROP,
+  LATER_BACKDROP,
   LENS_BACKDROP,
   ROOST_BACKDROP,
   RAIN_RELAY_BACKDROP,
@@ -82,6 +83,8 @@ export {
   ASTRAL_KNOBS,
   ASTRAL_VARIANTS,
 } from "./knobs/astral.ts";
+export { DRAWN_VARIANTS } from "./knobs/drawn.ts";
+export { LATER } from "./knobs/later.ts";
 export { GLIDING_KNOB_MAP, GLIDING_KNOBS, PAINT_METHOD } from "./knobs/gliding.ts";
 export {
   ICHIRAKU_RAIN_KNOB,

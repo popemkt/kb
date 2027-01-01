@@ -8405,6 +8405,9 @@ A PR for a backdrop reports a score against each criterion.
     sets the hinge directly, including under reduced motion.
   - `backdrops.red-string` suspends braided silk above a valley in Twilight Knot
     and over starlit water in Celestial Loom. See the [motion and layer guide](packages/extension/backdrops-ui/src/red-string/README.md).
+  - `backdrops.later` is a railway stop out on the water among great white
+    rings. Through each ring it is an hour later, and every load draws it in
+    one of three styles: painted, cel or pixel art (see **Later** below);
   - `backdrops.wolf-medallion` is kb's own steel wolf medallion over smoke
     and rising embers, a faint circle of five glyphs turning behind it; its
     eyes flare when something happens on the page;
@@ -8891,7 +8894,7 @@ WebGL leaves the wash it paints over. Rendering needs no external requests.
 
 #### GPU scenes
 
-Lens, Black hole, Toon sea, Silk, Floating geometry, Gradient orbs, Wolf medallion, Light trails, Astral, Astral schematic and Disc field are shaders on the scene kit (`@kb/scene-gpu`, T1: TSL,
+Lens, Black hole, Toon sea, Silk, Floating geometry, Gradient orbs, Wolf medallion, Light trails, Astral, Astral schematic, Later and Disc field are shaders on the scene kit (`@kb/scene-gpu`, T1: TSL,
 WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
 
 - **Two lazy boundaries.** The GPU host renders its empty element once,
@@ -9005,7 +9008,7 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
   centre, heights up from the frame's middle, and its scale.
 - **A frame that spans the region.** A backdrop whose field should reach
   past the content (Floating geometry, Gradient orbs, Wolf medallion, Astral,
-  Astral schematic) has
+  Astral schematic, Later) has
   the span `reach: "region"`: its
   frame is a breakout (`BREAKOUT_CLASS`, `useBreakoutShift`), as wide as the
   scroll region whatever the content width, and the hero is still placed
@@ -9744,6 +9747,90 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     then lines and stars); the stage's bloom, a breath on a dark page and
     none on a light one; and its composite (feather, tone, dither). A slow
     frame gives up the sky's glints first.
+- **Later.** A railway stop on a platform in still water, and great white
+  rings standing about it (`later/`). One law holds: through a ring it is an
+  hour later, and through two, two. Everything seen keeps the hour it is seen
+  at: the sky, the light on the water, the train, who is on the bench. So an
+  afternoon has tonight standing in it, and the line runs out through a dozen
+  hours to the horizon.
+  - **The law is one function** (`hourAt`, `air.ts`). It follows the line of
+    sight from the eye to a point and adds an hour for each ring it goes
+    through, or takes it back where it goes through from behind. Every part
+    is painted at the hour that answers, and its reflection goes the way the
+    light did: to the water, then on. A ring therefore needs no picture of
+    its own, and rings through rings cost no more than one.
+  - **A page's half of the day.** A light page runs from the early afternoon
+    to the sun on the water, a dark one from there, long at dusk, to the last
+    dark before dawn (`nowAt`, `plan.ts`). What ends a day is the law again:
+    one great ring comes up the line, the other half of the day across, and
+    passes over the eye. The next day has already begun inside it, so nothing
+    cuts.
+  - **The story is told once** (`clock.ts`), as data: who comes when, where
+    they walk and when they sit. Everything that moves by the hour asks
+    there, so what a ring shows an hour on is what the picture comes to. A
+    cat has the bench until she comes in the early afternoon and waits. He
+    comes off the five o'clock train, they walk through the ring set in the
+    deck to the machine and back, sit as the sun goes down and take the eight
+    o'clock home. Then the bench is the cat's again.
+  - **What stands there is solid** (`mould.ts`, `solid.ts`). The station, the
+    train and the line are moulded from slabs, rods and balls, painted by the
+    one painter at the hour each point is seen at. Each face knows its edges,
+    which turn over a little and take a rim, and a rod is never drawn thinner
+    than a pixel.
+  - **The two of them are shapes in space** (`figure.ts`, `folk.ts`) that the
+    line of sight walks into, lit like everything else. Each is drawn for
+    every hour the deck can be seen at and shows only where that hour is, so
+    somebody going through a ring is there as far as they have gone.
+  - **Where two hours meet, a thing lets go** (`seam.ts`). A ring may stand
+    across anything. Near its plane the deck's boards lift off one another,
+    what else is solid comes apart in flakes lit at their edges by the hour
+    they are bound for, and it is whole again a step to either side. Sparks
+    rise where the ring goes through the deck. All of it is read from where
+    the rings stand now, so it follows a ring that is turned.
+  - **The train's glass mirrors** the sky and the water it faces, and after
+    dark shows that a light is on behind it. It shows nothing of the inside.
+  - **The water** (`water.ts`) shows the scene as an eye under it sees it,
+    drawn at about a third of the frame's pixels, then drawn out and broken by
+    wavelets and rings of ripples. Toward the page it thins into ripples that
+    are the page in the end.
+  - **The hand.** Brushing a ring swings it, and it settles back. A press
+    turns it right over, and the hours through it turn back while it does.
+    The water rings where it is touched, and now and then on its own. A
+    write, a move to another page or something noticed runs light out along
+    the rings to the horizon.
+  - **Knobs.** Hours through a ring (0 to 4, 1 by default; at 0 the rings are
+    only rings), Ripples and Lamp light.
+- **Drawn three ways** (`open-sky/`). Later's three variants are one world,
+  lit once and drawn by three hands (`DRAWN_VARIANTS`, `HANDS`): **Painted**,
+  **Cel** and **Pixel art**. A backdrop drawn by every hand declares them as
+  its variants, so a load draws one and an owner may pin any.
+  - **A hand says how a light ends** (`hand.ts`): turned softly or cut clean,
+    a wash or steps of flat tone, a line round things, how much of a cloud's
+    small shapes its light follows, a seam of colour where the light meets its
+    shade, a sun with rays or a star of four points. It also mixes the day's
+    inks: a cel draws its blues toward ultramarine and its warm ones toward
+    rose, and sets lit and shade farther apart. Every light falls off through
+    the hand, so no style has shaders of its own.
+  - **The day is stated once** (`day.ts`): what colour the sky, the light and
+    the clouds are at each key hour, and where the sun and the moon stand,
+    baked into one small texture a shader reads at any hour.
+  - **The clouds are drawn once and lit at any hour** (`cloudscape.ts`). Each
+    billow goes into a strip round the sky as what it faces, how far off it
+    is and how much of it there is, so a frame shades billow on billow with
+    three reads.
+  - **Coats of light** (`painter.ts`). A surface is its shade with the sky in
+    it, the bounce, the key in two steps, the sky along its grazing edges, a
+    cool rim away from the light, and toward it a rim in two bands, a thin
+    one nearly white inside a softer, redder one. A low light's red goes
+    last, so every edge of it passes through a richer colour than either
+    side. On a band that bends along its length, as a ring does, the light
+    turns slowly in every hand, or a clean cut would run across it.
+  - **Pixel art is drawn live** (`pixels.ts`). The world is drawn small, one
+    sample to a dot of whole device pixels, and each dot takes the nearest of
+    56 colours chosen from the day's own inks and the few the day lacks. Dots
+    take turns in Bayer's order only where a wash falls about evenly between
+    two near colours, never at the edge of a thing. It moves fifteen times a
+    second.
   - Reduced motion is one still: the variant drawn by the load's seed, the
     rest from the curated still's (**Variation**).
 - **Disc field.** A vineyard lane painted in overlapping discs, the
