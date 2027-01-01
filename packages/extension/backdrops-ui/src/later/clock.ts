@@ -189,8 +189,11 @@ const NOTHING: Load = { held: false, lowered: 0, stoop: 0, left: false };
 const SET = 0.55;
 /** How far ahead of her she puts her case, and how far to the side her hand is. */
 export const REACH = { ahead: 0.55, aside: 0.235 } as const;
-/** Where that is: along the deck, and off. */
-export const CASE = [SPOTS.bench - REACH.ahead, SEAT + REACH.aside] as const;
+/** Where that is, along the deck and off, and which way she is turned as she does. */
+export const CASE = {
+  at: [SPOTS.bench - REACH.ahead, SEAT + REACH.aside],
+  way: Math.PI,
+} as const;
 
 function carried({ load }: Told, hour: number): Load {
   if (!load) return NOTHING;

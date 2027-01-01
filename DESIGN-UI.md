@@ -9804,11 +9804,18 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     one painter at the hour each point is seen at. Each face knows its edges,
     which turn over a little and take a rim, and a rod is never drawn thinner
     than a pixel.
-  - **The two of them are shapes in space** (`figure.ts`, `folk.ts`) that the
-    line of sight walks into, lit like everything else, and the deck is dark
-    about their feet. Each is drawn for
-    every hour the deck can be seen at and shows only where that hour is, so
-    somebody going through a ring is there as far as they have gone.
+  - **The two of them and the cat are moulded in Blender** (`folk.py`, which
+    writes `folk.glb`), the two hung on bones. `posture.ts` says where the joints are and
+    `rig.ts` turns the bones there; `rig.test.ts` holds the model's joints to
+    the ones the posture counts on. What is loose on them, hair, the skirt of
+    a coat and the end of a scarf, is carried by the legs and the wind in the
+    shader (`folk.ts`), and they are painted by the one painter like
+    everything else (`figure.ts`). Each is drawn for every hour the deck can be seen at and
+    shows only where that hour is, so somebody going through a ring is there
+    as far as they have gone. Her case is one thing with them: in her hand, or
+    standing where she put it down.
+    To change their shape, change `folk.py`, run it as its head says and keep
+    what it writes.
   - **Where two hours meet, a thing lets go** (`seam.ts`). A ring may stand
     across anything. Near its plane the deck's boards lift off one another,
     what else is solid comes apart in flakes lit at their edges by the hour

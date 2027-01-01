@@ -7,10 +7,12 @@
  */
 import { int, uniformArray } from "three/tsl";
 import { Vector4 } from "three/webgpu";
+import type { TslNode } from "@kb/scene-gpu";
 import { angleDelta, clamp, lerp, smoothstep } from "../scene/math";
 import type { F, V4 } from "./air";
 import { WHO, type Someone } from "./clock";
-import { BUILD, NECK, posture, type Limb, type Posture } from "./posture";
+import { BUILD, NECK, posture } from "./posture";
+import { JOINTS, skeleton } from "./rig";
 import { lineAt, type Line } from "./timetable";
 
 /** So many hours back can be seen at once, and so many on, through the standing rings; and all of them again past the keeper. */
@@ -39,21 +41,11 @@ export const hoursAbout = (back: number, on: number) => {
 type Who = keyof typeof WHO;
 const BOTH = ["her", "him"] as const satisfies readonly Who[];
 
-/** What is kept of somebody, four numbers to a row. */
-const ROWS = [
-  "spot",
-  "facing",
-  "legA",
-  "legB",
-  "armA",
-  "armB",
-  "feet",
-  "trunk",
-  "head",
-  "more",
-  "load",
-] as const;
+/** What is kept of somebody beside their bones, four numbers to a row: where they are, whether they are here and how far they sit; and which way they face, and how much they walk. */
+const ROWS = ["spot", "facing"] as const;
 type Row = (typeof ROWS)[number];
+/** The bone that has what they carry, or left standing: nothing hangs on it when they have nothing. */
+const LOAD = JOINTS.indexOf("load");
 
 /** As far as they can be from each other and still look round. */
 const NEARBY = { from: 4, to: 2.5 } as const;
@@ -72,36 +64,34 @@ function glanceOf(who: Someone, other: Someone, time: number): number {
   return lerp(about, round, seeking) + who.lead;
 }
 
-const limb = ({ bend, end }: Limb) => [...bend, ...end] as const;
 const flag = (on: boolean) => (on ? 1 : 0);
-
-/** Somebody as their rows have them. */
-function rowsOf(
-  { place, here, sit, way, walk, load }: Someone,
-  held: Posture,
-): Record<Row, readonly [number, number, number, number]> {
-  return {
-    spot: [...place, flag(here), sit],
-    facing: [Math.cos(way), Math.sin(way), walk, flag(load.left)],
-    legA: limb(held.legs[0]),
-    legB: limb(held.legs[1]),
-    armA: limb(held.arms[0]),
-    armB: limb(held.arms[1]),
-    feet: [...held.tips, held.shoulders, held.aside],
-    trunk: [held.hips, held.neck, held.lean, Math.max(held.legs[0].end[0], held.legs[1].end[0])],
-    head: [...held.head.at, held.head.turn, held.head.bent],
-    more: [...held.drawn, held.surge, 0],
-    load: [...held.held, flag(load.held)],
-  };
-}
 
 const vectors = (many: number) => Array.from({ length: many }, () => new Vector4());
 
 export function almanac() {
   const lines = vectors(COUNT);
   const folk = vectors(COUNT * BOTH.length * ROWS.length);
+  /** Two to a bone: how it turns, and then how far it goes. */
+  const limbs = vectors(COUNT * BOTH.length * JOINTS.length * 2);
+  const skeletons = { her: skeleton(BUILD.her), him: skeleton(BUILD.him) };
   const line = uniformArray<"vec4">(lines, "vec4");
   const them = uniformArray<"vec4">(folk, "vec4");
+  const bones = uniformArray<"vec4">(limbs, "vec4");
+  /** Keep somebody as they are, `k`th of all there are to keep. */
+  const keep = (k: number, name: Who, who: Someone, gaze: number, time: number) => {
+    const { place, here, sit, way, walk, load } = who;
+    folk[k * ROWS.length]?.set(...place, flag(here), sit);
+    folk[k * ROWS.length + 1]?.set(Math.cos(way), Math.sin(way), walk, 0);
+    if (!here) return;
+    const held = posture(BUILD[name], who, gaze, time);
+    for (const [joint, { turn, to }] of skeletons[name].bones(held).entries()) {
+      const at = (k * JOINTS.length + joint) * 2;
+      limbs[at]?.copy(turn);
+      limbs[at + 1]?.set(to.x, to.y, to.z, joint === LOAD ? flag(load.held || load.left) : 1);
+    }
+  };
+  /** Which of all there are to keep somebody is at the `nth` hour. */
+  const kth = (nth: F, him: number) => int(nth.add(0.5)).mul(BOTH.length).add(him);
   return {
     /** Reckon them all: from the hour at the eye, with so many hours across a standing ring and across the keeper, `time` in seconds. */
     reckon: (
@@ -117,11 +107,7 @@ export function almanac() {
         const now = { her: WHO.her(clock), him: WHO.him(clock) };
         for (const [i, name] of BOTH.entries()) {
           const other = now[name === "her" ? "him" : "her"];
-          const gaze = glanceOf(now[name], other, time);
-          const rows = rowsOf(now[name], posture(BUILD[name], now[name], gaze, time));
-          for (const [k, row] of ROWS.entries()) {
-            folk[(nth * BOTH.length + i) * ROWS.length + k]?.set(...rows[row]);
-          }
+          keep(nth * BOTH.length + i, name, now[name], glanceOf(now[name], other, time), time);
         }
       }
     },
@@ -131,13 +117,12 @@ export function almanac() {
       return { near: it.x, toward: it.y, open: it.z, speed: it.w };
     },
     /** One of the rows of somebody at the `nth` hour, `him` 0 or 1. */
-    row: (nth: F, him: F | number, row: Row): V4 =>
-      them.element(
-        int(nth.add(0.5))
-          .mul(BOTH.length)
-          .add(typeof him === "number" ? int(him) : int(him.add(0.5)))
-          .mul(ROWS.length)
-          .add(ROWS.indexOf(row)),
-      ),
+    row: (nth: F, him: number, row: Row): V4 =>
+      them.element(kth(nth, him).mul(ROWS.length).add(ROWS.indexOf(row))),
+    /** One of their bones then, by its place in `JOINTS`: how it turns, how far it goes, and whether anything hangs on it. */
+    bone: (nth: F, him: number, joint: TslNode<"int">): { readonly turn: V4; readonly to: V4 } => {
+      const at = kth(nth, him).mul(JOINTS.length).add(joint).mul(2).toVar();
+      return { turn: bones.element(at), to: bones.element(at.add(1)) };
+    },
   };
 }

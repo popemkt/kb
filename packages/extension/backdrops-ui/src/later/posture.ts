@@ -12,17 +12,14 @@
  * later still.
  */
 import { clamp, clamp01, lerp, smoothstep, TAU } from "../scene/math";
-import { DOWN, REACH, type Someone, type Tread } from "./clock";
+import { CASE, DOWN, REACH, type Someone, type Tread } from "./clock";
 
 /** They are drawn a little larger than life: it is them one looks for. */
 export const LARGE = 1.1;
 /** As far as a head turns from its body. */
 export const NECK = 1.15;
-/** How big a head is, from its middle. */
-export const HEAD = 0.13;
-
 /** What sets one's body apart from the other's: how high the hips are as they stand, and from there to the neck; how much they ride and sway and lean as they walk; how wide their arms swing. */
-interface Build {
+export interface Build {
   readonly hips: number;
   readonly trunk: number;
   readonly rides: number;
@@ -74,35 +71,83 @@ const ARM = [0.245, 0.225] as const;
 const BOTH = 0.06 * TAU;
 const UNDER = 0.31 * TAU;
 /** Of what is carried, how far its middle is under the hand, and over the ground as it stands there. */
-const HELD = { under: 0.255, over: 0.245 } as const;
+const HELD = { under: 0.285, over: 0.196 } as const;
+
+/** How far to the side of them their joints are, as they stand. */
+const ASIDE = {
+  hip: 0.06,
+  knee: 0.062,
+  ankle: 0.05,
+  shoulder: 0.135,
+  elbow: 0.178,
+  wrist: 0.158,
+} as const;
+/** How far under the neck the shoulders are. */
+const SHOULDER = 0.085;
 
 /** A place in the plane they walk in: how far forward, and how high. */
 type At = readonly [x: number, y: number];
-/** The middle joint of a limb, and its end. */
+/** A place in their own measure, the near side last. */
+export type Place = readonly [x: number, y: number, z: number];
+/** Where a limb hangs from, its middle joint, and its end. */
 export interface Limb {
-  readonly bend: At;
-  readonly end: At;
+  readonly root: Place;
+  readonly bend: Place;
+  readonly end: Place;
 }
 
 export interface Posture {
   /** Both legs (knee, ankle) and both arms (elbow, wrist), the near one first. */
   readonly legs: readonly [Limb, Limb];
   readonly arms: readonly [Limb, Limb];
-  /** How far each foot is tipped onto its toes, or back on its heel, and how far each arm is drawn in. */
+  /** How far each foot is tipped onto its toes, or back on its heel. */
   readonly tips: readonly [number, number];
-  readonly drawn: readonly [number, number];
   /** How far the near shoulder is ahead of the other: the hips go against them. */
   readonly shoulders: number;
   /** How far the hips are to one side, and how far all of them is ahead of an even pace. */
   readonly aside: number;
   readonly surge: number;
   readonly hips: number;
-  readonly neck: number;
+  /** How far they lean from the hips. */
   readonly lean: number;
-  /** Where the middle of the head is, which way it is turned from the body, and how far it is bent. */
-  readonly head: { readonly at: At; readonly turn: number; readonly bent: number };
-  /** Where the middle of what they carry is. */
-  readonly held: readonly [x: number, y: number, z: number];
+  /** Where the head sits on the neck, which way it is turned from the body, and how far it is bent. */
+  readonly head: { readonly at: Place; readonly turn: number; readonly bent: number };
+  /** How far they sit. */
+  readonly sit: number;
+  /** Where the middle of what they have with them is, in their hand or where they put it down, and how it is turned from them. */
+  readonly held: { readonly at: Place; readonly turn: number };
+}
+
+/** Where that is as they stoop to put it down. */
+const SET_DOWN: Place = [REACH.ahead / LARGE, HELD.over, -REACH.aside / LARGE];
+
+/** The same of either side, the near one first. */
+const eitherSide = (limb: (s: 1 | -1) => Limb) => [limb(1), limb(-1)] as const;
+
+/** Somebody as they were moulded: upright, their arms hanging. All they ever do is turned from here. */
+export function standing(build: Build): Posture {
+  const neck = build.hips + build.trunk;
+  return {
+    legs: eitherSide((s) => ({
+      root: [0, build.hips, ASIDE.hip * s],
+      bend: [0, (build.hips + ANKLE) / 2, ASIDE.knee * s],
+      end: [0, ANKLE, ASIDE.ankle * s],
+    })),
+    arms: eitherSide((s) => ({
+      root: [-0.005, neck - SHOULDER, ASIDE.shoulder * s],
+      bend: [-0.005, neck - SHOULDER - ARM[0], ASIDE.elbow * s],
+      end: [-0.005, neck - SHOULDER - ARM[0] - ARM[1], ASIDE.wrist * s],
+    })),
+    tips: [0, 0],
+    shoulders: 0,
+    aside: 0,
+    surge: 0,
+    hips: build.hips,
+    lean: 0,
+    head: { at: [0.025, neck + 0.055, 0], turn: 0, bent: 0 },
+    sit: 0,
+    held: { at: SET_DOWN, turn: 0 },
+  };
 }
 
 const hung = ([x, y]: At, angle: number, by: number): At => [
@@ -119,6 +164,8 @@ function legOf(
     surge,
     sit,
     seat,
+    side,
+    aside,
   }: {
     readonly hips: number;
     /** Half a leg. */
@@ -127,6 +174,9 @@ function legOf(
     readonly sit: number;
     /** Where the foot is as they sit. */
     readonly seat: number;
+    /** Which side of them it is on, and how far to one side the hips are. */
+    readonly side: 1 | -1;
+    readonly aside: number;
   },
 ): { readonly leg: Limb; readonly tip: number } {
   const swung = clamp01((through - DOWN) / (1 - DOWN));
@@ -149,7 +199,14 @@ function legOf(
   const [ax, ay] = [end[0], end[1] - hips];
   const far = Math.max(Math.hypot(ax, ay), 0.05);
   const bent = Math.sqrt(Math.max(long ** 2 - (far / 2) ** 2, 0)) / far;
-  return { leg: { bend: [ax / 2 - ay * bent, hips + ay / 2 + ax * bent], end }, tip };
+  return {
+    leg: {
+      root: [0, hips, aside + ASIDE.hip * side],
+      bend: [ax / 2 - ay * bent, hips + ay / 2 + ax * bent, aside / 2 + ASIDE.knee * side],
+      end: [...end, ASIDE.ankle * side],
+    },
+    tip,
+  };
 }
 
 /** Everything about the trunk that the limbs hang from. */
@@ -158,27 +215,39 @@ interface Trunk {
   readonly sit: number;
   readonly lean: number;
   readonly hips: number;
-  readonly neck: number;
+  readonly long: number;
   readonly shoulders: number;
+  readonly aside: number;
 }
 
-/** An arm: how far it swings, how far the elbow lags behind that, how free it is to, and whether its hand is in a pocket. */
+/** So far up a trunk that leans from the hips. */
+const upTrunk = ({ hips, lean }: Pick<Trunk, "hips" | "lean">, by: number): At => [
+  Math.sin(lean) * by,
+  hips + Math.cos(lean) * by,
+];
+
+/** An arm: how far it swings, how far the elbow lags behind that, how free it is to, how far it is drawn in, and whether its hand is in a pocket. */
 function armOf(
   { folds, pockets }: Build,
-  { walk, sit, lean, hips, neck, shoulders }: Trunk,
+  trunk: Trunk,
   {
     near,
     swing,
     bends,
     free,
+    drawn,
   }: {
     readonly near: boolean;
     readonly swing: number;
     readonly bends: number;
     readonly free: number;
+    readonly drawn: number;
   },
 ): Limb {
-  const shoulder: At = [shoulders * (near ? 0.135 : -0.135) + lean * 0.42 - 0.005, neck - 0.085];
+  const { walk, sit, lean, hips, aside } = trunk;
+  const side = near ? 1 : -1;
+  const [x, y] = upTrunk(trunk, trunk.long - SHOULDER);
+  const shoulder: At = [x + trunk.shoulders * ASIDE.shoulder * side - 0.005, y];
   const folded = folds ? (1 - walk) * free : 0;
   const swings = swing * (free * 0.85 + 0.15);
   const loosely = swings - walk * 0.05 + 0.04 + lean * 0.6;
@@ -189,9 +258,25 @@ function armOf(
   const wrist = hung(elbow, fore, ARM[1]);
   // On their lap as they sit.
   return {
-    bend: [lerp(elbow[0], lean * 0.2 - 0.01, sit), lerp(elbow[1], neck - 0.3, sit)],
-    end: [lerp(wrist[0], near ? 0.29 : 0.25, sit), lerp(wrist[1], hips + 0.125, sit)],
+    root: [...shoulder, aside + ASIDE.shoulder * side],
+    bend: [
+      lerp(elbow[0], lean * 0.2 - 0.01, sit),
+      lerp(elbow[1], hips + trunk.long - 0.3, sit),
+      aside + (ASIDE.elbow - 0.015 * drawn) * side,
+    ],
+    end: [
+      lerp(wrist[0], near ? 0.29 : 0.25, sit),
+      lerp(wrist[1], hips + 0.125, sit),
+      aside + (ASIDE.wrist - 0.128 * drawn) * side,
+    ],
   };
+}
+
+/** Where what somebody left standing is from where they are now, and how it is turned from how they are. */
+function leftBy({ place, way }: Someone, surge: number): Posture["held"] {
+  const [dx, dz] = [(CASE.at[0] - place[0]) / LARGE, (CASE.at[1] - place[1]) / LARGE];
+  const [cs, sn] = [Math.cos(way), Math.sin(way)];
+  return { at: [dx * cs + dz * sn - surge, HELD.over, dz * cs - dx * sn], turn: CASE.way - way };
 }
 
 /** How `who`, of this build, holds themselves, `gaze` their head's turn from their body, at a time in seconds. */
@@ -214,14 +299,16 @@ export function posture(build: Build, who: Someone, gaze: number, seconds: numbe
     (Math.cos((turn - BOTH) * 2) * 0.016 + build.leans) * walk +
     stoop * 0.55 -
     sit * 0.04;
-  const neck = hips + build.trunk + breath * 0.005;
+  const tall = build.trunk + breath * 0.005;
+  const aside = Math.cos(turn - UNDER) * walk * build.sways + idling * 0.011 + breath * 0.004;
 
   const long = (build.hips - ANKLE) / 2 + 0.0004;
   const footed = (i: 0 | 1) => {
     const tread = who.treads[i];
     const swings = build.folds ? (Math.sin(time * 0.8) * 0.5 + 0.5) * i * 0.03 : 0;
     const sized = { ...tread, stands: tread.stands / LARGE, next: tread.next / LARGE };
-    return legOf(sized, { hips, long, surge, sit, seat: 0.53 - i * 0.07 + swings });
+    const seat = 0.53 - i * 0.07 + swings;
+    return legOf(sized, { hips, long, surge, sit, seat, side: i === 0 ? 1 : -1, aside });
   };
   const [near, far] = [footed(0), footed(1)];
 
@@ -229,44 +316,51 @@ export function posture(build: Build, who: Someone, gaze: number, seconds: numbe
   const wide = (1 + Math.sin(turn * 0.37 + build.apart[0]) * 0.16) * build.swings * walk;
   const swungAt = (i: 0 | 1, late: number) => -Math.cos(turn + i * Math.PI - late) * wide;
   const shoulders = swungAt(0, 0.2) * 0.42 + idling * 0.03;
-  const trunk = { walk, sit, lean, hips, neck, shoulders };
+  const trunk = { walk, sit, lean, hips, long: tall, shoulders, aside };
+  const drawn = Math.max(build.folds ? stands * (1 - holds) * 0.86 : 0, sit * 0.82);
   const arms = [
     armOf(build, trunk, {
       near: true,
       swing: swungAt(0, 0.35),
       bends: (swungAt(0, 0.95) + wide) * 0.55,
       free: 1,
+      drawn: build.pockets ? Math.max(drawn, (1 - sit) * 0.3) : drawn,
     }),
     armOf(build, trunk, {
       near: false,
       swing: swungAt(1, 0.35) * 0.8,
       bends: (swungAt(1, 0.95) + wide) * 0.4,
       free: 1 - holds,
+      drawn,
     }),
   ] as const;
-  const drawn = Math.max(build.folds ? stands * (1 - holds) * 0.86 : 0, sit * 0.82);
   const hand = arms[1].end;
+  const [x, y] = upTrunk(trunk, tall);
   return {
     legs: [near.leg, far.leg],
     arms,
     tips: [near.tip, far.tip],
-    drawn: [build.pockets ? Math.max(drawn, (1 - sit) * 0.3) : drawn, drawn],
     shoulders,
-    aside: Math.cos(turn - UNDER) * walk * build.sways + idling * 0.011 + breath * 0.004,
+    aside,
     surge,
     hips,
-    neck,
     lean,
+    sit,
     head: {
-      at: [lean * 0.56 + sit * 0.02 + 0.025, neck + HEAD + 0.055 - rides * 0.3],
+      at: [x + sit * 0.02 + 0.025, y + 0.055 - rides * 0.3, aside],
       turn: clamp(gaze, -NECK, NECK),
       // It is held level: what the body nods, the neck takes back.
       bent: walk * 0.05 - lean * walk * 0.35 + settling * 0.25 + sit * 0.05,
     },
-    held: [
-      lerp(hand[0], REACH.ahead / LARGE, lowered),
-      lerp(hand[1] - HELD.under, HELD.over, lowered),
-      -REACH.aside / LARGE,
-    ],
+    held: who.load.left
+      ? leftBy(who, surge)
+      : {
+          at: [
+            lerp(hand[0], SET_DOWN[0], lowered),
+            lerp(hand[1] - HELD.under, SET_DOWN[1], lowered),
+            SET_DOWN[2],
+          ],
+          turn: 0,
+        },
   };
 }

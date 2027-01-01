@@ -95,8 +95,6 @@ export interface SolidOptions {
   /** Where a point of the mould stands in the world; where it was moulded unless it says. */
   readonly place?: (own: V3) => V3;
   readonly detail?: (spot: Spot, paint: Paint) => void;
-  /** Whether this much of it is there at all at the hour it is seen at (half or more, it is). */
-  readonly there?: (spot: Pick<Spot, "kind" | "nth">) => F;
 }
 
 /** How much finer the rims of a made thing are than those of a cloud or a ring. */
@@ -157,7 +155,7 @@ export function solid(
   sky: OpenSky,
   show: Show,
   geometry: BufferGeometry,
-  { place = (own) => own, detail, seenAt, there, awash = false }: SolidOptions = {},
+  { place = (own) => own, detail, seenAt, awash = false }: SolidOptions = {},
 ): Mesh {
   const core = attribute<"vec4">("core", "vec4");
   // What is awash says how much of it is the page in its alpha, as the water does.
@@ -200,7 +198,6 @@ export function solid(
     const hour = u.hour.add(seen.hours).toVar();
     const clock = mod(hour, 24).toVar();
     const kind = stuff.w.toVar();
-    if (there) Discard(there({ kind, nth }).lessThan(0.5));
     const pixel = u.pixel.mul(far).toVar();
     const { gone, burning } = flaked(u, at, pixel);
     Discard(gone.mul(free.x.oneMinus()).greaterThan(0.5));

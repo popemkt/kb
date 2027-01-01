@@ -9,8 +9,11 @@ const STEP = 0.0002;
 const hours = (from: number, to: number, step = STEP) =>
   Array.from({ length: Math.floor((to - from) / step) }, (_, i) => from + i * step);
 
-const far = ([ax, ay]: readonly [number, number], [bx, by]: readonly [number, number]) =>
-  Math.hypot(ax - bx, ay - by);
+/** How far two places are from each other, along and up. */
+const far = (
+  [ax, ay]: readonly [number, number, ...number[]],
+  [bx, by]: readonly [number, number, ...number[]],
+) => Math.hypot(ax - bx, ay - by);
 const held = (name: (typeof NAMES)[number], hour: number) =>
   posture(BUILD[name], WHO[name](hour), 0, 0);
 
@@ -84,16 +87,35 @@ describe("the two of them", () => {
     expect(Math.max(...apart) - Math.min(...apart)).toBeGreaterThan(0.8);
   });
 
+  it("leave her case where she puts it down", () => {
+    /** Where it is in the world. */
+    const at = (hour: number) => {
+      const { place, way } = WHO.her(hour);
+      const { held: case_, surge } = held("her", hour);
+      const [x, z] = [(case_.at[0] + surge) * LARGE, case_.at[2] * LARGE];
+      return [
+        place[0] + x * Math.cos(way) - z * Math.sin(way),
+        place[1] + x * Math.sin(way) + z * Math.cos(way),
+      ] as const;
+    };
+    const down = hours(14.4, 15).find((hour) => WHO.her(hour).load.left);
+    if (down === undefined) throw new Error("She never puts it down");
+    // From her hand to the deck without a jump, and there it stays as she comes and goes.
+    expect(far(at(down - STEP), at(down))).toBeLessThan(0.03);
+    for (const hour of hours(down, 19.95, 0.01)) {
+      expect(far(at(hour), at(down)), `at ${hour}`).toBeLessThan(0.001);
+    }
+  });
+
   it("keep their limbs as long as they are, and their feet on the deck", () => {
-    const long = ({ bend, end }: Limb, from: readonly [number, number]) =>
-      [far(from, bend), far(bend, end)] as const;
+    const long = ({ root, bend, end }: Limb) => [far(root, bend), far(bend, end)] as const;
     for (const name of NAMES) {
       const leg = (BUILD[name].hips - 0.075) / 2;
       for (const hour of hours(17.1, 17.5, 0.0005)) {
         const now = held(name, hour);
         if (WHO[name](hour).sit > 0) continue;
         for (const limb of now.legs) {
-          const [thigh, shin] = long(limb, [0, now.hips]);
+          const [thigh, shin] = long(limb);
           expect(Math.abs(thigh - leg), `${name} at ${hour}`).toBeLessThan(0.02);
           expect(Math.abs(shin - leg), `${name} at ${hour}`).toBeLessThan(0.02);
           expect(limb.end[1]).toBeGreaterThan(0.07);

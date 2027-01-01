@@ -25,10 +25,10 @@ import { hash } from "../gpu/noise";
 import type { Hand } from "../open-sky/hand";
 import type { OpenSky } from "../open-sky/open-sky";
 import type { F, Later, Show, V2, V3 } from "./air";
-import { CASE, SPOTS } from "./clock";
+import { SPOTS } from "./clock";
 import { mould, type Mould, type Stuff, type Vec } from "./mould";
 import { STATION } from "./plan";
-import { isKind, on, shines, solid, type Paint, type Spot } from "./solid";
+import { on, shines, solid, type Paint, type Spot } from "./solid";
 import { besideTrain, windowLight } from "./train";
 
 const TAU = Math.PI * 2;
@@ -44,8 +44,6 @@ const ON = {
   lit: 6,
   name: 7,
   print: 8,
-  cat: 9,
-  hers: 10,
 } as const;
 
 const PALE: Stuff = { ink: "f3eee9" };
@@ -271,38 +269,6 @@ function furniture(m: Mould) {
   rail([LEFT + 0.5, 0, back], [3.6, 0, back]);
   rail([9.8, 0, back], [RIGHT - 0.1, 0, back]);
   rail([RIGHT - 0.1, 0, back], [RIGHT - 0.1, 0, MID + DEEP - 0.1]);
-}
-
-/** Who has the end of the bench, and what she brings. */
-function left(m: Mould) {
-  const fur: Stuff = { ink: "f0a04c", kind: ON.cat };
-  const [x, y, z] = [SPOTS.bench + 0.92, DECK + 0.47, -15.82];
-  m.ball([x, y + 0.13, z], [0.23, 0.14, 0.15], fur, 7);
-  m.ball([x + 0.2, y + 0.27, z + 0.05], [0.1, 0.092, 0.095], fur, 7);
-  for (const d of [-0.05, 0.055]) {
-    m.rod([x + 0.2 + d, y + 0.33, z + 0.04], [x + 0.2 + d * 1.25, y + 0.41, z + 0.04], 0.028, fur, {
-      sides: 5,
-    });
-  }
-  m.pipe(
-    arc(
-      [x - 0.2, y + 0.08, z + 0.06],
-      [x - 0.42, y + 0.02, z + 0.1],
-      [x - 0.33, y - 0.26, z + 0.16],
-    ),
-    0.03,
-    fur,
-  );
-
-  const hers = (ink: string): Stuff => ({ ink, kind: ON.hers });
-  const [at, near] = CASE;
-  m.box([at, DECK + 0.27, near], [0.3, 0.2, 0.1], hers("b5663f"));
-  m.box([at, DECK + 0.27, near], [0.045, 0.206, 0.106], hers("f4d6a0"));
-  m.pipe(
-    arc([at - 0.1, DECK + 0.47, near], [at, DECK + 0.66, near], [at + 0.1, DECK + 0.47, near]),
-    0.016,
-    hers("5a3848"),
-  );
 }
 
 /** How far the lamps are lit at a clock's hour: they come on as the sun goes down. */
@@ -566,11 +532,7 @@ export function station(u: Later, sky: OpenSky, show: Show): Mesh {
   deck(m);
   shelter(m);
   furniture(m);
-  left(m);
   return solid(u, sky, show, m.geometry(), {
     detail: (spot, paint) => drawn(u, spot, paint),
-    there: ({ kind, nth }) =>
-      // Her case, while it is not in her hand.
-      mix(float(1), u.almanac.row(nth, 0, "facing").w, isKind(kind, ON.hers)),
   });
 }
