@@ -40,7 +40,7 @@ test("the picker lists the live tags of the parent in order and never offers to 
 });
 
 test("the question names only the changes in this preview", () => {
-  const one = { filled: 0, added: 0, changed: 0, removed: 0, affected: 1 };
+  const one = { fingerprint: "plan", filled: 0, added: 0, changed: 0, removed: 0, affected: 1 };
   expect(question({ ...one, added: 1, blocked: [{ id: "Unnamed", text: "" }] })).toBe(
     "Add 1 row to 1 note? Unnamed is locked and stays as it is.",
   );

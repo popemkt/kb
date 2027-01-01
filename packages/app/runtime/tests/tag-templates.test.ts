@@ -30,7 +30,14 @@ afterEach(async () => {
 });
 const tagValue = (v: string) => ({ field: SYSTEM_IDS.typeField, value: { t: "ref", v } });
 type Counts = ReturnType<typeof TemplateChanges.parse>;
-const nothing: Counts = { added: 0, changed: 0, removed: 0, filled: 0, affected: 0 };
+const nothing: Counts = {
+  fingerprint: expect.any(String),
+  added: 0,
+  changed: 0,
+  removed: 0,
+  filled: 0,
+  affected: 0,
+};
 
 async function store(backend: StoreBackend) {
   const root = await mkdtemp(join(tmpdir(), "tags-template-"));
@@ -61,6 +68,39 @@ async function store(backend: StoreBackend) {
 
 for (const backend of STORE_BACKENDS)
   describe("tag templates on " + backend, () => {
+    test("a preview cannot confirm a different default or row with the same counts", async () => {
+      const { ok, call, define, page, add, node, preview } = await store(backend);
+      const tag = await define("Meeting");
+      const field = "f.place";
+      await ok("field.define", { id: field, name: "Place" });
+      await ok("node.update", {
+        id: tag,
+        setProps: [{ field: SYSTEM_IDS.fieldsField, value: { t: "ref", v: field } }],
+      });
+      const note = await add("Review", null, [tag]);
+      const id = await page(tag);
+      const place = (v: string) => ({ field, value: { t: "str", v } });
+      await ok("node.update", { id, setProps: [place("Office")] });
+      const source = await add("Agenda", id);
+      const before = await preview({ tag });
+      await ok("node.update", { id, unsetProps: [place("Office")], setProps: [place("Home")] });
+      const changed = await preview({ tag });
+      await ok("node.update", { id: source, text: "Revised" });
+      const latest = await preview({ tag });
+      for (const expected of [before, changed, latest])
+        expect(expected).toMatchObject({ filled: 1, added: 1, affected: 1 });
+      expect(changed).not.toEqual(before);
+      for (const expected of [before, changed])
+        expect(await call("ext.tags.update", { tag, expected })).toMatchObject({
+          status: "failed",
+          code: "conflict",
+        });
+      expect(node(note).props[field]).toBeUndefined();
+      expect(node(note).children).toEqual([]);
+      await ok("ext.tags.update", { tag, expected: latest });
+      expect(node(note).props[field]).toEqual([{ t: "str", v: "Home" }]);
+    });
+
     test("Update fills missing fields once, checks the preview and leaves locked notes alone", async () => {
       const { ok, call, define, page, add, node, preview, update } = await store(backend);
       const tag = await define("Meeting");
@@ -90,7 +130,12 @@ for (const backend of STORE_BACKENDS)
       await ok("node.update", { id: first, unsetProps: [place] });
       expect(await preview({ node: first })).toEqual(nothing);
       expect(
-        (await call("ext.tags.update", { tag, expected: { ...expected, filled: 0 } })).status,
+        (
+          await call("ext.tags.update", {
+            tag,
+            expected: { ...(await preview({ tag })), filled: 0 },
+          })
+        ).status,
       ).toBe("failed");
       expect(await update({ tag })).toEqual(expected);
       expect(node(locked).props[field]).toBeUndefined();
@@ -549,8 +594,8 @@ for (const backend of STORE_BACKENDS)
       await add("Agenda", await page(tag));
       for (const id of ["zulu", "alpha"]) await ok("node.lock", { id, parts: ["children"] });
       const blocked = ["alpha", "zulu"].map((id) => ({ id, text: id }));
-      const expected = { ...nothing, added: 1, affected: 1, blocked };
-      expect(await preview({ tag })).toEqual(expected);
+      const expected = await preview({ tag });
+      expect(expected).toEqual({ ...nothing, added: 1, affected: 1, blocked });
       await ok("ext.tags.update", { tag, expected });
       expect(texts("open")).toEqual(["Agenda"]);
       expect(texts("alpha")).toEqual([]);

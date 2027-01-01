@@ -1,12 +1,5 @@
-import { GraphWrites, KbCtx, type ExtensionAction } from "@kb/contracts";
-import {
-  canonicalJson,
-  currentIso,
-  domainError,
-  freshId,
-  syncDomain,
-  type DomainError,
-} from "@kb/model";
+import { GraphWrites, type ExtensionAction } from "@kb/contracts";
+import { currentIso, freshId, syncDomain, type DomainError } from "@kb/model";
 import { Effect } from "effect";
 import { z } from "zod";
 import { pageId } from "./template.ts";
@@ -38,6 +31,7 @@ const open = Effect.fn("ext.tags.template")(function* (
 
 const scope = { tag: z.string().optional(), node: z.string().optional() };
 export const templatePreview = z.object({
+  fingerprint: z.string(),
   filled: z.number(),
   added: z.number(),
   changed: z.number(),
@@ -47,33 +41,9 @@ export const templatePreview = z.object({
 });
 const previewInput = z.object(scope);
 const updateInput = z.object({ ...scope, expected: templatePreview });
+export type UpdateInput = z.infer<typeof updateInput>;
 export type Scope = z.infer<typeof previewInput>;
 export type Summary = z.infer<typeof templatePreview>;
-
-const preview = Effect.fn("ext.tags.preview")(function* (
-  input: Scope,
-): Effect.fn.Return<Summary, DomainError, KbCtx> {
-  const { updates } = yield* planner;
-  const { index, rules } = yield* KbCtx;
-  const at = yield* currentIso;
-  return yield* syncDomain(() => updates(index.stored, input, at, rules).answer);
-});
-const update = Effect.fn("ext.tags.update")(function* (
-  input: z.infer<typeof updateInput>,
-): Effect.fn.Return<Summary, DomainError, GraphWrites | KbCtx> {
-  const at = yield* currentIso;
-  const { updates } = yield* planner;
-  const result = yield* (yield* GraphWrites).commit(
-    Effect.fnUntraced(function* (stored) {
-      const { rules } = yield* KbCtx;
-      const plan = yield* syncDomain(() => updates(stored, input, at, rules));
-      if (canonicalJson(plan.answer) !== canonicalJson(input.expected))
-        return yield* domainError("conflict", "The changes have moved. Preview the update again.");
-      return plan.answer.affected ? plan : null;
-    }),
-  );
-  return result?.answer ?? input.expected;
-});
 
 export const templateActions = [
   {
@@ -94,7 +64,7 @@ export const templateActions = [
     mode: { kind: "read" },
     inputSchema: previewInput,
     outputSchema: templatePreview,
-    effect: preview,
+    effect: (input: Scope) => Effect.flatMap(planner, (plans) => plans.preview(input)),
   },
   {
     id: "update",
@@ -104,6 +74,6 @@ export const templateActions = [
     mode: { kind: "write" },
     inputSchema: updateInput,
     outputSchema: templatePreview,
-    effect: update,
+    effect: (input: UpdateInput) => Effect.flatMap(planner, (plans) => plans.update(input)),
   },
 ] satisfies readonly ExtensionAction[];

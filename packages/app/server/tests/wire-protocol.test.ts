@@ -221,10 +221,10 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // Template counts can include a list of skipped notes. Older pages omit it,
 // so a partial update they did not see is refused at confirmation.
 // Protocol 22: tagging now supplies defaults. Older pages would plan and
-// undo different values and omit the required filled count on Update.
+// undo different values and omit the required filled count and write fingerprint on Update.
 const RECORDED = {
   protocol: 22,
-  fingerprint: "d1953a46c4e7ba6a01e65148355fbc7009202d8c07701dbf54935fbeb88b9f1e",
+  fingerprint: "2d31ffe3dee62c15735fb7319a62b126708bf857447ca58b6248c78dbe078d5e",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

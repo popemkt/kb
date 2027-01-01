@@ -1,20 +1,30 @@
-import type { GraphRules } from "@kb/contracts";
+import { KbCtx, GraphWrites, type GraphRules } from "@kb/contracts";
 import {
+  byNodeId,
+  canonicalJson,
+  currentIso,
+  domainError,
   IndexedNodes,
   isA,
   isUnder,
   judgedWrite,
   present,
+  rankOf,
   subtreesOf,
   SYSTEM_IDS,
   ResolveError,
   StoreState,
+  syncDomain,
   trashRootOf,
+  walkUp,
+  type DomainError,
   type KbNode,
   type NodeId,
   type StoredGraph,
 } from "@kb/model";
-import type { OpenInput, Scope, Summary } from "./actions.ts";
+import { Effect, Encoding } from "effect";
+import { hash } from "fast-sha256";
+import type { OpenInput, Scope, Summary, UpdateInput } from "./actions.ts";
 import { TAG_IDS } from "./ids.ts";
 import { contributed, copiedRow, pageId, templatePlan } from "./template.ts";
 
@@ -99,6 +109,37 @@ function updateFor(
   return { tx: { upserts, deletes: change.deletes }, count: change.count };
 }
 
+/** Refresh a parent before any copy it may rewrite. Equal depths follow id order
+ * so the store and a page with a different insertion order plan the same writes. */
+function parentFirst(stored: StoredGraph) {
+  const depth = new Map<NodeId, number>();
+  const rows = [...stored.values()];
+  for (const row of rows) {
+    const path: NodeId[] = [];
+    let level = 0;
+    for (const id of walkUp(row.id, (key) => stored.parentOf(key))) {
+      const known = depth.get(id);
+      if (known !== undefined) {
+        level = known;
+        break;
+      }
+      path.push(id);
+    }
+    for (const id of path.toReversed()) depth.set(id, ++level);
+  }
+  return rows.toSorted((a, b) => (depth.get(a.id) ?? 0) - (depth.get(b.id) ?? 0) || byNodeId(a, b));
+}
+
+/** Preview and commit run at different times. Ignore the clock, including
+ * the timestamp of a move to Trash, but keep the actual placement and values. */
+function fingerprint(upserts: KbNode[], deletes: NodeId[]) {
+  const rows = upserts.map((row) => {
+    const { [SYSTEM_IDS.trashAtField]: _at, ...props } = row.props;
+    return [row.id, row.text, props, row.children, rankOf(row)];
+  });
+  return Encoding.encodeHex(hash(new TextEncoder().encode(canonicalJson([rows, deletes]))));
+}
+
 export function updates(stored: StoredGraph, { tag, node }: Scope, at: string, rules: GraphRules) {
   if ((tag === undefined) === (node === undefined))
     throw new ResolveError("invalid_input", "Choose one tag or one note.");
@@ -109,10 +150,16 @@ export function updates(stored: StoredGraph, { tag, node }: Scope, at: string, r
   const bulk = one ? undefined : StoreState.of(stored.values());
   const current = bulk ?? stored;
   const get = (id: NodeId) => stored.get(id);
-  const total: Summary = { added: 0, changed: 0, removed: 0, filled: 0, affected: 0 };
+  const total: Omit<Summary, "fingerprint"> = {
+    added: 0,
+    changed: 0,
+    removed: 0,
+    filled: 0,
+    affected: 0,
+  };
   const written = new Map<NodeId, KbNode>();
   const deletes = new Set<NodeId>();
-  for (const original of one ? [one] : stored.values()) {
+  for (const original of one ? [one] : parentFirst(stored)) {
     const row = current.get(original.id);
     if (!row || (tag !== undefined && !isA(row, tag, get))) continue;
     const change = updateFor(current, row, tag, at, rules);
@@ -134,7 +181,36 @@ export function updates(stored: StoredGraph, { tag, node }: Scope, at: string, r
       deletes.add(id);
     }
   }
-  // The replica and the store can visit the same notes in different orders.
+  // Keep the list of locked notes in id order across depths.
   total.blocked?.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return { upserts: [...written.values()], deletes: [...deletes], answer: total };
+  const upserts = [...written.values()];
+  const removed = [...deletes];
+  return {
+    upserts,
+    deletes: removed,
+    answer: { ...total, fingerprint: fingerprint(upserts, removed) },
+  };
 }
+
+export const preview = Effect.fn("ext.tags.preview")(function* (
+  input: Scope,
+): Effect.fn.Return<Summary, DomainError, KbCtx> {
+  const { index, rules } = yield* KbCtx;
+  const at = yield* currentIso;
+  return yield* syncDomain(() => updates(index.stored, input, at, rules).answer);
+});
+export const update = Effect.fn("ext.tags.update")(function* (
+  input: UpdateInput,
+): Effect.fn.Return<Summary, DomainError, GraphWrites | KbCtx> {
+  const at = yield* currentIso;
+  const result = yield* (yield* GraphWrites).commit(
+    Effect.fnUntraced(function* (stored) {
+      const { rules } = yield* KbCtx;
+      const plan = yield* syncDomain(() => updates(stored, input, at, rules));
+      if (canonicalJson(plan.answer) !== canonicalJson(input.expected))
+        return yield* domainError("conflict", "The changes have moved. Preview the update again.");
+      return plan.answer.affected ? plan : null;
+    }),
+  );
+  return result?.answer ?? input.expected;
+});
