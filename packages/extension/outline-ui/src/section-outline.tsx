@@ -4,7 +4,7 @@
  * the page's own are. It is an outline of its own to the keyboard, under a
  * host of its own (`sectionHostOf`), so a row never leaves it by a key.
  */
-import { type ComponentType, useContext, useEffect, useMemo } from "react";
+import { type ComponentType, useContext, useEffect, useMemo, useRef } from "react";
 import {
   browserHost,
   OpenNodeContext,
@@ -19,7 +19,14 @@ import { FrameViewSlot } from "./frame-view-slot";
 import { GhostRow } from "./ghost-row";
 import { useOutlineHost } from "./outline-host";
 import { type SectionFieldsProps, SectionHost } from "./section-host";
-import { openFromHost, sectionHostOf, setOutlineHost } from "./outline-hosts";
+import {
+  onceOutlineAt,
+  openFromHost,
+  pageHostOf,
+  sectionHostOf,
+  setOutlineHost,
+} from "./outline-hosts";
+import { holdTyping } from "./hold-typing";
 import { leaveOutlinePage, useOutlineNode, useOutlineStore } from "./outline.store";
 import { RowTree } from "./row-tree";
 
@@ -60,17 +67,29 @@ export default function SectionOutline({
     () => (there || elsewhere ? null : (writes: PageWrites) => outline.make(nodeId, writes)),
     [there, elsewhere, outline, nodeId],
   );
+  const making = useRef(false);
   const add = async () => {
-    if (elsewhere) return openFromHost(host, rootId);
+    if (elsewhere) return openFromHost(pageHostOf(host), rootId);
     if (make === null) return void createLastChild(rootId);
-    const row = await browserHost().writes.together(async (writes) => {
-      await make(writes);
-      return writes.addMatchingNode({ parent: rootId, tags: [], props: [] });
-    });
-    if (row === null) return;
-    const { markTransient, activateNode } = useOutlineStore.getState();
-    markTransient(row);
-    activateNode(row);
+    if (making.current) return;
+    making.current = true;
+    // What is typed before the row is there is for it, not for the row edited until now.
+    const typed = holdTyping();
+    try {
+      const row = await browserHost().writes.together(async (writes) => {
+        await make(writes);
+        return writes.addMatchingNode({ parent: rootId, tags: [], props: [] });
+      });
+      if (row === null) return;
+      const { markTransient, activateNode } = useOutlineStore.getState();
+      markTransient(row);
+      onceOutlineAt(host, rootId, () =>
+        activateNode(row, 0, undefined, typed.release() || undefined),
+      );
+    } finally {
+      making.current = false;
+      typed.release();
+    }
   };
 
   const holder = useMemo(

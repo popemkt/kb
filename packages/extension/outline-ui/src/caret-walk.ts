@@ -18,6 +18,7 @@ import { drawnAt } from "./drawn-at";
 import { outlineNodes, useOutlineStore } from "./outline.store";
 import { outlineHostOf, pageHostOf } from "./outline-hosts";
 import { titleBefore } from "./row-after";
+import { SECTION_HOST, SECTION_ROOT } from "./section-lines";
 import { caretSlots, type CaretLine } from "./value-slot-nav";
 
 /** Puts the caret in a text, nearest the column `x` it came from. */
@@ -109,24 +110,48 @@ function textsOf(instanceKey: string, host: string) {
   return { down: [...textStop(instanceKey, host), ...under], beside };
 }
 
-/** What the fields over a section's first row are keyed under; its heading holds no text. */
-function fieldsBefore(instanceKey: string, host: string): string | undefined {
-  const root = outlineHostOf(host)?.root;
-  if (host === pageHostOf(host) || root === null || root === undefined) return undefined;
-  const key = pageTitleInstanceKey(root, host);
-  return instanceKey === key ? undefined : key;
+/** The rows host `host` draws: none for a section's outline that is not made. */
+const rowsOf = (host: string) =>
+  outlineHostOf(host) === undefined ? [] : useOutlineStore.getState().getVisibleInstances(host);
+
+/** A row, a page's title or a section's fields, and the outline host that draws it. */
+type Place = readonly [instanceKey: string, host: string];
+
+/**
+ * What the outlines drawn by sections of the page of `host` start with, in
+ * the order they are drawn: their fields, whether the outline is made or not.
+ */
+function sectionHeads(host: string): Place[] {
+  return [...document.querySelectorAll(`[${SECTION_HOST}]`)].flatMap((el): Place[] => {
+    const own = el.getAttribute(SECTION_HOST) ?? "";
+    if (pageHostOf(own) !== pageHostOf(host)) return [];
+    return [[pageTitleInstanceKey(el.getAttribute(SECTION_ROOT) ?? "", own), own]];
+  });
 }
 
-function rowBeside(instanceKey: string, host: string, step: -1 | 1): string | undefined {
+/** The place above or below another: of its own outline, else of the one the page draws next to it. */
+function placeBeside([instanceKey, host]: Place, step: -1 | 1): Place | undefined {
   const store = useOutlineStore.getState();
-  if (step === -1) {
-    const above = store.getPreviousVisibleInstance(instanceKey) ?? titleBefore(instanceKey);
-    return above?.instanceKey ?? fieldsBefore(instanceKey, host);
+  const heads = sectionHeads(host);
+  const at = heads.findIndex(([, own]) => own === host);
+  const head = heads[at];
+  const isHead = instanceKey === head?.[0];
+  if (step === 1) {
+    const next =
+      isHead || nodeAt(instanceKey, host).isTitle
+        ? rowsOf(host)[0]
+        : store.getNextVisibleInstance(instanceKey);
+    return next ? [next.instanceKey, host] : heads[at + 1];
   }
-  const next = nodeAt(instanceKey, host).isTitle
-    ? store.getVisibleInstances(host)[0]
-    : store.getNextVisibleInstance(instanceKey);
-  return next?.instanceKey;
+  const above = store.getPreviousVisibleInstance(instanceKey) ?? titleBefore(instanceKey);
+  if (above) return [above.instanceKey, host];
+  if (!isHead) return head;
+  const before = heads[at - 1];
+  const over = before?.[1] ?? pageHostOf(host);
+  const last = rowsOf(over).at(-1);
+  if (last) return [last.instanceKey, over];
+  const root = outlineHostOf(over)?.root ?? browserHost().graph.state().rootNodeId;
+  return before ?? [pageTitleInstanceKey(root, over), over];
 }
 
 /**
@@ -147,7 +172,7 @@ export function caretBeside(
   const here = own.down.findIndex(({ slot }) => slot === (inBeside ? null : from));
   let stops = step === 1 ? own.down.slice(here + 1) : own.down.slice(0, Math.max(here, 0));
   let beside: readonly Stop[] = [];
-  let row = instanceKey;
+  let place: Place = [instanceKey, host];
   for (;;) {
     const next = stops.at(step === 1 ? 0 : -1);
     const across =
@@ -156,9 +181,9 @@ export function caretBeside(
         : undefined;
     const stop = across ?? next;
     if (stop !== undefined) return (x) => stop.arrive(columnFrom(x), step === 1 ? "first" : "last");
-    const further = rowBeside(row, host, step);
+    const further = placeBeside(place, step);
     if (further === undefined) return null;
-    row = further;
-    ({ down: stops, beside } = textsOf(row, host));
+    place = further;
+    ({ down: stops, beside } = textsOf(...place));
   }
 }

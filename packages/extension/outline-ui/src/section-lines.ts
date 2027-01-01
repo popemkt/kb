@@ -18,6 +18,9 @@ export const SECTION_BUTTON = { "data-section-button": "true" } as const;
 export const SECTION_ROW = "[data-node-row='true'][tabindex]";
 /** What marks the fields over a section's outline: each value is a line of the page. */
 export const SECTION_FIELDS = "data-section-fields";
+/** What marks a section that draws an outline: its host, and the node it is of. */
+export const SECTION_HOST = "data-section-host";
+export const SECTION_ROOT = "data-section-root";
 const SECTION_VALUE = `[${SECTION_FIELDS}] [data-value-slot]`;
 /** A line the keyboard can be on. */
 export const SECTION_LINE = `${SECTION_ROW}, [data-section-button], ${SECTION_VALUE}`;

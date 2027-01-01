@@ -202,7 +202,11 @@ export function landInFieldsOf(
     `[data-node-block][data-instance-key="${CSS.escape(instanceKey)}"]`,
   );
   const around: Element[] = [];
-  for (let at = row?.parentElement ?? null; at !== null; at = at.parentElement) around.push(at);
+  // No further than its own page: another pane may draw the same node.
+  for (let at = row?.parentElement ?? null; at !== null; at = at.parentElement) {
+    around.push(at);
+    if (at.matches("[data-page-keyboard]")) break;
+  }
   const sectionOf = fieldsSectionForSelector(nodeId);
   const instance = sectionOf + fieldsSectionOfSelector(instanceKey);
   return (fieldId, how = "rest") => {

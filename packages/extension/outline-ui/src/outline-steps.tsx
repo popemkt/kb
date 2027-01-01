@@ -44,7 +44,7 @@ import {
   referenceCandidates,
 } from "@kb/ui-sdk";
 import { ownerOfPage } from "./crumbs";
-import { inSection } from "./outline-hosts";
+import { isSectionOf, outlineHostOfInstance } from "./outline-hosts";
 import { outlineNodes, useOutlineStore } from "./outline.store";
 import { canArrange, startLayout } from "./row-layout-session";
 import { drawnFields } from "./row-plan";
@@ -165,6 +165,8 @@ export const addField: PaletteStep<string | null> = {
   createLabel: (name) => `Create field "${name}"`,
   candidates: (graph) => schemaCandidates(schemaOf(graph), "field"),
   commit: async ({ targetNodeIds, schema, pickedId, creating, name, writes: page }) => {
+    const { activeInstanceKey, selectedInstanceKey } = useOutlineStore.getState();
+    const host = outlineHostOfInstance(activeInstanceKey ?? selectedInstanceKey);
     const id = await asOneWrite(page, targetNodeIds, async (writes) => {
       const fieldId = creating ? await writes.defineField(name) : pickedId;
       if (fieldId === null) return null;
@@ -174,10 +176,10 @@ export const addField: PaletteStep<string | null> = {
       const empty = initialValueForType(resolveFieldTypeById(fieldId, schema));
       await Promise.all(
         targetNodeIds.map(async (nodeId) => {
-          // The fields of a tag's template are the tag's, and its page shows them.
+          // The fields of a tag's template are the tag's, and the tag's page shows them with no value.
           const owned = ownerOfPage(nodeId, outlineNodes().get(nodeId)?.parentId ?? null);
           if (owned !== null) await writes.addTagField(owned.owner, fieldId);
-          if (!inSection(nodeId)) await writes.initializeProp(nodeId, fieldId, empty);
+          if (!isSectionOf(host, nodeId)) await writes.initializeProp(nodeId, fieldId, empty);
         }),
       );
       return fieldId;

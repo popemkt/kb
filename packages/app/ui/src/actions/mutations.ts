@@ -842,14 +842,41 @@ function created(step: UndoEntry, id: string): boolean {
   );
 }
 
+/** The row a history action deletes, and what the page made it with. */
+const RowDeletedSchema = z.object({
+  id: z.literal("node.delete"),
+  input: z.object({ id: z.string(), made: z.custom<Pick<HeldFromStart, "props">>() }),
+});
+
+/**
+ * What else `step` made with row `id`, where all of it is empty once the row
+ * goes: a page made to hold the row that was left blank goes with it.
+ */
+function madeAround(step: UndoEntry | undefined, id: string): ActionRequest[] {
+  const around: ActionRequest[] = [];
+  for (const action of step?.inverse ?? []) {
+    const { data } = RowDeletedSchema.safeParse(action);
+    const node = data && indexed(data.input.id);
+    if (!node) return [];
+    if (node.id === id) continue;
+    const children = node.children.filter((child) => child !== id);
+    if (children.length === node.children.length) return [];
+    if (!isEmptyRow({ ...node, children }, data.input.made)) return [];
+    around.push(pruneRow(node.id, data.input.made));
+  }
+  return around;
+}
+
 async function prune(
   row: WireNode,
   made: Pick<HeldFromStart, "props">,
   steps: readonly UndoEntry[],
 ): Promise<void> {
   const { id } = row;
-  const gone = await writeHere(pruneRow(id, made), { words: () => null });
   const last = steps.at(-1);
+  const around = madeAround(last, id);
+  const [write = pruneRow(id, made)] = oneWrite([pruneRow(id, made), ...around]);
+  const gone = await writeHere(write, { words: () => null });
   if (gone.receipt.status === "failed" || last === undefined) return;
   const restore = inverseOf(gone.commits ?? [], "undo", { pruned: new Map([[id, row]]) });
   if (restore.length === 0) return;
@@ -867,7 +894,7 @@ async function prune(
   const from = last.from;
   if (step !== last) last.from = step.from;
   const before = step.inverse;
-  const cancels = created(step, id);
+  const cancels = around.length > 0 || created(step, id);
   step.inverse = cancels ? [] : [...restore, ...before];
   const pruned = (step.pruned ??= new Map());
   pruned.set(id, row);

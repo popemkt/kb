@@ -202,6 +202,138 @@ test("what the template gained waits for the nodes that have the tag", async ({
   await expect(page.locator("[data-node-row]").first()).toContainText("Book a table");
 });
 
+test("what is typed before the template is made is for its first row", async ({
+  page,
+  request,
+}) => {
+  const held = Promise.withResolvers<undefined>();
+  await page.route(/\/plans-[^/]*\.js/, async (route) => {
+    await held.promise;
+    await route.continue();
+  });
+  const { add, texts, node } = await stop(page, request);
+  await page.locator('[data-node-row][data-node-id="stop.own"] .kb-text-row').first().click();
+  await expect(page.locator("[contenteditable=true]:focus")).toHaveText("About stops");
+  await add.click();
+  await page.keyboard.type("Book a tablr");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("e");
+  expect(await node(PAGE)).toBeFalsy();
+  held.resolve(undefined);
+  await expect.poll(texts).toEqual(["Book a table"]);
+  await page.keyboard.type(" soon");
+  await expect.poll(texts).toEqual(["Book a table soon"]);
+  expect((await node("stop.own")).text).toBe("About stops");
+});
+
+test("a first row left blank leaves no template, and nothing to undo", async ({
+  page,
+  request,
+}) => {
+  const { add, texts, node, section } = await stop(page, request);
+  const own = page.locator('[data-node-row][data-node-id="stop.own"] .kb-text-row').first();
+  await own.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("!");
+  await add.click();
+  await ready(page);
+  await expect.poll(async () => (await node(PAGE))?.children.length).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => node(PAGE)).toBeFalsy();
+  expect(await texts()).toEqual([]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(own).toHaveText("About stops");
+  await add.click();
+  await ready(page);
+  await page.keyboard.type("Book a table");
+  await expect.poll(texts).toEqual(["Book a table"]);
+  await expect(section.locator("[data-tag-field]")).toHaveCount(2);
+});
+
+test("a caret goes on from the page into the template and back, in its column", async ({
+  page,
+  request,
+}) => {
+  const { add, value } = await stop(page, request);
+  const caret = () =>
+    page.evaluate(() => {
+      const el = document.activeElement;
+      return [
+        el?.closest("[data-field]")?.getAttribute("data-field") ?? el?.textContent,
+        (el as HTMLElement | null)?.isContentEditable,
+      ];
+    });
+  const own = page.locator('[data-node-row][data-node-id="stop.own"] .kb-text-row').first();
+  const walk = async (key: string, to: unknown) => {
+    await page.keyboard.press(key);
+    await expect.poll(caret).toEqual([to, true]);
+  };
+  // Not made yet: its fields take the caret all the same.
+  await own.click();
+  await walk("ArrowDown", "stop.day");
+  await walk("ArrowDown", "stop.meet");
+  await walk("ArrowUp", "stop.day");
+  await walk("ArrowUp", "About stops");
+  await add.click();
+  await ready(page);
+  await page.keyboard.type("First");
+  await own.click();
+  await walk("ArrowDown", "stop.day");
+  await walk("ArrowDown", "stop.meet");
+  await walk("ArrowDown", "First");
+  await walk("ArrowUp", "stop.meet");
+  await walk("ArrowUp", "stop.day");
+  await walk("ArrowUp", "About stops");
+  await expect(value("stop.day")).toBeVisible();
+});
+
+test("a field added on the template's own page lands there, the tag open beside it", async ({
+  page,
+  request,
+}) => {
+  const { add, node } = await stop(page, request);
+  await add.click();
+  await ready(page);
+  await page.keyboard.type("Book a table");
+  await expect.poll(async () => (await node(PAGE))?.children[0]?.text).toBe("Book a table");
+  await page.goto(`/node/${PAGE}`);
+  // Its name is a reference to the tag: a Shift-click opens that beside.
+  const named = page.locator("[data-zoomed-root-header]").getByText("Stop").first();
+  await named.click({ modifiers: ["Shift"] });
+  const beside = page.locator('[data-pane-path="/node/stop.tag"]');
+  await expect(beside.locator('[data-node-section="tags.template"]')).toContainText("Book a table");
+  const own = page.locator(`[data-pane-path="/node/${PAGE}"]`);
+  await own.getByRole("button", { name: "New node" }).click();
+  await ready(page);
+  await page.keyboard.type(">Weather");
+  await page.keyboard.press("Enter");
+  await expect(own.locator("[data-value-slot]:focus")).toBeVisible();
+  await page.keyboard.type("Sunny");
+  await page.keyboard.press("Enter");
+  await expect(own.locator("[data-zoomed-root-header]")).toContainText("Sunny");
+});
+
+test("notes that are all locked are named, with nothing to update", async ({
+  page,
+  request,
+  harness,
+}) => {
+  const { add, section } = await stop(page, request);
+  await act(request, "node.add", { id: "stop.shut", text: "Shut", tags: ["stop.tag"] });
+  const lock = await request.post("/api/action", {
+    data: { id: "node.lock", input: { id: "stop.shut", parts: ["node", "children", "fields"] } },
+    headers: { Origin: harness.url },
+  });
+  expect((await lock.json()).status).toBe("succeeded");
+  await add.click();
+  await ready(page);
+  await page.keyboard.type("Book a table");
+  await section.getByRole("button", { name: "See 1 locked note" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Shut is locked");
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 test("rows are taken out, brought back and joined as on any page", async ({ page, request }) => {
   const { add, texts, section } = await stop(page, request);
   await add.click();

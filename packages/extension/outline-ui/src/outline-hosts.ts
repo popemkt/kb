@@ -78,9 +78,9 @@ export function hostDrawing(host: string, isUnder: (root: string) => boolean): s
   return page;
 }
 
-/** Whether a section of a page on screen draws the outline rooted at `root`. */
-export const inSection = (root: string): boolean =>
-  [...hosts].some(([id, host]) => host.root === root && id !== pageHostOf(id));
+/** Whether host `id` is a section's, drawing the outline rooted at `root` on another node's page. */
+export const isSectionOf = (id: string, root: string): boolean =>
+  id !== pageHostOf(id) && hosts.get(id)?.root === root;
 
 /** The outline host of the focused pane, where a navigation lands and new rows are edited. */
 export function focusedOutlineHost(): string {

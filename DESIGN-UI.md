@@ -2421,7 +2421,7 @@ shown?, pageOwner?, outline?, Component}`. The page draws the sections after
   row says) is drawn as rows of this page, its body beside the title. To the
   keyboard it is an outline of its own (`sectionHostOf`): its rows are
   written, moved and undone as the page's are, the arrows go on into it and
-  out of it, and Shift+Tab takes no row out of it. A root the lists leave out
+  out of it, a caret's as a selection's, and Shift+Tab takes no row out of it. A root the lists leave out
   takes no rows by hand (`takesNewRows`), as Trash does not. `shown` reads the graph (a family's
   setting, say), and a section shows always without it. The page draws
   the title as References draws its own; the body is given the node's id,
@@ -2436,8 +2436,10 @@ shown?, pageOwner?, outline?, Component}`. The page draws the sections after
   row, or > for a field", and a field added there is the tag's
   (`sys.f.fields`). A field moves and goes from its own row; one that a tag
   this one extends gives names that tag and stays. Nothing is stored for a
-  template until something is written in it. While nodes that have the tag
-  wait for a change, **Update 3 notes** stands beside the title. Zoomed into,
+  template until something is written in it: a first row left blank takes the
+  template it made with it. While nodes that have the tag wait for a change,
+  **Update 3 notes** stands beside the title, or **See 2 locked notes** when
+  none of them can change. Zoomed into,
   a template's row has a breadcrumb that leads back through the tag. A row
   under a tagged note offers **Add to the #day template**
   with the parent's tag name, or a choice when it has several. The

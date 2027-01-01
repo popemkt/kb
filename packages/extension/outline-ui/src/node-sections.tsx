@@ -14,8 +14,11 @@ import {
   pointMark,
   useNodeSections,
 } from "@kb/ui-sdk";
+import { useOutlineHost } from "./outline-host";
+import { sectionHostOf } from "./outline-hosts";
 import type { SectionFieldsProps } from "./section-host";
 import { SectionHeading } from "./section-heading";
+import { SECTION_HOST, SECTION_ROOT } from "./section-lines";
 
 const SectionOutline = lazy(() => import("./section-outline"));
 
@@ -28,6 +31,7 @@ export function NodeSections({
   readonly Fields?: ComponentType<SectionFieldsProps>;
 }) {
   const sections = useNodeSections(nodeId);
+  const host = useOutlineHost();
   const holds = sections.some(({ outline }) => outline !== undefined);
   return (
     <>
@@ -44,6 +48,10 @@ export function NodeSections({
             key={id}
             className={outline ? "node-section mb-4" : "node-section"}
             data-node-section={id}
+            {...(outline && {
+              [SECTION_HOST]: sectionHostOf(host, id),
+              [SECTION_ROOT]: outline.root(nodeId),
+            })}
             {...pointMark(NodeSectionPoint)}
             {...contributionMark([NodeSectionPoint, id])}
           >

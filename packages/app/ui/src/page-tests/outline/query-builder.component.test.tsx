@@ -175,6 +175,8 @@ describe("the query builder", () => {
         </>,
       );
     });
+    // The builder is a chunk of its own.
+    await act(() => vi.dynamicImportSettled());
     await answered();
   }
 
