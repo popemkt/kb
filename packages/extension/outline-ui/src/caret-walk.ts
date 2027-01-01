@@ -16,8 +16,9 @@ import {
 } from "@kb/ui-sdk";
 import { drawnAt } from "./drawn-at";
 import { outlineNodes, useOutlineStore } from "./outline.store";
-import { outlineHostOf } from "./outline-hosts";
+import { outlineHostOf, pageHostOf } from "./outline-hosts";
 import { titleBefore } from "./row-after";
+import { SECTION_HOST, SECTION_ROOT } from "./section-lines";
 import { caretSlots, type CaretLine } from "./value-slot-nav";
 
 /** Puts the caret in a text, nearest the column `x` it came from. */
@@ -67,7 +68,7 @@ function textStop(instanceKey: string, host: string): Stop[] {
   const graph = browserHost().graph.state();
   const node = outlineNodes().get(nodeId);
   const virtual = (id: string) => graph.index?.isVirtual(id) ?? false;
-  if (node === undefined) return [];
+  if (node === undefined || (isTitle && host !== pageHostOf(host))) return [];
   if (rowTextReadOnlyReason(nodeId, node, schemaOf(graph), virtual) !== null) return [];
   if (isTitle && rowIsDocument(node, schemaOf(graph))) return [];
   const arrive: Stop["arrive"] = (x, line) => {
@@ -79,9 +80,10 @@ function textStop(instanceKey: string, host: string): Stop[] {
 }
 
 /** The words of a row as they are drawn, read or edited. */
-function wordsOf(instanceKey: string): Element | null {
+function wordsOf(instanceKey: string, host: string): Element | null {
   const row = drawnAt(instanceKey);
-  if (row === null) return document.querySelector("[data-zoom-title-editor]");
+  if (row === null)
+    return host === pageHostOf(host) ? document.querySelector("[data-zoom-title-editor]") : null;
   return row.matches(".kb-text-row")
     ? row
     : row.querySelector(".kb-text-row:not([data-value-slot] *)");
@@ -101,21 +103,55 @@ const fieldOf = (slot: Element) =>
 
 /** The texts of a row, top to bottom, and those standing on the lines of its words. */
 function textsOf(instanceKey: string, host: string) {
-  const words = wordsOf(instanceKey)?.getBoundingClientRect();
+  const words = wordsOf(instanceKey, host)?.getBoundingClientRect();
   const slots = caretSlots(instanceKey);
   const beside = slots.filter(({ slot }) => isBeside(slot, words));
   const under = slots.filter((stop) => !beside.includes(stop));
   return { down: [...textStop(instanceKey, host), ...under], beside };
 }
 
-function rowBeside(instanceKey: string, host: string, step: -1 | 1): string | undefined {
+/** The rows host `host` draws: none for a section's outline that is not made. */
+const rowsOf = (host: string) =>
+  outlineHostOf(host) === undefined ? [] : useOutlineStore.getState().getVisibleInstances(host);
+
+/** A row, a page's title or a section's fields, and the outline host that draws it. */
+type Place = readonly [instanceKey: string, host: string];
+
+/**
+ * What the outlines drawn by sections of the page of `host` start with, in
+ * the order they are drawn: their fields, whether the outline is made or not.
+ */
+function sectionHeads(host: string): Place[] {
+  return [...document.querySelectorAll(`[${SECTION_HOST}]`)].flatMap((el): Place[] => {
+    const own = el.getAttribute(SECTION_HOST) ?? "";
+    if (pageHostOf(own) !== pageHostOf(host)) return [];
+    return [[pageTitleInstanceKey(el.getAttribute(SECTION_ROOT) ?? "", own), own]];
+  });
+}
+
+/** The place above or below another: of its own outline, else of the one the page draws next to it. */
+function placeBeside([instanceKey, host]: Place, step: -1 | 1): Place | undefined {
   const store = useOutlineStore.getState();
-  if (step === -1)
-    return (store.getPreviousVisibleInstance(instanceKey) ?? titleBefore(instanceKey))?.instanceKey;
-  const next = nodeAt(instanceKey, host).isTitle
-    ? store.getVisibleInstances(host)[0]
-    : store.getNextVisibleInstance(instanceKey);
-  return next?.instanceKey;
+  const heads = sectionHeads(host);
+  const at = heads.findIndex(([, own]) => own === host);
+  const head = heads[at];
+  const isHead = instanceKey === head?.[0];
+  if (step === 1) {
+    const next =
+      isHead || nodeAt(instanceKey, host).isTitle
+        ? rowsOf(host)[0]
+        : store.getNextVisibleInstance(instanceKey);
+    return next ? [next.instanceKey, host] : heads[at + 1];
+  }
+  const above = store.getPreviousVisibleInstance(instanceKey) ?? titleBefore(instanceKey);
+  if (above) return [above.instanceKey, host];
+  if (!isHead) return head;
+  const before = heads[at - 1];
+  const over = before?.[1] ?? pageHostOf(host);
+  const last = rowsOf(over).at(-1);
+  if (last) return [last.instanceKey, over];
+  const root = outlineHostOf(over)?.root ?? browserHost().graph.state().rootNodeId;
+  return before ?? [pageTitleInstanceKey(root, over), over];
 }
 
 /**
@@ -136,7 +172,7 @@ export function caretBeside(
   const here = own.down.findIndex(({ slot }) => slot === (inBeside ? null : from));
   let stops = step === 1 ? own.down.slice(here + 1) : own.down.slice(0, Math.max(here, 0));
   let beside: readonly Stop[] = [];
-  let row = instanceKey;
+  let place: Place = [instanceKey, host];
   for (;;) {
     const next = stops.at(step === 1 ? 0 : -1);
     const across =
@@ -145,9 +181,9 @@ export function caretBeside(
         : undefined;
     const stop = across ?? next;
     if (stop !== undefined) return (x) => stop.arrive(columnFrom(x), step === 1 ? "first" : "last");
-    const further = rowBeside(row, host, step);
+    const further = placeBeside(place, step);
     if (further === undefined) return null;
-    row = further;
-    ({ down: stops, beside } = textsOf(row, host));
+    place = further;
+    ({ down: stops, beside } = textsOf(...place));
   }
 }

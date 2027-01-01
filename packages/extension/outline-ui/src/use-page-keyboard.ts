@@ -29,7 +29,7 @@ import { drawnAt } from "./drawn-at";
 import { createLastChild, splitRow } from "./editing-writes";
 import { useIngestAt } from "./ingest";
 import { useOutlineHost } from "./outline-host";
-import { outlineHostOfInstance } from "./outline-hosts";
+import { outlineHostOfInstance, pageHostOf } from "./outline-hosts";
 import {
   outlineNodes,
   releaseOutlineKeyboard,
@@ -105,7 +105,9 @@ export function usePageKeyboard(root: string | undefined) {
 
   // A row has it: the selected one, or the one being edited.
   const held = useOutlineStore(
-    (s) => s.selectedInstanceKey !== null && outlineHostOfInstance(s.selectedInstanceKey) === host,
+    (s) =>
+      s.selectedInstanceKey !== null &&
+      pageHostOf(outlineHostOfInstance(s.selectedInstanceKey)) === host,
   );
   const drawn = node?.id;
   const drawnBefore = useRef(drawn);

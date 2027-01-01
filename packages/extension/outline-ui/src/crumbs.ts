@@ -20,6 +20,15 @@ export interface Crumb {
   readonly text: string;
 }
 
+/** The node whose section node `id` is the page of, and that section's title. */
+export function ownerOfPage(id: string, parentId: string | null) {
+  for (const { value } of currentContributions(NodeSectionPoint)) {
+    const owner = value.pageOwner?.(id, parentId);
+    if (owner !== undefined) return { owner, title: value.title };
+  }
+  return null;
+}
+
 /**
  * The path from `home` down to `root`, `home` left out: an outline's crumbs,
  * each named by its row's name (`nameIn`, DESIGN.md → Display text), Untitled
@@ -32,20 +41,18 @@ export function crumbsTo(
   schema: SchemaIndex,
 ): Crumb[] {
   const chain: Crumb[] = [];
-  const sections = currentContributions(NodeSectionPoint);
   const seen = new Set<string>();
   let id: string | null = root;
   while (id !== null && id !== home && !seen.has(id)) {
     seen.add(id);
     const node = nodes.get(id);
     if (node === undefined) break;
-    for (const { value } of sections) {
-      const owner = value.pageOwner?.(id, node.parentId);
-      if (owner !== undefined && schema.has(owner)) {
-        chain.unshift({ id, text: value.title });
-        if (owner !== home) chain.unshift({ id: owner, text: nameIn(schema, owner) || "Untitled" });
-        return chain;
-      }
+    const owned = ownerOfPage(id, node.parentId);
+    if (owned !== null && schema.has(owned.owner)) {
+      const { owner, title } = owned;
+      chain.unshift({ id, text: title });
+      if (owner !== home) chain.unshift({ id: owner, text: nameIn(schema, owner) || "Untitled" });
+      return chain;
     }
     chain.unshift({ id, text: nameIn(schema, id) || "Untitled" });
     id = node.parentId;

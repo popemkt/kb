@@ -219,7 +219,7 @@ for (const scope of ["note", "tag", "offer"]) {
     if (scope === "tag") {
       await page
         .locator('[data-node-section="tags.template"]')
-        .getByRole("button", { name: "Update", exact: true })
+        .getByRole("button", { name: "Update 2 notes" })
         .click();
     } else {
       const target = scope === "offer" ? "tr.reserve" : note;

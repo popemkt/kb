@@ -6,7 +6,7 @@ import {
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
 import { outlineNodes, useOutlineStore } from "./outline.store";
-import { outlineHostOf, outlineHostOfInstance } from "./outline-hosts";
+import { outlineHostOf, outlineHostOfInstance, pageHostOf } from "./outline-hosts";
 import type { InstanceRef } from "./visible-instances";
 
 /**
@@ -30,6 +30,8 @@ export function rowAfter(instanceKey: string, nodeId: string, host: string) {
  */
 export function titleBefore(instanceKey: string): InstanceRef | null {
   const host = outlineHostOfInstance(instanceKey);
+  // A section's outline has a heading, which is no row.
+  if (host !== pageHostOf(host)) return null;
   const graph = browserHost().graph.state();
   const nodeId = outlineHostOf(host)?.root ?? graph.rootNodeId;
   const [first] = useOutlineStore.getState().getVisibleInstances(host);

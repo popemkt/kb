@@ -7,7 +7,7 @@ export interface Preview {
   apply: null | (() => Promise<void>);
 }
 
-export default function PreviewDialog({ expected, apply, close }: Preview & { close: () => void }) {
+export function PreviewDialog({ expected, apply, close }: Preview & { close: () => void }) {
   return (
     <Dialog
       title="Update from template"

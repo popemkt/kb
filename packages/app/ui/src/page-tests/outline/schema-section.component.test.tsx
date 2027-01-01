@@ -167,7 +167,7 @@ describe("a definition's instances", () => {
   it("are drawn 50 at a time, and as many again on coming back", async () => {
     await draw(TAG, 481);
     const more = () => list()?.querySelector<HTMLElement>("[data-show-more]");
-    expect(list()?.textContent).toContain("Tagged instances(481)");
+    expect(list()?.textContent).toContain("Tagged with this(481)");
     expect(rows()).toHaveLength(50);
     expect(more()?.textContent).toBe("Show 50 more · 431 hidden");
     await act(async () => more()?.click());

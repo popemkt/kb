@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState } from "react";
+import { createElement, useMemo, useRef, useState } from "react";
 import {
   AddLine,
   browserHost,
   cn,
   FieldRow,
+  fieldsSectionProps,
   type Follow,
   IconButton,
   Reveal,
@@ -12,12 +13,16 @@ import {
   resolveFieldTypeById,
   type SchemaIndex,
   schemaOf,
+  useFieldEditor,
   useFollow,
+  useGraphRead,
   usePageGraph,
   usePickerKeys,
 } from "@kb/ui-sdk";
 import { SectionHeading } from "./section-heading";
-import { CaretDownIcon, CaretUpIcon, XIcon } from "@phosphor-icons/react";
+import { SECTION_FIELDS } from "./section-lines";
+import { MakeHolder, type SectionFieldsProps, type SectionHolder } from "./section-host";
+import { CaretDownIcon, CaretUpIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
 import { isShipped, SYSTEM_IDS } from "@kb/model";
 import { useSlotKind } from "./slot-kind";
 import {
@@ -49,6 +54,8 @@ export interface TagFieldsConfigViewProps {
   onFollow: Follow;
   /** What a field's glyph is read from: its kind, as on a node that has the field (`useSlotKind`). */
   schema: SchemaIndex;
+  /** Holds each field's default, where the rows under the fields add a field, too. */
+  holder?: SectionHolder | undefined;
 }
 
 /**
@@ -76,6 +83,7 @@ export function TagFieldsConfigView({
   onMove,
   onFollow,
   schema,
+  holder,
 }: TagFieldsConfigViewProps) {
   const [draft, setDraft] = useState("");
   const [dragged, setDragged] = useState<string | null>(null);
@@ -105,6 +113,24 @@ export function TagFieldsConfigView({
     onPick: (row) => add(row === null ? draft : row.kind === "item" ? row.label : row.name),
   });
 
+  const fields = template.map((field, at) => (
+    <TemplateFieldRow
+      key={field.id}
+      field={field}
+      at={at}
+      count={template.filter(({ from }) => from === undefined).length}
+      mine={!shipped.has(field.id) && field.from === undefined}
+      dragged={dragged}
+      setDragged={setDragged}
+      onMove={onMove}
+      onRemove={onRemove}
+      onFollow={onFollow}
+      schema={schema}
+      holder={holder}
+    />
+  ));
+  if (holder !== undefined) return <div data-tag-fields-config="true">{fields}</div>;
+
   return (
     <div className="mb-4" data-tag-fields-config="true">
       <SectionHeading count={template.length}>Fields</SectionHeading>
@@ -115,21 +141,7 @@ export function TagFieldsConfigView({
         </p>
       )}
 
-      {template.map((field, at) => (
-        <TemplateFieldRow
-          key={field.id}
-          field={field}
-          at={at}
-          count={template.length}
-          mine={!shipped.has(field.id)}
-          dragged={dragged}
-          setDragged={setDragged}
-          onMove={onMove}
-          onRemove={onRemove}
-          onFollow={onFollow}
-          schema={schema}
-        />
-      ))}
+      {fields}
 
       <AddLine
         text={
@@ -193,7 +205,9 @@ function TemplateFieldRow({
   onRemove,
   onFollow,
   schema,
+  holder,
 }: {
+  holder: SectionHolder | undefined;
   field: TemplateField;
   at: number;
   count: number;
@@ -243,7 +257,8 @@ function TemplateFieldRow({
         onFollow={onFollow}
       >
         {/* As tall as the field's name, so what it holds is on the name's middle. */}
-        <div className="flex min-h-6 min-w-0 flex-1 items-center justify-end">
+        <div className="flex min-h-6 min-w-0 flex-1 items-start justify-end [&>:last-child]:min-h-6 [&>:last-child]:items-center">
+          {holder && <FieldDefault field={field} holder={holder} />}
           {mine ? (
             <Reveal by="field" touch="rest">
               {at > 0 && (
@@ -265,17 +280,21 @@ function TemplateFieldRow({
               <IconButton
                 label={`Remove field ${field.name} from this tag`}
                 title={`Remove ${field.name} from this tag`}
-                icon={XIcon}
+                icon={holder ? TrashIcon : XIcon}
                 onClick={() => onRemove(field.id)}
               />
             </Reveal>
           ) : (
             <span
               className="text-meta text-faint-foreground"
-              title="Its owner ships this field with the tag, so it stays in its place"
+              title={
+                field.from === undefined
+                  ? "Its owner ships this field with the tag, so it stays in its place"
+                  : `This field comes from #${field.from}`
+              }
               data-field-shipped="true"
             >
-              shipped
+              {field.from === undefined ? "shipped" : `#${field.from}`}
             </span>
           )}
         </div>
@@ -284,21 +303,38 @@ function TemplateFieldRow({
   );
 }
 
-export function TagFieldsConfig({ tagId }: { tagId: string }) {
+/** What a new node starts with in `field`: the value `holder` holds of it. */
+function FieldDefault({ field, holder }: { field: TagFieldRef; holder: SectionHolder }) {
+  const context = useGraphRead();
+  const editor = createElement(useFieldEditor(), {
+    nodeId: holder.id,
+    fieldId: field.id,
+    label: field.name,
+    values: context.schema.get(holder.id)?.props[field.id] ?? [],
+    context,
+    instanceKey: holder.instanceKey,
+    valueOnly: true,
+  });
+  return <div className="min-w-0 flex-1">{editor}</div>;
+}
+
+/** The tag's fields, each with its default where `holder` holds them (`SectionHolder`). */
+export function TagFieldsConfig({ nodeId: tagId, holder }: SectionFieldsProps) {
   const schema = usePageGraph(schemaOf);
   const follow = useFollow();
 
   const { template, suggestions, all } = useMemo(
-    () => resolveTagFields(schema, tagId),
-    [schema, tagId],
+    () => resolveTagFields(schema, tagId, holder !== undefined),
+    [schema, tagId, holder],
   );
   const shipped = useMemo(
     () => new Set(template.flatMap((field) => (isShipped(tagId, field.id) ? [field.id] : []))),
     [template, tagId],
   );
 
-  return (
+  const view = (
     <TagFieldsConfigView
+      holder={holder}
       template={template}
       suggestions={suggestions}
       shipped={shipped}
@@ -307,7 +343,7 @@ export function TagFieldsConfig({ tagId }: { tagId: string }) {
       onRemove={(fieldId) => void browserHost().writes.removeTagField(tagId, fieldId)}
       onMove={(fieldId, to) => {
         const order = movedTemplate(
-          template.map((field) => field.id),
+          template.flatMap(({ id, from }) => (from === undefined ? [id] : [])),
           fieldId,
           to,
         );
@@ -331,5 +367,13 @@ export function TagFieldsConfig({ tagId }: { tagId: string }) {
         })();
       }}
     />
+  );
+  if (holder === undefined) return view;
+  return (
+    <MakeHolder.Provider value={holder.make}>
+      <div {...fieldsSectionProps(holder.id, holder.instanceKey)} {...{ [SECTION_FIELDS]: "true" }}>
+        {view}
+      </div>
+    </MakeHolder.Provider>
   );
 }

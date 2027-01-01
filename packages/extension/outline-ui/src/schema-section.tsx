@@ -52,12 +52,7 @@ export function SchemaSection({
 
   return (
     <section className="mt-6 border-t border-foreground/[0.06] pt-4" data-instances-of={nodeId}>
-      {!arranging && kind === "tag" && (
-        <>
-          <TagFieldsConfig tagId={nodeId} />
-          <NodeSections nodeId={nodeId} />
-        </>
-      )}
+      {!arranging && kind === "tag" && <NodeSections nodeId={nodeId} Fields={TagFieldsConfig} />}
       <SectionHeading
         count={failure === null ? hits.length : undefined}
         action={
@@ -66,7 +61,7 @@ export function SchemaSection({
           )
         }
       >
-        {kind === "tag" ? "Tagged instances" : "Nodes with this field"}
+        {kind === "tag" ? "Tagged with this" : "Nodes with this field"}
       </SectionHeading>
       {failure !== null ? (
         <FailedQuery failure={failure} asking={!settled} />

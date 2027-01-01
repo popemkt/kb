@@ -65,10 +65,19 @@ interface AddRowProps extends Omit<HTMLAttributes<HTMLDivElement>, "children" | 
   readonly atRest?: boolean;
   /** What the row adds, for a screen reader and the tooltip. */
   readonly label: string;
+  /** What the line says, where that is more than that it adds a row. */
+  readonly hint?: string;
 }
 
 /** The line as a button: one press adds a node, whose text is typed in its place. */
-export function AddRow({ onAdd, atRest = true, label, className, ...rest }: AddRowProps) {
+export function AddRow({
+  onAdd,
+  atRest = true,
+  label,
+  hint = PLACEHOLDER,
+  className,
+  ...rest
+}: AddRowProps) {
   const tab = useRowTab();
   // The line is the button and holds its place; what it says is drawn at rest, or shown by it.
   const by = atRest ? null : "ghost";
@@ -81,6 +90,8 @@ export function AddRow({ onAdd, atRest = true, label, className, ...rest }: AddR
       title={label}
       className={cn("group/ghost cursor-pointer rounded-sm", className)}
       data-ghost-at-rest={atRest || undefined}
+      // The press takes no focus: an empty value line that closed on it would move this line away first.
+      onMouseDown={(e) => e.preventDefault()}
       onClick={onAdd}
       onKeyDown={(e) => {
         if (e.key !== "Enter" && e.key !== " ") return;
@@ -90,7 +101,7 @@ export function AddRow({ onAdd, atRest = true, label, className, ...rest }: AddR
       by={by}
       text={
         <Reveal by={by} touch="rest" className="max-w-full">
-          <span className="truncate">{PLACEHOLDER}</span>
+          <span className="truncate">{hint}</span>
         </Reveal>
       }
     />

@@ -592,11 +592,7 @@ export const planNodeDelete = Effect.fn("node.delete.plan")(function* (
   // A node that is not stored is put, so the commit is what refuses it.
   const node = reads.nodeOf(id);
   // A retry and a batch both judge the row as it stands at this call.
-  if (
-    when === "empty" &&
-    node !== undefined &&
-    !isEmptyRow(node, { props: reads.going.get(id)?.props })
-  ) {
+  if (when === "empty" && node !== undefined && !isEmptyRow(node, reads.going.get(id))) {
     return { outcome: "kept", upserts: [], deletes: [] };
   }
   if (node !== undefined && !graph.has(id)) graph.put(node);

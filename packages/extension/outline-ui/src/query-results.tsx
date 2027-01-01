@@ -20,6 +20,8 @@ import {
   frameRows,
   hasText,
   indentStyle,
+  LazyPart,
+  lazy,
   type NodeMap,
   projectedRowKey,
   resultNodeIds,
@@ -37,10 +39,14 @@ import { GhostRow } from "./ghost-row";
 import { FAILED_ACTION, FailedLine, StatusLine } from "./status-line";
 import { RowTree } from "./row-tree";
 import { ViewToolbar } from "./view-toolbar";
-import { QueryPanel } from "./query-builder/query-panel";
 import { QueryValues } from "./query-values";
 import { setQueryBuilderOpen, useQueryBuilderOpen } from "./query-builder/open";
 import type { QueryCount } from "./query-builder/count-chip";
+
+/** The builder, loaded when the first is opened. */
+const QueryPanel = lazy(() =>
+  import("./query-builder/query-panel").then((module) => ({ default: module.QueryPanel })),
+);
 
 /** What a query node with no EDN yet answers: nothing runs. */
 const EMPTY_QUERY = "The query is empty: there is nothing to run.";
@@ -253,7 +259,11 @@ export function QueryResultsSection({
   // What is asked for, then how it is shown, over the results.
   const panel = (
     <>
-      {open && <QueryPanel nodeId={nodeId} edn={text} count={count} depth={depth} read={read} />}
+      {open && (
+        <LazyPart onAway={() => setQueryBuilderOpen(nodeId, false)}>
+          <QueryPanel nodeId={nodeId} edn={text} count={count} depth={depth} read={read} />
+        </LazyPart>
+      )}
       <ViewToolbar frameId={nodeId} rowIds={ids} depth={depth + 1} />
     </>
   );

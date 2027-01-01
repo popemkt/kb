@@ -12,7 +12,9 @@ const openInput = z.object({
 
 export type OpenInput = z.infer<typeof openInput>;
 
-const planner = Effect.promise(() => import("./plans.ts"));
+/** The plans, a chunk of their own; a page that may write a template soon asks for them ahead. */
+export const loadPlans = () => import("./plans.ts");
+const planner = Effect.promise(loadPlans);
 const opened = z.object({ page: z.string(), id: z.string() });
 const open = Effect.fn("ext.tags.template")(function* (
   input: OpenInput,

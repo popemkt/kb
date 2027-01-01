@@ -288,6 +288,7 @@ export function mapEditingKey(
   if (!("intent" in run)) return keyCallOf(run, ctx.nodeId);
   const intent = EDITING_INTENTS.get(run.intent)?.(ctx) ?? null;
   if (intent === null || !keepsItsPlace(intent.type, ctx)) return intent;
-  // Tab goes on through the page, to what the row offers; no other key is the text's here.
-  return ev.key === "Tab" ? null : CLAIM;
+  // Where no row is arranged, Tab goes on through the page, to what the row offers. No
+  // other key is the text's here, nor Shift+Tab on a row that is out as far as it goes.
+  return ev.key === "Tab" && !ctx.arranges ? null : CLAIM;
 }

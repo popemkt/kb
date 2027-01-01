@@ -345,12 +345,10 @@ test("every view's add row stands on the columns of its rows", async ({ page, re
     expect(await lineOf(adds, box), name).toEqual(await lineOf(last, box));
   }
   await page.goto("/node/ar.tag");
-  const field = page.locator("[data-tag-field] [data-field-row]").last();
+  const field = page.locator("[data-tag-field] > [data-field-row]").last();
   await expect(field).toBeVisible();
-  const named = page.locator("[data-ghost-row]", {
-    has: page.getByLabel("Add a field to this tag"),
-  });
-  expect(await lineOf(named, "body")).toEqual(await lineOf(field, "body"));
+  const adds = page.locator('[data-node-section="tags.template"] [data-ghost-row]');
+  expect(await lineOf(adds, "body")).toEqual(await lineOf(field, "body"));
 });
 
 test("a linked row's tags have the room its words leave, and long words keep half the line", async ({

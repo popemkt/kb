@@ -6,13 +6,15 @@
  * exist once, owned by the outline that leads: the first one mounted that is
  * still on screen.
  */
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { matchesChord, TEXT_HISTORY_CHORD } from "@kb/keybindings";
 import { isTextEntry, outlineHostOfPane, usePane } from "@kb/ui-sdk";
+import { SectionHost } from "./section-host";
 
-/** The outline host of the pane the caller is drawn in. */
+/** The outline host the caller is drawn in: its section's, else its pane's. */
 export function useOutlineHost(): string {
-  return outlineHostOfPane(usePane());
+  const pane = outlineHostOfPane(usePane());
+  return useContext(SectionHost) ?? pane;
 }
 
 const mounted: symbol[] = [];

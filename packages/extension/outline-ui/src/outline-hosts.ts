@@ -64,6 +64,24 @@ export function onceOutlineAt(id: string, root: string | null, run: () => void):
   else awaited = { id, root, run };
 }
 
+/** The host of an outline that section `section` of the page `host` draws in place. */
+export const sectionHostOf = (host: string, section: string): string => `${host}+${section}`;
+
+/** The host of the page: `host` itself, or the one whose section `host` is. */
+export const pageHostOf = (host: string): string => host.split("+", 1)[0] ?? host;
+
+/** The host that draws a row of the page of `host`: a section's, when the row is under its root. */
+export function hostDrawing(host: string, isUnder: (root: string) => boolean): string {
+  const page = pageHostOf(host);
+  for (const [id, { root }] of hosts)
+    if (id !== page && pageHostOf(id) === page && root !== null && isUnder(root)) return id;
+  return page;
+}
+
+/** Whether host `id` is a section's, drawing the outline rooted at `root` on another node's page. */
+export const isSectionOf = (id: string, root: string): boolean =>
+  id !== pageHostOf(id) && hosts.get(id)?.root === root;
+
 /** The outline host of the focused pane, where a navigation lands and new rows are edited. */
 export function focusedOutlineHost(): string {
   return outlineHostOfPane(browserHost().focusedPane());

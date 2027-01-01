@@ -2,79 +2,23 @@ import type { Preview } from "./preview";
 import { create } from "zustand";
 import { ArrowClockwiseIcon, PlusIcon } from "@phosphor-icons/react";
 import { SYSTEM_IDS, isUnder, kindsOf } from "@kb/model";
-import { TAG_IDS, templatePageId, TemplateChanges } from "@kb/tags";
+import { TAG_IDS, templatePageId } from "@kb/tags";
 import {
-  browserHost,
-  nodeArrived,
-  failureText,
-  followToPage,
-  navigate,
   nodeAction,
   nodeMenu,
-  toast,
-  wordsOf,
   type CommandContext,
   type NodeCommand,
   type NodeMap,
   type PaletteStep,
   type PageWrites,
 } from "@kb/ui-sdk";
-import { nodePath } from "@kb/views";
-
-async function act(body: () => Promise<void>) {
-  try {
-    await body();
-  } catch (cause) {
-    toast(wordsOf(cause));
-  }
-}
-
-async function call(verb: string, input: unknown) {
-  const answer = await browserHost().invoke("ext.tags." + verb, input);
-  if (answer.status === "failed") throw new Error(failureText(answer));
-  return answer.output;
-}
-
-export function openTemplate(tag: string) {
-  return act(async () => {
-    const id = templatePageId(tag);
-    const host = browserHost();
-    if (host.node(id)?.parentId !== TAG_IDS.templates) {
-      await call("template", { tag });
-      await nodeArrived(id);
-    }
-    navigate(nodePath(id));
-    followToPage();
-  });
-}
 
 export const usePreview = create<Preview | null>(() => null);
 
-export function update(writes: PageWrites, scope: { tag: string } | { node: string }) {
-  return act(async () => {
-    const expected = TemplateChanges.parse(await call("preview", scope));
-    if (!expected.affected && !expected.blocked) {
-      toast("Already up to date.", "info");
-      return;
-    }
-    usePreview.setState({
-      expected,
-      apply: !expected.affected
-        ? null
-        : () =>
-            act(async () => {
-              await writes.writeAction("ext.tags.update", { ...scope, expected });
-            }),
-    });
-  });
-}
-
-function add(writes: PageWrites, tag: string, from: string) {
-  return act(async () => {
-    if (!(await writes.writeAction("ext.tags.template", { tag, from }))) return;
-    toast("Added to the template.", "info");
-  });
-}
+/** What a template is changed by, loaded with the first of it that is drawn or pressed. */
+export const loaded = () => import("./loaded");
+const add = async (writes: PageWrites, tag: string, from: string) =>
+  (await loaded()).add(writes, tag, from);
 
 function inside(nodes: NodeMap, id: string) {
   return isUnder({ parentOf: (key) => nodes.get(key)?.parentId }, id, TAG_IDS.templates);
@@ -135,6 +79,6 @@ export const commands: readonly NodeCommand[] = [
       label: "Update from template",
       icon: <ArrowClockwiseIcon size={14} weight="bold" />,
     }),
-    run: (ctx) => nodeAction(ctx, (node) => update(ctx.writes, { node })),
+    run: (ctx) => nodeAction(ctx, async (node) => (await loaded()).update(ctx.writes, { node })),
   },
 ];

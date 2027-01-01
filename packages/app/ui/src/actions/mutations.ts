@@ -803,6 +803,9 @@ function gestureAndPropWrites(scope: WriteScope) {
   };
 }
 
+/** The blank row being taken away. */
+let pruning: Promise<unknown> = Promise.resolve();
+
 /**
  * Leaving an empty row completes the last edit. A paste names the step it
  * completes because it waits for the server before dropping the old row.
@@ -824,22 +827,69 @@ export function dropEmptyRow(
   // Leaving a blank restored by Undo starts a new edit. A press made
   // immediately afterwards waits for the local deletion, never the network.
   if (paste === undefined && redoStack.length > 0) useGraphStore.setState({ redoStack: [] });
-  const local = prune(row, made, steps);
+  // After the one before it: that may hand this row's step what holds them both.
+  const local = pruning.then(() =>
+    prune(
+      row,
+      made,
+      steps.filter((entry) => !isSpent(entry)),
+    ),
+  );
+  pruning = local.catch(() => undefined);
   stepping = Promise.all([stepping, local]).catch(() => undefined);
   return local;
 }
 
-/** Whether the whole edit made just this one row. */
-function created(step: UndoEntry, id: string): boolean {
-  const [only] = step.inverse;
-  return (
-    step.inverse.length === 1 &&
-    only?.id === "node.delete" &&
-    typeof only.input === "object" &&
-    only.input !== null &&
-    "id" in only.input &&
-    only.input.id === id
-  );
+/** The row a history action deletes, and what the page made it with. */
+const RowDeletedSchema = z.object({
+  id: z.literal("node.delete"),
+  input: z.object({ id: z.string(), made: z.custom<Pick<HeldFromStart, "props">>() }),
+});
+
+/**
+ * What takes back the nodes `step` made to hold row `id`, when it made just
+ * those and the row: none for a row in a page that was there. Null when the
+ * step did anything else.
+ */
+function madeAround(step: UndoEntry | undefined, id: string): ActionRequest[] | null {
+  const around: ActionRequest[] = [];
+  let made = false;
+  for (const action of step?.inverse ?? []) {
+    const { data } = RowDeletedSchema.safeParse(action);
+    if (data?.input.id === id) made = true;
+    else if (data && indexed(data.input.id)?.children.includes(id) === true) around.push(action);
+    else return null;
+  }
+  return made ? around : null;
+}
+
+/**
+ * The next Enter can already have made a replacement of blank `id`. The
+ * first blank then cancels its own creation (`prior`), and the new one
+ * (`last`) inherits where the caret began and what was made to hold the two,
+ * which this is. Null when no blank took its place.
+ */
+function replacedBlank(
+  last: UndoEntry | undefined,
+  prior: UndoEntry | undefined,
+  id: string,
+): ActionRequest[] | null {
+  if (last?.from?.nodeId !== id || last.to === undefined) return null;
+  return madeAround(last, last.to.nodeId) === null ? null : madeAround(prior, id);
+}
+
+/** The prunes that take `around` away with the row `id`, if nothing else is in any of them. */
+function prunesWith(around: readonly ActionRequest[], id: string): ActionRequest[] {
+  const prunes = around.flatMap((action) => {
+    const { data } = RowDeletedSchema.safeParse(action);
+    const node = data && indexed(data.input.id);
+    if (!node) return [];
+    const children = node.children.filter((child) => child !== id);
+    return isEmptyRow({ ...node, children }, data.input.made)
+      ? [pruneRow(node.id, data.input.made)]
+      : [];
+  });
+  return prunes.length === around.length ? prunes : [];
 }
 
 async function prune(
@@ -848,32 +898,33 @@ async function prune(
   steps: readonly UndoEntry[],
 ): Promise<void> {
   const { id } = row;
-  const gone = await writeHere(pruneRow(id, made), { words: () => null });
   const last = steps.at(-1);
+  const prior = steps.at(-2);
+  const replaced = replacedBlank(last, prior, id);
+  const around = replaced ? null : madeAround(last, id);
+  const alongside = prunesWith(around ?? [], id);
+  const [write = pruneRow(id, made)] = oneWrite([pruneRow(id, made), ...alongside]);
+  const gone = await writeHere(write, { words: () => null });
   if (gone.receipt.status === "failed" || last === undefined) return;
   const restore = inverseOf(gone.commits ?? [], "undo", { pruned: new Map([[id, row]]) });
   if (restore.length === 0) return;
-  // The next Enter can already have made a replacement. The first blank
-  // cancels its own creation and the new one inherits where the caret began.
-  const prior = steps.at(-2);
-  const step =
-    last.from?.nodeId === id &&
-    last.to !== undefined &&
-    created(last, last.to.nodeId) &&
-    prior !== undefined &&
-    created(prior, id)
-      ? prior
-      : last;
-  const from = last.from;
-  if (step !== last) last.from = step.from;
+  const step = replaced && prior ? prior : last;
+  const { from, inverse: wrote } = last;
   const before = step.inverse;
-  const cancels = created(step, id);
+  if (replaced && prior) {
+    last.from = prior.from;
+    last.inverse = [...wrote, ...replaced];
+  }
+  const cancels = (replaced ?? around) !== null;
   step.inverse = cancels ? [] : [...restore, ...before];
   const pruned = (step.pruned ??= new Map());
   pruned.set(id, row);
   void gone.settled.then((receipt) => {
     if (receipt.status !== "failed") return;
-    if (step !== last) last.from = from;
+    if (step !== last) {
+      last.from = from;
+      last.inverse = last.inverse.filter((action) => replaced?.includes(action) !== true);
+    }
     pruned.delete(id);
     step.inverse = cancels ? before : step.inverse.filter((action) => !restore.includes(action));
   });

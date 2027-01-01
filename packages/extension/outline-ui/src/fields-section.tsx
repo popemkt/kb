@@ -1,9 +1,17 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ContextType,
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { cardinalityOf, declaresOptionSet, type FieldType } from "@kb/model";
 import { PlusIcon, XIcon } from "@phosphor-icons/react";
 import {
   lazy,
   LazyPart,
+  fieldsSectionOfSelector,
   fieldsSectionProps,
   fieldInkOn,
   browserHost,
@@ -34,12 +42,13 @@ import {
 import { backToRow } from "./back-to-row";
 import { useOutlineHost } from "./outline-host";
 import { releaseOutlineKeyboard } from "./outline.store";
-import { sectionLineBeside, stepOnto } from "./section-lines";
+import { leaveUp, lineBeside, SECTION_FIELDS, sectionLineBeside, stepOnto } from "./section-lines";
 import { rowAfter } from "./row-after";
 import { ValueSlot } from "./value-slot";
+import { MakeHolder } from "./section-host";
 import { FieldPicker } from "./field-picker";
 import { useSlotKind } from "./slot-kind";
-import { arriveAt, fieldSlot, pressBlank, slotAt } from "./value-slot-nav";
+import { arriveAt, fieldSlot, pressBlank, slotAt, slotsIn } from "./value-slot-nav";
 import { HiddenFieldsChips } from "./hidden-fields-chips";
 import { useRowPart } from "./row-rest";
 import { usePageFields } from "./row-plan";
@@ -246,7 +255,9 @@ function pasteValues(
     context,
     spec,
     field,
+    make,
   }: {
+    make: ContextType<typeof MakeHolder>;
     nodeId: string;
     fieldId: string;
     context: FieldContext;
@@ -271,6 +282,7 @@ function pasteValues(
   const { writes } = browserHost();
   return writes
     .together(async (gestureWrites) => {
+      await make?.(gestureWrites);
       // A target a line names that the field may make is made first.
       const made = await Promise.all(
         lines.map((line) =>
@@ -315,10 +327,11 @@ function usePasteValues({
   many: boolean;
   closeNew: () => void;
 }) {
+  const make = useContext(MakeHolder);
   return (e: React.ClipboardEvent) => {
     if (field.readOnly || !many) return;
     const text = e.clipboardData.getData("text/plain");
-    const done = pasteValues(text, { nodeId, fieldId, context, spec, field });
+    const done = pasteValues(text, { nodeId, fieldId, context, spec, field, make });
     if (done === null) return;
     e.preventDefault();
     e.stopPropagation();
@@ -360,6 +373,18 @@ function leaveFields(
   way: "up" | "down" | "back",
 ): void {
   if (instanceKey === undefined) return;
+  // The fields over a section's outline are lines of the page: no row holds them.
+  const section = document.querySelector(
+    `[${SECTION_FIELDS}]${fieldsSectionOfSelector(instanceKey)}`,
+  );
+  if (section !== null) {
+    const slots = slotsIn(section);
+    const from = way === "down" ? slots.at(-1) : slots[0];
+    const line = lineBeside(from ?? section, way === "down" ? 1 : -1);
+    if (line !== undefined) stepOnto(line);
+    else if (way !== "down") leaveUp(host);
+    return;
+  }
   if (way !== "down") {
     backToRow({ nodeId, instanceKey });
     return;
@@ -423,12 +448,20 @@ function useFieldHandle({
     if (values !== landing.values) landed.current = landing;
   }, [landing, values]);
 
+  const make = useContext(MakeHolder);
+  const add = async (value: PropValue) => {
+    await browserHost().writes.together(async (writes) => {
+      await make?.(writes);
+      await writes.updateProp(nodeId, fieldId, value);
+    });
+  };
+
   const field: FieldHandle = {
     holder: nodeId,
     values,
     many,
     readOnly,
-    add: (value) => void browserHost().writes.updateProp(nodeId, fieldId, value),
+    add: (value) => void add(value),
     remove: (value) => removeValue(nodeId, fieldId, value),
     create: (creation, name) => browserHost().writes.createRefTarget(creation, name),
     openPicker: (query = "") => setPicker({ query }),

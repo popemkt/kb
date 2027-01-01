@@ -26,6 +26,7 @@ export function SectionHeading({
   count,
   disclosure,
   action,
+  atRest = false,
 }: {
   readonly children: ReactNode;
   /** The tags every row of the section carries, said here once. */
@@ -36,6 +37,8 @@ export function SectionHeading({
   readonly disclosure?: SectionDisclosure;
   /** What can be done with the section's list (Open as query). */
   readonly action?: ReactNode;
+  /** The action shows without being pointed at: it says something, too. */
+  readonly atRest?: boolean;
 }) {
   const title = (
     <>
@@ -56,7 +59,7 @@ export function SectionHeading({
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">{heading}</div>
         <Reveal
-          by="node"
+          by={atRest ? null : "node"}
           touch="rest"
           className="-my-1 shrink-0"
           onClick={(e) => e.stopPropagation()}

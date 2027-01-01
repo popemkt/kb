@@ -45,7 +45,7 @@ import type { ViewCatalogOf } from "@kb/views";
  */
 export interface BrowserHost extends NodeTextPort {
   readonly textFormats: TextFormats;
-  readonly rules: Pick<GraphRules, "gesture" | "ownFields" | "onTagged">;
+  readonly rules: Pick<GraphRules, "gesture" | "ownFields" | "onTagged" | "unlisted">;
   /** A node of the graph, as the page shows it: a row of the projection it stands in. */
   readonly node: (id: string) => OutlineNode | undefined;
   /** Whether a node is being edited in this instance (`instanceKey`). */

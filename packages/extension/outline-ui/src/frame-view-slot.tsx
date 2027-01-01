@@ -3,11 +3,9 @@ import {
   type FrameRowProps,
   FrameSubjectContext,
   indentStyle,
-  outlineHostOfPane,
   shownNode,
   useFrameView,
   useGraphRead,
-  usePane,
   ViewNotLoaded,
   ViewSlot,
   resolveRowRows,
@@ -16,6 +14,7 @@ import { projectsRows } from "@kb/views";
 import { outlineFrameSubject } from "./outline-frame";
 import { createTransientNode } from "./editing-writes";
 import { GhostRow } from "./ghost-row";
+import { useOutlineHost } from "./outline-host";
 import { outlineNodes, todayNow, useOutlineStore } from "./outline.store";
 
 /**
@@ -95,7 +94,7 @@ export function FrameViewSlot({
   const detail = useOutlineStore((s) => s.frameDetails[frameId] ?? null);
   const day = useOutlineStore((s) => s.frameDays[frameId] ?? null);
   const today = useOutlineStore((s) => s.today) ?? todayNow();
-  const host = outlineHostOfPane(usePane());
+  const host = useOutlineHost();
   const subject = useMemo(
     () =>
       outlineFrameSubject(
