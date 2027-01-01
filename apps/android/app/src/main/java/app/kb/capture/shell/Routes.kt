@@ -108,6 +108,7 @@ object Routes {
             "notification" -> {
                 val params = parseQuery(uri.rawQuery)
                 val store = stores.firstOrNull { it.key == params["store"] } ?: return STORES
+                if ("node" !in params) return home(store)
                 val node = params["node"]?.takeUnless { it.isBlank() || it == "." || it == ".." } ?: return STORES
                 home(store) + "node/" + encode(node)
             }
@@ -119,7 +120,8 @@ object Routes {
         }
     }
 
-    fun notification(store: String, node: String): String = "kb://notification?store=${encode(store)}&node=${encode(node)}"
+    fun notification(store: String, node: String?): String =
+        "kb://notification?store=${encode(store)}" + node?.let { "&node=${encode(it)}" }.orEmpty()
 
     /** A store's UI, at its root. */
     fun home(store: Pairing): String = store.url.trimEnd('/') + "/"

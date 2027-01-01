@@ -1,6 +1,11 @@
 package app.kb.capture.shell
 
+import android.content.ActivityNotFoundException
 import android.net.Uri
+import androidx.appcompat.app.AlertDialog
+import app.kb.capture.notifications.DeliveryAccess
+import app.kb.capture.notifications.Problem
+import app.kb.capture.notifications.Screen
 import app.kb.capture.KbCapture
 import app.kb.capture.notifications.NoticeWorker
 import app.kb.capture.capture.PayloadWriter
@@ -58,6 +63,31 @@ class ShellPlugin : Plugin() {
         val code = call.getString("code")?.trim().orEmpty()
         if (url.isEmpty() || code.isEmpty()) return call.reject("Enter the store's URL and its pairing code.")
         answer(call, PairView.serializer()) { app.shell.pair(url, code).also { if (it.ok) NoticeWorker.refresh(context) } }
+    }
+
+    @PluginMethod
+    fun testNotifications(call: PluginCall) {
+        val key = call.getString("key").orEmpty()
+        scope.launch {
+            val problem = io {
+                runCatching { app.agenda.test(key, DeliveryAccess.read(context)) }
+                    .getOrElse { Problem("Could not schedule a notification on this phone.") }
+            }
+            if (problem != null && !activity.isFinishing) {
+                val dialog = AlertDialog.Builder(activity).setMessage(problem.message)
+                val screen = problem.screen
+                if (screen == null) dialog.setPositiveButton(android.R.string.ok, null)
+                else dialog.setNegativeButton(android.R.string.cancel, null).setPositiveButton("Settings") { _, _ ->
+                    try {
+                        activity.startActivity(screen.intent(context.packageName))
+                    } catch (_: ActivityNotFoundException) {
+                        activity.startActivity(Screen.App.intent(context.packageName))
+                    }
+                }
+                dialog.show()
+            }
+            call.resolve()
+        }
     }
 
     @PluginMethod

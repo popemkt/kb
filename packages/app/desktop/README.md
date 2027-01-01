@@ -117,7 +117,9 @@ bun run build:app      # build/dev-linux-x64/kb-dev
 build/dev-linux-x64/kb-dev/bin/launcher
 ```
 
-It needs WebKitGTK 4.1, GTK 3, libsoup 3 and libayatana-appindicator. On
+It needs WebKitGTK 4.1, GTK 3, libsoup 3 and libayatana-appindicator.
+For notifications it also needs `notify-send` on PATH and a running
+notification daemon. On
 NixOS, nix-ld has to be on, with those libraries in `NIX_LD_LIBRARY_PATH`.
 It was tested under Xvfb against scratch stores (`KB_HOME`, `KB_DATA`,
 `KB_DESKTOP_HOME` all pointed into `/tmp`).
@@ -162,6 +164,9 @@ offset), source: {app: "kb desktop"}, text}`. The host maps the text to
     starts a new capture, and closing the panel drops it.
   - The target is the store you chose, else the store you last focused,
     else the first store.
+- **Test notifications** in the kb menu or the tray
+  [checks delivery](../../../DESIGN.md#testing-delivery) for each open
+  local store and each paired remote store.
 - **Menu** (the tray, and a "Stores" menu in the menu bar): Open store, Quick
   capture, Stores…, Quit. The standard Edit menu is there too, so ⌘C, ⌘V
   and ⌘Z work in the page.

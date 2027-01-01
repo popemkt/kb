@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { DesktopConfig } from "../src/core/config.ts";
-import { pollNotifications } from "../src/core/notifications.ts";
+import { pollNotifications, testNotifications } from "../src/core/notifications.ts";
 import type { Store } from "../src/core/stores.ts";
 
 test("local and paired hosts share the action and persist separate receipts across restart", async () => {
@@ -49,13 +49,16 @@ test("local and paired hosts share the action and persist separate receipts acro
     }));
     const store: Store = { kind: "local", name: "Here", key: "here", status: "served", root: dir };
     const shown: string[] = [];
+    const alerts: string[] = [];
     const ctx = {
       config,
       stores: { credential: (s: Store) => Effect.succeed(s.kind === "local" ? undefined : s.key) },
       windows: new Map([[store.key, { store, origin }]]),
       shell: {
+        alert: (message: string) => alerts.push(message),
         notify(title: string, name: string) {
           shown.push(name + " " + title);
+          return undefined;
         },
       },
       quitting: false,
@@ -64,6 +67,21 @@ test("local and paired hosts share the action and persist separate receipts acro
     await Effect.runPromise(pollNotifications({ ...ctx, config: new DesktopConfig(dir) }));
     expect(answered).toBe(4);
     expect(shown.toSorted()).toEqual(["Here Home", "remote Dentist"]);
+    const before = config.deliveries(0);
+    await Effect.runPromise(testNotifications(ctx));
+    expect(answered).toBe(6);
+    expect(shown.splice(2).toSorted()).toEqual([
+      "Here Test notification",
+      "remote Test notification",
+    ]);
+    expect(alerts).toEqual(["Could not read notifications from old."]);
+    expect(config.deliveries(0)).toEqual(before);
+    at += 1;
+    await Effect.runPromise(
+      testNotifications({ ...ctx, shell: { ...ctx.shell, notify: () => "Missing notifier." } }),
+    );
+    expect(alerts.at(-1)).toBe("Missing notifier.\nCould not read notifications from old.");
+    expect(config.deliveries(0)).toEqual(before);
     ctx.windows.clear();
     at += 1;
     await Effect.runPromise(pollNotifications(ctx));

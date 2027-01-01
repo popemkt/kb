@@ -184,6 +184,18 @@ function storesView(params) {
           h(
             "button",
             {
+              "aria-label": `Test notifications for ${store.name}`,
+              title: "Test notifications",
+              onclick: async ({ currentTarget }) => {
+                currentTarget.disabled = true;
+                await act("testNotifications", { key: store.key });
+              },
+            },
+            document.getElementById("bell").content.cloneNode(true),
+          ),
+          h(
+            "button",
+            {
               class: "ghost",
               onclick: () => {
                 if (confirm(`Forget ${store.name}? Its queued captures wait until you pair it again.`))

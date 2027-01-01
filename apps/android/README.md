@@ -256,7 +256,9 @@ On a POCO or Xiaomi, allow background autostart and choose
 **No restrictions** under battery use for kb. Reopen kb after force-stop
 or changing permissions. WorkManager can run much later than requested.
 
-Pair the UI address to open the right store on a tap. See
+Tap the bell beside **Open** on a paired store to
+[test delivery](../../DESIGN.md#testing-delivery). You can lock the phone
+while you wait. Pair the UI address to open the right store on a tap. See
 [phone delivery](../../DESIGN.md#phone-delivery) for offline behaviour.
 
 For [optional push](../../DESIGN.md#optional-push), install ntfy, enable

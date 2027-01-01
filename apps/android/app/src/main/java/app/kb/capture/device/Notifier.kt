@@ -26,7 +26,7 @@ enum class Channel(val id: String, @StringRes val label: Int, @StringRes val abo
 /** Posts the app's local notifications, when the person allowed them. */
 class Notifier(private val context: Context) {
     /** Posts [title] and [text] in place of the last one with [id] on [channel]; a tap opens [tap]. */
-    fun post(channel: Channel, id: Int, title: String, text: String, tap: Intent = page("kb://stores")) {
+    fun post(channel: Channel, id: Int, title: String, text: String, tap: Intent = page("kb://stores"), timeout: Long = 0) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -48,6 +48,7 @@ class Notifier(private val context: Context) {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setContentIntent(open)
                 .setAutoCancel(true)
+                .setTimeoutAfter(timeout)
                 .build()
         try {
             manager.notify(channel.id, id, notification)

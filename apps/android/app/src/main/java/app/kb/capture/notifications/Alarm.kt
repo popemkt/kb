@@ -44,7 +44,10 @@ class Alarm : BroadcastReceiver() {
 
         fun post(app: KbCapture, store: Pairing, item: Notice) {
             val tap = app.notifier.page(Routes.notification(store.key, item.node))
-            app.notifier.post(Channel.Reminders, "${store.key}/${item.id}".hashCode(), item.title, store.name, tap)
+            app.notifier.post(
+                Channel.Reminders, "${store.key}/${item.id}".hashCode(), item.title, store.name, tap,
+                timeout = item.timeout,
+            )
         }
     }
 }

@@ -94,7 +94,7 @@ function fakeShell() {
     },
     onReopen() {},
     onQuitRequested() {},
-    notify() {},
+    notify: () => undefined,
     alert: (message) => void alerts.push(message),
     exit() {
       exited = true;
@@ -209,6 +209,12 @@ describe("DesktopApp", () => {
     const { ui, app } = await started();
     expect(ui.open().map((w) => w.spec.title)).toEqual(["kb stores"]);
     expect(ui.open()[0]?.url).toStartWith(`${app.control().origin}/stores?t=`);
+    const check = ui.menu().find((e) => e.kind === "item" && e.label === "Test notifications");
+    if (check?.kind !== "item") throw new Error("Missing notification test");
+    expect(check.menu).toBe("kb");
+    check.run();
+    while (ui.alerts.length === 0) await Bun.sleep(5);
+    expect(ui.alerts).toEqual(["Open a local store or pair a remote store first."]);
     const [open] = ui.menu();
     expect(
       open?.kind === "submenu" ? open.entries.map((e) => (e.kind === "item" ? e.label : "")) : [],
@@ -375,7 +381,12 @@ describe("the app's update", () => {
 
   test("an app nobody published offers none", async () => {
     const { ui, app } = await started();
-    expect(labels(ui.menu())).toEqual(["Quick capture", "Stores…", "Quit kb"]);
+    expect(labels(ui.menu())).toEqual([
+      "Quick capture",
+      "Stores…",
+      "Test notifications",
+      "Quit kb",
+    ]);
     await Effect.runPromise(app.settle);
   });
 });

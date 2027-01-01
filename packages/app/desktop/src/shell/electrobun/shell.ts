@@ -85,40 +85,48 @@ function menuItems(entries: readonly MenuEntry[], runs: (() => void)[]): MenuIte
 }
 
 /** The roles every macOS app's menu bar carries; WKWebView's ⌘C, ⌘V and ⌘Z go through them. */
-const STANDARD_MENUS: ApplicationMenuItemConfig[] = [
-  {
-    label: "kb",
-    submenu: [
-      { role: "hide" },
-      { role: "hideOthers" },
-      { role: "showAll" },
-      { type: "divider" },
-      { role: "quit" },
-    ],
-  },
-  {
-    label: "Edit",
-    submenu: [
-      { role: "undo" },
-      { role: "redo" },
-      { type: "divider" },
-      { role: "cut" },
-      { role: "copy" },
-      { role: "paste" },
-      { role: "pasteAndMatchStyle" },
-      { role: "selectAll" },
-    ],
-  },
-  {
-    label: "Window",
-    submenu: [
-      { role: "minimize" },
-      { role: "zoom" },
-      { role: "close" },
-      { role: "bringAllToFront" },
-    ],
-  },
-];
+function applicationMenus(
+  kb: MenuItemConfig[],
+  stores: MenuItemConfig[],
+): ApplicationMenuItemConfig[] {
+  return [
+    {
+      label: "kb",
+      submenu: [
+        ...kb,
+        { type: "divider" },
+        { role: "hide" },
+        { role: "hideOthers" },
+        { role: "showAll" },
+        { type: "divider" },
+        { role: "quit" },
+      ],
+    },
+    { label: "Stores", submenu: stores },
+    {
+      label: "Edit",
+      submenu: [
+        { role: "undo" },
+        { role: "redo" },
+        { type: "divider" },
+        { role: "cut" },
+        { role: "copy" },
+        { role: "paste" },
+        { role: "pasteAndMatchStyle" },
+        { role: "selectAll" },
+      ],
+    },
+    {
+      label: "Window",
+      submenu: [
+        { role: "minimize" },
+        { role: "zoom" },
+        { role: "close" },
+        { role: "bringAllToFront" },
+      ],
+    },
+  ];
+}
 
 /** The app on disk that `execPath`, its Bun, is part of: the `.app` on macOS, its directory on Linux. */
 export function bundleOf(execPath: string, platform: string): string {
@@ -164,11 +172,14 @@ export function electrobunShell(): Shell {
     setMenu(entries) {
       runs = [];
       const items = menuItems(entries, runs);
-      ApplicationMenu.setApplicationMenu([
-        ...STANDARD_MENUS.slice(0, 1),
-        { label: "Stores", submenu: items },
-        ...STANDARD_MENUS.slice(1),
-      ]);
+      const kb: MenuItemConfig[] = [];
+      const stores: MenuItemConfig[] = [];
+      for (const [index, item] of items.entries()) {
+        const entry = entries[index];
+        if (entry?.kind === "item" && entry.menu === "kb") kb.push(item);
+        else stores.push(item);
+      }
+      ApplicationMenu.setApplicationMenu(applicationMenus(kb, stores));
       if (tray === null) {
         tray = new Tray({ title: "kb" });
         tray.on("tray-clicked", menuClicked);
@@ -204,7 +215,10 @@ export function electrobunShell(): Shell {
     },
     // GAP [[01MB3W6G0BEBGK8RT0V1K08NKG]] Electrobun offers no notification click callback.
     notify(title, store) {
+      if (process.platform === "linux" && Bun.which("notify-send") === null)
+        return "Install notify-send to show desktop notifications.";
       Utils.showNotification({ title, body: store });
+      return undefined;
     },
     alert(message) {
       void Utils.showMessageBox({ type: "warning", title: "kb", message, buttons: ["OK"] });

@@ -32,7 +32,7 @@ const read = Effect.fn("desktop.notifications.read")(
 );
 
 export const pollNotifications = Effect.fn("desktop.notifications.poll")(
-  function* (ctx: Delivery) {
+  function* (ctx: Delivery, extra?: string) {
     const { config, stores, windows, shell } = ctx;
     const now = yield* Clock.currentTimeMillis;
     const targets: Target[] = [...windows.values()].filter(({ store }) => store.kind === "local");
@@ -57,11 +57,18 @@ export const pollNotifications = Effect.fn("desktop.notifications.poll")(
         if (items === undefined) return { store, read: false };
         // Read and save receipts together, after the last asynchronous step.
         const delivered = config.deliveries(now - recent);
+        const notices: { title: string; receipt?: { key: string; at: number } }[] = [];
         for (const { id, at, title } of items) {
-          const key = JSON.stringify([store.key, id, at]);
-          if (at <= now && at >= now - recent && !delivered.has(key)) {
-            shell.notify(title, store.name);
-            delivered.set(key, at);
+          if (at >= now - recent && at <= now)
+            notices.push({ title, receipt: { key: JSON.stringify([store.key, id, at]), at } });
+        }
+        if (extra !== undefined) notices.push({ title: extra });
+        for (const { title, receipt } of notices) {
+          if (receipt && delivered.has(receipt.key)) continue;
+          const problem = shell.notify(title, store.name);
+          if (problem !== undefined) return { store, read: true, problem };
+          if (receipt) {
+            delivered.set(receipt.key, receipt.at);
             config.saveDeliveries(delivered);
           }
         }
@@ -72,3 +79,25 @@ export const pollNotifications = Effect.fn("desktop.notifications.poll")(
   },
   Effect.catchCause(() => Effect.logWarning("Could not deliver desktop notifications")),
 );
+
+export const testNotifications = Effect.fn("desktop.notifications.test")(function* (
+  ctx: Delivery & { shell: Pick<Shell, "alert"> },
+) {
+  const results = yield* pollNotifications(ctx, "Test notification");
+  if (ctx.quitting) return;
+  if (!results) {
+    ctx.shell.alert("Could not deliver notifications.");
+    return;
+  }
+  const active = results.filter((result) => result !== undefined);
+  if (active.length === 0) {
+    ctx.shell.alert("Open a local store or pair a remote store first.");
+    return;
+  }
+  const failed = active.filter((result) => !result.read).map(({ store }) => store.name);
+  const problems = new Set(
+    active.flatMap((result) => (result.problem !== undefined ? [result.problem] : [])),
+  );
+  if (failed.length > 0) problems.add(`Could not read notifications from ${failed.join(", ")}.`);
+  if (problems.size > 0) ctx.shell.alert([...problems].join("\n"));
+});

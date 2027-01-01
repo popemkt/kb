@@ -42,7 +42,12 @@ export interface ShellWindow {
 
 /** A menu entry: the tray menu and the application menu are drawn from one list. */
 export type MenuEntry =
-  | { readonly kind: "item"; readonly label: string; readonly run: () => void }
+  | {
+      readonly kind: "item";
+      readonly menu: "kb" | "Stores";
+      readonly label: string;
+      readonly run: () => void;
+    }
   | { readonly kind: "submenu"; readonly label: string; readonly entries: readonly MenuEntry[] }
   | { readonly kind: "divider" };
 
@@ -63,7 +68,8 @@ export interface Shell {
   onQuitRequested(settle: Effect.Effect<void>): void;
   /** Tell the person something went wrong (a dialog). */
   alert(message: string): void;
-  notify(title: string, store: string): void;
+  /** A known delivery problem, or undefined once handed to the OS. */
+  notify(title: string, store: string): string | undefined;
   /** Exit now; the core has already settled. */
   exit(): void;
   /** Exit as {@link exit} does, then start the app that is on disk by then. */
