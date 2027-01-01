@@ -52,8 +52,12 @@ export interface OffscreenInputs {
 }
 
 export interface OffscreenPass {
-  /** The latest picture, to sample in the frame; it follows each render. */
-  readonly picture: PictureSampler;
+  /**
+   * The latest picture, to sample in the frame; it follows each render. One
+   * with its mip chain can be read `wide`, softened over that many of the
+   * frame's pixels (1, as sharp as they show).
+   */
+  readonly picture: (at: TslNode<"vec2">, wide?: number) => TslNode<"vec4">;
   /** The target's size in pixels, as a uniform (a texel is its inverse). */
   readonly size: TslNode<"vec2">;
   /** Size the target, in its own pixels (at least 1×1). */
@@ -103,8 +107,10 @@ export function offscreenPass(
   const quad = new QuadMesh(material);
 
   return {
-    picture: (at) =>
-      mipmapped ? picture.sample(at).grad(dFdx(at), dFdy(at)) : sampleTexture(picture, at),
+    picture: (at, wide = 1) =>
+      mipmapped
+        ? picture.sample(at).grad(dFdx(at).mul(wide), dFdy(at).mul(wide))
+        : sampleTexture(picture, at),
     size,
     setSize: (width, height) => {
       const w = Math.max(1, Math.round(width));
