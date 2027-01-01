@@ -89,14 +89,21 @@ export default function SectionOutline({
       setDrafting(false);
       if (held) activateNode(row, 0, undefined, text || undefined);
     });
-    const write = (words: string) => {
-      if (held) activateNode(row, "end", undefined, words);
-      else void browserHost().writes.updateNodeContent(row, text + words);
-      return true;
-    };
-    if (pasted) ingestAt(row, text).offer(pasted, write);
-    else if (!held && text) write("");
-    else if (!held) browserHost().graph.drop(row, []);
+    if (held) {
+      if (pasted)
+        ingestAt(row, text).offer(pasted, (words) => {
+          activateNode(row, "end", undefined, words);
+          return true;
+        });
+      return;
+    }
+    // Left meanwhile: the row keeps all it was given as it came, and takes no caret back.
+    const { writes, graph } = browserHost();
+    const words = text + (pasted?.text ?? "");
+    if (words) void writes.updateNodeContent(row, words);
+    const files = pasted?.files ?? [];
+    for (const file of files) void writes.attachFileToNode(row, file);
+    if (!words && files.length === 0) graph.drop(row, []);
   };
   const add = async () => {
     if (elsewhere) return openFromHost(pageHostOf(host), rootId);

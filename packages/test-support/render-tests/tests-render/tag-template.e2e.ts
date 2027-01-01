@@ -212,6 +212,15 @@ async function holdPlans(page: Page) {
   return () => plans.resolve(undefined);
 }
 
+const pasteList = (page: Page) =>
+  page.evaluate(() => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", "- One\n- Two");
+    document.activeElement?.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
+    );
+  });
+
 test("what is typed and pasted before the template is made is for its first row @webkit", async ({
   page,
   request,
@@ -225,13 +234,7 @@ test("what is typed and pasted before the template is made is for its first row 
   await page.keyboard.type("Book a tablr");
   await page.keyboard.press("Backspace");
   await page.keyboard.type("e");
-  await page.evaluate(() => {
-    const clipboardData = new DataTransfer();
-    clipboardData.setData("text/plain", "- One\n- Two");
-    document.activeElement?.dispatchEvent(
-      new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
-    );
-  });
+  await pasteList(page);
   expect(await node(PAGE)).toBeFalsy();
   free();
   await expect.poll(texts).toEqual(["Book a table", "One", "Two"]);
@@ -249,12 +252,15 @@ test("who goes elsewhere before the template is made stays there", async ({ page
   };
   await add.click();
   await page.keyboard.type("Book a table");
+  await pasteList(page);
   await leave();
   free();
-  await expect.poll(texts).toEqual(["Book a table"]);
+  const given = "Book a table- One\n- Two";
+  await expect.poll(async () => (await node(PAGE))?.children[0]?.text).toBe(given);
+  expect(await texts()).toHaveLength(1);
   await page.keyboard.type("?");
   await expect(own).toHaveText("About stops!?");
-  await expect.poll(async () => (await node(PAGE))?.children[0]?.text).toBe("Book a table");
+  expect((await node(PAGE)).children[0]?.text).toBe(given);
 });
 
 test("the line left empty before the template is made makes none", async ({ page, request }) => {

@@ -803,6 +803,9 @@ function gestureAndPropWrites(scope: WriteScope) {
   };
 }
 
+/** The blank row being taken away. */
+let pruning: Promise<unknown> = Promise.resolve();
+
 /**
  * Leaving an empty row completes the last edit. A paste names the step it
  * completes because it waits for the server before dropping the old row.
@@ -824,7 +827,15 @@ export function dropEmptyRow(
   // Leaving a blank restored by Undo starts a new edit. A press made
   // immediately afterwards waits for the local deletion, never the network.
   if (paste === undefined && redoStack.length > 0) useGraphStore.setState({ redoStack: [] });
-  const local = prune(row, made, steps);
+  // After the one before it: that may hand this row's step what holds them both.
+  const local = pruning.then(() =>
+    prune(
+      row,
+      made,
+      steps.filter((entry) => !isSpent(entry)),
+    ),
+  );
+  pruning = local.catch(() => undefined);
   stepping = Promise.all([stepping, local]).catch(() => undefined);
   return local;
 }
