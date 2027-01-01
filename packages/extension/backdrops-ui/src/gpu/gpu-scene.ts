@@ -83,8 +83,8 @@ export interface GpuBackdropScene extends SceneHandle {
   /** Something happened on the page (`Reactions.notice`). */
   readonly notice: (kind: PageEventKind) => void;
   readonly setEditing: (editing: boolean) => void;
-  /** The head's content moved across the frame (the content width changed): the hero follows it. */
-  readonly setContent: (content: ContentBox) => void;
+  /** The hero follows the content across the frame. True if its box changed. */
+  readonly setContent: (content: ContentBox) => boolean;
   /** Seconds the scene has run since it mounted: it never goes back. */
   readonly clock: () => number;
 }
@@ -302,9 +302,11 @@ export async function mountBackdrop(
       backdrop.noticed?.();
     },
     setContent: (next) => {
+      if (next.left === content.left && next.width === content.width) return false;
       content = next;
       relayout();
       stage.invalidate();
+      return true;
     },
     clock: () => clock.elapsed(),
   };

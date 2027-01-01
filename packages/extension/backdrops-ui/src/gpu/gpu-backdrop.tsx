@@ -54,21 +54,28 @@ function contentOf(el: HTMLElement): ContentBox {
   return right > left ? { left, width: right - left } : { left: 0, width: frame.offsetWidth };
 }
 
-/** Tell `onChange` whenever the content moves across the frame: either one resizes. */
-function watchContent(el: HTMLElement, onChange: (content: ContentBox) => void): () => void {
+/**
+ * Follow the content from the moment the scene can take a measurement.
+ * The frame can move without resizing: useBreakoutShift writes its offset
+ * to the frame's style, possibly after the size observers have run.
+ */
+function watchContent(el: HTMLElement, scene: GpuBackdropScene): () => void {
   const frame = el.closest<HTMLElement>("[data-backdrop]");
   const holder = frame?.parentElement;
   if (!frame || !holder) return () => undefined;
-  let last = contentOf(el);
-  const observer = new ResizeObserver(() => {
-    const next = contentOf(el);
-    if (next.left === last.left && next.width === last.width) return;
-    last = next;
-    onChange(next);
-  });
-  observer.observe(frame);
-  observer.observe(holder);
-  return () => observer.disconnect();
+  const measure = () => {
+    if (scene.setContent(contentOf(el))) stirPage();
+  };
+  const size = new ResizeObserver(measure);
+  size.observe(frame);
+  size.observe(holder);
+  const position = new window.MutationObserver(measure);
+  position.observe(frame, { attributes: true, attributeFilter: ["style"] });
+  measure();
+  return () => {
+    size.disconnect();
+    position.disconnect();
+  };
 }
 
 /** What a scene mounted later starts from: the page as it is now. */
@@ -163,16 +170,14 @@ export default function GpuBackdrop({
       );
     };
     const pending = sample ? inTurn(start, turn.signal) : start();
-    const unwatch = watchContent(el, (content) => {
-      mounted.current?.setContent(content);
-      stirPage();
-    });
+    let unwatch: (() => void) | undefined;
     const detach = attachScene(
       el,
       pending,
       {
         onReady: (made) => {
           mounted.current = made;
+          unwatch = watchContent(el, made);
           // The page may have changed while the scene loaded.
           if (looked.current !== null && looked.current !== look) made.setLook(looked.current);
           made.setReducedMotion(latest.current.reducedMotion);
@@ -194,7 +199,7 @@ export default function GpuBackdrop({
     );
     return () => {
       turn.abort();
-      unwatch();
+      unwatch?.();
       detach();
       mounted.current = null;
     };
