@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BACKDROP_BUDGETS, TIMING_FALLBACK } from "@kb/ui-sdk";
 import { gpu, installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import type * as ThreeWebGpu from "three/webgpu";
+import { inTurn } from "./sample-turns";
 import { mountBackdrop, type BackdropParts, type GpuBackdropInit } from "./gpu-scene";
 
 vi.mock("three/webgpu", async (importOriginal) => ({
@@ -62,6 +63,60 @@ describe("what a GPU backdrop's scene is built from", () => {
     vi.unstubAllGlobals();
     installed.restore();
   });
+
+  it.each(["draw", "remove"])(
+    "waits for idle after the sample's assets arrive: %s",
+    async (end) => {
+      const assets = Promise.withResolvers<void>();
+      const built = Promise.withResolvers<void>();
+      const waiting = Promise.withResolvers<() => void>();
+      const cancel = vi.fn();
+      const idle = vi.fn((run: () => void) => {
+        waiting.resolve(run);
+        return 42;
+      });
+      vi.stubGlobal("requestIdleCallback", idle);
+      vi.stubGlobal("cancelIdleCallback", cancel);
+      const controller = new AbortController();
+      const frame = vi.fn();
+      const dispose = vi.fn();
+      const host = document.createElement("div");
+      const pending = inTurn(
+        (beforeFirstFrame) =>
+          mountBackdrop(
+            host,
+            { ...init(true), beforeFirstFrame },
+            { bloom: { strength: 0, radius: 0 } },
+            () => {
+              built.resolve();
+              return { ...PARTS, ready: assets.promise, frame, dispose };
+            },
+          ),
+        controller.signal,
+      );
+      await built.promise;
+      expect(idle).not.toHaveBeenCalled();
+      assets.resolve();
+      const draw = await waiting.promise;
+      expect(idle).toHaveBeenCalledWith(expect.any(Function), { timeout: 250 });
+      expect(frame).not.toHaveBeenCalled();
+      if (end === "remove") {
+        controller.abort();
+        await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+        expect(cancel).toHaveBeenCalledWith(42);
+        expect(frame).not.toHaveBeenCalled();
+      } else {
+        draw();
+        const scene = await pending;
+        expect(frame).toHaveBeenCalledTimes(1);
+        scene.dispose();
+        controller.abort();
+        expect(cancel).not.toHaveBeenCalled();
+      }
+      expect(dispose).toHaveBeenCalledTimes(1);
+      expect(host.querySelector("canvas")).toBeNull();
+    },
+  );
 
   it.each([
     { reducedMotion: false, software: null, still: false },
