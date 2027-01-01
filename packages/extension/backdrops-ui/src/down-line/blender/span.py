@@ -21,23 +21,33 @@ WAYS = dict(
     upper=(
         soft(
             (
-                (-95, 1.15),
-                (-60, 1.0),
-                (-34, 0.78),
-                (-16, 0.62),
-                (0, 0.42),
-                (GAP, 0.22),
-                (GAP + 14, 0.1),
-                (GAP + 24, 0.35),
+                (-150, 0.5),
+                (-100, 0.7),
+                (-60, 0.6),
+                (-30, 0.36),
+                (0, 0.24),
+                (GAP, 0.24),
+                (GAP + 20, 0.4),
+                (GAP + 44, 0.45),
+                (GAP + 62, 0.25),
+                (GAP + 78, -0.3),
             )
         ),
-        (-92.0, GAP + 25),
+        (-148.0, GAP + 74),
     ),
     under=(
         soft(
-            ((-70, 2.7), (-34, 2.45), (-10, 2.66), (0, 2.75), (GAP, 2.95), (GAP + 16, 2.7), (GAP + 30, 2.5))
+            (
+                (-100, 1.9),
+                (-60, 2.2),
+                (-30, 2.05),
+                (0, 2.0),
+                (GAP, 2.05),
+                (GAP + 20, 1.95),
+                (GAP + 46, 2.3),
+            )
         ),
-        (-62.0, GAP + 27),
+        (-98.0, GAP + 42),
     ),
 )
 RAIL = 1.15  # how far over the water the rails lie
@@ -55,8 +65,8 @@ def way(name, step=0.5, grounds=None):
             far = -x if g.m.way < 0 else x - GAP
             on = far > 0
             land = g.read(g.m.R, np.clip(far, 0, 320), a) + 0.32
-            h = np.where(on, np.maximum(h, np.minimum(land, h + 1.1)), h)
-        h = np.convolve(np.pad(h, 12, "edge"), np.ones(25) / 25, "valid")
+            h = np.where(on, np.maximum(h, np.minimum(land, h + 4)), h)
+        h = np.convolve(np.pad(h, 24, "edge"), np.ones(49) / 49, "valid")
     P = L.place(s, a, h)
     U = L.out(s, a)
     T = np.gradient(P, axis=0)
@@ -125,7 +135,7 @@ def bridges(grounds):
         for i in range(0, len(x), 5):
             over = 0 < x[i] < GAP
             # On land and water it stands on posts; where there is neither, on masts.
-            if not over and x[i] > -88:
+            if not over:
                 rod(P[i] - U[i] * 0.2, P[i] - U[i] * 2.6, 0.11, "stone", 0.15, 6)
             if i % 10 == 0:
                 q = P[i] + S[i] * 0.33

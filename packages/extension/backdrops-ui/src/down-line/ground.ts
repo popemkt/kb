@@ -205,7 +205,8 @@ export function groundOf(land: Land, world: World): Ground {
     ground: ground.joined((row, column) => four(kept, row, column, seen), land.way < 0),
     water: water.joined(
       (row, column) =>
-        four(wet, row, column, seen) && !four(wet, row, column, (r, c) => high(r, c) > 0.12),
+        four(wet, row, column, (r, c) => seen(r, c) && high(r, c) > -DEEPEST) &&
+        !four(wet, row, column, (r, c) => high(r, c) > 0.12),
       land.way < 0,
     ),
     facing: facingOf(land, at),
@@ -213,10 +214,13 @@ export function groundOf(land: Land, world: World): Ground {
   };
 }
 
+/** As deep as any water is; where the ground is lower still the land has drawn in to the line, and there is none. */
+const DEEPEST = 2.5;
+
 /** How many steps the falls are laid in, down and round. */
 const FALLS = { down: 64, round: 160 } as const;
 /** How far over its rim the water has come when it reaches the line. */
-const REACH = 5.2;
+const REACH = 11;
 
 /** The sea going over its rim: from all round it falls in to the line, each point told how far round it is, how far down (0 to 1), and how far out. */
 export function fallsOf(world: Pick<World, "line" | "rims" | "water">): BufferGeometry {

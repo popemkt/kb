@@ -8,8 +8,8 @@ from world import *
 
 ROWS = 512
 L = Line()
-S_END, S_START = L.where(5), L.where(7)  # the rims: where the sea ends, and where the land begins again
-REACH = (330.0, 330.0)  # how much of either side is mapped
+S_END, S_START = (L.where(u) for u in BARE)  # the rims: where the sea ends, and where the land begins again
+REACH = (330.0, 520.0)  # how much of either side is mapped
 ROUND = 9.6  # the belt's own radius, for what is measured round it
 
 
@@ -152,32 +152,40 @@ def worn(h, per, drops=60000, steps=46, seed=4, strength=0.3):
 
 # ------------------------------------------------------------------ the two lands
 ISLES = [
-    (11, 0.2, 2.6, 1.3),
-    (18, 1.0, 3.4, 1.2),
-    (7, 2.0, 1.5, 0.8),
-    (15, 2.95, 3.0, 1.4),
-    (9, -1.2, 3, 1.3),
-    (20, -0.6, 3.5, 1.4),
-    (14, 4.0, 3, 1.4),
+    (8, -0.05, 2.6, 1.3),
+    (20, 0.85, 4.2, 1.5),
+    (10.5, 1.5, 2.0, 0.9),
+    (25, 1.75, 3.6, 1.3),
+    (5, 2.3, 2.4, 1.2),
+    (17, -0.3, 3.5, 1.6),
+    (29, 0.45, 2.2, 1.0),
+    (14, 2.35, 3, 1.3),
 ]
+CAPE = 7.0  # how far the rock under the falls reaches past the rim
+
+
+def swell(m, k, seed):
+    """No land is round: how far the whole of it bulges from the line here, from nothing to one."""
+    return ss(0.36, 0.72, fbm(*m.q(k), 3, seed))
 
 
 def left():
     # Under the falls the rock goes down to the line more steeply than the water.
     p = np.linspace(0, 1, 34)
-    m = Side(-1, 2.6 * (1 - p)[:-1])
+    m = Side(-1, CAPE * (1 - p)[:-1])
     X, A = m.X, m.A
-    warp = (fbm(*m.q(0.07), 3, 31) - 0.5) * 14
+    warp = (fbm(*m.q(0.075), 3, 31) - 0.5) * 34
     fine = fbm(*m.q(0.45), 4, 8)
-    shore = 27 + warp + 9 * np.sin(A * 2 + 1.1) + 5 * np.sin(A * 3 - 0.4) - 8 * m.about(20, 1.35, 30, 5)
+    shore = 26 + warp + 6 * np.sin(A * 2 + 1.1) + 5 * np.sin(A * 3 - 0.4) - 8 * m.about(20, 1.1, 30, 5)
     inland = X - shore
     hills = fbm(*m.q(0.085), 5, 3)
     crag = ridged(*m.q(0.13), 5, 41)
-    town = ss(-3, 4, inland) * (1 - ss(62, 84, X + warp))
-    city = ss(122, 140, X) * (1 - ss(196, 220, X))
+    town = ss(-3, 4, inland) * (1 - ss(38, 50, X + warp))
+    city = ss(40, 54, X + warp) * (1 - ss(150, 172, X))
+    body = swell(m, 0.028, 21) * ss(4, 44, inland) * 5.5
     rise = (
-        ss(8, 46, inland) * (hills - 0.32) * 9 * ss(0.35, 0.62, hills) * (1 - town * 0.55)
-        + ss(70, 90, X) * (1 - city) * ss(0.45, 0.7, hills) * crag * 3.4
+        ss(8, 46, inland) * (hills - 0.32) * 9 * ss(0.35, 0.62, hills) * (1 - town * 0.55) * (1 - city)
+        + ss(150, 172, X) * ss(0.45, 0.7, hills) * crag * 3.4
     )
     h = (
         np.where(
@@ -187,18 +195,19 @@ def left():
         )
         - ss(0, -18, inland) * 1.3
     )
-    h = h - m.about(64, 2.05, 15, 4.2) * 3.2
+    h = h - m.about(52, 1.85, 13, 4.2) * (1.2 + 4 * fbm(*m.q(0.16), 3, 44))
     h = mix(h, 0.5 + 0.15 * fine, city * ss(-0.2, 0.4, h) * 0.85)
+    h = h + body * ss(0, 0.6, h)
     for x, a, r, up in ISLES:
-        lump = m.about(x, a, r, r * 0.8) ** 0.7 * (0.55 + ridged(*m.q(0.42), 5, int(x * 7)) * 0.9)
-        h = np.maximum(h, -1.0 + lump * (up + 1.15))
+        lump = m.about(x, a, r, r * 0.7) ** 0.7 * (0.75 + ridged(*m.q(0.42), 5, int(x * 7)) * 0.8)
+        h = np.maximum(h, -1.0 + lump * (up + 1.5))
     h = np.where(h > 0.1, worn(h, 0.2, 70000, 30, 9, 0.22), h)
     m.R = R0 + h
     c = m.slope
-    down = np.clip(-X / 2.6, 0, 1)
+    down = np.clip(-X / CAPE, 0, 1)
     m.R = np.where(
         c,
-        mix(m.R[m.cap][None], 0.5, down**0.8) + (ridged(*m.q(0.5), 4, 6) - 0.5) * 0.9 * np.sin(down * np.pi),
+        mix(m.R[m.cap][None], 0.5, down**1.5) + (ridged(*m.q(0.5), 4, 6) - 0.5) * 0.9 * np.sin(down * np.pi),
         m.R,
     )
     m.h = m.R - R0
@@ -206,7 +215,16 @@ def left():
     return m.set()
 
 
-RINGS, DROP, LEDGE = 9, 0.93, 0.84  # the terraces of the slope: how many, how high, how deep
+PINCH = 272.0  # where, past its rim, the far land draws in to the line and begins again
+
+
+def drawn_in(m):
+    """How much of the land is left there: none where the line shows through."""
+    rag = (fbm(np.cos(m.A) * 1.3, np.sin(m.A) * 1.3, m.X * 0.09, 3, 37) - 0.5) * 9
+    return np.clip((np.abs(m.X - PINCH) + rag - 1.5) / 17, 0, 1) ** 0.62
+
+
+RINGS, DROP, LEDGE = 9, 0.93, 1.9  # the terraces of the slope: how many, how high, how deep
 
 
 def right():
@@ -219,16 +237,20 @@ def right():
     n = m.cap
     wide = fbm(*m.q(0.06), 4, 51)
     fine = fbm(*m.q(0.5), 4, 58)
-    h = 0.35 + (wide - 0.5) * 2.2 * ss(0, 14, X) + (fine - 0.5) * 0.25
+    h = 0.35 + (wide - 0.5) * 2.2 * ss(0, 14, X) + (fine - 0.5) * 0.25 + swell(m, 0.05, 27) * ss(0, 20, X) * 5
     lift = np.zeros_like(h)
     for x, a, along, across, up in (
-        (34, 0.35, 17, 8.5, 15),
-        (52, -0.5, 15, 8, 11),
-        (46, 1.85, 13, 7, 8.5),
-        (58, 2.9, 15, 8, 9),
-        (34, -1.7, 13, 8, 8),
-        (64, 1.0, 14, 7, 9),
-        (74, 0.2, 14, 8, 10),
+        (38, -0.55, 17, 8.5, 14),
+        (40, 2.35, 14, 8, 10),
+        (54, -1.6, 13, 7, 7.5),
+        (62, 1.3, 16, 9, 15),
+        (64, -0.4, 15, 8, 12),
+        (68, 2.9, 14, 8, 9),
+        (80, -1.7, 16, 9, 14),
+        (90, 2.2, 15, 8, 11),
+        (96, -0.7, 16, 9, 13),
+        (104, 0.9, 15, 8, 12),
+        (112, -2.6, 14, 8, 9),
     ):
         d = np.sqrt(((X - x) / along) ** 2 + (turn(A - a) * ROUND / across) ** 2)
         lift = np.maximum(lift, up * np.clip(1 - d * 0.74, 0, 1) ** 1.35)
@@ -238,13 +260,18 @@ def right():
     h = h + lift * (0.55 + 0.8 * crag)
     more = fbm(*m.q(0.05), 4, 91)
     crag2 = ridged(*m.q(0.1), 5, 95)
-    later = ss(84, 102, X)
-    h = mix(h, 0.15 + (more - 0.42) * 7 + ss(0.5, 0.68, more) * crag2 * 6, later)
+    later = ss(122, 138, X)
+    # Round the bow a city, and past where the land draws in to the line once more, seas and hills.
+    city = later * (1 - ss(250, 262, X))
+    h = mix(h, 0.15 + (more - 0.42) * 9 + ss(0.5, 0.68, more) * crag2 * 8, later)
+    h = mix(h, 0.5 + 0.2 * fine + swell(m, 0.04, 29) * 6, city)
     flat = h[n:]
     flat = worn(flat, 0.2, 260000, 50, 4, 0.3)
     h[n:] = flat
+    # By the fields the lowest ground is still dry ground.
+    h = np.maximum(h, 0.46 * (1 - later))
     lift = np.where(X > 0, lift, 0)
-    fields = ss(1.4, 4, X) * (1 - ss(1.1, 2.6, lift)) * (1 - ss(66, 80, X))
+    fields = ss(1.4, 4, X) * (1 - ss(1.1, 2.6, lift)) * (1 - ss(84, 104, X))
     up = h / 0.42
     level = np.floor(up)
     q = up - level
@@ -266,7 +293,7 @@ def right():
     e = mix(e, smooth_e, wild * 0.85) + np.where(
         wall * (1 - floor) > 0, rough * 0.3 * np.sin(wall * np.pi), 0
     )
-    m.R = np.where(m.slope, r, R0 + h)
+    m.R = np.where(m.slope, r, mix(0.4, R0 + h, drawn_in(m)))
     m.S = np.where(m.slope, S_START - e, m.S)
     m.h = m.R - R0
     m.k = dict(
@@ -279,6 +306,7 @@ def right():
         level=level,
         dyke=dyke,
         later=later,
+        city=city,
         more=more,
         wild=wild,
         ring=K,
@@ -338,7 +366,7 @@ def right_ink(m):
     )
     bare = laid(np.broadcast_to(hexes("b0aec6")[0], ink.shape), hexes("8582a6")[0], ss(0.5, 0.3, k["crag"]))
     ink = laid(ink, bare, rock)
-    ink = laid(ink, SNOW, ss(7.4, 8.4, h + (k["fine"] - 0.5) * 3.4) * ss(0.34, 0.5, st))
+    ink = laid(ink, SNOW, ss(7.4, 8.4, h + (k["fine"] - 0.5) * 3.4) * ss(0.34, 0.5, st) * ss(4, 6, tall))
     own = noise(k["level"] * 3.1 + np.floor(m.X / 4.3), k["level"] * 1.7, np.floor(m.A * ROUND / 5.1), 5)
     for lo, hi, c in (
         (0, 0.34, "b9dd7c"),
@@ -349,7 +377,9 @@ def right_ink(m):
         ink = laid(ink, hexes(c)[0], k["fields"] * ((own >= lo) & (own < hi)) * ss(0.74, 0.62, k["part"]))
     ink = laid(ink, hexes("6fa544")[0], k["dyke"] * 0.8)
     ink = laid(ink, SAND, ss(0.34, 0.2, h) * k["later"])
-    ink = under(ink, h)
+    ink = under(ink, np.where(drawn_in(m) < 1, 1, h))
+    ink = laid(ink, EARTH, ss(R0 - 0.6, R0 - 3, m.R))
+    ink = laid(ink, SNOW, ss(2.2, 0.8, m.R))
     # On the slope every wall is cut through the years the land was laid in, and every ledge is paved or planted.
     lay = m.R * 3.3 + fbm(np.cos(m.A) * 3, np.sin(m.A) * 3, m.R * 0.5, 3, 61) * 2.2
     i = np.floor(lay).astype(int) % len(STRATA)

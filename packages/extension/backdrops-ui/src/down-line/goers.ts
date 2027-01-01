@@ -50,12 +50,12 @@ function carAt({ way, back, after }: Line, car: number, time: number): Matrix4 {
 
 /** The boats' rounds over the near sea: where the middle of each is (how far in from the rim, how far round), how wide, and how long it takes. */
 const SAILS = [
-  { in: 5.2, round: 1.02, along: 2.2, across: 2.6, each: 70 },
-  { in: 15.5, round: 0.52, along: 4, across: 1.6, each: 96 },
-  { in: 8.5, round: 1.62, along: 3, across: 1.5, each: 84 },
-  { in: 4, round: 2.5, along: 1.6, across: 2.2, each: 78 },
-  { in: 19, round: 1.55, along: 2.4, across: 1.9, each: 90 },
-  { in: 7.5, round: -0.1, along: 3, across: 1.4, each: 88 },
+  { in: 4.5, round: 1.05, along: 2.2, across: 2.6, each: 70 },
+  { in: 14, round: 0.5, along: 4, across: 1.6, each: 96 },
+  { in: 17, round: 1.3, along: 3, across: 1.5, each: 84 },
+  { in: 5, round: 1.9, along: 1.6, across: 2.2, each: 78 },
+  { in: 22, round: 1.2, along: 2.4, across: 1.9, each: 90 },
+  { in: 12, round: 2.05, along: 3, across: 1.4, each: 88 },
 ] as const;
 
 /** Where a boat on its round is at `time`, heeling a little as it turns. */

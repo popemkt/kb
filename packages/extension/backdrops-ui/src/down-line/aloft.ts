@@ -279,9 +279,9 @@ export function gulls({ u, sky }: Setting, show: Show, world: World, rng: Rng): 
   );
   shape.setIndex([0, 1, 2, 3, 4, 5, 2, 1, 0, 5, 4, 3]);
   const birds = Array.from({ length: 26 }, () => {
-    const s = world.rims[0] + rng.range(-16, 9);
+    const s = world.rims[0] + rng.range(-22, 12);
     const frame = world.line.at(s);
-    const round = rng.range(-0.5, 2.4);
+    const round = rng.range(-0.3, 2.6);
     const up = unit(plus(placed(frame, round, 1), frame.at, -1));
     return { at: placed(frame, round, world.water + rng.range(1.6, 5.5)), up, along: frame.along };
   });

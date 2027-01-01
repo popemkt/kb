@@ -38,13 +38,14 @@ import { lit, pointOf, type Setting } from "./air";
 import { placed, plus, unit } from "./line";
 import type { World } from "./world";
 
-/** How far past either rim the near lands are mapped, less a little that the far side lies over. */
-const MAPPED = 326;
+/** How much of where a land's map ends the far side lies over. */
+const OVER = 4;
 const [STEP, SIDES] = [7, 20];
 
 function tube(world: World): BufferGeometry {
-  const from = world.rims[1] + MAPPED;
-  const long = world.line.long - (world.rims[1] - world.rims[0]) - MAPPED * 2;
+  const [left, right] = world.lands.map(({ x }) => (x.at(-1) ?? 0) - OVER);
+  const from = world.rims[1] + (right ?? 0);
+  const long = world.rims[0] - (left ?? 0) + world.line.long - from;
   const rows = Math.ceil(long / STEP);
   const at: number[] = [];
   const out: number[] = [];

@@ -21,7 +21,7 @@ import { inkOf } from "../open-sky/ink";
 import { openSky } from "../open-sky/open-sky";
 import { pointerLean } from "../scene/lean";
 import { hearing } from "../scene/reactions";
-import { smoothstep } from "../scene/math";
+import { lerp, smoothstep } from "../scene/math";
 import { variation, type Variation } from "../scene/seed";
 import { lineUniforms, type Line, type Setting } from "./air";
 import { beam, gulls, lanterns, rain } from "./aloft";
@@ -39,10 +39,10 @@ import { stringOf, type Strung } from "./string";
 import { loadWorld, type World } from "./world";
 
 /** The tangent of half the frame's height, and where straight ahead is from the frame's middle, in its heights: down, for the line lies under the eye. */
-const HALF = 0.315;
-const AHEAD = 0.07;
+const HALF = 0.375;
+const AHEAD = -0.02;
 /** Where the picture's middle is from straight ahead, in frame heights: by the bare line. */
-const ASIDE = 0.4 / (HALF * 2);
+const ASIDE = 0.18 / (HALF * 2);
 
 const PATH = { noon: -1.04, swing: 0.886 } as const;
 const KEPT = ["d8694e", "7cc653", "4f9c50", "ffe9a0", "ffb3cd", "1a1838", "ffffff"].map(inkOf);
@@ -200,8 +200,9 @@ function line(stage: SceneStage, init: GpuBackdropInit, { world, grounds }: Laid
   const heard = hearing();
   let medium = mediumOf(init.variant ?? null);
   const [first, last] = world.rims;
+  // From where the rock under the falls ends to where the terraces do.
   for (const [i, place] of u.bare.entries()) {
-    const at = world.line.at(first + 4 + ((last - 8 - first - 4) * i) / (u.bare.length - 1)).at;
+    const at = world.line.at(lerp(first + 7, last - 17, i / (u.bare.length - 1))).at;
     place.set(...at);
   }
   let drawn = drawnBy(medium, stage, u, { vary, world, grounds, strung });

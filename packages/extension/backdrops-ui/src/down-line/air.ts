@@ -91,7 +91,7 @@ function thrown({ u }: Setting, at: V3, normal: V3, light: Light): V3 {
 }
 
 /** How much air there is before a point `far` off: it thins what is far to the sky's own colour. */
-const thickOf = (far: F): F => exp(far.mul(-0.00145).sub(far.mul(far).mul(0.0000012))).oneMinus();
+const thickOf = (far: F): F => exp(far.mul(-0.0013).sub(far.mul(far).mul(0.0000005))).oneMinus();
 
 /** A point of something, as its own paint sees it. */
 export interface Point {

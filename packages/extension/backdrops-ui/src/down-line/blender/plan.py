@@ -155,6 +155,10 @@ def town(
     return n
 
 
+# Where the great city stands tallest: how far along, how far round, how wide about, and how much larger.
+SPIRES = ((72, 0.1, 4.6, (1.7, 3.0)), (70, 2.35, 3.2, (1.0, 1.5)), (112, 0.3, 5, (1.4, 2.4)))
+
+
 def houses(rnd, want, x, a):
     r = rnd.random()
     if r < 0.07:
@@ -199,12 +203,16 @@ def built():
     # The harbour town, thick by the water and thinner up the hills; the great city far along; villages by the paddies and round the loop.
     k = A.k
     want = np.clip(k["town"] * (1 - ss(20, 48, k["inland"]) * 0.6), 0, 1)
-    n1 = town(stand, ga, rnd, (16, 92), want, marks[0], houses)
+    n1 = town(stand, ga, rnd, (12, 56), want, marks[0], houses)
 
     def high(r, w, x, a):
         """Tallest at the heart of it."""
         v = r.random()
-        heart = math.exp(-(((x - 168) / 26) ** 2))
+        heart = math.exp(-(((x - 84) / 26) ** 2)) * 0.16
+        # Here and there, as towns do, it has gone up and up.
+        for x0, a0, far, tall in SPIRES:
+            if math.hypot(x - x0, turn(a - a0) * ROUND) < far and r.random() < 0.45:
+                return r.choice(("spire", "blade", "spire", "twin")), r.uniform(*tall)
         return (
             (None, 1)
             if v < 0.1
@@ -219,14 +227,14 @@ def built():
         stand,
         ga,
         rnd,
-        (120, 222),
+        (42, 172),
         np.clip(k["city"] * 0.8, 0, 1),
         marks[0],
         high,
-        (5.2, 4.0),
-        0.9,
+        (3.1, 2.5),
+        0.6,
         2,
-        1.25,
+        0.58,
         (0, 0.25),
     )
     k = B.k
@@ -246,8 +254,8 @@ def built():
         stand,
         gb,
         rnd,
-        (96, 250),
-        ss(0.5, 0.56, fbm(*B.q(0.06), 3, 99)) * 0.85 * (1 - 0.75 * ss(150, 128, B.X) * ss(1, 2, B.X)),
+        (124, 500),
+        np.maximum(k["city"], ss(0.5, 0.56, fbm(*B.q(0.06), 3, 99)) * 0.85),
         marks[1],
         lambda r, w, x, a: (
             high(r, w, x, a)
@@ -298,7 +306,7 @@ def built():
         tall = k.get("lift", blank(m))
         woods = ss(0.47, 0.55, clump) * 0.9 + ss(1.0, 2.4, tall) * ss(8.4, 6.6, tall)
         dens = np.clip(free * woods * (1 - k.get("fields", 0) * 0.93), 0, 1)
-        for x, a in strew(g, rng, 42000, dens * ss(260, 90, m.X)[:, :], (0.3, 250)):
+        for x, a in strew(g, rng, 42000, dens * ss(480, 90, m.X), (0.3, 460)):
             up = g.read(tall, np.array([x]), np.array([a]))[0]
             far = x > 52
             firs = up > 2 + rng.random() * 2 or rng.random() < 0.25
@@ -359,7 +367,7 @@ def built():
     x, a = top(ga, *ISLES[0][:2])
     stand.on(ga, "lighthouse", x, a, 2.2, 1.15, 0.1)
     alone = dict(lighthouse=(x, a))
-    for x, a, yaw, size in ((12.5, 1.55, 0.5, 1.1), (9.5, 2.88, 0.2, 1.0)):
+    for x, a, yaw, size in ((14, 1.15, 0.5, 1.1), (8.5, 1.9, 0.2, 1.0)):
         s = np.array([ga.s(x)])
         aq = np.array([a])
         t = L.at(s)[1][0]
@@ -370,21 +378,20 @@ def built():
         )
     x, a = top(ga, *ISLES[1][:2])
     stand.on(ga, "pagoda", x, a, 2.0, 0.8, 0.12)
-    for x, a in ((40, 0.35), (70, 1.5)):
+    for x, a in ((38, 0.1), (52, 1.25)):
         x, a = top(ga, x, a, 3)
         stand.on(ga, "pagoda", x, a, 0.5, 1.0, 0.1)
-    x, a = top(ga, 98, 0.5, 5)
+    x, a = top(ga, 60, -0.9, 5)
     stand.on(ga, "mast", x, a, 0.3, 1.15, 0.1)
     for x, a in (
-        (4, 0.9),
-        (7, 1.5),
-        (9, -0.15),
-        (12, 0.75),
-        (5, 2.3),
-        (110, 2.6),
-        (116, 2.2),
-        (124, 2.9),
-        (150, 2.5),
+        (4, 0.5),
+        (7, 1.2),
+        (9, -0.3),
+        (12, 1.7),
+        (5, 2.0),
+        (20, 1.15),
+        (26, 0.1),
+        (30, 0.85),
     ):
         stand.on(gb, "mill", x, a, math.pi * (1 if x < 90 else 0.2), 1.15, 0.05)
         mark(B, marks[1]["paved"], x, a, (0.5, 0.5), 0, 0.3)

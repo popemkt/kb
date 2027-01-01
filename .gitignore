@@ -100,3 +100,4 @@ playwright-report
 # kb desktop: Electrobun build output
 packages/app/desktop/build
 packages/app/desktop/artifacts
+__pycache__/

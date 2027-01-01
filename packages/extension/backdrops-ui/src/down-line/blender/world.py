@@ -9,29 +9,30 @@ HALF, WIDE = 0.37, 1.11  # the tangents of half the frame
 
 KNOTS = np.array(
     [
-        # from far on the left toward the eye
-        (-330, 8, -430),
-        (-190, -2, -262),
-        (-100, -7, -172),
-        (-44, -8, -112),
-        (-11, -6.4, -76),
-        (8.5, -4.4, -57),
-        # the bare thread, and back from the eye
-        (22, -3.6, -46.5),
-        (38, -1.6, -55),
-        (62, 2, -71),
-        (92, 12, -98),
-        (112, 33, -140),
-        (102, 58, -196),
-        (58, 70, -262),
-        (-10, 84, -400),
-        (-180, 128, -760),
-        (-560, 150, -1180),
-        (-900, 90, -1150),
-        (-640, 32, -760),
+        # the near stretch, across under the eye from left to right
+        (-30, -14, -80),
+        (22, -18, -76),
+        # away on the right, up and over
+        (78, -8, -104),
+        (122, 23, -166),
+        (104, 61, -232),
+        (56, 53, -268),
+        # down the near side of its bow, and off to the horizon
+        (56, 11, -268),
+        (118, -7, -324),
+        (240, 11, -526),
+        (220, 55, -926),
+        (0, 81, -1266),
+        (-330, 59, -1066),
+        (-450, 33, -646),
+        (-300, 9, -326),
+        # back in from far on the left
+        (-140, -3, -166),
+        (-80, -9, -102),
     ],
     float,
 )
+BARE = (1.0, 1.75)  # between which knots the line lies bare
 
 
 def spline(u, K=KNOTS):
@@ -57,7 +58,7 @@ class Line:
         t = np.roll(self.p, -1, 0) - np.roll(self.p, 1, 0)
         self.t = t / np.linalg.norm(t, axis=1, keepdims=True)
         # Up is where the frame starts from, at the bare thread.
-        mid = int(np.argmin(np.abs(self.u - 6)))
+        mid = int(np.argmin(np.abs(self.u - sum(BARE) / 2)))
         self.mid = self.s[mid]
         nrm = np.zeros_like(self.p)
         m = np.array([0, 1.0, 0])
