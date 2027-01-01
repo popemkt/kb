@@ -3,6 +3,7 @@
  * Knobs), after the family's speed and seed (`MOVING_KNOBS`).
  */
 import type { Knob, NumberKnob } from "@kb/model";
+import { CAMERA_SWAY_KNOB } from "../knobs.ts";
 
 /** Intensity of the backlit diagonal downpour and wet puddle ripples. */
 export const ICHIRAKU_RAIN_KNOB: NumberKnob = {
@@ -44,4 +45,5 @@ export const ICHIRAKU_KNOBS: readonly Knob[] = [
   ICHIRAKU_RAIN_KNOB,
   ICHIRAKU_NEON_KNOB,
   ICHIRAKU_INK_KNOB,
+  CAMERA_SWAY_KNOB,
 ];

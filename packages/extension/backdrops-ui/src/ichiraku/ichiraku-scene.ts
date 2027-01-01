@@ -21,7 +21,12 @@ import {
   Vector3,
 } from "three/webgpu";
 import { reflector, uniform } from "three/tsl";
-import { ICHIRAKU_INK_KNOB, ICHIRAKU_NEON_KNOB, ICHIRAKU_RAIN_KNOB } from "@kb/backdrops";
+import {
+  ICHIRAKU_INK_KNOB,
+  ICHIRAKU_NEON_KNOB,
+  ICHIRAKU_RAIN_KNOB,
+  CAMERA_SWAY_KNOB,
+} from "@kb/backdrops";
 import { knobValue } from "@kb/model";
 import type { SceneStage } from "@kb/scene-gpu";
 import { pointerLean, type Lean } from "../scene/lean";
@@ -222,6 +227,7 @@ function ichirakuParts(stage: SceneStage, init: GpuBackdropInit): BackdropParts 
   let clockSec = initialTime;
   let targetDayLift = init.dark ? 0 : 1;
   const leaning = pointerLean(3.5);
+  let sway = knobValue(init.knobs, CAMERA_SWAY_KNOB);
   let lean: Lean = { x: 0, y: 0 };
   let hostWidth = 1040;
   let hostHeight = 360;
@@ -265,7 +271,7 @@ function ichirakuParts(stage: SceneStage, init: GpuBackdropInit): BackdropParts 
         dayLift.value += (targetDayLift - dayLift.value) * Math.min(1, dt * 4.5);
       }
 
-      lean = leaning.follow(dt, reactions, { width: hostWidth, height: hostHeight }, 1);
+      lean = leaning.follow(dt, reactions, { width: hostWidth, height: hostHeight }, sway);
       placeCamera();
 
       live.update(clockSec, pulse, nav);
@@ -286,6 +292,7 @@ function ichirakuParts(stage: SceneStage, init: GpuBackdropInit): BackdropParts 
       rainAmount.value = knobValue(look.knobs, ICHIRAKU_RAIN_KNOB);
       neonAmount.value = neon;
       inkAmount.value = knobValue(look.knobs, ICHIRAKU_INK_KNOB);
+      sway = knobValue(look.knobs, CAMERA_SWAY_KNOB);
       // Zero bloom in overcast rainy-afternoon light mode so `stage.paint()` stays crisp!
       stage.setBloom(look.dark ? 0.28 * neon : 0);
     },

@@ -31,7 +31,7 @@ export {
   backdropsPlugin,
 } from "./extension.ts";
 export { GLASSHOUSE } from "./knobs/glasshouse.ts";
-export { MOVING_KNOBS, SEED_KNOB, SPEED_KNOB } from "./knobs.ts";
+export { CAMERA_SWAY_KNOB, MOVING_KNOBS, SEED_KNOB, SPEED_KNOB } from "./knobs.ts";
 export { LENS_MASS_KNOB, LENS_HUE_KNOB, LENS_STARS_KNOB, LENS_KNOBS } from "./knobs/lens.ts";
 export { TOON_SEA, TOON_SEA_KNOBS } from "./knobs/toon-sea.ts";
 export { SILK_HUE_KNOB, SILK_IRIDESCENCE_KNOB, SILK_KNOBS } from "./knobs/silk.ts";

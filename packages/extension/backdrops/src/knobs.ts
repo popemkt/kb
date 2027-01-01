@@ -29,3 +29,6 @@ export function amount(id: string, label: string, min = 0, max = 2): NumberKnob 
 export function cameraSway(initial = 1, max = 1): NumberKnob {
   return { ...amount("parallax", "Camera sway", 0, max), default: initial };
 }
+
+/** The one most have: from none of it to as far as it was drawn. */
+export const CAMERA_SWAY_KNOB = cameraSway();

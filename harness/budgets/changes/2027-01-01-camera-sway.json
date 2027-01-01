@@ -1,0 +1,6 @@
+{
+  "reason": "@kb/backdrops exports the one Camera sway setting (CAMERA_SWAY_KNOB), as it does Speed and Seed, for the scenes whose camera follows the pointer: the Black hole and Ichiraku read it by name.",
+  "raise": {
+    "surface": { "@kb/backdrops": 1 }
+  }
+}
