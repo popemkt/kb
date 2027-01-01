@@ -210,8 +210,11 @@ type Turn = readonly [from: number, to: number, round: number];
 /** Every turn in someone's day: from one rest to the next, into a walk and out of it. */
 function turnsOf({ from, walks, rests, gait }: Told): readonly Turn[] {
   const rested = (hour: number) => rests.find(([until]) => until > hour)?.[1] ?? 0;
+  // Who walks as it changes how they rest comes to it at the end of their walk.
+  const walking = (hour: number) => walks.some(([at, over]) => at <= hour && hour < at + over);
   const turns: Turn[] = rests
     .slice(0, -1)
+    .filter(([until]) => !walking(until))
     .map(([until, rest]) => [until - TURNING, until + TURNING, rested(until) - rest]);
   let was = from;
   for (const walk of walks) {

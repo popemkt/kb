@@ -14,6 +14,12 @@ const far = ([ax, ay]: readonly [number, number], [bx, by]: readonly [number, nu
 const held = (name: (typeof NAMES)[number], hour: number) =>
   posture(BUILD[name], WHO[name](hour), 0, 0);
 
+/** Which way one of them is turned: along the deck, and toward the eye. */
+const facing = (name: (typeof NAMES)[number], hour: number) => {
+  const { way } = WHO[name](hour);
+  return [Math.cos(way), Math.sin(way)] as const;
+};
+
 describe("the two of them", () => {
   it("move and never jump, from when they come to when they go", () => {
     for (const name of NAMES) {
@@ -27,6 +33,15 @@ describe("the two of them", () => {
         was = now;
       }
     }
+  });
+
+  it("turn to each other as they meet, and sit side by side", () => {
+    // He is to the left of her.
+    expect(WHO.him(17.25).place[0]).toBeLessThan(WHO.her(17.25).place[0]);
+    expect(facing("him", 17.25)[0]).toBeGreaterThan(0.9);
+    expect(facing("her", 17.25)[0]).toBeLessThan(-0.9);
+    // On the bench they look out over the water, toward the eye.
+    for (const name of NAMES) expect(facing(name, 18.5)[1], name).toBeGreaterThan(0.9);
   });
 
   it("go aboard before they are gone, and the doors shut on them", () => {
