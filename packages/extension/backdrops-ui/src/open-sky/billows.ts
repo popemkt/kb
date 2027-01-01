@@ -31,11 +31,14 @@ const CARRIES = [15, 9, 6] as const;
 /** How much of its parent's facing a ball of each order takes. */
 const LENT = [0.2, 0.34, 0.66, 0.86] as const;
 
-/** A unit billow and all it carries, the greatest first: most on its upper side, turned to the eye. */
-export function cluster(rng: Rng): readonly Ball[] {
-  const balls: Ball[] = [];
+/** About how large a billow is against the one that carries it. */
+const TYPICAL = 0.38;
+
+/** A unit billow and all it carries, order by order from the greatest: most on its upper side, turned to the eye. */
+export function cluster(rng: Rng): readonly (readonly Ball[])[] {
+  const orders: Ball[][] = LENT.map(() => []);
   const grow = (ball: Ball, order: number) => {
-    balls.push(ball);
+    orders[order]?.push(ball);
     const count = CARRIES[order];
     if (count === undefined) return;
     for (let i = 0; i < count; i++) {
@@ -62,7 +65,13 @@ export function cluster(rng: Rng): readonly Ball[] {
     }
   };
   grow({ x: 0, y: 0, z: 0, r: 1, outX: 0, outY: 0.3, lent: LENT[0] }, 0);
-  return balls;
+  return orders;
+}
+
+/** How many orders of a great billow `size` texels across its half can be told apart in a picture: a ball much under a texel is not worth drawing. */
+export function ordersSeen(size: number): number {
+  const finest = Math.floor(Math.log(0.5 / size) / Math.log(TYPICAL));
+  return Math.min(LENT.length, Math.max(1, finest + 1));
 }
 
 /** A great billow of a cloud. */
@@ -132,8 +141,13 @@ export interface SkyPlan {
   readonly cover: number;
 }
 
-/** The lowest a sea of cloud is looked down on (the tangent of the fall), and how high over the horizon its farthest crests stand. */
-export const SEA = { from: -0.6, over: 0.03 } as const;
+/**
+ * The lowest a sea of cloud is looked down on (the tangent of the fall), how
+ * high over the horizon its farthest crests stand, and its strip's height in
+ * texels: half the sky's, for its banks lie row over row, and a processor
+ * that draws them without a graphics card draws every one.
+ */
+export const SEA = { from: -0.6, over: 0.03, lines: 328 } as const;
 
 /**
  * A sea of cloud, looked down on from a great height: rows of low banks one

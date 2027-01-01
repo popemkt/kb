@@ -276,9 +276,10 @@ export function openSky(
 ) {
   const hand: Hand = HANDS[medium];
   const day = dayStrip(path, hand.mixed);
+  const ratio = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
   const { turn, wash } = hand;
-  const heaped = cloudscape(renderer, clouds, vary.stream("billows"));
-  const below = sea && cloudscape(renderer, sea, vary.stream("sea"), SEA.from);
+  const heaped = cloudscape(renderer, clouds, vary.stream("billows"), { ratio });
+  const below = sea && cloudscape(renderer, sea, vary.stream("sea"), { strip: SEA, ratio });
   const high = veils(renderer, vary.range("ice", 0, 40));
 
   /** The sky toward `way` (a unit direction) at `hour`, in display values; `pixel` the angle one of the frame's spans, `stars` how much of them shows. */
