@@ -1,6 +1,6 @@
-"""The two of Later, moulded and rigged:
+"""The people of Later and their cat, moulded and rigged:
 
-    blender -b -P folk.py -- <out-dir> [preview] [her|him]
+    blender -b -P folk.py -- <out-dir> [preview] [her|him|child|keeper|cat]
 
 writes folk.glb there, and with `preview` pictures of them. Measures are their
 own metres: x ahead, y up, z to the near side, feet on y = 0. They stand with
@@ -33,6 +33,8 @@ PART = dict(
     pale=13,
     nose=14,
     eye=15,
+    toy=16,
+    lamp=17,
 )
 JOINTS = (
     "hips",
@@ -210,9 +212,13 @@ def curve(pts, n):
 
 
 # ------------------------------------------------------------------ what sets them apart
-HER = dict(name="her", hips=0.86, trunk=0.5, head=0.13)
-HIM = dict(name="him", hips=0.93, trunk=0.52, head=0.13)
-for who in (HER, HIM):
+# `like` is whose cut they have, hers or his; `large` how much larger a head is than theirs, as a child's is.
+HER = dict(name="her", like="her", hips=0.86, trunk=0.5, large=1.0)
+HIM = dict(name="him", like="him", hips=0.93, trunk=0.52, large=1.0)
+CHILD = dict(name="child", like="her", hips=0.86, trunk=0.5, large=1.3)
+KEEPER = dict(name="keeper", like="him", hips=0.93, trunk=0.52, large=1.0)
+FOLK = (HER, HIM, CHILD, KEEPER)
+for who in FOLK:
     who["neck"] = who["hips"] + who["trunk"]
     who["face"] = (0.025, who["neck"] + 0.185, 0.0)
 
@@ -253,7 +259,7 @@ SKULL = {
 
 
 def skull_at(who, y, t, out=0.0):
-    f, b, w, sq = table(SKULL[who["name"]], y)
+    f, b, w, sq = table(SKULL[who["like"]], y)
     cs, sn = math.cos(t), math.sin(t)
     e = 2 / sq
     x = math.copysign(abs(cs) ** e, cs) * ((f if cs >= 0 else b) + out)
@@ -263,7 +269,7 @@ def skull_at(who, y, t, out=0.0):
 
 def head(m, who):
     X, Y, Z = who["face"]
-    ys = [s[0] for s in SKULL[who["name"]]]
+    ys = [s[0] for s in SKULL[who["like"]]]
     top, low = max(ys), min(ys)
     rows, n, steps = [], 28, 20
     for i in range(steps + 1):
@@ -305,7 +311,7 @@ def head(m, who):
         m.skin(ear, "skin", only("head"), flip=side > 0)
     # The neck.
     nk = who["neck"]
-    wide = 0.040 if who is HER else 0.050
+    wide = 0.040 if who["like"] == "her" else 0.050
     path = [
         (-0.012, nk - 0.06, 0),
         (-0.008, nk - 0.01, 0),
@@ -370,7 +376,7 @@ def sheet(
     `out` is how far off the skull (by how far along), `lean` how far round the ends are swept."""
     X, Y, Z = who["face"]
     rnd = random.Random(seed)
-    top = max(r[0] for r in SKULL[who["name"]])
+    top = max(r[0] for r in SKULL[who["like"]])
     cuts = [0.0]
     for _ in range(teeth):
         cuts.append(cuts[-1] + 1 + rnd.uniform(-uneven, uneven))
@@ -570,6 +576,122 @@ def hair_him(m, who):
         )
 
 
+def hair_child(m, who):
+    # Cut round at the jaw, and level over the eyes; a hat is over the rest of it.
+    sheet(
+        m,
+        who,
+        (1.15, TAU - 1.15),
+        lambda t: (-0.092, 0.03),
+        lambda v, t: 0.014 + 0.024 * smooth(0, 0.7, v),
+        9,
+        n=10,
+        per=3,
+        groove=0.006,
+        loose=lambda v: 0.3 * smooth(0.5, 1, v),
+        seed=31,
+    )
+    sheet(
+        m,
+        who,
+        (-1.16, 1.16),
+        lambda t: (0.026 - 0.02 * abs(t) ** 2, 0.018),
+        lambda v, t: 0.013 + 0.014 * smooth(0, 0.6, v),
+        7,
+        n=7,
+        per=3,
+        groove=0.005,
+        seed=33,
+        uneven=0.15,
+    )
+
+
+def turned_round(who, rows, n=26, tip=0.0):
+    """Something round that is worn on the head: how far out from it at what height over the face, tipped back by `tip`."""
+    X, Y, Z = who["face"]
+    out = []
+    for y, r in rows:
+        row = []
+        for k in range(n):
+            t = k / n * TAU
+            x, z = math.cos(t) * r - 0.008, math.sin(t) * r * 0.94
+            row.append((X + x - tip * y, Y + y + tip * x, Z + z))
+        out.append(row)
+    return out
+
+
+def hat_child(m, who):
+    """A school hat: a round crown and a brim turned up a little all about, and a band."""
+    m.skin(
+        turned_round(
+            who,
+            [
+                (0.040, 0.136),
+                (0.052, 0.206),
+                (0.060, 0.212),
+                (0.064, 0.204),
+                (0.058, 0.146),
+                (0.100, 0.140),
+                (0.138, 0.118),
+                (0.160, 0.080),
+                (0.170, 0.030),
+            ],
+            tip=0.10,
+        ),
+        "trim",
+        only("head"),
+    )
+    m.skin(
+        turned_round(who, [(0.062, 0.140), (0.063, 0.1485), (0.084, 0.147), (0.085, 0.138)], tip=0.10),
+        "sole",
+        only("head"),
+        caps=(False, False),
+    )
+
+
+def cap_keeper(m, who):
+    """A flat cap with a dark band and a peak, the hair under it pressed down."""
+    for i, (x, y, z) in enumerate(m.v):
+        over = y - who["face"][1] - 0.085
+        if m.stuff[i][0] == PART["hair"] and over > 0:
+            m.v[i] = (0.025 + (x - 0.025) * 0.84, y - over * 0.6, z * 0.84)
+    m.skin(
+        turned_round(who, [(0.072, 0.120), (0.072, 0.131), (0.112, 0.134), (0.113, 0.122)], tip=0.06),
+        "trim",
+        only("head"),
+        caps=(False, False),
+    )
+    m.skin(
+        turned_round(
+            who,
+            [(0.108, 0.126), (0.118, 0.140), (0.142, 0.168), (0.152, 0.166), (0.160, 0.130), (0.163, 0.040)],
+            tip=0.10,
+        ),
+        "coat",
+        only("head"),
+    )
+    X, Y, Z = who["face"]
+    rows = [
+        [
+            (X - 0.008 + math.cos(a) * r, Y + 0.078 + drop + math.cos(a) * 0.01, Z + math.sin(a) * r * 0.94)
+            for a in (lerp(-1.05, 1.05, k / 10) for k in range(11))
+        ]
+        for r, drop in ((0.124, 0.004), (0.172, -0.022), (0.170, -0.028), (0.124, -0.004))
+    ]
+    m.skin(rows, "sole", only("head"), wrap=False)
+    c = np.array((X + 0.126, Y + 0.100, Z))
+    m.skin(
+        tube(
+            [c, c + np.array((0.008, 0, 0)), c + np.array((0.011, 0, 0))],
+            [0.016, 0.016, 0.010],
+            n=8,
+            up=(0, 1, 0),
+        ),
+        "metal",
+        only("head"),
+    )
+
+
 # ------------------------------------------------------------------ coats
 def trunk_joint(who, hem):
     """The coat above the waist goes with the chest, below it with the hips, and its skirt with the four it hangs by: before and behind, on either side."""
@@ -624,6 +746,23 @@ COAT = {
         (0.730, -0.008, 0.120, 0.136, 0.172, 2.1),
     ],
 }
+# A child's hangs straight and wide from the shoulders, to be grown into; a station-keeper's is buttoned down to the knee.
+COAT["child"] = [
+    (
+        y,
+        x,
+        f + 0.05 * smooth(1.2, 0.7, y),
+        b + 0.05 * smooth(1.2, 0.7, y),
+        w + 0.05 * smooth(1.25, 0.9, y),
+        sq,
+    )
+    for y, x, f, b, w, sq in COAT["her"]
+    if y > 0.5
+]
+COAT["keeper"] = COAT["him"][:-1] + [
+    (0.700, -0.008, 0.128, 0.144, 0.180, 2.1),
+    (0.560, -0.008, 0.142, 0.160, 0.194, 2.0),
+]
 
 
 def coat_at(who, y, t, out=0.0):
@@ -635,7 +774,7 @@ def coat_at(who, y, t, out=0.0):
     x = math.copysign(abs(cs) ** e, cs) * ((f if cs >= 0 else b) + out)
     z = math.copysign(abs(sn) ** e, sn) * (w + out)
     # It falls in folds, deeper toward the hem, none quite like the next.
-    deep = smooth(h + 0.06, hem, y) * (0.30 if who is HER else 0.13)
+    deep = smooth(h + 0.06, hem, y) * (0.30 if who["like"] == "her" else 0.13)
     # Round where it is full, and a sharp crease between.
     fold = (
         0.62
@@ -693,7 +832,7 @@ def coat(m, who):
         14,
         0.004,
         lambda a, b: (
-            lerp(-0.17, 0.10, a) * (1 if who is HER else 1.25),
+            lerp(-0.17, 0.10, a) * (1 if who["like"] == "her" else 1.25),
             lerp(nk - 0.10, who["hips"] + 0.05, b),
         ),
     )
@@ -710,11 +849,11 @@ def coat(m, who):
             0.004,
             lambda a, b, s=s: (
                 s * lerp(0.10 + 0.25 * (1 - b), 0.30 + 1.0 * (1 - b) ** 1.2, a),
-                lerp(nk - 0.055, nk - (0.25 if who is HER else 0.28), b),
+                lerp(nk - 0.055, nk - (0.25 if who["like"] == "her" else 0.28), b),
             ),
         )
     # Buttons, two and two.
-    rows_ = (0.20, 0.27, 0.34) if who is HER else (0.27, 0.35, 0.43)
+    rows_ = (0.20, 0.27, 0.34) if who["like"] == "her" else (0.27, 0.35, 0.43)
     for d in rows_:
         for s in (0.30, -0.36):
             c = np.array(coat_at(who, nk - d, s, 0.0))
@@ -741,7 +880,7 @@ def coat(m, who):
         row = []
         for k in range(n + 1):
             t = lerp(0.38, TAU - 0.38, k / n)
-            r = (0.060 if who is HER else 0.070) + out
+            r = (0.060 if who["like"] == "her" else 0.070) + out
             drop = 0.02 * (math.cos(t) * 0.5 + 0.5) * (1 if i > 2 else 0.4)
             row.append((-0.008 + math.cos(t) * r * 0.98, nk + y - drop, math.sin(t) * r * 1.12))
         rows.append(row)
@@ -760,7 +899,7 @@ def coat(m, who):
             for a in (k / 8 * TAU for k in range(9))
         ]
         m.skin(tube(hoop, [0.006] * 9, n=4, up=(1, 0, 0)), "metal", j)
-    else:
+    elif who is not CHILD:
         # The strap of a bag over his shoulder would hide the coat; a seam down the back is enough.
         patch(
             "trim",
@@ -779,7 +918,7 @@ def coat(m, who):
 # ------------------------------------------------------------------ arms and hands
 def arms(m, who):
     nk = who["neck"]
-    thick = 0.92 if who is HER else 1.06
+    thick = 0.92 if who["like"] == "her" else 1.06
     for s, up, fore in ((1, "upperN", "foreN"), (-1, "upperF", "foreF")):
         sh, el, wr = (
             np.array((-0.005, nk - 0.085, s * 0.135)),
@@ -834,7 +973,7 @@ def arms(m, who):
         m.skin(cuff, "trim", only(fore), caps=(False, False))
         # A hand, half closed: a palm, four fingers and a thumb.
         d = (wr - el) / np.linalg.norm(wr - el)
-        size = 0.94 if who is HER else 1.08
+        size = 0.94 if who["like"] == "her" else 1.08
         inward = np.array((0.0, 0.0, -s))
         palm = [
             wr + d * a * size + inward * b * size
@@ -888,7 +1027,7 @@ def legs(m, who):
             t = smooth(knee + 0.06, knee - 0.06, p[1])
             return {shin: t, thigh: 1 - t}
 
-        if who is HER:
+        if who["like"] == "her":
             #       y      back/forward  deep   wide
             form = [
                 (h + 0.03, 0, 0.074, 0.066),
@@ -922,14 +1061,14 @@ def legs(m, who):
             cx, rx, rz = table(form, y)
             ruck = (
                 0
-                if who is HER
+                if who["like"] == "her"
                 else 0.0035 * math.sin(y * 95) * smooth(0.24, 0.10, y)
                 + 0.003 * math.sin(y * 70 + 1) * math.exp(-(((y - knee) / 0.07) ** 2))
             )
             rows.append(ring((cx, y, zat(y)), (rx + ruck, rx + ruck), rz + ruck * 0.6, n=12))
         m.skin(rows, "legs", bend, flip=True)
         # The foot, from heel to toe, its sole flat on the ground.
-        long = 0.232 if who is HER else 0.262
+        long = 0.232 if who["like"] == "her" else 0.262
         heel = -0.062
 
         def shoe(x):
@@ -967,7 +1106,7 @@ def legs(m, who):
         for i in range(11):
             x = 1 - (1 - i / 10) ** 1.25
             w, t = shoe(x)
-            if who is HIM:
+            if who["like"] == "him":
                 w *= 1.13
                 t *= 1.0
             low = 0.014
@@ -984,12 +1123,14 @@ def legs(m, who):
         for i in range(11):
             x = 1 - (1 - i / 10) ** 1.25
             w, _ = shoe(x)
-            if who is HIM:
+            if who["like"] == "him":
                 w *= 1.13
             w += 0.0035
             # Hers has a heel under it, his is all one.
-            lift = 0.004 + (0.009 * smooth(0.28, 0.36, x) * smooth(0.62, 0.5, x) if who is HER else 0)
-            high = 0.017 if who is HER else 0.024
+            lift = 0.004 + (
+                0.009 * smooth(0.28, 0.36, x) * smooth(0.62, 0.5, x) if who["like"] == "her" else 0
+            )
+            high = 0.017 if who["like"] == "her" else 0.024
             sole.append(
                 [
                     (heel - 0.003 + x * (long + 0.006), y, z2 + zz)
@@ -997,7 +1138,7 @@ def legs(m, who):
                 ]
             )
         m.skin(sole, "sole", only(foot), flip=False)
-        if who is HER:
+        if who["like"] == "her":
             top = [
                 ring((-0.002, y, z2), (r, r), r * 0.94, n=12)
                 for y, r in (
@@ -1022,7 +1163,7 @@ def scarf(m, who):
     j = lambda p, i, k: dict(
         head=smooth(nk, nk + 0.10, p[1]) * 0.55, chest=1 - smooth(nk, nk + 0.10, p[1]) * 0.55
     )
-    big = 1.0 if who is HER else 0.9
+    big = 1.0 if who["like"] == "her" else 0.9
     # Wound round twice, each turn lying across the one before.
     for lay, (y, r, tube_r, tilt, turn) in enumerate(
         (
@@ -1079,13 +1220,14 @@ def scarf(m, who):
         m.skin(rows, "scarf", only("tail"), lambda p, i, k: 1 + min(i, 1) * 0.07)
 
 
-# ------------------------------------------------------------------ her case
+# ------------------------------------------------------------------ what they have with them
 LOAD = (0.5, 0.196, -0.235 / 1.1)
+HAND = 0.285  # a hand that has it is so far over its middle
 
 
-def case(m):
-    w, h, d = 0.281, 0.190, 0.099
-    c = 0.018
+def box_about(m, middle, joint, c=0.018):
+    """Something square with its edges taken off, about a middle."""
+    LOAD = middle
 
     def box(hw, hh, hd, part, at=(0, 0, 0), bevel=0.012):
         rows = []
@@ -1109,8 +1251,14 @@ def case(m):
                         )
                     )
             rows.append(row)
-        m.skin(rows, part, only("load"))
+        m.skin(rows, part, joint)
 
+    return box
+
+
+def case(m):
+    w, h, d = 0.281, 0.190, 0.099
+    box = box_about(m, LOAD, only("load"))
     box(w, h, d, "case")
     for x in (-0.165, 0.165):
         box(0.020, h + 0.006, d + 0.006, "strap", (x, 0, 0), 0.004)
@@ -1124,6 +1272,78 @@ def case(m):
         for a in (k / 10 * math.pi for k in range(11))
     ]
     m.skin(tube(hoop, [0.0125] * 11, n=6, up=(0, 0, 1)), "strap", only("load"))
+
+
+def balloon(m):
+    """It goes up from the hand on a string, and the wind has it: the more the higher (`loose`)."""
+    x, y, z = LOAD
+    y += HAND
+    far = lambda p, i, k: smooth(y, y + 1.3, p[1])
+    line = [(x, y - 0.06 + 0.145 * i, z) for i in range(9)]
+    m.skin(tube(line, [0.005] * 9, n=4, up=(1, 0, 0)), "legs", only("load"), far)
+    top = y + 1.10
+    rows = [
+        [(x + math.cos(a) * r, top + h, z + math.sin(a) * r) for a in (k / 20 * TAU for k in range(20))]
+        for h, r in (
+            (-0.005, 0.026),
+            (0.012, 0.012),
+            (0.035, 0.040),
+            (0.10, 0.118),
+            (0.18, 0.176),
+            (0.27, 0.205),
+            (0.36, 0.196),
+            (0.43, 0.150),
+            (0.475, 0.080),
+            (0.487, 0.022),
+        )
+    ]
+    m.skin(rows, "toy", only("load"), lambda p, i, k: 1.0)
+
+
+def satchel(m, who):
+    """A school satchel, square on the back, with its two straps over the shoulders."""
+    nk = who["neck"]
+    box = box_about(m, (-0.185, nk - 0.235, 0.0), only("chest"), 0.024)
+    box(0.075, 0.150, 0.125, "case", bevel=0.02)
+    box(0.082, 0.085, 0.130, "case", (-0.004, 0.072, 0), 0.02)
+    for s in (1, -1):
+        line = curve(
+            [
+                (-0.12, nk - 0.10, s * 0.085),
+                (-0.05, nk - 0.022, s * 0.092),
+                (0.055, nk - 0.055, s * 0.094),
+                (0.108, nk - 0.16, s * 0.100),
+                (0.07, nk - 0.30, s * 0.125),
+                (-0.10, nk - 0.34, s * 0.11),
+            ],
+            14,
+        )
+        m.skin(tube(line, [(0.020, 0.007)] * 14, n=6, up=(0, 0, 1)), "case", only("chest"))
+    box(0.004, 0.020, 0.018, "metal", (-0.086, -0.015, 0), 0.004)
+
+
+def lantern(m):
+    """A railwayman's lantern on its bail: a foot and a cap of iron, and the light between."""
+    x, y, z = LOAD
+    about = lambda rows, part: m.skin(
+        [
+            [(x + math.cos(a) * r, y + h, z + math.sin(a) * r) for a in (k / 12 * TAU for k in range(12))]
+            for h, r in rows
+        ],
+        part,
+        only("load"),
+    )
+    about([(-0.045, 0.060), (-0.045, 0.074), (-0.012, 0.074), (-0.006, 0.050)], "sole")
+    about([(-0.010, 0.050), (0.030, 0.064), (0.075, 0.064), (0.112, 0.048)], "lamp")
+    about(
+        [(0.108, 0.050), (0.112, 0.076), (0.128, 0.070), (0.160, 0.034), (0.182, 0.030), (0.186, 0.012)],
+        "sole",
+    )
+    hoop = [
+        (x + math.cos(a) * 0.072, y + 0.115 + math.sin(a) * (HAND - 0.115), z)
+        for a in (k / 12 * math.pi for k in range(13))
+    ]
+    m.skin(tube(hoop, [0.006] * 13, n=5, up=(0, 0, 1)), "metal", only("load"))
 
 
 # ------------------------------------------------------------------ the cat
@@ -1441,16 +1661,34 @@ def rigged(ob, m, who):
     ob.modifiers.new("rig", "ARMATURE").object = rig
 
 
+# What each has on their head, and what with them.
+WEARS = dict(her=(hair_her,), him=(hair_him,), child=(hair_child, hat_child), keeper=(hair_him, cap_keeper))
+HAS = dict(
+    her=lambda m, who: case(m),
+    him=None,
+    child=lambda m, who: (satchel(m, who), balloon(m)),
+    keeper=lambda m, who: lantern(m),
+)
+
+
 def build(who):
     m = Mould()
     head(m, who)
-    (hair_her if who is HER else hair_him)(m, who)
+    for worn in WEARS[who["name"]]:
+        worn(m, who)
+    # All of a head is larger from where it sits on the neck, but for the neck.
+    nk, k = who["neck"] + 0.055, who["large"]
+    if k != 1:
+        for i, (x, y, z) in enumerate(m.v):
+            by = lerp(1, k, smooth(nk - 0.03, nk + 0.02, y))
+            m.v[i] = (0.025 + (x - 0.025) * by, nk + (y - nk) * by, z * by)
+        who["face"] = (0.025, nk + 0.13 * k, 0.0)
     legs(m, who)
     coat(m, who)
     arms(m, who)
     scarf(m, who)
-    if who is HER:
-        case(m)
+    if HAS[who["name"]]:
+        HAS[who["name"]](m, who)
     outward(m)
     shade(m, who)
     return m
@@ -1469,6 +1707,34 @@ INK = {
         trim="c52f3a",
         sole="3a2330",
         metal="f2c66b",
+    ),
+    "child": dict(
+        skin="ffd4bd",
+        hair="5a3a34",
+        coat="5f9fd8",
+        legs="f4f0ee",
+        shoes="40365c",
+        scarf="fff2db",
+        case="d8404a",
+        strap="d8404a",
+        trim="ffd24a",
+        sole="2b2440",
+        metal="f2c66b",
+        toy="ff5a4f",
+    ),
+    "keeper": dict(
+        skin="f2c3a4",
+        hair="b9b4c2",
+        coat="f3ead8",
+        legs="2f3354",
+        shoes="2b2440",
+        scarf="3c4a86",
+        case="b56640",
+        strap="f5d6a1",
+        trim="2f3a72",
+        sole="2b2440",
+        metal="f2c66b",
+        lamp="ffd27a",
     ),
     "cat": dict(fur="f0a04c", pale="fff0dc", nose="d9706a", eye="2a1a2e"),
     "him": dict(
@@ -1569,15 +1835,14 @@ def preview(objs):
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 objs = []
-for who in (HER, HIM):
-    if who["name"] == ("him" if "her" in ARGS else "her" if "him" in ARGS else ""):
-        continue
+asked = [who for who in FOLK if who["name"] in ARGS]
+for who in asked or FOLK:
     m = build(who)
     ob = mesh_of(m, who["name"], who)
     rigged(ob, m, who)
     objs.append((ob, who))
     print(who["name"], len(m.v), "points", sum(len(f) - 2 for f in m.f), "triangles")
-if not {"her", "him"} & set(ARGS):
+if not asked:
     m = cat_done()
     objs.append((mesh_of(m, "cat", CAT), CAT))
     print("cat", len(m.v), "points", sum(len(f) - 2 for f in m.f), "triangles")

@@ -70,40 +70,14 @@ export const facing = (yaw: number, pitch: number): readonly [number, number, nu
   Math.cos(yaw) * Math.cos(pitch),
 ];
 
-/**
- * The hours a page's picture keeps to, each at its part of the stretch: a
- * light page's day runs from the cat on the bench to the sun on the water,
- * and is long in the late afternoon; a dark page's from there, long at dusk
- * while they stand on the deck, to the last dark before dawn.
- */
-const KEPT = {
-  light: [
-    [0, 13.1],
-    [0.14, 15.6],
-    [0.28, 16.45],
-    [0.6, 16.98],
-    [0.9, 17.75],
-    [1, 18.2],
-  ],
-  dark: [
-    [0, 18.15],
-    [0.5, 19.9],
-    [0.68, 20.5],
-    [0.84, 24.4],
-    [1, 28.6],
-  ],
-} as const satisfies Record<string, readonly (readonly [part: number, hour: number])[]>;
-
-/** The hour `part` of the way through a page's stretch. */
-function hourOf(kept: (typeof KEPT)[keyof typeof KEPT], part: number): number {
-  const next = kept.findIndex(([at]) => at > part);
-  const [from, to] = [kept[next - 1] ?? kept[0], kept[next] ?? kept[kept.length - 1]];
-  if (!to || to[0] === from[0]) return to?.[1] ?? 12;
-  return lerp(from[1], to[1], (part - from[0]) / (to[0] - from[0]));
-}
-
+/** The hours of a day. */
+const DAY = 24;
+/** How much of an hour goes by in a second: one even pace, at which people walk and trains run as they do. */
+export const PACE = 0.02;
 /** A page's stretch of the day, in seconds of the scene's own time. */
-export const STRETCH = 156;
+export const STRETCH = 190;
+/** The hour it begins: a light page has the afternoon, a dark page goes on from there, from sundown to the last train. */
+const BEGINS = { light: 14.4, dark: 18.2 } as const;
 /** How far off the keeper is first seen, how far behind the eye it is let go, and how long it takes between. */
 const FAR = 760;
 const BEHIND = 14;
@@ -113,7 +87,7 @@ const CROSSING = 46;
 export const KEEPER = { x: -1.2, y: 9, radius: 32, band: 0.95 } as const;
 
 export interface Now {
-  /** The hour at the eye. */
+  /** The hour at the eye: it goes on from day to day, as the clouds do. */
   readonly hour: number;
   /** How far along the line the keeper stands, and how many hours are across it. */
   readonly keeper: { readonly z: number; readonly hours: number };
@@ -125,7 +99,6 @@ export interface Now {
  * the moment it passes the eye nothing changes but what it stood before.
  */
 export function nowAt(elapsed: number, dark: boolean): Now {
-  const kept = dark ? KEPT.dark : KEPT.light;
   const t = ((elapsed % STRETCH) + STRETCH) % STRETCH;
   // It passes the eye as the stretch ends, and is let go behind it as the next begins.
   const left = STRETCH - t;
@@ -133,8 +106,10 @@ export function nowAt(elapsed: number, dark: boolean): Now {
   const coming = clamp01(1 - left / CROSSING);
   const passing = t * speed * 0.35;
   const z = passing < BEHIND ? passing : lerp(-FAR, 0, coming === 0 ? 0 : approach(coming));
-  const hours = hourOf(kept, 1) - hourOf(kept, 0);
-  return { hour: hourOf(kept, t / STRETCH), keeper: { z, hours: 24 - hours } };
+  return {
+    hour: BEGINS[dark ? "dark" : "light"] + t * PACE + Math.floor(elapsed / STRETCH) * DAY,
+    keeper: { z, hours: DAY - STRETCH * PACE },
+  };
 }
 
 /** The keeper comes fast out of the distance and slowly over the eye. */

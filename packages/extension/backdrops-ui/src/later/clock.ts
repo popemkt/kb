@@ -3,11 +3,20 @@
  * by the hour asks here, so what a ring shows an hour on is what the picture
  * itself comes to.
  *
- * She comes in the early afternoon and waits on the bench. He comes off the
- * five o'clock train. They walk out through the gate to the machine, come
- * back to the bench with something warm as the sun goes down, and take the
- * eight o'clock home, he holding back at the door for her. The cat has the
- * end of the bench the whole time.
+ * The gate in the deck is an hour across. So whoever goes through it on the
+ * half hour and comes back an hour later is seen on both sides of it at once,
+ * as they are and as they will be; and the four of them go by turns, two on
+ * the half hour and two against them, so at nearly any hour there is somebody
+ * to be seen twice (`posture.test.ts`). They know it. Before they go through
+ * they stop and wave, and an hour on, on the other side, they wave back.
+ *
+ * She comes in the early afternoon with her case, and waits. He comes off the
+ * train before five, and she goes to meet him. They go to the machine and
+ * stand at the rail, sit on the bench as the sun goes down, and take the last
+ * train home, he holding back at the door for her. A child with a balloon is
+ * everywhere at once till supper. The stationmaster winds the clock, empties
+ * the post box, lights the lamps and goes his round with a lantern. The cat
+ * has the end of the bench the whole time.
  *
  * Nobody and nothing comes or goes but by a way one can see: on foot along
  * the deck, through the door of a train, or in somebody's hand.
@@ -16,7 +25,8 @@
  * all reckoned in numbers, once a frame for each hour that can be seen
  * (`almanac.ts`), so a shader only looks up what somebody is doing.
  */
-import { clamp, clamp01, lerp, smoothstep, TAU } from "../scene/math";
+import { angleDelta, clamp, clamp01, lerp, smoothstep, TAU } from "../scene/math";
+import { PACE } from "./plan";
 
 /** Where the bench, the jetty's end, the machine and the way in are, along the deck. */
 export const SPOTS = { bench: 7.3, edge: -3.5, machine: 13.4, out: 17.4 } as const;
@@ -25,16 +35,21 @@ export const WALK = -14.7;
 const SEAT = -15.38;
 /** Where one is aboard: past the door, and behind the side of the train. */
 const ABOARD = -5.5;
+/** Against the rail at the back, and before the machine. */
+const RAIL = -17.05;
+const SHELF = [SPOTS.machine + 0.65, -15.7] as const;
 
-/** One stretch of someone's day: when they set off, how long they walk, and where to. */
-type Walk = readonly [at: number, over: number, to: readonly [x: number, z: number]];
+type Spot = readonly [x: number, z: number];
+/** What somebody does next: at an hour they turn a way, or walk to a place and turn that way there. How long a walk takes is how far it is (`paced`). */
+type Move = readonly [at: number, way: number, to?: Spot];
 
 /**
- * How somebody walks, and nobody quite as another: how far two of their easy
- * steps go, in metres; how far they get ahead of an even pace and behind it
+ * How somebody walks, and nobody quite as another: how fast, in metres a
+ * second; how far two of their easy steps go, in metres; how far they get ahead of an even pace and behind it
  * again, as a part of the way, and how often; and what their steps are drawn by.
  */
 interface Gait {
+  readonly speed: number;
   readonly stride: number;
   readonly drift: readonly [much: number, often: number];
   readonly draw: number;
@@ -47,79 +62,235 @@ const AHEAD = 0.27;
 /** How much one step differs from the next, in metres. */
 const UNEVEN = 0.07;
 /** How long it takes to turn, half of it, in hours; and how much one turns before feet have to be lifted for it. */
-const TURNING = 0.014;
+const TURNING = 0.016;
 const SHUFFLES = 0.5;
 
-/** How somebody is turned when they do not walk, until an hour. */
-type Rest = readonly [until: number, way: number];
-/** When they sit, and how long it takes them to sit down and get up. */
-type Sitting = readonly [from: number, to: number, into: number, out: number];
+/** How long it takes to sit down, and to get up again. */
+const SITTING = { down: 0.05, up: 0.04 } as const;
+
+/** What one does with one's hands where one stands. `posture.ts` has how. */
+export type Act = "wave" | "point" | "reach" | "pet" | "lean";
+/** How long it takes to begin it, and to leave off. */
+const BEGINS = 0.016;
 
 /** When something is put down or picked up, and how long the stoop for it takes. */
 type Stoop = readonly [at: number, over: number];
 
-/** One of the two: their whole day. */
+/** One of them: their whole day. */
 interface Told {
   readonly gait: Gait;
   readonly here: readonly [from: number, to: number];
-  readonly from: readonly [x: number, z: number];
-  readonly walks: readonly Walk[];
-  readonly rests: readonly Rest[];
-  readonly sits: readonly Sitting[];
-  /** What they have with them when they come, where they put it down and pick it up again. */
-  readonly load?: { readonly down: Stoop; readonly up: Stoop };
+  readonly from: Spot;
+  /** Which way they face as they come. */
+  readonly facing: number;
+  readonly moves: readonly Move[];
+  readonly sits?: readonly (readonly [from: number, to: number])[];
+  readonly does?: readonly (readonly [from: number, to: number, act: Act])[];
+  /** What they have with them: never out of their hand, or where they put it down and pick it up again. */
+  readonly load?: "kept" | { readonly down: Stoop; readonly up: Stoop };
 }
 
 const QUARTER = Math.PI / 2;
 
+/** Which way: along the deck to where it ends, back to the trains, toward the eye, and out over the water behind. */
+const [ON, BACK, HERE, AWAY] = [0, Math.PI, QUARTER, -QUARTER];
+
+/** Where each of them stands to wave at the gate, on this side of it and beyond. */
+const GATE = {
+  her: [
+    [10.75, WALK],
+    [13.9, WALK],
+  ],
+  him: [
+    [8.7, WALK - 0.25],
+    [14.9, WALK - 0.25],
+  ],
+  child: [
+    [10.9, -14.1],
+    [13.85, -14.2],
+  ],
+  keeper: [
+    [8.9, -13.7],
+    [15, -14],
+  ],
+} as const;
+/** What the stationmaster has to do: the clock, the post and the lamp by the trains. */
+const ROUND = { clock: [3.55, -16.3], post: [1.9, -16.1], lamp: [-2.6, -14.3] } as const;
+
 /** The story: everything there is to know of who is where, told once. */
 const STORY = {
   her: {
-    gait: { stride: 1.12, drift: [0.011, 2], draw: 3.1 },
-    here: [13.3, 20.3],
+    gait: { speed: 1.05, stride: 1.12, drift: [0.011, 2], draw: 3.1 },
+    here: [14.2, 21.345],
     from: [SPOTS.out, WALK],
-    walks: [
-      [13.3, 1.2, [SPOTS.bench, SEAT]],
-      [17.1, 0.087, [2.75, WALK]],
-      [17.31, 0.176, [13.1, WALK]],
-      [17.925, 0.172, [SPOTS.bench, SEAT]],
-      [19.985, 0.245, [ABOARD - 0.5, WALK]],
-    ],
-    // On the bench she looks down the line; then at him, and then at the sun.
-    rests: [
-      [14.66, Math.PI],
-      [17.13, QUARTER * 1.3],
-      [18, Math.PI],
-      [19.945, QUARTER * 0.8],
-      [24, Math.PI],
+    facing: BACK,
+    moves: [
+      [14.37, BACK, [SPOTS.bench, SEAT]],
+      [14.645, HERE],
+      // To the machine, and back from the rail an hour later.
+      [15.24, ON, GATE.her[0]],
+      [15.46, AWAY, SHELF],
+      [15.69, AWAY, [15.3, RAIL]],
+      [16.25, BACK, GATE.her[1]],
+      [16.46, AWAY, [SPOTS.bench + 1.25, SEAT + 0.15]],
+      // He is on this one.
+      [16.76, BACK, [2.75, WALK]],
+      [17.19, ON, GATE.her[0]],
+      [17.46, AWAY, [13.1, RAIL]],
+      [18.24, BACK, GATE.her[1]],
+      [18.46, HERE, [SPOTS.bench, SEAT]],
+      [19.39, ON, GATE.her[0]],
+      [19.58, AWAY, [13.3, RAIL]],
+      [20.39, BACK, GATE.her[1]],
+      [20.57, BACK, [SPOTS.bench, SEAT]],
+      [20.77, HERE, [-2.4, WALK]],
+      [21.13, BACK, [ABOARD - 0.5, WALK]],
     ],
     // Her case, beside her on the deck.
-    load: { down: [14.49, 0.16], up: [19.952, 0.05] },
+    load: { down: [14.6, 0.04], up: [20.72, 0.04] },
     sits: [
-      [14.68, 17.075, 0.16, 0.036],
-      [18.118, 19.95, 0.046, 0.04],
+      [14.67, 15.21],
+      [18.65, 19.36],
+    ],
+    does: [
+      [15.34, 15.45, "wave"],
+      [15.6, 15.68, "reach"],
+      [15.77, 16.22, "lean"],
+      [16.34, 16.45, "wave"],
+      [16.58, 16.73, "pet"],
+      [16.93, 17.0, "wave"],
+      [17.36, 17.45, "wave"],
+      [17.56, 18.21, "lean"],
+      [18.33, 18.45, "wave"],
+      [19.48, 19.57, "wave"],
+      [19.69, 20.36, "lean"],
+      [20.47, 20.56, "wave"],
     ],
   },
   him: {
-    gait: { stride: 1.36, drift: [-0.016, 1], draw: 8.7 },
-    here: [17.035, 20.3],
+    gait: { speed: 1.12, stride: 1.36, drift: [-0.016, 1], draw: 8.7 },
+    here: [16.855, 21.345],
     from: [ABOARD, WALK],
-    walks: [
-      [17.062, 0.138, [1.5, WALK]],
-      [17.337, 0.172, [12, WALK]],
-      [17.894, 0.2, [6.2, SEAT]],
-      [19.97, 0.19, [SPOTS.edge + 0.5, WALK + 1]],
-      [20.205, 0.05, [ABOARD, WALK]],
+    facing: ON,
+    moves: [
+      [16.886, ON, [1.5, WALK]],
+      [17.2, ON, GATE.him[0]],
+      [17.47, AWAY, SHELF],
+      [17.71, AWAY, [12.3, RAIL]],
+      [18.25, BACK, GATE.him[1]],
+      [18.47, HERE, [6.2, SEAT]],
+      [19.4, ON, GATE.him[0]],
+      [19.59, AWAY, [12.4, RAIL]],
+      [20.39, BACK, GATE.him[1]],
+      [20.58, BACK, [5.4, WALK]],
+      [20.79, BACK, [-3, -13.8]],
+      // At the door he turns to her.
+      [21.08, HERE * 0.6],
+      [21.205, BACK, [ABOARD, WALK]],
     ],
-    // At the door he turns to her.
-    rests: [
-      [18, 0.2],
-      [20.05, QUARTER * 1.2],
-      [24, 0.3],
+    sits: [[18.67, 19.37]],
+    does: [
+      [17.05, 17.1, "wave"],
+      [17.36, 17.45, "wave"],
+      [17.61, 17.69, "reach"],
+      [17.8, 18.22, "lean"],
+      [18.34, 18.45, "wave"],
+      [19.49, 19.57, "wave"],
+      [19.71, 19.95, "lean"],
+      [20, 20.14, "point"],
+      [20.18, 20.36, "lean"],
+      [20.47, 20.56, "wave"],
     ],
-    sits: [[18.15, 19.924, 0.034, 0.03]],
+  },
+  child: {
+    gait: { speed: 1.3, stride: 1, drift: [0.02, 3], draw: 5.3 },
+    here: [14.2, 19.62],
+    from: [SPOTS.out, -14.1],
+    facing: BACK,
+    moves: [
+      [14.45, AWAY, [16.2, RAIL]],
+      [15.25, BACK, GATE.child[1]],
+      // To the cat, down to the trains, and back.
+      [15.49, AWAY, [SPOTS.bench + 1.25, SEAT + 0.15]],
+      [15.86, BACK, [0.6, -14.1]],
+      [16.17, ON, GATE.child[0]],
+      [16.5, AWAY, SHELF],
+      [16.8, AWAY, [16.2, RAIL]],
+      [17.27, BACK, GATE.child[1]],
+      [17.5, AWAY, [SPOTS.bench + 1.25, SEAT + 0.15]],
+      [17.82, BACK, [0.6, -14.1]],
+      [18.17, ON, GATE.child[0]],
+      [18.51, AWAY, [15.2, RAIL]],
+      [19.28, BACK, GATE.child[1]],
+      [19.52, ON, [SPOTS.out, -14.1]],
+    ],
+    load: "kept",
+    does: [
+      [14.7, 14.95, "point"],
+      [15.35, 15.48, "wave"],
+      [15.6, 15.83, "pet"],
+      [16.04, 16.15, "point"],
+      [16.37, 16.49, "wave"],
+      [16.62, 16.74, "reach"],
+      [16.95, 17.15, "point"],
+      [17.37, 17.49, "wave"],
+      [17.61, 17.79, "pet"],
+      [18, 18.13, "wave"],
+      [18.37, 18.49, "wave"],
+      [18.75, 19.1, "point"],
+      [19.37, 19.49, "wave"],
+    ],
+  },
+  keeper: {
+    gait: { speed: 0.95, stride: 1.24, drift: [-0.008, 2], draw: 12.9 },
+    here: [13.4, 23.4],
+    from: [SPOTS.out, -13.7],
+    facing: BACK,
+    moves: [
+      [13.5, HERE * 1.2, [15.7, -15.9]],
+      [15.4, BACK, GATE.keeper[1]],
+      // The clock, the post, and back through.
+      [15.64, AWAY, ROUND.clock],
+      [16.03, AWAY, ROUND.post],
+      [16.28, ON, GATE.keeper[0]],
+      [16.63, HERE * 0.8, [15.7, -15.9]],
+      [17.42, BACK, GATE.keeper[1]],
+      // The lamps, as the sun goes.
+      [17.64, AWAY, ROUND.lamp],
+      [18.14, ON, GATE.keeper[0]],
+      [18.64, HERE * 1.2, [15.7, -15.9]],
+      [19.4, BACK, GATE.keeper[1]],
+      [19.64, AWAY, ROUND.clock],
+      [20.02, ON, GATE.keeper[0]],
+      [20.64, HERE * 0.8, [15.7, -15.9]],
+      // He sees the last train off, and has another look at the lamp.
+      [21.15, BACK, GATE.keeper[1]],
+      [21.62, AWAY, ROUND.lamp],
+      [22.14, ON, GATE.keeper[0]],
+      [22.64, HERE * 1.2, [15.7, -15.9]],
+      [23.3, ON, [SPOTS.out, -13.7]],
+    ],
+    load: "kept",
+    does: [
+      [15.5, 15.6, "wave"],
+      [15.86, 16.0, "reach"],
+      [16.13, 16.25, "reach"],
+      [16.51, 16.61, "wave"],
+      [17.51, 17.61, "wave"],
+      [18.02, 18.12, "reach"],
+      [18.48, 18.61, "wave"],
+      [19.48, 19.61, "wave"],
+      [19.86, 19.99, "reach"],
+      [20.32, 20.6, "wave"],
+      [21.32, 21.6, "wave"],
+      [21.98, 22.11, "reach"],
+      [22.47, 22.6, "wave"],
+    ],
   },
 } as const satisfies Record<string, Told>;
+export type Who = keyof typeof STORY;
+/** All of them, in the order they are kept in. */
+export const NAMES = ["her", "him", "child", "keeper"] as const satisfies readonly Who[];
 
 /** So much of a way of `whole`, gone at an even pace but for `ease` of it at either end, in which one sets off and stops. It comes to `whole - ease`. */
 function ramped(at: number, whole: number, ease: number): number {
@@ -130,18 +301,18 @@ function ramped(at: number, whole: number, ease: number): number {
   );
 }
 
-/** What a walk comes to: how far and which way, and in how many strides of what length, the last a half one that brings the feet together. */
-function paced(from: readonly [number, number], [, , to]: Walk, { stride }: Gait) {
+/** What a walk comes to: how long it takes, which way it goes, and in how many strides of what length, the last a half one that brings the feet together. */
+function paced(from: Spot, to: Spot, { speed, stride: easy }: Gait) {
   const [dx, dz] = [to[0] - from[0], to[1] - from[1]];
   const long = Math.hypot(dx, dz);
-  const strides = Math.max(1, Math.round(long / stride + EASING.pace - 0.5)) + 0.5;
-  // Round by the near side, as one does who would be seen.
-  const heading = Math.atan2(dz, dx);
+  const strides = Math.max(1, Math.round(long / easy + EASING.pace - 0.5)) + 0.5;
+  const stride = long / (strides - EASING.pace);
   return {
+    over: (((strides + EASING.legs) * stride) / speed) * PACE,
     along: [dx / long, dz / long] as const,
     strides,
-    stride: long / (strides - EASING.pace),
-    heading: heading < -QUARTER ? heading + TAU : heading,
+    stride,
+    heading: Math.atan2(dz, dx),
   };
 }
 
@@ -174,6 +345,8 @@ export interface Someone {
   /** How far their head is turned ahead of it: one looks where one is going before one goes. */
   readonly lead: number;
   readonly load: Load;
+  /** What they do with their hands, and how much they are at it. */
+  readonly act: { readonly name: Act; readonly much: number };
 }
 
 /** What someone has with them: whether it is in their hand, how near the deck it is (1, on it), how far they stoop to it, and whether it stands there without them. */
@@ -184,6 +357,7 @@ interface Load {
   readonly left: boolean;
 }
 const NOTHING: Load = { held: false, lowered: 0, stoop: 0, left: false };
+const KEPT: Load = { ...NOTHING, held: true };
 
 /** How much of a stoop goes by before what is carried is down. */
 const SET = 0.55;
@@ -196,7 +370,8 @@ export const CASE = {
 } as const;
 
 function carried({ load }: Told, hour: number): Load {
-  if (!load) return NOTHING;
+  if (load === undefined) return NOTHING;
+  if (load === "kept") return KEPT;
   const { down, up } = load;
   const t = clamp01((hour - down[0]) / down[1]) - clamp01((hour - up[0]) / up[1]);
   return {
@@ -209,28 +384,41 @@ function carried({ load }: Told, hour: number): Load {
 
 /** One of their turns: from when to when, and how far round. */
 type Turn = readonly [from: number, to: number, round: number];
+/** One of their walks: when they set off, how long it takes, and from where to where. */
+export interface Walk {
+  readonly at: number;
+  readonly over: number;
+  readonly from: Spot;
+  readonly to: Spot;
+}
 
-/** Every turn in someone's day: from one rest to the next, into a walk and out of it. */
-function turnsOf({ from, walks, rests, gait }: Told): readonly Turn[] {
-  const rested = (hour: number) => rests.find(([until]) => until > hour)?.[1] ?? 0;
-  // Who walks as it changes how they rest comes to it at the end of their walk.
-  const walking = (hour: number) => walks.some(([at, over]) => at <= hour && hour < at + over);
-  const turns: Turn[] = rests
-    .slice(0, -1)
-    .filter(([until]) => !walking(until))
-    .map(([until, rest]) => [until - TURNING, until + TURNING, rested(until) - rest]);
-  let was = from;
-  for (const walk of walks) {
-    const [at, over, to] = walk;
-    const { heading } = paced(was, walk, gait);
-    // Nearly all of it is done before the first step is taken, and begun before the last.
-    turns.push(
-      [at - 1.6 * TURNING, at + 0.4 * TURNING, heading - rested(at)],
-      [at + over - 0.4 * TURNING, at + over + 1.6 * TURNING, rested(at + over) - heading],
-    );
-    was = to;
+/** How far round it is from one way to another: the shorter way, and right about by the near side, as one turns who would be seen. */
+function roundTo(from: number, to: number): number {
+  const round = angleDelta(from, to);
+  const unseen = Math.abs(round) > 2.6 && Math.sin(from + round / 2) < 0;
+  return unseen ? round - Math.sign(round) * TAU : round;
+}
+
+/** Everything somebody's moves come to: each walk, and each turn, into a walk, out of it, or where they stand. */
+function movesOf({ from, facing, moves, gait }: Told) {
+  const [walks, turns]: [Walk[], Turn[]] = [[], []];
+  let [at, way]: [Spot, number] = [from, facing];
+  const turned = (since: number, until: number, to: number) => {
+    const round = roundTo(way, to);
+    turns.push([since, until, round]);
+    way += round;
+  };
+  for (const [hour, rests, to] of moves) {
+    if (to !== undefined) {
+      const { over, heading } = paced(at, to, gait);
+      // Nearly all of a turn is done before the first step is taken, and begun before the last.
+      turned(hour - 1.6 * TURNING, hour + 0.4 * TURNING, heading);
+      turned(hour + over - 0.4 * TURNING, hour + over + 1.6 * TURNING, rests);
+      walks.push({ at: hour, over, from: at, to });
+      at = to;
+    } else turned(hour - TURNING, hour + TURNING, rests);
   }
-  return turns;
+  return { walks, turns };
 }
 
 /** One step is not quite the next: what sets the `nth` of a walk apart, from -0.5 to 0.5. */
@@ -240,9 +428,8 @@ const unlike = (nth: number, draw: number): number => {
 };
 
 /** One walk of somebody's, at an hour: how far they are, and what their feet do. */
-function walked(from: readonly [number, number], walk: Walk, gait: Gait, hour: number) {
-  const [at, over] = walk;
-  const { along, strides, stride } = paced(from, walk, gait);
+function walked({ at, over, from, to }: Walk, gait: Gait, hour: number) {
+  const { along, strides, stride } = paced(from, to, gait);
   const [much, often] = gait.drift;
   const t = clamp01((hour - at) / over);
   const long = strides + EASING.legs;
@@ -293,28 +480,38 @@ const STOOD: Tread = { stands: 0, next: 0, through: 0, lifted: 0 };
  * of their own and bring their feet together where they stop.
  */
 function told(someone: Told): (hour: number) => Someone {
-  const { here, from, walks, rests, sits, gait } = someone;
-  const turns = turnsOf(someone);
+  const { here, from, facing, sits = [], does = [], gait } = someone;
+  const { walks, turns } = movesOf(someone);
   const wayAt = (hour: number): number =>
     turns.reduce(
       (way, [since, until, round]) => way + smoothstep(since, until, hour) * round,
-      rests[0]?.[1] ?? 0,
+      facing,
     );
+  const at = (hour: number): Someone["act"] => {
+    const now = does.find(([since, until]) => since <= hour && hour < until);
+    if (!now) return { name: "wave", much: 0 };
+    const [since, until, name] = now;
+    return {
+      name,
+      much: smoothstep(since, since + BEGINS, hour) * smoothstep(until, until - BEGINS, hour),
+    };
+  };
   return (hour) => {
     let [x, z] = from;
     let now = { turn: 0, walk: 0, treads: [STOOD, STOOD] as readonly [Tread, Tread] };
-    let was = from;
     for (const walk of walks) {
-      if (hour < walk[0]) break;
-      const { gone, ...going } = walked(was, walk, gait, hour);
+      if (hour < walk.at) break;
+      const { gone, ...going } = walked(walk, gait, hour);
       x += gone[0];
       z += gone[1];
       now = going;
-      was = walk[2];
     }
     const sit = sits.reduce(
-      (most, [down, up, into, out]) =>
-        Math.max(most, smoothstep(down, down + into, hour) * smoothstep(up, up - out, hour)),
+      (most, [down, up]) =>
+        Math.max(
+          most,
+          smoothstep(down, down + SITTING.down, hour) * smoothstep(up, up - SITTING.up, hour),
+        ),
       0,
     );
     const way = wayAt(hour);
@@ -331,9 +528,17 @@ function told(someone: Told): (hour: number) => Someone {
       way,
       lead: wayAt(hour + TURNING * 0.6) - way,
       load: carried(someone, hour),
+      act: at(hour),
     };
   };
 }
 
-/** Her day and his, by the clock. */
-export const WHO = { her: told(STORY.her), him: told(STORY.him) } as const;
+/** Everybody's day, by the clock. */
+export const WHO: Readonly<Record<Who, (hour: number) => Someone>> = {
+  her: told(STORY.her),
+  him: told(STORY.him),
+  child: told(STORY.child),
+  keeper: told(STORY.keeper),
+};
+/** Every walk of theirs, in its order. */
+export const walksOf = (name: Who): readonly Walk[] => movesOf(STORY[name]).walks;

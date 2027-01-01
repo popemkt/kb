@@ -51,6 +51,7 @@ import {
   type V3,
   type V4,
 } from "./air";
+import type { Instances } from "./almanac";
 
 /** A point of a solid, as its own detail sees it. */
 export interface Spot {
@@ -89,7 +90,7 @@ export interface Paint {
 
 export interface SolidOptions {
   /** A thing that is somewhere else at another hour is drawn once for each it can be seen at: which hour this one of them is for (`Spot.nth`), and how many there are. */
-  readonly seenAt?: { readonly nth: F; readonly count: number };
+  readonly seenAt?: Instances;
   /** Whether any of it lies in the water, and runs out into the page with it. */
   readonly awash?: boolean;
   /** Where a point of the mould stands in the world; where it was moulded unless it says. */
@@ -252,7 +253,11 @@ export function solid(
   })();
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
-  if (seenAt) mesh.count = seenAt.count;
+  if (seenAt) {
+    mesh.onBeforeRender = () => {
+      mesh.count = seenAt.count();
+    };
+  }
   return mesh;
 }
 

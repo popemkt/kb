@@ -1,14 +1,12 @@
 import { readFileSync } from "node:fs";
 import { Matrix4, Vector3 } from "three/webgpu";
 import { describe, expect, it } from "vitest";
-import { WHO } from "./clock";
+import { NAMES, WHO, type Who } from "./clock";
 import { BUILD, posture, standing, type Place } from "./posture";
 import { JOINTS, skeleton, type Joint } from "./rig";
 
-const NAMES = ["her", "him"] as const;
-
 /** Where the model's own joints are, read out of the file as it is shipped. */
-function moulded(name: (typeof NAMES)[number]): ReadonlyMap<string, Vector3> {
+function moulded(name: Who): ReadonlyMap<string, Vector3> {
   const file = readFileSync(new URL("./folk.glb", import.meta.url));
   const long = file.readUInt32LE(12);
   const told = JSON.parse(file.subarray(20, 20 + long).toString("utf8"));
@@ -51,7 +49,7 @@ describe("their skeletons", () => {
   it("bring every limb to where the posture has its joints", () => {
     for (const name of NAMES) {
       const { bones, mould } = skeleton(BUILD[name]);
-      for (const hour of [17.22, 17.38, 17.44, 18.5, 19.97, 20.1]) {
+      for (const hour of [15.95, 17.08, 17.3, 18.48, 19, 20.74, 20.9]) {
         const held = posture(BUILD[name], WHO[name](hour), 0.3, 12);
         const now = bones(held);
         /** Where a joint goes when a bone has it. */

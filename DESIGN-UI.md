@@ -9766,19 +9766,28 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     is painted at the hour that answers, and its reflection goes the way the
     light did: to the water, then on. A ring therefore needs no picture of
     its own, and rings through rings cost no more than one.
-  - **A page's half of the day.** A light page runs from the early afternoon
-    to the sun on the water, a dark one from there, long at dusk, to the last
-    dark before dawn (`nowAt`, `plan.ts`). What ends a day is the law again:
+  - **A page's part of the day.** A light page has the afternoon, a dark one
+    goes on from there, from sundown to the last train (`nowAt`, `plan.ts`).
+    The clock has one even pace (`PACE`), which people walk at and trains run
+    at as they do, so nothing is ever hurried. What ends a day is the law again:
     one great ring comes up the line, the other half of the day across, and
     passes over the eye. The next day has already begun inside it, so nothing
     cuts.
   - **The story is told once** (`clock.ts`), as data: who comes when, where
-    they walk and when they sit. Everything that moves by the hour asks
+    they walk, when they sit and what they do with their hands. How long a
+    walk takes is how far it is. Everything that moves by the hour asks
     there, so what a ring shows an hour on is what the picture comes to. She
     comes in the early afternoon with a case, sets it down and waits beside
-    the cat. He comes off the five o'clock train, they walk through the ring
-    set in the deck to the machine and back, sit as the sun goes down and
-    take the eight o'clock home, he holding back at the door for her.
+    the cat. He comes off the train before five and she goes to meet him; they
+    stand at the rail, sit as the sun goes down and take the last train home,
+    he holding back at the door for her. A child with a balloon is everywhere
+    till supper, and the stationmaster winds the clock, empties the post box
+    and sees to the lamps.
+  - **Somebody is nearly always seen twice.** The gate in the deck is an hour
+    across, so whoever goes through it on the half hour and comes back an hour
+    later is on both sides of it at once. The four of them go by turns, two
+    against two. Before they go through they wave, and an hour on they wave
+    back. `posture.test.ts` holds both.
     **Nobody and nothing comes or goes but by a way one can see**: on foot,
     through the door of a train, through a ring, or in somebody's hand.
   - **It is reckoned in numbers, once a frame** (`almanac.ts`), for each of
@@ -9796,19 +9805,18 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     next, so the two are never in step.
   - **The timetable** (`timetable.ts`) sends trains both ways: out of the rings
     and past the eye, from behind the eye into the rings, and two that stop.
-    How long one takes is told in the pace of its own hour, since the picture
-    hurries through some, and `timetable.test.ts` holds each to the speed of a
-    train.
+    `timetable.test.ts` holds each to the speed of a train.
   - **What stands there is solid** (`mould.ts`, `solid.ts`). The station, the
     train and the line are moulded from slabs, rods and balls, painted by the
     one painter at the hour each point is seen at. Each face knows its edges,
     which turn over a little and take a rim, and a rod is never drawn thinner
     than a pixel.
-  - **The two of them and the cat are moulded in Blender** (`folk.py`, which
-    writes `folk.glb`), the two hung on bones. `posture.ts` says where the joints are and
-    `rig.ts` turns the bones there; `rig.test.ts` holds the model's joints to
+  - **The four of them and the cat are moulded in Blender** (`folk.py`, which
+    writes `folk.glb`), all but the cat hung on bones. `posture.ts` says where the joints are and
+    `rig.ts` turns the bones there; what hands do is a table of arms (`DOING`);
+    `rig.test.ts` holds the model's joints to
     the ones the posture counts on. What is loose on them, hair, the skirt of
-    a coat and the end of a scarf, is carried by the legs and the wind in the
+    a coat, the end of a scarf and a balloon, is carried by the legs and the wind in the
     shader (`folk.ts`), and they are painted by the one painter like
     everything else (`figure.ts`). Each is drawn for every hour the deck can be seen at and
     shows only where that hour is, so somebody going through a ring is there

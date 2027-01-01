@@ -19,12 +19,12 @@ const PAGES = [true, false];
 describe("nowAt", () => {
   it("keeps a page to its own half of the day", () => {
     for (let t = 0; t < STRETCH * 2; t += 1.3) {
-      const noon = nowAt(t, false).hour;
-      expect(noon).toBeGreaterThan(13);
+      const noon = day(nowAt(t, false).hour);
+      expect(noon).toBeGreaterThan(14.3);
       expect(noon).toBeLessThan(18.3);
-      const night = nowAt(t, true).hour;
+      const night = day(nowAt(t, true).hour);
       expect(night).toBeGreaterThan(18);
-      expect(night).toBeLessThan(28.7);
+      expect(night).toBeLessThan(22.1);
     }
   });
 
@@ -34,7 +34,7 @@ describe("nowAt", () => {
       const after = nowAt(STRETCH + 1e-4, dark);
       // It is at the eye, and what is beyond it is the next day's first hour.
       expect(before.keeper.z).toBeCloseTo(0, 1);
-      expect(day(before.hour + before.keeper.hours)).toBeCloseTo(day(after.hour), 3);
+      expect(before.hour + before.keeper.hours).toBeCloseTo(after.hour, 3);
       expect(after.keeper.z).toBeGreaterThanOrEqual(0);
     }
   });

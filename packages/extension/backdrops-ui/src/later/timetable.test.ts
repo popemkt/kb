@@ -1,31 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { NEAR, spanOf, TIMETABLE, type Run } from "./timetable";
-import { nowAt, STRETCH } from "./plan";
-
-/** How many hours pass in a second of the picture at an hour of the clock: pages keep to different ones, and the picture hurries through some. */
-function paceAt(hour: number): number {
-  for (const dark of [false, true]) {
-    for (let t = 0; t < STRETCH - 0.1; t += 0.1) {
-      const [from, to] = [nowAt(t, dark).hour, nowAt(t + 0.1, dark).hour];
-      if (from <= hour && hour < to) return (to - from) / 0.1;
-    }
-  }
-  throw new Error(`no page shows ${hour}`);
-}
+import { PACE } from "./plan";
 
 /** How fast a run passes a place on the line, in metres a second, `at` metres from the eye. */
 function speedAt(run: Run, at: number): number {
   if ("through" in run) {
-    const [end, since, over] = run.through;
+    const [end, , over] = run.through;
     const [from, to] = end === "up" ? [NEAR.up, NEAR.past] : [NEAR.past, NEAR.up];
-    const part = (at - from) / (to - from);
-    return (Math.abs(to - from) / over) * paceAt(since + part * over);
+    return (Math.abs(to - from) / over) * PACE;
   }
   const arrives = run.comes[0] === (at > NEAR.stands ? "up" : "past");
-  const [end, since, over] = arrives ? run.comes : run.goes;
+  const [end, , over] = arrives ? run.comes : run.goes;
   const whole = Math.abs(NEAR[end] - NEAR.stands);
   const part = Math.sqrt(Math.abs(at - NEAR.stands) / whole);
-  return ((2 * whole * part) / over) * paceAt(since + (arrives ? 1 - part : part) * over);
+  return ((2 * whole * part) / over) * PACE;
 }
 
 describe("the timetable", () => {
