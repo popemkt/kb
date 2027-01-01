@@ -236,15 +236,23 @@ describe("template defaults", () => {
 
   test("view settings stay on the page even if the tag lists them", () => {
     const g = templates();
-    const fields = [SYSTEM_IDS.lensQueryField, SYSTEM_IDS.lensFocusField, SYSTEM_IDS.viewSortField];
+    const hops = "sys.f.lens.hops";
+    const fields = [
+      SYSTEM_IDS.lensQueryField,
+      SYSTEM_IDS.lensFocusField,
+      SYSTEM_IDS.viewSortField,
+      hops,
+    ];
     g.put(seededTag("task", "task", fields, AT));
     g.put(
       node(pageId("task"), "", {
         [SYSTEM_IDS.lensQueryField]: [str("[:find ?id]")],
         [SYSTEM_IDS.lensFocusField]: [ref("ann")],
         [SYSTEM_IDS.viewSortField]: [str("name")],
+        [hops]: [{ t: "num", v: 2 }],
       }),
     );
+    g.put(seededField(hops, "hops", "number", AT));
     g.put(seededField(SYSTEM_IDS.lensFocusField, "focus", "ref", AT));
     const { node: note } = planNodeAdd(g, { text: "note", tags: ["task"] }, "n", AT, rules);
     for (const field of fields) expect(note.props[field]).toBeUndefined();

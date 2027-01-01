@@ -59,13 +59,12 @@ function firstRefOf(node: Carrier | undefined, fieldId: string): NodeId | null {
   return value?.t === "ref" ? value.v : null;
 }
 
-/** The settings of a view include the two fields that name its subject. */
+/** What the ids of a graph view's settings begin with: its subject, its hops, its mappings. */
+const LENS_PREFIX = "sys.f.lens.";
+
+/** Whether `field` holds a setting of a view, a graph's lens among them. */
 export function isViewSetting(field: NodeId): boolean {
-  return (
-    field.startsWith(SYSTEM_IDS.viewField) ||
-    field === SYSTEM_IDS.lensQueryField ||
-    field === SYSTEM_IDS.lensFocusField
-  );
+  return field.startsWith(SYSTEM_IDS.viewField) || field.startsWith(LENS_PREFIX);
 }
 
 /** The option a view node names (`sys.f.view`), or null when the node is no view node. */
