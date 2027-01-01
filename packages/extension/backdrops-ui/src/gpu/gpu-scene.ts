@@ -29,7 +29,7 @@
  *   its clock (`data-clock`).
  *
  * This module imports three (through `@kb/scene-gpu`), so only the GPU
- * host's own lazy import reaches it (`gpu-backdrop.tsx`).
+ * scene registry’s lazy imports reach it (`scenes.ts`).
  */
 import { SPEED_KNOB } from "@kb/backdrops";
 import { knobValue, type KnobValues } from "@kb/model";
@@ -70,6 +70,8 @@ export interface GpuBackdropInit extends GpuLook {
   readonly content: ContentBox;
   /** GPU time it may take a frame (`Backdrop.budget`). */
   readonly budget: BackdropBudget;
+  /** A sample yields the page its turn after the assets arrive, before compiling. */
+  readonly beforeFirstFrame?: () => Promise<void>;
 }
 
 /** A mounted GPU backdrop, as its React host drives it. */
@@ -81,8 +83,8 @@ export interface GpuBackdropScene extends SceneHandle {
   /** Something happened on the page (`Reactions.notice`). */
   readonly notice: (kind: PageEventKind) => void;
   readonly setEditing: (editing: boolean) => void;
-  /** The head's content moved across the frame (the content width changed): the hero follows it. */
-  readonly setContent: (content: ContentBox) => void;
+  /** The hero follows the content across the frame. True if its box changed. */
+  readonly setContent: (content: ContentBox) => boolean;
   /** Seconds the scene has run since it mounted: it never goes back. */
   readonly clock: () => number;
 }
@@ -274,7 +276,7 @@ export async function mountBackdrop(
           relayout();
         },
         dispose: backdrop.dispose,
-        ready: backdrop.ready,
+        ready: Promise.resolve(backdrop.ready).then(init.beforeFirstFrame),
       };
     },
   );
@@ -300,9 +302,11 @@ export async function mountBackdrop(
       backdrop.noticed?.();
     },
     setContent: (next) => {
+      if (next.left === content.left && next.width === content.width) return false;
       content = next;
       relayout();
       stage.invalidate();
+      return true;
     },
     clock: () => clock.elapsed(),
   };

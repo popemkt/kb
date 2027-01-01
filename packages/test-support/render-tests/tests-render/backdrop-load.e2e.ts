@@ -18,6 +18,7 @@ import { backdropOptions } from "./backdrop-options.ts";
 
 /** What one load did, as the page recorded it. */
 interface LoadRecord {
+  readonly hosts: number;
   readonly adapters: number;
   readonly canvases: number;
   readonly removed: number;
@@ -32,6 +33,7 @@ interface LoadRecord {
 /** Records a load's GPU requests and the page head's canvases, from the first script on. */
 function recordLoad() {
   const record = {
+    hosts: 0,
     adapters: 0,
     canvases: 0,
     removed: 0,
@@ -41,6 +43,7 @@ function recordLoad() {
     reveals: 0,
   };
   Object.assign(window, { kbLoad: record });
+  const hosts = new Set<Element>();
   const opacityOf = new WeakMap<Element, string>();
   const gpu = (navigator as { gpu?: GPU }).gpu;
   if (gpu !== undefined) {
@@ -68,6 +71,10 @@ function recordLoad() {
     return context;
   } as typeof getContext;
   new MutationObserver((mutations) => {
+    // Several added ancestors in one batch can all contain the same host.
+    const host = document.querySelector(".kb-header-backdrop-space .kb-gpu-backdrop");
+    if (host !== null) hosts.add(host);
+    record.hosts = hosts.size;
     for (const mutation of mutations) {
       const target = mutation.target as Element;
       if (mutation.type === "attributes") {
@@ -155,6 +162,7 @@ for (const option of backdropOptions) {
     if (option === backdropOptionId("backdrops.lens")) expect(record).not.toBeNull();
     if (record === null) return;
     expect.soft(record.state, option).toBe("ready");
+    expect.soft(record.hosts, `${option}: one host from loading through reveal`).toBe(1);
     expect.soft(record.adapters, `${option}: GPU adapters per load`).toBe(1);
     expect.soft(record.canvases, `${option}: canvases per load`).toBe(1);
     expect.soft(record.removed, `${option}: canvases removed during the load`).toBe(0);
