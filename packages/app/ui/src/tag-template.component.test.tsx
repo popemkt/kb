@@ -20,7 +20,7 @@ import { until } from "@/test-support/until";
 const tag = "t.journal";
 const page = templatePageId(tag);
 const at = "2026-12-31T12:00:00.000Z";
-const counts = { added: 2, changed: 1, removed: 1, affected: 12 };
+const counts = { fingerprint: "plan", filled: 3, added: 2, changed: 1, removed: 1, affected: 12 };
 function row(id: string, text: string, children: string[] = [], kind?: string): WireNode {
   return {
     id,
@@ -130,7 +130,7 @@ describe("templates on the page", () => {
       await vi.dynamicImportSettled();
     });
     expect(container.querySelector('[role="dialog"]')?.textContent).toContain(
-      "Add 2 rows, change 1 and delete 1 in 12 nodes?",
+      "Add 2 rows, change 1, delete 1 and fill in 3 fields on 12 notes?",
     );
     await act(async () => dialogButton("Cancel").click());
     expect(write).not.toHaveBeenCalled();
@@ -169,7 +169,7 @@ describe("templates on the page", () => {
     const dialog = present(container.querySelector('[role="dialog"]'), "preview");
     if (affected) {
       expect(dialog.textContent).toContain(
-        "12 notes will change. Retro and Standup are locked and stay as they are.",
+        "12 notes? Retro and Standup are locked and stay as they are.",
       );
       await act(async () => dialogButton("Update").click());
       expect(write).toHaveBeenCalledWith("ext.tags.update", { tag, expected });

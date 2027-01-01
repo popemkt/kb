@@ -1,8 +1,12 @@
 import {
   canonicalJson,
+  cardinalityOf,
+  conformsToType,
+  fieldTypeOf,
   COMMIT_FIELDS,
   contextualTargetOf,
   isUnder,
+  isViewSetting,
   own,
   planNodeMove,
   planRemoval,
@@ -12,7 +16,11 @@ import {
   ResolveError,
   strValueOf,
   SYSTEM_IDS,
+  templateFieldsOf,
+  trashRootOf,
   typeRefsOf,
+  withValue,
+  type PropValue,
   walkUp,
   type KbNode,
   type NodeGraph,
@@ -27,6 +35,7 @@ export const templateOwner = (id: NodeId, parent: NodeId | null) =>
   parent === TAG_IDS.templates && id.startsWith(prefix) ? id.slice(prefix.length) : undefined;
 
 interface Changes {
+  filled: number;
   added: number;
   changed: number;
   removed: number;
@@ -59,6 +68,7 @@ function keyOf(row: KbNode) {
 
 /** A contextual row has its own local children. Only its target is shared. */
 function sources(nodes: NodeGraph, order: readonly NodeId[]) {
+  const pages = new Map<NodeId, KbNode>();
   const rows = new Map<string, Source>();
   const visited = new Set<NodeId>();
   function visit(id: NodeId, tag: NodeId, parent: string | null) {
@@ -71,10 +81,11 @@ function sources(nodes: NodeGraph, order: readonly NodeId[]) {
   }
   for (const tag of order) {
     const page = nodes.get(pageId(tag));
-    if (page && nodes.parentOf(page.id) === TAG_IDS.templates)
-      for (const id of page.children) visit(id, tag, null);
+    if (!page || nodes.parentOf(page.id) !== TAG_IDS.templates) continue;
+    pages.set(tag, page);
+    for (const id of page.children) visit(id, tag, null);
   }
-  return rows;
+  return { pages, rows };
 }
 
 const internal = new Set([
@@ -117,8 +128,13 @@ interface Copy {
   tag: NodeId;
 }
 function receipts(node: KbNode) {
-  const byKey = new Map<string, Copy>();
+  const copies = new Map<string, Copy>();
+  const fields = new Set<string>();
   for (const value of own(node.props, TAG_IDS.applied) ?? []) {
+    if (value.t === "str" && value.v.startsWith("field/")) {
+      fields.add(value.v);
+      continue;
+    }
     let data: unknown;
     try {
       data = value.t === "str" ? JSON.parse(value.v) : undefined;
@@ -129,19 +145,19 @@ function receipts(node: KbNode) {
     if (!result.success)
       throw new ResolveError("invalid_input", "Cannot read which rows this template supplied.");
     const [key, id, tag, from] = result.data;
-    byKey.set(key, { id, tag, from });
+    copies.set(key, { id, tag, from });
   }
-  return byKey;
+  return { copies, fields };
 }
 
-function remember(node: KbNode, copies: Map<string, Copy>) {
+function remember(node: KbNode, { copies, fields }: ReturnType<typeof receipts>) {
   const props = { ...node.props };
-  if (copies.size)
-    props[TAG_IDS.applied] = Array.from(copies, ([key, { id, tag, from }]) => ({
-      t: "str",
-      v: JSON.stringify([key, id, tag, from]),
-    }));
-  else delete props[TAG_IDS.applied];
+  if (copies.size || fields.size) {
+    const rows = Array.from(copies, ([key, { id, tag, from }]) =>
+      JSON.stringify([key, id, tag, from]),
+    );
+    props[TAG_IDS.applied] = [...rows, ...fields].map((v) => ({ t: "str", v }));
+  } else delete props[TAG_IDS.applied];
   return { ...node, props };
 }
 
@@ -153,12 +169,12 @@ export function contributed(
   tag: NodeId,
   ids: ReadonlyMap<NodeId, NodeId>,
 ) {
-  const copies = receipts(owner);
+  const supplied = receipts(owner);
   for (const [id, from] of ids) {
     const key = keyOf(present(nodes.get(from), "the new template row"));
-    copies.set(key, { id, tag, from });
+    supplied.copies.set(key, { id, tag, from });
   }
-  return remember(owner, copies);
+  return remember(owner, supplied);
 }
 
 function signature(owner: NodeId, key: string, parent: NodeId | undefined, row: KbNode) {
@@ -276,7 +292,7 @@ function updating(nodes: NodeGraph, node: KbNode, tags: NodeId[]) {
     const row = id === node.id ? node : nodes.get(id);
     if (!row) break;
     if (chain.size)
-      for (const { id: copy, tag } of receipts(row).values())
+      for (const { id: copy, tag } of receipts(row).copies.values())
         if (chain.has(copy)) active.delete(tag);
     if (!own(row.props, TAG_IDS.copy)) break;
     chain.add(id);
@@ -284,27 +300,45 @@ function updating(nodes: NodeGraph, node: KbNode, tags: NodeId[]) {
   return active;
 }
 
-/** One plan for gaining and losing tags and for an explicit refresh. Only the
- * latter revisits existing tags. Generated rows go straight into the overlay. */
-export function templatePlan(
+/** Both ancestor values and page defaults obey the same field constraints. */
+export function fillFields(
   nodes: NodeGraph,
-  node: KbNode,
-  parent: NodeId | undefined,
-  mode: ({ before: KbNode | undefined } | { update: NodeId | undefined }) & {
-    ownFields: readonly NodeId[];
-  },
-  at: string,
+  props: KbNode["props"],
+  tags: readonly NodeId[],
+  source: (field: NodeId) => ((accepts: (value: PropValue) => boolean) => PropValue[]) | undefined,
 ) {
-  const count: Changes = { added: 0, changed: 0, removed: 0 };
-  const written = new Set<NodeId>();
-  const deletes: NodeId[] = [];
-  const same = { node, written: [], deletes, count };
-  const order = inOrder(nodes, typeRefsOf(node));
-  const existing = own(node.props, TAG_IDS.applied);
-  if ((order.length === 0 && !existing) || isUnder(nodes, parent ?? node.id, TAG_IDS.templates))
-    return same;
-  const desired = sources(nodes, order);
-  if (!desired.size && !existing) return same;
+  const nodeOf = (id: NodeId) => nodes.get(id);
+  const filled: [NodeId, PropValue[]][] = [];
+  for (const field of templateFieldsOf(tags, nodeOf)) {
+    if ((own(props, field)?.length ?? 0) > 0) continue;
+    const read = source(field);
+    if (!read || trashRootOf(nodes, field) !== undefined) continue;
+    const definition = nodes.get(field)?.props;
+    const type = fieldTypeOf(definition, nodeOf);
+    const values = read(
+      (value) => !(value.t === "str" && value.v === "") && conformsToType(type, value),
+    );
+    if (!values.length) continue;
+    const single = cardinalityOf(definition, nodeOf) === "one";
+    filled.push([field, single ? values.slice(0, 1) : values.reduce<PropValue[]>(withValue, [])]);
+  }
+  return filled.length === 0 ? props : { ...props, ...Object.fromEntries(filled) };
+}
+
+type Mode = (
+  | { before: KbNode | undefined; gained: readonly NodeId[] }
+  | { update: NodeId | undefined }
+) & {
+  ownFields: readonly NodeId[];
+};
+
+/** Resolve the contributing pages and apply their defaults before placing any rows. */
+function prepareTemplate(nodes: NodeGraph, node: KbNode, mode: Mode, count: Changes) {
+  const direct = typeRefsOf(node);
+  const order = inOrder(nodes, direct);
+  const { pages, rows: desired } = sources(nodes, order);
+  if (!pages.size && !own(node.props, TAG_IDS.applied)) return null;
+
   const active =
     "update" in mode
       ? updating(nodes, node, mode.update === undefined ? order : inOrder(nodes, [mode.update]))
@@ -313,7 +347,47 @@ export function templatePlan(
     "before" in mode
       ? new Set(order).difference(new Set(inOrder(nodes, typeRefsOf(mode.before))))
       : active;
-  const copies = receipts(node);
+  const supplied = receipts(node);
+  const { fields } = supplied;
+  // Visit all direct tags before their parents, once even in a diamond.
+  const nearest = new Set(
+    "gained" in mode ? mode.gained : mode.update !== undefined ? [mode.update] : direct,
+  );
+  let props = node.props;
+  for (const tag of nearest) {
+    for (const base of refValuesOf(nodes.get(tag), SYSTEM_IDS.extendsField)) nearest.add(base);
+    if (!add.has(tag) && !("gained" in mode && mode.gained.includes(tag))) continue;
+    const page = pages.get(tag);
+    if (!page) continue;
+    const defaults = contents(page, mode.ownFields);
+    props = fillFields(nodes, props, [tag], (field) => {
+      const key = "field/" + field;
+      const held = own(defaults, field);
+      if (!held || isViewSetting(field) || ("update" in mode && fields.has(key))) return undefined;
+      return (accepts) => {
+        const values = held.filter(accepts);
+        if (values.length) {
+          fields.add(key);
+          count.filled++;
+        }
+        return values;
+      };
+    });
+  }
+  return { desired, order, active, add, supplied, props };
+}
+
+/** One plan for gaining and losing tags and for an explicit refresh. Only the
+ * latter revisits existing tags. Generated rows go straight into the overlay. */
+export function templatePlan(nodes: NodeGraph, node: KbNode, mode: Mode, at: string) {
+  const count: Changes = { filled: 0, added: 0, changed: 0, removed: 0 };
+  const written = new Set<NodeId>();
+  const deletes: NodeId[] = [];
+  const same = { node, written: [], deletes, count };
+  const plan = prepareTemplate(nodes, node, mode, count);
+  if (!plan || (!plan.desired.size && !plan.supplied.copies.size && !count.filled)) return same;
+  const { desired, order, active, add, supplied, props } = plan;
+  const { copies } = supplied;
   const { clean, movable, discard, keys } = classify(nodes, node, copies, desired, (tag) =>
     "update" in mode ? active.has(tag) : !order.includes(tag),
   );
@@ -400,5 +474,10 @@ export function templatePlan(
     );
     nodes.put({ ...row, props: { ...row.props, [TAG_IDS.copy]: [{ t: "str", v: mark }] } });
   }
-  return { node: { ...remember(node, copies), children }, written: [...written], deletes, count };
+  return {
+    node: { ...remember({ ...node, props }, supplied), children },
+    written: [...written],
+    deletes,
+    count,
+  };
 }

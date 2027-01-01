@@ -40,12 +40,13 @@ test("the picker lists the live tags of the parent in order and never offers to 
 });
 
 test("the question names only the changes in this preview", () => {
-  const one = { added: 0, changed: 0, removed: 0, affected: 1 };
+  const one = { fingerprint: "plan", filled: 0, added: 0, changed: 0, removed: 0, affected: 1 };
   expect(question({ ...one, added: 1, blocked: [{ id: "Unnamed", text: "" }] })).toBe(
-    "1 note will change. Unnamed is locked and stays as it is.",
+    "Add 1 row to 1 note? Unnamed is locked and stays as it is.",
   );
-  expect(question({ ...one, added: 1 })).toBe("Add 1 row to 1 node?");
-  expect(question({ ...one, changed: 3 })).toBe("Change 3 rows in 1 node?");
-  expect(question({ ...one, removed: 2, affected: 2 })).toBe("Delete 2 rows from 2 nodes?");
-  expect(question({ ...one, added: 1, removed: 2 })).toBe("Add 1 row and delete 2 in 1 node?");
+  expect(question({ ...one, filled: 2, affected: 3 })).toBe("Fill in 2 fields on 3 notes?");
+  expect(question({ ...one, added: 1 })).toBe("Add 1 row to 1 note?");
+  expect(question({ ...one, changed: 3 })).toBe("Change 3 rows in 1 note?");
+  expect(question({ ...one, removed: 2, affected: 2 })).toBe("Delete 2 rows from 2 notes?");
+  expect(question({ ...one, added: 1, removed: 2 })).toBe("Add 1 row and delete 2 in 1 note?");
 });

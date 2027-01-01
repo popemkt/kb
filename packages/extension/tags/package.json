@@ -15,6 +15,7 @@
     "@kb/model": "workspace:*",
     "@kb/plugin": "workspace:*",
     "effect": "catalog:",
+    "fast-sha256": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

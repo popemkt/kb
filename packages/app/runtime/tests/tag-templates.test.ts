@@ -30,7 +30,14 @@ afterEach(async () => {
 });
 const tagValue = (v: string) => ({ field: SYSTEM_IDS.typeField, value: { t: "ref", v } });
 type Counts = ReturnType<typeof TemplateChanges.parse>;
-const nothing: Counts = { added: 0, changed: 0, removed: 0, affected: 0 };
+const nothing: Counts = {
+  fingerprint: expect.any(String),
+  added: 0,
+  changed: 0,
+  removed: 0,
+  filled: 0,
+  affected: 0,
+};
 
 async function store(backend: StoreBackend) {
   const root = await mkdtemp(join(tmpdir(), "tags-template-"));
@@ -61,6 +68,89 @@ async function store(backend: StoreBackend) {
 
 for (const backend of STORE_BACKENDS)
   describe("tag templates on " + backend, () => {
+    test("a preview cannot confirm a different default or row with the same counts", async () => {
+      const { ok, call, define, page, add, node, preview } = await store(backend);
+      const tag = await define("Meeting");
+      const field = "f.place";
+      await ok("field.define", { id: field, name: "Place" });
+      await ok("node.update", {
+        id: tag,
+        setProps: [{ field: SYSTEM_IDS.fieldsField, value: { t: "ref", v: field } }],
+      });
+      const note = await add("Review", null, [tag]);
+      const id = await page(tag);
+      const place = (v: string) => ({ field, value: { t: "str", v } });
+      await ok("node.update", { id, setProps: [place("Office")] });
+      const source = await add("Agenda", id);
+      const before = await preview({ tag });
+      await ok("node.update", { id, unsetProps: [place("Office")], setProps: [place("Home")] });
+      const changed = await preview({ tag });
+      await ok("node.update", { id: source, text: "Revised" });
+      const latest = await preview({ tag });
+      for (const expected of [before, changed, latest])
+        expect(expected).toMatchObject({ filled: 1, added: 1, affected: 1 });
+      expect(changed).not.toEqual(before);
+      for (const expected of [before, changed])
+        expect(await call("ext.tags.update", { tag, expected })).toMatchObject({
+          status: "failed",
+          code: "conflict",
+        });
+      expect(node(note).props[field]).toBeUndefined();
+      expect(node(note).children).toEqual([]);
+      await ok("ext.tags.update", { tag, expected: latest });
+      expect(node(note).props[field]).toEqual([{ t: "str", v: "Home" }]);
+    });
+
+    test("Update fills missing fields once, checks the preview and leaves locked notes alone", async () => {
+      const { ok, call, define, page, add, node, preview, update } = await store(backend);
+      const tag = await define("Meeting");
+      const field = "f.place";
+      await ok("field.define", { id: field, name: "Place" });
+      await ok("node.update", {
+        id: tag,
+        setProps: [{ field: SYSTEM_IDS.fieldsField, value: { t: "ref", v: field } }],
+      });
+      const first = await add("Retro", null, [tag]);
+      const second = await add("Review", null, [tag]);
+      const personal = await add("Planning", null, [tag]);
+      const mine = { field, value: { t: "str" as const, v: "Home" } };
+      await ok("node.update", { id: personal, setProps: [mine] });
+      const locked = await add("Standup", null, [tag]);
+      await ok("node.lock", { id: locked, parts: ["values"] });
+      const template = await page(tag);
+      const place = { field, value: { t: "str" as const, v: "Office" } };
+      await ok("node.update", { id: template, setProps: [place] });
+      expect(typeRefsOf(node(template))).toEqual([]);
+      const one = { ...nothing, affected: 1, filled: 1 };
+      const expected = { ...one, blocked: [{ id: locked, text: "Standup" }] };
+      expect(await preview({ tag })).toEqual({ ...expected, affected: 2, filled: 2 });
+      expect(node(first).props[field]).toBeUndefined();
+      expect(await update({ node: first })).toEqual(one);
+      expect(node(first).props[field]).toEqual([place.value]);
+      await ok("node.update", { id: first, unsetProps: [place] });
+      expect(await preview({ node: first })).toEqual(nothing);
+      expect(
+        (
+          await call("ext.tags.update", {
+            tag,
+            expected: { ...(await preview({ tag })), filled: 0 },
+          })
+        ).status,
+      ).toBe("failed");
+      expect(await update({ tag })).toEqual(expected);
+      expect(node(locked).props[field]).toBeUndefined();
+      expect(node(personal).props[field]).toEqual([mine.value]);
+      expect(node(first).props[field]).toBeUndefined();
+      expect(node(second).props[field]).toEqual([place.value]);
+      await ok("node.update", { id: second, unsetProps: [tagValue(tag)] });
+      expect(node(second).props[field]).toEqual([place.value]);
+      await ok("node.update", { id: first, unsetProps: [tagValue(tag)] });
+      await ok("node.update", { id: first, setProps: [tagValue(tag)] });
+      expect(node(first).props[field]).toEqual([place.value]);
+      await ok("node.update", { id: first, unsetProps: [place] });
+      expect(await preview({ node: first })).toEqual(nothing);
+    });
+
     for (const path of ["new note", "existing note", "Update from template", "from"] as const)
       test(`a locked template row supplies editable content through ${path}`, async () => {
         const { ok, define, add, page, children, node, update, preview } = await store(backend);
@@ -504,8 +594,8 @@ for (const backend of STORE_BACKENDS)
       await add("Agenda", await page(tag));
       for (const id of ["zulu", "alpha"]) await ok("node.lock", { id, parts: ["children"] });
       const blocked = ["alpha", "zulu"].map((id) => ({ id, text: id }));
-      const expected = { ...nothing, added: 1, affected: 1, blocked };
-      expect(await preview({ tag })).toEqual(expected);
+      const expected = await preview({ tag });
+      expect(expected).toEqual({ ...nothing, added: 1, affected: 1, blocked });
       await ok("ext.tags.update", { tag, expected });
       expect(texts("open")).toEqual(["Agenda"]);
       expect(texts("alpha")).toEqual([]);
@@ -604,7 +694,7 @@ for (const backend of STORE_BACKENDS)
       await ok("node.update", { id: source, text: "changed" });
       await ok("node.delete", { id: removed });
       await add("four", template);
-      const count = { added: 2, changed: 1, removed: 2, affected: 2 };
+      const count = { ...nothing, added: 2, changed: 1, removed: 2, affected: 2 };
       expect(await preview({ tag })).toEqual(count);
       expect((await call("ext.tags.update", { tag, expected: pending })).status).toBe("failed");
       expect(await update({ tag })).toEqual(count);

@@ -22,7 +22,7 @@ export const tagsExtension = defineExtension({
   label: "Tags",
   manifest: {
     description:
-      "Supply rows from tag templates, give new rows their parent’s child tags and fill fields from ancestors.",
+      "Supply rows and defaults from tag templates, give new rows their parent’s child tags and fill fields from ancestors.",
   },
   tags: ["core"],
   required: "The same edit must give a row the same tags and values on every device.",
