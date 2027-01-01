@@ -40,6 +40,8 @@ export async function loadCast(): Promise<Cast> {
   const moulded = (name: keyof Cast): Mesh => {
     const mesh = scene.getObjectByName(name);
     if (!(mesh instanceof Mesh)) throw new Error(`Nobody is moulded as ${name}`);
+    // Only the shape is kept: `figure.ts` paints it.
+    for (const material of [mesh.material].flat()) material.dispose();
     return mesh;
   };
   const hung = (name: keyof Cast): BufferGeometry => {
