@@ -202,28 +202,98 @@ test("what the template gained waits for the nodes that have the tag", async ({
   await expect(page.locator("[data-node-row]").first()).toContainText("Book a table");
 });
 
-test("what is typed before the template is made is for its first row", async ({
+/** The page cannot make a template until `free`: its plans are held back. */
+async function holdPlans(page: Page) {
+  const plans = Promise.withResolvers<undefined>();
+  await page.route(/\/plans-[^/]*\.js/, async (route) => {
+    await plans.promise;
+    await route.continue();
+  });
+  return () => plans.resolve(undefined);
+}
+
+test("what is typed and pasted before the template is made is for its first row @webkit", async ({
   page,
   request,
 }) => {
-  const held = Promise.withResolvers<undefined>();
-  await page.route(/\/plans-[^/]*\.js/, async (route) => {
-    await held.promise;
-    await route.continue();
-  });
+  const free = await holdPlans(page);
   const { add, texts, node } = await stop(page, request);
-  await page.locator('[data-node-row][data-node-id="stop.own"] .kb-text-row').first().click();
+  const own = page.locator('[data-node-row][data-node-id="stop.own"] .kb-text-row').first();
+  await own.click();
   await expect(page.locator("[contenteditable=true]:focus")).toHaveText("About stops");
   await add.click();
   await page.keyboard.type("Book a tablr");
   await page.keyboard.press("Backspace");
   await page.keyboard.type("e");
+  await page.evaluate(() => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", "- One\n- Two");
+    document.activeElement?.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
+    );
+  });
   expect(await node(PAGE)).toBeFalsy();
-  held.resolve(undefined);
-  await expect.poll(texts).toEqual(["Book a table"]);
-  await page.keyboard.type(" soon");
-  await expect.poll(texts).toEqual(["Book a table soon"]);
+  free();
+  await expect.poll(texts).toEqual(["Book a table", "One", "Two"]);
   expect((await node("stop.own")).text).toBe("About stops");
+});
+
+test("who goes elsewhere before the template is made stays there", async ({ page, request }) => {
+  const free = await holdPlans(page);
+  const { add, texts, node } = await stop(page, request);
+  const own = page.locator('[data-node-row][data-node-id="stop.own"] .kb-text-row').first();
+  const leave = async () => {
+    await own.click();
+    await page.keyboard.press("End");
+    await page.keyboard.type("!");
+  };
+  await add.click();
+  await page.keyboard.type("Book a table");
+  await leave();
+  free();
+  await expect.poll(texts).toEqual(["Book a table"]);
+  await page.keyboard.type("?");
+  await expect(own).toHaveText("About stops!?");
+  await expect.poll(async () => (await node(PAGE))?.children[0]?.text).toBe("Book a table");
+});
+
+test("the line left empty before the template is made makes none", async ({ page, request }) => {
+  const free = await holdPlans(page);
+  const { add, texts, node } = await stop(page, request);
+  const own = page.locator('[data-node-row][data-node-id="stop.own"] .kb-text-row').first();
+  await add.click();
+  await own.click();
+  const made = page.waitForResponse((r) => r.url().endsWith("/api/action"));
+  free();
+  await made;
+  await expect.poll(() => node(PAGE)).toBeFalsy();
+  expect(await texts()).toEqual([]);
+  await page.keyboard.press("End");
+  await page.keyboard.type("!");
+  await expect(own).toHaveText("About stops!");
+});
+
+test("blank after blank leaves no template, and nothing to undo", async ({ page, request }) => {
+  const { add, node } = await stop(page, request);
+  const own = page.locator('[data-node-row][data-node-id="stop.own"] .kb-text-row').first();
+  await own.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("!");
+  await add.click();
+  await ready(page);
+  const rows = page.locator('[data-node-section="tags.template"] [data-node-row]');
+  for (let i = 0; i < 2; i++) {
+    const now = await rows.first().getAttribute("data-node-id");
+    await page.keyboard.press("Enter");
+    await expect(rows.first()).not.toHaveAttribute("data-node-id", now ?? "");
+    await expect(rows).toHaveCount(1);
+    await ready(page);
+  }
+  await page.keyboard.press("Escape");
+  await expect.poll(() => node(PAGE)).toBeFalsy();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(own).toHaveText("About stops");
+  expect(await node(PAGE)).toBeFalsy();
 });
 
 test("a first row left blank leaves no template, and nothing to undo", async ({
