@@ -8,7 +8,7 @@
  */
 import { lazy, LazyPart } from "@kb/ui-sdk";
 import type { BackdropProps } from "@kb/appearance-kit";
-import type { GpuSceneId } from "./gpu-backdrop";
+import type { GpuSceneId } from "./scenes";
 import { GpuHostElement } from "./host-element";
 
 const GpuBackdrop = lazy(() => import("./gpu-backdrop"));
