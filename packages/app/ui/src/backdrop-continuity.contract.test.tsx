@@ -97,6 +97,7 @@ const GPU_BACKDROPS = new Set([
   "backdrops.astral",
   "backdrops.astral-schematic",
   "backdrops.later",
+  "backdrops.down-line",
   "backdrops.disc-field",
   "backdrops.gliding",
   "backdrops.gliding-paint",

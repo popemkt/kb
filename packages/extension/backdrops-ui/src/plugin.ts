@@ -14,6 +14,7 @@ import {
   RED_STRING_BACKDROP,
   ICHIRAKU_BACKDROP,
   LATER_BACKDROP,
+  DOWN_LINE_BACKDROP,
   LIGHT_TRAILS_BACKDROP,
   LENS_BACKDROP,
   ROOST_BACKDROP,
@@ -57,6 +58,7 @@ import {
   RedStringBackdrop,
   IchirakuBackdrop,
   LaterBackdrop,
+  DownLineBackdrop,
   LensBackdrop,
   RainRelayBackdrop,
   LightTrailsBackdrop,
@@ -368,6 +370,24 @@ const later: Omit<Backdrop, "key"> = {
   Component: LaterBackdrop,
 };
 
+/** Two lands round one bright line: the sky runs past the scroll region's sides, the line placed from the content. */
+const downLine: Omit<Backdrop, "key"> = {
+  presentation: regionSceneFrame,
+  budget: BACKDROP_BUDGETS.gpu,
+  interactions: [
+    {
+      cue: "pointer",
+      does: "cross or press the line to pluck it; press a town at night for a lantern",
+    },
+    { cue: "writes", does: "a light goes over along the line to the far land" },
+    { cue: "navigation", does: "a light goes over along the line to the far land" },
+    { cue: "arrivals", does: "a light comes back along the line" },
+    { cue: "errors", does: "a light comes back along the line" },
+    { cue: "turns", does: "a light comes back along the line" },
+  ],
+  Component: DownLineBackdrop,
+};
+
 /**
  * A vineyard lane painted in overlapping discs on the page's own ground: it
  * spans the scroll region, the painting placed from the content and
@@ -474,6 +494,7 @@ export const backdropsUiPlugin = definePlugin({
         ctx.contribute(BackdropPoint, provideBackdrop(ASTRAL_BACKDROP, astral)),
         ctx.contribute(BackdropPoint, provideBackdrop(ASTRAL_SCHEMATIC_BACKDROP, astralSchematic)),
         ctx.contribute(BackdropPoint, provideBackdrop(LATER_BACKDROP, later)),
+        ctx.contribute(BackdropPoint, provideBackdrop(DOWN_LINE_BACKDROP, downLine)),
         ctx.contribute(BackdropPoint, provideBackdrop(DISC_FIELD_BACKDROP, discField)),
         ctx.contribute(BackdropPoint, provideBackdrop(GLIDING_BACKDROP, gliding)),
         ctx.contribute(BackdropPoint, provideBackdrop(ICHIRAKU_BACKDROP, ichiraku)),

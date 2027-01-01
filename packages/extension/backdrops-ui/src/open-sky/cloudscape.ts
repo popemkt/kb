@@ -59,9 +59,9 @@ const COLUMNS = Math.round((LINES / TALL) * ROUND);
 /** How much wider than its pixel the strip is read. */
 const WIDE = 2.4;
 
-/** Where a direction (radians right of ahead, tangent of its rise) lies in the strip. */
-export const inStrip = (azimuth: F, rise: F): V2 =>
-  vec2(azimuth.div(ROUND).add(0.5), rise.div(TALL));
+/** Where a direction (radians right of ahead, tangent of its rise) lies in a strip whose lowest line is `from`: the horizon, unless it says. */
+export const inStrip = (azimuth: F, rise: F, from = 0): V2 =>
+  vec2(azimuth.div(ROUND).add(0.5), rise.sub(from).div(TALL));
 
 /** The cluster every great billow carries: a square for each ball, drawn as the ball. */
 function discs(rng: Rng) {
@@ -126,7 +126,7 @@ function billowsOf(clouds: readonly Cloud[], rng: Rng): InstancedBufferGeometry 
 }
 
 /** Draws the balls: facing, haze and cover, and beside them how near each point is and how close to its cloud's foot. */
-function billowMaterial(layers: number): NodeMaterial {
+function billowMaterial(layers: number, from: number): NodeMaterial {
   const ball = attribute<"vec4">("ball", "vec4");
   const place = attribute<"vec4">("place", "vec4");
   const way = attribute<"vec4">("way", "vec4");
@@ -145,7 +145,7 @@ function billowMaterial(layers: number): NodeMaterial {
   const offset = turned(ball.xy).mul(place.w).add(corner.mul(radius));
   const centre = vec2(place.x, place.y);
   const at = centre.add(offset.mul(vec2(side, 1.06)).mul(half));
-  const strip = inStrip(at.x, at.y);
+  const strip = inStrip(at.x, at.y, from);
 
   const p = varying(corner);
   const grown = attribute<"vec3">("grown", "vec3");
@@ -233,11 +233,12 @@ export interface Cloudscape {
   readonly dispose: () => void;
 }
 
-/** Draw `clouds` into their strips, once. */
+/** Draw `clouds` into their strips, once; the strips' lowest line is `from`, the horizon unless it says. */
 export function cloudscape(
   renderer: WebGPURenderer,
   clouds: readonly Cloud[],
   rng: Rng,
+  from = 0,
 ): Cloudscape {
   const target = new RenderTarget(COLUMNS, LINES, {
     count: 2,
@@ -250,7 +251,7 @@ export function cloudscape(
   faces.name = "facing";
   nears.name = "nearness";
   const geometry = billowsOf(clouds, rng);
-  const material = billowMaterial(clouds.length);
+  const material = billowMaterial(clouds.length, from);
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
   const scene = new Scene();

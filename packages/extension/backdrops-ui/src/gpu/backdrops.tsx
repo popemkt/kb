@@ -57,6 +57,9 @@ export const AstralSchematicBackdrop = gpuBackdrop("astralSchematic");
 /** A railway stop on the water among rings, an hour later through each (`later/`). */
 export const LaterBackdrop = gpuBackdrop("later");
 
+/** Two lands round one bright line, where down is toward it from every side (`down-line/`). */
+export const DownLineBackdrop = gpuBackdrop("down-line");
+
 export const RainRelayBackdrop = gpuBackdrop("rainRelay");
 /** A painterly gouache turquoise-to-marine ocean gliding steadily beneath an aerial view (`gliding/`). */
 export const GlidingBackdrop = gpuBackdrop("gliding");

@@ -160,6 +160,8 @@ export function dayStrip(path: SunPath, mixed: Mixing) {
   return {
     /** A row at `hour`: an ink's colour, or a direction (the key's with the night in its alpha). */
     at: (row: Row, hour: TslNode<"float">): TslNode<"vec3"> => read(row, hour).rgb,
+    /** Where the light falls from at `hour`, for what is reckoned off the stage. */
+    towards: (hour: number): XYZ => keyAt(hour, path),
     /** The key light's direction, and how much of the hour is night. */
     key: (hour: TslNode<"float">): TslNode<"vec4"> => read("key", hour),
     dispose: () => strip.dispose(),

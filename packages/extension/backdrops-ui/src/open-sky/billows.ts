@@ -132,6 +132,40 @@ export interface SkyPlan {
   readonly cover: number;
 }
 
+/** The lowest a sea of cloud is looked down on (the tangent of the fall), and how high over the horizon its farthest crests stand. */
+export const SEA = { from: -0.6, over: 0.03 } as const;
+
+/**
+ * A sea of cloud, looked down on from a great height: rows of low banks one
+ * before another, each nearer one larger and lower in the sky, as flats stand
+ * on a stage. Here and there, most of them far off, a tower stands out of it.
+ */
+export function cloudSea(rng: Rng): readonly Cloud[] {
+  const clouds: Cloud[] = [];
+  const rows = 9;
+  for (let row = 0; row < rows; row++) {
+    const near = row / (rows - 1);
+    // As on any level, what is twice as near lies twice as far below the horizon.
+    const fall = 0.012 * (-SEA.from / 0.012) ** near;
+    const width = lerp(0.3, 1.15, near ** 1.3);
+    const count = Math.ceil((ROUND / width) * 1.35);
+    const shift = rng.next();
+    for (let i = 0; i < count; i++) {
+      const at = ((i + shift + rng.range(-0.22, 0.22)) / count - 0.5) * ROUND;
+      const tower = rng.chance(0.2 * (1 - near));
+      clouds.push({
+        kind: tower ? "tower" : "bank",
+        azimuth: at,
+        width: width * (tower ? rng.range(0.4, 0.62) : rng.range(0.8, 1.25)),
+        near: near * 0.94,
+        foot: -fall - width * 0.1 + rng.range(-0.02, 0.02) * width,
+        mirrored: rng.chance(0.5),
+      });
+    }
+  }
+  return clouds;
+}
+
 /**
  * A sky's clouds, farthest first: a low line all round the horizon, a few
  * towers standing well apart behind, one great cloud with its own low

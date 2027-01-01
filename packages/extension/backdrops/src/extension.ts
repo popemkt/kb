@@ -40,6 +40,7 @@ import { BLACK_HOLE_KNOBS, GARGANTUA_KNOBS, WARP_KNOBS } from "./knobs/black-hol
 import { ASTRAL_KNOBS, ASTRAL_VARIANTS } from "./knobs/astral.ts";
 import { DRAWN_VARIANTS } from "./knobs/drawn.ts";
 import { LATER_KNOBS } from "./knobs/later.ts";
+import { LINE_KNOBS } from "./knobs/down-line.ts";
 import { GLIDING_KNOBS, PAINT_METHOD } from "./knobs/gliding.ts";
 import { ICHIRAKU_KNOBS } from "./knobs/ichiraku.ts";
 
@@ -174,6 +175,14 @@ export const LATER_BACKDROP: SeedBackdrop = {
   variants: DRAWN_VARIANTS,
 };
 
+/** A world that lies round a bright line, where down is toward the line from every side. Drawn three ways. */
+export const DOWN_LINE_BACKDROP: SeedBackdrop = {
+  id: "backdrops.down-line",
+  label: "Down Is the Line",
+  knobs: [...MOVING_KNOBS, ...LINE_KNOBS],
+  variants: DRAWN_VARIANTS,
+};
+
 /** A vineyard lane painted in overlapping discs, dissolving into the page by its own spray. */
 export const DISC_FIELD_BACKDROP: SeedBackdrop = {
   id: "backdrops.disc-field",
@@ -232,6 +241,7 @@ const BACKDROPS: readonly SeedBackdrop[] = [
   ASTRAL_BACKDROP,
   ASTRAL_SCHEMATIC_BACKDROP,
   LATER_BACKDROP,
+  DOWN_LINE_BACKDROP,
   DISC_FIELD_BACKDROP,
   GLIDING_BACKDROP,
   ICHIRAKU_BACKDROP,
