@@ -1,6 +1,11 @@
-import type { GraphRules } from "@kb/contracts";
+import { KbCtx, GraphWrites, type GraphRules } from "@kb/contracts";
 import {
+  canonicalJson,
+  currentIso,
+  domainError,
   IndexedNodes,
+  syncDomain,
+  type DomainError,
   isA,
   isUnder,
   judgedWrite,
@@ -14,7 +19,8 @@ import {
   type NodeId,
   type StoredGraph,
 } from "@kb/model";
-import type { OpenInput, Scope, Summary } from "./actions.ts";
+import { Effect } from "effect";
+import type { OpenInput, Scope, Summary, UpdateInput } from "./actions.ts";
 import { TAG_IDS } from "./ids.ts";
 import { contributed, copiedRow, pageId, templatePlan } from "./template.ts";
 
@@ -138,3 +144,26 @@ export function updates(stored: StoredGraph, { tag, node }: Scope, at: string, r
   total.blocked?.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return { upserts: [...written.values()], deletes: [...deletes], answer: total };
 }
+
+export const preview = Effect.fn("ext.tags.preview")(function* (
+  input: Scope,
+): Effect.fn.Return<Summary, DomainError, KbCtx> {
+  const { index, rules } = yield* KbCtx;
+  const at = yield* currentIso;
+  return yield* syncDomain(() => updates(index.stored, input, at, rules).answer);
+});
+export const update = Effect.fn("ext.tags.update")(function* (
+  input: UpdateInput,
+): Effect.fn.Return<Summary, DomainError, GraphWrites | KbCtx> {
+  const at = yield* currentIso;
+  const result = yield* (yield* GraphWrites).commit(
+    Effect.fnUntraced(function* (stored) {
+      const { rules } = yield* KbCtx;
+      const plan = yield* syncDomain(() => updates(stored, input, at, rules));
+      if (canonicalJson(plan.answer) !== canonicalJson(input.expected))
+        return yield* domainError("conflict", "The changes have moved. Preview the update again.");
+      return plan.answer.affected ? plan : null;
+    }),
+  );
+  return result?.answer ?? input.expected;
+});
