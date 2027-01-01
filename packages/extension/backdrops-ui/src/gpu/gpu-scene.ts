@@ -29,7 +29,7 @@
  *   its clock (`data-clock`).
  *
  * This module imports three (through `@kb/scene-gpu`), so only the GPU
- * host's own lazy import reaches it (`gpu-backdrop.tsx`).
+ * scene registry’s lazy imports reach it (`scenes.ts`).
  */
 import { SPEED_KNOB } from "@kb/backdrops";
 import { knobValue, type KnobValues } from "@kb/model";
@@ -70,6 +70,8 @@ export interface GpuBackdropInit extends GpuLook {
   readonly content: ContentBox;
   /** GPU time it may take a frame (`Backdrop.budget`). */
   readonly budget: BackdropBudget;
+  /** A sample yields the page its turn after the assets arrive, before compiling. */
+  readonly beforeFirstFrame?: () => Promise<void>;
 }
 
 /** A mounted GPU backdrop, as its React host drives it. */
@@ -274,7 +276,7 @@ export async function mountBackdrop(
           relayout();
         },
         dispose: backdrop.dispose,
-        ready: backdrop.ready,
+        ready: Promise.resolve(backdrop.ready).then(init.beforeFirstFrame),
       };
     },
   );

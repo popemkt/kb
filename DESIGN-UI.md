@@ -8894,25 +8894,27 @@ WebGL leaves the wash it paints over. Rendering needs no external requests.
 Lens, Black hole, Toon sea, Silk, Floating geometry, Gradient orbs, Wolf medallion, Light trails, Astral, Astral schematic and Disc field are shaders on the scene kit (`@kb/scene-gpu`, T1: TSL,
 WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
 
-- **Two lazy boundaries.** The plugin's eager module holds only the
-  contribution and a `lazy()` host (`gpu/gpu-backdrop.tsx`), which imports
-  each scene with `import()`: three never reaches the first-load bundle
-  (`LAZY_FENCES.ui`). Until a scene is ready, and on a machine that cannot
-  start one, the head shows the wash. The host's element
-  (`gpu/host-element.tsx`) is outside the lazy boundary: while the host's
-  chunk loads it stands in, empty and `loading`, so a frame shows from its
-  first render that the GPU host draws it. The render specs read that
-  instead of waiting for a host that may never come
-  (`tests-render/backdrop-host.ts`).
+- **Two lazy boundaries.** The GPU host renders its empty element once,
+  marked `loading`, and starts the selected scene from its mount effect.
+  React never has to reveal a suspended placeholder before work can start.
+  The first import loads the registry (`gpu/scenes.ts`), the second loads
+  just the selected scene. Three stays out of the initial bundle
+  (`LAZY_FENCES.ui`). The head and cards share one retryable code load
+  per scene (`keptLoad`), each with its own renderer. The same host
+  element lasts through reveal (`tests-render/backdrop-load.e2e.ts`).
 - **Samples start in turns** (`gpu/sample-turns.ts`). A scene's start
   compiles its materials on the main thread, in its first frame. A sample
   (`HeldStill`: an option card, a gallery's) starts once the sample before
   it has settled, in a task of its own, so a gallery of a dozen cards never
   holds the page for all of their compiles in a row, and the page's own
   timers (a crossfade letting its old backdrop go) run between any two. A
-  sample that goes passes its turn on at once, even while its start hangs,
-  and a scene its start makes later is disposed. A page head's scene is no
-  sample and starts at once.
+  sample waits for browser idle time after its assets arrive, just before
+  the hidden draw builds pipelines on its own renderer. A 250 ms timeout
+  keeps a busy gallery progressing. Without idle callbacks it yields one task.
+  Removing the sample cancels that wait and passes its turn on even if its
+  start hangs. Any late scene is disposed. The page head starts immediately.
+  The renderer owns its pipelines until disposal. No extra device or hidden
+  scene is kept alive for reuse.
 - **One mount** (`gpu/gpu-scene.ts`'s `mountBackdrop`) gives every GPU
   backdrop the same stage and the same promises; a backdrop is its shader
   and its `BackdropParts`.

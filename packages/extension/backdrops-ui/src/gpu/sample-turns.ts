@@ -19,6 +19,31 @@ const yieldToPage = () =>
     setTimeout(resolve, 0);
   });
 
+/**
+ * Wait for idle just before the hidden draw that compiles the shaders.
+ * Waiting before the import or device request would lose the idle slot.
+ * Keep a busy page progressing, and release the renderer on cancellation.
+ */
+function idleFrame(signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted();
+  if (typeof requestIdleCallback !== "function")
+    return yieldToPage().then(() => signal.throwIfAborted());
+  return new Promise<void>((resolve, reject) => {
+    const id = requestIdleCallback(
+      () => {
+        signal.removeEventListener("abort", abort);
+        resolve();
+      },
+      { timeout: 250 },
+    );
+    function abort() {
+      cancelIdleCallback(id);
+      reject(new DOMException("Sample removed", "AbortError"));
+    }
+    signal.addEventListener("abort", abort, { once: true });
+  });
+}
+
 /** Settles when `signal` aborts (at once, if it has). */
 const whenAborted = (signal: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -34,11 +59,14 @@ const whenAborted = (signal: AbortSignal) =>
  * sample on the next page. A start that resolves after its sample went
  * still resolves, so whoever holds it (`attachScene`) disposes the scene.
  */
-export function inTurn<T>(start: () => Promise<T>, signal: AbortSignal): Promise<T> {
+export function inTurn<T>(
+  start: (beforeFirstFrame: () => Promise<void>) => Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
   const ahead = last;
   const turn = ahead.then(yieldToPage).then(() => {
     signal.throwIfAborted();
-    return start();
+    return start(() => idleFrame(signal));
   });
   last = ahead.then(() =>
     Promise.race([

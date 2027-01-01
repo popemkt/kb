@@ -8,9 +8,8 @@
  * motion.
  * A machine that cannot start it gets the wash instead.
  *
- * This module is the first of the two lazy boundaries between the page and
- * three (`UI_LAZY_ONLY`): the plugin imports it with `lazy()`, and it
- * imports each scene, which is three's, with `import()`.
+ * The host stays mounted while its scene loads. Suspending the host here
+ * would gate the scene's start on React revealing the boundary.
  */
 import { type RefObject, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { SEED_KNOB } from "@kb/backdrops";
@@ -18,6 +17,7 @@ import { knobValue } from "@kb/model";
 import { attachScene } from "@kb/scene";
 import {
   HeldStill,
+  type keptLoad,
   logWarn,
   readTiming,
   useAppearance,
@@ -33,8 +33,7 @@ import { TintBackdrop } from "../tint-backdrop";
 import type { ContentBox } from "./framing";
 import { GpuHostElement, type SceneState } from "./host-element";
 import { inTurn } from "./sample-turns";
-import type { GpuBackdropInit, GpuBackdropScene, GpuLook } from "./gpu-scene";
-import { SCENES, type GpuSceneId } from "./scenes";
+import type { GpuBackdropInit, GpuBackdropMount, GpuBackdropScene, GpuLook } from "./gpu-scene";
 
 /**
  * Where the head's content lies across the backdrop's frame (`BackdropFrame`,
@@ -83,7 +82,7 @@ function initNow(
   el: HTMLElement,
   look: GpuLook,
   { reducedMotion }: Latest,
-  given: Pick<GpuBackdropInit, "pointer" | "budget" | "seed" | "stillSeed">,
+  given: Pick<GpuBackdropInit, "pointer" | "budget" | "seed" | "stillSeed" | "beforeFirstFrame">,
 ): GpuBackdropInit {
   return { ...look, ...given, reducedMotion, timing: readTiming(), content: contentOf(el) };
 }
@@ -117,10 +116,10 @@ function useLook(
 }
 
 export default function GpuBackdrop({
-  scene: id,
+  scene,
   backdrop,
 }: {
-  scene: GpuSceneId;
+  scene: ReturnType<typeof keptLoad<GpuBackdropMount>>;
   backdrop: BackdropProps;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -133,7 +132,7 @@ export default function GpuBackdrop({
   // A pinned seed is a composition of its own: a new pin mounts the scene again.
   const pinned = knobValue(knobs, SEED_KNOB);
   const load = useLoadSeed();
-  const [state, setState] = useState<SceneState>("loading");
+  const [state, setState] = useState<SceneState | Error>("loading");
   const nodeId = node?.id;
   const { editing } = activity;
   // A load mounts its scene once: a change of look, motion or editing reaches
@@ -152,14 +151,17 @@ export default function GpuBackdrop({
     if (el === null || look === null) return undefined;
     setState("loading");
     const turn = new AbortController();
-    const start = () =>
-      SCENES[id]().then((mount) => {
-        // Gone while its scene loaded: nothing is mounted to be disposed.
-        turn.signal.throwIfAborted();
-        const seed = backdropSeed(load, false, pinned);
-        const stillSeed = backdropSeed(load, true, pinned);
-        return mount(el, initNow(el, look, latest.current, { pointer, budget, seed, stillSeed }));
-      });
+    const start = async (beforeFirstFrame?: () => Promise<void>) => {
+      const mount = await scene.load();
+      // Gone while its scene loaded: nothing is mounted to be disposed.
+      turn.signal.throwIfAborted();
+      const seed = backdropSeed(load, false, pinned);
+      const stillSeed = backdropSeed(load, true, pinned);
+      return mount(
+        el,
+        initNow(el, look, latest.current, { pointer, budget, seed, stillSeed, beforeFirstFrame }),
+      );
+    };
     const pending = sample ? inTurn(start, turn.signal) : start();
     const unwatch = watchContent(el, (content) => {
       mounted.current?.setContent(content);
@@ -179,6 +181,11 @@ export default function GpuBackdrop({
           setState("ready");
         },
         onError: (error) => {
+          // A missing chunk belongs to the retry boundary. GPU failures get the wash.
+          if (scene.current() === null) {
+            setState(error);
+            return;
+          }
           setState("unavailable");
           logWarn("header backdrop", error);
         },
@@ -191,7 +198,7 @@ export default function GpuBackdrop({
       detach();
       mounted.current = null;
     };
-  }, [id, pointer, budget, load, pinned, looked, sample]);
+  }, [scene, pointer, budget, load, pinned, looked, sample]);
 
   useEffect(() => {
     latest.current.editing = editing;
@@ -199,6 +206,7 @@ export default function GpuBackdrop({
   const hears = useCallback(() => mounted.current, []);
   useTellOwner(hears, activity, nodeId);
 
+  if (state instanceof Error) throw state;
   return (
     <>
       {/* The wash is the fallback, never a placeholder: a load's one change is the scene's fade-in. */}
