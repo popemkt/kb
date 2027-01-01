@@ -16,7 +16,9 @@ import { declarationPlugin, defineExtension, viewDef } from "@kb/contracts";
 import {
   BACKDROP_OPTIONS,
   BACKDROP_VARIANT_OPTIONS,
+  backdropOptionId,
   backdropVariantOptions,
+  knobFieldId,
   type SeedBackdrop,
 } from "@kb/appearance";
 import type { Plugin } from "@kb/plugin";
@@ -236,6 +238,11 @@ const BACKDROPS: readonly SeedBackdrop[] = [
   GLIDING_PAINT_BACKDROP,
 ];
 
+const GLASSHOUSE_SWAY = knobFieldId(
+  backdropOptionId(GLASSHOUSE_BACKDROP.id),
+  GLASSHOUSE.parallax.id,
+);
+
 export const backdropsExtension = defineExtension({
   name: "backdrops",
   label: "Backdrops",
@@ -243,6 +250,8 @@ export const backdropsExtension = defineExtension({
   tags: ["backdrops"],
   optional: { byDefault: "on" },
   views: [viewDef(BackdropStudioView)],
+  // Glasshouse named its camera's setting its own way; it has every backdrop's name for it now.
+  retires: [{ from: GLASSHOUSE_SWAY, to: GLASSHOUSE_SWAY, text: "Glasshouse · Parallax" }],
   declaredOptions: [
     { kind: BACKDROP_OPTIONS, options: BACKDROPS },
     // Each backdrop's variants, derived from its key: declared once, where the backdrop is.

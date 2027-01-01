@@ -22,7 +22,7 @@ Every page-head backdrop is built and judged against these criteria, in this ord
 
 - **asks** — “the back drop, if with spatial elements, should strive for the effect of the spatial elements being on top of, above the backdrop ... that doesn't mean we can't use advanced shader tricks that make impossible effects in 3 dimension. But ... strive for that.”
 - **judged** — Two layers, seen in the dark and light shots and a motion strip. The background (a deep field, a gradient or haze) is its own layer, and only it dissolves into the page. The objects (orbs, a piece of glass, a medallion) sit above it, whole and in focus: the fade never cuts them. They are separated from the field by a rim or back light, a contact shadow or occlusion on the field, blur or haze on the field alone, parallax between the layers, and a little atmospheric perspective.
-- **target** — every object reads as in front of its field; none is clipped by a fade; at least three layers (a ground, a subject, an atmosphere) that shift by different amounts in the motion strip
+- **target** — every object reads as in front of its field; none is clipped by a fade; at least three layers (a ground, a subject, an atmosphere) that shift by different amounts in the motion strip, by the scene's own motion, with the pointer away
 - **applies** — every backdrop with spatial objects
 
 ## Scale and colour first
@@ -132,9 +132,9 @@ Every page-head backdrop is built and judged against these criteria, in this ord
 
 ## Believable interaction
 
-- **asks** — the same floor as Graded and finished: the six references below (the owner, 2026-10-31)
-- **judged** — A pointer or a page event moves a physical thing (a camera on a dolly, a light on an arm, a body with weight), never a sprite that follows the cursor. A scripted pointer track (enter, sweep, rest, leave) shows the reaction starting eased (the first frame moves under 20% of its final displacement), bounded (the hero moves by at most a tenth of its own size, the camera stays inside limits that keep the composition), independent of the frame rate, and settling to the rest pose within 3 s of the pointer leaving, with no overshoot and no jump. Fast attack and slow release is the default shape of a reaction.
-- **target** — the scripted track passes: a time constant of 0.15–0.6 s, the hero's displacement bounded, at rest within 3 s of the pointer leaving
+- **asks** — the same floor as Graded and finished: the six references below (the owner, 2026-10-31); “look for interactions that makes sense not always is the key”, and a slider for a camera that follows the pointer (the owner, 2027-01-01)
+- **judged** — An interaction is there because it makes sense for what is shown: something in the picture that would answer a hand or a gust does (water rings, silk sways, a ring turns), and a picture with nothing of the kind has none. Not every backdrop reacts to the pointer, and a camera that follows it is not the usual answer; where one does, its Camera sway says how far. What moves is a physical thing with weight, never a sprite that follows the cursor. A scripted pointer track (enter, sweep, rest, leave) shows the reaction starting eased (the first frame moves under 20% of its final displacement), bounded (the hero moves by at most a tenth of its own size, a camera stays inside limits that keep the composition), independent of the frame rate, and settling to the rest pose within 3 s of the pointer leaving, with no overshoot and no jump. Fast attack and slow release is the default shape of a reaction.
+- **target** — each interaction is named with what in the picture answers; the scripted track passes: a time constant of 0.15–0.6 s, the hero's displacement bounded, at rest within 3 s of the pointer leaving; with Camera sway at 0 the pointer moves no camera
 - **applies** — every backdrop and theme that reacts to the pointer or the page
 
 The quality floor: six experiments by Bruno Simon, the author of the Three.js Journey course. The owner named them as what 3D here must at least reach, and their favourite is the volcano robot. Each is studied, not copied: none carries a licence, so a backdrop takes its techniques, in its own code, art and colour, and none of theirs (docs/research/2026-10-31-3d-quality-bar.md).

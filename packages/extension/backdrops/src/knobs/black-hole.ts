@@ -5,7 +5,7 @@
  * defaults the look as it was drawn before it had a knob.
  */
 import type { Knob, NumberKnob } from "@kb/model";
-import { amount } from "../knobs.ts";
+import { amount, CAMERA_SWAY_KNOB } from "../knobs.ts";
 
 /** How far above its disk the camera looks down, whichever look: the rig's inclination, scaled. */
 export const BLACK_HOLE_TILT_KNOB = amount("tilt", "Tilt", 0.75, 1.75);
@@ -30,6 +30,6 @@ export const WARP_STREAKS_KNOB = amount("streaks", "Streaks", 0.5, 1.5);
 /** Warp's pull: how far out the hole bends what lies behind it, so how high the arch and wide the wash. */
 export const WARP_PULL_KNOB = amount("pull", "Pull", 0.7, 1.4);
 
-export const BLACK_HOLE_KNOBS: readonly Knob[] = [BLACK_HOLE_TILT_KNOB];
+export const BLACK_HOLE_KNOBS: readonly Knob[] = [BLACK_HOLE_TILT_KNOB, CAMERA_SWAY_KNOB];
 export const GARGANTUA_KNOBS: readonly Knob[] = [GARGANTUA_BEAMING_KNOB, GARGANTUA_HEAT_KNOB];
 export const WARP_KNOBS: readonly Knob[] = [WARP_STREAKS_KNOB, WARP_PULL_KNOB];

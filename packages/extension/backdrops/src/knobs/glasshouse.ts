@@ -1,5 +1,5 @@
 import type { NumberKnob } from "@kb/model";
-import { amount } from "../knobs.ts";
+import { amount, cameraSway } from "../knobs.ts";
 
 export const GLASSHOUSE = {
   opening: {
@@ -15,5 +15,5 @@ export const GLASSHOUSE = {
   spill: amount("spill", "Portal light"),
   breeze: amount("breeze", "Meadow breeze"),
   water: amount("water", "Water ripples"),
-  parallax: { ...amount("parallax", "Parallax"), default: 0.35 },
+  parallax: cameraSway(0.35, 2),
 } satisfies Record<string, NumberKnob>;

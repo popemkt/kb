@@ -8615,7 +8615,13 @@ sys.backdrop-variant.backdrops.astral.orrery`; `set` appends, so
     and `seed` pins the variation its composition is drawn from
     (`backdropSeed`: a pin holds moving or still). Each is implemented once,
     by the family's GPU host and its 2D stage.
-  - **Each its own.** After those two, each moving backdrop declares the
+  - **Camera sway.** A backdrop whose camera follows the pointer says how
+    far with one setting, `cameraSway` (`@kb/backdrops`), the same id and
+    name in each: 0 holds the camera where it is, and the default is how far
+    it goes as the backdrop was drawn. Whether a camera should follow at all
+    is the picture's to ask for (`docs/backdrops.md`, Believable interaction).
+    Where the lean is a plain one it is `pointerLean` (`scene/lean.ts`).
+  - **Each its own.** After those, each moving backdrop declares the
     knobs of its own picture (`packages/extension/backdrops/src/knobs/`):
     what its art direction lets vary, a lens's star mass, a sea's wave
     height, a sky's flock. A backdrop's knobs at their defaults draw it as
@@ -9073,9 +9079,10 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
   camera's dolly, the flare's orbit, and the offscreen picture's density
   and sharpened upscale. A pin that changes while the page is open swaps
   the look on the same stage.
-  - The pointer swings the camera slowly. Typing dims the disk a little and
-    each keystroke breathes into it. A write sets a hot flare orbiting in
-    it, which a further write brightens rather than starts again.
+  - The pointer swings the camera slowly, as far as its Camera sway lets it.
+    Typing dims the disk a little and each keystroke breathes into it. A
+    write sets a hot flare orbiting in it, which a further write brightens
+    rather than starts again.
 - **Black hole · Gargantua.** Rays are traced through a Schwarzschild field into a
   volumetric disk, drawn offscreen with history.
   - The gas streams on Keplerian shear. Two copies of its pattern, half a
@@ -9799,7 +9806,9 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     write, a move to another page or something noticed runs light out along
     the rings to the horizon.
   - **Knobs.** Hours through a ring (0 to 4, 1 by default; at 0 the rings are
-    only rings), Ripples and Lamp light.
+    only rings), Ripples, Lamp light, **Pointer brush** (how hard the pointer
+    swings a ring it passes and ripples the water; a press is the same at any
+    setting) and Camera sway.
 - **Drawn three ways** (`open-sky/`). Later's three variants are one world,
   lit once and drawn by three hands (`DRAWN_VARIANTS`, `HANDS`): **Painted**,
   **Cel** and **Pixel art**. A backdrop drawn by every hand declares them as

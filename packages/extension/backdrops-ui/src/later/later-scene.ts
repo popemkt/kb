@@ -20,8 +20,9 @@ import { mediumOf, type Medium } from "../open-sky/hand";
 import { inkOf } from "../open-sky/ink";
 import { openSky } from "../open-sky/open-sky";
 import { paletteOf, pixelPicture } from "../open-sky/pixels";
+import { pointerLean } from "../scene/lean";
 import type { Reactions } from "../scene/reactions";
-import { clamp, damp } from "../scene/math";
+import { clamp } from "../scene/math";
 import type { Rng } from "../scene/rng";
 import { variation, type Variation } from "../scene/seed";
 import { exposed, laterUniforms, type Later, type Show } from "./air";
@@ -238,20 +239,20 @@ function handling(standing: readonly Standing[], touched: Touches, rng: Rng) {
       const at = waterUnder(ray, REACH);
       if (at) touched.touch(at.x, at.z, 1);
     },
-    pass: (ray: Ray | null, dt: number, calm: number) => {
+    pass: (ray: Ray | null, dt: number, hard: number) => {
       const moved =
         ray && last && dt > 0 ? clamp((ray.x - last.x) / Math.max(dt, 0.008), -4, 4) : 0;
       last = ray;
-      if (ray && moved !== 0) {
+      if (ray && moved !== 0 && hard > 0) {
         for (const ring of standing) {
           if (missOf(ring, ray) < 1.15) {
-            ring.spin += moved * dt * 2.2 * Math.min(1, 24 / ring.plan.radius + 0.25) * (1 - calm);
+            ring.spin += moved * dt * 2.2 * Math.min(1, 24 / ring.plan.radius + 0.25) * hard;
           }
         }
         const at = waterUnder(ray, REACH);
         const before = at ? touched.last(at.x, at.z) : null;
         if (at && before && (before.far > 2.4 || before.ago > 1.4)) {
-          touched.touch(at.x, at.z, Math.min(0.8, 0.3 + Math.abs(moved) * 0.4) * (1 - calm));
+          touched.touch(at.x, at.z, Math.min(0.8, 0.3 + Math.abs(moved) * 0.4) * hard);
         }
       }
       // Left alone, something still touches it now and then: a fish, a drop from a ring.
@@ -296,10 +297,12 @@ function later(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
   };
   let dark = init.dark;
   let hoursEach = 1;
+  let brush = LATER.brush.default;
+  let follows = LATER.sway.default;
   let elapsed = 0;
   let quality = 1;
   let sinceWrite = Infinity;
-  const head = { x: 0, y: 0 };
+  const lean = pointerLean(3);
   const hand = handling(standing, touched, vary.stream("drops"));
   const rung = bell();
   /** The line from the eye through a point of the frame. */
@@ -354,6 +357,8 @@ function later(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
       hoursEach = knobValue(next.knobs, LATER.hours);
       u.ripples.value = knobValue(next.knobs, LATER.ripples);
       u.lamps.value = knobValue(next.knobs, LATER.lamps);
+      brush = knobValue(next.knobs, LATER.brush);
+      follows = knobValue(next.knobs, LATER.sway);
       const asked = mediumOf(next.variant ?? null);
       if (asked !== medium) {
         drawn.dispose();
@@ -365,19 +370,17 @@ function later(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
       stage.setBloom(dark ? 0.16 : 0);
     },
     frame: (dt, reactions) => {
-      const { calm, pointer } = reactions;
+      const { calm } = reactions;
       elapsed += dt * (1 - 0.5 * calm);
       sinceWrite = rung(dt, reactions);
-      const reach = pointer.near * (1 - calm);
-      head.x = damp(head.x, clamp((pointer.x / view.width) * 2 - 1, -1, 1) * reach, 3, dt);
-      head.y = damp(head.y, clamp(1 - (pointer.y / view.height) * 2, -1, 1) * reach, 3, dt);
+      const head = lean.follow(dt, reactions, view, follows);
       view.eye = {
         x: head.x * 1.2 + Math.sin(elapsed * 0.13) * 0.4,
         y: EYE + head.y * 0.5 + Math.sin(elapsed * 0.17) * 0.08,
         z: 0,
       };
       const over = init.pointer.now();
-      hand.pass(over && rayTo(over), dt, calm);
+      hand.pass(over && rayTo(over), dt, brush * (1 - calm));
       for (const ring of standing) settle(ring, dt);
       touched.advance(dt);
       place();

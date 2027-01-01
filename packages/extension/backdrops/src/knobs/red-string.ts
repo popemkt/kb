@@ -1,10 +1,10 @@
-import { amount } from "../knobs.ts";
+import { amount, cameraSway } from "../knobs.ts";
 
 export const THREAD_KNOBS = {
   wind: amount("wind", "Breeze"),
   tension: amount("tension", "Tension", 0.35, 2.5),
   brush: amount("brush", "Pointer brush"),
-  parallax: { ...amount("parallax", "Camera sway"), default: 0.65 },
+  parallax: cameraSway(0.65, 2),
   pulse: amount("pulse", "Write light"),
 };
 export const KNOT_KNOBS = {

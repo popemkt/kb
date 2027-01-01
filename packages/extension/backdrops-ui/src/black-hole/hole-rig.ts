@@ -7,10 +7,11 @@
  * A look owns its picture; this owns the rig it is seen through.
  */
 import { max, min, screenUV, vec2 } from "three/tsl";
-import { BLACK_HOLE_TILT_KNOB } from "@kb/backdrops";
+import { CAMERA_SWAY_KNOB, BLACK_HOLE_TILT_KNOB } from "@kb/backdrops";
 import { knobValue, type KnobValues } from "@kb/model";
 import type { OffscreenPass, SceneStage } from "@kb/scene-gpu";
 import type { BackdropParts, GpuBackdropInit } from "../gpu/gpu-scene";
+import { lerp } from "../scene/math";
 import type { Reactions } from "../scene/reactions";
 import type { Variation } from "../scene/seed";
 
@@ -38,17 +39,20 @@ const FOLLOW = 2.2;
  * `rest`, breathing on two unrelated slow periods. Either way it eases
  * there on elapsed time, so the path is the same at any frame rate. The
  * backdrop's tilt (`BLACK_HOLE_TILT_KNOB`, set by `tune`) scales how far
- * above the disk it looks down, at once, wherever it is.
+ * above the disk it looks down, at once, wherever it is, and its sway
+ * (`CAMERA_SWAY_KNOB`) how much of the way to the pointer it goes.
  */
 export function holeDolly(rest: HoleView) {
   let inclination = rest.inclination;
   let azimuth = rest.azimuth;
   let elapsed = 0;
   let tilt = BLACK_HOLE_TILT_KNOB.default;
+  let sway = CAMERA_SWAY_KNOB.default;
   return {
     /** Take the backdrop's knobs as they are now. */
     tune: (knobs: KnobValues) => {
       tilt = knobValue(knobs, BLACK_HOLE_TILT_KNOB);
+      sway = knobValue(knobs, CAMERA_SWAY_KNOB);
     },
     follow: (
       dt: number,
@@ -57,16 +61,19 @@ export function holeDolly(rest: HoleView) {
     ): HoleView => {
       elapsed += dt;
       const pointer = reactions.pointer;
-      const aim =
-        pointer.near > 0.05
-          ? {
-              inclination: 0.06 + 0.16 * (1 - pointer.y / frame.height),
-              azimuth: (pointer.x / frame.width - 0.6) * 0.5,
-            }
-          : {
-              inclination: rest.inclination + 0.02 * Math.sin(elapsed * 0.07),
-              azimuth: rest.azimuth + 0.08 * Math.sin(elapsed * 0.045),
-            };
+      const resting = {
+        inclination: rest.inclination + 0.02 * Math.sin(elapsed * 0.07),
+        azimuth: rest.azimuth + 0.08 * Math.sin(elapsed * 0.045),
+      };
+      const follows = pointer.near > 0.05 ? sway : 0;
+      const aim = {
+        inclination: lerp(
+          resting.inclination,
+          0.06 + 0.16 * (1 - pointer.y / frame.height),
+          follows,
+        ),
+        azimuth: lerp(resting.azimuth, (pointer.x / frame.width - 0.6) * 0.5, follows),
+      };
       const k = 1 - Math.exp(-dt * FOLLOW);
       inclination += (aim.inclination - inclination) * k;
       azimuth += (aim.azimuth - azimuth) * k;

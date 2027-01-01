@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CAMERA_SWAY_KNOB } from "@kb/backdrops";
 import { startReactions } from "../scene/reactions";
 import { variation } from "../scene/seed";
 import { flareOrbit, holeDensity, holeDolly, type HoleView } from "./hole-rig";
@@ -23,8 +24,9 @@ function at(samples: readonly HoleView[], t: number): HoleView {
 }
 
 /** The dolly run on the track to `until` in frames of `dt`, sampled each tenth of a second. */
-function run(dt: number, until: number, track = pointerAt) {
+function run(dt: number, until: number, track = pointerAt, sway = CAMERA_SWAY_KNOB.default) {
   const dolly = holeDolly(REST);
+  dolly.tune({ [CAMERA_SWAY_KNOB.id]: sway });
   const reactions = startReactions();
   const samples: HoleView[] = [];
   let next = 0;
@@ -77,6 +79,16 @@ describe("the hole's dolly", () => {
     const resting = at(still, LEAVE + 3);
     expect(Math.abs(settled.inclination - resting.inclination)).toBeLessThan(0.02 * reach);
     expect(Math.abs(settled.azimuth - resting.azimuth)).toBeLessThan(0.01);
+  });
+
+  it("goes as far toward the pointer as its sway lets it, and only breathes at 0", () => {
+    const dt = 1 / 60;
+    const still = run(dt, LEAVE, () => null);
+    expect(run(dt, LEAVE, pointerAt, 0)).toEqual(still);
+    const reach = (sway: number) =>
+      at(run(dt, LEAVE, pointerAt, sway), LEAVE - 0.1).azimuth - at(still, LEAVE - 0.1).azimuth;
+    expect(reach(1)).toBeGreaterThan(0.1);
+    expect(reach(0.5)).toBeCloseTo(reach(1) / 2, 10);
   });
 });
 
