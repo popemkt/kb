@@ -149,10 +149,14 @@ export interface SkyPlan {
  */
 export const SEA = { from: -0.6, over: 0.03, lines: 328 } as const;
 
+/** How high a tower's crown stands over its foot, against its width. */
+export const CROWN = 0.84;
+
 /**
  * A sea of cloud, looked down on from a great height: rows of low banks one
  * before another, each nearer one larger and lower in the sky, as flats stand
- * on a stage. Here and there, most of them far off, a tower stands out of it.
+ * on a stage. Here and there, most of them far off, a tower stands out of it, no
+ * taller than the sea is drawn.
  */
 export function cloudSea(rng: Rng): readonly Cloud[] {
   const clouds: Cloud[] = [];
@@ -167,10 +171,12 @@ export function cloudSea(rng: Rng): readonly Cloud[] {
     for (let i = 0; i < count; i++) {
       const at = ((i + shift + rng.range(-0.22, 0.22)) / count - 0.5) * ROUND;
       const tower = rng.chance(0.2 * (1 - near));
+      const wide = width * (tower ? rng.range(0.4, 0.62) : rng.range(0.8, 1.25));
+      const most = (SEA.over + 0.03 + fall) / CROWN;
       clouds.push({
         kind: tower ? "tower" : "bank",
         azimuth: at,
-        width: width * (tower ? rng.range(0.4, 0.62) : rng.range(0.8, 1.25)),
+        width: tower ? Math.min(wide, most) : wide,
         near: near * 0.94,
         foot: -fall - width * 0.1 + rng.range(-0.02, 0.02) * width,
         mirrored: rng.chance(0.5),
