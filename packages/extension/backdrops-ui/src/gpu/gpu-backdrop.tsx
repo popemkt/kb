@@ -40,6 +40,7 @@ const SCENES = {
   rainRelay: () => import("../relay/relay-scene").then((m) => m.mountRelay),
   lens: () => import("../lens/lens-scene").then((m) => m.mountLens),
   blackHole: () => import("../black-hole/black-hole-scene").then((m) => m.mountBlackHole),
+  blueMigration: () => import("../blue-migration/scene").then((m) => m.mountMigration),
   toonSea: () => import("../toon-sea/toon-sea-scene").then((m) => m.mountToonSea),
   silk: () => import("../silk/silk-scene").then((m) => m.mountSilk),
   floatingGeometry: () =>

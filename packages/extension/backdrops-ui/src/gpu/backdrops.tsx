@@ -36,6 +36,10 @@ export function ToonSeaBackdrop(props: BackdropProps) {
   return <GpuBackdropHost scene="toonSea" backdrop={props} />;
 }
 
+export function BlueMigrationBackdrop(props: BackdropProps) {
+  return <GpuBackdropHost scene="blueMigration" backdrop={props} />;
+}
+
 /** Layered silk on a stage before a faint cosmos (`silk/`). */
 export function SilkBackdrop(props: BackdropProps) {
   return <GpuBackdropHost scene="silk" backdrop={props} />;
