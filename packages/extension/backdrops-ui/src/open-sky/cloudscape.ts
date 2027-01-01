@@ -283,7 +283,6 @@ export function cloudscape(
   const columns = columnsOf({ lines });
   const target = new RenderTarget(columns, lines, {
     count: 2,
-    samples: 4,
     type: HalfFloatType,
     wrapS: RepeatWrapping,
   });
@@ -303,7 +302,7 @@ export function cloudscape(
   const drawn = texture(faces);
   const near = texture(nears);
 
-  // The strips that are kept are read from the drawing once its edges are smoothed; the drawing itself is let go.
+  // A ball's edge is cut in its shader, which more samples would not smooth: the strips that are kept are, as they are read. The drawing itself is let go.
   const face = offscreenPass(renderer, () => drawn.sample(uv()).level(float(0)), {
     history: false,
     mipmapped: true,
