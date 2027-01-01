@@ -23,6 +23,8 @@ export interface Hand {
   readonly wash: (at: F, steps: number) => F;
   /** How wide the line round a thing is, in hundredths of the picture's height; 0, none. */
   readonly line: number;
+  /** How much of a thing's small shapes its light is drawn from, against its whole: a cel keeps to the large ones. */
+  readonly small: number;
   /** Whether a seam of colour runs where the light meets the shade. */
   readonly seam: boolean;
   /** How a bright light is drawn: with rays, as a lens spreads it, or as a star of four points. */
@@ -49,7 +51,8 @@ function stepped(at: F, steps: number): F {
   return under.add(smoothstep(soft.negate(), soft, scaled.sub(under).sub(0.5))).div(steps);
 }
 
-const turned = (low: number, high: number, at: F): F =>
+/** A soft turn, whoever draws it. */
+export const turned = (low: number, high: number, at: F): F =>
   low < high ? smoothstep(low, high, at) : smoothstep(high, low, at).oneMinus();
 
 /** Where a cel's two families of hue are drawn to (degrees): its blues toward ultramarine, its warm ones toward rose. */
@@ -89,11 +92,35 @@ export type Medium = (typeof DRAWN_VARIANTS)[number]["id"];
 
 export const HANDS = {
   /** Washes and soft turns, as a film's backgrounds are painted. */
-  painted: { turn: turned, wash: (at) => at, line: 0, seam: false, star: "rays", mixed: asIs },
+  painted: {
+    turn: turned,
+    wash: (at) => at,
+    line: 0,
+    small: 1,
+    seam: false,
+    star: "rays",
+    mixed: asIs,
+  },
   /** Flat tones with clean edges, and a line round everything that stands in front. */
-  cel: { turn: cut, wash: stepped, line: 0.26, seam: true, star: "points", mixed: celInk },
+  cel: {
+    turn: cut,
+    wash: stepped,
+    line: 0.26,
+    small: 0.3,
+    seam: true,
+    star: "points",
+    mixed: celInk,
+  },
   /** Clean edges; its washes are left whole for the dots to break. */
-  pixel: { turn: cut, wash: (at) => at, line: 0, seam: false, star: "rays", mixed: asIs },
+  pixel: {
+    turn: cut,
+    wash: (at) => at,
+    line: 0,
+    small: 0.7,
+    seam: false,
+    star: "rays",
+    mixed: asIs,
+  },
 } as const satisfies Record<Medium, Hand>;
 
 /** The hand the page drew for this load; painted where it says none. */

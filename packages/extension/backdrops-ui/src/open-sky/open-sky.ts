@@ -29,7 +29,7 @@ import type { Cloud } from "./billows";
 import { cloudscape, inStrip, lightOn, veils } from "./cloudscape";
 import { dayStrip, type Day, type SunPath } from "./day";
 import { HANDS, type Hand, type Medium } from "./hand";
-import { lightAt, seamed, spent } from "./painter";
+import { lightAt, spent } from "./painter";
 
 type F = TslNode<"float">;
 type V2 = TslNode<"vec2">;
@@ -39,7 +39,9 @@ type V3 = TslNode<"vec3">;
 const DRIFT = 0.014;
 
 /** Two depths of stars: many faint ones, and a few that are large. */
-function starlight(at: V2, { star: drawn }: Hand, pixel: F): V3 {
+function starlight(at: V2, { star: drawn }: Hand, pixel: F, aside: F): V3 {
+  // As far to the side as the picture plane draws the sky out, a star is narrower: it is round on the plane.
+  const plane = vec2(float(1).div(aside.mul(aside)), float(1).div(aside)).toVar();
   const field = (cells: number, offset: number, rare: number, reach: number) => {
     const grid = at.mul(cells).add(offset).toVar();
     const cell = floor(grid).toVar();
@@ -49,7 +51,7 @@ function starlight(at: V2, { star: drawn }: Hand, pixel: F): V3 {
       .sub(0.5)
       .mul(1 - 2 * reach)
       .add(0.5);
-    const off = fract(grid).sub(centre).toVar();
+    const off = fract(grid).sub(centre).mul(plane).toVar();
     const far = length(off).toVar();
     const tint = mix(vec3(0.7, 0.8, 1), vec3(1, 0.84, 0.68), fract(draw.mul(19)));
     return { draw, off, far, tint, on: smoothstep(rare, rare + 0.001, draw) };
@@ -81,7 +83,7 @@ function starlight(at: V2, { star: drawn }: Hand, pixel: F): V3 {
 /** The cloud at a point of the sky, lit: its colour, and how much of it there is. */
 function litCloud(
   day: Day,
-  { turn, wash, seam }: Hand,
+  { turn, wash, small }: Hand,
   clouds: ReturnType<typeof cloudscape>,
   { at, hour, light }: { readonly at: V2; readonly hour: F; readonly light: V3 },
 ) {
@@ -102,10 +104,10 @@ function litCloud(
   const over = beside.z.mul(max(0, along.y).pow(2));
   const hidden = smoothstep(0.05, 0.85, aside.add(over).sub(up.mul(0.8))).toVar();
   const tone = whole
-    .mul(0.56)
-    .add(billow.mul(0.5))
-    .sub(beside.w.mul(0.2))
-    .sub(hidden.mul(0.5))
+    .mul(0.56 + (1 - small) * 0.42)
+    .add(billow.mul(0.5 * small))
+    .sub(beside.w.mul(0.2 * small))
+    .sub(hidden.mul(0.5 * small))
     .toVar();
   const lit = day.at("lit", hour).toVar();
   const body = day.at("body", hour).toVar();
@@ -120,15 +122,6 @@ function litCloud(
   );
   const painted = mix(dark, half, turn(-0.03, 0.05, tone)).toVar();
   painted.assign(mix(painted, bright, turn(0.17, 0.27, tone)));
-  if (seam)
-    painted.assign(
-      seamed(
-        painted,
-        tone.sub(0.01),
-        { deep: 0.02, rose: 0.035 },
-        day.key(hour).w.mul(-0.6).add(0.85),
-      ),
-    );
   // With the light behind it a cloud is dark in the middle and burns along its thin edge.
   const back = clamp(light.z.mul(-0.9).add(0.35), 0, 1).toVar();
   const toward = clamp(side.dot(along).mul(1.3).add(0.45), 0, 1).toVar();
@@ -221,19 +214,30 @@ export function openSky(renderer: WebGPURenderer, { path, clouds, vary, medium }
       const near = max(way.dot(sun), 0).toVar();
       const low = smoothstep(0, 0.5, sun.y).mul(-0.55).add(1);
       const shining = night.oneMinus().toVar();
-      const glow = wash(pow(near, 7).mul(0.44).add(pow(near, 70).mul(0.56)), 5).mul(low.mul(0.9));
+      // Washed, it fills the sky; in steps it is a few discs close about the sun, or they would cross the sky's own.
+      const spread =
+        hand.star === "points"
+          ? pow(near, 30).mul(0.5).add(pow(near, 160).mul(0.5))
+          : pow(near, 7).mul(0.44).add(pow(near, 70).mul(0.56));
+      const glow = wash(spread, 5).mul(low.mul(0.9));
       sky.assign(mix(sky, sunlight.mul(1.06), spent(glow.mul(shining.mul(0.9).add(0.1)), low)));
       const drift = hour.mul(DRIFT);
       const thin = high.picture(inStrip(azimuth.sub(drift.mul(1.7)), rise)).toVar();
       If(night.greaterThan(0.01), () => {
         sky.addAssign(
-          starlight(vec2(azimuth, rise), hand, pixel)
+          starlight(vec2(azimuth, rise), hand, pixel, max(way.z.negate().div(length(way.xz)), 0.2))
             .mul(stars)
             .mul(night)
             .mul(smoothstep(0.02, 0.2, way.y)),
         );
         const band = exp(rise.sub(0.32).sub(azimuth.add(0.1).mul(0.42)).mul(3.4).pow(2).negate());
-        sky.addAssign(vec3(0.24, 0.24, 0.46).mul(band).mul(wash(thin.y, 4)).mul(night));
+        // The galaxy: cloud in a wash, and in flat tones a few long ribbons lying the way it does.
+        const ribbon = gnoise(vec2(azimuth.mul(1.2).add(rise.mul(0.5)), rise.mul(2.6).add(3)));
+        const light =
+          hand.star === "points"
+            ? wash(band.mul(ribbon.mul(0.7).add(0.5)).clamp(0, 1), 4).mul(0.62)
+            : band.mul(thin.y);
+        sky.addAssign(vec3(0.24, 0.24, 0.46).mul(light).mul(night));
       });
       sky.assign(
         mix(
@@ -255,8 +259,11 @@ export function openSky(renderer: WebGPURenderer, { path, clouds, vary, medium }
         );
         const disc = smoothstep(0.0215, 0.0205, length(off)).mul(night).toVar();
         const ball = vec3(across, max(0, float(1).sub(across.dot(across))).sqrt());
-        const face = smoothstep(-0.1, 0.14, ball.dot(vec3(0.84, 0.28, 0.47)));
-        const seas = gnoise(across.mul(3)).mul(0.28).add(0.72);
+        // Full, its seas in two tones, and a little darker round its limb.
+        const face = smoothstep(0, 0.5, ball.z).mul(0.16).add(0.84);
+        const seas = turn(0.4, 0.62, gnoise(across.mul(1.7).add(5)))
+          .mul(-0.2)
+          .add(1);
         sky.assign(mix(sky, sky.mul(0.8).add(vec3(1.15, 1.12, 0.98).mul(seas).mul(face)), disc));
         const about = max(way.dot(moon), 0).toVar();
         sky.addAssign(
@@ -275,7 +282,7 @@ export function openSky(renderer: WebGPURenderer, { path, clouds, vary, medium }
       const air = cloud.haze.add(exp(rise.mul(-13)).mul(0.62));
       const shown = mix(cloud.painted, sky, clamp(air, 0, 0.96));
       const covered = cloud.cover
-        .mul(night.mul(-0.1).add(1))
+        .mul(night.mul(-0.03).add(1))
         .mul(smoothstep(-0.004, 0, rise))
         .toVar();
       // The sun burns through the thin of a cloud, and its rays lie over it.

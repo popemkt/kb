@@ -43,7 +43,7 @@ import {
 } from "three/tsl";
 import type { TslNode } from "@kb/scene-gpu";
 import type { Day } from "./day";
-import type { Hand } from "./hand";
+import { turned as softly, type Hand } from "./hand";
 
 type F = TslNode<"float">;
 type V3 = TslNode<"vec3">;
@@ -63,6 +63,8 @@ export interface Surface {
   readonly gloss?: F;
   /** The colour of what stands by it, for the bounce; the ground's in this light unless it says. */
   readonly beside?: V3;
+  /** Whether it is a band that bends along its length: its light then turns slowly in every hand, or the cut would run across it. */
+  readonly bends?: boolean;
   /** How far in from its outline it is, in hundredths of the picture's height; read from how it curves unless it says. */
   readonly inside?: F;
 }
@@ -131,7 +133,7 @@ const SEAM = { deep: [0.16, 0.1, 0.72], rose: [0.93, 0.36, 0.86] } as const;
  * point is on the light's side (0 on it), and the two inks each have their
  * own width of it.
  */
-export function seamed(
+function seamed(
   beneath: V3,
   lit: F,
   { deep, rose }: { readonly deep: number; readonly rose: number },
@@ -157,7 +159,9 @@ function coats(light: Light, surface: Surface) {
   const open = surface.open ?? float(1);
   const gloss = surface.gloss ?? float(0);
   const { hand, towards, night, low, share, sunlight, zenith, middle, horizon } = light;
-  const { turn, line, seam } = hand;
+  const { turn, line } = hand;
+  const seam = hand.seam && surface.bends !== true;
+  const bent = surface.bends === true ? softly : turn;
 
   const lit = base.mul(mix(sunlight, vec3(1, 1, 1), night.oneMinus().mul(0.25))).toVar();
   // The shade has none of the light's own colour, only the sky's: that is what sets the two apart.
@@ -175,6 +179,8 @@ function coats(light: Light, surface: Surface) {
   const outline = (surface.inside ?? insideOf(graze)).toVar();
   // The rims run inside the line, where there is one.
   const inside = outline.sub(line).toVar();
+  // Half a pixel, in the same measure.
+  const pixel = float(50).div(screenSize.y);
   // Which side of the thing a point is on, as the eye sees it: 1 toward the light, -1 away.
   const across = towards.sub(look.mul(look.dot(towards))).toVar();
   const straight = smoothstep(0.35, 0.05, length(across)).toVar();
@@ -182,14 +188,15 @@ function coats(light: Light, surface: Surface) {
   const behind = smoothstep(-0.1, 0.55, look.dot(towards)).toVar();
 
   const beside = surface.beside ?? mix(horizon, sunlight, 0.4);
-  const under = turn(0.2, -0.85, normal.y).mul(0.7);
+  const under = bent(0.2, -0.85, normal.y).mul(0.7);
   const turned = turn(4.5, 0.5, inside)
     .mul(smoothstep(0.1, -0.5, side))
     .mul(0.62);
 
-  const step = turn(-0.02, 0.05, facing)
+  const wide = surface.bends === true ? 0.35 : 0;
+  const step = bent(-0.02 - wide, 0.05 + wide, facing)
     .mul(0.7)
-    .add(turn(0.3, 0.38, facing).mul(0.3))
+    .add(bent(0.3, 0.38 + wide, facing).mul(0.3))
     .mul(reached);
 
   // A pale core, and a wider band about it where the light has nearly gone.
@@ -246,7 +253,7 @@ function coats(light: Light, surface: Surface) {
       ? {
           line: {
             ink: mix(base.mul(0.34), zenith, 0.5).mul(mix(0.5, 0.72, brightness(shade))),
-            cover: all(smoothstep(line * 1.15, line * 0.75, outline)),
+            cover: all(smoothstep(pixel, pixel.negate(), outline.sub(line))),
           },
         }
       : {}),

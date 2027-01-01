@@ -42,21 +42,20 @@ type Row = (typeof ROWS)[number];
 
 /** Key hours: overhead, halfway down, at the horizon, the light itself, then a cloud's lit, middle, shaded and edge. */
 const KEYS: readonly (readonly [hour: number, inks: string])[] = [
-  [0, "0c1740 1a3070 3a68a8 98b8ee 6694d0 3e67a8 1f3872 bcdaff"],
-  [3.6, "121c50 283e84 5c7cba a2b8ec 7098d4 4c6eb2 284084 c4dcff"],
-  [4.8, "263480 7068ae e69ea4 fabeac f0b0ae 9480b0 4a4a8c fed2b6"],
-  [5.9, "3b5eb4 a698ce fdc08e ffcc98 fed6b2 dca6ac 7874b6 ffe4b6"],
-  [7.2, "2c6ec6 88b8ea fbe8be ffecc6 fff8e8 d6def0 8aa6da fffdf2"],
-  [10, "1c5ac0 4a9ce6 bee6f6 fdf6e2 fdfcf5 d2e2f4 84aade ffffff"],
-  [14, "184eb2 3e8ede b2e0f4 fcf4da fdfcf4 cfdff2 7ca2da ffffff"],
-  [15.1, "1f56b0 589cdc deecec fdeecb fdf8ea d6daea 8296d2 fff8e8"],
-  [16, "2c5eb0 80a8d8 fbe2b2 ffdfa4 fdf1d8 e2c8ce 868ec8 ffefc0"],
-  [17.3, "3c50a2 b29cbe ffbc66 ffb672 fed09c e09282 7264a2 ffe094"],
-  [18.1, "383e90 9e68a0 fb8850 ffa060 f9ac84 ce707c 564888 ffc082"],
-  [18.9, "25306e 684a94 de728a f59896 cf8098 7e4f8e 363272 f8a2a0"],
-  [20, "111d4e 2b387e 7264aa a4a6e2 7c84c4 47509a 222c64 babcea"],
-  [21.5, "0c1642 1a3072 3c68a8 96b4ea 668ece 3e66aa 203674 b6d4ff"],
-  [24, "0c1740 1a3070 3a68a8 98b8ee 6694d0 3e67a8 1f3872 bcdaff"],
+  [0, "0a0f3a 172968 3d5c9c 7f9be8 7088c4 3b4f8c 1c2a5c a9c4ff"],
+  [3.6, "0d1545 24367c 5b6fae 8fa6ee 7c90cc 465892 222f64 b4c6ff"],
+  [4.8, "1c2c70 6a6cb0 e09aa8 ffb7a0 f2aeb0 8a78ac 40477f ffd2b0"],
+  [5.9, "3059a8 a79ccc ffbf8c ffc890 ffd9b4 dd9fac 7078ae ffe6b0"],
+  [7.2, "3579cb 9cc4ea ffeac0 fff0cc fffaea d3dcf0 8fa6d2 ffffff"],
+  [10, "1f6fd6 5fb0f2 cdeffb fffbe8 ffffff d7e9f8 8fb6e0 ffffff"],
+  [14, "1a63cc 4fa5ee c2e9fa fff8de ffffff d4e6f6 88aedb ffffff"],
+  [16, "2a68c2 84b6e6 ffebbe ffe7ae fff6dc e6cfcc 8c9ecb fff2c8"],
+  [17.3, "3b5cac cda2b6 ffc06a ffbf6a ffdca4 f0a58e 8269a4 ffe08c"],
+  [18.1, "343f92 b96a9e ff8447 ff9650 ffb98a d76c86 5c468c ffc070"],
+  [18.9, "222c78 74509f f4708a ff8f9a d987a4 8a5596 393778 ff9f9a"],
+  [20, "101a52 343f8c 8163ac 9d9cf0 7f7fc4 494a90 222a63 b3b0ff"],
+  [21.5, "0a1040 1b2c6e 445fa2 86a0ea 7289c6 3c508e 1c2a5e a9c4ff"],
+  [24, "0a0f3a 172968 3d5c9c 7f9be8 7088c4 3b4f8c 1c2a5c a9c4ff"],
 ];
 
 /** The hours in a day. */
@@ -112,10 +111,10 @@ function sunAt(hour: number, { noon, swing }: SunPath): XYZ {
   return towards(noon + u * swing, 0.86 * Math.cos((u * Math.PI) / 2) - 0.005);
 }
 
-/** The moon crosses the same view at night, low enough to stand in it. */
+/** The moon crosses the same view at night, low enough to stand in it, under the words along its top. */
 function moonAt(hour: number): XYZ {
   const u = (wrap(hour + 6) - 6) / 6;
-  return towards(u * 0.7 - 0.1, 0.36 * Math.cos(u * 1.35) + 0.02);
+  return towards(u * 0.7 - 0.1, Math.cos(u * 1.35) * 0.24 + 0.02);
 }
 
 /** Where the light falls from: the sun, or at night the moon, turned from one to the other while neither is strong. */

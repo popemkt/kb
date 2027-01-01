@@ -24,6 +24,8 @@ import {
   dot,
   float,
   floor,
+  length,
+  max,
   mod,
   screenCoordinate,
   select,
@@ -31,6 +33,7 @@ import {
   uniform,
   uniformArray,
   uv,
+  vec2,
   vec3,
   vec4,
 } from "three/tsl";
@@ -98,8 +101,12 @@ function order(cell: V2): TslNode<"float"> {
   return sum.add(1 / 128);
 }
 
-/** Each dot's colour: of the palette's, the nearest to what was drawn there, or in its turn the next. */
-function inDots(drawn: V3, cell: V2, palette: readonly XYZ[]): V3 {
+/** Each dot's colour: of the palette's, the nearest to what was drawn there, or where it lies in a wash (`smooth`), in its turn the next. */
+function inDots(
+  drawn: V3,
+  { cell, smooth }: { readonly cell: V2; readonly smooth: TslNode<"float"> },
+  palette: readonly XYZ[],
+): V3 {
   const inks = uniformArray<"vec3">(
     palette.map((ink) => new Vector3(...ink)),
     "vec3",
@@ -127,7 +134,7 @@ function inDots(drawn: V3, cell: V2, palette: readonly XYZ[]): V3 {
     const between = other.sub(one).toVar();
     const along = clamp(at.sub(one).dot(between).div(between.dot(between).max(1e-6)), 0, 0.5);
     // Two colours far apart are an edge, not a wash: no dots between them.
-    const wash = between.dot(between).lessThan(0.012);
+    const wash = between.dot(between).lessThan(0.0028).and(smooth.lessThan(0.035));
     // Flat on either side, broken only where the two are nearly even.
     const turn = wash.and(along.greaterThan(order(cell).mul(0.2).add(0.3)));
     return select(turn, inks.element(second.x.toInt()), inks.element(first.x.toInt()));
@@ -142,8 +149,8 @@ export function pixelPicture(
   renderer: WebGPURenderer,
   world: Scene,
   palette: readonly XYZ[],
-  /** What the page is shown of a colour. */
-  show: (shown: V3) => V3,
+  /** What the page is shown of a dot: its colour, how much of it the world left to the page (its alpha), and its place in the order a wash is broken in. */
+  show: (shown: V3, gone: TslNode<"float">, turn: TslNode<"float">) => V3,
 ) {
   const target = new RenderTarget(1, 1, { samples: 4, type: HalfFloatType });
   target.texture.name = "world";
@@ -152,11 +159,30 @@ export function pixelPicture(
   const across = uniform(2);
   const dots = offscreenPass(
     renderer,
-    () => vec4(inDots(drawn.sample(uv()).rgb.clamp(0, 1), floor(uv().mul(size)), palette), 1),
+    () => {
+      const at = uv();
+      const whole = drawn.sample(at).clamp(0, 1).toVar();
+      const here = whole.rgb;
+      // How unlike its neighbours a dot is: a wash hardly is, and the edge of a thing is, which is never dotted.
+      const unlike = (x: number, y: number) =>
+        length(
+          drawn
+            .sample(at.add(vec2(x, y).div(size)))
+            .rgb.clamp(0, 1)
+            .sub(here),
+        );
+      const smooth = max(max(unlike(1, 0), unlike(-1, 0)), max(unlike(0, 1), unlike(0, -1)));
+      return vec4(inDots(here, { cell: floor(at.mul(size)), smooth }, palette), whole.a);
+    },
     { history: false },
   );
+  const cell = floor(screenCoordinate.xy.div(across)).toVar();
+  const middle = cell.add(0.5).div(size).toVar();
   const fill: Mesh = screenFill(
-    show(dots.picture(floor(screenCoordinate.xy.div(across)).add(0.5).div(size)).rgb),
+    Fn(() => {
+      const drawnDot = dots.picture(middle).toVar();
+      return show(drawnDot.rgb, drawnDot.a.oneMinus(), order(cell));
+    })(),
   );
   return {
     /** What the stage draws. */
