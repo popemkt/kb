@@ -180,12 +180,11 @@ export interface Kind {
   readonly town?: number;
 }
 
-export function stand(
+function paintOf(
   setting: Setting,
   show: Show,
-  shape: BufferGeometry,
-  { windy = false, town = 0.7 }: Kind = {},
-): Mesh {
+  { windy, town }: Required<Kind>,
+): MeshBasicNodeMaterial {
   const material = new MeshBasicNodeMaterial();
   material.fog = false;
   material.positionNode = placedAt(setting, windy);
@@ -255,13 +254,24 @@ export function stand(
       }),
     );
   })();
-  const mesh = new Mesh(shape, material);
-  mesh.frustumCulled = false;
-  return mesh;
+  return material;
 }
 
-/** The same, standing in the light. */
-export const shading = (setting: Setting, mesh: Mesh): Caster => ({
-  shape: mesh.geometry,
-  place: placedAt(setting, false),
-});
+/** What puts things in the scene and in the shade: one paint for all of a kind, however many shapes are of it, for a shader is dear to make. */
+export function standsIn(setting: Setting, show: Show) {
+  const paints = new Map<string, MeshBasicNodeMaterial>();
+  const place = placedAt(setting, false);
+  return {
+    stand: (shape: BufferGeometry, { windy = false, town = 0.7 }: Kind = {}): Mesh => {
+      const kind = `${windy} ${town}`;
+      const paint = paints.get(kind) ?? paintOf(setting, show, { windy, town });
+      paints.set(kind, paint);
+      const mesh = new Mesh(shape, paint);
+      mesh.frustumCulled = false;
+      return mesh;
+    },
+    /** The same, standing in the light. */
+    shading: ({ geometry }: Mesh): Caster => ({ shape: geometry, place }),
+  };
+}
+export type Stands = ReturnType<typeof standsIn>;

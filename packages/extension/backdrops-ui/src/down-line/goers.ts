@@ -2,10 +2,8 @@
 import { Matrix4, Quaternion, Vector3, type Mesh } from "three/webgpu";
 import { TAU } from "../scene/math";
 import type { Rng } from "../scene/rng";
-import type { Show } from "../open-sky/easel";
-import type { Setting } from "./air";
 import { cross, placed, plus, unit, type Frame, type Way, type Xyz } from "./line";
-import { copiesOf, stand, type Copies } from "./stand";
+import { copiesOf, type Copies, type Stands } from "./stand";
 import type { World } from "./world";
 
 const vector = (a: Xyz): Vector3 => new Vector3(...a);
@@ -84,7 +82,7 @@ export interface Goers {
   readonly go: (time: number) => void;
 }
 
-export function goers(setting: Setting, show: Show, world: World, rng: Rng): Goers {
+export function goers({ stand }: Stands, world: World, rng: Rng): Goers {
   const shapeOf = (name: string) => {
     const thing = world.things.get(name);
     if (!thing) throw new Error(`Nothing is modelled as ${name}`);
@@ -103,7 +101,7 @@ export function goers(setting: Setting, show: Show, world: World, rng: Rng): Goe
   const ahead = new Vector3(0, 0, 1);
   const all: readonly Copies[] = [cars, ends, boats, vanes];
   return {
-    meshes: all.map(({ shape }) => stand(setting, show, shape, { town: 0.3 })),
+    meshes: all.map(({ shape }) => stand(shape, { town: 0.3 })),
     go: (time) => {
       for (const [i, one] of lines.entries()) {
         for (let car = 0; car < CARS; car++) {

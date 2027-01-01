@@ -27,11 +27,10 @@ const TEXELS = 2048;
 /** How often it is drawn again, in seconds. */
 const EVERY = 0.3;
 
-/** Something that stands in the light: its shape, where its points are if not where the shape has them, and how many of it there are. */
+/** Something that stands in the light: its shape, and where its points are if not where the shape has them. */
 export interface Caster {
   readonly shape: BufferGeometry;
   readonly place?: V3;
-  readonly count?: number;
 }
 
 export function shadeOf(renderer: WebGPURenderer, u: Line) {
@@ -50,27 +49,36 @@ export function shadeOf(renderer: WebGPURenderer, u: Line) {
     ABOUT.radius * 4,
   );
   const middle = new Vector3(ABOUT.x, ABOUT.y, ABOUT.z);
-  const meshes: Mesh[] = [];
+  const darks = new Map<V3 | undefined, MeshBasicNodeMaterial>();
+  /** What only stands in the light is drawn with: one for all whose points are placed alike. */
+  const darkOf = (place: V3 | undefined): MeshBasicNodeMaterial => {
+    const made = darks.get(place);
+    if (made) return made;
+    const material = new MeshBasicNodeMaterial();
+    material.fog = false;
+    material.colorWrite = false;
+    if (place) material.positionNode = place;
+    material.colorNode = vec4(1, 1, 1, 1);
+    darks.set(place, material);
+    return material;
+  };
+  const from = new Vector3();
   let since = Infinity;
   const toPicture = new Matrix4().set(0.5, 0, 0, 0.5, 0, -0.5, 0, 0.5, 0, 0, 1, 0, 0, 0, 0, 1);
   return {
-    add: ({ shape, place, count }: Caster) => {
-      const material = new MeshBasicNodeMaterial();
-      material.fog = false;
-      material.colorWrite = false;
-      if (place) material.positionNode = place;
-      material.colorNode = vec4(1, 1, 1, 1);
-      const mesh = new Mesh(shape, material);
+    add: ({ shape, place }: Caster) => {
+      const mesh = new Mesh(shape, darkOf(place));
       mesh.frustumCulled = false;
-      if (count !== undefined) mesh.count = count;
-      meshes.push(mesh);
       scene.add(mesh);
     },
     /** Draw it again if it is time, for a light from `towards`: the seldomer the less `quality` there is to spend. */
     draw: (dt: number, towards: Vector3, quality: number) => {
       since += dt;
-      if (since < EVERY / quality ** 2 && dt > 0) return;
+      // A picture that stands still needs it again only for another light.
+      const stale = dt > 0 ? since >= EVERY / quality ** 2 : !from.equals(towards);
+      if (!stale && since < Infinity) return;
       since = 0;
+      from.copy(towards);
       eye.position.copy(middle).addScaledVector(towards, ABOUT.radius * 2);
       eye.lookAt(middle);
       eye.updateMatrixWorld();
@@ -97,7 +105,7 @@ export function shadeOf(renderer: WebGPURenderer, u: Line) {
         return float(1).sub(sum.mul(0.25).oneMinus().mul(within));
       })(),
     dispose: () => {
-      for (const { material } of meshes) for (const one of [material].flat()) one.dispose();
+      for (const material of darks.values()) material.dispose();
       scene.clear();
       target.dispose();
       depth.dispose();

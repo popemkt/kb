@@ -34,7 +34,7 @@ import { land } from "./land";
 import { courier, farSide } from "./round";
 import { falls, sea } from "./sea";
 import { shadeOf } from "./shade";
-import { shading, stand, standing } from "./stand";
+import { standing, standsIn } from "./stand";
 import { stringOf, type Strung } from "./string";
 import { loadWorld, type World } from "./world";
 
@@ -84,6 +84,7 @@ function drawnBy(
   const { world: scene, eye, show, fill } = easel;
   const shade = shadeOf(stage.renderer, u);
   const setting: Setting = { u, sky, shade };
+  const stands = standsIn(setting, show);
   const meshes: Mesh[] = [below(setting, show)];
   for (const ground of grounds) {
     meshes.push(land(setting, show, ground), sea(setting, show, ground));
@@ -97,15 +98,15 @@ function drawnBy(
     if (places.length === 0) continue;
     const { shape } = standing({ ...thing, places });
     const windy = GREEN.has(thing.name);
-    const mesh = stand(setting, show, shape, {
+    const mesh = stands.stand(shape, {
       windy,
       town: windy ? 0.25 : thing.name === "bridges" ? 0.1 : 0.7,
     });
     meshes.push(mesh);
-    shade.add(shading(setting, mesh));
+    shade.add(stands.shading(mesh));
   }
-  const going = goers(setting, show, world, vary.stream("trains"));
-  for (const mesh of going.meshes) shade.add(shading(setting, mesh));
+  const going = goers(stands, world, vary.stream("trains"));
+  for (const mesh of going.meshes) shade.add(stands.shading(mesh));
   const spark = courier(setting, world);
   const aloft = lanterns(setting, world, vary.stream("lanterns"));
   meshes.push(
@@ -133,7 +134,8 @@ function drawnBy(
   meshes.push(glowing);
   scene.add(...meshes);
   if (fill) stage.scene.add(fill);
-  let sinceBeat = Infinity;
+  let sinceBeat = 0;
+  let due = true;
   let quality = 1;
   let pane: Pane = { width: 1, height: 1 };
   const towards = new Vector3();
@@ -144,11 +146,12 @@ function drawnBy(
       pane = laid.pane;
       u.pixel.value = (2 * view.half) / (view.height * laid.fine);
       u.lines.value = view.height * laid.fine;
-      sinceBeat = Infinity;
+      due = true;
     },
     draw: (view, dt) => {
       sinceBeat += dt;
-      if (dt > 0 && sinceBeat < easel.beat) return;
+      if (!due && dt > 0 && sinceBeat < easel.beat) return;
+      due = false;
       const since = sinceBeat;
       sinceBeat = 0;
       going.go(u.time.value);
