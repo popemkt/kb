@@ -1,6 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import {
   IndexedNodes,
+  StoreState,
   SYSTEM_IDS,
   planNodeAdd,
   present,
@@ -11,6 +12,7 @@ import {
   type PropValue,
 } from "@kb/model";
 import { TAG_IDS } from "../src/ids.ts";
+import { updates } from "../src/plans.ts";
 import { pageId } from "../src/template.ts";
 import { onTagged } from "../src/behaviour.ts";
 const rules = { ownFields: ["owned"], onTagged: [onTagged] };
@@ -170,6 +172,102 @@ describe("template defaults", () => {
     );
     return g;
   }
+
+  test("another tag extending a shared ancestor leaves a cleared default alone", () => {
+    const g = templates();
+    g.put(tagWith("also", [], { [SYSTEM_IDS.extendsField]: [ref("base")] }));
+    const { node: note } = planNodeAdd(g, { text: "note", tags: ["task"] }, "note", AT, rules);
+    const value = str("2027-01-01");
+    expect(note.props["f.due"]).toEqual([value]);
+    const cleared = projectPropEdits(
+      g,
+      note,
+      { unsetProps: [{ field: "f.due", value }] },
+      AT,
+      rules,
+    );
+    const gain = (tag: string) =>
+      projectPropEdits(
+        g,
+        cleared.node,
+        {
+          setProps: [{ field: SYSTEM_IDS.typeField, value: ref(tag) }],
+        },
+        AT,
+        rules,
+      ).node;
+    expect(gain("also").props["f.due"]).toBeUndefined();
+    expect(gain("base").props["f.due"]).toEqual([value]);
+  });
+
+  test("bulk Update refreshes a row before its own default in either store order", () => {
+    const g = templates();
+    g.put(node(pageId("task"), ""));
+    g.put(node(pageId("base"), "", {}, ["source"]));
+    const source = node("source", "old", { [SYSTEM_IDS.typeField]: [ref("task")] });
+    g.put(source);
+    const { node: note } = planNodeAdd(g, { text: "note", tags: ["task"] }, "z", AT, rules);
+    g.put(note);
+    g.put(planNodeAdd(g, { text: "another", tags: ["task"] }, "a", AT, rules).node);
+    g.put(node(pageId("task"), "", { "f.area": [str("task")] }));
+    g.put({ ...source, text: "new" });
+    const id = present(note.children[0], "the supplied row");
+    const rows = [...g.values()];
+    const plan = (nodes: KbNode[]) =>
+      updates(StoreState.of(nodes), { tag: "task" }, AT, {
+        ...rules,
+        gesture: () => null,
+        unlisted: [],
+        checks: [],
+        merges: [],
+        held: [],
+        onOpen: [],
+      });
+    const first = plan(rows);
+    const last = plan(rows.toReversed());
+    for (const change of [first, last]) {
+      const copy = change.upserts.find((row) => row.id === id);
+      expect(copy?.text).toBe("new");
+      expect(copy?.props["f.area"]).toEqual([str("task")]);
+    }
+    expect(first.upserts[0]?.id).toBe("a");
+    expect(first).toEqual(last);
+  });
+
+  test("view settings stay on the page even if the tag lists them", () => {
+    const g = templates();
+    const fields = [SYSTEM_IDS.lensQueryField, SYSTEM_IDS.lensFocusField, SYSTEM_IDS.viewSortField];
+    g.put(seededTag("task", "task", fields, AT));
+    g.put(
+      node(pageId("task"), "", {
+        [SYSTEM_IDS.lensQueryField]: [str("[:find ?id]")],
+        [SYSTEM_IDS.lensFocusField]: [ref("ann")],
+        [SYSTEM_IDS.viewSortField]: [str("name")],
+      }),
+    );
+    g.put(seededField(SYSTEM_IDS.lensFocusField, "focus", "ref", AT));
+    const { node: note } = planNodeAdd(g, { text: "note", tags: ["task"] }, "n", AT, rules);
+    for (const field of fields) expect(note.props[field]).toBeUndefined();
+  });
+
+  test("a missing field without a source needs neither Trash nor type resolution", () => {
+    const g = graph();
+    g.put(seededTag("empty", "empty", ["unused"], AT));
+    g.put(node("unused", "unused", { [SYSTEM_IDS.fieldTypeField]: [ref("custom")] }));
+    const parents = spyOn(g, "parentOf");
+    const reads = spyOn(g, "get");
+    projectPropEdits(
+      g,
+      present(g.get("plain"), "plain"),
+      {
+        setProps: [{ field: SYSTEM_IDS.typeField, value: ref("empty") }],
+      },
+      AT,
+      rules,
+    );
+    expect(parents).not.toHaveBeenCalledWith("unused");
+    expect(reads).not.toHaveBeenCalledWith("custom");
+  });
 
   test("only the tag’s fields fill, nearest first, with the values each field accepts", () => {
     const g = templates();

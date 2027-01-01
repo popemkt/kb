@@ -43,14 +43,16 @@ export const onTagged: OnTagged = ({ nodes, node, parent, gained, source, before
     props = { ...props, [key]: values };
   }
   const tags = [...new Set([...gained, ...inherited])];
-  props = fillFields(nodes, props, tags, (field, accepts) => {
+  props = fillFields(nodes, props, tags, (field) => {
     const from = refValuesOf(nodes.get(field), TAG_IDS.fillFromField)[0];
-    if (from === undefined) return [];
-    for (const at of walkUp(parent, (id) => nodes.parentOf(id))) {
-      const held = own(nodes.get(at)?.props, from)?.filter(accepts);
-      if (held && held.length) return held;
-    }
-    return [];
+    if (from === undefined) return undefined;
+    return (accepts) => {
+      for (const at of walkUp(parent, (id) => nodes.parentOf(id))) {
+        const held = own(nodes.get(at)?.props, from)?.filter(accepts);
+        if (held && held.length) return held;
+      }
+      return [];
+    };
   });
   const filled = { ...node, props };
   return source === "import"

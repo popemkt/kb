@@ -59,6 +59,15 @@ function firstRefOf(node: Carrier | undefined, fieldId: string): NodeId | null {
   return value?.t === "ref" ? value.v : null;
 }
 
+/** The settings of a view include the two fields that name its subject. */
+export function isViewSetting(field: NodeId): boolean {
+  return (
+    field.startsWith(SYSTEM_IDS.viewField) ||
+    field === SYSTEM_IDS.lensQueryField ||
+    field === SYSTEM_IDS.lensFocusField
+  );
+}
+
 /** The option a view node names (`sys.f.view`), or null when the node is no view node. */
 export function viewOptionOf(node: Carrier | undefined): NodeId | null {
   return firstRefOf(node, SYSTEM_IDS.viewField);

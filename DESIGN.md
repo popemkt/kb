@@ -753,10 +753,11 @@ type PropValue =
     owned by a family stay on the page. The page needs no tag.
     When a note gains a tag, a value it holds or receives in the same
     edit wins, even empty text. Next comes **fill from**, then the first
-    page with values the field accepts. Direct tags come first in order,
-    then their parents, one level at a time. A one-valued field takes
-    just the first value. Fields in Trash supply nothing. Imports and
-    rows under Templates get no defaults.
+    page with values the field accepts. Newly added tags come first in
+    order, then their parents, one level at a time. A parent the note
+    already inherited supplies nothing again unless added directly.
+    A one-valued field takes just the first value. Fields in Trash supply
+    nothing. Imports and rows under Templates get no defaults.
     Removing a tag leaves values in place. Update fills a missing field
     only if no template has supplied it before. A `field/<id>` entry in
     `sys.f.tags.supplied` keeps a cleared field empty. Giving the note
@@ -764,9 +765,12 @@ type PropValue =
     `ext.tags.preview` counts row additions, edits and removals, fields
     filled (`filled`, once per field on each note) and affected notes.
     It lists locked notes separately and leaves their changes out.
-    `ext.tags.update` checks both the counts and the locked notes again at
-    the write, for one note or for all notes of one tag. It applies that tag
-    and its ancestors, or every tag on the one note. An untouched copy follows
+    `ext.tags.update` checks the counts, the locked notes and a fingerprint
+    of the planned writes again under the store lock. A change of value
+    or row needs a new preview even when the counts stay the same.
+    Update applies one tag and its ancestors to all notes of that tag,
+    or every tag on one note. It visits parents before their children,
+    in id order at each depth. An untouched copy follows
     the source’s text, fields, order and nesting, keeping its id. One whose
     source went away, as when its tag is taken off, goes through ordinary
     removal. A row the person added or changed keeps its

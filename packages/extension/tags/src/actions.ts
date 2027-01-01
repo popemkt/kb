@@ -29,6 +29,7 @@ const open = Effect.fn("ext.tags.template")(function* (
 
 const scope = { tag: z.string().optional(), node: z.string().optional() };
 export const templatePreview = z.object({
+  fingerprint: z.string(),
   filled: z.number(),
   added: z.number(),
   changed: z.number(),

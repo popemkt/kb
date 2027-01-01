@@ -6,6 +6,7 @@ import {
   COMMIT_FIELDS,
   contextualTargetOf,
   isUnder,
+  isViewSetting,
   own,
   planNodeMove,
   planRemoval,
@@ -304,16 +305,17 @@ export function fillFields(
   nodes: NodeGraph,
   props: KbNode["props"],
   tags: readonly NodeId[],
-  read: (field: NodeId, accepts: (value: PropValue) => boolean) => PropValue[],
+  source: (field: NodeId) => ((accepts: (value: PropValue) => boolean) => PropValue[]) | undefined,
 ) {
   const nodeOf = (id: NodeId) => nodes.get(id);
   const filled: [NodeId, PropValue[]][] = [];
   for (const field of templateFieldsOf(tags, nodeOf)) {
-    if ((own(props, field)?.length ?? 0) > 0 || trashRootOf(nodes, field) !== undefined) continue;
+    if ((own(props, field)?.length ?? 0) > 0) continue;
+    const read = source(field);
+    if (!read || trashRootOf(nodes, field) !== undefined) continue;
     const definition = nodes.get(field)?.props;
     const type = fieldTypeOf(definition, nodeOf);
     const values = read(
-      field,
       (value) => !(value.t === "str" && value.v === "") && conformsToType(type, value),
     );
     if (!values.length) continue;
@@ -354,20 +356,22 @@ function prepareTemplate(nodes: NodeGraph, node: KbNode, mode: Mode, count: Chan
   let props = node.props;
   for (const tag of nearest) {
     for (const base of refValuesOf(nodes.get(tag), SYSTEM_IDS.extendsField)) nearest.add(base);
-    if ("update" in mode && !active.has(tag)) continue;
+    if (!add.has(tag) && !("gained" in mode && mode.gained.includes(tag))) continue;
     const page = pages.get(tag);
     if (!page) continue;
     const defaults = contents(page, mode.ownFields);
-    props = fillFields(nodes, props, [tag], (field, accepts) => {
+    props = fillFields(nodes, props, [tag], (field) => {
       const key = "field/" + field;
-      if (("update" in mode && fields.has(key)) || field.startsWith(SYSTEM_IDS.viewField))
-        return [];
-      const values = own(defaults, field)?.filter(accepts) ?? [];
-      if (values.length) {
-        fields.add(key);
-        count.filled++;
-      }
-      return values;
+      const held = own(defaults, field);
+      if (!held || isViewSetting(field) || ("update" in mode && fields.has(key))) return undefined;
+      return (accepts) => {
+        const values = held.filter(accepts);
+        if (values.length) {
+          fields.add(key);
+          count.filled++;
+        }
+        return values;
+      };
     });
   }
   return { desired, order, active, add, supplied, props };

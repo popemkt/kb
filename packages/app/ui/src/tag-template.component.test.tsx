@@ -20,7 +20,7 @@ import { until } from "@/test-support/until";
 const tag = "t.journal";
 const page = templatePageId(tag);
 const at = "2026-12-31T12:00:00.000Z";
-const counts = { filled: 3, added: 2, changed: 1, removed: 1, affected: 12 };
+const counts = { fingerprint: "plan", filled: 3, added: 2, changed: 1, removed: 1, affected: 12 };
 function row(id: string, text: string, children: string[] = [], kind?: string): WireNode {
   return {
     id,

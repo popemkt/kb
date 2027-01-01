@@ -322,6 +322,7 @@ export {
   familyViewNodesQuery,
   hostViewIds,
   isViewNode,
+  isViewSetting,
   viewFamilyTargetQuery,
   viewIdOfOption,
   viewOptionId,
