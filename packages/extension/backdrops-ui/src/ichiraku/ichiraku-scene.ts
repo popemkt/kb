@@ -24,6 +24,7 @@ import { reflector, uniform } from "three/tsl";
 import { ICHIRAKU_INK_KNOB, ICHIRAKU_NEON_KNOB, ICHIRAKU_RAIN_KNOB } from "@kb/backdrops";
 import { knobValue } from "@kb/model";
 import type { SceneStage } from "@kb/scene-gpu";
+import { pointerLean, type Lean } from "../scene/lean";
 import type { Reactions } from "../scene/reactions";
 import type { Rng } from "../scene/rng";
 import { variation } from "../scene/seed";
@@ -220,13 +221,14 @@ function ichirakuParts(stage: SceneStage, init: GpuBackdropInit): BackdropParts 
 
   let clockSec = initialTime;
   let targetDayLift = init.dark ? 0 : 1;
-  let camOffsetX = 0;
-  let camOffsetY = 0;
+  const leaning = pointerLean(3.5);
+  let lean: Lean = { x: 0, y: 0 };
   let hostWidth = 1040;
   let hostHeight = 360;
   let hero: Anchor = { x: 0.28, y: 0, scale: 1 };
 
   const placeCamera = () => {
+    const [camOffsetX, camOffsetY] = [lean.x * 0.2, lean.y * 0.06];
     // Translate camera & lookAt laterally instead of `setViewOffset` shear so
     // `ReflectorNode`'s virtual camera matches the main projection to the exact pixel!
     const lateralShift = -hero.x * 4.4;
@@ -263,12 +265,7 @@ function ichirakuParts(stage: SceneStage, init: GpuBackdropInit): BackdropParts 
         dayLift.value += (targetDayLift - dayLift.value) * Math.min(1, dt * 4.5);
       }
 
-      const ptr = reactions.pointer;
-      const nx = hostWidth <= 0 ? 0 : (ptr.x / hostWidth - 0.5) * 2 * ptr.near;
-      const ny = hostHeight <= 0 ? 0 : (ptr.y / hostHeight - 0.5) * 2 * ptr.near;
-      const ease = dt === 0 ? 1 : Math.min(1, dt * 3.5);
-      camOffsetX += ((dt === 0 ? 0 : nx * 0.2) - camOffsetX) * ease;
-      camOffsetY += ((dt === 0 ? 0 : -ny * 0.06) - camOffsetY) * ease;
+      lean = leaning.follow(dt, reactions, { width: hostWidth, height: hostHeight }, 1);
       placeCamera();
 
       live.update(clockSec, pulse, nav);

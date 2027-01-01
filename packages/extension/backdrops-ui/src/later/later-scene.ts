@@ -20,8 +20,9 @@ import { mediumOf, type Medium } from "../open-sky/hand";
 import { inkOf } from "../open-sky/ink";
 import { openSky } from "../open-sky/open-sky";
 import { paletteOf, pixelPicture } from "../open-sky/pixels";
+import { pointerLean } from "../scene/lean";
 import type { Reactions } from "../scene/reactions";
-import { clamp, damp } from "../scene/math";
+import { clamp } from "../scene/math";
 import type { Rng } from "../scene/rng";
 import { variation, type Variation } from "../scene/seed";
 import { exposed, laterUniforms, type Later, type Show } from "./air";
@@ -299,7 +300,7 @@ function later(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
   let elapsed = 0;
   let quality = 1;
   let sinceWrite = Infinity;
-  const head = { x: 0, y: 0 };
+  const lean = pointerLean(3);
   const hand = handling(standing, touched, vary.stream("drops"));
   const rung = bell();
   /** The line from the eye through a point of the frame. */
@@ -365,12 +366,10 @@ function later(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
       stage.setBloom(dark ? 0.16 : 0);
     },
     frame: (dt, reactions) => {
-      const { calm, pointer } = reactions;
+      const { calm } = reactions;
       elapsed += dt * (1 - 0.5 * calm);
       sinceWrite = rung(dt, reactions);
-      const reach = pointer.near * (1 - calm);
-      head.x = damp(head.x, clamp((pointer.x / view.width) * 2 - 1, -1, 1) * reach, 3, dt);
-      head.y = damp(head.y, clamp(1 - (pointer.y / view.height) * 2, -1, 1) * reach, 3, dt);
+      const head = lean.follow(dt, reactions, view, 1);
       view.eye = {
         x: head.x * 1.2 + Math.sin(elapsed * 0.13) * 0.4,
         y: EYE + head.y * 0.5 + Math.sin(elapsed * 0.17) * 0.08,

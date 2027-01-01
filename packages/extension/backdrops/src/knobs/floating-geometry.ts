@@ -1,5 +1,6 @@
 /** Shard count and the multipliers of the authored composition. */
 import type { NumberKnob } from "@kb/model";
+import { cameraSway } from "../knobs.ts";
 
 function control(
   id: string,
@@ -19,7 +20,7 @@ export const GEOMETRY_GOLD_KNOB = control("gold", "Gold light", 0.35, 1.65);
 export const GEOMETRY_SWEEP_KNOB = control("sweep", "Sweep", 0, 2);
 export const GEOMETRY_DRIFT_KNOB = control("drift", "Drift", 0, 1.5);
 
-export const GEOMETRY_PARALLAX_KNOB = control("parallax", "Camera sway", 0, 1, 0.25);
+export const GEOMETRY_PARALLAX_KNOB = cameraSway(0.25);
 export const GEOMETRY_SHARDS_KNOB = control("shards", "Shard count", 4, 32, 16, 1);
 
 export const FLOATING_GEOMETRY_KNOBS = [

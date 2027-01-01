@@ -5,6 +5,7 @@ import { breeze, lightContact, moonPhase } from "./breeze";
 import { WAKE_DEPTH, FORESHORTENING } from "./surface";
 import { cumulus, placeBanks } from "./cumulus";
 import { offscreenPass, type SceneStage } from "@kb/scene-gpu";
+import { pointerLean } from "../scene/lean";
 import type { Reactions } from "../scene/reactions";
 import { variation } from "../scene/seed";
 import {
@@ -19,7 +20,11 @@ import { toonSeaTuning } from "./toon-sea-tuning";
 import { skyFragment } from "./sky";
 import { ocean } from "./ocean";
 import { wakeFragment, trail, type Stroke } from "./wake";
+/** How fast the camera and the sun's glint close on the pointer (per second). */
+const FOLLOW = 4.7;
+
 function seaCamera(u: ReturnType<typeof toonSeaUniforms>) {
+  const lean = pointerLean(FOLLOW);
   let x0 = 0.5,
     y0 = 0.825;
   return {
@@ -27,20 +32,14 @@ function seaCamera(u: ReturnType<typeof toonSeaUniforms>) {
       x0 = x;
       y0 = y;
     },
-    move: (
-      dt: number,
-      { calm, pointer }: Reactions,
-      width: number,
-      height: number,
-      parallax: number,
-    ) => {
+    move: (dt: number, reactions: Reactions, width: number, height: number, parallax: number) => {
+      const { pointer } = reactions;
       const turn = u.tilt.value;
-      const reach = pointer.near * parallax * (1 - calm);
-      const ease = 1 - Math.exp(-dt * 4.7);
+      const ease = 1 - Math.exp(-dt * FOLLOW);
       const previousX = turn.x,
         previousY = turn.y;
-      turn.x += (((pointer.x / width) * 2 - 1) * reach - turn.x) * ease;
-      turn.y += ((1 - (pointer.y / height) * 2) * reach - turn.y) * ease;
+      const { x, y } = lean.follow(dt, reactions, { width, height }, parallax);
+      turn.set(x, y);
       u.sun.value.set(x0 + (turn.x * 0.037) / u.aspect.value, y0 + turn.y * 0.019);
       const dist = Math.hypot(
         (pointer.x / width - x0) * u.aspect.value,
