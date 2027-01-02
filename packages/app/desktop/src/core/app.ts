@@ -1,4 +1,4 @@
-import { pollNotifications } from "./notifications.ts";
+import { pollNotifications, testNotifications } from "./notifications.ts";
 /**
  * The desktop app, shell-agnostic: one window per store showing that
  * store's own kb page, a quick-capture panel on a global hotkey, a menu
@@ -391,8 +391,10 @@ function menu(ctx: Ctx, w: Windows, c: Capture, l: Lifecycle): Effect.Effect<voi
     const item = (
       label: string,
       effect: Effect.Effect<void, StoreError | UpdateError>,
+      section: "kb" | "Stores" = "Stores",
     ): MenuEntry => ({
       kind: "item",
+      menu: section,
       label,
       run: () => fire(ctx, effect),
     });
@@ -407,6 +409,7 @@ function menu(ctx: Ctx, w: Windows, c: Capture, l: Lifecycle): Effect.Effect<voi
       },
       item("Quick capture", c.showCapture),
       item("Stores…", w.showStores),
+      item("Test notifications", testNotifications(ctx), "kb"),
       { kind: "divider" },
       ...(update === "unpublished"
         ? []

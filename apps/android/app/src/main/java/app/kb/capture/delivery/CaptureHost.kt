@@ -65,6 +65,11 @@ fun interface CaptureHost {
     /** Calls [action] with the input [writeInput] streams, as the holder of [token] when there is one. */
     fun call(url: String, token: String?, action: String, writeInput: (OutputStream) -> Unit): Answer
 
+    fun manifest(url: String, token: String): Answer {
+        val action = "kb.manifest"
+        return call(url, token, action, body(action, JsonObject(emptyMap())))
+    }
+
     companion object {
         /** The versions of the capture contract a `kb.manifest` output says the host accepts; empty when it names none. */
         fun acceptedContracts(manifest: JsonElement): List<Int> =

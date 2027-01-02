@@ -9693,6 +9693,30 @@ lookback for short sleeps. The device keeps recent delivery receipts
 stays closed. Electrobun 1.18.1 can show a native alert with the store
 name but has no callback for a notification click.
 
+### Testing delivery
+
+In Stores on Android, the bell checks the selected pairing with the same
+upcoming read as a refresh. An empty answer works. If access is refused,
+a successful authenticated manifest read distinguishes a host without
+notification support from a lost pairing. Failures name the obstacle.
+For app or Reminders channel settings, exact alarm access and Android's
+[background restriction](https://developer.android.com/reference/android/app/ActivityManager#isBackgroundRestricted()),
+the person can open system settings. Android cannot confirm Xiaomi autostart,
+audibility or future background execution.
+
+After a successful check, a store-level notice joins the phone's schedule
+for ten seconds from now. It survives a refresh or dismissal of the app.
+Another press replaces only that store's test. The ordinary alarm drains
+it once through Reminders. A tap opens that store. The test changes no
+fetched items and leaves no delivery receipt.
+
+On desktop, Test notifications in the kb menu runs the ordinary poll,
+including any due items, with one extra alert per readable store. It
+names unreadable stores and reports when none are open or paired.
+Neither test writes to a store. Both test delivery from a fresh read.
+Testing push separately would need an authorized wakeup request and a
+way to match it to a receipt from the phone.
+
 ### Optional push
 
 The registry role `notifications.push` chooses one provider per store.
