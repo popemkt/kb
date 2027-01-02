@@ -248,7 +248,7 @@ it("a value kb keeps of a row in Trash is read and followed, and nothing edits i
   await expect(page).toHaveURL(new RegExp(`/node/${ROOT}$`));
 
   // On its own page the same, until Edit is pressed. The bar over it says it is in Trash,
-  // so what kb keeps of that is behind the page's one "…".
+  // so what kb keeps of that is behind the page's one "+N".
   await page.goto(`/node/${BOOK}`);
   const since = page.locator(`[data-field-values="${SYSTEM_IDS.trashAtField}"]`);
   const more = page.locator("[data-tucked-fields]");
