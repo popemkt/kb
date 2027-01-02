@@ -2,7 +2,7 @@
  * Field display in the rendered outline (DESIGN-UI.md → Field values →
  * hidden fields chips): a field shown when filled is a chip while it is
  * empty, a hidden one always, both in one line after the rows; tucked
- * fields wait behind its "…"; a chip opens its field as a row, and Escape
+ * fields wait behind its "+N"; a chip opens its field as a row, and Escape
  * on the empty value closes it again. A pinned field leads the rows.
  */
 import { act } from "react";
@@ -155,12 +155,13 @@ describe("field display: show and pinned", () => {
     expect(chipNames()).toEqual(["archived"]);
   });
 
-  it("groups the tucked fields behind one trailing …, which expands them in place", async () => {
+  it("groups the tucked fields behind one trailing +2, which expands them in place", async () => {
     await render();
-    const dots = present(more(), "…");
-    expect(dots.getAttribute("aria-label")).toBe("2 more fields");
+    const tucked = present(more(), "+2");
+    expect(tucked.textContent).toBe("+2");
+    expect(tucked.getAttribute("aria-label")).toBe("2 more fields");
     expect(chipNames()).toEqual(["source", "archived"]);
-    await act(async () => dots.click());
+    await act(async () => tucked.click());
     expect(more()).toBeNull();
     expect(chipNames()).toEqual(["source", "archived", "budget", "venue"]);
     expect(focused()).toBe(chip("f.budget"));
@@ -169,7 +170,7 @@ describe("field display: show and pinned", () => {
     );
   });
 
-  it("draws only … when every hidden field is tucked", async () => {
+  it("draws only +2 when every hidden field is tucked", async () => {
     const tuckedOnly = (member: Record<string, PropValue[]>) =>
       graph(member).filter((n) => n.id !== "f.source" && n.id !== "f.archived");
     await render({}, tuckedOnly);
@@ -214,7 +215,7 @@ describe("field display: show and pinned", () => {
     expect(focused()).toBe(chip("f.source"));
   });
 
-  it("walks its chips with ←/→, … last, stopping at either end", async () => {
+  it("walks its chips with ←/→, +2 last, stopping at either end", async () => {
     await render();
     chip("f.source").focus();
     await key(chip("f.source"), "ArrowLeft");
@@ -223,7 +224,7 @@ describe("field display: show and pinned", () => {
     expect(focused()).toBe(chip("f.archived"));
     await key(chip("f.archived"), "ArrowRight");
     expect(focused()).toBe(more());
-    await key(present(more(), "…"), "ArrowRight");
+    await key(present(more(), "+2"), "ArrowRight");
     expect(focused()).toBe(more());
     // One tab stop: the chip the keyboard stands on.
     expect(chip("f.source").tabIndex).toBe(-1);

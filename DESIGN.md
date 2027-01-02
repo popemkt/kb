@@ -1384,7 +1384,7 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
       node's one line of hidden fields, so its name shows without a click
       (DESIGN-UI.md → Field values → hidden fields chips).
     - _Tucked_: one step further. The field stays out of that line, grouped
-      with the node's other tucked fields behind its one "…" chip.
+      with the node's other tucked fields behind its one "+N" chip.
     - _Never_: left out, unless the node asks for its debug fields. The
       seed writes it for a field that a node's structure or a surface of
       its own owns (below).
@@ -1435,7 +1435,7 @@ with values ∪ templateFieldsOf(tags)`; filling or clearing a templated
     status, message and time, a calendar's adapter and calendar id, a
     migration record's id, digest, instant and backup, a backup's pin,
     which node a setting configures, which family manages a field, a
-    command's context. It is left out of the chip line, behind "…", and
+    command's context. It is left out of the chip line, behind "+N", and
     stays a column of a table.
   - _Never_ on two kinds of field only. One is a node's structure
     (`sys.f.type`, `sys.f.fields`, which option set a node belongs to). The
