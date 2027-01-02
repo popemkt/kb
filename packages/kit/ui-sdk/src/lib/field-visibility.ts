@@ -56,7 +56,7 @@ export type VisibleProp = ResolvedProp & {
 /**
  * Where a node draws a field it has (DESIGN-UI.md → Field values → hidden
  * fields chips): a row of its own, a chip in the node's line of hidden
- * fields, or tucked behind that line's "…".
+ * fields, or tucked behind that line's "+N".
  */
 type FieldPlacement = "row" | "chip" | "tucked";
 
