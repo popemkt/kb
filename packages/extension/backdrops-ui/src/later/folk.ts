@@ -1,348 +1,308 @@
 /**
- * The two of them. Each is a shape in space (`figure.ts`) that a line of
- * sight is walked into, on a card that only bounds it, and is painted as
+ * The two of them. Each is a shape moulded in Blender and hung on bones
+ * (`cast.ts`, `rig.ts`); what is loose on them, hair, the skirt of a coat and
+ * the end of a scarf, the wind has hold of here. They are painted as
  * everything else is: by the sun, the lamps and the other hour beside them.
  * They are drawn once for every hour the deck can be seen at, and each shows
  * only where that hour is, so somebody going through the ring is there as
  * far as they have gone through it.
  */
-import { Record as Records } from "effect";
-import { Mesh, MeshBasicNodeMaterial, PlaneGeometry } from "three/webgpu";
+import type { Mesh } from "three/webgpu";
 import {
-  Break,
-  Discard,
-  Fn,
-  If,
-  Loop,
   abs,
-  cameraPosition,
-  clamp,
+  attribute,
   cos,
+  cross,
   float,
-  floor,
   instanceIndex,
+  int,
   length,
   max,
-  min,
   mix,
-  mod,
+  normalGeometry,
   positionGeometry,
-  positionWorld,
   sin,
   smoothstep,
-  sqrt,
   step,
   varying,
   vec2,
   vec3,
-  vec4,
 } from "three/tsl";
 import type { OpenSky } from "../open-sky/open-sky";
-import { painted } from "../open-sky/painter";
-import { TAU } from "../scene/math";
-import {
-  aired,
-  hoursTo,
-  lightOn,
-  spilt,
-  type F,
-  type V2,
-  type Later,
-  type Show,
-  type V3,
-  type V4,
-} from "./air";
-import { standsAt, whoIsHere, type Someone } from "./clock";
-import { figure, onHead, PART, posture, type Posture } from "./figure";
+import type { F, Later, Show, V3, V4 } from "./air";
+import { hoursAbout } from "./almanac";
+import type { Cast } from "./cast";
+import { SPOTS } from "./clock";
+import { figure, inkOf, isPart, stuffOf, type Inks, type Posed } from "./figure";
 import { STATION } from "./plan";
-import { lampLight, underRoof } from "./station";
+import { BUILD, LARGE } from "./posture";
+import { JOINTS, skeleton } from "./rig";
 
-/** The card someone is seen on: how wide and how high, and how far to the eye's side of them it hangs. */
-const CARD = { wide: 2.7, tall: 2.35, before: 0.6 } as const;
 /** How many hours off they can be seen at: an hour back, now and an hour on, and the same past the keeper. */
-const SEEN = { back: 1, each: 3 } as const;
-/** They are drawn a little larger than life: it is them one looks for. */
-const LARGE = 1.1;
-/** As far as a head turns from its body. */
-const NECK = 1.15;
+const SEEN = { back: 1, on: 1 } as const;
 
+/** Her case, whoever has it. */
+const LOAD = { case: [0.71, 0.4, 0.25], strap: [0.96, 0.84, 0.63] } as const;
 const INK = {
   her: {
     skin: [1, 0.83, 0.74],
     hair: [0.25, 0.15, 0.27],
     coat: [0.93, 0.27, 0.25],
+    trim: [0.72, 0.16, 0.22],
     legs: [0.25, 0.2, 0.36],
     shoes: [0.45, 0.23, 0.22],
-    scarf: [1, 0.95, 0.86],
+    sole: [0.24, 0.13, 0.2],
+    scarf: [0.74, 0.88, 0.97],
+    metal: [0.96, 0.77, 0.42],
+    ...LOAD,
   },
   him: {
     skin: [0.98, 0.8, 0.69],
     hair: [0.18, 0.16, 0.26],
     coat: [0.22, 0.32, 0.6],
+    trim: [0.15, 0.22, 0.46],
     legs: [0.34, 0.33, 0.46],
     shoes: [0.94, 0.92, 0.94],
+    sole: [0.72, 0.7, 0.8],
     scarf: [0.97, 0.72, 0.3],
+    metal: [0.86, 0.87, 0.93],
+    ...LOAD,
   },
-} as const satisfies Record<
-  string,
-  Readonly<Record<keyof typeof PART, readonly [number, number, number]>>
->;
+} as const satisfies Record<string, Inks>;
+type Who = keyof typeof INK;
 
-/** Which way someone's head is turned from their body: about, and now and then to the other, if they are by. */
-function glanceOf(who: Someone, other: Someone, time: F): F {
-  const to = standsAt(other).sub(standsAt(who)).toVar();
-  const off = to.y.atan(to.x).sub(who.way).toVar();
-  // The short way round.
-  const round = off.sub(floor(off.div(TAU).add(0.5)).mul(TAU));
-  const now = time.mul(0.33).add(who.place.x.mul(0.4));
-  const seeking = smoothstep(-0.1, 0.35, sin(now).add(sin(now.mul(2.3)).mul(0.5)))
-    .mul(other.here)
-    .mul(smoothstep(4, 2.5, length(to)));
-  const about = sin(time.mul(0.21))
-    .mul(0.3)
-    .add(sin(time.mul(0.57)).mul(0.1));
-  return mix(about, clamp(round, -NECK, NECK), seeking);
-}
+/** How much of the wind a coat takes, by how long it is. */
+const SKIRT = { her: 1, him: 0.42 } as const;
 
-/** The colour of a part of one of them. */
-function inkOf(part: F, him: F): V3 {
-  let ink: V3 = vec3(0, 0, 0);
-  for (const [name, number] of Records.toEntries(PART)) {
-    ink = ink.add(
-      mix(vec3(...INK.her[name]), vec3(...INK.him[name]), him).mul(
-        step(abs(part.sub(number)), 0.5),
-      ),
-    );
-  }
-  return ink;
-}
+/** A way turned as `q` turns. */
+const turnedBy = (q: V4, v: V3): V3 => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
 
-/** One of them as they are turned and hold themselves: between the world's axes and their own, and their shape in them. */
-function posed(
-  u: Later,
-  { facing, doing, gaze }: { readonly facing: V2; readonly doing: V4; readonly gaze: F },
-) {
-  const way = facing.normalize().toVar();
-  /** From the world's axes to their own, and back. */
-  const turned = (v: V3): V3 =>
-    vec3(v.x.mul(way.x).add(v.z.mul(way.y)), v.y, v.z.mul(way.x).sub(v.x.mul(way.y)));
-  const back = (v: V3): V3 =>
-    vec3(v.x.mul(way.x).sub(v.z.mul(way.y)), v.y, v.x.mul(way.y).add(v.z.mul(way.x)));
-  const gust = sin(u.time.mul(0.43))
-    .mul(0.22)
-    .add(sin(u.time.mul(1.13)).mul(0.1))
-    .add(0.95);
-  const wind = turned(vec3(-0.96, 0, 0.3))
-    .xz.mul(gust)
-    .toVar();
-  const who = step(0.5, doing.w).toVar();
-  const held = posture({
-    step: doing.x,
-    stride: doing.y.div(LARGE),
-    sit: doing.z,
-    him: who,
-    gaze,
-    time: u.time,
-  });
-  // What they walk into is a wind too.
-  const body = figure(held, wind.sub(vec2(doing.y.mul(0.22), 0)));
-  const shape = (p: V3) => body(p.div(LARGE)).mul(vec2(LARGE, 1));
-  return { turned, back, who, held, shape };
-}
+/** The wind along the deck, in gusts, never quite down. */
+const windOf = (u: Later): V3 =>
+  vec3(-0.96, 0, 0.3).mul(
+    sin(u.time.mul(0.43))
+      .mul(0.22)
+      .add(sin(u.time.mul(1.13)).mul(0.1))
+      .add(0.95),
+  );
 
-/** Walk a line of sight into one of them: the point it meets, how much of the pixel that covers, and which way it faces there. */
-function walkedInto(
-  u: Later,
-  shape: (p: V3) => V2,
+/** The loose end of each one's scarf: how far it reaches, and what it is banded with. */
+const SCARF = {
+  her: { long: 0.94, band: [0.86, 0.3, 0.3] },
+  him: { long: 0.64, band: [0.3, 0.3, 0.52] },
+} as const;
+/** Where along it its bands begin and end. */
+const BANDS = [
+  [0.7, 0.77],
+  [0.82, 0.92],
+] as const;
+
+/** The loose end of a scarf, a band on the wind from where it is tied: where it goes and which way it faces, `along` from 0 to 1. */
+function streaming(
   {
-    on,
-    look,
-    pixel,
-    feet,
-    hours,
-    sit,
-    turned,
-    back,
+    from,
+    wind,
+    along,
+    time,
+    long,
+    still,
   }: {
-    readonly on: V3;
-    readonly look: V3;
-    readonly pixel: F;
-    readonly feet: V3;
-    readonly hours: F;
-    readonly sit: F;
-    readonly turned: (v: V3) => V3;
-    readonly back: (v: V3) => V3;
+    readonly from: V3;
+    readonly wind: V3;
+    readonly along: F;
+    readonly time: F;
+    readonly long: number;
+    /** How far out of the wind it is, as they sit. */
+    readonly still: F;
   },
+  { place, face }: { readonly place: V3; readonly face: V3 },
 ) {
-  // Where the whole of them would be at another hour than this one of them is, there is nobody.
-  const nearest = on.sub(look.mul(0.1)).toVar();
-  const off = (at: V3) => abs(hoursTo(u, at).sub(hours)).greaterThan(0.01);
-  Discard(off(nearest).and(off(nearest.add(look.mul(1.4)))));
-  const start = turned(on.sub(look.mul(0.7)).sub(feet)).toVar();
-  const along = turned(look).toVar();
-  // The sight's nearest to the upright they stand about: past a coat's reach it meets nothing.
-  const flat = along.xz.toVar();
-  const past = start.xz.sub(flat.mul(start.xz.dot(flat).div(flat.dot(flat)))).toVar();
-  Discard(length(past.sub(vec2(sit.mul(0.2), 0))).greaterThan(1.05));
-  const gone = max(start.xz.dot(flat).div(flat.dot(flat)).negate().sub(1.05), 0).toVar();
-  // The nearest it came to them, in pixels' worth, and where that was.
-  const least = float(1e3).toVar();
-  const best = float(0).toVar();
-  Loop({ start: 0, end: 36, type: "int", condition: "<" }, () => {
-    const d = shape(start.add(along.mul(gone))).x.toVar();
-    If(d.lessThan(least), () => {
-      least.assign(d);
-      best.assign(gone);
-    });
-    If(d.lessThan(0.0018).or(gone.greaterThan(2.4)), () => {
-      Break();
-    });
-    gone.addAssign(d.mul(0.9).max(0.006));
-  });
-  Discard(least.greaterThan(pixel));
-  const p = start.add(along.mul(best)).toVar();
-  const at = back(p).add(feet).toVar();
-  const here = hoursTo(u, at).toVar();
-  Discard(abs(here.sub(hours)).greaterThan(0.01));
-  const cover = smoothstep(pixel, pixel.mul(0.15), least);
-
-  const e = max(pixel.mul(0.35), 0.0025).toVar();
-  const slope = vec3(0, 0, 0).toVar();
-  for (const [x, y, z] of [
-    [1, -1, -1],
-    [-1, -1, 1],
-    [-1, 1, -1],
-    [1, 1, 1],
-  ] as const) {
-    const corner = vec3(x, y, z);
-    slope.addAssign(corner.mul(shape(p.add(corner.mul(e))).x));
-  }
-  const normal = back(slope.normalize()).toVar();
-  return { p, at, here, cover, slope, normal };
+  const lies = (t: F): V3 => {
+    const s = t.mul(5);
+    const beat = time.mul(3.4).sub(s.mul(0.95));
+    // It swings wider the farther out it is, and sinks.
+    return vec3(
+      wind.x.mul(s.mul(0.141).sub(s.mul(s).mul(0.006))).mul(still.mul(-0.5).add(1)),
+      sin(beat)
+        .mul(s)
+        .mul(0.016)
+        .sub(s.mul(s.mul(0.006).add(0.024)).mul(still.mul(2.2).add(1))),
+      wind.z.mul(s.mul(0.13)).add(sin(beat.add(0.9)).mul(s).mul(0.026)),
+    ).mul(long);
+  };
+  const on = lies(along).toVar();
+  const out = lies(along.add(0.02))
+    .sub(lies(along.sub(0.02)))
+    .normalize()
+    .toVar();
+  // It hangs on edge, and turns a little over as it goes.
+  const roll = sin(time.mul(2.1).sub(along.mul(4)))
+    .mul(0.85)
+    .mul(along)
+    .toVar();
+  const side = cross(out, vec3(0, cos(roll), sin(roll)))
+    .negate()
+    .normalize()
+    .toVar();
+  const up = cross(side, out).negate().toVar();
+  const set = (v: V3): V3 => out.mul(v.x.negate()).add(up.mul(v.y)).add(side.mul(v.z));
+  return { at: from.add(on).add(set(vec3(0, place.y, place.z))), face: set(face) };
 }
 
-/** A face, as far as one sees it from here: two eyes under the fringe, and the blood in the cheeks. */
+/** Where the mould has somebody's scarf tied, and the middle of their face. */
+const MOULD = { her: skeleton(BUILD.her).mould, him: skeleton(BUILD.him).mould } as const;
+const faceOf = (name: Who) => MOULD[name].head.at.clone().add({ x: 0, y: 0.13, z: 0 });
+
+/** One of them at the `nth` hour: where a point of the mould is, and which way it faces. */
+function posed(u: Later, { name, nth }: { readonly name: Who; readonly nth: F }) {
+  const him = name === "him" ? 1 : 0;
+  const spot = u.almanac.row(nth, him, "spot").toVar();
+  const { x: cs, y: sn, z: walk } = u.almanac.row(nth, him, "facing").toVar();
+  const { z: here, w: sit } = spot;
+  /** From the world's axes to their own, and back. */
+  const own = (v: V3): V3 => vec3(v.x.mul(cs).add(v.z.mul(sn)), v.y, v.z.mul(cs).sub(v.x.mul(sn)));
+  const back = (v: V3): V3 => vec3(v.x.mul(cs).sub(v.z.mul(sn)), v.y, v.x.mul(sn).add(v.z.mul(cs)));
+  const { part, loose } = stuffOf();
+  // Nothing on one of them stirs as it does on the other.
+  const time = u.time.add(him * BUILD.him.apart[0]);
+  // What they walk into is a wind too.
+  const wind = own(windOf(u))
+    .sub(vec3(walk.mul(0.26), 0, 0))
+    .toVar();
+
+  const [cloth, hair] = [isPart(part, "coat").add(isPart(part, "trim")), isPart(part, "hair")];
+  // A skirt lies close about the legs of one who sits.
+  const close = smoothstep(0, 0.15, loose).mul(cloth).mul(sit).toVar();
+  const mould = positionGeometry.mul(mix(vec3(1, 1, 1), vec3(0.42, 1, 0.68), close)).toVar();
+  const which = attribute<"uvec4">("skinIndex", "uvec4");
+  const share = attribute<"vec4">("skinWeight", "vec4");
+  let hung: V3 = vec3(0, 0, 0);
+  let face: V3 = vec3(0, 0, 0);
+  for (const k of ["x", "y", "z", "w"] as const) {
+    const { turn, to } = u.almanac.bone(nth, him, int(which[k]));
+    const [turn_, to_] = [turn.toVar(), to.toVar()];
+    hung = hung.add(turnedBy(turn_, mould).add(to_.xyz).mul(to_.w).mul(share[k]));
+    face = face.add(turnedBy(turn_, normalGeometry).mul(share[k]));
+  }
+
+  // Skirts and hair give to the wind by how loose they hang, and ripple in it.
+  const beat = sin(time.mul(3.1).add(mould.y.mul(6)).add(mould.x.mul(5)));
+  // On the side it comes from it only presses the cloth to them.
+  const toLee = wind.normalize().toVar();
+  const lee = mould.xz.normalize().dot(toLee.xz);
+  const flapping = wind
+    .mul(beat.mul(0.25).add(1))
+    .mul(smoothstep(-0.5, 1, lee).mul(0.15).add(0.012).mul(SKIRT[name]))
+    .mul(sit.mul(-0.75).add(1));
+  const waving = sin(time.mul(2.6).add(mould.y.mul(11)).add(mould.z.mul(9)));
+  const streams = vec3(
+    wind.x.mul(0.12).add(waving.mul(0.028)),
+    length(wind).mul(loose).mul(0.025),
+    wind.z.mul(0.12).add(waving.mul(0.016)),
+  );
+  const at = hung.add(flapping.mul(cloth).add(streams.mul(hair)).mul(loose));
+  const knot = MOULD[name].tail.at;
+  const tied = u.almanac.bone(nth, him, int(JOINTS.indexOf("tail")));
+  const end = streaming(
+    {
+      // It leaves the neck on the side it blows to, and under the chin if that is ahead.
+      from: tied.to.xyz
+        .add(vec3(...knot))
+        .add(vec3(toLee.x.mul(0.05).add(0.03), max(toLee.x, 0).mul(-0.055), toLee.z.mul(0.06))),
+      wind,
+      along: loose,
+      time,
+      long: SCARF[name].long,
+      still: sit,
+    },
+    { place: positionGeometry.sub(vec3(...knot)), face: normalGeometry },
+  );
+  const flies = isPart(part, "scarf").mul(step(1e-3, loose)).toVar();
+  const where = mix(at, end.at, flies);
+  const facing = mix(face, end.face, flies);
+  const stand = vec3(spot.x, STATION.deck, spot.y);
+  return {
+    // Nobody here: all of them is one point.
+    at: stand.add(back(where).mul(LARGE).mul(here)).toVar(),
+    face: back(facing),
+  };
+}
+
+/** A face, as far as one sees it from here: two eyes under the fringe with the light in them, a mouth, and the blood in the cheeks. `on`: from the middle of the head, its face toward +x. */
 function faced(
   ink: V3,
-  {
-    part,
-    p,
-    held,
-    pixel,
-  }: { readonly part: F; readonly p: V3; readonly held: Posture; readonly pixel: F },
-): V3 {
-  const u_ = onHead(p.div(LARGE), held.head, held.feet.w).toVar();
-  const skin = step(part, 1.5).mul(step(0.03, u_.x)).mul(step(-0.2, u_.y));
-  const eye = length(vec2(abs(u_.z).sub(0.05).div(0.016), u_.y.add(0.018).div(0.026)));
+  { part, on, pixel }: { readonly part: F; readonly on: V3; readonly pixel: F },
+) {
+  const skin = isPart(part, "skin").mul(step(0.03, on.x)).mul(step(-0.2, on.y)).toVar();
   const soft = pixel.div(0.03);
-  ink.assign(mix(ink, vec3(0.2, 0.13, 0.28), smoothstep(soft.add(1), 1, eye).mul(skin).mul(0.9)));
-  const cheek = length(vec2(abs(u_.z).sub(0.072).div(0.034), u_.y.add(0.055).div(0.02)));
-  ink.assign(mix(ink, vec3(1, 0.5, 0.46), smoothstep(1, 0.3, cheek).mul(skin).mul(0.4)));
-  return ink;
-}
-
-export function folk(u: Later, sky: OpenSky, show: Show): Mesh {
-  const index = float(instanceIndex);
-  const him = index.mod(2).toVar();
-  const nth = floor(index.div(2));
-  const meant = nth
-    .mod(SEEN.each)
-    .sub(SEEN.back)
-    .mul(u.each)
-    .add(floor(nth.div(SEEN.each)).mul(u.day));
-  /** One of them, by this instance's hour. */
-  const one = (of: (who: Someone, other: Someone) => V4) =>
-    Fn(() => {
-      const { her, him: he } = whoIsHere(mod(u.hour.add(meant), 24));
-      return mix(of(her, he), of(he, her), him);
-    })();
-  /** Where their middle is, whether they are here at all, and which way their head is turned. */
-  const spot = one((who, other) =>
-    vec4(standsAt(who), who.here, glanceOf(who, other, u.time)),
-  ).toVar();
-  const stand = vec3(spot.x, STATION.deck, spot.y).toVar();
-  const towards = cameraPosition.sub(stand).toVar();
-  const level = vec2(towards.x, towards.z).normalize().toVar();
-
-  const material = new MeshBasicNodeMaterial({ transparent: true });
-  material.fog = false;
-  material.depthWrite = false;
-  // Nobody here: the card is a point.
-  material.positionNode = stand
-    .add(
-      vec3(level.y, 0, level.x.negate())
-        .mul(positionGeometry.x.mul(CARD.wide))
-        .add(vec3(0, 1, 0).mul(positionGeometry.y.add(0.49).mul(CARD.tall)))
-        .mul(spot.z),
-    )
-    .add(vec3(level.x, 0, level.y).mul(CARD.before));
-
-  const feet = varying(stand);
-  const hours = varying(meant);
-  /** Where in their stride they are, how long it is, how far they sit, and who it is. */
-  const doing = varying(
-    vec4(one(({ step: turn, stride, sit }) => vec4(turn, stride, sit, 0)).xyz, him),
+  const aside = abs(on.z).sub(0.046);
+  const eye = length(vec2(aside.div(0.0165), on.y.add(0.022).div(0.025)));
+  // Dark above where the lashes are, and its own colour below.
+  const iris = mix(vec3(0.42, 0.24, 0.4), vec3(0.15, 0.09, 0.2), smoothstep(-0.034, -0.014, on.y));
+  ink.assign(mix(ink, iris, smoothstep(soft.add(1), 1, eye).mul(skin).mul(0.94)));
+  const glint = length(vec2(aside.add(0.004), on.y.add(0.013))).div(0.0055);
+  ink.assign(mix(ink, vec3(1, 1, 1), smoothstep(1.2, 0.8, glint).mul(skin).mul(0.9)));
+  const mouth = length(vec2(on.z.div(0.013), on.y.add(0.083).div(0.0035)));
+  ink.assign(
+    mix(ink, vec3(0.72, 0.34, 0.36), smoothstep(soft.add(1), 0.6, mouth).mul(skin).mul(0.6)),
   );
-  const facing = varying(one(({ way }) => vec4(cos(way), sin(way), 0, 0)).xy);
-  const gaze = varying(spot.w);
-
-  const paint = Fn(() => {
-    const on = vec3(positionWorld).toVar();
-    const look = on.sub(cameraPosition).normalize().toVar();
-    const far = length(on.sub(cameraPosition)).toVar();
-    const pixel = u.pixel.mul(far).toVar();
-    const { turned, back, who, held, shape } = posed(u, { facing, doing, gaze });
-
-    const { p, at, here, cover, slope, normal } = walkedInto(u, shape, {
-      on,
-      look,
-      pixel,
-      feet,
-      hours,
-      sit: doing.z,
-      turned,
-      back,
-    });
-    const part = shape(p).y.toVar();
-
-    const hour = u.hour.add(here).toVar();
-    const clock = mod(hour, 24).toVar();
-    const { light, reached } = lightOn(u, sky, at, hour);
-    // What they keep of it from themselves.
-    const sun = turned(light.towards).toVar();
-    const clear = float(1).toVar();
-    Loop({ start: 1, end: 6, type: "int", condition: "<" }, ({ i }) => {
-      const reach = float(i).mul(0.055);
-      clear.assign(
-        min(
-          clear,
-          smoothstep(0, 0.012, shape(p.add(slope.normalize().mul(0.02)).add(sun.mul(reach))).x),
-        ),
-      );
-    });
-    const ink = faced(inkOf(part, who).toVar(), { part, p, held, pixel });
-
-    const shelter = underRoof(at, light.towards);
-    const graze = clamp(look.dot(normal).negate(), 0, 1);
-    const shown = painted(light, {
-      base: ink,
-      normal,
-      look,
-      inside: sqrt(graze.mul(graze).oneMinus().max(0)).oneMinus().mul(5),
-      gloss: step(abs(part.sub(PART.hair)), 0.5).mul(0.25),
-      reached: reached.mul(shelter.sun).mul(clear),
-      open: shelter.open,
-    }).toVar();
-    shown.addAssign(
-      ink.mul(lampLight(u, at, normal, clock).add(spilt(u, sky, at, normal, hour).mul(0.3))),
-    );
-    const seen = show(aired(light, shown, look, far)).toVar();
-    return vec4(seen.rgb, cover);
-  })();
-  material.colorNode = paint;
-  const mesh = new Mesh(new PlaneGeometry(1, 1), material);
-  mesh.frustumCulled = false;
-  mesh.count = SEEN.each * 2 * 2;
-  mesh.renderOrder = 2;
-  return mesh;
+  const cheek = length(vec2(abs(on.z).sub(0.066).div(0.032), on.y.add(0.058).div(0.02)));
+  ink.assign(mix(ink, vec3(1, 0.5, 0.46), smoothstep(1, 0.3, cheek).mul(skin).mul(0.4)));
 }
+
+/** One of them, once for every hour they can be seen at. */
+function someone(u: Later, name: Who): Posed {
+  const hours = hoursAbout(SEEN.back, SEEN.on);
+  const nth = hours.nth(float(instanceIndex));
+  const on = varying(positionGeometry.sub(vec3(...faceOf(name))));
+  const along = varying(stuffOf().loose);
+  return {
+    ...posed(u, { name, nth }),
+    ink: (part, pixel) => {
+      const ink = inkOf(part, INK[name]).toVar();
+      faced(ink, { part, on, pixel });
+      for (const [from, to] of BANDS) {
+        const band = step(from, along).mul(step(along, to)).mul(isPart(part, "scarf"));
+        ink.assign(mix(ink, vec3(...SCARF[name].band), band));
+      }
+      return ink;
+    },
+    seenAt: { nth, count: hours.count },
+  };
+}
+
+/** The cat, who has the end of the bench the whole time: where she lies, and her colours. */
+const CAT = {
+  at: [SPOTS.bench + 0.92, STATION.deck + 0.47, -15.82],
+  inks: {
+    fur: [0.94, 0.63, 0.3],
+    pale: [1, 0.94, 0.86],
+    nose: [0.85, 0.44, 0.42],
+    eye: [0.16, 0.1, 0.18],
+  },
+} as const;
+
+/** She breathes, and the end of her tail is never quite still. */
+function cat(u: Later): Posed {
+  const { loose } = stuffOf();
+  const breath = sin(u.time.mul(1.5)).mul(0.005).mul(step(loose, 0.01));
+  const swings = sin(u.time.mul(0.9).sub(loose.mul(1.3)))
+    .mul(0.07)
+    .add(sin(u.time.mul(2.7).sub(loose.mul(2))).mul(0.018))
+    .mul(loose)
+    .mul(loose);
+  return {
+    at: vec3(...CAT.at)
+      .add(positionGeometry)
+      .add(normalGeometry.mul(breath))
+      .add(vec3(swings, abs(swings).mul(0.3), 0)),
+    face: normalGeometry,
+    ink: (part) => inkOf(part, CAT.inks),
+  };
+}
+
+export const folk = (u: Later, sky: OpenSky, show: Show, cast: Cast): readonly Mesh[] => [
+  figure(u, sky, show, cast.her, someone(u, "her")),
+  figure(u, sky, show, cast.him, someone(u, "him")),
+  figure(u, sky, show, cast.cat, cat(u)),
+];

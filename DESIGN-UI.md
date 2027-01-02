@@ -9774,28 +9774,60 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     cuts.
   - **The story is told once** (`clock.ts`), as data: who comes when, where
     they walk and when they sit. Everything that moves by the hour asks
-    there, so what a ring shows an hour on is what the picture comes to. A
-    cat has the bench until she comes in the early afternoon and waits. He
-    comes off the five o'clock train, they walk through the ring set in the
-    deck to the machine and back, sit as the sun goes down and take the eight
-    o'clock home. Then the bench is the cat's again.
+    there, so what a ring shows an hour on is what the picture comes to. She
+    comes in the early afternoon with a case, sets it down and waits beside
+    the cat. He comes off the five o'clock train, they walk through the ring
+    set in the deck to the machine and back, sit as the sun goes down and
+    take the eight o'clock home, he holding back at the door for her.
+    **Nobody and nothing comes or goes but by a way one can see**: on foot,
+    through the door of a train, through a ring, or in somebody's hand.
+  - **It is reckoned in numbers, once a frame** (`almanac.ts`), for each of
+    the hours that can be seen at once: a dozen or so, before the keeper and
+    past it. A shader finds which of them a point is seen at and looks up
+    where the train is and how somebody holds themselves. None of it is
+    worked out in a pixel.
+  - **They walk as people do** (`posture.ts`). A foot comes down on its heel,
+    rolls off over its ball and does not move between; the knees go where hip
+    and ankle put them; the body rides over a straight leg and sways to it;
+    hips and shoulders turn against each other, and the arms hang from
+    those, late. They set off on a short step, bring their feet together
+    where they stop, and lift them to turn on the spot. Each has a stride, a
+    build and a drift of their own (`Gait`, `Build`), and no step is quite the
+    next, so the two are never in step.
+  - **The timetable** (`timetable.ts`) sends trains both ways: out of the rings
+    and past the eye, from behind the eye into the rings, and two that stop.
+    How long one takes is told in the pace of its own hour, since the picture
+    hurries through some, and `timetable.test.ts` holds each to the speed of a
+    train.
   - **What stands there is solid** (`mould.ts`, `solid.ts`). The station, the
     train and the line are moulded from slabs, rods and balls, painted by the
     one painter at the hour each point is seen at. Each face knows its edges,
     which turn over a little and take a rim, and a rod is never drawn thinner
     than a pixel.
-  - **The two of them are shapes in space** (`figure.ts`, `folk.ts`) that the
-    line of sight walks into, lit like everything else. Each is drawn for
-    every hour the deck can be seen at and shows only where that hour is, so
-    somebody going through a ring is there as far as they have gone.
+  - **The two of them and the cat are moulded in Blender** (`folk.py`, which
+    writes `folk.glb`), the two hung on bones. `posture.ts` says where the joints are and
+    `rig.ts` turns the bones there; `rig.test.ts` holds the model's joints to
+    the ones the posture counts on. What is loose on them, hair, the skirt of
+    a coat and the end of a scarf, is carried by the legs and the wind in the
+    shader (`folk.ts`), and they are painted by the one painter like
+    everything else (`figure.ts`). Each is drawn for every hour the deck can be seen at and
+    shows only where that hour is, so somebody going through a ring is there
+    as far as they have gone. Her case is one thing with them: in her hand, or
+    standing where she put it down.
+    To change their shape, change `folk.py`, run it as its head says and keep
+    what it writes.
   - **Where two hours meet, a thing lets go** (`seam.ts`). A ring may stand
     across anything. Near its plane the deck's boards lift off one another,
     what else is solid comes apart in flakes lit at their edges by the hour
     they are bound for, and it is whole again a step to either side. Sparks
     rise where the ring goes through the deck. All of it is read from where
     the rings stand now, so it follows a ring that is turned.
-  - **The train's glass mirrors** the sky and the water it faces, and after
-    dark shows that a light is on behind it. It shows nothing of the inside.
+  - **The train is drawn to go by an arm's length away** (`livery.ts`). Its
+    glass mirrors the sky, the water and the rings as they slide past, each
+    pane hung a little unlike the next, and behind it are only lamps, blinds
+    and the glass of the far side: nobody is ever seen in there. What goes by
+    too fast to be seen is drawn out along its way. Where a ring's edge cuts
+    it, it shows an end of a car and not that it is hollow.
   - **The water** (`water.ts`) shows the scene as an eye under it sees it,
     drawn at about a third of the frame's pixels, then drawn out and broken by
     wavelets and rings of ripples. Toward the page it thins into ripples that

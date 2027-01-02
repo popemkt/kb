@@ -4,12 +4,13 @@
  * small sitting on one.
  */
 import type { Mesh } from "three/webgpu";
-import { fract, max, mix, screenUV, smoothstep, step, vec3 } from "three/tsl";
+import { max, mix, screenUV, smoothstep, step, vec3 } from "three/tsl";
 import type { OpenSky } from "../open-sky/open-sky";
 import { crossing, ebb, type Later, type Show } from "./air";
 import { mould, type Stuff, type Vec } from "./mould";
 import { LINE } from "./plan";
 import { isKind, shines, solid } from "./solid";
+import { TRAIN } from "./timetable";
 
 const ON = { sleeper: 1, rail: 2, wire: 3, signal: 4 } as const;
 const MAST: Stuff = { ink: "5f5a78" };
@@ -78,7 +79,7 @@ export function track(u: Later, sky: OpenSky, show: Show): Mesh {
   };
   for (const t of [0.3, 0.34, 0.42, 0.62]) perch(0, t);
   for (const t of [0.5, 0.55]) perch(1, t);
-  // A signal, red while a train stands here.
+  // A signal for what comes up the line.
   const post = LINE.x + 1.95;
   m.rod([post, 0, -27], [post, 3.5, -27], 0.045, MAST);
   m.box([post, 3.2, -26.94], [0.16, 0.38, 0.08], { ink: "33314a" });
@@ -91,7 +92,7 @@ export function track(u: Later, sky: OpenSky, show: Show): Mesh {
 
   return solid(u, sky, show, m.geometry(), {
     awash: true,
-    detail: ({ at: here, kind, far, clock, light }, paint) => {
+    detail: ({ at: here, kind, far, nth, light }, paint) => {
       const pixel = u.pixel.mul(far).toVar();
       const run = pixel.mul(far).div(2.5).toVar();
       const rail = isKind(kind, ON.rail).toVar();
@@ -109,8 +110,9 @@ export function track(u: Later, sky: OpenSky, show: Show): Mesh {
           .mul(through)
           .mul(1.1),
       );
-      const since = fract(clock.sub(16.86).div(3)).mul(3);
-      const stands = step(since, 0.5);
+      // Red while a train is in the way.
+      const { near } = u.almanac.lineAt(nth);
+      const stands = step(near, 90).mul(step(-TRAIN.long, near));
       const signal = isKind(kind, ON.signal).toVar();
       const on = mix(smoothstep(3.3, 3.1, here.y), smoothstep(3.1, 3.3, here.y), stands);
       shines(paint, paint.ink.mul(on.mul(1.7).add(0.12)), signal);

@@ -27,6 +27,7 @@ import type { Rng } from "../scene/rng";
 import { variation, type Variation } from "../scene/seed";
 import { exposed, laterUniforms, type Later, type Show } from "./air";
 import { far } from "./far";
+import { loadCast, type Cast } from "./cast";
 import { folk } from "./folk";
 import {
   chime,
@@ -135,8 +136,15 @@ function drawnBy(
   medium: Medium,
   stage: SceneStage,
   u: Later,
-  touched: Touches,
-  vary: Variation,
+  {
+    touched,
+    vary,
+    cast,
+  }: {
+    readonly touched: Touches;
+    readonly vary: Variation;
+    readonly cast: Cast;
+  },
 ): Drawn {
   const sky = openSky(stage.renderer, {
     path: PATH,
@@ -149,7 +157,7 @@ function drawnBy(
   const mirror = waterMirror(stage.renderer, world);
   const sea = water(u, sky, show, mirror, touched);
   // They stand back on the deck, too far up it for the water in the frame to show them.
-  const unseen = [folk(u, sky, show), sparks(u, sky, show)];
+  const unseen = [...folk(u, sky, show, cast), sparks(u, sky, show)];
   const meshes = [
     rings(u, sky, show),
     sea,
@@ -279,12 +287,12 @@ function bell() {
   };
 }
 
-function later(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
+function later(stage: SceneStage, init: GpuBackdropInit, cast: Cast): BackdropParts {
   const vary = variation(init.seed);
   const u = laterUniforms();
   const touched = touches();
   let medium = mediumOf(init.variant ?? null);
-  let drawn = drawnBy(medium, stage, u, touched, vary);
+  let drawn = drawnBy(medium, stage, u, { touched, vary, cast });
 
   const standing: Standing[] = RINGS.map((plan) => ({ plan, turn: 0, spin: 0 }));
   const start = vary.range("hour", 0.04, 0.66);
@@ -334,6 +342,7 @@ function later(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
     u.middles[0]?.set(KEEPER.x, KEEPER.y, now.keeper.z, KEEPER.radius);
     u.faces[0]?.set(0, 0, 1, KEEPER.band);
     u.hours[0]?.set(now.keeper.hours, 0, 0, 0);
+    u.almanac.reckon(u.hour.value, { each: hoursEach, day: now.keeper.hours }, elapsed);
   };
 
   return {
@@ -363,7 +372,7 @@ function later(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
       if (asked !== medium) {
         drawn.dispose();
         medium = asked;
-        drawn = drawnBy(medium, stage, u, touched, vary);
+        drawn = drawnBy(medium, stage, u, { touched, vary, cast });
         drawn.size(view, quality);
       }
       // Nothing blooms on a light page, or the page that shows between the ripples would.
@@ -393,7 +402,11 @@ function later(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
   };
 }
 
-export function mountLater(host: HTMLElement, init: GpuBackdropInit): Promise<GpuBackdropScene> {
+export async function mountLater(
+  host: HTMLElement,
+  init: GpuBackdropInit,
+): Promise<GpuBackdropScene> {
+  const cast = await loadCast();
   return mountBackdrop(
     host,
     init,
@@ -406,6 +419,6 @@ export function mountLater(host: HTMLElement, init: GpuBackdropInit): Promise<Gp
       fadeSpace: "display",
       feather: { sides: 0, top: 0, bottom: 0.03 },
     },
-    later,
+    (stage, asked) => later(stage, asked, cast),
   );
 }

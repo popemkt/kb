@@ -64,9 +64,10 @@ export interface Spot {
   readonly normal: V3;
   readonly look: V3;
   readonly far: F;
-  /** The hour it is seen at, and that on a clock. */
+  /** The hour it is seen at, that on a clock, and which of the hours that can be seen it is (`almanac`). */
   readonly hour: F;
   readonly clock: F;
+  readonly nth: F;
   readonly light: Light;
 }
 
@@ -87,15 +88,13 @@ export interface Paint {
 }
 
 export interface SolidOptions {
-  /** A thing that is somewhere else at another hour is drawn once for each it can be seen at: how many hours on this one of them is, and how many there are. */
-  readonly seenAt?: { readonly hours: F; readonly count: number };
+  /** A thing that is somewhere else at another hour is drawn once for each it can be seen at: which hour this one of them is for (`Spot.nth`), and how many there are. */
+  readonly seenAt?: { readonly nth: F; readonly count: number };
   /** Whether any of it lies in the water, and runs out into the page with it. */
   readonly awash?: boolean;
   /** Where a point of the mould stands in the world; where it was moulded unless it says. */
   readonly place?: (own: V3) => V3;
   readonly detail?: (spot: Spot, paint: Paint) => void;
-  /** Whether this much of it is there at all at the hour it is seen at (half or more, it is). */
-  readonly there?: (spot: Pick<Spot, "kind" | "clock">) => F;
 }
 
 /** How much finer the rims of a made thing are than those of a cloud or a ring. */
@@ -156,7 +155,7 @@ export function solid(
   sky: OpenSky,
   show: Show,
   geometry: BufferGeometry,
-  { place = (own) => own, detail, seenAt, there, awash = false }: SolidOptions = {},
+  { place = (own) => own, detail, seenAt, awash = false }: SolidOptions = {},
 ): Mesh {
   const core = attribute<"vec4">("core", "vec4");
   // What is awash says how much of it is the page in its alpha, as the water does.
@@ -186,19 +185,19 @@ export function solid(
   const side = held("along");
   const face = varying(attribute<"vec4">("face", "vec4"));
   const stuff = varying(attribute<"vec4">("stuff", "vec4"));
-  const meant = seenAt ? varying(seenAt.hours) : null;
+  const meant = seenAt ? varying(seenAt.nth) : null;
 
   material.colorNode = Fn(() => {
     const at = vec3(positionWorld).toVar();
     const from = at.sub(cameraPosition).toVar();
     const far = length(from).toVar();
     const look = from.div(far).toVar();
-    const hours = hoursTo(u, at).toVar();
-    if (meant) Discard(abs(hours.sub(meant)).greaterThan(0.01));
-    const hour = u.hour.add(hours).toVar();
+    const seen = hoursTo(u, at);
+    const nth = seen.nth.toVar();
+    if (meant) Discard(abs(nth.sub(meant)).greaterThan(0.5));
+    const hour = u.hour.add(seen.hours).toVar();
     const clock = mod(hour, 24).toVar();
     const kind = stuff.w.toVar();
-    if (there) Discard(there({ kind, clock }).lessThan(0.5));
     const pixel = u.pixel.mul(far).toVar();
     const { gone, burning } = flaked(u, at, pixel);
     Discard(gone.mul(free.x.oneMinus()).greaterThan(0.5));
@@ -216,7 +215,7 @@ export function solid(
       open: float(1).toVar(),
       gone: float(0).toVar(),
     };
-    detail?.({ at, own, face, kind, normal: flat, look, far, hour, clock, light }, paint);
+    detail?.({ at, own, face, kind, normal: flat, look, far, hour, clock, nth, light }, paint);
 
     const shown = painted(light, {
       base: paint.ink,
