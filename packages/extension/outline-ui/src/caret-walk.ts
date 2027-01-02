@@ -32,22 +32,29 @@ interface Stop {
 
 /** The column a walk by ↑ and ↓ began in, while it goes on. */
 let column: number | null = null;
-/** The window's width as the walk began: its height is no matter (a phone's keyboard changes it). */
+/**
+ * The window's width as the walk began: a column is a place on a page that
+ * wide. It is compared at each step, since a key can come before the
+ * `resize` event does. The height is no matter (a phone's keyboard changes it).
+ */
 let width = 0;
 
-const ENDS_WALK = ["keydown", "pointerdown", "resize"] as const;
+const ENDS_WALK = ["keydown", "pointerdown"] as const;
 
-/** Any other key, a press, or a window of another width ends the walk. */
+/** Any other key or a press ends the walk. */
 function endWalk(event: Event): void {
   if (event instanceof KeyboardEvent && (event.key === "ArrowUp" || event.key === "ArrowDown"))
     return;
-  if (event.type === "resize" && window.innerWidth === width) return;
   column = null;
   for (const name of ENDS_WALK) window.removeEventListener(name, endWalk, true);
 }
 
-/** `x`, or the column the walk began in: a short or a set-in text on the way does not move it. */
+/**
+ * `x`, or the column the walk began in: a short or a set-in text on the way
+ * does not move it, and a window of another width does.
+ */
 function columnFrom(x: number | null): number | null {
+  if (window.innerWidth !== width) column = null;
   if (x === null || column !== null) return column;
   column = x;
   width = window.innerWidth;
