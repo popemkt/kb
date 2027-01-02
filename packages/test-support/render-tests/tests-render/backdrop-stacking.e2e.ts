@@ -33,6 +33,14 @@ const FRAME = ".kb-header-backdrop-space .kb-header-backdrop";
 const WARP = "sys.backdrop-variant.backdrops.black-hole.warp";
 const BLACK_HOLE = "sys.backdrop.backdrops.black-hole";
 
+/**
+ * How long a page may take to show. Where a processor draws, the browser
+ * finishes the pictures the last page asked for before it gives this one a
+ * frame, which can take most of a minute. That time is the last page's, and
+ * this spec asks what covers what, not how soon.
+ */
+const SHOWN = { timeout: 120_000 };
+
 const ref = (v: string) => ({ t: "ref", v });
 
 async function action(request: APIRequestContext, id: string, input: Record<string, unknown>) {
@@ -138,8 +146,8 @@ async function coveredOn(
   shot: ((scheme: string) => string) | null,
 ): Promise<string[]> {
   const failures: string[] = [];
-  await expect(page.locator(FRAME), `${label}: no backdrop`).toBeAttached();
-  await expect(page.locator(".outline-editor")).toBeVisible();
+  await expect(page.locator(FRAME), `${label}: no backdrop`).toBeAttached(SHOWN);
+  await expect(page.locator(".outline-editor")).toBeVisible(SHOWN);
   for (const scheme of SCHEMES) {
     await setScheme(page, scheme);
     for (const strength of BACKDROP_STRENGTHS) {

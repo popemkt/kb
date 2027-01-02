@@ -5,8 +5,7 @@
  * that hour is. What is painted on it is `livery.ts`'s.
  */
 import type { Mesh } from "three/webgpu";
-import { abs, exp, float, fract, instanceIndex, max, smoothstep, step, vec3 } from "three/tsl";
-import { hoursAbout } from "./almanac";
+import { abs, exp, float, fract, max, smoothstep, step, vec3 } from "three/tsl";
 import type { Show } from "../open-sky/easel";
 import type { OpenSky } from "../open-sky/open-sky";
 import type { F, Later, V3 } from "./air";
@@ -224,19 +223,16 @@ export function windowLight(
     .mul(1.5);
 }
 
-/** The hours the line can be seen at from the eye: an hour back where a ring hangs turned, then on through ring after ring. */
-const SEEN = { back: 1, on: 5 } as const;
-
 export function train(u: Later, sky: OpenSky, show: Show): Mesh {
   const m = mould();
   for (let i = 0; i < TRAIN.cars; i++) car(m, i * CAR);
   nose(m, "near");
   nose(m, "far");
   entry(m);
-  const hours = hoursAbout(SEEN.back, SEEN.on);
-  const nth = hours.nth(float(instanceIndex));
+  const seenAt = u.almanac.instances("train");
+  const { nth } = seenAt;
   return solid(u, sky, show, m.geometry(), {
-    seenAt: { nth, count: hours.count },
+    seenAt,
     place: (own) => own.add(vec3(LINE.x, 0, u.almanac.lineAt(nth).near.negate())),
     detail: (spot, paint) => painted(u, sky, spot, paint),
   });
