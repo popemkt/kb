@@ -30,7 +30,7 @@ import {
 import type { TslNode } from "@kb/scene-gpu";
 import { gnoise, hash, hash2 } from "../gpu/noise";
 import type { Variation } from "../scene/seed";
-import type { Cloud } from "./billows";
+import { SEA, type Cloud } from "./billows";
 import { cloudscape, inStrip, lightOn, veils } from "./cloudscape";
 import { dayStrip, type Day, type SunPath } from "./day";
 import { HANDS, type Hand, type Medium } from "./hand";
@@ -159,6 +159,8 @@ export function lookOf(): V3 {
 export interface OpenSkyOptions {
   readonly path: SunPath;
   readonly clouds: readonly Cloud[];
+  /** The clouds below the horizon (`cloudSea`), for a picture that stands over them. */
+  readonly sea?: readonly Cloud[];
   readonly vary: Variation;
   /** How it is drawn. */
   readonly medium: Medium;
@@ -224,12 +226,60 @@ function moonOver(
   );
 }
 
+/** The sea of cloud over what is under the horizon: crests in the light, and the mist that lies level between them. */
+function bankOver(
+  beneath: V3,
+  day: Day,
+  hand: Hand,
+  bank: ReturnType<typeof cloudscape>,
+  {
+    azimuth,
+    rise,
+    drift,
+    hour,
+    horizon,
+    sunlight,
+    low,
+  }: {
+    readonly azimuth: F;
+    readonly rise: F;
+    readonly drift: F;
+    readonly hour: F;
+    readonly horizon: V3;
+    readonly sunlight: V3;
+    /** How much of a low sun's glow lies along the crests toward it. */
+    readonly low: F;
+  },
+): V3 {
+  const { painted, haze, cover } = litCloud(day, hand, bank, {
+    // Nearer than the sky's own clouds, and drifting past them.
+    at: inStrip(azimuth.sub(drift.mul(1.6)), rise, SEA.from).toVar(),
+    hour,
+    light: lightOn(day.key(hour).xyz, azimuth, float(0)).toVar(),
+  });
+  const lit = mix(painted, sunlight, low).toVar();
+  const air = clamp(haze.mul(0.95).add(exp(rise.abs().mul(-20)).mul(0.3)), 0, 0.94);
+  // The horizon's colour, deeper the steeper one looks down.
+  const mist = mix(horizon, day.at("body", hour), smoothstep(0.02, -0.4, rise).mul(0.75)).toVar();
+  const under = smoothstep(SEA.over + 0.06, SEA.over + 0.03, rise);
+  return mix(
+    mix(beneath, mist, smoothstep(0.004, -0.02, rise)),
+    mix(lit, mist, air),
+    cover.mul(under),
+  );
+}
+
 /** A sky with these clouds and this sun, drawn into its strips once. */
-export function openSky(renderer: WebGPURenderer, { path, clouds, vary, medium }: OpenSkyOptions) {
+export function openSky(
+  renderer: WebGPURenderer,
+  { path, clouds, sea, vary, medium }: OpenSkyOptions,
+) {
   const hand: Hand = HANDS[medium];
   const day = dayStrip(path, hand.mixed);
+  const ratio = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
   const { turn, wash } = hand;
-  const heaped = cloudscape(renderer, clouds, vary.stream("billows"));
+  const heaped = cloudscape(renderer, clouds, vary.stream("billows"), { ratio });
+  const below = sea && cloudscape(renderer, sea, vary.stream("sea"), { strip: SEA, ratio });
   const high = veils(renderer, vary.range("ice", 0, 40));
 
   /** The sky toward `way` (a unit direction) at `hour`, in display values; `pixel` the angle one of the frame's spans, `stars` how much of them shows. */
@@ -305,11 +355,21 @@ export function openSky(renderer: WebGPURenderer, { path, clouds, vary, medium }
         .toVar();
       // The sun burns through the thin of a cloud, and its rays lie over it.
       const burning = mix(sunlight, vec3(1, 1, 1), star.clamp(0, 1)).mul(star.mul(0.4).add(1));
-      return mix(
+      const over = mix(
         mix(sky, shown, covered),
         burning,
         star.mul(covered.mul(-0.55).add(1)).clamp(0, 1),
-      );
+      ).toVar();
+      if (below) {
+        If(rise.lessThan(SEA.over + 0.07), () => {
+          const crests = glow.mul(0.4).mul(shining);
+          const at = { azimuth, rise, drift };
+          over.assign(
+            bankOver(over, day, hand, below, { ...at, hour, horizon, sunlight, low: crests }),
+          );
+        });
+      }
+      return over;
     })();
 
   return {
@@ -320,6 +380,7 @@ export function openSky(renderer: WebGPURenderer, { path, clouds, vary, medium }
     dispose: () => {
       day.dispose();
       heaped.dispose();
+      below?.dispose();
       high.dispose();
     },
   };

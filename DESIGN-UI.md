@@ -8408,6 +8408,10 @@ A PR for a backdrop reports a score against each criterion.
   - `backdrops.later` is a railway stop out on the water among great white
     rings. Through each ring it is an hour later, and every load draws it in
     one of three styles: painted, cel or pixel art (see **Later** below);
+  - `backdrops.down-line` is a world that lies round one bright line, where
+    down is toward the line from every side: two lands, a sea that falls in
+    to it from all round, and the far side a year's ride off. Drawn in the
+    same three styles (see **Down Is the Line** below);
   - `backdrops.wolf-medallion` is kb's own steel wolf medallion over smoke
     and rising embers, a faint circle of five glyphs turning behind it; its
     eyes flare when something happens on the page;
@@ -8900,7 +8904,7 @@ WebGL leaves the wash it paints over. Rendering needs no external requests.
 
 #### GPU scenes
 
-Lens, Black hole, Toon sea, Silk, Floating geometry, Gradient orbs, Wolf medallion, Light trails, Astral, Astral schematic, Later and Disc field are shaders on the scene kit (`@kb/scene-gpu`, T1: TSL,
+Lens, Black hole, Toon sea, Silk, Floating geometry, Gradient orbs, Wolf medallion, Light trails, Astral, Astral schematic, Later, Down Is the Line and Disc field are shaders on the scene kit (`@kb/scene-gpu`, T1: TSL,
 WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
 
 - **Two lazy boundaries.** The GPU host renders its empty element once,
@@ -9014,7 +9018,7 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
   centre, heights up from the frame's middle, and its scale.
 - **A frame that spans the region.** A backdrop whose field should reach
   past the content (Floating geometry, Gradient orbs, Wolf medallion, Astral,
-  Astral schematic, Later) has
+  Astral schematic, Later, Down Is the Line) has
   the span `reach: "region"`: its
   frame is a breakout (`BREAKOUT_CLASS`, `useBreakoutShift`), as wide as the
   scroll region whatever the content width, and the hero is still placed
@@ -9849,7 +9853,54 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     only rings), Ripples, Lamp light, **Pointer brush** (how hard the pointer
     swings a ring it passes and ripples the water; a press is the same at any
     setting) and Camera sway.
-- **Drawn three ways** (`open-sky/`). Later's three variants are one world,
+- **Down Is the Line.** A world that lies round one bright line
+  (`down-line/`). One law holds: down is toward the line, from every side. So
+  a street's far end hangs over its near one, towers stand out all round like
+  the spokes of a wheel, a sea goes over its rim and falls in from all round
+  at once, rain falls inward and lanterns rise outward. The line closes on
+  itself: the far side is overhead, a year's ride off.
+  - **Every place is told by the line** (`line.ts`): how far along it, how far
+    round from up, and how far out. Nothing in the scene knows another up.
+  - **The lands are laid out and modelled in Blender, by script**
+    (`blender/`, which writes `line.glb`). `land.py` shapes the ground, its
+    shores, terraces and peaks, and no land of it is round: each bulges, tapers
+    and bends off into the haze. The land on the left is one
+    long even run that comes in slantwise, so the sea at its end faces the eye,
+    falling in from all round; `kit.py` models what stands on it, a house to
+    a train's nose; `plan.py` says where each of some ten thousand copies
+    stands; `span.py` builds the mast and the two railways. The model carries
+    the ground as maps (height, colour, sky seen, lamplight) and each thing
+    once, with its places. To change the world, change a script, run
+    `export.py` as its head says and keep what it writes.
+  - **A wall counts its windows** and the shader draws them (`stand.ts`), as
+    fine as the frame can show, each with a light of its own at night.
+  - **Light.** Surfaces take the open sky's coats (**Drawn three ways**). Over
+    those the bare line throws its own gold on what stands near it, a town's
+    lamps light its streets from before the sun is down, and one shadow
+    picture of both lands follows the sun (`shade.ts`).
+  - **Below is a sea of cloud** (`cloudSea`, `billows.ts`), part of the one
+    sky: a second strip of billows under the horizon. Toward the page it is
+    the page.
+  - **The city is busy on every side.** Signs and tower tops are lit in
+    colours, a great wheel turns by the bay, and balloons hang over the land
+    with their silk away from the line, so under it they are upside down. At
+    night searchlights feel about outward, drawn as the lighthouse's beams
+    are (`shafts`, `aloft.ts`). A plane goes once round the land with its
+    belly to the line (`flight.ts`), and its trail shows the way it went.
+  - **The story.** Trains ride out across the gap, one line on the upper side
+    and one on the under side. At dusk somebody sends a light the long way
+    round to the far side, and it takes half the night to get there; before
+    morning one comes back (`round.ts`).
+  - **The line is a string** (`string.ts`). A pointer that crosses it, or a
+    press, plucks it where it was touched, and it swings in its tones, the
+    high ones gone first, sending a light both ways. At night a press on a
+    town has somebody there let a lantern go. What is written here sends a
+    light over to the far land; what comes from elsewhere comes from there.
+  - **Knobs.** Rain, Lamp light, **Pointer brush** (how hard a pointer that
+    crosses the line plucks it; a press is the same at any setting) and
+    Camera sway.
+- **Drawn three ways** (`open-sky/`). The three variants of Later and of Down Is
+  the Line are each one world,
   lit once and drawn by three hands (`DRAWN_VARIANTS`, `HANDS`): **Painted**,
   **Cel** and **Pixel art**. A backdrop drawn by every hand declares them as
   its variants, so a load draws one and an owner may pin any.

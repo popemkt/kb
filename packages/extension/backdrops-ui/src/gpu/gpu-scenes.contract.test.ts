@@ -1,6 +1,6 @@
 /**
  * The scene contract (`sceneContract`, `@kb/ui-test-kit`) over the GPU
- * backdrops' scenes, Lens, each of Black hole's looks, Toon sea, Silk, Floating geometry, Gradient orbs, Wolf medallion, Light trails, each of the two Astrals' compositions, Later by each hand and Disc field, each on a dark
+ * backdrops' scenes, Lens, each of Black hole's looks, Toon sea, Silk, Floating geometry, Gradient orbs, Wolf medallion, Light trails, each of the two Astrals' compositions, Later and Down Is the Line by each hand and Disc field, each on a dark
  * page and a light one: each draws an offscreen pass (the nebula, the hole,
  * the sky, the silk), so the stand-in renderer counts those too, and a
  * hidden scene must still draw nothing.
@@ -119,6 +119,17 @@ const mounts: Record<string, () => Promise<GpuBackdropMount>> = {
           (m): GpuBackdropMount =>
             (host, given) =>
               m.mountLater(host, { ...given, variant }),
+        ),
+    ]),
+  ),
+  ...Object.fromEntries(
+    DRAWN_VARIANTS.map(({ id: variant }) => [
+      `down is the line ${variant}`,
+      () =>
+        import("../down-line/line-scene").then(
+          (m): GpuBackdropMount =>
+            (host, given) =>
+              m.mountLine(host, { ...given, variant }),
         ),
     ]),
   ),

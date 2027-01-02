@@ -14,7 +14,7 @@
 let last: Promise<unknown> = Promise.resolve();
 
 /** The page's turn: a task of its own, after every timer already due. */
-const yieldToPage = () =>
+export const yieldToPage = () =>
   new Promise<void>((resolve) => {
     setTimeout(resolve, 0);
   });

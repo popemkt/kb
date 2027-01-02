@@ -18,6 +18,7 @@ export const SCENES = {
   astralSchematic: () =>
     import("../astral-schematic/schematic-scene").then((m) => m.mountAstralSchematic),
   later: () => import("../later/later-scene").then((m) => m.mountLater),
+  "down-line": () => import("../down-line/line-scene").then((m) => m.mountLine),
   discField: () => import("../disc-field/disc-field-scene").then((m) => m.mountDiscField),
   glidingPaint: () => import("../gliding/paint-study").then((m) => m.mountPaintStudy),
   gliding: () => import("../gliding/gliding-scene").then((m) => m.mountGliding),

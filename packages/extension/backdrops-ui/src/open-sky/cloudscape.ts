@@ -8,7 +8,6 @@
  * anywhere with no ray: three reads of a picture, whatever the hour.
  */
 import {
-  BufferGeometry,
   DoubleSide,
   Float32BufferAttribute,
   HalfFloatType,
@@ -43,7 +42,7 @@ import {
 import { offscreenPass, type PictureSampler, type TslNode } from "@kb/scene-gpu";
 import { fbm4, gnoise } from "../gpu/noise";
 import type { Rng } from "../scene/rng";
-import { cluster, heap, ROUND, type Cloud } from "./billows";
+import { cluster, heap, ordersSeen, ROUND, type Cloud } from "./billows";
 
 type F = TslNode<"float">;
 type V2 = TslNode<"vec2">;
@@ -52,25 +51,31 @@ type V2 = TslNode<"vec2">;
 const TALL = 0.72;
 /** A cloud's own half width, against the width it is given. */
 const HALF = 0.47;
-/** The strip's height in texels; as sharp as a head's frame at two pixels to the point. */
-const LINES = 656;
-const COLUMNS = Math.round((LINES / TALL) * ROUND);
+/** A strip: its lowest line (the tangent of its rise), and its height in texels on a screen of two pixels to the point. */
+interface Strip {
+  readonly from: number;
+  readonly lines: number;
+}
+/** The sky's own: up from the horizon, as sharp as a head's frame at two pixels to the point. */
+const SKY: Strip = { from: 0, lines: 656 };
+/** As many across as make its texels square. */
+const columnsOf = ({ lines }: Pick<Strip, "lines">) => Math.round((lines / TALL) * ROUND);
 
 /** How much wider than its pixel the strip is read. */
 const WIDE = 2.4;
 
-/** Where a direction (radians right of ahead, tangent of its rise) lies in the strip. */
-export const inStrip = (azimuth: F, rise: F): V2 =>
-  vec2(azimuth.div(ROUND).add(0.5), rise.div(TALL));
+/** Where a direction (radians right of ahead, tangent of its rise) lies in a strip whose lowest line is `from`: the horizon, unless it says. */
+export const inStrip = (azimuth: F, rise: F, from = 0): V2 =>
+  vec2(azimuth.div(ROUND).add(0.5), rise.sub(from).div(TALL));
 
-/** The cluster every great billow carries: a square for each ball, drawn as the ball. */
+/** The cluster every great billow carries: a square for each ball, drawn as the ball, and how many squares its first orders take. */
 function discs(rng: Rng) {
-  const balls = cluster(rng);
+  const orders = cluster(rng);
   const corners: number[] = [];
   const ball: number[] = [];
   const out: number[] = [];
   const index: number[] = [];
-  for (const [i, { x, y, z, r, outX, outY, lent }] of balls.entries()) {
+  for (const [i, { x, y, z, r, outX, outY, lent }] of orders.flat().entries()) {
     for (const [u, v] of [
       [-1, -1],
       [1, -1],
@@ -84,19 +89,37 @@ function discs(rng: Rng) {
     const at = i * 4;
     index.push(at, at + 1, at + 2, at, at + 2, at + 3);
   }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new Float32BufferAttribute(corners, 3));
-  geometry.setAttribute("ball", new Float32BufferAttribute(ball, 4));
-  geometry.setAttribute("grown", new Float32BufferAttribute(out, 3));
-  geometry.setIndex(index);
-  return geometry;
+  const attributes = {
+    position: new Float32BufferAttribute(corners, 3),
+    ball: new Float32BufferAttribute(ball, 4),
+    grown: new Float32BufferAttribute(out, 3),
+  };
+  return {
+    attributes,
+    /** The squares of the first `count` orders. */
+    upTo: (count: number) => index.slice(0, orders.slice(0, count).flat().length * 6),
+  };
 }
 
-/** Every great billow of `clouds` as an instance of the cluster, its cloud's second copy across the strip's seam with it. */
-function billowsOf(clouds: readonly Cloud[], rng: Rng): InstancedBufferGeometry {
-  const place: number[] = [];
-  const way: number[] = [];
-  const foot: number[] = [];
+/** The great billows that are drawn to one order. */
+interface Batch {
+  readonly place: number[];
+  readonly way: number[];
+  readonly foot: number[];
+}
+
+/**
+ * Every great billow of `clouds` as an instance of the cluster, its cloud's
+ * second copy across the strip's seam with it: a batch for each order they
+ * are drawn to, by how large they are at `sharpness` texels to the radian. A
+ * far bank is hundreds of thousands of balls that no texel would show.
+ */
+function billowsOf(
+  clouds: readonly Cloud[],
+  rng: Rng,
+  sharpness: number,
+): readonly InstancedBufferGeometry[] {
+  const batches = new Map<number, Batch>();
   for (const [layer, cloud] of clouds.entries()) {
     const half = cloud.width * HALF;
     const side = cloud.mirrored ? -1 : 1;
@@ -105,28 +128,38 @@ function billowsOf(clouds: readonly Cloud[], rng: Rng): InstancedBufferGeometry 
     const copies = over ? [0, -Math.sign(cloud.azimuth) * ROUND] : [0];
     for (const { x, y, z, r } of shape) {
       const turn = rng.range(-0.5, 0.5);
+      const orders = ordersSeen(r * half * sharpness);
+      const batch = batches.get(orders) ?? { place: [], way: [], foot: [] };
+      batches.set(orders, batch);
       for (const shift of copies) {
-        place.push(cloud.azimuth + shift + side * x * half, cloud.foot + y * half * 1.06, z, r);
-        way.push(half, side * (1 + turn), cloud.near, (layer + 0.5) / clouds.length);
-        foot.push(cloud.foot);
+        batch.place.push(
+          cloud.azimuth + shift + side * x * half,
+          cloud.foot + y * half * 1.06,
+          z,
+          r,
+        );
+        batch.way.push(half, side * (1 + turn), cloud.near, (layer + 0.5) / clouds.length);
+        batch.foot.push(cloud.foot);
       }
     }
   }
-  const geometry = new InstancedBufferGeometry();
   const base = discs(rng);
-  geometry.index = base.index;
-  for (const name of ["position", "ball", "grown"]) {
-    geometry.setAttribute(name, base.getAttribute(name));
-  }
-  geometry.setAttribute("place", new InstancedBufferAttribute(new Float32Array(place), 4));
-  geometry.setAttribute("way", new InstancedBufferAttribute(new Float32Array(way), 4));
-  geometry.setAttribute("foot", new InstancedBufferAttribute(new Float32Array(foot), 1));
-  geometry.instanceCount = place.length / 4;
-  return geometry;
+  return [...batches].map(([orders, { place, way, foot }]) => {
+    const geometry = new InstancedBufferGeometry();
+    geometry.setIndex(base.upTo(orders));
+    for (const [name, values] of Object.entries(base.attributes)) {
+      geometry.setAttribute(name, values);
+    }
+    geometry.setAttribute("place", new InstancedBufferAttribute(new Float32Array(place), 4));
+    geometry.setAttribute("way", new InstancedBufferAttribute(new Float32Array(way), 4));
+    geometry.setAttribute("foot", new InstancedBufferAttribute(new Float32Array(foot), 1));
+    geometry.instanceCount = foot.length;
+    return geometry;
+  });
 }
 
 /** Draws the balls: facing, haze and cover, and beside them how near each point is and how close to its cloud's foot. */
-function billowMaterial(layers: number): NodeMaterial {
+function billowMaterial(layers: number, from: number): NodeMaterial {
   const ball = attribute<"vec4">("ball", "vec4");
   const place = attribute<"vec4">("place", "vec4");
   const way = attribute<"vec4">("way", "vec4");
@@ -145,7 +178,7 @@ function billowMaterial(layers: number): NodeMaterial {
   const offset = turned(ball.xy).mul(place.w).add(corner.mul(radius));
   const centre = vec2(place.x, place.y);
   const at = centre.add(offset.mul(vec2(side, 1.06)).mul(half));
-  const strip = inStrip(at.x, at.y);
+  const strip = inStrip(at.x, at.y, from);
 
   const p = varying(corner);
   const grown = attribute<"vec3">("grown", "vec3");
@@ -233,15 +266,23 @@ export interface Cloudscape {
   readonly dispose: () => void;
 }
 
-/** Draw `clouds` into their strips, once. */
+interface StripOptions {
+  readonly strip?: Strip;
+  /** How many pixels the screen has to the point, 1 to 2: a strip need be no sharper. */
+  readonly ratio: number;
+}
+
+/** Draw `clouds` into their strips, once; the strips' lowest line is `from`, the horizon unless it says. */
 export function cloudscape(
   renderer: WebGPURenderer,
   clouds: readonly Cloud[],
   rng: Rng,
+  { strip: { from, lines: finest } = SKY, ratio }: StripOptions,
 ): Cloudscape {
-  const target = new RenderTarget(COLUMNS, LINES, {
+  const lines = Math.round((finest * ratio) / 2);
+  const columns = columnsOf({ lines });
+  const target = new RenderTarget(columns, lines, {
     count: 2,
-    samples: 4,
     type: HalfFloatType,
     wrapS: RepeatWrapping,
   });
@@ -249,33 +290,36 @@ export function cloudscape(
   if (!faces || !nears) throw new Error("a cloudscape draws two pictures");
   faces.name = "facing";
   nears.name = "nearness";
-  const geometry = billowsOf(clouds, rng);
-  const material = billowMaterial(clouds.length);
-  const mesh = new Mesh(geometry, material);
-  mesh.frustumCulled = false;
+  const geometries = billowsOf(clouds, rng, lines / TALL);
+  const material = billowMaterial(clouds.length, from);
   const scene = new Scene();
-  scene.add(mesh);
+  for (const geometry of geometries) {
+    const mesh = new Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+  }
   const eye = new OrthographicCamera();
   const drawn = texture(faces);
   const near = texture(nears);
 
-  // The strips that are kept are read from the drawing once its edges are smoothed; the drawing itself is let go.
+  // A ball's edge is cut in its shader, which more samples would not smooth: the strips that are kept are, as they are read. The drawing itself is let go.
   const face = offscreenPass(renderer, () => drawn.sample(uv()).level(float(0)), {
     history: false,
     mipmapped: true,
     periodic: true,
   });
-  face.setSize(COLUMNS, LINES);
+  face.setSize(columns, lines);
   const beside = offscreenPass(renderer, () => shelter((at) => near.sample(at).level(float(0))), {
     history: false,
     mipmapped: true,
     periodic: true,
   });
-  beside.setSize(COLUMNS / 2, LINES / 2);
+  beside.setSize(columns / 2, lines / 2);
   // Read a little wide, so an outline cut texel by texel comes back as a curve; the painter draws its edge again.
   const sharp: PictureSampler = (at) => face.picture(at, WIDE);
   const mass = offscreenPass(renderer, () => sharp(uv()), { history: false, periodic: true });
-  mass.setSize(COLUMNS / 28, LINES / 28);
+  // As coarse for any strip: it is the sweep of a whole cloud.
+  mass.setSize(columnsOf(SKY) / 28, SKY.lines / 28);
 
   const before = renderer.getRenderTarget();
   renderer.setRenderTarget(target);
@@ -285,7 +329,7 @@ export function cloudscape(
   beside.render();
   mass.render();
   target.dispose();
-  geometry.dispose();
+  for (const geometry of geometries) geometry.dispose();
   material.dispose();
 
   return {
@@ -334,7 +378,7 @@ export function veils(renderer: WebGPURenderer, seed: number) {
       })(),
     { history: false, mipmapped: true, periodic: true },
   );
-  pass.setSize(COLUMNS / 2, LINES / 2);
+  pass.setSize(columnsOf(SKY) / 2, SKY.lines / 2);
   pass.render();
   return pass;
 }
