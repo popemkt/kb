@@ -209,6 +209,10 @@ test("only a window of another width starts the column anew", async ({ page, req
   await add(request, "cw.same.short", "x");
   await add(request, "cw.same.last", "the very same words");
   await page.setViewportSize({ width: 1280, height: 900 });
+  // A key can come before the page is told of the new size: here it never is.
+  await page.evaluate(() =>
+    window.addEventListener("resize", (told) => told.stopImmediatePropagation(), true),
+  );
   await row(page, "cw.same.one").locator(".kb-text-row").first().click();
   await page.keyboard.press("Home");
   for (let step = 0; step < 8; step += 1) await page.keyboard.press("ArrowRight");
