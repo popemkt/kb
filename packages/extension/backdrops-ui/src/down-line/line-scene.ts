@@ -39,10 +39,10 @@ import { stringOf, type Strung } from "./string";
 import { loadWorld, type World } from "./world";
 
 /** The tangent of half the frame's height, and where straight ahead is from the frame's middle, in its heights: down, for the line lies under the eye. */
-const HALF = 0.375;
+const HALF = 0.28;
 const AHEAD = -0.02;
 /** Where the picture's middle is from straight ahead, in frame heights: by the bare line. */
-const ASIDE = 0.18 / (HALF * 2);
+const ASIDE = 0.134 / (HALF * 2);
 
 const PATH = { noon: -1.04, swing: 0.886 } as const;
 const KEPT = ["d8694e", "7cc653", "4f9c50", "ffe9a0", "ffb3cd", "1a1838", "ffffff"].map(inkOf);
@@ -265,7 +265,7 @@ function line(stage: SceneStage, init: GpuBackdropInit, { world, grounds }: Laid
       const { calm } = reactions;
       elapsed += dt * (1 - 0.5 * calm);
       const head = lean.follow(dt, reactions, view, follows);
-      view.eye = { x: head.x * 1.6 + Math.sin(elapsed * 0.11) * 0.4, y: head.y * 0.6, z: 0 };
+      view.eye = { x: head.x * 2.1 + Math.sin(elapsed * 0.11) * 0.4, y: head.y * 0.8, z: 0 };
       u.time.value = elapsed;
       const over = init.pointer.now();
       strung.pass(view, over && seenAt(view, over), brush * (1 - calm));

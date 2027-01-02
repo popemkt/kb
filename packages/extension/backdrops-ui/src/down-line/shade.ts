@@ -21,7 +21,7 @@ import { Fn, float, smoothstep, texture, vec2, vec3, vec4 } from "three/tsl";
 import type { F, Line, V3 } from "./air";
 
 /** What the picture takes in: a ball about the near lands. */
-const ABOUT = { x: 14, y: 4, z: -118, radius: 122 } as const;
+const ABOUT = { x: 16, y: 4, z: -150, radius: 128 } as const;
 /** Its side, in texels. */
 const TEXELS = 2048;
 /** How often it is drawn again, in seconds. */

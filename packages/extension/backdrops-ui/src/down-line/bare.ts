@@ -33,17 +33,17 @@ import { SENT, type Strung } from "./string";
 import type { World } from "./world";
 
 /** How thick it is, and how many strands it is wound from. */
-const THICK = 0.16;
+const THICK = 0.085;
 const STRANDS = 4;
 /** How thick each of them is. */
-const THIN = 0.062;
+const THIN = 0.07;
 
-/** How far into either land it can be seen. */
-const INTO = 7.5;
+/** How far before its rim the land on the right has reached the line, and closed about it. */
+const MET = 12;
 
 /** A strand's points: wound about the line, each told how far along it is and how far round itself. */
 function strands({ line, rims }: World): BufferGeometry {
-  const [from, to] = [rims[0] - 1, rims[1] + INTO - 7];
+  const [from, to] = [rims[0] - 1, rims[1] - MET];
   const [steps, sides] = [180, 7];
   const at: number[] = [];
   const spot: number[] = [];
@@ -54,7 +54,7 @@ function strands({ line, rims }: World): BufferGeometry {
       const s = from + ((to - from) * i) / steps;
       const frame = line.at(s);
       const wind = s * 0.8 + (strand / STRANDS) * TAU;
-      const middle = placed(frame, wind, THICK * (0.9 + 0.35 * Math.sin(s * 0.5 + strand * 2)));
+      const middle = placed(frame, wind, THICK);
       for (let k = 0; k <= sides; k++) {
         const turn = (k / sides) * TAU;
         const edge = placed({ ...frame, at: middle }, turn, THIN);

@@ -44,7 +44,7 @@ import type { Ground } from "./ground";
 /** How far round the sea is, in units. */
 const ROUND = 56.5;
 /** How long a land's map is, about, in units: for waves that are as long as they are wide. */
-const LONG = 330;
+const LONG = 480;
 
 /** The way out from the line at a point of the water, from how its place turns across the frame. */
 function outward({ at, look }: Point): V3 {

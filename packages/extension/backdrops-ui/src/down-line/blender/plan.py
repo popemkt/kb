@@ -171,6 +171,20 @@ def houses(rnd, want, x, a):
     return kind, rnd.uniform(0.86, 1.04) * (0.9 if kind == "long" else 1)
 
 
+def lamplit(stand, g, paved, span, turns=(0.35, 1.45, 2.5, 4.6)):
+    """Roads along the land, a lamp every few steps of them; the farther off, the larger, or nobody would see them."""
+    for a0 in turns:
+        x = span[0]
+        while x < span[1]:
+            size = 1 + x / 250
+            a = a0 + 0.3 * math.sin(x / 19 + a0 * 3) + 0.14 * math.sin(x / 7.3)
+            at = np.array([x]), np.array([a])
+            if g.read(g.m.h, *at)[0] > 0.2 and g.read(g.m.upright_, *at)[0] > 0.7:
+                mark(g.m, paved, x, a, (0.9 * size, 0.3 * size), 0, 0.3)
+                stand.on(g, "streetlamp", x, a + 0.45 * size / ROUND, 0, size, 0.04)
+            x += 2.1 * size
+
+
 def strew(g, rnd, n, density, span):
     """So many places, as thick as `density` asks, none on another."""
     x = rnd.uniform(*span, n)
@@ -237,6 +251,18 @@ def built():
         0.58,
         (0, 0.25),
     )
+    # Past the city, out along the hills to where the land is a thread: a village here and there, and roads between.
+    n6 = town(
+        stand,
+        ga,
+        rnd,
+        (150, 470),
+        ss(0.54, 0.62, fbm(*A.q(0.07), 3, 63)) * (1 - k["city"]) * 0.8,
+        marks[0],
+        houses,
+        size=1.35,
+    )
+    lamplit(stand, ga, marks[0]["paved"], (168, 474))
     k = B.k
     n3 = town(
         stand,
@@ -267,6 +293,7 @@ def built():
         3,
         1.25,
     )
+    lamplit(stand, gb, marks[1]["paved"], (3, 122))
     # The terraces: a row of fronts along every ledge, looking out over the one below.
     n5 = 0
     for ring in range(1, RINGS):
@@ -406,6 +433,8 @@ def built():
         n4,
         "terraces",
         n5,
+        "hills",
+        n6,
         {k: len(v) for k, v in stand.all.items() if v},
     )
     return A, B, stand, marks

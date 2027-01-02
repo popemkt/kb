@@ -9,7 +9,7 @@ from world import *
 ROWS = 512
 L = Line()
 S_END, S_START = (L.where(u) for u in BARE)  # the rims: where the sea ends, and where the land begins again
-REACH = (330.0, 520.0)  # how much of either side is mapped
+REACH = (480.0, 520.0)  # how much of either side is mapped
 ROUND = 9.6  # the belt's own radius, for what is measured round it
 
 
@@ -182,7 +182,7 @@ def left():
     crag = ridged(*m.q(0.13), 5, 41)
     town = ss(-3, 4, inland) * (1 - ss(38, 50, X + warp))
     city = ss(40, 54, X + warp) * (1 - ss(146, 176, X + warp * 2.4))
-    body = swell(m, 0.028, 21) * ss(4, 44, inland) * 5.5
+    body = (1.8 + swell(m, 0.028, 21) * 4.5) * ss(0, 30, inland)
     rise = (
         ss(8, 46, inland) * (hills - 0.32) * 9 * ss(0.35, 0.62, hills) * (1 - town * 0.55) * (1 - city)
         + ss(150, 172, X) * ss(0.45, 0.7, hills) * crag * 3.4
@@ -198,6 +198,8 @@ def left():
     h = h - m.about(52, 1.85, 13, 4.2) * (1.2 + 4 * fbm(*m.q(0.16), 3, 44))
     h = mix(h, 0.5 + 0.15 * fine, city * ss(-0.2, 0.4, h) * 0.85)
     h = h + body * ss(0, 0.6, h)
+    # Far along it sinks, and goes off to the skyline as a thread of land.
+    h = h * mix(1, 0.3, ss(120, 400, X))
     for x, a, r, up in ISLES:
         lump = m.about(x, a, r, r * 0.7) ** 0.7 * (0.75 + ridged(*m.q(0.42), 5, int(x * 7)) * 0.8)
         h = np.maximum(h, -1.0 + lump * (up + 1.5))

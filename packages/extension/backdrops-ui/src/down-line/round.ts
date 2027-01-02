@@ -40,7 +40,7 @@ import type { World } from "./world";
 
 /** How much of where a land's map ends the far side lies over. */
 const OVER = 4;
-const [STEP, SIDES] = [7, 20];
+const [STEP, SIDES] = [5, 30];
 
 function tube(world: World): BufferGeometry {
   const [left, right] = world.lands.map(({ x }) => (x.at(-1) ?? 0) - OVER);
@@ -84,7 +84,7 @@ export function farSide(setting: Setting, show: Show, world: World): Mesh {
     vec2(attribute<"vec2">("spot", "vec2").x.mul(0.11), attribute<"vec2">("spot", "vec2").y.mul(7)),
   );
   material.positionNode = positionGeometry.add(
-    attribute<"vec3">("out", "vec3").mul(smoothstep(0.45, 0.8, rise).mul(7)),
+    attribute<"vec3">("out", "vec3").mul(smoothstep(0.35, 0.85, rise).mul(4.5)),
   );
   material.colorNode = Fn(() => {
     const point = pointOf(setting);
@@ -110,7 +110,7 @@ export function farSide(setting: Setting, show: Show, world: World): Mesh {
         glow: {
           ink: mix(vec3(1, 0.74, 0.42), vec3(0.86, 0.92, 1), step(0.9, draw)),
           much: dot
-            .mul(smoothstep(0.5, 0.62, kind))
+            .mul(smoothstep(0.43, 0.56, kind))
             .mul(point.light.night)
             .mul(0.9),
         },

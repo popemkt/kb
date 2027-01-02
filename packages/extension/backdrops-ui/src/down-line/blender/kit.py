@@ -354,6 +354,14 @@ def mast(seed):
     return k
 
 
+def streetlamp(seed):
+    k = Kit(seed)
+    k.round([(0.05, 0), (0.035, 0.95)], "metal", 5, caps=False)
+    k.round([(0.06, 0.95), (0.13, 1.06), (0.12, 1.22), (0, 1.3)], "lamp", 6)
+    k.open = [1.0] * len(k.v)
+    return k
+
+
 def lighthouse(seed):
     k = Kit(seed)
     k.round([(0.62, 0), (0.6, 0.12)], "stone", 14)
@@ -691,6 +699,7 @@ KIT = dict(
     twin=lambda: tower(14, [(0.7, 0.7, 22), (0.55, 0.55, 6)], 0.29, crown="mast"),
     mast=lambda: mast(15),
     lighthouse=lambda: lighthouse(16),
+    streetlamp=lambda: streetlamp(17),
     torii=lambda: torii(17),
     pagoda=lambda: pagoda(18),
     mill=lambda: mill(19),

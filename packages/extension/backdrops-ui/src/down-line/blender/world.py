@@ -5,38 +5,41 @@ import numpy as np
 
 TAU = math.tau
 R0 = 9.0  # how far from the thread the water lies
-HALF, WIDE = 0.37, 1.11  # the tangents of half the frame
+HALF, WIDE = 0.28, 1.2  # the tangents of half the frame
 
 KNOTS = np.array(
     [
-        # in toward the eye, so the sea ends facing it
-        (-21, -9, -80),
-        (3, -7.5, -52),
-        # the bare line, past the eye from left to right
-        (20, -6.5, -43),
-        (45, -9, -68),
-        # away on the right, up and over
-        (84, -9, -112),
-        (128, 23, -172),
-        (104, 61, -232),
-        (56, 53, -268),
+        # the end of a long even run out of the haze on the left, slantwise to the eye, so the sea's end faces it
+        (-14, -4, -88),
+        (5, -5.5, -70),
+        # the bare line: round past the eye, and in one sweep to the land on the right, which it comes to from the side
+        (17, -4.7, -63),
+        (28, -5.4, -76),
+        (42, -6.3, -92),
+        (60, -7, -107),
+        (82, -7.3, -119),
+        # up and over
+        (106, 4, -146),
+        (118, 32, -216),
+        (104, 61, -311),
+        (56, 53, -359),
         # down the near side of its bow, and off to the horizon
-        (56, 11, -268),
-        (118, -7, -324),
-        (240, 11, -526),
-        (220, 55, -926),
-        (0, 81, -1266),
-        (-420, 66, -1230),
-        (-860, 48, -960),
-        # back in from far on the left, out of the haze
-        (-720, 32, -540),
-        (-400, 17, -300),
-        (-176, 4, -166),
-        (-72, -7, -116),
+        (56, 11, -359),
+        (118, -7, -434),
+        (240, 11, -704),
+        (220, 55, -1240),
+        # round the far side, and back in on the left
+        (-700, 74, -1500),
+        (-1130, 60, -1060),
+        (-740, 36, -640),
+        (-370, 17, -355),
+        (-180, 7, -233),
+        (-88, 1, -161),
+        (-40, -2, -113),
     ],
     float,
 )
-BARE = (1.0, 3.6)  # between which knots the line lies bare
+BARE = (1.0, 5.3)  # between which knots the line lies bare
 
 
 def spline(u, K=KNOTS):
