@@ -1,17 +1,18 @@
 /**
  * What is in the air about the line, where down is toward it from every side:
  * rain that falls in from all round, lanterns that rise away from it on every
- * side, gulls that wheel about it, and the beam of the lighthouse.
+ * side, gulls that wheel about it, the beams of the lighthouse and of the
+ * city's searchlights, and what the plane leaves behind it.
  */
 import {
   AdditiveBlending,
+  BufferGeometry,
   Float32BufferAttribute,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   Mesh,
   MeshBasicNodeMaterial,
   Vector3,
-  type BufferGeometry,
   type Matrix4,
 } from "three/webgpu";
 import {
@@ -38,6 +39,7 @@ import { TAU } from "../scene/math";
 import type { Rng } from "../scene/rng";
 import type { Show, View } from "../open-sky/easel";
 import type { F, Setting, V3 } from "./air";
+import { FLIGHTS, type Flight } from "./flight";
 import { cross, dot, placed, plus, unit, type Xyz } from "./line";
 import { seenFrom } from "./string";
 import type { World } from "./world";
@@ -286,7 +288,8 @@ function shafts({ u, sky }: Setting, all: readonly Shaft[]): Mesh {
   // Seen along, it is brightest where it comes at the eye.
   const toward = varying(way.dot(from.sub(cameraPosition).normalize()).negate());
   const night = sky.day.key(u.hour).w;
-  const much = exp(told.x.mul(-3.4))
+  const much = exp(told.x.mul(-2.6))
+    .mul(smoothstep(-0.02, 0.07, told.x))
     .mul(pow(smoothstep(1, 0, told.y.abs()), 1.8))
     .mul(smoothstep(0.2, 0.8, night))
     .mul(smoothstep(-0.6, 1, toward).mul(0.75).add(0.2))
@@ -319,8 +322,95 @@ function lighthouse(world: World): readonly Shaft[] {
   }));
 }
 
+/** The city's searchlights: about where each is, by how far in from the rim and how far round, and its tint. */
+const SEARCHING = [
+  { in: 60, round: -0.25, ink: [0.72, 0.88, 1] },
+  { in: 76, round: 0.35, ink: [1, 0.93, 0.8] },
+  { in: 88, round: 0.05, ink: [0.95, 0.66, 1] },
+  { in: 112, round: 0.3, ink: [0.66, 0.95, 1] },
+  { in: 70, round: 2.5, ink: [1, 0.78, 0.66] },
+  { in: 84, round: 2.9, ink: [0.72, 0.86, 1] },
+  { in: 104, round: 2.4, ink: [0.86, 0.76, 1] },
+] as const satisfies readonly { in: number; round: number; ink: Xyz }[];
+const TALL = ["spire", "twin", "blade"];
+
+/** Each from a roof of the city, feeling about over it: away from the line, on whichever side that is. */
+function searchlights({ things, line, rims }: World): readonly Shaft[] {
+  const roofs = TALL.flatMap((kind) => things.get(kind)?.places ?? []);
+  return SEARCHING.flatMap((one, i) => {
+    const near = new Vector3(...placed(line.at(rims[0] - one.in), one.round, 11));
+    const far = (place: Matrix4) => new Vector3().setFromMatrixPosition(place).distanceTo(near);
+    const roof = roofs.toSorted((a, b) => far(a) - far(b))[0];
+    return roof
+      ? [
+          {
+            ...lampOf(roof, 7.6),
+            from: i * 2.4,
+            pace: (i % 2 ? 1 : -1) * (0.13 + (i % 3) * 0.05),
+            tilt: 0.62,
+            sway: 0.26,
+            long: 60,
+            wide: 6,
+            ink: one.ink,
+          },
+        ]
+      : [];
+  });
+}
+
 /** Every beam there is. */
-export const beams = (setting: Setting, world: World): Mesh => shafts(setting, lighthouse(world));
+export const beams = (setting: Setting, world: World): Mesh =>
+  shafts(setting, [...lighthouse(world), ...searchlights(world)]);
+
+/** How long what the plane leaves behind it is seen, in seconds. */
+const LASTS = 24;
+
+/** The plane's trail: two lines that widen into one and are gone, along the way it flew. */
+export function trail({ u, sky }: Setting, flight: Flight, after: number): Mesh {
+  const shape = new BufferGeometry();
+  const STEPS = 320;
+  const [at, ahead, told, index]: [number[], number[], number[], number[]] = [[], [], [], []];
+  for (let i = 0; i <= STEPS; i++) {
+    const when = (i / STEPS) * flight.lasts;
+    const [back, here, next] = [when - 0.1, when, when + 0.1].map((t) => flight.at(t).at);
+    if (!back || !here || !next) continue;
+    for (const side of [-1, 1]) {
+      at.push(...here);
+      ahead.push(...unit(plus(next, back, -1)));
+      told.push(side, when);
+    }
+    const k = i * 2;
+    if (i < STEPS)
+      index.push(k, k + 1, k + 2, k + 2, k + 1, k + 3, k, k + 2, k + 1, k + 2, k + 3, k + 1);
+  }
+  shape.setAttribute("position", new Float32BufferAttribute(at, 3));
+  shape.setAttribute("ahead", new Float32BufferAttribute(ahead, 3));
+  shape.setAttribute("told", new Float32BufferAttribute(told, 2));
+  shape.setIndex(index);
+  const own = attribute<"vec2">("told", "vec2");
+  const age = u.time.add(after).mod(FLIGHTS).sub(own.y);
+  const towards = positionGeometry.sub(cameraPosition);
+  const aside = towards.cross(attribute<"vec3">("ahead", "vec3")).normalize();
+  const wide = max(age.max(0).mul(0.05).add(0.55), u.pixel.mul(length(towards)).mul(1.6));
+  const seen = varying(vec2(own.x, age));
+  const old = seen.y.div(LASTS).clamp(0, 1);
+  // Two lines at first, by the two engines; then they run together.
+  const line = (from: number): F => smoothstep(old.mul(0.5).add(0.2), 0, seen.x.sub(from).abs());
+  const shown = line(-0.5)
+    .add(line(0.5))
+    .min(1)
+    .mul(smoothstep(0.12, 0.5, seen.y))
+    .mul(pow(old.oneMinus(), 1.5));
+  const night = sky.day.key(u.hour).w;
+  const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+  material.fog = false;
+  material.positionNode = positionGeometry.add(aside.mul(own.x).mul(wide));
+  material.colorNode = vec4(
+    mix(sky.day.at("lit", u.hour), vec3(1, 1, 1), 0.45),
+    shown.mul(night.mul(0.65).oneMinus()).mul(0.7),
+  );
+  return meshOf(shape, material, 3);
+}
 
 /** Gulls: two wings each, wheeling about the falls. */
 export function gulls({ u, sky }: Setting, show: Show, world: World, rng: Rng): Mesh {

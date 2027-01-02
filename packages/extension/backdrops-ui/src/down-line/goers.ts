@@ -1,8 +1,9 @@
-/** What goes about on the lands: the trains of the two railways, the boats, and the sails of the mills. */
+/** What goes about on the lands and over them: the trains of the two railways, the boats, the sails of the mills and the great wheel, the balloons and the plane. */
 import { Matrix4, Quaternion, Vector3, type Mesh } from "three/webgpu";
 import { TAU } from "../scene/math";
 import type { Rng } from "../scene/rng";
 import { cross, placed, plus, unit, type Frame, type Way, type Xyz } from "./line";
+import { FLIGHTS, type Flight } from "./flight";
 import { copiesOf, type Copies, type Stands } from "./stand";
 import type { World } from "./world";
 
@@ -73,8 +74,44 @@ function boatAt({ line, rims, water }: World, sail: (typeof SAILS)[number], time
   return facingAhead(here.at, heeled, unit(plus(next.at, here.at, -1)), 1.05);
 }
 
-/** Where a mill's sails hang on it. */
-const HUB = new Matrix4().makeTranslation(0, 1.62, 0.42);
+/** What turns on what stands: where its hub is, and how fast it goes round, each a little its own way. */
+const TURNING = [
+  { on: "mill", turns: "vanes", hub: [0, 1.62, 0.42], pace: 0.55, own: 0.13 },
+  { on: "bigwheel", turns: "wheel", hub: [0, 2.75, 0], pace: 0.1, own: 0 },
+] as const;
+
+/** The balloons over the near land: how far in from the rim, how far round, how far out and how large, and how long one takes to rise and sink. */
+const BALLOONS = [
+  { in: 34, round: 0.75, out: 19, size: 1.7, each: 47 },
+  { in: 9, round: 0.35, out: 18, size: 1.5, each: 61 },
+  { in: 104, round: 0.5, out: 25, size: 2, each: 53 },
+  { in: 146, round: 0.2, out: 27, size: 2.2, each: 66 },
+  { in: 16, round: 2.3, out: 15.5, size: 1.4, each: 58 },
+  { in: 82, round: 2.9, out: 23, size: 1.9, each: 49 },
+  { in: 128, round: 2.6, out: 25, size: 2, each: 63 },
+] as const;
+
+/** Where a balloon is at `time`: it drifts about its place, its silk away from the line. */
+function balloonAt({ line, rims }: World, one: (typeof BALLOONS)[number], time: number): Matrix4 {
+  const turn = (time / one.each) * TAU + one.in;
+  const frame = line.at(rims[0] - one.in + Math.sin(turn * 0.37) * 6);
+  const at = placed(
+    frame,
+    one.round + Math.sin(turn * 0.53 + 1) * 0.16,
+    one.out + Math.sin(turn) * 1.7,
+  );
+  return facingAhead(at, unit(plus(at, frame.at, -1)), frame.along, one.size);
+}
+
+/** How large the plane is, beside the towers. */
+const PLANE = 2.6;
+
+/** Where the plane is; nowhere, between flights. */
+function planeAt(flight: Flight, gone: number): Matrix4 {
+  if (gone > flight.lasts) return AWAY;
+  const [here, next] = [flight.at(gone), flight.at(gone + 0.3)];
+  return facingAhead(here.at, here.up, unit(plus(next.at, here.at, -1)), PLANE);
+}
 
 export interface Goers {
   readonly meshes: readonly Mesh[];
@@ -82,7 +119,11 @@ export interface Goers {
   readonly go: (time: number) => void;
 }
 
-export function goers({ stand }: Stands, world: World, rng: Rng): Goers {
+export function goers(
+  { stand }: Stands,
+  world: World,
+  { rng, flight, after }: { readonly rng: Rng; readonly flight: Flight; readonly after: number },
+): Goers {
   const shapeOf = (name: string) => {
     const thing = world.things.get(name);
     if (!thing) throw new Error(`Nothing is modelled as ${name}`);
@@ -95,11 +136,26 @@ export function goers({ stand }: Stands, world: World, rng: Rng): Goers {
   const cars = copiesOf(shapeOf("car").shape, lines.length * (CARS - 2));
   const ends = copiesOf(shapeOf("head").shape, lines.length * 2);
   const boats = copiesOf(shapeOf("boat").shape, SAILS.length);
-  const mills = shapeOf("mill").places;
-  const vanes = copiesOf(shapeOf("vanes").shape, mills.length);
+  const turning = TURNING.map(({ on, turns, hub, pace, own }) => {
+    const { places } = shapeOf(on);
+    return {
+      copies: copiesOf(shapeOf(turns).shape, places.length),
+      hubs: places.map((place) => place.clone().multiply(new Matrix4().setPosition(vector(hub)))),
+      pace: (i: number) => pace + (i % 3) * own,
+    };
+  });
+  const balloons = copiesOf(shapeOf("balloon").shape, BALLOONS.length);
+  const plane = copiesOf(shapeOf("plane").shape, 1);
   const turn = new Quaternion();
   const ahead = new Vector3(0, 0, 1);
-  const all: readonly Copies[] = [cars, ends, boats, vanes];
+  const all: readonly Copies[] = [
+    cars,
+    ends,
+    boats,
+    balloons,
+    plane,
+    ...turning.map(({ copies }) => copies),
+  ];
   return {
     meshes: all.map(({ shape }) => stand(shape, { town: 0.3 })),
     go: (time) => {
@@ -111,12 +167,13 @@ export function goers({ stand }: Stands, world: World, rng: Rng): Goers {
         }
       }
       for (const [i, sail] of SAILS.entries()) boats.put(i, boatAt(world, sail, time));
-      for (const [i, mill] of mills.entries()) {
-        turn.setFromAxisAngle(ahead, time * (0.55 + (i % 3) * 0.13) + i);
-        vanes.put(
-          i,
-          mill.clone().multiply(HUB).multiply(new Matrix4().makeRotationFromQuaternion(turn)),
-        );
+      for (const [i, one] of BALLOONS.entries()) balloons.put(i, balloonAt(world, one, time));
+      plane.put(0, planeAt(flight, (time + after) % FLIGHTS));
+      for (const { copies, hubs, pace } of turning) {
+        for (const [i, hub] of hubs.entries()) {
+          turn.setFromAxisAngle(ahead, time * pace(i) + i);
+          copies.put(i, hub.clone().multiply(new Matrix4().makeRotationFromQuaternion(turn)));
+        }
       }
     },
   };

@@ -29,6 +29,9 @@ PARTS = (
     "dark",
     "bloom",
     "awning",
+    "sign",
+    "beacon",
+    "silk",
     "rail",
     "house",
     "office",
@@ -268,7 +271,7 @@ def shop(seed):
     k.box((0, 0.74, 0), (0.5, 0.03, 0.38), "roof", skip="u")
     k.face([(-0.48, 0.36, 0.385), (-0.48, 0.28, 0.56), (0.48, 0.28, 0.56), (0.48, 0.36, 0.385)], "awning")
     k.face([(-0.48, 0.36, 0.384), (0.48, 0.36, 0.384), (0.48, 0.28, 0.555), (-0.48, 0.28, 0.555)], "awning")
-    k.box((0.2, 0.84, 0.3), (0.24, 0.08, 0.02), "red")
+    sign(k, (0.2, 0.84, 0.3), (0.24, 0.08, 0.02))
     k.box((-0.3, 0.82, -0.15), (0.1, 0.06, 0.1), "metal")
     return k.shade()
 
@@ -287,22 +290,44 @@ def flats(seed, a=0.62, d=0.4, floors=5):
     return k.shade()
 
 
+def sign(k, c, h, hue=0.0, twinkle=0.0):
+    """A board of light: of one colour with the rest of its building, or `hue` round from it; `twinkle`, how far it comes and goes."""
+    (x, y, z), (a, b, d) = c, h
+    on = (hue, twinkle)
+    P = lambda i, j, l: (x + a * i, y + b * j, z + d * l)
+    for q in (
+        ((-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1)),
+        ((1, -1, -1), (-1, -1, -1), (-1, 1, -1), (1, 1, -1)),
+        ((1, -1, 1), (1, -1, -1), (1, 1, -1), (1, 1, 1)),
+        ((-1, -1, -1), (-1, -1, 1), (-1, 1, 1), (-1, 1, -1)),
+        ((-1, 1, 1), (1, 1, 1), (1, 1, -1), (-1, 1, -1)),
+    ):
+        k.face([P(*p) for p in q], "sign", on)
+
+
 def tower(seed, steps, per=0.27, crown="flat"):
     """A tall one: bodies one on another, each (half width, half depth, floors)."""
     k = Kit(seed)
+    a, d, floors = steps[0]
+    tall = floors * 0.27
+    for s in (1, -1):
+        sign(k, (s * (a + 0.12), tall * 0.62, s * d * 0.5), (0.1, tall * 0.27, 0.13), 0.0, 0.25)
     y = 0.0
     for i, (a, d, floors) in enumerate(steps):
         h = floors * 0.27
         k.walls((0, y + h / 2, 0), (a, h / 2, d), floors, per, "office")
         y += h
+        if i == len(steps) - 1:
+            sign(k, (0, y - 0.07, 0), (a + 0.03, 0.07, d + 0.03))
         k.box((0, y + 0.02, 0), (a + 0.025, 0.02, d + 0.025), "trim")
         y += 0.04
     if crown == "mast":
         k.box((0, y + 0.15, 0), (a * 0.5, 0.15, d * 0.5), "metal", skip="u")
         k.round([(0.035, 0), (0.02, 1.5), (0, 1.9)], "white", 5, at=(0, y + 0.3, 0))
-        k.round([(0.04, 0), (0.04, 0.07)], "lamp", 5, at=(0, y + 2.15, 0))
+        k.round([(0.13, 0), (0.13, 0.24)], "beacon", 6, at=(0, y + 2.1, 0))
     if crown == "slant":
         k.face([(-a, y, d), (a, y, d), (a, y + 0.9, -d), (-a, y + 0.9, -d)], "metal")
+        k.round([(0.13, 0), (0.13, 0.24)], "beacon", 6, at=(0, y + 0.9, 0.12 - d))
         k.face([(a, y, d), (a, y, -d), (a, y + 0.9, -d)], "side")
         k.face([(-a, y, -d), (-a, y, d), (-a, y + 0.9, -d)], "side")
         k.face([(a, y, -d), (-a, y, -d), (-a, y + 0.9, -d), (a, y + 0.9, -d)], "side")
@@ -349,7 +374,8 @@ def mast(seed):
         k.windows((r, y, 0), (0, 0, -1), (0, 1, 0), (1, 0, 0), r * 1.9, 0.2, 5, 1, "band")
         k.windows((-r, y, 0), (0, 0, 1), (0, 1, 0), (-1, 0, 0), r * 1.9, 0.2, 5, 1, "band")
     k.round([(0.07, H), (0.04, H + 1.6), (0, H + 2)], "red", 5)
-    k.round([(0.06, H + 1.9), (0.06, H + 2)], "lamp", 5)
+    k.round([(0.14, H + 1.9), (0.14, H + 2.1)], "beacon", 6)
+    [k.round([(0.1, 0), (0.1, 0.16)], "beacon", 5, at=(s * 0.7, 3.6, s * 0.7)) for s in (1, -1)]
     k.open = [1.0] * len(k.v)
     return k
 
@@ -661,6 +687,159 @@ def car(seed, nose=False):
     return k.shade(ground=False)
 
 
+def balloon(seed):
+    """Its basket at the foot, its silk in gores of two colours."""
+    k = Kit(seed)
+    rows = (
+        (0.2, 1.0),
+        (0.44, 1.32),
+        (0.82, 1.82),
+        (1.04, 2.36),
+        (1.06, 2.8),
+        (0.88, 3.24),
+        (0.5, 3.56),
+        (0, 3.68),
+    )
+    n = 16
+    ring = lambda r, y: [(r * math.cos(i / n * TAU), y, -r * math.sin(i / n * TAU)) for i in range(n)]
+    for (r0, y0), (r1, y1) in zip(rows, rows[1:]):
+        lo, hi = ring(r0, y0), ring(r1, y1)
+        s = Vector((y1 - y0, r0 - r1)).normalized()
+        N = lambda q: (math.cos(q / n * TAU) * s.x, s.y, -math.sin(q / n * TAU) * s.x)
+        for i in range(n):
+            j = (i + 1) % n
+            t = lambda y: (y - 1.0) / 2.68
+            on = (1.0 if i % 4 < 2 else 0.0, t(y0)), (1.0 if i % 4 < 2 else 0.0, t(y1))
+            k.face(
+                [lo[i], lo[j], hi[j], hi[i]] if r1 else [lo[i], lo[j], hi[i]],
+                "silk",
+                (on[0], on[0], on[1], on[1]) if r1 else (on[0], on[0], on[1]),
+                [N(i), N(i + 1), N(i + 1), N(i)] if r1 else [N(i), N(i + 1), N(i + 0.5)],
+            )
+    k.round([(0.06, 0.62), (0.12, 0.96), (0, 1.1)], "lamp", 6)
+    k.box((0, 0.2, 0), (0.17, 0.17, 0.17), "wood")
+    k.box((0, 0.38, 0), (0.19, 0.025, 0.19), "trim")
+    for x in (-1, 1):
+        for z in (-1, 1):
+            k.face(
+                [(x * 0.16, 0.4, z * 0.16), (x * 0.185, 0.4, z * 0.16), (x * 0.15, 1.02, z * 0.13)], "dark"
+            )
+            k.face(
+                [(x * 0.185, 0.4, z * 0.16), (x * 0.16, 0.4, z * 0.16), (x * 0.15, 1.02, z * 0.13)], "dark"
+            )
+    k.open = [1.0] * len(k.v)
+    return k
+
+
+def plane(seed):
+    """Nose to +z."""
+    k = Kit(seed)
+    lengthwise = lambda p: (p[0], -p[2], p[1])
+    k.at = lengthwise
+    k.round(
+        [
+            (0.02, -1.5),
+            (0.1, -1.25),
+            (0.19, -0.7),
+            (0.21, -0.2),
+            (0.21, 0.75),
+            (0.18, 1.05),
+            (0.1, 1.28),
+            (0, 1.38),
+        ],
+        "white",
+        12,
+    )
+    for s in (1, -1):
+        k.round([(0.07, 0.08), (0.1, 0.2), (0.1, 0.5), (0.08, 0.6)], "metal", 8, at=(s * 0.62, 0, 0.15))
+    k.at = lambda p: p
+
+    def blade(pts, part, t=0.03):
+        """A wing by its outline, root first and last, a little thick."""
+        up = [(x, y + t, z) for x, y, z in pts]
+        n = (Vector(pts[1]) - Vector(pts[0])).cross(Vector(pts[2]) - Vector(pts[0]))
+        a, b = (up, pts[::-1]) if n.y > 0 else (up[::-1], pts)
+        k.face(a, part)
+        k.face(b, part)
+
+    for s in (1, -1):
+        blade(
+            [
+                (s * 0.15, -0.06, 0.55),
+                (s * 1.62, 0.1, -0.42),
+                (s * 1.62, 0.1, -0.62),
+                (s * 0.15, -0.06, -0.2),
+            ],
+            "white",
+        )
+        blade(
+            [(s * 0.06, 0.06, -1.0), (s * 0.62, 0.1, -1.4), (s * 0.62, 0.1, -1.54), (s * 0.06, 0.06, -1.36)],
+            "red",
+        )
+        k.box((s * 1.62, 0.12, -0.52), (0.04, 0.05, 0.12), "lamp")
+        k.windows((s * 0.212, 0.05, 0.15), (0, 0, -s), (0, 1, 0), (s, 0, 0), 1.5, 0.1, 12, 1, "band")
+        fin = [
+            (s * 0.02, 0.1, -0.95),
+            (s * 0.02, 0.62, -1.42),
+            (s * 0.02, 0.62, -1.6),
+            (s * 0.02, 0.1, -1.42),
+        ]
+        k.face(fin[::-1] if s > 0 else fin, "red")
+    k.round([(0.05, 0.2), (0.05, 0.28)], "beacon", 5, at=(0, 0, -0.2))
+    k.round([(0.05, -0.28), (0.05, -0.2)], "beacon", 5, at=(0, 0, 0.1))
+    k.open = [1.0] * len(k.v)
+    return k
+
+
+WHEEL = 2.2
+
+
+def bigwheel(seed):
+    """What the great wheel stands on; it turns by itself (`wheel`), its axle at 2.75."""
+    k = Kit(seed)
+    k.box((0, 0.06, 0), (1.5, 0.06, 0.7), "stone", skip="u")
+    k.walls((1.1, 0.26, 0.35), (0.26, 0.14, 0.2), 1, 0.24, door=True)
+    k.box((1.1, 0.43, 0.35), (0.3, 0.03, 0.24), "awning")
+    for z in (-0.42, 0.42):
+        for s in (-1, 1):
+            a, b = Vector((s * 1.15, 0.1, z * 1.3)), Vector((0, 2.75, z))
+            u = Vector((1, 0, 0)) * 0.055
+            w = Vector((0, 0, 1)) * 0.055
+            ring = lambda c: [tuple(c + q) for q in (u + w, u - w, -u - w, -u + w)]
+            lo, hi = ring(a), ring(b)
+            for i in range(4):
+                k.face([lo[i], lo[(i + 1) % 4], hi[(i + 1) % 4], hi[i]], "white")
+    k.box((0, 2.75, 0), (0.1, 0.1, 0.5), "metal")
+    return k.shade()
+
+
+def wheel(seed):
+    """The great wheel about its axle: two rims hung with lights, spokes, and a cabin at each."""
+    k = Kit(seed)
+    n = 32
+    on = lambda r, i, z: (r * math.cos(i / n * TAU), r * math.sin(i / n * TAU), z)
+    for z in (-0.24, 0.24):
+        for i in range(n):
+            hue = (i % 4) / 4
+            for r0, r1, part in (
+                (WHEEL - 0.04, WHEEL + 0.05, "sign"),
+                (WHEEL * 0.56, WHEEL * 0.56 + 0.05, "white"),
+            ):
+                q = [on(r0, i, z), on(r1, i, z), on(r1, i + 1, z), on(r0, i + 1, z)]
+                told = (hue, 0.8) if part == "sign" else (0.0, 0.0)
+                k.face(q, part, told)
+                k.face(q[::-1], part, told)
+        for i in range(0, n, 2):
+            q = [on(0.08, i - 0.9, z), on(WHEEL, i - 0.05, z), on(WHEEL, i + 0.05, z), on(0.08, i + 0.9, z)]
+            k.face(q, "white")
+            k.face(q[::-1], "white")
+    for i in range(0, n, 2):
+        x, y, _ = on(WHEEL + 0.08, i, 0)
+        k.box((x, y, 0), (0.13, 0.15, 0.17), ("red", "awning", "hull", "white")[i // 2 % 4])
+    k.open = [1.0] * len(k.v)
+    return k
+
+
 def crane(seed):
     k = Kit(seed)
     for x in (-0.32, 0.32):
@@ -717,4 +896,8 @@ KIT = dict(
     head=lambda: car(28, True),
     crane=lambda: crane(29),
     barn=lambda: barn(30),
+    balloon=lambda: balloon(34),
+    plane=lambda: plane(35),
+    bigwheel=lambda: bigwheel(36),
+    wheel=lambda: wheel(37),
 )

@@ -24,9 +24,11 @@ import {
   floor,
   fract,
   fwidth,
+  instanceIndex,
   int,
   mix,
   positionGeometry,
+  pow,
   select,
   sin,
   smoothstep,
@@ -37,6 +39,7 @@ import {
   vec3,
 } from "three/tsl";
 import { hash } from "../gpu/noise";
+import { TAU } from "../scene/math";
 import { inkOf } from "../open-sky/ink";
 import type { Show } from "../open-sky/easel";
 import { lampsLit, lit, pointOf, type F, type Setting, type V2, type V3 } from "./air";
@@ -64,6 +67,9 @@ const PARTS = {
   dark: "3b3650",
   bloom: "ffb3cd",
   awning: "f4ae42",
+  sign: "ffffff",
+  beacon: "e8483f",
+  silk: "ffffff",
   rail: "cfd9e8",
   house: "fff4e2",
   office: "dfe8f4",
@@ -81,6 +87,14 @@ const WALLS = ["fff4e2", "ffe9cf", "f3e0d4", "e8eef4", "ffdccb", "fdf3c9"].map(
   (ink) => new Vector3(...inkOf(ink)),
 );
 const LEAVES = ["7cc653", "5fae49", "93cf58", "4f9c50", "b3d45e"].map(
+  (ink) => new Vector3(...inkOf(ink)),
+);
+
+/** What the lights of a town are beside its lamps, and the silks that go up over it. */
+const SIGNS = ["ff4f8b", "35d8ff", "ffb02e", "8f6bff", "3df0b4", "ff6a3d"].map(
+  (ink) => new Vector3(...inkOf(ink)),
+);
+const SILKS = ["e5484d", "f2a93b", "2f8fd8", "8a5bd0", "e86aa0", "2fae8f"].map(
   (ink) => new Vector3(...inkOf(ink)),
 );
 
@@ -189,19 +203,23 @@ function paintOf(
   material.fog = false;
   material.positionNode = placedAt(setting, windy);
   const stuff = attribute<"vec3">("_stuff", "vec3");
-  const where = attribute<"vec4">("stands", "vec4");
   const facing = varying(turnedBy(attribute<"vec4">("_face", "vec4").xyz));
   const made = varying(vec3(stuff.x.mul(255), stuff.y, positionGeometry.y));
   const on = varying(attribute<"vec2">("_on", "vec2"));
-  const each = varying(fract(sin(where.x.mul(12.99).add(where.z.mul(78.23))).mul(4375.5)));
-  const [inks, roofs, walls, leaves] = [INKS, ROOFS, WALLS, LEAVES].map((list) =>
-    uniformArray<"vec3">(list, "vec3"),
+  // By which copy it is, not by where it stands: some go about.
+  const copy = varying(float(instanceIndex));
+  const [inks, roofs, walls, leaves, signs, silks] = [INKS, ROOFS, WALLS, LEAVES, SIGNS, SILKS].map(
+    (list) => uniformArray<"vec3">(list, "vec3"),
   );
-  if (!inks || !roofs || !walls || !leaves) throw new Error("a thing is painted from four sets");
+  if (!inks || !roofs || !walls || !leaves || !signs || !silks) {
+    throw new Error("a thing is painted from six sets");
+  }
 
   material.colorNode = Fn(() => {
     const point = pointOf(setting);
     const part = made.x.add(0.5).floor().toVar();
+    const which = copy.add(0.5).floor().toVar();
+    const each = fract(sin(which.add(1).mul(12.99)).mul(4375.5)).toVar();
     const normal = facing.normalize().toVar();
     const draw = (count: number, from: number) => int(fract(each.mul(from)).mul(count - 0.01));
     const base = inks.element(int(part)).toVar();
@@ -220,9 +238,32 @@ function paintOf(
         is(part, "leaf"),
       ),
     );
+    const hue = signs.element(int(fract(each.mul(9.1).add(on.x)).mul(SIGNS.length - 0.01)));
+    base.assign(mix(base, hue, is(part, "sign")));
+    const silk = silks.element(int(which.mod(SILKS.length)));
+    base.assign(mix(base, mix(silk, vec3(1, 0.96, 0.88), on.x.mul(0.92)), is(part, "silk")));
     const gloss = is(part, "metal").mul(0.5).toVar();
     const shining = is(part, "lamp").mul(point.light.night.mul(0.8).add(0.2)).toVar();
     const glow = vec3(1, 0.9, 0.62).toVar();
+    If(part.greaterThan(NAMES.indexOf("awning") + 0.5), () => {
+      const { time } = setting.u;
+      const phase = each.add(on.x).mul(TAU);
+      const twinkles = sin(time.mul(2.1).add(phase)).mul(0.5).add(0.5).mul(on.y).oneMinus();
+      const blinks = pow(sin(time.mul(1.5).add(phase)).mul(0.5).add(0.5), 5);
+      // A balloon's fire is let up now and then, and its silk is a lamp while it is.
+      const fire = smoothstep(0.1, 0.9, sin(time.mul(0.55).add(phase.mul(3)))).mul(0.55);
+      shining.addAssign(is(part, "sign").mul(twinkles).mul(lampsLit(setting, point.light)));
+      shining.addAssign(is(part, "beacon").mul(blinks).mul(point.light.night.mul(0.8).add(0.2)));
+      shining.addAssign(
+        is(part, "silk")
+          .mul(fire.add(0.4))
+          .mul(on.y.mul(0.5).oneMinus())
+          .mul(lampsLit(setting, point.light)),
+      );
+      glow.assign(mix(glow, base.mul(1.15).add(0.06), is(part, "sign")));
+      glow.assign(mix(glow, vec3(1.3, 0.16, 0.1), is(part, "beacon")));
+      glow.assign(mix(glow, base.mul(vec3(1.25, 0.95, 0.7)), is(part, "silk")));
+    });
     If(part.greaterThan(NAMES.indexOf("rail") + 0.5), () => {
       const { glass, frame, lit: lamp, draw: own } = windows({ on, part, each });
       base.assign(mix(base, inks.element(int(NAMES.indexOf("trim"))), frame));
@@ -237,6 +278,9 @@ function paintOf(
           step(is(part, "house").mul(0.1).add(0.84), fract(own.mul(53))),
         ),
       );
+      // Here and there a whole tower is lit in one colour.
+      const tower = is(part, "office").mul(step(0.7, fract(each.mul(31.7))));
+      glow.assign(mix(glow, hue.mul(0.75).add(0.4), tower.mul(0.8)));
       shining.assign(glass.mul(lamp).mul(lampsLit(setting, point.light)).min(1));
     });
     const graze = point.look.dot(normal).negate().clamp(0, 1);
@@ -250,7 +294,11 @@ function paintOf(
         town: float(town),
         foot: smoothstep(1.4, 0, made.z),
         glow: { ink: glow.mul(1.3), much: shining },
-        through: is(part, "leaf").add(is(part, "sail")).add(is(part, "bloom")).mul(0.45),
+        through: is(part, "leaf")
+          .add(is(part, "sail"))
+          .add(is(part, "silk"))
+          .add(is(part, "bloom"))
+          .mul(0.45),
       }),
     );
   })();

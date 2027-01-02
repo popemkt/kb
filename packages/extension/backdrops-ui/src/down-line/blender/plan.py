@@ -410,6 +410,8 @@ def built():
         stand.on(ga, "pagoda", x, a, 0.5, 1.0, 0.1)
     x, a = top(ga, 60, -0.9, 5)
     stand.on(ga, "mast", x, a, 0.3, 1.15, 0.1)
+    x, a = top(ga, 27, 0.12, 2)
+    stand.on(ga, "bigwheel", x, a, math.pi / 2, 1.5, 0.1)
     for x, a in (
         (4, 0.5),
         (7, 1.2),

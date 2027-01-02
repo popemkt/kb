@@ -9881,6 +9881,12 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
   - **Below is a sea of cloud** (`cloudSea`, `billows.ts`), part of the one
     sky: a second strip of billows under the horizon. Toward the page it is
     the page.
+  - **The city is busy on every side.** Signs and tower tops are lit in
+    colours, a great wheel turns by the bay, and balloons hang over the land
+    with their silk away from the line, so under it they are upside down. At
+    night searchlights feel about outward, drawn as the lighthouse's beams
+    are (`shafts`, `aloft.ts`). A plane goes once round the land with its
+    belly to the line (`flight.ts`), and its trail shows the way it went.
   - **The story.** Trains ride out across the gap, one line on the upper side
     and one on the under side. At dusk somebody sends a light the long way
     round to the far side, and it takes half the night to get there; before

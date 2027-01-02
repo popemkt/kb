@@ -24,9 +24,10 @@ import { hearing } from "../scene/reactions";
 import { lerp, smoothstep } from "../scene/math";
 import { variation, type Variation } from "../scene/seed";
 import { lineUniforms, type Line, type Setting } from "./air";
-import { beams, gulls, lanterns, rain } from "./aloft";
+import { beams, gulls, lanterns, rain, trail } from "./aloft";
 import { bare, halo } from "./bare";
 import { below } from "./below";
+import { FLIGHTS, flightOf } from "./flight";
 import { fallsOf, groundOf, type Ground } from "./ground";
 import { yieldToPage } from "../gpu/sample-turns";
 import { goers } from "./goers";
@@ -34,7 +35,7 @@ import { land } from "./land";
 import { courier, farSide } from "./round";
 import { falls, sea } from "./sea";
 import { shadeOf } from "./shade";
-import { standing, standsIn } from "./stand";
+import { standing, standsIn, type Stands } from "./stand";
 import { stringOf, type Strung } from "./string";
 import { loadWorld, type World } from "./world";
 
@@ -55,6 +56,17 @@ interface Drawn {
   /** Whoever lives where the hand points lets a lantern go. */
   readonly letGo: (view: View, to: { readonly x: number; readonly y: number }) => void;
   readonly dispose: () => void;
+}
+
+/** Everything of the world that stands still, one mesh to a kind. */
+function standings({ stand }: Stands, { things }: World): readonly Mesh[] {
+  return [...things.values()].flatMap((thing) => {
+    const places = thing.name === "bridges" ? [new Matrix4()] : thing.places;
+    if (places.length === 0) return [];
+    const windy = GREEN.has(thing.name);
+    const town = windy ? 0.25 : thing.name === "bridges" ? 0.1 : 0.7;
+    return [stand(standing({ ...thing, places }).shape, { windy, town })];
+  });
 }
 
 function drawnBy(
@@ -93,19 +105,14 @@ function drawnBy(
   const falling = fallsOf(world);
   meshes.push(falls(setting, show, falling));
   shade.add({ shape: falling });
-  for (const thing of world.things.values()) {
-    const places = thing.name === "bridges" ? [new Matrix4()] : thing.places;
-    if (places.length === 0) continue;
-    const { shape } = standing({ ...thing, places });
-    const windy = GREEN.has(thing.name);
-    const mesh = stands.stand(shape, {
-      windy,
-      town: windy ? 0.25 : thing.name === "bridges" ? 0.1 : 0.7,
-    });
+  for (const mesh of standings(stands, world)) {
     meshes.push(mesh);
     shade.add(stands.shading(mesh));
   }
-  const going = goers(stands, world, vary.stream("trains"));
+  const flight = flightOf(world);
+  // The first is under way before long.
+  const after = FLIGHTS - vary.stream("plane").range(4, 14);
+  const going = goers(stands, world, { rng: vary.stream("trains"), flight, after });
   for (const mesh of going.meshes) shade.add(stands.shading(mesh));
   const spark = courier(setting, world);
   const aloft = lanterns(setting, world, vary.stream("lanterns"));
@@ -116,6 +123,7 @@ function drawnBy(
     rain(setting, world, vary.stream("rain")),
     aloft.mesh,
     beams(setting, world),
+    trail(setting, flight, after),
     spark.mesh,
   );
   meshes.push(bare(setting, show, world, strung));
