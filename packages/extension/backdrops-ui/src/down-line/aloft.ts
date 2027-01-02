@@ -12,6 +12,7 @@ import {
   MeshBasicNodeMaterial,
   Vector3,
   type BufferGeometry,
+  type Matrix4,
 } from "three/webgpu";
 import {
   Fn,
@@ -225,37 +226,63 @@ export function lanterns({ u, sky }: Setting, world: World, rng: Rng) {
   };
 }
 
-/** How far the lighthouse's light is seen. */
-const BEAM = 34;
+/** A beam of light: what it comes from and which way is up there, how it goes about, and how it looks. */
+interface Shaft {
+  readonly at: Xyz;
+  readonly up: Xyz;
+  /** One way along the ground there, from which it is turned. */
+  readonly first: Xyz;
+  /** How far round it begins, and how fast it goes round, in radians. */
+  readonly from: number;
+  readonly pace: number;
+  /** How far from straight up it points, and how much of that comes and goes. */
+  readonly tilt: number;
+  readonly sway: number;
+  /** How far it is seen, and how wide it is there. */
+  readonly long: number;
+  readonly wide: number;
+  readonly ink: Xyz;
+}
 
-/** The lighthouse's beam, going round over its own sea. */
-export function beam({ u, sky }: Setting, world: World): Mesh {
-  const place = world.things.get("lighthouse")?.places[0];
-  if (!place) throw new Error("No lighthouse is modelled");
-  const lamp = new Vector3(0, 3.64, 0).applyMatrix4(place);
-  const up = new Vector3().setFromMatrixColumn(place, 1).normalize();
-  const first = new Vector3().setFromMatrixColumn(place, 2).normalize();
-  const second = new Vector3().crossVectors(up, first);
+/** Beams of light, each going about over the place it comes from. */
+function shafts({ u, sky }: Setting, all: readonly Shaft[]): Mesh {
   const shape = new InstancedBufferGeometry();
   shape.setAttribute(
     "position",
     new Float32BufferAttribute([0, -1, 0, 0, 1, 0, 1, -1, 0, 1, 1, 0], 3),
   );
   shape.setIndex([0, 2, 1, 1, 2, 3, 0, 1, 2, 1, 3, 2]);
-  shape.setAttribute("end", new InstancedBufferAttribute(new Float32Array([0, Math.PI]), 1));
-  shape.instanceCount = 2;
-  const turn = attribute<"float">("end", "float").add(u.time.mul(0.42));
-  const way = vec3(...first.toArray())
-    .mul(cos(turn))
-    .add(vec3(...second.toArray()).mul(sin(turn)))
+  const put = (name: string, size: number, of: (one: Shaft) => readonly number[]) =>
+    shape.setAttribute(
+      name,
+      new InstancedBufferAttribute(new Float32Array(all.flatMap((one) => [...of(one)])), size),
+    );
+  put("begins", 3, ({ at }) => at);
+  put("upward", 3, ({ up }) => up);
+  put("first", 3, ({ first }) => first);
+  put("goes", 4, ({ from, pace, tilt, sway }) => [from, pace, tilt, sway]);
+  put("reach", 2, ({ long, wide }) => [long, wide]);
+  put("ink", 3, ({ ink }) => ink);
+  shape.instanceCount = all.length;
+  const from = attribute<"vec3">("begins", "vec3");
+  const up = attribute<"vec3">("upward", "vec3");
+  const first = attribute<"vec3">("first", "vec3");
+  const goes = attribute<"vec4">("goes", "vec4");
+  const reach = attribute<"vec2">("reach", "vec2");
+  const turn = goes.x.add(u.time.mul(goes.y));
+  const tilt = goes.z.add(sin(u.time.mul(0.31).add(goes.x.mul(3))).mul(goes.w));
+  const level = first.mul(cos(turn)).add(up.cross(first).mul(sin(turn)));
+  const way = level
+    .mul(sin(tilt))
+    .add(up.mul(cos(tilt)))
     .toVar();
-  const from = vec3(...lamp.toArray());
   const aside = from.sub(cameraPosition).cross(way).normalize();
   const along = positionGeometry.x;
   const where = from
-    .add(way.mul(along.mul(BEAM)))
-    .add(aside.mul(positionGeometry.y).mul(along.mul(3.1).add(0.16)));
+    .add(way.mul(along.mul(reach.x)))
+    .add(aside.mul(positionGeometry.y).mul(along.mul(reach.y).add(0.16)));
   const told = varying(vec2(along, positionGeometry.y));
+  const ink = varying(attribute<"vec3">("ink", "vec3"));
   // Seen along, it is brightest where it comes at the eye.
   const toward = varying(way.dot(from.sub(cameraPosition).normalize()).negate());
   const night = sky.day.key(u.hour).w;
@@ -264,8 +291,36 @@ export function beam({ u, sky }: Setting, world: World): Mesh {
     .mul(smoothstep(0.2, 0.8, night))
     .mul(smoothstep(-0.6, 1, toward).mul(0.75).add(0.2))
     .mul(smoothstep(1, 0.7, told.x));
-  return meshOf(shape, light(where, vec3(1, 0.9, 0.66).mul(much)), 4);
+  return meshOf(shape, light(where, ink.mul(much)), 4);
 }
+
+/** What a thing of the model has its light at, `high` above its foot, and how it stands there. */
+function lampOf(place: Matrix4, high: number): Pick<Shaft, "at" | "up" | "first"> {
+  return {
+    at: new Vector3(0, high, 0).applyMatrix4(place).toArray(),
+    up: new Vector3().setFromMatrixColumn(place, 1).normalize().toArray(),
+    first: new Vector3().setFromMatrixColumn(place, 2).normalize().toArray(),
+  };
+}
+
+/** The lighthouse's two beams, going round over its own sea. */
+function lighthouse(world: World): readonly Shaft[] {
+  const place = world.things.get("lighthouse")?.places[0];
+  if (!place) throw new Error("No lighthouse is modelled");
+  return [0, Math.PI].map((from) => ({
+    ...lampOf(place, 3.64),
+    from,
+    pace: 0.42,
+    tilt: Math.PI / 2,
+    sway: 0,
+    long: 34,
+    wide: 3.1,
+    ink: [1, 0.9, 0.66],
+  }));
+}
+
+/** Every beam there is. */
+export const beams = (setting: Setting, world: World): Mesh => shafts(setting, lighthouse(world));
 
 /** Gulls: two wings each, wheeling about the falls. */
 export function gulls({ u, sky }: Setting, show: Show, world: World, rng: Rng): Mesh {

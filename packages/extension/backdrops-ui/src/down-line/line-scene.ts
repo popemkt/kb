@@ -24,7 +24,7 @@ import { hearing } from "../scene/reactions";
 import { lerp, smoothstep } from "../scene/math";
 import { variation, type Variation } from "../scene/seed";
 import { lineUniforms, type Line, type Setting } from "./air";
-import { beam, gulls, lanterns, rain } from "./aloft";
+import { beams, gulls, lanterns, rain } from "./aloft";
 import { bare, halo } from "./bare";
 import { below } from "./below";
 import { fallsOf, groundOf, type Ground } from "./ground";
@@ -115,7 +115,7 @@ function drawnBy(
     gulls(setting, show, world, vary.stream("gulls")),
     rain(setting, world, vary.stream("rain")),
     aloft.mesh,
-    beam(setting, world),
+    beams(setting, world),
     spark.mesh,
   );
   meshes.push(bare(setting, show, world, strung));
