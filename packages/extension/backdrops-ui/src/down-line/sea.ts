@@ -128,9 +128,13 @@ export function sea(setting: Setting, show: Show, { water, ink }: Ground): Mesh 
         .mul(0.3)
         .add(0.86),
     );
+    // Toward the rim it draws out into what will fall.
+    const rim = smoothstep(0.1, 0, spot.y).toVar();
     const flakes = gnoise(q.mul(vec2(4.6, 1.3)).add(drift))
       .mul(0.62)
       .add(gnoise(q.mul(vec2(9.1, 2.6)).sub(drift.mul(1.7))).mul(0.38))
+      // Fewer and fewer toward the rim: what falls has none.
+      .sub(smoothstep(0.05, 0.008, spot.y).mul(0.5))
       .toVar();
     const shown = surface(setting, point, { base: colour, normal, flakes }).toVar();
     // Surf: lines that come in over the shoal one after another, and lace along the shore itself.
@@ -143,8 +147,6 @@ export function sea(setting: Setting, show: Show, { water, ink }: Ground): Mesh 
       .mul(0.7)
       .max(smoothstep(0.09, 0.03, deep.add(lace.sub(0.5).mul(0.12))))
       .toVar();
-    // Toward the rim it draws out into what will fall.
-    const rim = smoothstep(0.1, 0, spot.y).toVar();
     const white = mix(point.light.sunlight, vec3(1, 1, 1), 0.5)
       .mul(mix(float(1), float(0.42), point.light.night))
       .toVar();
@@ -199,7 +201,7 @@ export function falls(setting: Setting, show: Show, shape: BufferGeometry): Mesh
     const clear = surface(setting, point, {
       base: mix(vec3(0.13, 0.42, 0.74), vec3(0.2, 0.62, 0.8), smoothstep(0, 0.2, down)),
       normal: bumped,
-      flakes: fine,
+      flakes: float(0),
     });
     const foam = lit(setting, point, {
       base: mix(vec3(0.5, 0.76, 0.95), vec3(1, 1, 1), smoothstep(0.34, 0.62, strands)),

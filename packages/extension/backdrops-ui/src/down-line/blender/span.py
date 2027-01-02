@@ -41,9 +41,11 @@ WAYS = dict(
                 (-100, 1.9),
                 (-60, 2.2),
                 (-30, 2.05),
-                (0, 2.0),
-                (GAP, 2.05),
-                (GAP + 20, 1.95),
+                (-4, 2.1),
+                (GAP * 0.14, 2.95),
+                (GAP * 0.5, 3.0),
+                (GAP, 2.3),
+                (GAP + 20, 2.0),
                 (GAP + 46, 2.3),
             )
         ),
@@ -141,7 +143,7 @@ def bridges(grounds):
                 q = P[i] + S[i] * 0.33
                 rod(q, q + U[i] * 0.95, 0.018, "metal")
                 rod(q + U[i] * 0.9, q + U[i] * 0.9 - S[i] * 0.36, 0.012, "metal")
-        for f in (0.43,):
+        for f in (0.19,):
             i = int(np.argmin(np.abs(x - GAP * f)))
             foot = L.at(np.array([S_END + x[i]]))[0][0]
             o = U[i]

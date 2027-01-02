@@ -9,12 +9,15 @@ HALF, WIDE = 0.37, 1.11  # the tangents of half the frame
 
 KNOTS = np.array(
     [
-        # the near stretch, across under the eye from left to right
-        (-30, -14, -80),
-        (22, -18, -76),
+        # in toward the eye, so the sea ends facing it
+        (-21, -9, -80),
+        (3, -7.5, -52),
+        # the bare line, past the eye from left to right
+        (20, -6.5, -43),
+        (45, -9, -68),
         # away on the right, up and over
-        (78, -8, -104),
-        (122, 23, -166),
+        (84, -9, -112),
+        (128, 23, -172),
         (104, 61, -232),
         (56, 53, -268),
         # down the near side of its bow, and off to the horizon
@@ -23,16 +26,17 @@ KNOTS = np.array(
         (240, 11, -526),
         (220, 55, -926),
         (0, 81, -1266),
-        (-330, 59, -1066),
-        (-450, 33, -646),
-        (-300, 9, -326),
-        # back in from far on the left
-        (-140, -3, -166),
-        (-80, -9, -102),
+        (-420, 66, -1230),
+        (-860, 48, -960),
+        # back in from far on the left, out of the haze
+        (-720, 32, -540),
+        (-400, 17, -300),
+        (-176, 4, -166),
+        (-72, -7, -116),
     ],
     float,
 )
-BARE = (1.0, 1.75)  # between which knots the line lies bare
+BARE = (1.0, 3.6)  # between which knots the line lies bare
 
 
 def spline(u, K=KNOTS):

@@ -9864,8 +9864,9 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
   - **The lands are laid out and modelled in Blender, by script**
     (`blender/`, which writes `line.glb`). `land.py` shapes the ground, its
     shores, terraces and peaks, and no land of it is round: each bulges, tapers
-    to the bare line and bends off into the haze; `kit.py` models what stands on it, a house to
-    a train's nose; `plan.py` says where each of some five thousand copies
+    and bends off into the haze. The line comes in toward the eye before it
+    lies bare, so the sea ends facing it, falling in from all round; `kit.py` models what stands on it, a house to
+    a train's nose; `plan.py` says where each of some nine thousand copies
     stands; `span.py` builds the mast and the two railways. The model carries
     the ground as maps (height, colour, sky seen, lamplight) and each thing
     once, with its places. To change the world, change a script, run

@@ -161,7 +161,7 @@ ISLES = [
     (29, 0.45, 2.2, 1.0),
     (14, 2.35, 3, 1.3),
 ]
-CAPE = 7.0  # how far the rock under the falls reaches past the rim
+CAPE = 4.0  # how far the rock under the falls reaches past the rim
 
 
 def swell(m, k, seed):
@@ -181,7 +181,7 @@ def left():
     hills = fbm(*m.q(0.085), 5, 3)
     crag = ridged(*m.q(0.13), 5, 41)
     town = ss(-3, 4, inland) * (1 - ss(38, 50, X + warp))
-    city = ss(40, 54, X + warp) * (1 - ss(150, 172, X))
+    city = ss(40, 54, X + warp) * (1 - ss(146, 176, X + warp * 2.4))
     body = swell(m, 0.028, 21) * ss(4, 44, inland) * 5.5
     rise = (
         ss(8, 46, inland) * (hills - 0.32) * 9 * ss(0.35, 0.62, hills) * (1 - town * 0.55) * (1 - city)

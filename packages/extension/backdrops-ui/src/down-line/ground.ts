@@ -220,7 +220,7 @@ const DEEPEST = 2.5;
 /** How many steps the falls are laid in, down and round. */
 const FALLS = { down: 64, round: 160 } as const;
 /** How far over its rim the water has come when it reaches the line. */
-const REACH = 11;
+const REACH = 6.5;
 
 /** The sea going over its rim: from all round it falls in to the line, each point told how far round it is, how far down (0 to 1), and how far out. */
 export function fallsOf(world: Pick<World, "line" | "rims" | "water">): BufferGeometry {

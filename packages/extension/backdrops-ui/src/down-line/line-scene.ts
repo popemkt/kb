@@ -202,7 +202,7 @@ function line(stage: SceneStage, init: GpuBackdropInit, { world, grounds }: Laid
   const [first, last] = world.rims;
   // From where the rock under the falls ends to where the terraces do.
   for (const [i, place] of u.bare.entries()) {
-    const at = world.line.at(lerp(first + 7, last - 17, i / (u.bare.length - 1))).at;
+    const at = world.line.at(lerp(first + 5, last - 17, i / (u.bare.length - 1))).at;
     place.set(...at);
   }
   let drawn = drawnBy(medium, stage, u, { vary, world, grounds, strung });
