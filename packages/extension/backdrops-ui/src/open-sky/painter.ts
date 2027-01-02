@@ -271,16 +271,22 @@ export const painted = (light: Light, surface: Surface): V3 =>
  * touches what is bright, so far things keep their lights and lose their
  * shadows.
  */
-export const haze = (light: Light, thick: F): Coat => ({
+const haze = (light: Light, thick: F): Coat => ({
   ink: mix(light.horizon, light.middle, 0.35),
   cover: vec3(thick, thick, thick),
 });
 
 /** The low sun's glow in front of everything toward it, near or far. */
-export function glare(light: Light, look: V3): Coat {
+function glare(light: Light, look: V3): Coat {
   const toward = pow(max(look.dot(light.towards), 0), 16);
   return {
     ink: mix(light.sunlight, vec3(1, 1, 1), 0.15),
     cover: spent(toward.mul(light.low.mul(0.55).add(0.05)).mul(light.night.oneMinus()), light.low),
   };
+}
+
+/** `shown` with so `thick` an air before it, toward `look`, and over both as much of the low sun's glow as there is before it: all of it, unless it says. */
+export function aired(light: Light, shown: V3, look: V3, thick: F, glow: F = float(1)): V3 {
+  const { ink, cover } = glare(light, look);
+  return coated(coated(shown, haze(light, thick)), { ink, cover: cover.mul(glow) });
 }

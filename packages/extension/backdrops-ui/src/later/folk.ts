@@ -1,7 +1,7 @@
 /**
- * The two of them. Each is a shape moulded in Blender and hung on bones
- * (`cast.ts`, `rig.ts`); what is loose on them, hair, the skirt of a coat and
- * the end of a scarf, the wind has hold of here. They are painted as
+ * Everybody on the deck. Each is a shape moulded in Blender and hung on bones
+ * (`cast.ts`, `rig.ts`); what is loose on them, hair, the skirt of a coat, the
+ * end of a scarf and a balloon, the wind has hold of here. They are painted as
  * everything else is: by the sun, the lamps and the other hour beside them.
  * They are drawn once for every hour the deck can be seen at, and each shows
  * only where that hour is, so somebody going through the ring is there as
@@ -13,8 +13,6 @@ import {
   attribute,
   cos,
   cross,
-  float,
-  instanceIndex,
   int,
   length,
   max,
@@ -28,20 +26,17 @@ import {
   vec2,
   vec3,
 } from "three/tsl";
+import type { Show } from "../open-sky/easel";
 import type { OpenSky } from "../open-sky/open-sky";
-import type { F, Later, Show, V3, V4 } from "./air";
-import { hoursAbout } from "./almanac";
+import type { F, Later, V3, V4 } from "./air";
 import type { Cast } from "./cast";
-import { SPOTS } from "./clock";
+import { NAMES, SPOTS, type Who } from "./clock";
 import { figure, inkOf, isPart, stuffOf, type Inks, type Posed } from "./figure";
 import { STATION } from "./plan";
-import { BUILD, LARGE } from "./posture";
+import { BUILD } from "./posture";
 import { JOINTS, skeleton } from "./rig";
 
-/** How many hours off they can be seen at: an hour back, now and an hour on, and the same past the keeper. */
-const SEEN = { back: 1, on: 1 } as const;
-
-/** Her case, whoever has it. */
+/** Her case. */
 const LOAD = { case: [0.71, 0.4, 0.25], strap: [0.96, 0.84, 0.63] } as const;
 const INK = {
   her: {
@@ -66,13 +61,37 @@ const INK = {
     sole: [0.72, 0.7, 0.8],
     scarf: [0.97, 0.72, 0.3],
     metal: [0.86, 0.87, 0.93],
-    ...LOAD,
   },
-} as const satisfies Record<string, Inks>;
-type Who = keyof typeof INK;
+  child: {
+    skin: [1.0, 0.83, 0.74],
+    hair: [0.35, 0.23, 0.2],
+    coat: [0.37, 0.62, 0.85],
+    legs: [0.96, 0.94, 0.93],
+    shoes: [0.25, 0.21, 0.36],
+    scarf: [1.0, 0.95, 0.86],
+    case: [0.85, 0.25, 0.29],
+    strap: [0.85, 0.25, 0.29],
+    trim: [1.0, 0.82, 0.29],
+    sole: [0.17, 0.14, 0.25],
+    metal: [0.95, 0.78, 0.42],
+    toy: [1.0, 0.35, 0.31],
+  },
+  keeper: {
+    skin: [0.95, 0.76, 0.64],
+    hair: [0.73, 0.71, 0.76],
+    coat: [0.95, 0.92, 0.85],
+    legs: [0.18, 0.2, 0.33],
+    shoes: [0.17, 0.14, 0.25],
+    scarf: [0.24, 0.29, 0.53],
+    trim: [0.18, 0.23, 0.45],
+    sole: [0.17, 0.14, 0.25],
+    metal: [0.95, 0.78, 0.42],
+    lamp: [1.0, 0.82, 0.48],
+  },
+} as const satisfies Record<Who, Inks>;
 
 /** How much of the wind a coat takes, by how long it is. */
-const SKIRT = { her: 1, him: 0.42 } as const;
+const SKIRT = { her: 1, him: 0.42, child: 0.8, keeper: 0.5 } as const satisfies Record<Who, number>;
 
 /** A way turned as `q` turns. */
 const turnedBy = (q: V4, v: V3): V3 => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
@@ -90,7 +109,9 @@ const windOf = (u: Later): V3 =>
 const SCARF = {
   her: { long: 0.94, band: [0.86, 0.3, 0.3] },
   him: { long: 0.64, band: [0.3, 0.3, 0.52] },
-} as const;
+  child: { long: 0.5, band: [0.85, 0.25, 0.29] },
+  keeper: { long: 0.42, band: [0.95, 0.77, 0.42] },
+} as const satisfies Record<Who, unknown>;
 /** Where along it its bands begin and end. */
 const BANDS = [
   [0.7, 0.77],
@@ -150,21 +171,27 @@ function streaming(
 }
 
 /** Where the mould has somebody's scarf tied, and the middle of their face. */
-const MOULD = { her: skeleton(BUILD.her).mould, him: skeleton(BUILD.him).mould } as const;
-const faceOf = (name: Who) => MOULD[name].head.at.clone().add({ x: 0, y: 0.13, z: 0 });
+const MOULD = {
+  her: skeleton(BUILD.her).mould,
+  him: skeleton(BUILD.him).mould,
+  child: skeleton(BUILD.child).mould,
+  keeper: skeleton(BUILD.keeper).mould,
+} as const satisfies Record<Who, unknown>;
+const faceOf = (name: Who) =>
+  MOULD[name].head.at.clone().add({ x: 0, y: 0.13 * BUILD[name].face, z: 0 });
 
 /** One of them at the `nth` hour: where a point of the mould is, and which way it faces. */
 function posed(u: Later, { name, nth }: { readonly name: Who; readonly nth: F }) {
-  const him = name === "him" ? 1 : 0;
-  const spot = u.almanac.row(nth, him, "spot").toVar();
-  const { x: cs, y: sn, z: walk } = u.almanac.row(nth, him, "facing").toVar();
+  const { size, apart } = BUILD[name];
+  const spot = u.almanac.row(nth, name, "spot").toVar();
+  const { x: cs, y: sn, z: walk } = u.almanac.row(nth, name, "facing").toVar();
   const { z: here, w: sit } = spot;
   /** From the world's axes to their own, and back. */
   const own = (v: V3): V3 => vec3(v.x.mul(cs).add(v.z.mul(sn)), v.y, v.z.mul(cs).sub(v.x.mul(sn)));
   const back = (v: V3): V3 => vec3(v.x.mul(cs).sub(v.z.mul(sn)), v.y, v.x.mul(sn).add(v.z.mul(cs)));
   const { part, loose } = stuffOf();
   // Nothing on one of them stirs as it does on the other.
-  const time = u.time.add(him * BUILD.him.apart[0]);
+  const time = u.time.add(apart[0]);
   // What they walk into is a wind too.
   const wind = own(windOf(u))
     .sub(vec3(walk.mul(0.26), 0, 0))
@@ -179,7 +206,7 @@ function posed(u: Later, { name, nth }: { readonly name: Who; readonly nth: F })
   let hung: V3 = vec3(0, 0, 0);
   let face: V3 = vec3(0, 0, 0);
   for (const k of ["x", "y", "z", "w"] as const) {
-    const { turn, to } = u.almanac.bone(nth, him, int(which[k]));
+    const { turn, to } = u.almanac.bone(nth, name, int(which[k]));
     const [turn_, to_] = [turn.toVar(), to.toVar()];
     hung = hung.add(turnedBy(turn_, mould).add(to_.xyz).mul(to_.w).mul(share[k]));
     face = face.add(turnedBy(turn_, normalGeometry).mul(share[k]));
@@ -200,9 +227,16 @@ function posed(u: Later, { name, nth }: { readonly name: Who; readonly nth: F })
     length(wind).mul(loose).mul(0.025),
     wind.z.mul(0.12).add(waving.mul(0.016)),
   );
-  const at = hung.add(flapping.mul(cloth).add(streams.mul(hair)).mul(loose));
+  // A balloon leans with the wind on its string, and tugs at it.
+  const tugs = vec3(
+    wind.x.mul(0.34).add(sin(time.mul(1.3)).mul(0.1)),
+    sin(time.mul(2.3)).mul(0.03).sub(0.06),
+    wind.z.mul(0.34).add(sin(time.mul(0.9).add(1)).mul(0.09)),
+  ).mul(loose.mul(loose));
+  const toy = isPart(part, "toy").add(isPart(part, "legs").mul(step(1e-3, loose)));
+  const at = hung.add(flapping.mul(cloth).add(streams.mul(hair)).mul(loose)).add(tugs.mul(toy));
   const knot = MOULD[name].tail.at;
-  const tied = u.almanac.bone(nth, him, int(JOINTS.indexOf("tail")));
+  const tied = u.almanac.bone(nth, name, int(JOINTS.indexOf("tail")));
   const end = streaming(
     {
       // It leaves the neck on the side it blows to, and under the chin if that is ahead.
@@ -223,7 +257,7 @@ function posed(u: Later, { name, nth }: { readonly name: Who; readonly nth: F })
   const stand = vec3(spot.x, STATION.deck, spot.y);
   return {
     // Nobody here: all of them is one point.
-    at: stand.add(back(where).mul(LARGE).mul(here)).toVar(),
+    at: stand.add(back(where).mul(size).mul(here)).toVar(),
     face: back(facing),
   };
 }
@@ -252,9 +286,9 @@ function faced(
 
 /** One of them, once for every hour they can be seen at. */
 function someone(u: Later, name: Who): Posed {
-  const hours = hoursAbout(SEEN.back, SEEN.on);
-  const nth = hours.nth(float(instanceIndex));
-  const on = varying(positionGeometry.sub(vec3(...faceOf(name))));
+  const seenAt = u.almanac.instances(name);
+  const { nth } = seenAt;
+  const on = varying(positionGeometry.sub(vec3(...faceOf(name))).div(BUILD[name].face));
   const along = varying(stuffOf().loose);
   return {
     ...posed(u, { name, nth }),
@@ -267,7 +301,7 @@ function someone(u: Later, name: Who): Posed {
       }
       return ink;
     },
-    seenAt: { nth, count: hours.count },
+    seenAt,
   };
 }
 
@@ -302,7 +336,6 @@ function cat(u: Later): Posed {
 }
 
 export const folk = (u: Later, sky: OpenSky, show: Show, cast: Cast): readonly Mesh[] => [
-  figure(u, sky, show, cast.her, someone(u, "her")),
-  figure(u, sky, show, cast.him, someone(u, "him")),
+  ...NAMES.map((name) => figure(u, sky, show, cast[name], someone(u, name))),
   figure(u, sky, show, cast.cat, cat(u)),
 ];

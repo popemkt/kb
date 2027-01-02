@@ -37,8 +37,9 @@ import {
   vec4,
 } from "three/tsl";
 import { hash } from "../gpu/noise";
+import type { Show } from "../open-sky/easel";
 import type { OpenSky } from "../open-sky/open-sky";
-import { GATE, ringsTo, type F, type Later, type Show, type V3 } from "./air";
+import { GATE, ringsTo, type F, type Later, type V3 } from "./air";
 import { STATION } from "./plan";
 
 /** How far a thing lets go to either side of a ring's plane: so much, and so much more for every metre of its radius. */

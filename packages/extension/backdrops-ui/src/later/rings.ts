@@ -34,9 +34,10 @@ import {
   vec3,
 } from "three/tsl";
 import { gnoise } from "../gpu/noise";
+import type { Show } from "../open-sky/easel";
 import type { OpenSky } from "../open-sky/open-sky";
 import { painted } from "../open-sky/painter";
-import { aired, COUNT, hourAt, insetOf, type F, type Later, type V3, type Show } from "./air";
+import { aired, COUNT, hourAt, insetOf, type F, type Later, type V3 } from "./air";
 
 const SEGMENTS = 144;
 /** A band is this much deeper than it is wide, either side of its middle. */

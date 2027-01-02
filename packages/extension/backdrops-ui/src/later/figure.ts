@@ -23,12 +23,14 @@ import {
   varying,
   vec3,
 } from "three/tsl";
+import type { Show } from "../open-sky/easel";
 import type { OpenSky } from "../open-sky/open-sky";
 import { painted } from "../open-sky/painter";
-import { aired, hoursTo, lightOn, spilt, type F, type Later, type Show, type V3 } from "./air";
+import { aired, hoursTo, lightOn, spilt, type F, type Later, type V3 } from "./air";
+import type { Instances } from "./almanac";
 import { PART, type Part } from "./cast";
 import { flaked, meetingLight } from "./seam";
-import { lampLight, underRoof } from "./station";
+import { lampLight, lampsOn, underRoof } from "./station";
 
 /** What the mould tells of a point: which part it is of, how open it lies, and how loose it hangs. */
 export function stuffOf(): { readonly part: F; readonly open: F; readonly loose: F } {
@@ -49,9 +51,12 @@ const told = <P extends Part>(part: F, each: Readonly<Record<P, number>>): F =>
 type Ink = readonly [number, number, number];
 /** The colours of somebody's parts. */
 export type Inks = Readonly<Partial<Record<Part, Ink>>>;
-export const inkOf = <P extends Part>(part: F, inks: Readonly<Record<P, Ink>>): V3 =>
-  Records.toEntries(inks).reduce<V3>(
-    (sum, [name, ink]) => sum.add(vec3(...ink).mul(isPart(part, name))),
+export const inkOf = (part: F, inks: Inks): V3 =>
+  Records.keys(PART).reduce<V3>(
+    (sum, name) => {
+      const ink = inks[name];
+      return ink ? sum.add(vec3(...ink).mul(isPart(part, name))) : sum;
+    },
     vec3(0, 0, 0),
   );
 
@@ -72,10 +77,12 @@ const THICK = {
   pale: 0.06,
   nose: 0.02,
   eye: 0.02,
+  toy: 0.3,
+  lamp: 0.06,
 } as const satisfies Record<Part, number>;
 
 /** How polished some of them are. */
-const POLISH = { hair: 0.25, metal: 0.6, eye: 0.7 } as const;
+const POLISH = { hair: 0.25, metal: 0.6, eye: 0.7, toy: 0.55, lamp: 0.5 } as const;
 
 /** Somebody as they are now: where each point of their mould is in the world, and which way it faces. */
 export interface Posed {
@@ -84,7 +91,7 @@ export interface Posed {
   /** The colour of a part of them, where a pixel is so many metres wide. */
   readonly ink: (part: F, pixel: F) => V3;
   /** Who is somewhere else at another hour is drawn once for each they can be seen at: which hour this one of them is for, and how many there are. */
-  readonly seenAt?: { readonly nth: F; readonly count: number };
+  readonly seenAt?: Instances;
 }
 
 /** One who was moulded, as they are now. */
@@ -145,12 +152,18 @@ export function figure(
           .mul(mix(float(0.5), float(1), open)),
       ),
     );
+    // A lantern burns when the lamps do.
+    shown.addAssign(vec3(1, 0.72, 0.36).mul(isPart(part, "lamp")).mul(lampsOn(u, clock).mul(1.5)));
     // Who steps through a ring goes as everything does that it stands in: in flakes, lit by where they are bound.
     shown.assign(mix(shown, meetingLight(sky, hour), burning));
     return show(aired(light, shown, look, far));
   })();
   const mesh = new Mesh(shape, material);
   mesh.frustumCulled = false;
-  if (seenAt) mesh.count = seenAt.count;
+  if (seenAt) {
+    mesh.onBeforeRender = () => {
+      mesh.count = seenAt.count();
+    };
+  }
   return mesh;
 }

@@ -1,10 +1,11 @@
 /**
- * The two of them and the cat as they were moulded in Blender (`folk.py`), the
- * two hung on bones by name. `rig.ts` says where the bones go, `folk.ts` paints them.
+ * Everybody, and the cat, as they were moulded in Blender (`folk.py`), all but
+ * the cat hung on bones by name. `rig.ts` says where the bones go, `folk.ts` paints them.
  */
 import { Mesh, SkinnedMesh, Uint8BufferAttribute, type BufferGeometry } from "three/webgpu";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { readModel } from "../gpu/model";
 import castUrl from "./folk.glb?url&inline";
+import type { Who } from "./clock";
 import { JOINTS } from "./rig";
 
 /** What a part of them is, as the mould has it. */
@@ -24,19 +25,16 @@ export const PART = {
   pale: 13,
   nose: 14,
   eye: 15,
+  toy: 16,
+  lamp: 17,
 } as const;
 export type Part = keyof typeof PART;
 
-/** Their shapes, every point of the two told its bones by their place in `JOINTS`, and the cat's. */
-export interface Cast {
-  readonly her: BufferGeometry;
-  readonly him: BufferGeometry;
-  readonly cat: BufferGeometry;
-}
+/** Their shapes, every point of a person's told its bones by their place in `JOINTS`, and the cat's. */
+export type Cast = Readonly<Record<Who | "cat", BufferGeometry>>;
 
 export async function loadCast(): Promise<Cast> {
-  const buffer = await (await fetch(castUrl)).arrayBuffer();
-  const { scene } = await new GLTFLoader().parseAsync(buffer, "");
+  const { scene } = await readModel(castUrl);
   const moulded = (name: keyof Cast): Mesh => {
     const mesh = scene.getObjectByName(name);
     if (!(mesh instanceof Mesh)) throw new Error(`Nobody is moulded as ${name}`);
@@ -57,5 +55,11 @@ export async function loadCast(): Promise<Cast> {
     mesh.geometry.setAttribute("skinIndex", new Uint8BufferAttribute(bones, 4));
     return mesh.geometry;
   };
-  return { her: hung("her"), him: hung("him"), cat: moulded("cat").geometry };
+  return {
+    her: hung("her"),
+    him: hung("him"),
+    child: hung("child"),
+    keeper: hung("keeper"),
+    cat: moulded("cat").geometry,
+  };
 }

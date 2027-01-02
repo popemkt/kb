@@ -41,20 +41,10 @@ import {
 } from "three/tsl";
 import { offscreenPass } from "@kb/scene-gpu";
 import { gnoise } from "../gpu/noise";
+import type { Show, View } from "../open-sky/easel";
 import type { OpenSky } from "../open-sky/open-sky";
 import { coated, spent } from "../open-sky/painter";
-import { aired, ebb, hourAt, type F, type Later, type V2, type V3, type Show } from "./air";
-
-/** How the frame looks at the world: what the mirror has to look at from below. */
-export interface View {
-  /** The tangent of half the frame's height, at its zoom. */
-  readonly half: number;
-  readonly width: number;
-  readonly height: number;
-  /** Where straight ahead is, in CSS pixels from the frame's left and top. */
-  readonly ahead: { readonly x: number; readonly y: number };
-  readonly eye: { readonly x: number; readonly y: number; readonly z: number };
-}
+import { aired, ebb, hourAt, type F, type Later, type V2, type V3 } from "./air";
 
 /** How much higher than the water reaches down the mirror looks, for a ripple's reach. */
 const OVER = 1.3;

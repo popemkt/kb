@@ -25,15 +25,16 @@ export type Run = { readonly through: Leg } | { readonly comes: Leg; readonly go
  * The timetable. He comes out of the ring toward the eye, and his train goes
  * on past it; theirs comes from behind the eye and takes them in among the
  * rings. Between them trains run by without stopping, one way and the other.
- * The picture's hours do not all run at one pace, so how long a train takes
- * is told in the pace of its own hour (`timetable.test.ts`).
  */
 export const TIMETABLE: readonly Run[] = [
-  { through: ["past", 13.6, 2.6] },
-  { comes: ["up", 16.825, 0.205], goes: ["past", 17.32, 0.15] },
-  { through: ["up", 18.3, 0.627] },
-  { comes: ["past", 19.85, 0.18], goes: ["up", 20.32, 0.45] },
-  { through: ["up", 20.85, 3.1] },
+  { through: ["past", 14.5, 0.44] },
+  { through: ["up", 15.35, 0.5] },
+  { comes: ["up", 16.6, 0.25], goes: ["past", 17.12, 0.18] },
+  { through: ["up", 17.9, 0.56] },
+  { through: ["past", 19, 0.5] },
+  { through: ["up", 19.9, 0.5] },
+  { comes: ["past", 20.93, 0.16], goes: ["up", 21.36, 0.42] },
+  { through: ["up", 22.8, 0.5] },
 ];
 
 /** When a run is first seen and when it is gone. */

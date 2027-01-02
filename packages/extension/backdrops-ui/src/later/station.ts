@@ -22,10 +22,12 @@ import {
   vec3,
 } from "three/tsl";
 import { hash } from "../gpu/noise";
+import type { Show } from "../open-sky/easel";
 import type { Hand } from "../open-sky/hand";
 import type { OpenSky } from "../open-sky/open-sky";
-import type { F, Later, Show, V2, V3 } from "./air";
-import { SPOTS } from "./clock";
+import type { F, Later, V2, V3 } from "./air";
+import { NAMES, SPOTS } from "./clock";
+import { BUILD, tallOf } from "./posture";
 import { mould, type Mould, type Stuff, type Vec } from "./mould";
 import { STATION } from "./plan";
 import { on, shines, solid, type Paint, type Spot } from "./solid";
@@ -272,7 +274,7 @@ function furniture(m: Mould) {
 }
 
 /** How far the lamps are lit at a clock's hour: they come on as the sun goes down. */
-const lampsOn = (u: Later, clock: F): F =>
+export const lampsOn = (u: Later, clock: F): F =>
   smoothstep(17.15, 17.9, clock)
     .add(smoothstep(6.1, 5.1, clock))
     .min(1)
@@ -351,14 +353,15 @@ function shadowOf(
   const rise = towards.y.div(max(length(towards.xz), 0.05)).toVar();
   let sun: F = float(1);
   let about: F = float(1);
-  for (const [i, tall] of [1.62, 1.76].entries()) {
-    const spot = u.almanac.row(nth, i, "spot").toVar();
+  for (const name of NAMES) {
+    const spot = u.almanac.row(nth, name, "spot").toVar();
     const { z: here, w: sit } = spot;
     const from = spot.xy.sub(at.xz).toVar();
     const ahead = from.dot(level).toVar();
     const aside = abs(from.x.mul(level.y).sub(from.y.mul(level.x)));
     const high = ahead.mul(rise).add(at.y.sub(DECK));
-    const top = mix(float(tall), float(1.25), sit);
+    const tall = tallOf(BUILD[name]);
+    const top = mix(float(tall), float(tall * 0.74), sit);
     const wide = mix(0.2, 0.1, smoothstep(top.mul(0.3), top, high));
     const soft = max(ahead.mul(0.02), 0.02);
     const hidden = smoothstep(wide.add(soft), wide.sub(soft), aside)

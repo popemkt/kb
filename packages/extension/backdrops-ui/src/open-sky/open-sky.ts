@@ -9,6 +9,8 @@ import type { WebGPURenderer } from "three/webgpu";
 import {
   Fn,
   If,
+  cameraProjectionMatrixInverse,
+  cameraWorldMatrix,
   clamp,
   exp,
   float,
@@ -17,10 +19,13 @@ import {
   length,
   max,
   mix,
+  positionGeometry,
   pow,
   smoothstep,
+  varying,
   vec2,
   vec3,
+  vec4,
 } from "three/tsl";
 import type { TslNode } from "@kb/scene-gpu";
 import { gnoise, hash, hash2 } from "../gpu/noise";
@@ -144,6 +149,13 @@ function litCloud(
   return { painted, cover: turn(0.24, 0.7, cover), haze: wash(face.z.div(cover.max(0.3)), 6) };
 }
 
+/** Which way a pixel of whatever camera draws it looks (unit). */
+export function lookOf(): V3 {
+  // The quad's corners, unprojected: across it they blend straight, as the picture plane does.
+  const ahead = cameraProjectionMatrixInverse.mul(vec4(positionGeometry.xy, 0.5, 1)).xyz;
+  return varying(cameraWorldMatrix.mul(vec4(ahead, 0)).xyz).normalize();
+}
+
 export interface OpenSkyOptions {
   readonly path: SunPath;
   readonly clouds: readonly Cloud[];
@@ -185,6 +197,31 @@ function sunStar({ turn, wash, star }: Hand, off: V2): F {
     .div(far.add(0.05))
     .mul(smoothstep(0.62, 0.05, far));
   return heart.mul(0.75).add(long.mul(reach).mul(0.5)).clamp(0, 1).add(disc);
+}
+
+/** The moon over a sky, `way` off from the eye: full, its seas in two tones, and its light about it. */
+function moonOver(
+  sky: V3,
+  day: Day,
+  { turn }: Hand,
+  { way, hour, night }: { readonly way: V3; readonly hour: F; readonly night: F },
+): V3 {
+  const moon = day.at("moon", hour).toVar();
+  const off = way.sub(moon).toVar();
+  const across = vec2(off.dot(vec3(moon.z.negate(), 0, moon.x).normalize()), off.y).div(0.021);
+  const disc = smoothstep(0.0215, 0.0205, length(off)).mul(night).toVar();
+  const ball = vec3(across, max(0, float(1).sub(across.dot(across))).sqrt());
+  // A little darker round its limb.
+  const face = smoothstep(0, 0.5, ball.z).mul(0.16).add(0.84);
+  const seas = turn(0.4, 0.62, gnoise(across.mul(1.7).add(5)))
+    .mul(-0.2)
+    .add(1);
+  const about = max(way.dot(moon), 0).toVar();
+  return mix(sky, sky.mul(0.8).add(vec3(1.15, 1.12, 0.98).mul(seas).mul(face)), disc).add(
+    vec3(0.5, 0.6, 1)
+      .mul(night)
+      .mul(pow(about, 900).mul(0.3).add(pow(about, 60).mul(0.08))),
+  );
 }
 
 /** A sky with these clouds and this sun, drawn into its strips once. */
@@ -247,30 +284,11 @@ export function openSky(renderer: WebGPURenderer, { path, clouds, vary, medium }
         ),
       );
       const aside = azimuth.sub(sun.x.atan(sun.z.negate()));
-      const over = rise.sub(sun.y.div(length(sun.xz)));
-      const star = sunStar(hand, vec2(aside, over))
+      const star = sunStar(hand, vec2(aside, rise.sub(sun.y.div(length(sun.xz)))))
         .mul(smoothstep(0.2, 0, night))
         .toVar();
       If(night.greaterThan(0.05), () => {
-        const moon = day.at("moon", hour).toVar();
-        const off = way.sub(moon).toVar();
-        const across = vec2(off.dot(vec3(moon.z.negate(), 0, moon.x).normalize()), off.y).div(
-          0.021,
-        );
-        const disc = smoothstep(0.0215, 0.0205, length(off)).mul(night).toVar();
-        const ball = vec3(across, max(0, float(1).sub(across.dot(across))).sqrt());
-        // Full, its seas in two tones, and a little darker round its limb.
-        const face = smoothstep(0, 0.5, ball.z).mul(0.16).add(0.84);
-        const seas = turn(0.4, 0.62, gnoise(across.mul(1.7).add(5)))
-          .mul(-0.2)
-          .add(1);
-        sky.assign(mix(sky, sky.mul(0.8).add(vec3(1.15, 1.12, 0.98).mul(seas).mul(face)), disc));
-        const about = max(way.dot(moon), 0).toVar();
-        sky.addAssign(
-          vec3(0.5, 0.6, 1)
-            .mul(night)
-            .mul(pow(about, 900).mul(0.3).add(pow(about, 60).mul(0.08))),
-        );
+        sky.assign(moonOver(sky, day, hand, { way, hour, night }));
       });
       const light = lightOn(key.xyz, azimuth, rise).toVar();
       const cloud = litCloud(day, hand, heaped, {

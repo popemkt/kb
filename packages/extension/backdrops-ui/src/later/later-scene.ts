@@ -3,29 +3,26 @@
  * now, and what the page and the pointer do to them. One world, drawn by
  * whichever hand the load has drawn (`open-sky/hand.ts`).
  */
-import { PerspectiveCamera, Scene, type Mesh } from "three/webgpu";
-import { float, step, vec4 } from "three/tsl";
 import { LATER } from "@kb/backdrops";
 import { knobValue } from "@kb/model";
 import type { SceneStage } from "@kb/scene-gpu";
 import {
-  groundsOf,
   mountBackdrop,
   type BackdropParts,
   type GpuBackdropInit,
   type GpuBackdropScene,
 } from "../gpu/gpu-scene";
 import { skyful } from "../open-sky/billows";
+import { aim, easelOf, seenAt, type Pane, type View } from "../open-sky/easel";
 import { mediumOf, type Medium } from "../open-sky/hand";
 import { inkOf } from "../open-sky/ink";
 import { openSky } from "../open-sky/open-sky";
-import { paletteOf, pixelPicture } from "../open-sky/pixels";
 import { pointerLean } from "../scene/lean";
-import type { Reactions } from "../scene/reactions";
+import { hearing, type Reactions } from "../scene/reactions";
 import { clamp } from "../scene/math";
 import type { Rng } from "../scene/rng";
 import { variation, type Variation } from "../scene/seed";
-import { exposed, laterUniforms, type Later, type Show } from "./air";
+import { laterUniforms, unmirrored, type Later } from "./air";
 import { far } from "./far";
 import { loadCast, type Cast } from "./cast";
 import { folk } from "./folk";
@@ -50,7 +47,7 @@ import { sparks } from "./seam";
 import { station } from "./station";
 import { track } from "./track";
 import { train } from "./train";
-import { touches, water, waterMirror, type Touches, type View } from "./water";
+import { touches, water, waterMirror, type Touches } from "./water";
 
 /** The tangent of half the frame's height. */
 const HALF = 0.37;
@@ -62,70 +59,11 @@ const ASIDE = 7.5 / -STATION.z / (HALF * 2);
 /** What the day's own colours lack: the train and the machine, a lamp, skin, and the dark of a line. */
 const KEPT = ["d8404a", "ffd27a", "fff6d8", "f0b898", "1a1838", "ffffff", "58b88a"].map(inkOf);
 
-/** How often pixel art moves: on fours, as it was always animated. */
-const BEAT = 1 / 15;
-
 /** A drawing of the world: lay it out, draw it, let it go. */
 interface Drawn {
   readonly size: (view: View, quality: number) => void;
   readonly draw: (view: View, dt: number) => void;
   readonly dispose: () => void;
-}
-
-/** What the world is drawn on, and how that comes to the stage. */
-interface Easel {
-  readonly world: Scene;
-  readonly eye: PerspectiveCamera;
-  readonly show: Show;
-  /** What the stage has of it, when it is not the world itself. */
-  readonly fill: Mesh | null;
-  /** How long a drawing of it stands, in seconds. */
-  readonly beat: number;
-  /** Lay it over a frame: how many of its points there are to a CSS pixel, and how much of the world it covers, in CSS pixels. */
-  readonly size: (view: View, ratio: number) => { readonly fine: number; readonly pane: Pane };
-  readonly render: () => void;
-  readonly dispose: () => void;
-}
-interface Pane {
-  readonly width: number;
-  readonly height: number;
-}
-
-/** The stage itself. */
-const straight = (stage: SceneStage, u: Later): Easel => ({
-  world: stage.scene,
-  eye: stage.camera,
-  show: (shown, gone = float(0)) => vec4(exposed(u, groundsOf(stage), shown, gone), 1),
-  fill: null,
-  beat: 0,
-  size: (view, ratio) => ({ fine: ratio, pane: view }),
-  render: () => {},
-  dispose: () => {},
-});
-
-const ownEye = () => new PerspectiveCamera(40, 1, 0.3, 7000);
-
-/** A few dots and fewer colours. */
-function inDots(stage: SceneStage, u: Later): Easel {
-  const [world, eye, grounds] = [new Scene(), ownEye(), groundsOf(stage)];
-  // Dots go over to the page whole: nearly all of a ripple at once, its rim one after another.
-  const dots = pixelPicture(stage.renderer, world, paletteOf(56, KEPT), (shown, gone, turn) =>
-    exposed(u, grounds, shown, step(turn.mul(0.3).add(0.35), gone)),
-  );
-  return {
-    world,
-    eye,
-    show: (shown, gone = float(0)) => vec4(shown, gone.oneMinus()),
-    fill: dots.fill,
-    beat: BEAT,
-    size: ({ width, height }, ratio) => {
-      const { columns, rows, dot } = dots.setSize(width, height, ratio);
-      // Past the frame's edge by what the last dots stick out.
-      return { fine: 1 / dot, pane: { width: columns * dot, height: rows * dot } };
-    },
-    render: () => dots.render(eye),
-    dispose: dots.dispose,
-  };
 }
 
 /** Where the sun goes over this water. */
@@ -152,8 +90,9 @@ function drawnBy(
     vary,
     medium,
   });
-  const easel = { painted: straight, cel: straight, pixel: inDots }[medium](stage, u);
-  const { world, eye, show, fill } = easel;
+  const easel = easelOf(medium, stage, { page: u, kept: KEPT });
+  const { world, eye, fill } = easel;
+  const show = unmirrored(easel.show);
   const mirror = waterMirror(stage.renderer, world);
   const sea = water(u, sky, show, mirror, touched);
   // They stand back on the deck, too far up it for the water in the frame to show them.
@@ -195,18 +134,7 @@ function drawnBy(
       sinceBeat += dt;
       if (dt > 0 && sinceBeat < easel.beat) return;
       sinceBeat = 0;
-      const { width, height, half, ahead, eye: from } = view;
-      eye.fov = (Math.atan(half) * 360) / Math.PI;
-      eye.position.set(from.x, from.y, from.z);
-      eye.setViewOffset(
-        width,
-        height,
-        width / 2 - ahead.x,
-        height / 2 - ahead.y,
-        pane.width,
-        pane.height,
-      );
-      eye.updateMatrixWorld();
+      aim(eye, view, pane);
       mirror.aim(view);
       mirror.render([sea, ...unseen]);
       easel.render();
@@ -274,15 +202,10 @@ function handling(standing: readonly Standing[], touched: Touches, rng: Rng) {
 /** What happens on the page runs out along the rings as light: a write, a move to another page, a word from elsewhere. */
 function bell() {
   let since = Infinity;
-  let heard = { stir: 0, count: 0 };
-  return (dt: number, { stir, startle, noticed, sinceNavigate }: Reactions) => {
+  const heard = hearing();
+  return (dt: number, reactions: Reactions) => {
     since += dt;
-    const struck =
-      stir > heard.stir + 0.08 ||
-      sinceNavigate() <= dt ||
-      (startle > 0 && noticed.count !== heard.count);
-    if (struck && since > 1.2) since = 0;
-    heard = { stir, count: noticed.count };
+    if (heard(dt, reactions) && since > 1.2) since = 0;
     return since;
   };
 }
@@ -314,10 +237,10 @@ function later(stage: SceneStage, init: GpuBackdropInit, cast: Cast): BackdropPa
   const hand = handling(standing, touched, vary.stream("drops"));
   const rung = bell();
   /** The line from the eye through a point of the frame. */
-  const rayTo = ({ x, y }: { readonly x: number; readonly y: number }): Ray => {
-    const perPixel = (2 * view.half) / view.height;
-    return { from: view.eye, x: (x - view.ahead.x) * perPixel, y: (view.ahead.y - y) * perPixel };
-  };
+  const rayTo = (at: { readonly x: number; readonly y: number }): Ray => ({
+    from: view.eye,
+    ...seenAt(view, at),
+  });
   const stop = init.pointer.onPress?.((at) => {
     if (init.reducedMotion) return;
     hand.press(rayTo(at));
@@ -342,7 +265,11 @@ function later(stage: SceneStage, init: GpuBackdropInit, cast: Cast): BackdropPa
     u.middles[0]?.set(KEEPER.x, KEEPER.y, now.keeper.z, KEEPER.radius);
     u.faces[0]?.set(0, 0, 1, KEEPER.band);
     u.hours[0]?.set(now.keeper.hours, 0, 0, 0);
-    u.almanac.reckon(u.hour.value, { each: hoursEach, day: now.keeper.hours }, elapsed);
+    u.almanac.reckon(
+      u.hour.value,
+      { each: hoursEach, day: now.keeper.hours, keeper: -now.keeper.z },
+      elapsed,
+    );
   };
 
   return {

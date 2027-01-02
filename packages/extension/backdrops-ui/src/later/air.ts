@@ -22,19 +22,19 @@ import {
   sign,
   sin,
   smoothstep,
-  sqrt,
   step,
   uniform,
   uniformArray,
   vec2,
   vec3,
+  vec4,
 } from "three/tsl";
-import { linearFromSrgb, type TslNode } from "@kb/scene-gpu";
-import type { Grounds } from "../gpu/gpu-scene";
+import type { TslNode } from "@kb/scene-gpu";
 import { gnoise } from "../gpu/noise";
+import type { Show } from "../open-sky/easel";
 import type { Hand } from "../open-sky/hand";
 import type { OpenSky } from "../open-sky/open-sky";
-import { coated, glare, haze, type Light } from "../open-sky/painter";
+import { aired as airedBy, type Light } from "../open-sky/painter";
 import { almanac, nthOf } from "./almanac";
 import { RINGS } from "./plan";
 
@@ -236,13 +236,8 @@ export function spilt(u: Later, { day }: OpenSky, at: V3, normal: V3, hour: F): 
 }
 
 /** `shown` with `far` metres of the hour's air before it, toward `look`, and the low sun's glow over both. */
-export function aired(light: Light, shown: V3, look: V3, far: F): V3 {
-  const thick = exp(far.mul(-0.0021)).oneMinus();
-  return coated(coated(shown, haze(light, thick)), glare(light, look));
-}
-
-/** What becomes of a colour once it is mixed, how a part's picture comes to the page. What lies in the water says how much of it is `gone` into the page. */
-export type Show = (shown: V3, gone?: F) => V4;
+export const aired = (light: Light, shown: V3, look: V3, far: F): V3 =>
+  airedBy(light, shown, look, exp(far.mul(-0.0021)).oneMinus());
 
 /** Where the water starts to run out into the page, and where it is all page (from the frame's top). */
 const EBB = { from: 0.79, to: 1 } as const;
@@ -275,23 +270,8 @@ export const ebb = (u: Later, at: V2, { wash }: Hand): F => {
   return wash(smoothstep(0, 1, run), 3);
 };
 
-/**
- * What a scene painted in display values puts on the stage: light over a
- * dark page, a picture on paper over a light one, and `gone` of it the page
- * itself. The mirror in the water (`water.ts`) keeps the paint as it was
- * mixed: the water mixes it again.
- */
-export const exposed = (
-  u: { readonly dark: F },
-  { ground, paint }: Grounds,
-  shown: V3,
-  gone: F,
-): V3 =>
-  Fn(() => {
-    const held = shown.clamp(0, 1.6).toVar();
-    const light = linearFromSrgb(held).toVar();
-    const paper = paint(light.min(1)).add(max(light.sub(1), vec3(0, 0, 0)));
-    // Mixed by eye, not by light: halfway to a page looks halfway.
-    const seen = mix(sqrt(mix(paper, light, u.dark)), sqrt(ground), gone).toVar();
-    return select(mirrorsEye, held, seen.mul(seen));
-  })();
+/** How a part's picture comes to the page, and to the mirror in the water (`water.ts`): that keeps the paint as it was mixed, for the water mixes it again. */
+export const unmirrored =
+  (show: Show): Show =>
+  (shown, gone) =>
+    select(mirrorsEye, vec4(shown.clamp(0, 1.6), 1), show(shown, gone));
